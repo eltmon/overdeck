@@ -132,7 +132,7 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
     { name: "artifacts", aliases: [], args: "", hasOptions: false, description: "Create, publish, validate, inspect, and open shared HTML artifacts" },
   ],
   bot: [
-    { name: "bot", aliases: [], args: "", hasOptions: false, description: "Send tasks to your connected bots and read their reports (see cli/bot.mdx)" },
+    { name: "bot", aliases: [], args: "", hasOptions: false, description: "Create and manage bots, send tasks to your connected bots and read their reports (see cli/bot.mdx)" },
   ],
   project: [
     { name: "project", aliases: [], args: "", hasOptions: false, description: "Project registry for multi-project workspace support" },

@@ -83,6 +83,7 @@ import { selfWorkersRouteLayer } from './routes/self-workers.js'
 import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
 import { selfRequestsRouteLayer } from './routes/self-requests.js'
 import { botTasksRouteLayer } from './routes/bot-tasks.js'
+import { managedBotsRouteLayer } from './routes/managed-bots.js'
 import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
 import { selfChatFilesRouteLayer } from './routes/self-chat-files.js'
 import { githubStateRouteLayer } from './routes/github-state.js'
@@ -232,6 +233,7 @@ import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
 import { projectsMergeTrainRouteLayer } from './routes/projects-merge-train.js';
+import { projectsIssuesRepoRouteLayer } from './routes/projects-issues-repo.js';
 import { projectsStatusOwnerRouteLayer } from './routes/projects-status-owner.js';
 import { projectChangesRouteLayer } from './routes/project-changes.js';
 import { mergeTrainRouteLayer } from './routes/merge-train.js';
@@ -552,6 +554,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   selfWorkflowRouteLayer,
   selfRequestsRouteLayer,
   botTasksRouteLayer,
+  managedBotsRouteLayer, // PAN-8186
   selfPullRequestsRouteLayer,
   selfChatFilesRouteLayer,
   githubStateRouteLayer, // PAN-6698
@@ -639,6 +642,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   projectsRouteLayer,
   projectsMergeTrainRouteLayer,
   projectsStatusOwnerRouteLayer,
+  projectsIssuesRepoRouteLayer,
   projectChangesRouteLayer,
   mergeTrainRouteLayer,
   mergeTrainLanesRouteLayer,

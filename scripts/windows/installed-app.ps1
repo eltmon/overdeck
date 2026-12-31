@@ -1,7 +1,7 @@
 # PAN-8131: what one Windows user does: install Overdeck without administrator rights, then use it.
 #
-# $Subject holds the installer, the stand-in for Claude Code, a node.exe that is not on PATH, and
-# first-conversation.mjs as one bundled file. The workflow runs this as the user in question. It starts
+# $Subject holds the installer, a node.exe that is not on PATH, and first-conversation.mjs as one bundled
+# file. The workflow runs this as the user in question. It starts
 # from the environment of a new sign-in, not from that of the CI job.
 param([Parameter(Mandatory)] [string] $Subject, [Parameter(Mandatory)] [string] $Out)
 $ErrorActionPreference = 'Stop'
@@ -45,10 +45,6 @@ if ($app.Count -ne 1) {
   throw "expected one Overdeck.exe below $programs, found $($app.Count)"
 }
 "installed in $([int]$clock.Elapsed.TotalSeconds) s: $($app[0].FullName)"
-
-# The folder where Claude Code's own installer puts it. It is not on PATH.
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.local\bin" | Out-Null
-Copy-Item "$Subject\claude.exe" "$env:USERPROFILE\.local\bin\claude.exe"
 
 & "$Subject\node.exe" "$Subject\first-conversation.mjs" $app[0].FullName $Out
 exit $LASTEXITCODE

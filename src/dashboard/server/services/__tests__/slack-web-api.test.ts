@@ -134,6 +134,33 @@ describe('posts', () => {
   });
 });
 
+describe('a line that is changed later (PAN-8249)', () => {
+  it('is posted as escaped text in the thread, and returns its time', async () => {
+    answer({ ok: true, ts: '1.5' });
+    expect(await client().postLine('T1', { ...THREAD, text: 'a <!channel> & b' })).toBe('1.5');
+    expect(sent[0]!.url).toBe('https://slack.com/api/chat.postMessage');
+    expect(json()).toEqual({ channel: 'C1', thread_ts: THREAD.threadTs, text: 'a &lt;!channel&gt; &amp; b', unfurl_links: false, unfurl_media: false });
+  });
+
+  it('is posted all the same when Slack names no time', async () => {
+    answer({ ok: true });
+    expect(await client().postLine('T1', { ...THREAD, text: 'a' })).toBeNull();
+  });
+
+  it('is changed as a whole, with empty blocks', async () => {
+    answer({ ok: true, ts: '1.5' });
+    await client().updateLine('T1', { channel: 'C1', ts: '1.5' }, 'b & <c>');
+    expect(sent[0]!.url).toBe('https://slack.com/api/chat.update');
+    expect(json()).toEqual({ channel: 'C1', ts: '1.5', text: 'b &amp; &lt;c&gt;', blocks: [] });
+  });
+
+  it('that a person deleted is a refusal, which no later try changes', async () => {
+    answer({ ok: false, error: 'message_not_found' });
+    const error = await failure(client().updateLine('T1', { channel: 'C1', ts: '1.5' }, 'b'));
+    expect([(error as SlackApiError).code, isSlackTransient(error)]).toEqual(['not_found', false]);
+  });
+});
+
 describe('direct messages', () => {
   const HEADLINE = 'PAN-1 asks for permission: Bash <now>.';
   const COMMAND = 'rm *.log && echo "_a_" <in';

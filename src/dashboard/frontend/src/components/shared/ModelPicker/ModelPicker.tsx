@@ -168,7 +168,7 @@ export function invalidateAvailableModelsCache(): void {
 /** The model groups and what each harness may run, in as few requests as the pickers need together. */
 async function loadCatalog(): Promise<Pick<AvailableModelsState, 'groups' | 'harnessPolicy'>> {
   const [availRes, orRes] = await Promise.allSettled([
-    readAvailableModels<Record<string, Array<{ id: string; name: string; costPer1MTokens: number; harness?: string }>>>(),
+    readAvailableModels<Record<string, Array<{ id: string; name: string; costPer1MTokens: number | null; harness?: string }>>>(),
     readOpenRouterModels<{
       models: Array<{ id: string; name: string; promptCostPer1M: number | null }>;
       favorites: string[];
@@ -190,7 +190,7 @@ async function loadCatalog(): Promise<Pick<AvailableModelsState, 'groups' | 'har
         provider: prov,
         ...(isPickerHarness(m.harness) ? { harness: m.harness } : {}),
         costDisplay: formatCost(m.costPer1MTokens, prov),
-        costPer1MTokens: m.costPer1MTokens,
+        costPer1MTokens: m.costPer1MTokens ?? undefined,
       })),
     });
   }

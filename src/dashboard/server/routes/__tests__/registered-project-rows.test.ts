@@ -35,6 +35,17 @@ function withProjects(projects: Record<string, Record<string, unknown>>): void {
 }
 
 describe('registeredProjectRows', () => {
+  it('names a folder without Git, and says nothing for a repository or a missing folder (PAN-8091)', async () => {
+    await mkdir(join(home, 'notes'));
+    await mkdir(join(home, 'app', '.git'), { recursive: true });
+    withProjects({ notes: { path: join(home, 'notes') }, app: { path: join(home, 'app') }, gone: { path: join(home, 'gone') } });
+
+    const rows = registeredProjectRows();
+
+    expect(rows[0]).toMatchObject({ key: 'notes', plainFolder: true });
+    for (const row of rows.slice(1)) expect(row).not.toHaveProperty('plainFolder');
+  });
+
   it('own-issue-address.ac4: says GitHub for a linear project that reads its issues there', () => {
     withProjects({ lex: { issue_prefix: 'LEX', tracker: 'linear', github_repo: 'eltmon/lexerra' } });
 

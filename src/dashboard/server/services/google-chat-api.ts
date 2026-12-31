@@ -13,7 +13,7 @@
  * - `patienceMs` is how long a post may wait in all when Google or the Worker asks for time
  *   (`try_later`). Without it the post fails at once, and the caller's next pass tries again (D-13).
  * - `updateCard` replaces a card by the same key and `what` that `postCard` had, so nobody has to keep
- *   Google's name of the message (PAN-7719).
+ *   Google's name of the message (PAN-7719). `updateText` does the same for a text, with its first part only (PAN-8249).
  * - `file` loads one file of a message piece by piece (PAN-7891): the directory's socket takes no large frames.
  *
  * - `postFile` brings one file in pieces and then posts it as a message of its own (PAN-8250). It waits when it is
@@ -86,6 +86,8 @@ export interface GoogleChatFilePost {
   readonly bytes: Buffer;
 }
 
+export type GoogleChatTextPost = { readonly key: string; readonly what: string; readonly markdown: string };
+
 export interface GoogleChatCallOptions {
   readonly patienceMs?: number;
 }
@@ -101,6 +103,8 @@ export interface GoogleChatApi {
   postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<string | null>;
   /** Replaces the whole card that was posted in `space` with the same `key` and `what`. */
   updateCard(installationId: string, space: string, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<void>;
+  /** Replaces the text that was posted in `space` with the same `key` and `what`. One message, so only the first part. */
+  updateText(installationId: string, space: string, post: GoogleChatTextPost, options?: GoogleChatCallOptions): Promise<void>;
   /** The space of the person's direct messages with the app; null when they have none. */
   direct(installationId: string, person: string, options?: GoogleChatCallOptions): Promise<string | null>;
   /** The bytes of a file by the ticket that came with its message; null when it is larger than Overdeck passes on. */
@@ -134,6 +138,9 @@ function postIdOf(key: string, what: string, part: number): string {
   const digest = createHash('sha256').update(`${key}\n${what}`).digest('hex').slice(0, 32);
   return part === 1 ? digest : `${digest}-${part}`;
 }
+
+/** The messages that an answer becomes. */
+const partsOf = (markdown: string): string[] => splitMessage(keepLineBreaks(markdown));
 
 export function createGoogleChatApi({
   directory,
@@ -169,7 +176,7 @@ export function createGoogleChatApi({
     async post(installationId, to, post, { patienceMs = 0 } = {}) {
       const until = now() + patienceMs;
       const messages: IntegrationChatMessage[] =
-        'card' in post ? [{ kind: 'card', card: post.card }] : splitMessage(keepLineBreaks(post.markdown)).map((text) => ({ kind: 'text', text }));
+        'card' in post ? [{ kind: 'card', card: post.card }] : partsOf(post.markdown).map((text) => ({ kind: 'text', text }));
       for (const [index, message] of messages.entries()) {
         if (index > 0) await sleep(PART_PAUSE_MS);
         await patiently(until, () => send<'post'>(installationId, { op: 'post', postId: postIdOf(post.key, post.what, index + 1), ...to, message }));
@@ -199,6 +206,10 @@ export function createGoogleChatApi({
     },
     async updateCard(installationId, space, { key, what, card }, { patienceMs = 0 } = {}) {
       const message = { kind: 'card', card } as const;
+      await patiently(now() + patienceMs, () => send<'update'>(installationId, { op: 'update', postId: postIdOf(key, what, 1), space, message }));
+    },
+    async updateText(installationId, space, { key, what, markdown }, { patienceMs = 0 } = {}) {
+      const message = { kind: 'text', text: partsOf(markdown)[0]! } as const;
       await patiently(now() + patienceMs, () => send<'update'>(installationId, { op: 'update', postId: postIdOf(key, what, 1), space, message }));
     },
     async direct(installationId, person, { patienceMs = 0 } = {}) {

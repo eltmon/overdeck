@@ -10,8 +10,9 @@
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { approvalGate } from './approval-gate.js';
 import { startChatThreadRelay, type ChatRelayAsks, type ChatThreadRelay, type ChatThreadRelayOptions } from './chat-thread-relay.js';
+import type { ChatStatusPost } from './chat-status-line.js';
 import type { ChatTiePort } from './chat-tie-runner.js';
-import { isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi } from './google-chat-api.js';
+import { isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi, type GoogleChatCallOptions } from './google-chat-api.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT } from './google-chat-request.js';
 import { safeGoogleChatText } from './google-chat-text.js';
 import { TIE_HOW_TO_ANSWER } from './chat-tie-text.js';
@@ -37,8 +38,28 @@ function posting(api: Pick<GoogleChatApi, 'isOnline'>) {
   };
 }
 
+/** The post id follows from the question and this word, so nothing else has to be kept to change the line. */
+const STATUS = 'status';
+
+/** How the status line of a question is posted in its thread and changed there (PAN-8249). */
+export function googleChatStatusPost(
+  api: Pick<GoogleChatApi, 'post' | 'updateText'>,
+  { installationId, space, thread, eventId }: { readonly installationId: string; readonly space: string; readonly thread: string | null; readonly eventId: string },
+  options?: GoogleChatCallOptions,
+): ChatStatusPost {
+  const line = (markdown: string) => ({ key: `${STATUS}|${eventId}`, what: STATUS, markdown });
+  return {
+    post: async (text) => {
+      await api.post(installationId, { space, thread, viewer: null }, line(text), options);
+      return STATUS;
+    },
+    change: (_ref, text) => api.updateText(installationId, space, line(text), options),
+    mayRetry: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
+  };
+}
+
 /** How the tied spaces are posted to (PAN-7880). */
-export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'file'>): ChatTiePort {
+export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'updateText' | 'file'>): ChatTiePort {
   return {
     ...posting(api),
     name: GOOGLE_CHAT_NAME,
@@ -46,6 +67,7 @@ export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' |
     answerHint: TIE_HOW_TO_ANSWER,
     post: ({ installationId, place, thread, messageId }, post) =>
       api.post(installationId, { space: place, thread, viewer: null }, { key: `tie|${messageId}`, what: post.what, markdown: 'markdown' in post ? post.markdown : post.text }),
+    statusPost: ({ installationId, place, thread, eventId }) => googleChatStatusPost(api, { installationId, space: place, thread, eventId }),
     loadFile: ({ installationId, place }, { ref }) => loadGoogleChatFile(api, installationId, place, ref),
   };
 }

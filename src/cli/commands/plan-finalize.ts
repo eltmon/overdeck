@@ -29,6 +29,7 @@ import { resolvePlanCritic } from '../../lib/planning/plan-critic-model.js';
 import { dispatchPlanCritic } from '../../lib/planning/plan-critic-dispatch.js';
 import { inlineLimitExcess, inlinePlanPending, stagedOutsidePan } from '../../lib/planning/inline-plan.js';
 import { planNeedsNumberedItems } from '../../lib/projects/plan-place.js';
+import { isPlainFolderIssue } from '../../lib/projects/plain-folder.js';
 import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
 import { reviewAcceptanceCriteria } from '../../lib/jev/acceptance-criteria.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../../lib/planning/auto-spawn-consent.js';
@@ -691,6 +692,9 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
       console.log(chalk.green(`✓ Plan committed. Continue with pan task next ${issueId}.`));
     } else if (inline) {
       console.log(chalk.red(`✗ The plan was not committed: ${promoteError ?? 'complete-planning failed'}. Fix the cause and run pan plan finalize again.`));
+    } else if (promoted && isPlainFolderIssue(issueId)) {
+      console.log(chalk.green(`✓ Plan saved in ${join(workspacePath, PAN_DIRNAME, 'specs')}. Nothing was committed: this project is a folder without Git.`));
+      console.log(chalk.dim('Building needs a Git repository.'));
     } else if (promoted) {
       console.log(chalk.green(`✓ Plan committed on the feature branch (feature/${issueId.toLowerCase()}); it reaches main when the PR merges. Issue is ready for implementation.`));
       if (promoteMessage) console.log(chalk.dim('  ' + promoteMessage));

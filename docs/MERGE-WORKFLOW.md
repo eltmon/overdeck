@@ -348,6 +348,16 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    depends on hinges on it, the PR facts carry an `error` instead of reading
    the marker as untrusted, so the merge gate and the ready set hold on an
    unknown verdict rather than read it as "not approved" (PAN-6710).
+
+   **A cancelled check of an optional workflow does not block** (PAN-8242).
+   "Checks green" leaves out a `CANCELLED` or `STALE` check whose workflow run
+   holds no CI test job, such as a cancelled Windows trial: GitHub keeps that
+   check on the head, and what Overdeck requires is the run with the test job.
+   `pan pr wait`, the scheduler's listing and the merge gate share this rule
+   (`withoutAbandonedRuns` in `src/lib/ci/checks-rule.ts`). These still block:
+   a cancelled job of the run that holds the test job, a check that failed or
+   still runs in any workflow, and a cancelled check when the head has no test
+   job or the row does not name its run.
 4. **Human clicks the dashboard Merge button** (or `gh pr merge`), or the
    auto-merge executor merges a scheduled entry. Both go through
    `triggerMerge`, which re-reads readiness from the merge gate alone and
@@ -1470,11 +1480,13 @@ and logs each reap as a warning that completion missed it.
 Docker cleanup happens at merge time because orphaned networks from merged
 workspaces accumulate and eventually block new workspace creation ("all
 predefined address pools have been fully subnetted" — Docker's default pool
-supports ~31 bridge networks). NEVER remove this cleanup step.
+supports ~31 bridge networks). New stacks take a subnet outside that pool
+(PAN-8174, [The networks of workspace stacks](WORKSPACES-AND-PROJECTS.md#the-networks-of-workspace-stacks-pan-8174)),
+but older stacks and other tools still use it. NEVER remove this cleanup step.
 
 The daemon can refuse below that count: Docker skips pool subnets that overlap
 host routes, so on the dev host it refused at 30 bridges (PAN-6752). A refused
-rebuild records the bridge count in
+rebuild records the count of bridges in the pool in
 `~/.overdeck/cache/docker-bridge-pool-refusal.json`, and the bridge-pool patrol
 and `pan doctor` then use that count as the limit while the record is valid:
 younger than 7 days, taken under the same daemon.json pools, and not
@@ -1494,7 +1506,9 @@ its containers (PAN-3900). `docker compose down` alone leaks the network when
 shared infra (overdeck-traefik) is still attached or the compose files are
 gone, so `stopWorkspaceDocker` and `teardownWorkspaceDockerByName`
 ([`src/lib/workspace-manager/docker.ts`](../src/lib/workspace-manager/docker.ts))
-finish with `removeComposeProjectNetworks`: every network labeled with the
+finish with `removeComposeProjectNetworks`, the one function that removes a
+stack's networks; the release after a stop and the eviction call it too: every
+network labeled with the
 compose project (`_devnet`, `_default`, custom names) is freed (its own
 containers removed, foreign ones only disconnected) and removed. Paths that
 remove a worktree out of band tear the stack down by name first: swarm slot

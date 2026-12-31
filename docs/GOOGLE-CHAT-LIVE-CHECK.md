@@ -253,6 +253,7 @@ One defect: after every start of an issue the thread also says "Your message did
    - on person A's account object, for the `google-chat` rows of `integration_installs` and `integration_events`.
 
    Every count is 0. "No such table" counts as 0, because the objects differ. A direct message by person B then gets "not connected". Without Data Studio, use that answer and an empty `pan integrations list`, and say so in the evidence.
+8. **One status line** ([PAN-8249](https://github.com/eltmon/overdeck/issues/8249)). Do this before step 7, on a version with the approval gate. Person B is on the list for this step only. Person B asks a question, and person A approves it. The line "Your message waits for … approval." changes in place to "… approved your message.". The thread has no second line, and person B gets no notification for the change. If Google refuses the change, the first line stays and the answer still comes; write that down as a finding.
 
 ## Clean-up
 

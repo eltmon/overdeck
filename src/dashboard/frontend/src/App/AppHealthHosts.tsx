@@ -245,7 +245,7 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
   );
 }
 
-/** CLIProxy down banner — shown when the GPT subscription sidecar is not running and somebody has an account in it (PAN-8159); the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
+/** CLIProxy down banner — shown when the GPT subscription sidecar is not running, a model needs it and somebody has an account in it (PAN-8132, PAN-8159); the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
 export function CliproxyDownBanner() {
   const queryClient = useQueryClient();
   const polling = usePageStatusPolling('cliproxy', 60_000);

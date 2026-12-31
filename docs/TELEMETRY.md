@@ -69,7 +69,8 @@ Settings API and shown in **Settings → Telemetry**.
 Vitest (`VITEST` set) and `NODE_ENV=test` still block telemetry unconditionally,
 as they did before automatic exclusions existed — a belt-and-braces check
 inside `AnalyticsService`, independent of `resolveTelemetryState()`. Every CI
-workflow (`ci.yml`, `windows-smoke.yml`, `windows-conversation.yml`) and every test harness that spawns a
+workflow (`ci.yml`, `windows-smoke.yml`, `windows-conversation.yml`,
+`windows-terminal.yml`) and every test harness that spawns a
 real server or CLI process additionally sets `OVERDECK_TELEMETRY=0` itself, so
 a CI run or test process never relies on the auto-exclusion alone.
 
@@ -596,6 +597,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/work/projects`
 - `/api/machines/work/projects/:jobId`
 - `/api/machines/work/workers`
+- `/api/managed-bots`
+- `/api/managed-bots/find`
 - `/api/memory/inject`
 - `/api/memory/session/start`
 - `/api/memory/turn`
@@ -706,10 +709,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/telemetry/client-config`
 - `/api/tickets/:key/work`
 - `/api/to-approve`
+- `/api/to-approve/:id/answer-first`
 - `/api/to-approve/:id/approve`
+- `/api/to-approve/:id/automatic`
 - `/api/to-approve/:id/decline`
 - `/api/to-approve/:id/files/:n`
+- `/api/to-approve/:id/hold`
 - `/api/to-approve/notice-seen`
+- `/api/to-approve/people`
 - `/api/ui/open`
 - `/api/usage-limit-hold`
 - `/api/usage-limit-hold/:id/auto-continue`
@@ -799,6 +806,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `linear-mcp-auth`
 - `linked-conversations`
 - `machines`
+- `managed-bots`
 - `mcp`
 - `mcp-oauth`
 - `memory`
@@ -1001,6 +1009,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `link_machine_wait`
 - `link_pull_request`
 - `list_bot_tasks`
+- `list_bots`
 - `list_conversations`
 - `list_machines`
 - `list_order_book_candidates`

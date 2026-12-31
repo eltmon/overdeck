@@ -30,6 +30,8 @@
  * PAN-7895: the owner's first mention in a channel offers it to them, so that they can allow its people.
  * A group message is not offered, because Slack gives Overdeck neither its name nor its people.
  *
+ * PAN-8249: "waits for approval" and "approved" are one line of the thread (`chat-status-line.ts`).
+ *
  * How the work is claimed, started and followed is `chat-delegation.ts`, which every chat provider
  * shares. This file is its Slack side: what a record names, what a post is, and who may answer an ask.
  * The request text of an open project question waits in memory only (D-10). Logs carry one line per
@@ -42,11 +44,13 @@ import { chatFileFacts, chatQuote, type ChatQuoteFacts, type DelegationCommand, 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
-import { AnswerFilesRefused, type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
+import { AnswerFilesRefused } from './approval-answer-files.js';
+import { type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
 import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
+import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
@@ -59,7 +63,7 @@ import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
 import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, shownSlackText, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, slackSyntax, type SlackRequest, type SlackStart } from './slack-request.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
-import { slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
+import { slackStatusPost, slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
 import { createSlackWebApi, isSlackTransient, loadSlackFile, SlackApiError, type SlackWebApi } from './slack-web-api.js';
 
@@ -71,6 +75,8 @@ export interface SlackHandlerDeps extends ChatDelegationDeps<SlackThreadRecord> 
   readonly api: SlackWebApi;
   /** The answers to questions and permission requests in direct messages (PAN-6602). */
   readonly asks: Pick<SlackAsks, 'click' | 'reply' | 'idle'>;
+  /** The one status line of a question (PAN-8249). */
+  readonly status: Pick<ChatStatusLines, 'show'>;
   config(): Promise<NormalizedIntegrationsConfig['slack']>;
   readonly github: GitHubProjectLookups;
 }
@@ -171,6 +177,7 @@ function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
 function defaultDeps(): Omit<SlackHandlerDeps, 'store' | 'api' | 'asks'> {
   return {
     ...defaultChatDeps(),
+    status: chatStatusLines,
     config: async () => (await loadConfigNoMigration()).config.integrations.slack,
     github: githubProjectLookups,
   };
@@ -261,6 +268,10 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
       async tell(command, text): Promise<void> {
         const ask = askOf(command, null);
         if (ask !== null) await chat.tellWriter(ask, text);
+      },
+      async status(command, status, text) {
+        const ask = askOf(command, null);
+        if (ask !== null) await deps.status.show({ provider: 'slack', ...ask }, status, text, slackStatusPost(deps.api, ask));
       },
       async current(command) {
         const ask = askOf(command, null);

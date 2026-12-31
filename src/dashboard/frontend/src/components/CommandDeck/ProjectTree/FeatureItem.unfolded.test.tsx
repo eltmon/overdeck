@@ -59,11 +59,12 @@ describe('the unfolded issue row (PAN-8031)', () => {
     renderRow({ feature: makeFeature({ sessions: [makeSession()] }) });
     const agent = row().querySelector<HTMLElement>('[data-section="SessionNode"]')!;
     const own = within(row()).getAllByRole('button').filter((button) => !agent.contains(button));
-    expect(own).toHaveLength(3);
+    expect(own).toHaveLength(2);
     expect(own[0]).toHaveAccessibleName('Collapse sessions');
     expect(own[1]).toHaveAccessibleName('Full page');
-    expect(own[2]).toHaveTextContent('The title');
-    expect(within(row()).queryAllByRole('link')).toEqual([]);
+    const links = within(row()).getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('The title');
     expect(row()).not.toHaveTextContent(/#42|UAT|Containers|Merge$/);
     expect(screen.getByTestId('issue-state-words')).toHaveTextContent('Approved, waits for the merge');
   });
@@ -88,7 +89,7 @@ describe('the unfolded issue row (PAN-8031)', () => {
 
   it('opens the menu of the issue on a right-click of the row', () => {
     renderRow();
-    fireEvent.contextMenu(screen.getByText('The title').closest('button')!);
+    fireEvent.contextMenu(screen.getByText('The title').closest('a')!);
     expect(within(screen.getByRole('menu')).getByText('Issue actions')).toBeInTheDocument();
   });
 

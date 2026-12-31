@@ -55,7 +55,11 @@ function fakeReadiness(world: FakeWorld): StartReadinessDeps {
   const startedAt = new Date(0).toISOString();
   return {
     installer: {
-      report: () => ({ starting: false, targets: { claude: { block: null, job } } as never }),
+      report: () => {
+        // The install has ended when the program is there.
+        if (job.state === 'running' && world.ready.agent) job = { state: 'succeeded', trigger: job.trigger, startedAt: job.startedAt, finishedAt: job.startedAt };
+        return { starting: false, targets: { claude: { block: null, job } } as never };
+      },
       start: vi.fn((_target, trigger) => {
         job = world.ready.installFails
           ? { state: 'failed', trigger, startedAt, finishedAt: startedAt, message: 'no space left' }

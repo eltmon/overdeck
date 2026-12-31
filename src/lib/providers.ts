@@ -10,11 +10,12 @@ import { join } from 'path';
 import { GROK_BUILD_MODELS, type ModelId, type GrokModel } from './settings.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { getPiFamilyProfile } from './runtimes/pi-family.js';
+import { gatewayProviderId, isGatewayModel, parseGatewayModel } from './fleet/gateway-model-id.js';
 import { getOpenAICompatibleProxyBaseUrl } from './openai-compatible-proxy.js';
 import { MODEL_DEPRECATIONS } from './model-capabilities.js';
 import { launchModelId } from './model-retirements.js';
 
-export type ProviderName = 'anthropic' | 'kimi' | 'openai' | 'google' | 'minimax' | 'zai' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'groq' | 'cerebras' | 'mistral' | 'quantumllama' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'ollama';
+export type ProviderName = 'anthropic' | 'kimi' | 'openai' | 'google' | 'minimax' | 'zai' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'groq' | 'cerebras' | 'mistral' | 'quantumllama' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'ollama' | 'custom';
 
 /**
  * Provider configuration
@@ -330,6 +331,17 @@ export const PROVIDERS: Record<ProviderName, ProviderConfig> = {
     tested: true,
     description: 'Local models served by Ollama (>= 0.14, Anthropic Messages API) on the claude-code harness. Model ids are ollama:<tag>.',
   },
+  custom: {
+    name: 'custom',
+    displayName: 'Custom gateway',
+    compatibility: 'direct',
+    defaultHarness: 'pi',
+    authType: 'static',
+    // Dynamic: the models of each models.providers.custom entry, addressed as custom:<name>/<model id>.
+    models: [],
+    tested: true,
+    description: 'Named OpenAI-compatible gateways from models.providers.custom (PAN-8204). Model ids are custom:<name>/<model id>.',
+  },
 };
 
 /**
@@ -450,6 +462,7 @@ export function getProviderForModel(modelId: ModelId | string): ProviderConfig {
   // First, before every other branch: an Ollama tag can contain '/' (hf.co/... pulls)
   // and would otherwise be read as an OpenRouter id by the slash catch-all below.
   if (modelId.startsWith('ollama:')) return PROVIDERS.ollama;
+  if (isGatewayModel(modelId)) return PROVIDERS.custom;
   if (PROVIDERS.meta.models.includes(modelId)) return PROVIDERS.meta;
   // OpenRouter model IDs always contain '/' (e.g. 'qwen/qwen3.6-plus:free'),
   // except for explicitly supported slash-delimited providers such as Nous Portal.
@@ -779,6 +792,8 @@ export function qualifyPiModel(modelId: string, harness?: string): string {
   // segment that pi and omp would read as the provider (verified: bare
   // `openai/gpt-oss-20b` binds groq on both, PAN-5212), so every id gets its
   // pi provider in front.
+  const gateway = parseGatewayModel(modelId);
+  if (gateway) return `${gatewayProviderId(gateway.gateway)}/${gateway.modelId}`;
   const piProvider = piFamilyProviderForModel(modelId, harness);
   return piProvider ? `${piProvider}/${modelId}` : modelId;
 }

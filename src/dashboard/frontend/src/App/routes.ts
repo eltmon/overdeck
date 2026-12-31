@@ -62,8 +62,8 @@ export function getLastTab(): Tab | null {
 export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
-  // PAN-1234: until /issues/:id has found its project, and for an issue without one, the user's last
-  // surface shows, defaulting to Pipeline when there is no prior tab.
+  // PAN-1234: the user's last surface stands under the drawer of /issues/:id, defaulting to Pipeline when there
+  // is no prior tab. While the issue waits for its project, IssueAddressRoute shows a line instead (PAN-8168).
   if (path.startsWith('/issues/')) {
     return getLastTab() ?? 'pipeline';
   }
@@ -106,16 +106,15 @@ export function getIssueIdFromPath(path = window.location.pathname): string | nu
 }
 
 /**
- * Parse a cockpit deep-link `/command-deck/<project>/<issue>` into its parts, or
- * null when the path is not a cockpit route. Lets a reload/bookmark/back-button
- * restore the exact issue cockpit tab (panes are otherwise localStorage-only).
+ * The issue that the address opens (PAN-8168); null for another path, and for an address with `?issue=`, which is a page
+ * under an open drawer.
  */
-export function getCockpitRouteFromPath(path = window.location.pathname): { project: string; issue: string } | null {
-  const m = path.match(/^\/command-deck\/([^/]+)\/([^/]+)$/);
-  if (!m) return null;
-  const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
-  return { project: dec(m[1] ?? ''), issue: dec(m[2] ?? '') };
+export function getIssueAddress(): string | null {
+  return new URLSearchParams(window.location.search).has('issue') ? null : getIssueIdFromPath();
 }
+
+// In a file of its own, because a link in a chat text reads it and this file imports the chat.
+export { getCockpitRouteFromPath } from '../lib/cockpitRoute';
 
 /**
  * Parse a project-home deep-link `/command-deck/<project>`. The issue cockpit

@@ -1,0 +1,684 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T01:14:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8249: Connected chat space: \"The conversation is busy\" and other status lines are noise when somebody asks several things",
+    "updated": "2026-12-31T01:18:12.663Z"
+  },
+  "plan": {
+    "id": "pan-8249",
+    "title": "Connected chat space: \"The conversation is busy\" and other status lines are noise when somebody asks several things",
+    "status": "running",
+    "uid": "b94fef29-7692-4509-af00-67dd880f5212",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T01:14:00Z",
+    "updated": "2026-12-31T01:18:12.663Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8249",
+        "label": "PAN-8249",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "chat-ties",
+      "approval-gate"
+    ],
+    "narratives": {
+      "Problem": "A question in a connected chat place can give several status lines that nobody has to act on, one of them for each message that waits.",
+      "Proposal": "Post nothing while a message waits, keep one status message for each question that is changed in place, and show the waiting messages to the operator in Overdeck.",
+      "NonGoals": "- No parallel answers to several questions of one place\n- No change of the order, the limit of 20 waiting messages or the end after a day\n- No change of the texts or posts of Linear, GitHub, Jira and Rally\n- No change of the overdeck.ai Worker and no Worker deploy\n- No setting, environment variable or feature flag for this behavior\n- The status line is not deleted or changed when the answer arrives\n- No change of the progress lines of issues and conversations that a thread started itself (chat-thread-relay.ts)\n- No change of the introduction, the closing lines and the hint how to answer\n- No new HTTP route, notification or Needs you entry for waiting messages\n- A message that already waited for approval during the update may still get one line of the old and one of the new kind"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A waiting message is silent for every reason, also when the operator must answer a question first",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "needsOperator of a delivered question is a state of the status line, not a post of its own",
+        "rationale": "PRD D-1: nobody in the place can act on it, and Needs you shows it to the operator"
+      },
+      {
+        "summary": "The introduction, declined and expired stay posts of their own",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The status line has a small store of its own, shared by the gate and the runner",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "After a restart in the middle of the first post, the line may stay at its first text",
+        "rationale": "PRD D-4: rule 2 and the restart test forbid a second post"
+      },
+      {
+        "summary": "The single line also holds for Slack and Google Chat places without a connected conversation, and for direct messages",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The 30 seconds and 30 minutes before still working stay",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The operator sees writer, first words and age of each waiting message, not only a number",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The same message sent again while it waits gets no second status line in Slack and Google Chat",
+        "rationale": "PRD WI-4: it is the same question in the same thread, and rule 2 allows one line"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One contract: the status line of a question is one message only when the gate, both providers and the runner use the same record, so a part that ships alone still posts two lines. About half of the files are tests and documentation pages; the production change is small in each file.",
+      "expectedBehaviors": [
+        {
+          "id": "waiting-is-silent",
+          "expected": "A message that only waits for its turn posts no line, in Google Chat and in Slack.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No `busy` line, in Google Chat and in Slack"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-says-nothing",
+            "criterion": "waiting-says-nothing.ac1"
+          }
+        },
+        {
+          "id": "answers-in-order",
+          "expected": "Several questions in a row are answered in order, and each answer names its question as today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "each is kept in order, and each answer names its question, as today"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-says-nothing",
+            "criterion": "waiting-says-nothing.ac1"
+          }
+        },
+        {
+          "id": "one-status-line",
+          "expected": "Waits for approval, approved and still working are one message that is changed in place.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "are one message of Overdeck that is changed in place, where the service allows it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "runner-status-line",
+            "criterion": "runner-status-line.ac1"
+          }
+        },
+        {
+          "id": "first-line-only",
+          "expected": "Where a message cannot be changed, only the first line is posted.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Where it does not, only the first line is posted"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "status-line-store",
+            "criterion": "status-line-store.ac3"
+          }
+        },
+        {
+          "id": "act-lines-stay",
+          "expected": "Every line that a person must act on still arrives.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Lines that a person must act on stay"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "runner-status-line",
+            "criterion": "runner-status-line.ac3"
+          }
+        },
+        {
+          "id": "operator-sees-queue",
+          "expected": "Overdeck shows what waits and for how long.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The operator still sees in Overdeck what waits and for how long"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "operator-sees-queue",
+            "criterion": "operator-sees-queue.ac1"
+          }
+        },
+        {
+          "id": "restart-no-double",
+          "expected": "A restart posts nothing twice.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a restart in between posts nothing twice"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "status-line-store",
+            "criterion": "status-line-store.ac2"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "status line of a question",
+          "owner": "runner-status-line",
+          "check": "A message of another person waits, is approved, the server restarts, and the work takes more than 30 minutes: the fake provider has one status post with later changes, then the answer"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8249-connected-chat-space-the-conversation-is-busy-and-other-status-lines-are-noise-when-somebody-asks-several-things.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "waiting-says-nothing",
+        "title": "A message that waits for its turn says nothing in its place",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:14:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8249",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-8249.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:docs ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8249.md: remove the waiting line from the runner and the text table, and keep stored messages that already heard it."
+        },
+        "items": [
+          {
+            "id": "waiting-says-nothing.ac1",
+            "title": "Given a connected Slack channel or Google Chat space whose conversation works, when five messages arrive and each turn ends within 30 seconds, then the place receives no line about waiting and exactly five answers in the order of the questions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-says-nothing.ac2",
+            "title": "Given a new question in a Google Chat space, when it was answered after waiting, then its answer still begins with the line that names the writer and the question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-says-nothing.ac3",
+            "title": "Given a waiting message behind a running turn, a usage limit, an open question or an open menu, when several passes run, then nothing is posted, and the message is delivered when the conversation is free",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-says-nothing.ac4",
+            "title": "Given a stored message with told ['busy'] from before the update, when the store is read again, then the message is preserved and is delivered in its turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-says-nothing.ac5",
+            "title": "The Google Chat and Slack pages say that a waiting message gets no line, and changelog.d/pan-8249.md contains an entry under Improved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-line-store",
+        "title": "One status message for a question that can be changed in place",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:14:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8249",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-status-line.ts",
+            "src/dashboard/server/services/__tests__/chat-status-line.test.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts",
+            "src/dashboard/server/services/google-chat-relay.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-status-line.test.ts src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "gate-status-line",
+            "runner-status-line"
+          ],
+          "owns": [
+            "post and change the one status message of a question"
+          ],
+          "interfaces": [
+            {
+              "name": "status line of a question",
+              "expects": "one record for each provider|installationId|eventId in chat-status-lines.json, written only by ChatStatusLines.show; waits, then approved, then needsOperator or stillWorking; the same or an earlier status does nothing"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8249.md: build ChatStatusLines with its file, and the calls of both providers that post and change one text message."
+        },
+        "items": [
+          {
+            "id": "status-line-store.ac1",
+            "title": "Given a question without a status line, when waits, approved and stillWorking are shown in that order, then the provider receives one post and two changes of that same message; the Slack update request contains channel, ts, the new text and empty blocks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-line-store.ac2",
+            "title": "Given a restart after the record was written and before the post was confirmed, when the same or a later status is shown, then nothing more is posted for that question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-line-store.ac3",
+            "title": "Given a change that the provider refuses for good, when it fails, then no new message is posted, and the question gets no further status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-line-store.ac4",
+            "title": "Given a first post that fails for now, when the status is shown again, then the post is tried again; given a late approved after stillWorking, then the line keeps stillWorking",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-line-store.ac5",
+            "title": "The file chat-status-lines.json has mode 0600, contains no message text and no name, and a write deletes records older than 10 days",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-sees-queue",
+        "title": "Overdeck shows which messages of a connected place wait, and for how long",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:14:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8249",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/chat-ties.ts",
+            "src/dashboard/server/routes/__tests__/chat-ties.test.ts",
+            "src/dashboard/frontend/src/components/chat/chatTies/ChatTieBar.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/chatTiesApi.ts",
+            "src/dashboard/frontend/src/components/chat/chatTies/__tests__/ChatTieBar.test.tsx",
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts",
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/chat-ties.test.ts src/dashboard/frontend/src/components/chat/chatTies/__tests__/ChatTieBar.test.tsx tests/unit/cli/integrations.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:docs ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8249.md: add the waiting messages to the connection rows, the line above the message box and the CLI."
+        },
+        "items": [
+          {
+            "id": "operator-sees-queue.ac1",
+            "title": "Given two messages in the state waiting, when the operator opens the connected conversation, then the line above the message box shows how many wait and the age of the oldest, and opening it shows writer, first words and age of each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-sees-queue.ac2",
+            "title": "Given no waiting message, or a server that sends no queue, when the line renders, then it shows no text about waiting and throws no error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-sees-queue.ac3",
+            "title": "Given waiting messages, when pan integrations connections runs, then it prints their number and when the oldest came; without queue it prints the number as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-sees-queue.ac4",
+            "title": "The Google Chat and Slack pages say where Overdeck shows what waits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-status-line",
+        "title": "Waiting for approval and approved are one line that changes in place",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:14:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8249",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "configuration/to-approve.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md",
+            "src/dashboard/server/services/__tests__/factory-intake.test.ts",
+            "docs/SLACK-LIVE-CHECK.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/services/__tests__/factory-intake.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The five named test files pass",
+            "The type-check and lint:docs end without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "excludes": [
+            "post and change the one status message of a question"
+          ],
+          "interfaces": [
+            {
+              "name": "status line of a question",
+              "expects": "one record for each provider|installationId|eventId in chat-status-lines.json, written only by ChatStatusLines.show; waits, then approved, then needsOperator or stillWorking; the same or an earlier status does nothing"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8249.md: let the approval gate show its two status texts through an optional door call that Slack and Google Chat implement."
+        },
+        "items": [
+          {
+            "id": "gate-status-line.ac1",
+            "title": "Given a message of another person in Slack or Google Chat, when the owner approves it, then its thread contains one status message, whose text changes from the waiting line to the approved line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-status-line.ac2",
+            "title": "Given the same text sent again in the same thread while it waits, when the gate takes it as a repeat, then Slack and Google Chat receive no second status line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-status-line.ac3",
+            "title": "Given a door without the status call, such as GitHub, Jira, Rally, or Linear behind the shared intake, when a message waits and is approved, then it receives both texts through tell as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-status-line.ac4",
+            "title": "When a message is declined, expires, meets a full list, starts nothing, or its answer waits for or is kept by the owner, then that line is sent as a post of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-status-line.ac5",
+            "title": "The page To approve says that the first line changes after the approval, and its example shows one line in place of two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "runner-status-line",
+        "title": "The conversation's progress goes on in the same status line",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:14:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8249",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts",
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/frontend/tests/pan-7880-chat-ties.spec.ts",
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "src/dashboard/server/routes/__tests__/chat-ties.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/routes/__tests__/chat-ties.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "The type-check and lint:docs end without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "excludes": [
+            "post and change the one status message of a question"
+          ],
+          "interfaces": [
+            {
+              "name": "status line of a question",
+              "expects": "one record for each provider|installationId|eventId in chat-status-lines.json, written only by ChatStatusLines.show; waits, then approved, then needsOperator or stillWorking; the same or an earlier status does nothing"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8249.md: show needsOperator and stillWorking of a delivered question through the shared status line."
+        },
+        "items": [
+          {
+            "id": "runner-status-line.ac1",
+            "title": "Given a question of another person that is approved and then worked on for more than 30 minutes, with a restart after the approval, when it is answered, then its thread received one status post, changed in place, and the answer is one more post",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner-status-line.ac2",
+            "title": "Given a delivered question whose conversation asks the operator something, when the operator answers in Overdeck, then the same line changes from waiting for the operator to still working",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner-status-line.ac3",
+            "title": "When a message was lost or not confirmed, the conversation is gone, stopped or interrupted, files were left out, the answer waits for the owner, or a day passed without an answer, then that line is sent as a post of its own; a place with 20 waiting messages still hears that too many wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner-status-line.ac4",
+            "title": "Given a status post that the provider refuses for good, when further passes run, then it is not tried again and one activity warning is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner-status-line.ac5",
+            "title": "Given a stored message that heard stillWorking or needsOperator before the update, when passes run after it, then no further status is posted for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "waiting-says-nothing",
+        "to": "operator-sees-queue",
+        "type": "blocks"
+      },
+      {
+        "from": "status-line-store",
+        "to": "gate-status-line",
+        "type": "blocks"
+      },
+      {
+        "from": "status-line-store",
+        "to": "runner-status-line",
+        "type": "blocks"
+      },
+      {
+        "from": "waiting-says-nothing",
+        "to": "runner-status-line",
+        "type": "blocks"
+      },
+      {
+        "from": "operator-sees-queue",
+        "to": "runner-status-line",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-status-line",
+        "to": "runner-status-line",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

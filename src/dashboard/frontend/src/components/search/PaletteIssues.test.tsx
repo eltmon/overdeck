@@ -52,7 +52,8 @@ describe('Issues in the command palette', () => {
     fireEvent.click(link);
     expect(onClose).not.toHaveBeenCalled();
     expect(useDashboardStore.getState().drawer.issueId).toBeNull();
-    fireEvent.click(screen.getByText(closed.title));
+    // The link itself: from a text inside it, happy-dom follows the address before React prevents that.
+    fireEvent.click(screen.getByRole('link', { name: closed.title }));
     await settle();
     expect(useDashboardStore.getState().drawer.issueId).toBe('ABC-42');
     expect(location.pathname).toBe('/context');

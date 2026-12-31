@@ -21,6 +21,7 @@ import { useRef } from 'react';
 
 import { BoardColumnNav } from '../KanbanBoard/BoardColumnNav';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { IssueOpener } from '../issue-link/IssueOpener';
 import { formatAge, formatDuration } from '../../lib/flywheelApi';
 import { Money } from '../shared/Money';
@@ -102,9 +103,9 @@ export function FlywheelIssueCard({ row, nowMs, onNavigateIssue }: {
   const since = row.stageSince ? Date.parse(row.stageSince) : NaN;
   const inStage = Number.isFinite(since) ? formatDuration(nowMs - since) : '';
   return (
-    <button
-      type="button"
-      onClick={() => onNavigateIssue?.(row.issueId)}
+    <IssueAnchor
+      issueId={row.issueId}
+      onOpen={onNavigateIssue && (() => onNavigateIssue(row.issueId))}
       data-testid={`flywheel-card-${row.issueId}`}
       data-attention={row.attention}
       data-stage={stage}
@@ -153,7 +154,7 @@ export function FlywheelIssueCard({ row, nowMs, onNavigateIssue }: {
           last: {row.lastActivity.label} · {formatAge(row.lastActivity.at, nowMs)}
         </span>
       )}
-    </button>
+    </IssueAnchor>
   );
 }
 

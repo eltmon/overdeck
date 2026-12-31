@@ -25,6 +25,9 @@
  * never echoed and never put in an error: a parse error is swallowed, and a
  * failed write logs only the error's name.
  *
+ * A secret whose name is the `keyRef` of a configured custom gateway (PAN-8204)
+ * goes to the gateway key store instead, and the agent gets no file.
+ *
  * `/linked` resolves a machine-link request after the operator linked a
  * machine. It reads only `environmentId` from the body and takes the label
  * from the active link with that environment id, so a pairing link or a
@@ -40,6 +43,9 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { listAccessTokens } from '../../../lib/access-tokens.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { listLinks } from '../../../lib/anywhere/link-store.js';
+import { loadConfigSync } from '../../../lib/config-yaml.js';
+import { forgetGatewayCatalogs } from '../../../lib/fleet/gateway-catalog.js';
+import { usableGatewayKey, writeGatewayKey } from '../../../lib/fleet/gateway-keys.js';
 import { jsonResponse } from '../http-helpers.js';
 import {
   type AgentRequestKind,
@@ -85,6 +91,7 @@ export interface AgentRequestRow {
 
 const ROOT_ONLY = { error: 'only the internal token or the root session can answer agent requests', code: 'root-only' } as const;
 const BAD_VALUE = { error: `value must be a non-empty string of at most ${SECRET_VALUE_MAX_BYTES} bytes`, code: 'bad-value' } as const;
+const BAD_GATEWAY_KEY = { error: 'the key of a gateway must be printable characters without spaces', code: 'bad-value' } as const;
 const BAD_ENVIRONMENT_ID = { error: 'environmentId must be a string of 1 to 200 characters', code: 'bad-environment-id' } as const;
 const UNKNOWN_MACHINE = { error: 'no active link to that machine', code: 'unknown-machine' } as const;
 const AGENT_STOPPED = { error: 'the agent stopped; its request expired', code: 'agent-stopped' } as const;
@@ -157,6 +164,12 @@ export function handleAgentRequestList(deps: AgentRequestsRouteDeps = {}): SelfR
   return { status: 200, body: { requests: rows } };
 }
 
+/** PAN-8204: the configured gateway whose key this secret is, or null. Its key goes to the key store, never to the agent. */
+function gatewayForKeyRef(name: string): string | null {
+  const gateways = loadConfigSync().config.customGateways?.gateways;
+  return [...(gateways?.values() ?? [])].find((gateway) => gateway.keyRef === name)?.name ?? null;
+}
+
 /** `POST /api/agent-requests/:id/secret` with `{ value }`. */
 export async function handleAgentRequestSecret(
   credential: DashboardCredential | null,
@@ -182,17 +195,21 @@ export async function handleAgentRequestSecret(
     return { status: 409, body: AGENT_STOPPED };
   }
 
-  let file: string;
+  const gateway = gatewayForKeyRef(name);
+  if (gateway && usableGatewayKey(value) === null) return { status: 400, body: BAD_GATEWAY_KEY };
+  let file: string | undefined;
   try {
-    file = await writeAgentSecretFile(ownerDir, name, value);
+    if (gateway) await writeGatewayKey(name, value);
+    else file = await writeAgentSecretFile(ownerDir, name, value);
   } catch (error) {
     // The name only: an fs message can quote input.
     console.warn(`[agent-requests] secret write failed for ${id}: ${(error as Error).name}`);
     return { status: 500, body: WRITE_FAILED };
   }
 
-  if (!requests.settle(id, 'delivered', { file })) return notPending(requests.getForAnswer(id)?.view.status ?? 'expired');
-  emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message: `Secret ${name} delivered to ${view.label}` });
+  if (gateway) forgetGatewayCatalogs();
+  if (!requests.settle(id, 'delivered', file === undefined ? undefined : { file })) return notPending(requests.getForAnswer(id)?.view.status ?? 'expired');
+  emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message: gateway ? `Key of the custom gateway ${gateway} stored for ${view.label}` : `Secret ${name} delivered to ${view.label}` });
   return { status: 200, body: { requestId: id, status: 'delivered' } };
 }
 

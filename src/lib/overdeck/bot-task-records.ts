@@ -17,8 +17,11 @@
  * handle is used, rather than as a schema top-up in `infra.ts`: that file is at
  * its file-size ceiling (the `agent-request-records.ts` pattern).
  */
+import { isManagedBotId } from '@overdeck/contracts';
+
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from './infra.js';
+import { managedBotDispatchStatus } from './managed-bot-records.js';
 
 export type BotTaskStatus = 'queued' | 'claimed' | 'done' | 'failed' | 'expired';
 export type BotTaskEndedStatus = 'done' | 'failed' | 'expired';
@@ -84,7 +87,7 @@ export interface BotTaskInsertLimits {
   maxLiveBytes: number;
 }
 
-export type BotTaskInsertOutcome = 'inserted' | 'inbox-full' | 'storage-full';
+export type BotTaskInsertOutcome = 'inserted' | 'inbox-full' | 'storage-full' | 'bot-unavailable';
 
 /** `claimBotTask`'s answer (D-12). `unknown` covers a task of another client. */
 export type BotTaskClaimOutcome = 'claimed' | 'reclaimed' | 'unknown' | { ended: BotTaskEndedStatus };
@@ -224,7 +227,9 @@ function notChanged(row: BotTaskRow | undefined, botClientId: string, nowMs: num
 /**
  * Inserts a `queued` task and its files. With `limits`, the open-task count for
  * the bot and the open snapshot total are checked in the same transaction, and a
- * task that would pass either is not inserted.
+ * task that would pass either is not inserted. A managed bot (PAN-8186) gets a
+ * task only while it is active: the check is in the transaction, so a pause or
+ * an archive that commits first always wins.
  */
 export function insertBotTask(
   task: NewBotTask,
@@ -233,6 +238,7 @@ export function insertBotTask(
 ): BotTaskInsertOutcome {
   const db = database();
   return db.transaction((): BotTaskInsertOutcome => {
+    if (isManagedBotId(task.botClientId) && managedBotDispatchStatus(task.botClientId) !== 'active') return 'bot-unavailable';
     if (limits) {
       if (countLiveForBot(task.botClientId) >= limits.maxLiveForBot) return 'inbox-full';
       const bytes = files.reduce((sum, file) => sum + file.bytes, 0);

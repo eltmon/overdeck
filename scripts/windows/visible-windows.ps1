@@ -31,6 +31,10 @@ public static class VisibleWindows {
   }
 }
 '@
+# Add-Content shares the file with nobody, so it fails while the script reads the file.
+$stream = [IO.File]::Open($File, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+$lines = [IO.StreamWriter]::new($stream, [Text.UTF8Encoding]::new($false))
+$lines.AutoFlush = $true
 $seen = @{}
 $before = $true
 for (;;) {
@@ -39,10 +43,10 @@ for (;;) {
     if ($seen[$key]) { continue }
     $seen[$key] = $true
     $process = Get-Process -Id $window[1] -ErrorAction SilentlyContinue
-    [pscustomobject]@{ before = $before; path = $process.Path; name = $process.ProcessName; kind = $window[2]; title = $window[3] } |
-      ConvertTo-Json -Compress | Add-Content -LiteralPath $File -Encoding UTF8
+    $lines.WriteLine(([pscustomobject]@{ before = $before; path = $process.Path; name = $process.ProcessName; kind = $window[2]; title = $window[3] } |
+      ConvertTo-Json -Compress))
   }
-  if ($before) { Add-Content -LiteralPath $File -Encoding UTF8 '{"ready":true}' }
+  if ($before) { $lines.WriteLine('{"ready":true}') }
   $before = $false
   Start-Sleep -Milliseconds 500
 }

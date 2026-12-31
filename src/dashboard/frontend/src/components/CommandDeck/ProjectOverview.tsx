@@ -283,6 +283,7 @@ export function ProjectOverview({
           nodeById={backlog.nodeById}
           onOpenIssue={onOpenIssue}
           onStartIssue={onStartIssue}
+          peek
         />
         {projectKey && <MergeTrainLine projectKey={projectKey} active onNavigateIssue={onOpenIssue} />}
         <BacklogArea

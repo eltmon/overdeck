@@ -5,13 +5,14 @@
  * `EpicRowMenu` place their own cells in it.
  */
 import { useState, type ReactNode } from 'react';
-import type { EpicListedPullRequest, EpicReadResponse } from '@overdeck/contracts';
+import type { EpicListedPullRequest, EpicReadResponse, EpicTicket } from '@overdeck/contracts';
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
 
 import type { TicketSignalTone } from '../frame/ticketWorkspaces';
 import { openConversationRoute } from '../chat/ConversationMachineBanner';
 import { IssuePeek } from '../issue-detail/IssuePeek';
 import type { EpicConversation } from '../issue-detail/useIssueConversations';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { TrackerButton } from '../issue-link/TrackerButton';
 import { cn } from '../../lib/utils';
 import { EpicFound, EpicRelated } from './EpicFound';
@@ -20,7 +21,6 @@ import { BUTTON, PrLink, StateDot, Tag } from './EpicParts';
 import { EpicRowMenu } from './EpicRowMenu';
 import { epicStateTone, prForge, prStateText, TONE_TEXT_CLASSES } from './epicText';
 import { EpicWaits } from './EpicWaits';
-import { openEpicTicket } from './useEpic';
 import { useEpicWordOf } from './useEpicWordOf';
 
 const ROW = 'grid grid-cols-[minmax(0,1fr)_auto_32px] items-start gap-x-2 gap-y-1 border-t border-border py-2.5 pl-3.5 pr-2 text-[13px] @[560px]/work:grid-cols-[minmax(0,1fr)_156px_100px_26px] @[560px]/work:gap-x-2.5';
@@ -50,6 +50,21 @@ function PullRequestLine({ epic, pr }: { epic: EpicReadResponse; pr: EpicListedP
   );
 }
 
+/** A link to the issue, or to its tracker page when no project here owns it. */
+function TicketTitle({ ticket }: { ticket: EpicTicket }) {
+  const className = cn(TITLE, 'group');
+  const content = (
+    <>
+      <span className="shrink-0 font-mono-ui text-[12px] font-normal text-muted-foreground">{ticket.key}</span>
+      <span className={cn(TITLE_TEXT, 'group-hover:underline')}>{ticket.title}</span>
+      {ticket.optional ? <Tag>Optional</Tag> : null}
+    </>
+  );
+  return ticket.projectKey
+    ? <IssueAnchor issueId={ticket.key} trackerUrl={ticket.url} className={className}>{content}</IssueAnchor>
+    : <a href={ticket.url} target="_blank" rel="noopener noreferrer" className={className}>{content}</a>;
+}
+
 function WorkRow({ epic, entry }: { epic: EpicReadResponse; entry: EpicWorkEntry }) {
   const ticket = entry.type === 'ticket' ? entry.ticket : null;
   const ready = entry.pullRequests.find((pr) => pr.ready);
@@ -60,11 +75,7 @@ function WorkRow({ epic, entry }: { epic: EpicReadResponse; entry: EpicWorkEntry
         {ticket ? (
           <div className="flex min-w-0 items-start gap-1.5">
             <IssuePeek issueId={ticket.key}>
-              <button type="button" onClick={() => openEpicTicket(ticket)} className={cn(TITLE, 'group')}>
-                <span className="shrink-0 font-mono-ui text-[12px] font-normal text-muted-foreground">{ticket.key}</span>
-                <span className={cn(TITLE_TEXT, 'group-hover:underline')}>{ticket.title}</span>
-                {ticket.optional ? <Tag>Optional</Tag> : null}
-              </button>
+              <TicketTitle ticket={ticket} />
             </IssuePeek>
             <TrackerButton issueId={ticket.key} url={ticket.url} className="-my-[3px]" />
           </div>

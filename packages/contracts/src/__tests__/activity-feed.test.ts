@@ -214,6 +214,15 @@ describe("feed Activity rows", () => {
     },
   )
 
+  it("the row of a waiting start stays through its retries, offers a new start, and goes when the agent starts (PAN-8174)", () => {
+    const waiting = entry("10:00", { id: "final-failure:agent-start:PAN-1", audience: "feed", needsYou: true, issueId: "PAN-1", message: "PAN-1: Docker has no free network for this workspace, so the work has not started. Overdeck keeps trying." })
+    const events = [planning("09:00", "PAN-1"), journal("09:30", "PAN-1", "planning.finalized"), waiting, journal("10:01", "PAN-1", "handoff.retried", { attempt: 2 })]
+    expect(foldActivityFeed(events, { now: NOW }).needsYou).toEqual([expect.objectContaining({
+      summary: "Docker has no free network for this workspace, so the work has not started. Overdeck keeps trying.", retry: "agent-start",
+    })])
+    expect(foldActivityFeed([...events, agent("10:20", "PAN-1", "10:19")], { now: NOW }).needsYou).toEqual([])
+  })
+
   it("a later stage clears an issue's failure", () => {
     const model = foldActivityFeed([failure, journal("10:30", "PAN-1", "handoff.started")], { now: NOW })
     expect(model.needsYou).toEqual([])

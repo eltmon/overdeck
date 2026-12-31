@@ -23,30 +23,23 @@ const ALL = { tools: running(['Node.js', 'Git', 'tmux'], 76_907_946), herdr: run
 
 describe('firstStartText', () => {
   it('names what the start downloads, and its size', () => {
-    expect(firstStartText(targets(ALL), 'linux')?.text).toBe(
+    expect(firstStartText(targets(ALL))?.text).toBe(
       'Overdeck is getting Node.js, Git, tmux and Herdr (107 MB). Agents can start when this is done.');
-    expect(firstStartText(targets({ tools: running(['tmux'], 762_723) }), 'linux')?.text).toBe(
+    expect(firstStartText(targets({ tools: running(['tmux'], 762_723) }))?.text).toBe(
       'Overdeck is getting tmux (1 MB). Agents can start when this is done.');
   });
 
-  it('promises no agents on Windows, nor before the platform is known (PAN-8131)', () => {
-    const windows = { tools: running(['Node.js', 'Git'], 107_434_438), herdr: running(['Herdr'], 10_037_141) };
-    for (const platform of ['win32', undefined]) {
-      expect(firstStartText(targets(windows), platform)?.text).toBe('Overdeck is getting Node.js, Git and Herdr (117 MB).');
-    }
-  });
-
   it('says that there is no network, or that the connection is metered', () => {
-    expect(firstStartText(targets({ tools: waiting(['Git', 'tmux'], 18_371_605) }), 'linux')).toEqual({
+    expect(firstStartText(targets({ tools: waiting(['Git', 'tmux'], 18_371_605) }))).toEqual({
       waiting: true, text: 'No network. Overdeck still needs Git and tmux (18 MB) and tries again by itself.' });
-    expect(firstStartText(targets({ tools: waiting(['tmux'], 1_156_604, 'low-data') }), 'linux')?.text).toBe(
+    expect(firstStartText(targets({ tools: waiting(['tmux'], 1_156_604, 'low-data') }))?.text).toBe(
       'This connection is metered. Overdeck still needs tmux (1 MB) and gets it by itself on another one.');
   });
 
   it('is silent for a button, a check that found everything, and an unknown status', () => {
-    expect(firstStartText(targets({ gh: running(['GitHub CLI'], 1, 'button') }), 'linux')).toBeNull();
-    expect(firstStartText(targets({ tools: { state: 'running', trigger: 'boot', startedAt: AT, detail: null, missing: null } }), 'linux')).toBeNull();
-    expect(firstStartText(null, 'linux')).toBeNull();
+    expect(firstStartText(targets({ gh: running(['GitHub CLI'], 1, 'button') }))).toBeNull();
+    expect(firstStartText(targets({ tools: { state: 'running', trigger: 'boot', startedAt: AT, detail: null, missing: null } }))).toBeNull();
+    expect(firstStartText(null)).toBeNull();
   });
 });
 

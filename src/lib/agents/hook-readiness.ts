@@ -24,7 +24,7 @@ async function provisionHooks(options: { settingsPath?: string; binDir?: string 
 
 /** The dashboard gets Node.js by itself (PAN-8103), and the next launch finds it in `tools/bin`. */
 const NODE_MISSING_TEXT = `Claude Code cannot start yet: ${NO_HOOK_NODE}. `
-  + 'Start the conversation again when Home shows that setup is done.';
+  + 'Overdeck gets it by itself, and Home shows when setup is done.';
 
 const hooksMissingText = (settingsPath: string, reason: string): string =>
   `Claude Code cannot start: Overdeck could not register its hooks in ${settingsPath} (${reason}).`;

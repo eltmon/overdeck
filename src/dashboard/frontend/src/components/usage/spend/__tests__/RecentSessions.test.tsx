@@ -36,6 +36,7 @@ describe('RecentSessions', () => {
     expect(screen.getByTestId('session-b').getAttribute('data-link')).toBe('conversation');
     expect(screen.getByTestId('session-c').tagName).toBe('DIV');
 
+    expect(screen.getByTestId('session-a')).toHaveAttribute('href', '/issues/PAN-5');
     fireEvent.click(screen.getByTestId('session-a'));
     expect(window.location.pathname).toBe('/issues/PAN-5');
     fireEvent.click(screen.getByTestId('session-b'));

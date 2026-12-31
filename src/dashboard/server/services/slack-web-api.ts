@@ -8,6 +8,9 @@
  *   here, so it can hold no link, mention or channel notice. `markdown` is sent as `markdown_text`,
  *   and the caller cleans it (`safeAnswer`); its single line breaks are marked here (`keepLineBreaks`),
  *   within Slack's limit. Buttons are a `section` and one `actions` block.
+ * - `postLine` is `post` for one line of text that is changed later: it returns the message's `ts`, or null when
+ *   Slack names none. `updateLine` is `chat.update` of that message, with empty `blocks`, because without them Slack
+ *   may keep what it shows (PAN-8249).
  * - `postEphemeral` is `chat.postEphemeral`: only `user` sees it. Slack shows one in a thread only when the
  *   thread already has replies, so without `threadTs` it stands in the channel (PAN-7895).
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
@@ -142,6 +145,10 @@ export interface SlackWebApi {
   post(teamId: string, message: SlackPost): Promise<void>;
   /** Resolves when all files stand in the thread. */
   postFiles(teamId: string, to: InThread, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal): Promise<void>;
+  /** Returns the message's `ts`; null when Slack names none, so that nobody posts it again. */
+  postLine(teamId: string, message: InThread & { readonly text: string }): Promise<string | null>;
+  /** Replaces the text of a message that `postLine` made. */
+  updateLine(teamId: string, at: { readonly channel: string; readonly ts: string }, text: string): Promise<void>;
   postEphemeral(teamId: string, message: { readonly channel: string; readonly threadTs: string | null; readonly user: string; readonly text: string }): Promise<void>;
   /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
   readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
@@ -364,6 +371,19 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
           throw error instanceof SlackApiError && error.code === 'unavailable' ? new SlackApiError('unconfirmed', 'Slack did not confirm the files', { cause: error }) : error;
         });
       });
+    },
+
+    postLine(teamId, { channel, threadTs, text }) {
+      const json = { channel, thread_ts: threadTs, unfurl_links: false, unfurl_media: false, text: escapeText(text) };
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        const { ts } = await callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json });
+        return typeof ts === 'string' && ts !== '' ? ts : null;
+      });
+    },
+
+    async updateLine(teamId, { channel, ts }, text) {
+      const json = { channel, ts, text: escapeText(text), blocks: [] };
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.update', { write: true, json }));
     },
 
     async postEphemeral(teamId, message) {

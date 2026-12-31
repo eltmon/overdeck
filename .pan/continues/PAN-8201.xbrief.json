@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-8201",
+  "created": "2026-12-31T00:09:40.167Z",
+  "updated": "2026-12-31T00:30:10.756Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "push-off": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8201",
+      "claimedAt": "2026-12-31T00:09:40.167Z",
+      "doneAt": "2026-12-31T00:17:24.255Z"
+    },
+    "push-off.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:17:24.255Z"
+    },
+    "push-off.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:17:24.255Z"
+    },
+    "push-off.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:17:24.255Z"
+    },
+    "push-off.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:17:24.255Z"
+    },
+    "push-off.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:17:24.255Z"
+    },
+    "engine-log": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8201",
+      "claimedAt": "2026-12-31T00:17:29.842Z",
+      "doneAt": "2026-12-31T00:24:38.562Z"
+    },
+    "engine-log.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:24:38.562Z"
+    },
+    "engine-log.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:24:38.562Z"
+    },
+    "engine-log.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:24:38.562Z"
+    },
+    "engine-log.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:24:38.562Z"
+    },
+    "engine-failure-lines": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8201",
+      "claimedAt": "2026-12-31T00:24:39.891Z",
+      "doneAt": "2026-12-31T00:30:10.756Z"
+    },
+    "engine-failure-lines.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:30:10.756Z"
+    },
+    "engine-failure-lines.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:30:10.756Z"
+    },
+    "engine-failure-lines.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:30:10.756Z"
+    },
+    "engine-failure-lines.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:30:10.756Z"
+    }
+  }
+}

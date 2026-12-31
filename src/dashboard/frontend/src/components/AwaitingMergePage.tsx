@@ -194,7 +194,7 @@ function RowIssue({ identifier, title, trackerUrl, children }: { identifier: str
         <TrackerButton issueId={identifier} url={trackerUrl} />
         {children}
       </div>
-      <IssueOpener issueId={identifier} trackerUrl={trackerUrl} title={title} className="block max-w-full truncate text-sm text-foreground">{title}</IssueOpener>
+      <IssueOpener issueId={identifier} trackerUrl={trackerUrl} title={title} className="block w-fit max-w-full truncate text-sm text-foreground">{title}</IssueOpener>
     </>
   );
 }

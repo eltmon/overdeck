@@ -366,7 +366,7 @@ for (const theme of ['light', 'dark'] as const) {
     await agent.click({ button: 'right' });
     await expect(page.getByRole('menuitem').first()).toBeVisible();
     await page.keyboard.press('Escape');
-    await row.getByText('PAN-101', { exact: true }).click({ button: 'right' });
+    await row.getByText(LONG).first().click({ button: 'right' });
     await expect(page.getByRole('menuitem').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await row.getByRole('button', { name: 'Full page' }).click();

@@ -33,8 +33,10 @@
  *
  *   7. kimi-code and acp do not run Kimi K3.2 Flash: the installed Kimi CLI does
  *      not list it (PAN-8044, CP-1 in docs/MODEL-CONTEXT-AUDIT.md).
+ *   8. A custom gateway's model runs only on a harness whose `customGateway`
+ *      capability is true (PAN-8204).
  *
- * Allowed cells (modulo rules 1, 6 and 7):
+ * Allowed cells (modulo rules 1, 6, 7 and 8):
  *   - claude-code + any provider + any authMode -> allowed
  *   - pi/ohmypi + non-Anthropic provider + any authMode -> allowed
  *   - pi/ohmypi + Anthropic provider + api-key -> allowed
@@ -44,6 +46,8 @@
  */
 
 import { codexModelMinimumVersion, compareVersions, formatCodexTooOldMessage } from './codex/model-floors.js'
+import { isGatewayModel } from './fleet/gateway-model-id.js'
+import { getHarnessBehavior } from './runtimes/behavior.js'
 import type { RuntimeName } from './runtimes/types.js'
 import type { AuthMode } from './subscription-types.js'
 import { getProviderForModel } from './providers.js'
@@ -229,6 +233,13 @@ export function googleHarnessRefusal(harness: RuntimeName, model: string): strin
   return harness === 'antigravity' ? null : GEMINI_ANTIGRAVITY_ONLY_REASON
 }
 
+/** PAN-8204: why `harness` cannot run a custom gateway's model, or null when it can and for every other model. */
+export function gatewayHarnessRefusal(harness: RuntimeName, model: string): string | null {
+  if (!isGatewayModel(model) || getHarnessBehavior(harness).capabilities.customGateway) return null
+  const able = POLICY_RUNTIME_NAMES.filter((name) => getHarnessBehavior(name).capabilities.customGateway)
+  return `${getHarnessBehavior(harness).displayName} cannot use a custom OpenAI-compatible gateway. Run ${model} on ${able.join(' or ')}.`
+}
+
 /** PAN-7431: a launch of a Google model that googleHarnessRefusal refused; the message is the reason. */
 export class GeminiHarnessError extends Error {
   constructor(reason: string) {
@@ -246,6 +257,8 @@ export function canUseHarness(
   const providerName = getProviderForModel(model).name;
   const googleRefusal = googleHarnessRefusal(harness, model);
   if (googleRefusal) return { allowed: false, reason: googleRefusal };
+  const gatewayRefusal = gatewayHarnessRefusal(harness, model);
+  if (gatewayRefusal) return { allowed: false, reason: gatewayRefusal };
   const isOpenCodeProvider = providerName === 'opencode' || providerName === 'opencode-go';
   if (harness === 'opencode' || isOpenCodeProvider) {
     return harness === 'opencode' && isOpenCodeProvider

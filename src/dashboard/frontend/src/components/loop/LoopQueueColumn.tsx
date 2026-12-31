@@ -23,7 +23,7 @@ import { DecisionAnswer, queueItemKind, type LoopQueueItemKind } from '../needsY
 import { GapLine } from '../needsYou/GapLine';
 import { type IssueStateGaps, needsYouCount, needsYouGapLine, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { openIssueFromClick } from '../../lib/openIssue';
-import { IssueButton } from '../issue-link/IssueOpener';
+import { IssueNameLink } from '../issue-link/IssueOpener';
 import { LoopColumn, LoopEmpty, LoopRow } from './LoopColumn';
 
 export { queueItemKind };
@@ -101,7 +101,7 @@ function QueueRow({ item, decisions, selected, onSelect, now, pick, replyNonce, 
       kind={(
         <>
           <span className="font-medium text-state-needs-you">{wordFor(item, kind)}</span>
-          {item.issueId ? <><span aria-hidden>·</span><IssueButton issueId={item.issueId} className="font-mono-ui text-[11px] text-body-foreground" /></> : null}
+          {item.issueId ? <><span aria-hidden>·</span><IssueNameLink issueId={item.issueId} className="font-mono-ui text-[11px] text-body-foreground" /></> : null}
           {age ? <><span aria-hidden>·</span><span>{age}</span></> : null}
         </>
       )}

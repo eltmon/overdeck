@@ -75,6 +75,47 @@ describe('toChecksState by the shared rule (PAN-6339)', () => {
   });
 });
 
+describe('a cancelled check of an optional workflow (PAN-8242)', () => {
+  const TRIAL = '.github/workflows/windows-conversation.yml';
+  const link = (run: number) => `https://github.com/eltmon/overdeck/actions/runs/${run}/job/9`;
+  const row = (name: string, run: number, conclusion: string | null = 'SUCCESS'): CheckRow => ({
+    name, detailsUrl: link(run), status: conclusion === null ? 'IN_PROGRESS' : 'COMPLETED', conclusion: conclusion ?? '',
+  });
+  const ci = [row('lint', 1), row('test', 1)];
+  const runs = (trial: string | null, status = 'completed'): HeadRun[] => [ciRun('completed', 'success', 1), { id: 2, workflow: TRIAL, status, conclusion: trial }];
+
+  it.each(['CANCELLED', 'STALE'])('beside green CI is green, with and without the runs of the head: %s', (conclusion) => {
+    const rows = [...ci, row('installer', 2, conclusion)];
+    expect(toChecksState(rows)).toBe('green');
+    expect(toChecksState(rows, head(runs(conclusion.toLowerCase())))).toBe('green');
+  });
+
+  it('is left out by the check suite of a row too', () => {
+    expect(toChecksState([{ name: 'test', suiteId: 1, status: 'completed', conclusion: 'success' }, { name: 'installer', suiteId: 2, status: 'completed', conclusion: 'cancelled' }])).toBe('green');
+  });
+
+  it('of the CI run itself still holds, also beside a green trial', () => {
+    const rows = [row('lint', 1, 'CANCELLED'), row('test', 1), row('installer', 2)];
+    expect(toChecksState(rows)).toBe('pending');
+    expect(toChecksState([row('test', 1, 'CANCELLED'), row('installer', 2)])).toBe('pending');
+  });
+
+  it('does not hide a trial that failed or still runs', () => {
+    expect(toChecksState([...ci, row('installer', 2, 'FAILURE')], head(runs('failure')))).toBe('red');
+    expect(toChecksState([...ci, row('installer', 2, null)], head(runs(null, 'in_progress')))).toBe('pending');
+    // The run is still going, and its rows so far were cancelled.
+    expect(toChecksState([...ci, row('installer', 2, 'CANCELLED')], head(runs(null, 'in_progress')))).toBe('pending');
+  });
+
+  it.each<[string, CheckRow[]]>([
+    ['the cancelled row names no run', [...ci, { name: 'installer', status: 'COMPLETED', conclusion: 'CANCELLED' }]],
+    ['the test job names no run', [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }, row('installer', 2, 'CANCELLED')]],
+    ['the head has no test job', [row('lint', 1), row('installer', 2, 'CANCELLED')]],
+  ])('counts as before when %s', (_why, rows) => {
+    expect(toChecksState(rows)).toBe('pending');
+  });
+});
+
 describe('the PR wait and the CI wait agree on one head (PAN-6339)', () => {
   it.each<[string, readonly CheckRow[], HeadRun[], string | undefined]>([
     ['queued', BEFORE_CI, [ciRun('queued')], undefined],

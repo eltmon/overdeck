@@ -12,6 +12,7 @@ function deps(overrides: Partial<ResolveHerdrTerminalIdDeps> = {}): ResolveHerdr
     backendName: vi.fn(async () => 'herdr'),
     findAgent: vi.fn(async () => null),
     findCompanion: vi.fn(async () => null),
+    findDashboardTerminal: vi.fn(async () => null),
     ...overrides,
   };
 }
@@ -27,6 +28,12 @@ describe('resolveHerdrTerminalId companion resolution', () => {
     const d = deps();
     await expect(resolveHerdrTerminalId('conv-x', d)).resolves.toBeNull();
     expect(d.findCompanion).not.toHaveBeenCalled();
+  });
+
+  it.each(['reauth-1', 'term-1', 'ws-run-1'])('resolves the pane of %s, which holds no agent (PAN-8132)', async (name) => {
+    const d = deps({ findDashboardTerminal: vi.fn(async () => 't-7') });
+    await expect(resolveHerdrTerminalId(name, d)).resolves.toBe('t-7');
+    expect(d.findAgent).not.toHaveBeenCalled();
   });
 
   it('returns null on a tmux host without asking Herdr', async () => {
