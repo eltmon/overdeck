@@ -59,7 +59,7 @@ export function googleChatStatusPost(
 }
 
 /** How the tied spaces are posted to (PAN-7880). */
-export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'file'>): ChatTiePort {
+export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'updateText' | 'file'>): ChatTiePort {
   return {
     ...posting(api),
     name: GOOGLE_CHAT_NAME,
@@ -67,6 +67,7 @@ export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' |
     answerHint: TIE_HOW_TO_ANSWER,
     post: ({ installationId, place, thread, messageId }, post) =>
       api.post(installationId, { space: place, thread, viewer: null }, { key: `tie|${messageId}`, what: post.what, markdown: 'markdown' in post ? post.markdown : post.text }),
+    statusPost: ({ installationId, place, thread, eventId }) => googleChatStatusPost(api, { installationId, space: place, thread, eventId }),
     loadFile: ({ installationId, place }, { ref }) => loadGoogleChatFile(api, installationId, place, ref),
   };
 }

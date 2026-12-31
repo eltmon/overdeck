@@ -4,6 +4,9 @@
  * `tiedMessage` begins with words of ours: the message door reads a composer command at the start of a
  * message, so neither the writer's name nor their words may stand there. It carries the message's id,
  * which finds the answer later (`chat-tie-answer.ts`).
+ *
+ * `needsOperator` and `stillWorking` are shown in the one status line of a question (`chat-status-line.ts`,
+ * PAN-8249). Every other line is a post of its own. A message that waits for its turn has no line.
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';

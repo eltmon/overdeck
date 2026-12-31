@@ -21,10 +21,13 @@
  *    off, or that ended with the notice of a usage limit, has no answer. The answer is
  *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
  *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
- *    After 30 seconds without an end, the thread of the owner's own message hears once that the conversation
+ *    After 30 seconds without an end, the thread of the owner's own message hears that the conversation
  *    still works on it (PAN-8000); the thread of an approved message hears it after 30 minutes. Before those
  *    30 minutes an end that one pass has seen holds the line back, because the answer comes with the next
  *    pass. After them it does not, because a usage limit leaves that mark.
+ *    "Waits for its operator" and "still working" are states of the question's one status line, which the
+ *    approval gate may have begun (`chat-status-line.ts`, PAN-8249). When the operator has answered, the line
+ *    says "still working" at once. Every other line is a post of its own.
  *    The answer to an approved message is offered to the approval gate first (PAN-7881). When the owner
  *    wants to see it before anybody else, the gate keeps it and posts it later.
  *    The end of a message that opened its thread (`asked`) is posted in the place itself, below a line that
@@ -35,7 +38,8 @@
  *    gate keeps it for the owner, and the message ends with a line that says so.
  *    An answer in a Google Chat space ends with how to answer (PAN-8019): until every other person who may write
  *    there has mentioned Overdeck once, or three answers said it. A line that is no answer never carries it.
- * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
+ * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure. A status
+ *    that was refused is written to `told`, and a message with a status there gets no other one.
  *
  * `resend` posts an answer once more because an admin asked for it (PAN-7990). It is no message on its way, so
  * nothing is stored, and nothing is tried again.
@@ -56,6 +60,7 @@ import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
 import { lookCommand } from './chat-tie-look.js';
+import { chatStatusLines, type ChatStatusLines, type ChatStatusPost } from './chat-status-line.js';
 import { questionLine, tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
 import { ChatTies, ChatTieStore, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
 import type { ChatRelayPost } from './chat-thread-relay.js';
@@ -83,6 +88,8 @@ export interface ChatTieTarget {
 export interface ChatTiePort {
   readonly name: ChatName;
   post(to: ChatTieTarget, post: ChatRelayPost): Promise<void>;
+  /** How the status line of a question is posted and changed (PAN-8249). */
+  statusPost(to: ChatTieTarget & { readonly eventId: string }): ChatStatusPost;
   /** Loads one file of a message. Absent: the provider names no files. */
   loadFile?(at: Pick<ChatTieTarget, 'installationId' | 'place'>, ref: ChatFileRef): ReturnType<ChatFileLoader>;
   /** The answer without secrets and without anything that notifies people. */
@@ -103,6 +110,8 @@ export interface ChatTieRunnerDeps {
   readonly doors: TieDoors;
   readonly files: Pick<ChatFiles, 'load' | 'view' | 'read'>;
   readonly fileDoors: Pick<ChatFileDoors, 'toConversation'>;
+  /** The one status line of a question; the approval gate writes to the same one. */
+  readonly status: Pick<ChatStatusLines, 'show' | 'shown'>;
   now(): number;
   log(line: string): void;
   /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
@@ -430,8 +439,8 @@ export class ChatTieRunner {
       await this.close(job, 'gaveUp');
       return false;
     }
-    if (turn === 'pending') await this.tell(job, 'needsOperator');
-    else if (age >= TIE_STILL_WORKING_MS || (message.entryId === undefined && age >= TIE_FIRST_SIGN_MS && !this.quiet.has(message.id))) await this.tell(job, 'stillWorking');
+    if (turn === 'pending') await this.show(job, 'needsOperator');
+    else if (age >= TIE_STILL_WORKING_MS || (!this.quiet.has(message.id) && ((message.entryId === undefined && age >= TIE_FIRST_SIGN_MS) || (await this.saysOperator(job))))) await this.show(job, 'stillWorking');
     return true;
   }
 
@@ -579,6 +588,28 @@ export class ChatTieRunner {
     return true;
   }
 
+  /** Shows a status of the question in its one line. The same one again does nothing. */
+  private async show(job: Job, status: 'needsOperator' | 'stillWorking'): Promise<void> {
+    const { tie, message } = job;
+    const port = this.ports.get(tie.provider);
+    const current = (await this.deps.ties.messages()).find((other) => other.message.id === message.id)?.message;
+    if (port === undefined || current === undefined || current.told.includes('needsOperator') || current.told.includes('stillWorking')) return;
+    if (!(await this.introduce(job))) return;
+    const { provider, installationId, place } = tie;
+    const { id: messageId, eventId, thread } = message;
+    const shown = await this.attempt(job, status, () =>
+      withNetworkLane('pulse', () =>
+        this.deps.status.show({ provider, installationId, eventId }, status, tieText(status, port.name.place), port.statusPost({ installationId, place, thread, messageId, eventId })),
+      ),
+    );
+    // Else every pass would try it again.
+    if (shown === 'refused') await this.deps.ties.change(current, { told: [...current.told, status] });
+  }
+
+  private async saysOperator({ tie: { provider, installationId }, message: { eventId } }: Job): Promise<boolean> {
+    return (await this.deps.status.shown({ provider, installationId, eventId })) === 'needsOperator';
+  }
+
   /** The first line of a tie stands before every other one. */
   private async introduce(job: Job): Promise<boolean> {
     const port = this.ports.get(job.tie.provider);
@@ -591,16 +622,20 @@ export class ChatTieRunner {
   }
 
   /** True when the post was made, `refused` when it never will be, false while it has to be tried again. */
-  private async post(job: Job, post: ChatRelayPost, thread = job.message.thread): Promise<boolean | 'refused'> {
-    const { message, tie } = job;
+  private post(job: Job, post: ChatRelayPost, thread = job.message.thread): Promise<boolean | 'refused'> {
+    return this.attempt(job, post.what, (port) => this.send(port, job, post, thread));
+  }
+
+  /** One try of what `post` and `show` send, with the checks before it and the count of its failures. */
+  private async attempt({ message, tie }: Job, what: string, send: (port: ChatTiePort) => Promise<void>): Promise<boolean | 'refused'> {
     const { provider } = tie;
     const port = this.ports.get(provider);
     if (port === undefined || this.enabled.get(provider) !== true || this.unreached.has(provider) || port.resting()) return false;
     // The tie may have ended since the pass began.
     if (this.stopped || !(await this.deps.ties.messages()).some((other) => other.message.id === message.id)) return false;
-    const key = `${message.id}|${post.what}`;
+    const key = `${message.id}|${what}`;
     try {
-      await this.send(port, job, post, thread);
+      await send(port);
     } catch (error) {
       if (port.notReached(error)) {
         this.unreached.add(provider);
@@ -648,6 +683,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     doors,
     files: chatFiles,
     fileDoors: chatFileDoors(),
+    status: chatStatusLines,
     now: Date.now,
     log: (line) => console.info(line),
     holdAnswer: approvalGate.holdAnswer,

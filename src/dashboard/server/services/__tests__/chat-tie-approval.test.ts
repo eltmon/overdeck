@@ -21,7 +21,7 @@ import { setForeignMessageFiles } from '../../../../lib/overdeck/foreign-message
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
-import { ChatTieRunner } from '../chat-tie-runner.js';
+import { ChatTieRunner, TIE_STILL_WORKING_MS } from '../chat-tie-runner.js';
 import { TIE_HOW_TO_ANSWER, TIE_TEXT } from '../chat-tie-text.js';
 import { ChatStatusLines } from '../chat-status-line.js';
 import { ChatTies, ChatTieStore } from '../chat-ties.js';
@@ -120,6 +120,8 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   let posts: string[];
   /** The changes of the status line, in order. `posts` has each line as it reads now. */
   let changes: string[];
+  /** Where each post of Google Chat stands in `posts`, by its key. */
+  let lineAt: Map<string, number>;
   /** Everything that a model would have read. */
   let read: string[];
   let turn: 'over' | 'runs';
@@ -187,8 +189,8 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       }),
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
-    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, holdMixed: approval.gate.holdMixed, refused: () => undefined });
     const status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
+    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, holdMixed: approval.gate.holdMixed, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -228,7 +230,6 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       channelName: async () => 'web',
       file: async (_team: string, id: string) => { loaded.push(id); return { bytes: PNG }; },
     };
-    const lineAt = new Map<string, number>();
     const googleApi = {
       isOnline: () => true,
       post: async (_id: string, { thread }: { readonly thread: string | null }, post: { readonly key: string; readonly what: string }) => { say(thread, post); lineAt.set(`${post.key}|${post.what}`, posts.length - 1); },
@@ -278,6 +279,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     logged = [];
     posts = [];
     changes = [];
+    lineAt = new Map();
     read = [];
     turn = 'over';
     isMixed = false;
@@ -323,6 +325,27 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     expect(posts).toEqual(inThread(2, APPROVED, 'A test is flaky.'));
     expect(changes).toEqual([APPROVED]);
     expect([await approval.entries(), await ties.messages()]).toEqual([[], []]);
+  });
+
+  // The check of the interface "status line of a question": the gate begins the line, and the runner goes on with it.
+  it('one question with approval gives one status line and its answer, also after a restart and 30 minutes of work (PAN-8249)', async () => {
+    await connect();
+    await deliver({ text: 'why is CI red?', thread: 2 });
+    expect(posts).toEqual(inThread(2, WAITS));
+    expect((await approve()).status).toBe(200);
+    expect(posts).toEqual(inThread(2, APPROVED));
+
+    runner.stop();
+    start();
+    await passes(2);
+    expect(read).toHaveLength(1);
+    expect(posts).toEqual(inThread(2, APPROVED));
+    clock += TIE_STILL_WORKING_MS;
+    await passes(3);
+    expect(posts).toEqual(inThread(2, TIE_TEXT.stillWorking));
+    await finishTurn();
+    expect(posts).toEqual(inThread(2, TIE_TEXT.stillWorking, 'A test is flaky.'));
+    expect(changes).toEqual([APPROVED, TIE_TEXT.stillWorking]);
   });
 
   /** In a space, Bob may write too and has not yet, so the answers to Ada say how (PAN-8019). */

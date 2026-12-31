@@ -356,6 +356,7 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 | `chat-tie-look.ts` | The command with which the gate posts the answer to the owner's own message later (PAN-8023) |
 | `chat-tie-resend.ts` | The last 20 answers of a tied conversation, to send one again (PAN-7990) |
 | `chat-tie-turn.ts` | Whether anything else spoke to the model in that turn, read from the transcript itself |
+| `chat-status-line.ts` | The one status line of a question: post it, change it, and what is kept of it (PAN-8249). The approval gate and the runner share it |
 | `chat-tie-text.ts` | Every line a place can get, the line that names a question, and the message that the conversation gets |
 
 [`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. Each row has `queue`: the waiting messages, oldest first, with writer, first words and time (PAN-8249). The line above the message box and `pan integrations connections` show them, because the place hears nothing of the waiting. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
@@ -374,11 +375,19 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 
 **Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. `asked`, the first words of a Google Chat question that opened its thread, stays until the end is posted. So does `quoted`, the quoted text with its writer; it is cut to its first words when the message is delivered. `quote: true` says that there was a quote that could not be passed on. One that a restart cut off in `sending`, or whose text may stand unsent in the composer (PAN-8045), is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears "Overdeck could not confirm that your message arrived. Mention it again if no answer comes." A message waits for a free conversation for at most a day; then its thread hears that no answer came.
 
+**One status line for a question (PAN-8249).** "Waits for approval", "approved", "waits for its operator" and "still working" are one post that is changed in place, because a change notifies nobody. Every other line, and the answer, is a post of its own. This holds for all of Slack and Google Chat, also for a direct message and for a place without a connected conversation. Linear, GitHub, Jira and Rally have no such line.
+
+- **Key.** A question is the message that asked: `provider|installationId|eventId`. The gate knows the event id as `ChatAsk.eventId` and the runner as `TiedMessage.eventId`, so the line goes from one to the other. A repeated message that waits already is the same question.
+- **Order.** `waits`, `approved`, then `needsOperator` and `stillWorking`, which replace each other. The same status or an earlier one does nothing, so a late "approved" never replaces "still working".
+- **Record.** `${OVERDECK_HOME}/integrations/chat-status-lines.json` (mode 0600) holds `{ status, ref, at }` for each key, without a text or a name. `ref` finds the post again: the `ts` in Slack (`chat.update`), a fixed word in Google Chat, whose post id follows from the event id. A write drops records older than 10 days.
+- **Restart.** The record is written before the post, with `ref: null`. A restart before the `ref` is known leaves the line as it is, so nothing is posted twice.
+- **Refused.** A change that the service refuses posts nothing and ends the line, because a person may have deleted it. When the first post is refused, or a try fails 20 times, the runner writes the status to `told` and emits one activity warning. A message whose `told` has `needsOperator` or `stillWorking`, also from before the update, gets no status any more.
+
 **Files.** The record keeps the refs of a waiting message, and the runner loads the [files](#files-of-a-message-pan-7891) when the conversation can take it. Slack's documentation does not list `files` for `app_mention`, though its SDK type does; without it the number is 0 and no notice comes.
 
 **Worked example.** The channel `#web` (`C1`) is tied to the conversation `otter`, and Ada installed the app.
 
-1. Bo, who is on the allowlist, writes `@Overdeck is the deploy safe?`. The gate keeps it, and the thread gets "Your message waits for Ada's approval. No model has read it." Ada declines it, so `otter` never sees it. An approval would make it a `waiting` message, as in step 2.
+1. Bo, who is on the allowlist, writes `@Overdeck is the deploy safe?`. The gate keeps it, and the thread gets "Your message waits for Ada's approval. No model has read it." Ada declines it, so `otter` never sees it. An approval would change that line to "Ada approved your message. Overdeck works on it now." and make the message a `waiting` one, as in step 2.
 2. Ada writes `@Overdeck why is CI red?` with a picture. `enqueue` stores a message in `waiting`. `otter` works on something else, so the message waits. The thread gets the introduction, because it is the first message of the tie, and nothing about the waiting (PAN-8249).
 3. The turn of `otter` ends. The runner writes `sending`, delivers the text with the message's id, writes `sent`. The picture went along, so the thread hears nothing of it.
 4. The turn ends with "A test is flaky." The runner stores that as `answered`, posts it in the thread and removes the message.

@@ -66,13 +66,17 @@ export function slackStatusPost(
 }
 
 /** How the tied channels are posted to (PAN-7880). */
-export function slackTiePort(api: Pick<SlackWebApi, 'post' | 'file'>): ChatTiePort {
+export function slackTiePort(api: Pick<SlackWebApi, 'post' | 'postLine' | 'updateLine' | 'file'>): ChatTiePort {
   return {
     ...SLACK_POSTING,
     name: SLACK_NAME,
     async post({ installationId, place, thread }, { what: _what, ...body }) {
       if (thread === null) throw new Error('a Slack message has a thread');
       await api.post(installationId, { channel: place, threadTs: thread, ...body });
+    },
+    statusPost({ installationId, place, thread }) {
+      if (thread === null) throw new Error('a Slack message has a thread');
+      return slackStatusPost(api, { installationId, channel: place, threadTs: thread });
     },
     loadFile: ({ installationId }, ref) => loadSlackFile(api, installationId, ref),
   };

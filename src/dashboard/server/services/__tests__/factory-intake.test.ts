@@ -556,7 +556,6 @@ describe('factory intake', () => {
       expect(intakeDoor('linear', handler.door, {} as never)).not.toHaveProperty('status');
       const status = vi.fn(async () => undefined);
       handler.door = { ...handler.door, status };
-      registry.register(handler);
       intake.stop();
       startIntake();
       await said('1700000000.000100');
