@@ -57,6 +57,11 @@ export function openIssueFromClick(issueId: string, { tab, agentId, trackerUrl }
     useDashboardStore.getState().openIssue(issueId, tab, trackerUrl, agentId);
     return;
   }
+  goToIssueAddress(issueId, { tab, agentId });
+}
+
+/** Goes to the address of an issue in this window too: it opens the full page once the project is known (PAN-8079). */
+export function goToIssueAddress(issueId: string, { tab, agentId }: Pick<IssueTarget, 'tab' | 'agentId'> = {}): void {
   const path = issueAddress(issueId, { tab, agentId });
   if (window.location.pathname + window.location.search !== path) window.history.pushState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));

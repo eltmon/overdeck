@@ -4090,7 +4090,11 @@ a file on disk. Writes that keep `/popout/pane` apply as usual. Every new
 message carries `deckKey` and `paneId`. `PaneWindowInbox` carries out
 `stage-api` through the deck's mounted `StageApi` (registered by
 `usePaneWindowHost` as `DeckOpenHandlers.api`) or, when the deck's Stage is not
-mounted, at store level; `toggleTerminal` only ever opens the drawer. The
+mounted, at store level; `toggleTerminal` only ever opens the drawer. Timelapse
+follows both rules (PAN-8079): the row on a detached Home calls `api.openPane`,
+and `useOpenTimelapse` in a window without deck navigation (the Folder tab of an
+issue window) opens the tab in the window's private deck, from which the window
+sends it to the dashboard as `adopt`. The
 dashboard-action kinds only raise the window: showing the deck after them would
 replace the route they just wrote. `open-path` is refused unless the path
 starts with one `/` and not with `/popout/`. The window keeps its tab in the
