@@ -53,7 +53,7 @@ const sources: ManagedBotItemSources = {
   repositoriesOf: async (key) => (key === 'overdeck' ? [{ host: 'github.com', repository: 'acme/overdeck', forge: 'github' }] : []),
   pullRequest: () => known,
 };
-const layer = makeManagedBotItemsRouteLayer(commitmentsManagedBotItems(admission, { now: () => now, selfId: async () => HERE, sources }));
+const layer = makeManagedBotItemsRouteLayer(commitmentsManagedBotItems(admission, { now: () => now, selfId: async () => HERE, sources }), { act: async () => ({ status: 500, body: {} }) });
 
 async function call(credential: DashboardCredential | null, method: string, path: string, body: unknown = {}) {
   auth.credential = credential;

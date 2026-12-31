@@ -807,6 +807,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/managed-bots/items/:id', kind: 'http', disposition: 'READ', door: 'services/managed-bots/items-commitments.read, its person, the operator, its own session, or the summary for a destination (PAN-8190)' },
   { surface: 'POST /api/managed-bots/:id/items', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/items-commitments.create, a caller with a grant, each event once (PAN-8190)' },
   { surface: 'POST /api/managed-bots/items/:id/change', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/items-commitments.change, compare-and-swap on the version (PAN-8190)' },
+  { surface: 'POST /api/managed-bots/items/:id/state', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/items-resume.act, a move and its notice in one transaction (PAN-8190)' },
   { surface: 'POST /api/agent-requests/:id/decline',       kind: 'http', disposition: 'WRITE',       door: 'services/agent-requests.settle, either kind, root credentials only (PAN-4927 W-SEC1, W-LINK1)' },
   { surface: 'POST /api/self/pull-request-watches',        kind: 'http', disposition: 'WRITE',       door: 'lib/overdeck/pull-request-watches store, agent tokens only (PAN-4943 W-PR1)' },
   { surface: 'GET /api/self/pull-request-watches',         kind: 'http', disposition: 'READ',        door: 'lib/overdeck/pull-request-watches store, agent tokens only (PAN-4943 W-PR1)' },

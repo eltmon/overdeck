@@ -18,6 +18,13 @@ export const MANAGED_BOT_ITEM_REF_MAX = 500
 /** Workers, evidence and destinations of one item, each. */
 export const MANAGED_BOT_ITEM_MAX_LINKS = 20
 
+/** Open items of one person at one bot. */
+export const MANAGED_BOT_ITEM_MAX_OPEN = 200
+/** When nothing is heard of what an item waits for, somebody looks after this long. */
+export const MANAGED_BOT_ITEM_CHECK_AFTER_MS = 3 * 86_400_000
+/** The longest an item waits without a look. */
+export const MANAGED_BOT_ITEM_CHECK_MAX_MS = 90 * 86_400_000
+
 /** The chat services whose threads an item can name. */
 export const MANAGED_BOT_ITEM_THREAD_DOORS = ["slack", "google-chat"] as const
 export type ManagedBotItemThreadDoor = (typeof MANAGED_BOT_ITEM_THREAD_DOORS)[number]
@@ -53,6 +60,43 @@ export interface ManagedBotItemWorker {
   readonly status: "running" | "ended" | "unknown"
 }
 
+/** What wakes a waiting item. `other`: something Overdeck cannot see, so only the time does. `issue` and `pull-request` are those of the item. */
+export type ManagedBotItemWake = { readonly kind: "time" | "issue" | "pull-request" | "other" } | { readonly kind: "worker"; readonly ref: string }
+
+export interface ManagedBotItemWait {
+  readonly reason: string
+  readonly on: ManagedBotItemWake
+  readonly since: string
+  /** Then it wakes in any case. */
+  readonly checkAt: string
+}
+
+/**
+ * What an item in `needs-you` hangs on, from the record of the question or of the step itself. A question asks for a fact or a
+ * choice. Consent lets the bot do one exact step, and is given in "Requests and approvals" only.
+ */
+export type ManagedBotItemDecision =
+  | {
+    readonly kind: "question"
+    readonly id: string
+    readonly title: string
+    readonly context: string
+    readonly choices: readonly { readonly label: string; readonly effect: string }[]
+    readonly recommended: number | null
+    readonly allowFreeAnswer: boolean
+    /** Whether the reader is the one who answers. */
+    readonly yours: boolean
+  }
+  | { readonly kind: "consent"; readonly id: string; readonly action: string; readonly expiresAt: string; readonly yours: boolean }
+
+/** Something that is not over, so the item cannot be done yet. */
+export interface ManagedBotItemDependency {
+  readonly kind: "issue" | "pull-request" | "worker" | "question" | "consent"
+  readonly ref: string
+  /** In plain words, such as "superseded by another commit". */
+  readonly state: string
+}
+
 /** Somebody who may read what became of the item, and only in the words of `summary`. */
 export interface ManagedBotItemDestination {
   readonly principal: ManagedBotPrincipal
@@ -86,6 +130,12 @@ export interface ManagedBotItem {
   /** Addresses or short notes that show what was done. */
   readonly evidence: readonly string[]
   readonly destinations: readonly ManagedBotItemDestination[]
+  readonly wait: ManagedBotItemWait | null
+  readonly decision: ManagedBotItemDecision | null
+  /** Empty for an item that is over. */
+  readonly dependencies: readonly ManagedBotItemDependency[]
+  /** Why the bot has not been told the last news yet; null when it has. */
+  readonly undelivered: string | null
   readonly createdAt: string
   readonly updatedAt: string
 }
@@ -145,3 +195,22 @@ export type ManagedBotItemChange =
   | { readonly action: "link"; readonly worker?: string; readonly evidence?: string; readonly version: number; readonly operationId: string }
   | { readonly action: "share"; readonly principal: Pick<ManagedBotPrincipal, "kind" | "id">; readonly summary: string; readonly version: number; readonly operationId: string }
   | { readonly action: "unshare"; readonly principal: Pick<ManagedBotPrincipal, "kind" | "id">; readonly version: number; readonly operationId: string }
+
+/**
+ * What moves an item on. An item that is `done` or `canceled` stays so.
+ *
+ * - `start`: work on it now. - `wait`: something outside has to happen first. - `reply` tells the bot something about it.
+ * - `ask`: a person has to decide. `ask` is a new question of the bot; `question` and `effect` name one that is there already.
+ * - `answer`: the operator, to exactly this question. - `assign`: to the operator, or to a bot its person may use.
+ * - `done`: `override` is the reason of the operator to close it although something is not over.
+ */
+export type ManagedBotItemMove = { readonly operationId: string } & (
+  | { readonly action: "start"; readonly version: number }
+  | { readonly action: "wait"; readonly version: number; readonly reason: string; readonly on: ManagedBotItemWake; readonly checkAt?: string }
+  | { readonly action: "ask"; readonly version: number; readonly ask?: Readonly<Record<string, unknown>>; readonly question?: string; readonly effect?: string }
+  | { readonly action: "answer"; readonly question: string; readonly answer: string }
+  | { readonly action: "reply"; readonly text: string }
+  | { readonly action: "assign"; readonly version: number; readonly to: { readonly kind: "bot"; readonly id: string } | { readonly kind: "operator" }; readonly reason?: string }
+  | { readonly action: "done"; readonly version: number; readonly text?: string; readonly override?: string }
+  | { readonly action: "cancel"; readonly version: number; readonly text?: string }
+)

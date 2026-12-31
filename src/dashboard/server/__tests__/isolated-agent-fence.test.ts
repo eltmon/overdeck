@@ -287,7 +287,7 @@ describe('the session of a managed bot (PAN-8187)', () => {
 
   it('reaches its job and the broker only, also while isolation is off and with an operator role', () => {
     for (const bot of bots) {
-      for (const [method, path] of [['GET', '/api/managed-bots/jobs/mbj_1'], ['POST', '/api/managed-bots/effects'], ['POST', '/api/managed-bots/mb_1/requests'], ['POST', '/api/managed-bots/jobs/mbj_2/stop'], ['GET', '/api/managed-bots/items'], ['GET', '/api/managed-bots/items/mbi_1'], ['POST', '/api/managed-bots/mb_1/items'], ['POST', '/api/managed-bots/items/mbi_1/change'], ['POST', '/api/hooks/turn-complete']] as const) {
+      for (const [method, path] of [['GET', '/api/managed-bots/jobs/mbj_1'], ['POST', '/api/managed-bots/effects'], ['POST', '/api/managed-bots/mb_1/requests'], ['POST', '/api/managed-bots/jobs/mbj_2/stop'], ['GET', '/api/managed-bots/items'], ['GET', '/api/managed-bots/items/mbi_1'], ['POST', '/api/managed-bots/mb_1/items'], ['POST', '/api/managed-bots/items/mbi_1/change'], ['POST', '/api/managed-bots/items/mbi_1/state'], ['POST', '/api/hooks/turn-complete']] as const) {
         expect(isolatedAgentFence(bot, method, path, botDeps()), path).toBeNull();
       }
       for (const [method, path] of [
@@ -495,6 +495,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/managed-bots/suggestions/:id/decide': 'handler',
   'POST /api/managed-bots/:id/items': 'handler',
   'POST /api/managed-bots/items/:id/change': 'handler',
+  'POST /api/managed-bots/items/:id/state': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
   // PAN-7807: choosing the home of a ticket; the handler refuses agent tokens as well.

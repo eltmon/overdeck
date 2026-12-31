@@ -22,11 +22,14 @@ import {
   isConfiguredPullRequestRepo,
   isManagedBotId,
   MANAGED_BOT_ITEM_MAX_LINKS,
+  MANAGED_BOT_ITEM_MAX_OPEN,
   MANAGED_BOT_ITEM_REF_MAX,
   MANAGED_BOT_ITEM_TEXT_MAX,
   MANAGED_BOT_ITEM_THREAD_DOORS,
   MANAGED_BOT_ITEM_TITLE_MAX,
   type ManagedBotItem,
+  type ManagedBotItemDecision,
+  type ManagedBotItemDependency,
   type ManagedBotItemDetail,
   type ManagedBotItemPullRequest,
   type ManagedBotItemSummary,
@@ -46,7 +49,9 @@ import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { resolveConversationPullRequestRepos } from '../../../../lib/overdeck/conversation-pull-request-commands.js';
 import { getManagedBotJob, liveManagedBotGrant, managedBotJobAccess, managedBotJobChain } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import { getAgentQuestion } from '../../../../lib/overdeck/agent-question-records.js';
 import { getManagedBotChat, listManagedBotChatMembers, managedBotChatMembership, managedBotChatOfJob, type ManagedBotChatRecord } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { getManagedBotEffect } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import {
   addManagedBotItemLink,
   changeManagedBotItem,
@@ -62,6 +67,7 @@ import {
   type ManagedBotItemPatch,
   type ManagedBotItemPullRequestRef,
   type ManagedBotItemRecord,
+  managedBotItemUndelivered,
   removeManagedBotItemDestination,
   setManagedBotItemDestination,
 } from '../../../../lib/overdeck/managed-bot-item-records.js';
@@ -111,12 +117,14 @@ export interface ManagedBotCommitments {
   /** What the caller may see, open ones first. */
   list(credential: DashboardCredential | null, query: URLSearchParams): Promise<ManagedBotAnswer>;
   read(credential: DashboardCredential | null, itemId: string): Promise<ManagedBotAnswer>;
-  /** Files an item. The same event from outside gives the same item again. */
+  /** Files an item; the session of a bot calls its own bot `me`. The same event from outside gives the same item again. */
   create(credential: DashboardCredential | null, botId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** `ManagedBotItemChange`. */
   change(credential: DashboardCredential | null, itemId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** The item, when the caller may read all of it and has the right to change it (`items-resume.ts`). */
   open(credential: DashboardCredential | null, itemId: string): Promise<ManagedBotItemAccess | ManagedBotAnswer>;
+  /** What is not over, so that the item cannot be done. */
+  dependencies(item: ManagedBotItemRecord): Promise<readonly ManagedBotItemDependency[]>;
   /** What a change that was made answers. */
   saved<R extends ManagedBotAnswer>(access: ManagedBotItemAccess, outcome: ManagedBotItemOutcome<R>, status?: number): Promise<ManagedBotAnswer>;
 }
@@ -128,12 +136,16 @@ const COMMIT = /^[0-9a-f]{40}$/;
 /** From 8 characters on, printable, without a space. */
 const EVENT = /^[\x21-\x7e]{1,200}$/;
 
+/** The key of the side chat that is about one item. No other chat gets a key that begins like this. */
+export const managedBotItemThread = (itemId: string): string => `item:${itemId}`;
+const itemOfThread = (chat: ManagedBotChatRecord): string | null => (chat.threadKey.startsWith('item:') ? chat.threadKey.slice('item:'.length) : null);
 export const isManagedBotChatOfOne = (chatId: string): boolean => listManagedBotChatMembers(chatId).length === 1;
 
 export const UNKNOWN_ITEM = answer(404, 'unknown-item', 'There is no such item.');
 const UNKNOWN_BOT = answer(404, 'unknown-bot', 'There is no such bot.');
 const NOT_IN_PROJECT = answer(409, 'link-not-in-project', 'This is not in the project of the item, so it was not linked.');
 const TOO_MANY = answer(409, 'too-many-links', `An item can have ${MANAGED_BOT_ITEM_MAX_LINKS} of these.`);
+const TOO_MANY_ITEMS = answer(409, 'too-many-items', `This bot has ${MANAGED_BOT_ITEM_MAX_OPEN} open items for you already. Finish or cancel some first.`);
 const LINK_STAYS = answer(403, 'link-stays', 'Only the operator can take away the issue or the pull request of an item, because it is done only when that is.');
 const LOOKS_LIKE_A_CREDENTIAL = answer(400, 'looks-like-a-credential', 'This looks like it holds a password, a token or a key, so it was not saved.');
 
@@ -181,13 +193,19 @@ export function commitmentsManagedBotItems(
     if (caller.parentJobId !== null) {
       const job = getManagedBotJob(caller.parentJobId);
       if (!job || job.botId !== item.assigneeBotId || job.projectKey !== item.projectKey) return null;
-      const isOwn = item.jobId === job.jobId || (item.chatId !== null && privateChatOf(job.jobId)?.id === item.chatId);
+      const chat = privateChatOf(job.jobId);
+      const isOwn = item.jobId === job.jobId || (chat !== null && (item.chatId === chat.id || itemOfThread(chat) === item.id));
       return isOwn && isSamePrincipal(job.principal, item.owner) ? { detail: 'full' } : null;
     }
     if (!admission.rightsAt(caller, item.botId).includes('view') || !mayUseManagedBotProject(caller, bot, item.projectKey, deps.now())) return null;
     if (caller.own !== null || isSamePrincipal(item.owner, caller.principal)) return { detail: 'full' };
     const reported = listManagedBotItemDestinations(item.id).find(({ principal }) => isSamePrincipal(principal, caller.principal));
     return reported ? { detail: 'summary', summary: reported.summary } : null;
+  }
+
+  function itemsOfJob(botId: string, jobId: string): ManagedBotItemRecord[] {
+    const chat = privateChatOf(jobId);
+    return listManagedBotItemsOfJob(botId, jobId, chat?.id ?? null, chat && itemOfThread(chat), ITEMS_SHOWN);
   }
 
   function accessOf(caller: ManagedBotCaller, item: ManagedBotItemRecord | null): (ManagedBotItemAccess & { reach: NonNullable<ReturnType<typeof reach>> }) | null {
@@ -205,6 +223,43 @@ export function commitmentsManagedBotItems(
     };
   }
 
+  async function linksOf(item: ManagedBotItemRecord): Promise<{ issueState: string | null; pullRequest: ManagedBotItemPullRequest | null; workers: ManagedBotItemWorker[] }> {
+    const [issueState, pullRequest, workers] = await Promise.all([
+      item.issueId === null ? null : sources.issueState(item.issueId).catch(() => null),
+      item.pullRequest === null ? null : pullRequestView(item.pullRequest),
+      Promise.all(listManagedBotItemLinks(item.id, 'worker').map(async (ref): Promise<ManagedBotItemWorker> => ({ ref, status: await sources.worker(ref).catch(() => null) ?? 'unknown' }))),
+    ]);
+    return { issueState, pullRequest, workers };
+  }
+
+  /** The question or the step the item hangs on, while it is open. */
+  function decisionOf({ decision }: ManagedBotItemRecord, isYours: boolean): ManagedBotItemDecision | null {
+    if (decision === null) return null;
+    if (decision.kind === 'effect') {
+      const effect = getManagedBotEffect(decision.id);
+      return effect && { kind: 'consent', id: effect.id, action: effect.action, expiresAt: effect.expiresAt, yours: isYours };
+    }
+    const question = getAgentQuestion(decision.id);
+    if (!question) return null;
+    const { id, title, context, choices, recommended, allowFreeAnswer } = question;
+    return { kind: 'question', id, title, context, choices, recommended, allowFreeAnswer, yours: isYours };
+  }
+
+  function dependenciesOf(item: ManagedBotItemRecord, { issueState, pullRequest, workers }: Awaited<ReturnType<typeof linksOf>>): ManagedBotItemDependency[] {
+    if (item.state === 'done' || item.state === 'canceled') return [];
+    const live: ManagedBotItemDependency[] = [];
+    if (item.decision) live.push({ kind: item.decision.kind === 'effect' ? 'consent' : 'question', ref: item.decision.id, state: 'waits for the operator' });
+    if (item.issueId !== null && issueState !== 'closed' && issueState !== 'merged') live.push({ kind: 'issue', ref: item.issueId, state: issueState ?? 'not known now' });
+    if (pullRequest) {
+      const ref = `${pullRequest.repository}#${pullRequest.number}`;
+      if (pullRequest.superseded) live.push({ kind: 'pull-request', ref, state: 'superseded by another commit' });
+      else if (pullRequest.state === null) live.push({ kind: 'pull-request', ref, state: 'not known now' });
+      else if (pullRequest.state === 'open') live.push({ kind: 'pull-request', ref, state: pullRequest.checks === null ? 'open' : `open, checks ${pullRequest.checks}` });
+    }
+    for (const { ref, status } of workers) if (status !== 'ended') live.push({ kind: 'worker', ref, state: status === 'running' ? 'running' : 'not known now' });
+    return live;
+  }
+
   function chatOf(caller: ManagedBotCaller, item: ManagedBotItemRecord): ManagedBotItem['chat'] {
     const chat = item.chatId === null ? null : getManagedBotChat(item.chatId);
     return chat && managedBotChatMembership(chat.id, caller.principal) ? { id: chat.id, title: chat.title ?? 'New chat' } : null;
@@ -215,11 +270,9 @@ export function commitmentsManagedBotItems(
     if (reached.detail === 'summary') {
       return { detail: 'summary', id: item.id, botId: bot.id, botName: bot.name, state: item.state, summary: reached.summary, updatedAt };
     }
-    const [issueState, pullRequest, workers] = await Promise.all([
-      item.issueId === null ? null : sources.issueState(item.issueId).catch(() => null),
-      item.pullRequest === null ? null : pullRequestView(item.pullRequest),
-      Promise.all(listManagedBotItemLinks(item.id, 'worker').map(async (ref): Promise<ManagedBotItemWorker> => ({ ref, status: await sources.worker(ref).catch(() => null) ?? 'unknown' }))),
-    ]);
+    const links = await linksOf(item);
+    const { issueState, pullRequest, workers } = links;
+    const { wait } = item;
     return {
       detail: 'full', id: item.id, botId: bot.id, botName: bot.name, title: item.title, state: item.state, version: item.version, urgent: item.urgent,
       dueAt: item.dueAtMs === null ? null : new Date(item.dueAtMs).toISOString(), projectKey: item.projectKey,
@@ -228,6 +281,8 @@ export function commitmentsManagedBotItems(
       chat: chatOf(caller, item), thread: item.thread, event: item.event,
       issue: item.issueId === null ? null : { id: item.issueId, state: issueState }, pullRequest, workers,
       evidence: listManagedBotItemLinks(item.id, 'evidence'), destinations: listManagedBotItemDestinations(item.id),
+      wait: wait && { reason: wait.reason, on: wait.on, since: wait.since, checkAt: wait.checkAt },
+      decision: decisionOf(item, caller.own?.includes('approve') === true), dependencies: dependenciesOf(item, links), undelivered: managedBotItemUndelivered(item.id),
       createdAt: new Date(item.createdAtMs).toISOString(), updatedAt,
     };
   }
@@ -353,6 +408,7 @@ export function commitmentsManagedBotItems(
   return {
     open,
     saved,
+    dependencies: async (item) => dependenciesOf(item, await linksOf(item)),
 
     async list(credential, query) {
       const caller = await identify(credential);
@@ -360,7 +416,7 @@ export function commitmentsManagedBotItems(
       const bot = query.get('bot');
       const job = caller.parentJobId === null ? null : getManagedBotJob(caller.parentJobId);
       const found = job
-        ? listManagedBotItemsOfJob(job.botId, job.jobId, privateChatOf(job.jobId)?.id ?? null, ITEMS_SHOWN)
+        ? itemsOfJob(job.botId, job.jobId)
         : listManagedBotItems(caller.own === null ? caller.principal : null, ITEMS_SHOWN);
       const readable = found.filter((item) => bot === null || item.botId === bot || item.assigneeBotId === bot).flatMap((item) => accessOf(caller, item) ?? []);
       return { status: 200, body: { items: await Promise.all(readable.map(view)) } };
@@ -374,9 +430,11 @@ export function commitmentsManagedBotItems(
       return { status: 200, body: { item: await view(access), history } satisfies ManagedBotItemDetail };
     },
 
-    async create(credential, botId, body) {
+    async create(credential, target, body) {
       const caller = await identify(credential);
-      const isOwnBot = caller?.parentJobId == null || getManagedBotJob(caller.parentJobId)?.botId === botId;
+      const own = caller?.parentJobId == null ? null : getManagedBotJob(caller.parentJobId)!.botId;
+      const botId = target === 'me' && own !== null ? own : target;
+      const isOwnBot = own === null || own === botId;
       if (!caller || !isOwnBot || !admission.rightsAt(caller, botId).includes('request')) return refusals.notAllowed;
       // The items of a bot of another computer are there.
       const bot = isManagedBotId(botId) && managedBotMirrorOf(botId) === null ? getManagedBot(botId) : null;
@@ -399,6 +457,7 @@ export function commitmentsManagedBotItems(
         title: fields.title!, urgent: fields.urgent ?? false, dueAtMs: fields.dueAtMs ?? null, issueId: fields.issueId ?? null, pullRequest: fields.pullRequest ?? null,
         ...place, thread, event, owner: caller.principal, installation: caller.installation, source: caller.source,
       }, managedBotItemActor(caller), operation, deps.now());
+      if (outcome.kind === 'too-many') return TOO_MANY_ITEMS;
       return outcome.kind === 'saved' ? saved({ caller, bot, item: outcome.item }, outcome, 201) : refusals.operationReused;
     },
 

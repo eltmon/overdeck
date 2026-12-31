@@ -138,7 +138,7 @@ export const managedBotMessageMark = (id: string, attempt: number): string => `$
 
 /** The text as the agent gets it. It never begins with a slash, so it is never read as a command. */
 function handed(message: Pick<ManagedBotChatMessageRecord, 'id' | 'attempt' | 'author' | 'text'>): string {
-  return `[Message ${managedBotMessageMark(message.id, message.attempt + 1)} from ${message.author?.label ?? 'a person'}]\n\n${message.text}`;
+  return `[Message ${managedBotMessageMark(message.id, message.attempt + 1)} from ${message.author?.label ?? 'Overdeck'}]\n\n${message.text}`;
 }
 
 /** The end of what everybody in the chat can read already, as far as a new session is told. */

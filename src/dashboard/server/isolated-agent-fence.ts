@@ -119,7 +119,7 @@ export function managedBotCallerOf(credential: DashboardCredential | null, deps:
 }
 
 /** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), and what its harness reports about its own turns. */
-const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|items\/[^/]+\/change|[^/]+\/(?:requests|items))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
+const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|[^/]+\/(?:requests|items))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
 
 function managedBotMayCall(caller: IsolatedCaller, method: string, lower: string): boolean {
   if (MANAGED_BOT_CALLS.test(`${method} ${lower}`)) return true;

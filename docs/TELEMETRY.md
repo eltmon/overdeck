@@ -630,6 +630,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/items`
 - `/api/managed-bots/items/:id`
 - `/api/managed-bots/items/:id/change`
+- `/api/managed-bots/items/:id/state`
 - `/api/managed-bots/jobs/:id`
 - `/api/managed-bots/jobs/:id/stop`
 - `/api/managed-bots/memory/:id`

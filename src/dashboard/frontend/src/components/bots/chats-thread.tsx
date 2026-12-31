@@ -97,7 +97,7 @@ function Message({ message, open, bot, canSend, onAct }: {
   return (
     <li data-testid="bot-chat-message" data-status={status ?? undefined} className="mx-auto mb-4 max-w-2xl">
       <p className="text-xs text-muted-foreground">
-        <span className="text-sm font-medium text-foreground">{message.from === 'bot' ? bot.name : message.mine ? 'You' : message.author}</span> <time dateTime={message.at}>{timeOf(message.at)}</time>
+        <span className="text-sm font-medium text-foreground">{message.from === 'bot' ? bot.name : message.mine ? 'You' : message.author ?? 'Overdeck'}</span> <time dateTime={message.at}>{timeOf(message.at)}</time>
       </p>
       {message.from === 'bot'
         ? <div className="mt-1 min-w-0 break-words text-sm text-foreground"><ChatMarkdown text={message.text} /></div>

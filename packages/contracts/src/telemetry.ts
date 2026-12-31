@@ -80,6 +80,7 @@ const TELEMETRY_CHANNEL_ROUTES = ["lan", "tailnet", "ssh", "public", "direct", "
 
 /** PAN-5083: the Overdeck MCP tool names (ALL_TOOLS in src/lib/mcp/server.ts); a unit test keeps them in step. */
 const TELEMETRY_MCP_TOOLS = [
+  "add_bot_item",
   "add_order_book_epic",
   "add_order_book_issues",
   "add_skill_pack",
@@ -142,6 +143,7 @@ const TELEMETRY_MCP_TOOLS = [
   "link_machine_wait",
   "link_pull_request",
   "list_bot_abilities",
+  "list_bot_items",
   "list_bot_tasks",
   "list_bots",
   "list_conversations",
@@ -187,6 +189,7 @@ const TELEMETRY_MCP_TOOLS = [
   "task_wait",
   "unarchive_conversation",
   "unwatch_pull_request",
+  "update_bot_item",
   "update_order_book",
   "update_order_book_issue",
   "update_scheduled",
@@ -520,6 +523,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/managed-bots/items",
   "/api/managed-bots/items/:id",
   "/api/managed-bots/items/:id/change",
+  "/api/managed-bots/items/:id/state",
   "/api/managed-bots/jobs/:id",
   "/api/managed-bots/jobs/:id/stop",
   "/api/managed-bots/memory/:id",

@@ -411,6 +411,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/managed-bots/items/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/:id/items', scope: 'tell' },
   { method: 'POST', path: '/api/managed-bots/items/:id/change', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/items/:id/state', scope: 'tell' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
   // PAN-7797: Done or Decline for a sign-in; the handler takes only a person's session. Phones: PHONE_BROWSER_ROUTES.
   { method: 'POST', path: '/api/agent-requests/:id/sign-in', scope: 'admin' },
