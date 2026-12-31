@@ -74,6 +74,8 @@ describe('BacklogForecast (PAN-6396)', () => {
 
   it('words each reason, and none for a missing slot', () => {
     expect(forecastReason({ kind: 'blocked-by', blockers: ['A-9'] })).toBe('After A-9 lands');
+    expect(forecastReason({ kind: 'blocked-by', blockers: ['A-9'], landings: { 'A-9': { state: 'main-red' } } })).toBe('After main is green for A-9');
+    expect(forecastReason({ kind: 'blocked-by', blockers: ['A-9'], landings: { 'A-9': { state: 'taken-back' } } })).toBe('After A-9 lands');
     expect(forecastReason(zoneWait)).toBe('After A-1, same area: Map drawing');
     expect(forecastReason({ kind: 'no-slot' })).toBeNull();
     expect(forecastReason(undefined)).toBeNull();

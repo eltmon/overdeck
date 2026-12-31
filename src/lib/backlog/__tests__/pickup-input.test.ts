@@ -86,14 +86,14 @@ describe('pickup context cache (D-11)', () => {
   });
 });
 
-function writeSequence(root: string, nodes: Array<{ issue: string; zones?: unknown[] }>, zones: unknown[] = []): void {
+function writeSequence(root: string, nodes: Array<{ issue: string; zones?: unknown[] }>, zones: unknown[] = [], edges: unknown[] = []): void {
   const doc = {
     version: 2, project: 'test', generatedAt: '2026-12-21T00:00:00Z', model: 'test', pass: 'creation', openCount: nodes.length, zones,
     nodes: nodes.map((entry, i) => ({
       issue: entry.issue, rank: i + 1, size: 'S', importance: 'high', score: 50, condition: 'ok', dependsOn: [],
       zones: entry.zones ?? [], why: 'x', gate: 'auto', planning: 'auto',
     })),
-    edges: [],
+    edges,
   };
   mkdirSync(join(root, '.pan', 'backlog'), { recursive: true });
   writeFileSync(
@@ -101,6 +101,16 @@ function writeSequence(root: string, nodes: Array<{ issue: string; zones?: unkno
     `# Backlog sequence\n\n<!-- machine-readable; do not hand-edit below this line -->\n\n\`\`\`json\n${JSON.stringify(doc, null, 2)}\n\`\`\`\n`,
   );
 }
+
+it('asks for the landing of every issue that blocks another, not of a dismissed one (PAN-8314)', async () => {
+  const root = tempRoot();
+  const unblocks = (from: string, to: string, extra = {}) => ({ from, to, type: 'unblocks', source: 'operator', confidence: 1, ...extra });
+  writeSequence(root, ['PAN-1', 'PAN-2', 'PAN-3'].map((issue) => ({ issue })), [], [
+    unblocks('PAN-1', 'PAN-2'), unblocks('PAN-2', 'PAN-3', { dismissed: true }), { ...unblocks('PAN-3', 'PAN-1'), type: 'contains' },
+  ]);
+  await buildPickupContext(root);
+  expect(mocks.build).toHaveBeenCalledWith(root, { nodeIssues: ['PAN-1', 'PAN-2', 'PAN-3'], blockerIssues: ['PAN-1'] });
+});
 
 describe('startableWithoutWaits', () => {
   it('keeps only the first of two zone-mates and every item without a sequence', async () => {
