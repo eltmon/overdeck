@@ -4,7 +4,7 @@
     "overdeck": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@overdeck/core@0.103.0", "mcp", "connector", "serve", "--stdio"]
+      "args": ["-y", "@overdeck/core@0.104.0", "mcp", "connector", "serve", "--stdio"]
     }
   }
 }
