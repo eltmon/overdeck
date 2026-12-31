@@ -741,6 +741,7 @@ Call `nextResponse` before the action that sends the request, then assert the UI
 
 More ready signals (PAN-7031):
 - For a request that a `page.goto` or `page.reload` causes, use `nextLoadResponse` (same file): it ignores the old page's polls. `isGet(pathname)` matches a read. The app shell reads `/api/registered-projects` when it mounts, so that read proves the shell is up.
+- The project list and the other queries of `lib/queryRecovery.ts` ask again by themselves after a failure. A spec that presses **Try again** holds the answer before the press, presses, checks a sign that only the press gives, and then releases the answer (PAN-8278).
 - For a WebSocket frame, a worker, a report or any other event, log it with `createEventLog` and wait with `until` (`tests/fixtures/event-log.ts`). `recordFrames(page)` logs `/ws/rpc` frames; call it before `goto`.
 - For UI that a page timer removes, drive the page's clock: `page.clock.install()` before `goto`, then `page.clock.runFor(ms)`.
 - To compare positions, read them together with `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`). A notice above the top bar can still come between two `boundingBox()` calls and move everything below it. The connection state moves nothing (PAN-7212); wait for it with `connectionSign` (`tests/fixtures/connection-sign.ts`).
