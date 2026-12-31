@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8174",
   "created": "2026-12-31T02:07:27.845Z",
-  "updated": "2026-12-31T03:38:21.217Z",
+  "updated": "2026-12-31T04:17:43.633Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
       "reason": "feedback",
       "note": "[2026-12-31T03:38Z] coderabbit → FINDINGS — seq 3",
       "timestamp": "2026-12-31T03:38:21.216Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T04:17Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-31T04:17:43.633Z"
     }
   ],
   "items": {
@@ -221,6 +226,13 @@
       "outcome": "findings",
       "timestamp": "2026-12-31T03:38:21Z",
       "markdownBody": "# CodeRabbit findings for PAN-8174 (PR #8262)\n\nCodeRabbit posted 11 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5105740473 · src/dashboard/frontend/src/lib/issueStateWords.ts:175 [Minor]: A stalled standing hides the Docker wait on the issue badge.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740473\n- Thread 5105740480 · src/dashboard/frontend/src/lib/simple/startProblem.ts:31 [Minor]: Give a recovery step that releases a network.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740480\n- Thread 5105740482 · src/dashboard/server/services/stack-reclaim-service.ts:329 [Minor]: Do not select `docker start` from network-release success alone.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740482\n- Thread 5105740487 · src/lib/agents/workspace-stack-spawn-gate.ts:239 [Minor]: Low-disk hold does not stop `work` starts when `work_without_containers` is `true`.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740487\n- Thread 5105740492 · src/lib/cloister/deferred-handoff.ts:518 [Minor]: Retry recovery delivery when it fails.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740492\n- Thread 5105740500 · src/lib/docker-bridge-pool.ts:92 [Minor]: Do not treat an unreadable pool configuration as proof of built-in pools.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740500\n- Thread 5105740506 · src/lib/flywheel/board.ts:480 [Minor]: Show the Docker wait before work-not-started attention is raised.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740506\n- Thread 5105740510 · src/lib/workspace/bridge-pool-eviction.ts:225 [Minor]: A stale pane state can evict a stack whose agent has started working.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740510\n- Thread 5105740514 · src/lib/workspace/bridge-pool-eviction.ts:287 [Minor]: A stack torn down with an unreadable container list loses its eviction record.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740514\n- Thread 5105740516 · src/lib/workspace/stack-health.ts:370 [Minor]: Require a successful listing before treating an empty stack as intentionally removed.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740516\n- Thread 5105740518 · src/lib/workspace/stack-restore.ts:281 [Minor]: Recreate the stack when a reclaimed container is missing.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740518\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8262/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-8174 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8262 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T04:17:43Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8174\n\nPull request: https://github.com/eltmon/overdeck/pull/8262 (head `191c321f`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163765283175/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52896750044/job/163765283175  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/lifecycle/workflows.test.ts\u001b[2m > \u001b[22mworkflows\u001b[2m > \u001b[22mdeepWipe\u001b[2m > \u001b[22mtears down the Docker stack by name when the workspace directory is already gone (PAN-3900)\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ …(18) ] to include 'docker network rm \"overdeck-feature-p…'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/lifecycle/workflows.test.ts:\u001b[2m2161:24\u001b[22m\u001b[39m\n    \u001b[90m2159|\u001b[39m       );\n    \u001b[90m2160|\u001b[39m       expect(commands).toContain('docker compose -p \"overdeck-feature-…\n    \u001b[90m2161|\u001b[39m       expect(commands).toContain('docker network rm \"overdeck-feature-…\n    \u001b[90m   |\u001b[39m                        \u001b[31m^\u001b[39m\n    \u001b[90m2162|\u001b[39m     });\n    \u001b[90m2163|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1291 passed\u001b[39m\u001b[22m\u001b[90m (1292)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
