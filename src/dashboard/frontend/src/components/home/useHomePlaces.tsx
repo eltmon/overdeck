@@ -228,6 +228,9 @@ function MovedRow({ d, factsOf, onOpenIssue }: { d: SimpleIssueDerivation; facts
   const issueId = d.issue.identifier;
   return (
     <HomeRow
+      rowKey={`moved:${issueId}`}
+      // Nothing to answer here, so no key goes on to it after an answer; ↓ and ↑ reach it (PAN-8037).
+      data-answered=""
       data-testid="home-moved-row"
       compact
       tone="waiting"

@@ -34,7 +34,7 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; previousRun?: boolean; requests?: AgentRequestRow[]; issueId?: string; pickupRead?: () => Promise<Response>; projectsRead?: () => Promise<Response> }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; previousRun?: boolean; requests?: AgentRequestRow[]; issueId?: string; pickupRead?: () => Promise<Response>; projectsRead?: () => Promise<Response>; keyHints?: boolean }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
@@ -42,7 +42,7 @@ let answerPost: (url: string) => Response | Promise<Response> = () => Response.j
 const openConversation = vi.fn();
 const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], previousRun = false, requests = [], issueId = 'PAN-1', pickupRead, projectsRead }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], previousRun = false, requests = [], issueId = 'PAN-1', pickupRead, projectsRead, keyHints }: Scene) {
   const planned = over?.hasPlan ?? true;
   // What the Flywheel asks, as the last tick of its run says it.
   const lastTick = {
@@ -92,7 +92,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
   if (flywheel.length > 0) client.setQueryData(FLYWHEEL_STATUS_QUERY_KEY, flywheelStatus);
   render(
     <QueryClientProvider client={client}>
-      <DialogProvider><IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openConversation} onOpenOverview={openOverview} /></DialogProvider>
+      <DialogProvider><IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openConversation} onOpenOverview={openOverview} keyHints={keyHints} /></DialogProvider>
     </QueryClientProvider>,
   );
   return within(screen.getByTestId('issue-top-band'));
@@ -684,5 +684,17 @@ describe('IssueTopBand: the pickup state of a planned issue', () => {
     const band = show({ derived: { state: 'ready', pr: PR }, pickupRead: () => new Promise(() => {}) });
     await waitFor(() => expect(names()).toEqual(['Merge to main']));
     expect(band.queryByTestId('issue-band-button-place')).toBeNull();
+  });
+});
+
+describe('IssueTopBand: the keys of the drawer (PAN-8037)', () => {
+  it.each([[true, 'Or type your own answer (R)'], [undefined, 'Or type your own answer']])('names the key of a reply only where the keys are: %s', async (keyHints, placeholder) => {
+    const band = show({ agents: [asking()], keyHints });
+    expect((await band.findByLabelText('Your answer')).getAttribute('placeholder')).toBe(placeholder);
+  });
+
+  it.each([['a plan', true, 'startAgent'], ['no plan', false, 'plan']])('S presses the next step of an issue with %s', async (_name, hasPlan, key) => {
+    const band = show({ issue: { hasPlan, hasTasks: hasPlan, status: 'Todo', state: 'todo' }, derived: { state: hasPlan ? 'planned' : 'backlog' } });
+    expect(await band.findByTestId(`issue-action-${key}`)).toHaveAttribute('data-key', 'start');
   });
 });

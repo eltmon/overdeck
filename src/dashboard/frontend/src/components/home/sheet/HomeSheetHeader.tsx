@@ -1,6 +1,5 @@
 /**
- * PAN-6033 — the Home sheet heading: one h1 with `tools` at its right, a slot under them for the status line, and the quiet
- * "Open the loop" link to /loop (PAN-6143).
+ * PAN-6033 — the Home sheet heading: one h1 with `tools` at its right, and a slot under them for the status line.
  */
 import type { ReactNode } from 'react';
 import { useHomeColumns } from '../../../lib/homeColumns';
@@ -40,18 +39,6 @@ export function HomeSheetHeader({ title = 'How can I help you?', tools, children
         </div>
       </div>
       {children}
-      {/* PAN-6143 (FR-20): a quiet door to the Loop page (URL door). */}
-      <button
-        type="button"
-        className="mt-1 text-[12px] font-medium text-primary-ink underline-offset-4 hover:underline"
-        data-testid="home-open-loop"
-        onClick={() => {
-          window.history.pushState({}, '', '/loop');
-          window.dispatchEvent(new PopStateEvent('popstate'));
-        }}
-      >
-        Open the loop
-      </button>
     </header>
   );
 }

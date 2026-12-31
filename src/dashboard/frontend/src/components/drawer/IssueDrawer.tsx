@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Maximize2, X } from 'lucide-react';
 import { selectIsBootstrapped, useDashboardStore } from '../../lib/store';
@@ -10,6 +10,7 @@ import { TrackerButton } from '../issue-link/TrackerButton';
 import { useOpenFullPage } from '../issue-link/useOpenFullPage';
 import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail';
 import { useDrawerData } from './useDrawerData';
+import { useDrawerKeys } from './useDrawerKeys';
 import { IssueView } from '../issue-view/IssueView';
 import { IssueTitleRow } from '../issue-view/IssueTitleRow';
 import { IssueProjectNotice } from '../issue-view/IssueProjectNotice';
@@ -36,6 +37,8 @@ export function IssueDrawer() {
   const setDrawerTab = useDashboardStore((state) => state.setDrawerTab);
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
   const openFullPage = useOpenFullPage(drawer.issueId);
+  const panelRef = useRef<HTMLElement>(null);
+  useDrawerKeys(panelRef, drawer.issueId);
   const [closeSlot, setCloseSlot] = useState<HTMLDivElement | null>(null);
   const { state: projectState } = useIssueProject(drawer.issueId);
 
@@ -112,6 +115,7 @@ export function IssueDrawer() {
           With `whole-scroll:` it is the one scroller, in a narrow window (PAN-8083) and beside a long question (PAN-8265), without
           scroll anchoring: the browser holds on to something below a tab that is still loading and drags the view to the end. */}
       <aside
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}

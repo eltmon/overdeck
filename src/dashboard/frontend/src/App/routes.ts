@@ -2,13 +2,13 @@ import { phoneIssueSheetPath } from '@overdeck/contracts';
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import type { Tab } from '../components/Header';
 import { ORDER_BOOKS_PATH } from '../components/orders/projectScope';
+import { loopRedirect } from '../lib/homeRoute';
 import { LEGACY_WORK_PATHS, WORK_TAB_BY_VIEW, normalizeLegacyWorkUrl } from '../lib/work/workRoute';
 
 export const LAST_TAB_STORAGE_KEY = 'overdeck:last-tab';
 
 export const TAB_PATHS: Record<Tab, string> = {
   home: '/',
-  loop: '/work/loop',
   pipeline: '/work/list',
   kanban: '/work/board',
   'command-deck': '/command-deck',
@@ -82,7 +82,7 @@ export function getTabFromPath(): Tab {
   if (tab) return tab;
   // PAN-8038: the old address of Order books, read before it is rewritten.
   if (path === LEGACY_ORDER_BOOKS_PATH) return 'orders';
-  // PAN-6510: a legacy Work path (/board, /pipeline, /awaiting-merge, /loop, /metrics, /work) still names its view.
+  // PAN-6510: a legacy Work path (/board, /pipeline, /awaiting-merge, /metrics, /work) still names its view.
   if (Object.prototype.hasOwnProperty.call(LEGACY_WORK_PATHS, path)) return WORK_TAB_BY_VIEW[LEGACY_WORK_PATHS[path]];
   return 'home';
 }
@@ -239,6 +239,12 @@ export const LEGACY_REDIRECTS: Record<string, string> = {
 /** Rewrites a retired path in place (replaceState), so a bookmark lands on its new home. */
 export function normalizeCurrentRoute() {
   const { pathname, search, hash } = window.location;
+  // PAN-8037: Loop ended. Its questions are on Home, so its two addresses lead there and keep the project.
+  const home = loopRedirect(pathname, search);
+  if (home) {
+    window.history.replaceState(window.history.state, '', home);
+    return;
+  }
   const target = LEGACY_REDIRECTS[pathname];
   if (target) {
     window.history.replaceState(window.history.state, '', target);
@@ -255,7 +261,7 @@ export function normalizeCurrentRoute() {
     window.history.replaceState(window.history.state, '', `/issues/${encodeURIComponent(ticket.toUpperCase())}?tab=gather`);
     return;
   }
-  // PAN-6510: the old Board, Pipeline, Loop and Metrics paths, and Awaiting Merge (PAN-8036), now live under /work/<view>.
+  // PAN-6510: the old Board, Pipeline and Metrics paths, and Awaiting Merge (PAN-8036), now live under /work/<view>.
   const workUrl = normalizeLegacyWorkUrl(pathname, search, hash);
   if (workUrl) window.history.replaceState(window.history.state, '', workUrl);
 }

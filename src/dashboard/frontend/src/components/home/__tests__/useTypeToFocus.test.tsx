@@ -62,6 +62,15 @@ describe('useTypeToFocus', () => {
     expect(document.activeElement).toBe(screen.getByTestId('other-input'));
   });
 
+  it('leaves the letters to a selected row of Home, and the rest of a held key to nobody (PAN-8037)', () => {
+    render(<><Harness /><div data-testid="row" data-selected="" tabIndex={-1} /></>);
+    fireEvent.keyDown(document, { key: 'a', repeat: true });
+    screen.getByTestId('row').focus();
+    fireEvent.keyDown(document, { key: 's' });
+    expect(onType).not.toHaveBeenCalled();
+    expect(screen.getByTestId('row')).toHaveFocus();
+  });
+
   it('a callback that returns false leaves the event unprevented', () => {
     render(<Harness handled={false} />);
     document.body.focus();

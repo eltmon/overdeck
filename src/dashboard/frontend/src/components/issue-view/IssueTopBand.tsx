@@ -89,12 +89,14 @@ function WaitSentence({ constraint }: { constraint: PickupConstraint }) {
   return waitSentence(constraint, wordFor);
 }
 
-export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenOverview }: {
+export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenOverview, keyHints = false }: {
   issueId: string;
   agents: Agent[];
   onOpenAgentConversation: (agentId: string) => void;
   /** Opens the Overview, which has "Why it waits". */
   onOpenOverview: () => void;
+  /** Shows the keys of the answers. Only the drawer has them (PAN-8037). */
+  keyHints?: boolean;
 }) {
   const derived = useDerivedIssueState(issueId);
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
@@ -321,7 +323,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
           // PAN-8083: while the whole issue scrolls, a scroller in the card would stop the wheel and a finger.
           <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto whole-scroll:max-h-none whole-scroll:overflow-visible">
             <AcceptRecommendations questions={cards.flatMap(({ decision }) => decision?.agentQuestion ?? [])} />
-            {cards.map((item) => <QuestionCard key={item.key} item={item} heading={cardHeading(item, trackerIssueUrl(issueId, actions.issue?.url))} />)}
+            {cards.map((item) => <QuestionCard key={item.key} item={item} keyHints={keyHints} heading={cardHeading(item, trackerIssueUrl(issueId, actions.issue?.url))} />)}
           </div>
         ) : null}
       </div>

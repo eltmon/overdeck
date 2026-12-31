@@ -470,7 +470,7 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
     const rows = screen.getAllByTestId('needs-you-strip-row');
     expect(rows).toHaveLength(6);
     expect(rows.map((r) => r.getAttribute('data-needs-you-key'))).toEqual(expectedNeedsYou.slice(0, 6).map((item) => item.key));
-    expect(screen.getByTestId('needs-you-strip-more')).toHaveTextContent(`+${N - 6} more in Loop`);
+    expect(screen.getByTestId('needs-you-strip-more')).toHaveTextContent(`+${N - 6} more on Home`);
 
     const readyToStart = screen.getByTestId('needs-you-strip-ready-to-start');
     expect(within(readyToStart).getByText(/Write onboarding docs/)).toBeInTheDocument();

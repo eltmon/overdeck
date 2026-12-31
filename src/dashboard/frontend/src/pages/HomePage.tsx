@@ -13,9 +13,11 @@
  * operator's holds (D-6); homeRows for the rows of all projects or of the one in
  * the address. "Show agents and cost" adds cells to the rows, never rows. At
  * most one button for each row; a click on the title opens the issue.
+ * useHomeKeys answers, approves and starts with the keyboard (PAN-8037).
  */
 import { countNeedsYou } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { useMoneyFormat } from '../lib/displayCurrency';
 import { useHomeColumns } from '../lib/homeColumns';
 import { selectLatestMemoryFailure, useDashboardStore } from '../lib/store';
@@ -23,6 +25,7 @@ import { useHomeDerivations } from '../lib/simple/useHomeDerivations';
 import { selectActivePauses } from '../lib/selectors/activePauses';
 import { SIMPLE_STRINGS } from '../lib/simple/strings';
 import { useConnectionState } from '../lib/connectionState';
+import { usePendingInputSubjects } from '../lib/useDecisions';
 import { gapsOf, needsYouCount, needsYouGapLine, useNeedsYouGaps, useNeedsYouReading } from '../lib/needsYouPush';
 import { fetchRegisteredProjects } from '../lib/registeredProjects';
 import { useProjectResolver } from '../lib/selectors/projectOf';
@@ -38,6 +41,8 @@ import { GetSetUpCard, useGetSetUpReport } from '../components/home/GetSetUpCard
 import { SetupStrip } from '../components/home/SetupStrip';
 import { HomeColumnsButton, HomeSheetHeader } from '../components/home/sheet/HomeSheetHeader';
 import { StatusLine } from '../components/home/sheet/StatusLine';
+import { useHomeKeys } from '../components/home/useHomeKeys';
+import { useHomePopupHold } from '../components/home/useHomePopupHold';
 import { homeGroups, useHomePlaces } from '../components/home/useHomePlaces';
 import { useHomeRowFacts } from '../components/home/useHomeRowFacts';
 import { ListChanges } from '../components/shared/ListChanges';
@@ -61,6 +66,8 @@ interface HomePageProps {
 }
 
 export function HomePage({ onOpenSettings }: HomePageProps) {
+  const pageRef = useRef<HTMLDivElement>(null);
+  const onKeyDown = useHomeKeys(pageRef);
   const agentsById = useDashboardStore((s) => s.agentsById);
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const memoryFailure = useDashboardStore(selectLatestMemoryFailure);
@@ -87,6 +94,7 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
   const registered = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 }).data ?? [];
   const chosen = chosenKey ? { key: chosenKey, name: registered.find((project) => project.key === chosenKey)?.name ?? chosenKey } : null;
 
+  const pending = usePendingInputSubjects();
   const pauses = selectActivePauses(agentsById, derivedByIssueId);
   const rows = homeRows(home, pauses, chosen ? { projectKey: chosen.key, projectOf } : undefined);
   const gaps = gapsOf(needsYouGaps, chosen?.key ?? null);
@@ -112,6 +120,12 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
     factsOf,
     onOpenIssue: navigateToIssue,
   });
+  useHomePopupHold({
+    items: rows.needsItems,
+    known: pending.filter(({ issueId }) => !chosen || (issueId && projectOf(issueId) === chosen.key)),
+    reading: places.held && !needsKnown,
+    onAsked: places.release,
+  });
   const fresh = nothing && !places.hasPlaces;
   const reading = projectsUnread && !places.hasPlaces;
   const { placed, stateOf } = places;
@@ -120,7 +134,7 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
   const trouble = new Set(rows.trouble.map(({ derivation }) => derivation.issue.identifier));
 
   return (
-    <div data-component="home-page" className="@container/home h-full w-full overflow-y-auto bg-background">
+    <div ref={pageRef} onKeyDown={onKeyDown} data-component="home-page" className="@container/home h-full w-full overflow-y-auto bg-background">
       {/* One width with and without the agents and the cost, so that their button stays under the mouse. */}
       <div className="mx-auto w-full max-w-[920px] px-4 pb-24 pt-6 @[640px]/home:px-6 @[640px]/home:pt-10">
         <HomeSheetHeader title={S.sheetTitle} tools={(

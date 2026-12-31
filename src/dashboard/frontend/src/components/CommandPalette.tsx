@@ -34,7 +34,8 @@ import {
   MessageSquarePlus,
   Clock,
   Power,
-  Repeat,
+  House,
+  GitMerge,
 } from 'lucide-react';
 import { triggerEmergencyStop } from './EmergencyStopOverlay';
 import { triggerShutdownDialog } from './ShutdownDialog';
@@ -42,6 +43,7 @@ import { openNewConversationDialog } from './newConversation/newConversationDial
 import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
 import { gatherPrsAction } from './palette/gatherPrsAction';
+import { wordStartGroupsFirst, wordStartsFirst } from './palette/wordStart';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { useModulePaletteActions } from './palette-module-actions';
 import { useBrowserPaletteActions } from './palette-browser-actions';
@@ -488,11 +490,11 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       keywords: ['new conversation with options', 'new', 'conversation', 'chat', 'options', 'model', 'effort', 'skills', 'issue'],
       onSelect: () => openNewConversationDialog(),
     },
-    { // PAN-6143: the Loop page
-      id: 'open-loop', label: 'Open Work: Loop', icon: Repeat, group: 'Actions',
-      description: 'Issues, the Needs-you queue and pull requests across all projects',
-      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you', 'work'],
-      onSelect: () => onNavigate('loop'),
+    { // PAN-8037: Home answers what the page Loop answered
+      id: 'open-home', label: 'Open Home', icon: House, group: 'Actions',
+      description: 'What needs you, what you can start and what is finished',
+      keywords: ['home', 'loop', 'queue', 'needs you', 'questions', 'start'],
+      onSelect: () => onNavigate('home'),
     },
     { // PAN-3964: the Flywheel page
       id: 'pan-flywheel', label: 'Open Flywheel', icon: RefreshCw, group: 'Actions',
@@ -581,8 +583,14 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       description: 'View issues and agent status',
       icon: FolderOpen,
       group: 'Navigation',
-      keywords: ['board', 'issues', 'home', 'work'],
+      keywords: ['board', 'issues', 'work'],
       onSelect: () => onNavigate('kanban'),
+    },
+    {
+      id: 'open-merge', label: 'Open Work: Merge', icon: GitMerge, group: 'Navigation',
+      description: 'Every open pull request, what is ready to merge and the merge train',
+      keywords: ['merge', 'pull requests', 'prs', 'ready to merge', 'work'],
+      onSelect: () => onNavigate('awaiting-merge'),
     },
     {
       id: 'open-terminal',
@@ -847,16 +855,17 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   });
   const rows = start
     ? START_ACTIONS.flatMap(id => matches.filter(action => action.id === id))
-    : matches;
+    : wordStartsFirst(matches, text);
   for (const action of [...rows, ...recent]) {
     const group = groups.get(action.group) ?? [];
     group.push(action);
     groups.set(action.group, group);
   }
   const exactIssue = rows.find(row => row.issue?.identifier.toLowerCase() === text);
+  const actionGroups = ['Actions', 'Orchestration', 'Navigation', ANYWHERE_PALETTE_GROUP];
   const preferred = [
     exactIssue?.group, 'Files', start ? 'Actions' : 'Conversations', 'Active Workspaces', 'Issues',
-    'Running Agents', 'Actions', 'Orchestration', 'Navigation', ANYWHERE_PALETTE_GROUP, 'Workspaces',
+    'Running Agents', ...wordStartGroupsFirst(actionGroups, groups, text), 'Workspaces',
     ...[...groups.keys()].filter(group => group.startsWith('Commands · ')).sort(),
     'Observations', 'Memory', 'Memory · Summaries', ...groups.keys(),
   ];

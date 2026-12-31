@@ -11,7 +11,6 @@ import { refreshDashboardState } from '../refresh-dashboard-state';
 import { useAlert } from '../../components/DialogProvider';
 import { recoveryFromBody, useResumeRecovery } from '../resumeRecovery';
 import { dashboardMutationJsonHeaders } from '../wsTransport';
-import { respondToChannelPermission } from '../../App/api';
 
 async function postJson(url: string, body?: unknown): Promise<unknown> {
   const res = await fetch(url, {
@@ -73,13 +72,5 @@ export function useSimpleActions() {
     onError,
   });
 
-  // PAN-6033 (FR-7, D-1): answer one structured Channels permission request.
-  const allowOnce = useMutation({
-    mutationFn: ({ agentId, requestId }: { agentId: string; requestId: string }) =>
-      respondToChannelPermission(agentId, requestId, 'allow'),
-    onSuccess,
-    onError,
-  });
-
-  return { tell, recover, unpause, allowOnce };
+  return { tell, recover, unpause };
 }
