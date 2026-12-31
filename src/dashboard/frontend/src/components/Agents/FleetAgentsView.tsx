@@ -7,8 +7,8 @@
  *
  * The header shows the Live view's section counts in the state-glyph
  * vocabulary (zero counts dimmed; a nonzero "need you" is the loudest thing on
- * the bar and scrolls to its section), the preview toggle, links to the other
- * views, and Start agent when the page can navigate to the issues board.
+ * the bar and scrolls to its section), the three views with the open one marked,
+ * the preview toggle, and Start agent when the page can navigate to the issues board.
  */
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
@@ -26,6 +26,16 @@ type AgentsViewMode = 'live' | 'history' | 'log';
 
 const VIEW_LABEL: Record<AgentsViewMode, string> = { live: 'Live', history: 'History', log: 'Delegations' };
 const VIEWS = Object.keys(VIEW_LABEL) as AgentsViewMode[];
+
+/**
+ * The views stand at the right, so that counts that arrive do not move them. On a phone the bar has two lines, with
+ * the counts in the first one, and the line of `before` is where it breaks.
+ */
+const BAR = cn(
+  'sm:[&>[data-component=top-bar-segmented-control]]:ml-auto sm:[&>[data-component=top-bar-actions]]:ml-0',
+  "max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2 max-sm:before:order-1 max-sm:before:w-full max-sm:before:content-['']",
+  'max-sm:[&>[data-component=top-bar-breadcrumb]]:min-h-[18px] max-sm:[&>[data-component=top-bar-segmented-control]]:order-2 max-sm:[&>[data-component=top-bar-actions]]:order-2',
+);
 
 function readViewMode(): AgentsViewMode {
   if (typeof window === 'undefined') return 'live';
@@ -117,6 +127,26 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
       <TopBar
         breadcrumb="Eltmon / Agents"
         meta={meta || undefined}
+        className={BAR}
+        segmentedControl={
+          <nav aria-label="Agents views" className="flex items-stretch gap-4">
+            {VIEWS.map((view) => (
+              <a
+                key={view}
+                href={viewHref(view)}
+                aria-current={view === viewMode ? 'page' : undefined}
+                data-testid={`agents-view-link-${view}`}
+                onClick={(event) => onSwitchClick(event, view)}
+                className={cn(
+                  'inline-flex h-8 items-center whitespace-nowrap border-b-2 text-[12px] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-sm:h-11',
+                  view === viewMode ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground',
+                )}
+              >
+                {VIEW_LABEL[view]}
+              </a>
+            ))}
+          </nav>
+        }
         actions={
           <div className="flex items-center gap-3">
             {viewMode === 'live' && (
@@ -132,17 +162,6 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
                 <PreviewIcon aria-hidden="true" className="h-4 w-4" />
               </button>
             )}
-            {VIEWS.filter((view) => view !== viewMode).map((view) => (
-              <a
-                key={view}
-                href={viewHref(view)}
-                data-testid={`agents-view-link-${view}`}
-                onClick={(event) => onSwitchClick(event, view)}
-                className="whitespace-nowrap text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-              >
-                {VIEW_LABEL[view]}
-              </a>
-            ))}
             {onNavigateToIssues && (
               <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={onNavigateToIssues}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="mr-[6px]"><path d="M5 4 19 12 5 20Z" fill="currentColor" /></svg>

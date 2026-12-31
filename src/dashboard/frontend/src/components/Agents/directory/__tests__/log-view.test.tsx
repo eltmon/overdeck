@@ -1,12 +1,18 @@
 /** PAN-8211 WI-3: the delegation log on the Agents page, against a server that answers like the real one. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DelegationGroup, DelegationLogRecord, DelegationLogSummary, DelegationPairGroup } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
 
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+
+import { DialogProvider } from '../../../DialogProvider';
+import { SUMMARY_MS } from '../log-data';
 import { ViewLog } from '../log-view';
+import { stillRows } from '../useStillLog';
 
 const record = (more: Partial<DelegationLogRecord> = {}): DelegationLogRecord => ({
   id: 'dlg_1', revision: 1, direction: 'sent', route: 'local', parentId: 'agent-pan-1', caller: { kind: 'agent', id: 'agent-pan-1', label: 'work' }, callerModel: 'big-model',
@@ -28,6 +34,7 @@ const pair = (caller: string, target: string, more: Partial<DelegationGroup> = {
 let records: DelegationLogRecord[];
 let summary: (url: URL) => DelegationLogSummary;
 let refuse: number | 'offline' | null;
+let refuseNumbers: 'offline' | 'silent' | null;
 let onPost: (url: URL, body: unknown) => Response;
 let asked: string[];
 
@@ -36,6 +43,7 @@ beforeEach(() => {
   records = [record()];
   summary = () => ({ truncated: false, overall: group({ total: records.length }), pairs: [], capabilities: [], callers: [{ kind: 'agent', id: 'agent-pan-1', label: 'work' }], projects: ['overdeck'] });
   refuse = null;
+  refuseNumbers = null;
   onPost = () => new Response('{}', { status: 500 });
   asked = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -44,6 +52,10 @@ beforeEach(() => {
     if (refuse !== null) return Response.json({ error: 'A private task.' }, { status: refuse });
     const url = new URL(input, 'http://localhost');
     if (init?.method === 'POST') return onPost(url, JSON.parse(String(init.body)));
+    if (url.pathname.endsWith('/summary') && refuseNumbers === 'offline') throw new TypeError('Failed to fetch');
+    if (url.pathname.endsWith('/summary') && refuseNumbers === 'silent') {
+      return new Promise<Response>((_, reject) => { init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))); });
+    }
     if (url.pathname.endsWith('/summary')) return Response.json(summary(url));
     if (url.pathname.endsWith('/log')) return Response.json({ records, nextCursor: null });
     return Response.json({ record: records[0], text: 'The whole task.' });
@@ -51,10 +63,25 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  toast.success.mockReset();
+  toast.error.mockReset();
   vi.unstubAllGlobals();
 });
 
-const show = () => render(<QueryClientProvider client={new QueryClient()}><ViewLog /></QueryClientProvider>);
+let client: QueryClient;
+const show = () => {
+  client = new QueryClient();
+  return render(<QueryClientProvider client={client}><DialogProvider><ViewLog /></DialogProvider></QueryClientProvider>);
+};
+/** Every read again, as the next poll does it. */
+const poll = () => act(async () => {
+  await client.refetchQueries();
+  // The client tells the page in the next task.
+  await new Promise((resolve) => { setTimeout(resolve); });
+});
+const answer = (name: string) => fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name }));
+const tasks = () => screen.getAllByRole('listitem').map((row) => /Task \d/.exec(row.textContent!)?.[0]);
 const pairs = async () => within(await screen.findByRole('table', { name: 'Common pairings' })).getAllByRole('row').slice(1);
 const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.lastElementChild!.textContent);
 
@@ -110,7 +137,7 @@ describe('one delegation', () => {
     fireEvent.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
     const details = document.getElementById(row.getAttribute('aria-controls')!)!;
-    for (const text of ['2. Before: The desk was busy.', 'The configured default (rule worker-role, version 1)', 'Out of memory.', '3 min 12 s', '$0.50 reported', '$2.00 for the same tokens on big-model']) expect(details).toHaveTextContent(text);
+    for (const text of ['2. Before: The desk was busy.', 'Chosen byThe configured default', 'Ruleworker-role, version 1', 'Out of memory.', '3 min 12 s', '$0.50 reported', '$2.00 for the same tokens on big-model']) expect(details).toHaveTextContent(text);
     expect(within(details).getByRole('link', { name: 'PAN-1' })).toHaveAttribute('href', '/issues/PAN-1');
     expect(within(details).getByRole('link', { name: 'Open the worker' })).toHaveAttribute('href', '/agents?view=history&window=168&entry=agent-pan-1-worker-1');
     expect(await within(details).findByText('The whole task.')).toBeInTheDocument();
@@ -127,9 +154,14 @@ describe('one delegation', () => {
     const first = show();
     expect(await screen.findByText('Waiting, number 2 in line')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel: Fix the tests.' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Fix the tests.');
+    await act(async () => answer('Keep it'));
+    expect(bodies).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel: Fix the tests.' }));
+    answer('Cancel the delegation');
     expect(await screen.findByText('Canceled')).toBeInTheDocument();
     expect(bodies).toEqual([['/api/agent-directory/log/dlg_1/cancel', { revision: 1 }]]);
-    expect(screen.getByRole('status')).toHaveTextContent('Canceled. Nothing was started.');
+    expect(toast.success).toHaveBeenCalledWith('Canceled. Nothing was started.');
     expect(screen.queryByRole('button', { name: /^Cancel/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Fix the tests\./ })).toHaveFocus();
 
@@ -160,12 +192,128 @@ describe('one delegation', () => {
     };
     show();
     fireEvent.click(await screen.findByRole('button', { name: /^Cancel/ }));
+    answer('Cancel the delegation');
     expect(await screen.findByText('Running')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('It runs already.');
+    expect(toast.error).toHaveBeenCalledWith('It runs already.');
     fireEvent.click(screen.getByRole('button', { name: /Fix the tests\./ }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop the worker' }));
+    answer('Stop the worker');
     expect(await screen.findByText('Stopped')).toBeInTheDocument();
     expect(asked).toContain('/api/workers/agent-pan-1-worker-1/stop');
+  });
+});
+
+describe('the rows stay where they are', () => {
+  const task = (n: number, more: Partial<DelegationLogRecord> = {}) => record({ id: `dlg_${n}`, summary: `Task ${n}.`, ...more });
+
+  it('waits with the rows until the numbers above them are read', async () => {
+    let numbers = (_: Response) => {};
+    const real = fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => (input.includes('/summary') ? new Promise<Response>((resolve) => { numbers = resolve; }) : real(input, init)));
+    show();
+    await waitFor(() => expect(client.getQueryCache().getAll().some(({ queryKey, state }) => queryKey[1] === 'rows' && state.data)).toBe(true));
+    expect(screen.getByText('Loading the delegations…')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).toBeNull();
+    await act(async () => numbers(Response.json(summary(new URL('http://localhost')))));
+    expect(await screen.findByText('Fix the tests.')).toBeInTheDocument();
+  });
+
+  it('waits for the numbers also when both are read again after a failure', async () => {
+    refuse = 'offline';
+    show();
+    await screen.findByRole('alert');
+    refuse = null;
+    let numbers = (_: Response) => {};
+    const real = fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => (input.includes('/summary') ? new Promise<Response>((resolve) => { numbers = resolve; }) : real(input, init)));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(client.getQueryCache().getAll().some(({ queryKey, state }) => queryKey[1] === 'rows' && state.data)).toBe(true));
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve); }); });
+    expect(screen.queryByRole('listitem')).toBeNull();
+    await act(async () => numbers(Response.json(summary(new URL('http://localhost')))));
+    expect(await screen.findByText('Fix the tests.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not wait for numbers that never come', async () => {
+    vi.useFakeTimers();
+    refuseNumbers = 'silent';
+    show();
+    await act(() => vi.advanceTimersByTimeAsync(SUMMARY_MS - 100));
+    expect(screen.queryByRole('listitem')).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Fix the tests.');
+  });
+
+  it('says that only the numbers are missing, and shows them in one step on request', async () => {
+    refuseNumbers = 'offline';
+    summary = () => ({ truncated: false, overall: group({ total: 1 }), capabilities: [], callers: [], projects: [], pairs: [pair('work', 'small-model')] });
+    show();
+    expect(await screen.findByText('Fix the tests.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/^The numbers could not be loaded\. Try again$/);
+    await poll();
+    expect(screen.getByRole('listitem')).toBeInTheDocument();
+    refuseNumbers = null;
+    await poll();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('The numbers are here now. Show');
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByRole('table', { name: 'Common pairings' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps new delegations out while the mouse is on the log, but changes the shown rows', async () => {
+    records = [task(2, { state: 'running', outcome: null }), task(1)];
+    show();
+    const log = (await screen.findByText('Task 2.')).closest('[data-component="delegation-log"]')!.firstElementChild!;
+    fireEvent.pointerMove(log, { pointerType: 'mouse' });
+    records = [task(4), task(3), task(2, { outcome: 'failed' }), task(1)];
+    await poll();
+    expect(tasks()).toEqual(['Task 2', 'Task 1']);
+    expect(screen.getByText('Failed', { selector: '[data-component="delegation-state"]' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 changes · Show' })).toBeInTheDocument();
+    fireEvent.pointerLeave(log, { pointerType: 'mouse' });
+    expect(tasks()).toEqual(['Task 4', 'Task 3', 'Task 2', 'Task 1']);
+
+    fireEvent.pointerMove(log, { pointerType: 'mouse' });
+    records = [task(5), ...records];
+    await poll();
+    fireEvent.click(screen.getByRole('button', { name: '1 change · Show' }));
+    expect(tasks()[0]).toBe('Task 5');
+  });
+
+  it('lets a mouse that rests for a minute not hold the list', async () => {
+    vi.useFakeTimers();
+    records = [task(1)];
+    show();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    fireEvent.pointerMove(screen.getByText('Task 1.'), { pointerType: 'mouse' });
+    records = [task(2), task(1)];
+    await act(() => vi.advanceTimersByTimeAsync(50_000));
+    expect(tasks()).toEqual(['Task 1']);
+    await act(() => vi.advanceTimersByTimeAsync(12_000));
+    expect(tasks()).toEqual(['Task 2', 'Task 1']);
+  });
+
+  it('puts older rows below, and keeps a row that left the page of the server', () => {
+    const now = [task(5), task(3, { outcome: 'failed' }), task(2), task(1)];
+    const { records: shown, changes } = stillRows([task(4), task(3)], now);
+    expect(shown.map(({ id, outcome }) => [id, outcome])).toEqual([['dlg_4', 'completed'], ['dlg_3', 'failed'], ['dlg_2', 'completed'], ['dlg_1', 'completed']]);
+    expect(changes).toBe(1);
+    expect(stillRows([task(1)], [task(3), task(2)])).toMatchObject({ records: [{ id: 'dlg_1' }], changes: 2 });
+    expect(stillRows([], [task(1)])).toMatchObject({ records: [{ id: 'dlg_1' }], changes: 0 });
+  });
+
+  it('says over the page that a later read failed', async () => {
+    show();
+    expect(await screen.findByText('Fix the tests.')).toBeInTheDocument();
+    refuseNumbers = 'offline';
+    await poll();
+    expect(screen.getByRole('alert')).toHaveTextContent('The numbers could not be loaded again. These are from before.');
+    refuse = 'offline';
+    await poll();
+    expect(screen.getByRole('alert')).toHaveTextContent('The delegations could not be loaded again. This is how they were before.');
+    expect(screen.getByRole('listitem')).toBeInTheDocument();
   });
 });
 

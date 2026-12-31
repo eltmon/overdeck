@@ -70,6 +70,20 @@ route, `/api/workers/:id/stop` or `/api/fleet/workers/:id/stop`.
 Until PAN-8212 adds a limit and a waiting line, a row is `queued` only during the checks of the request. That line can use the same
 row: `queued_at` gives the order, and `admit` is the moment a place is free.
 
+## The page
+
+`/agents?view=log` is `log-view.tsx`, `log-row.tsx` and `log-data.ts` in `src/dashboard/frontend/src/components/Agents/directory/`. No row may move under
+the pointer, as in the issue list (PAN-8276):
+
+- The list is drawn only when the numbers above it are read, have failed, or are 10 seconds late. Numbers that come after a failure wait behind
+  **Show** in the line that said so.
+- `useStillLog.ts` keeps the drawn rows and numbers while somebody is in the log. A drawn row still changes in its place. `useListHold` of PAN-8285
+  ends when a page has read everything, so it does not cover rows that arrive later; its button `ListChanges` can replace the one here
+  once both are on main.
+- A row that waited keeps its height on a narrow page, the filter has a fixed width, and messages are toasts or stand over the page.
+
+"Narrow" is the width of the log itself (`@container`, 672 px), because the left column can make it narrow in a wide window.
+
 ## What is kept, and what never is
 
 - A summary of 200 characters, and labels, reasons and the optional text. All pass `redactSensitiveText` before they are cut and stored. It removes known kinds of
@@ -84,8 +98,8 @@ row: `queued_at` gives the order, and `admit` is the moment a place is free.
 | --- | --- | --- |
 | ledger | `src/lib/fleet/__tests__/log-ledger.test.ts` | one row for a local, a remote and a received delegation, repeated reports, refusals and retries, unknown cost, no secret in either text mode, retention |
 | query | `src/lib/fleet/__tests__/log-query.test.ts` | counts and rates, estimates, filters, pages, the same access for page, numbers and export, both ends of the race between cancel and start |
-| view | `src/dashboard/frontend/src/components/Agents/directory/__tests__/log-view.test.tsx` | the top pair for a time, "Unavailable", the estimate label, the private state, cancel and reload |
-| screen | `src/dashboard/frontend/tests/pan-8211-delegation-log.spec.ts` | the built dashboard at desktop and phone width: a really refused request, keyboard, export, empty, offline and private |
+| view | `src/dashboard/frontend/src/components/Agents/directory/__tests__/log-view.test.tsx` | the top pair for a time, "Unavailable", the estimate label, the private state, the question before a cancel, reload, still rows |
+| screen | `src/dashboard/frontend/tests/pan-8211-delegation-log.spec.ts` | the built dashboard at desktop and phone width: a really refused request, keyboard, export, empty, offline and private, the place of every row to half a pixel, the top bar |
 
 The Playwright file does not run in CI, because it needs the built dashboard. Run `npm run build` first. Its linked machine
 is made of rows in the database; no run against a second computer was made. The clickable mockup is

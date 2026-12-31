@@ -1,5 +1,5 @@
 /** PAN-4197 WI-6 — the Agents page shell: Live by default, History behind one link. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -116,6 +116,14 @@ describe('FleetAgentsView', () => {
     fireEvent.click(back);
     expect(view()).toBeNull();
     expect(document.querySelector('[data-component="agents-live"]')).not.toBeNull();
+  });
+
+  it('names all three views and marks the open one (PAN-8211)', () => {
+    renderAt('/agents');
+    const views = () => within(screen.getByRole('navigation', { name: 'Agents views' })).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('aria-current')]);
+    expect(views()).toEqual([['Live', 'page'], ['History', null], ['Delegations', null]]);
+    fireEvent.click(screen.getByRole('link', { name: 'Delegations' }));
+    expect(views()).toEqual([['Live', null], ['History', null], ['Delegations', 'page']]);
   });
 
   it('the Delegations link opens the log, which links to both other views (PAN-8211)', () => {

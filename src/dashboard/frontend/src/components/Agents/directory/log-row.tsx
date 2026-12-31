@@ -1,11 +1,14 @@
 /** One delegation in the log (PAN-8211): what was asked, how it ended, and on request the rest. */
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
+import { toast } from 'sonner';
 import type { DelegationLogOutcome, DelegationLogRecord } from '@overdeck/contracts';
 
 import { useNow } from '../../../hooks/useNow';
 import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { cn } from '../../../lib/utils';
+import { useConfirm } from '../../DialogProvider';
 import { AppLink } from '../../analytics/AppLink';
 import { IssueAnchor } from '../../issue-link/IssueAnchor';
 import { Money } from '../../shared/Money';
@@ -25,7 +28,7 @@ function duration(ms: number | null): string {
 }
 
 function chosenBy({ kind, override }: DelegationLogRecord['selection']): string {
-  if (kind === 'override') return `The caller named it${override ? `: ${override}` : ''}`;
+  if (kind === 'override') return `Named in the request${override ? `: ${override.replace(/\b(a2a|machine|harness|model)=/g, '')}` : ''}`;
   return kind === 'matched' ? 'Matched to the capabilities and the load' : 'The configured default';
 }
 
@@ -46,7 +49,8 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
   const facts: Array<[string, React.ReactNode] | null> = [
     record.issueId === null ? null : ['Issue', <IssueAnchor issueId={record.issueId} className={LINK} />],
     ['Asked by', `${record.caller.label}${record.caller.id === record.caller.label ? '' : ` (${record.caller.id})`}${record.direction === 'received' ? ', from a linked machine' : ''}`],
-    ['Chosen by', `${chosenBy(selection)} (rule ${selection.rule}, version ${selection.ruleVersion})`],
+    ['Chosen by', chosenBy(selection)],
+    ['Rule', `${selection.rule}, version ${selection.ruleVersion}`],
     passedOver.length === 0 ? null : ['Passed over', passedOver.map(({ label, reason }) => `${label}: ${reason}`).join('; ')],
     ['Capabilities', record.capabilities.join(', ') || 'None asked for'],
     record.reason === null ? null : ['Reason', record.reason],
@@ -75,8 +79,13 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
   );
 }
 
-export function LogRow({ record, onSaid }: { record: DelegationLogRecord; onSaid: (text: string) => void }) {
+export function LogRow({ record }: { record: DelegationLogRecord }) {
   const [open, setOpen] = useState(false);
+  // On a narrow page the state and Cancel of a waiting row stand under the task. The row keeps that height when it no
+  // longer waits, so that the rows below it stay where they are.
+  const [waited, setWaited] = useState(record.state === 'queued');
+  if (record.state === 'queued' && !waited) setWaited(true);
+  const confirm = useConfirm();
   const toggle = useRef<HTMLButtonElement>(null);
   const now = useNow(30_000);
   const queryClient = useQueryClient();
@@ -88,41 +97,59 @@ export function LogRow({ record, onSaid }: { record: DelegationLogRecord; onSaid
   const cancel = useMutation({
     networkMode: 'always',
     mutationFn: () => cancelDelegation(record),
-    onSuccess: ({ code, error }) => onSaid(code === 'canceled' ? 'Canceled. Nothing was started.' : error ?? 'The delegation changed.'),
-    onError: () => onSaid('The cancellation did not reach Overdeck. The delegation may still start.'),
+    onSuccess: ({ code, error }) => { if (code === 'canceled') toast.success('Canceled. Nothing was started.'); else toast.error(error ?? 'The delegation changed.'); },
+    onError: () => toast.error('The cancellation did not reach Overdeck. The delegation may still start.'),
     onSettled: settled,
   });
   const stop = useMutation({
     networkMode: 'always',
     mutationFn: () => stopDelegatedWorker(record),
-    onSuccess: () => onSaid('The worker was stopped.'),
-    onError: () => onSaid('The worker could not be stopped.'),
+    onSuccess: () => toast.success('The worker was stopped.'),
+    onError: () => toast.error('The worker could not be stopped.'),
     onSettled: settled,
   });
+  const askToCancel = async () => {
+    if (await confirm({
+      title: 'Cancel this delegation?', message: `${record.summary}\n\n${record.target.label} will not start it.`,
+      confirmLabel: 'Cancel the delegation', cancelLabel: 'Keep it', variant: 'destructive',
+    })) cancel.mutate();
+  };
+  const askToStop = async () => {
+    if (await confirm({
+      title: 'Stop this worker?', message: `${record.summary}\n\nThe worker ends now, and its work so far stays.`,
+      confirmLabel: 'Stop the worker', cancelLabel: 'Keep it running', variant: 'destructive',
+    })) stop.mutate();
+  };
   const { text, tone } = stateOf(record);
   const detailsId = `delegation-${record.id}`;
   return (
     <li data-component="delegation-row" data-state={record.state} className="border-t border-border">
-      <div className="flex items-center gap-3 py-2">
+      <div className={cn('flex py-2 @2xl:flex-row @2xl:items-center @2xl:gap-3', waited ? 'flex-col' : 'items-center gap-3')}>
         <button
           ref={toggle}
           type="button"
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
           onClick={() => setOpen(!open)}
-          className="min-h-8 min-w-0 flex-1 text-left hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-sm:min-h-11"
+          className="flex min-h-8 min-w-0 flex-1 gap-2 text-left hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-sm:min-h-11"
         >
-          <span className="block text-[13px] [overflow-wrap:anywhere]">{record.summary}</span>
-          <span className="block text-[12px] text-muted-foreground [overflow-wrap:anywhere]">
-            {record.caller.label} → {record.target.label} · {formatRelativeTime(record.requestedAt, now)}
+          <ChevronRight aria-hidden="true" className={cn('mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
+          <span className="min-w-0">
+            <span className="block text-[13px] [overflow-wrap:anywhere]">{record.summary}</span>
+            <span className="block text-[12px] text-muted-foreground [overflow-wrap:anywhere]">
+              {record.caller.label} → {record.target.label} · {formatRelativeTime(record.requestedAt, now)}
+            </span>
           </span>
         </button>
-        <span data-component="delegation-state" className={cn('text-right text-[12px]', tone)}>{text}</span>
-        {record.state === 'queued' && (
-          <button type="button" aria-label={`Cancel: ${record.summary}`} disabled={cancel.isPending} onClick={() => cancel.mutate()} className={BUTTON}>Cancel</button>
-        )}
+        {/* As wide with Cancel as without it, so that the task never wraps anew. */}
+        <div className={cn('flex shrink-0 items-center gap-3 @2xl:min-h-0 @2xl:w-[240px] @2xl:justify-end @2xl:pl-0', waited ? 'min-h-8 justify-between pl-6 max-sm:min-h-11' : 'max-w-[40%] justify-end @2xl:max-w-none')}>
+          <span data-component="delegation-state" className={cn('text-[12px] @2xl:text-right', !waited && 'text-right', tone)}>{text}</span>
+          {record.state === 'queued' && (
+            <button type="button" aria-label={`Cancel: ${record.summary}`} disabled={cancel.isPending} onClick={() => void askToCancel()} className={BUTTON}>Cancel</button>
+          )}
+        </div>
       </div>
-      {open && <div id={detailsId}><Details record={record} onStop={() => stop.mutate()} stopping={stop.isPending} /></div>}
+      {open && <div id={detailsId} className="pl-6"><Details record={record} onStop={() => void askToStop()} stopping={stop.isPending} /></div>}
     </li>
   );
 }

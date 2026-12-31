@@ -35,8 +35,11 @@ export function logUrl(path: string, { days, project, caller }: LogFilter, curso
   return `${LOG}${path}${query.size > 0 ? `?${query}` : ''}`;
 }
 
-async function read<T>(url: string): Promise<T> {
-  const response = await fetch(url);
+/** The rows wait for the numbers, but not longer than this. */
+export const SUMMARY_MS = 10_000;
+
+async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new LogError(response.status);
   return response.json() as Promise<T>;
 }
@@ -59,7 +62,15 @@ export function useLogSummary(filter: LogFilter) {
   return useQuery({
     ...POLITE,
     queryKey: [DELEGATION_LOG_KEY, 'summary', filter],
-    queryFn: () => read<DelegationLogSummary>(logUrl('/summary', filter)),
+    queryFn: async () => {
+      const late = new AbortController();
+      const timer = setTimeout(() => late.abort(), SUMMARY_MS);
+      try {
+        return await read<DelegationLogSummary>(logUrl('/summary', filter), late.signal);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     refetchInterval: 15_000,
   });
 }

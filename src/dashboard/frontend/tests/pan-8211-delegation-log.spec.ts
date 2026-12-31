@@ -74,17 +74,32 @@ test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' })
 
 const log = (page: Page) => page.locator('[data-component="delegation-log"]');
 const open = (page: Page, query = '') => page.goto(`${dashboard.baseUrl}/agents?view=log${query}`, { waitUntil: 'domcontentloaded' });
+/** On a narrow page the tables are closed at first. */
+const openTable = async (page: Page, title: string) => {
+  const button = log(page).getByRole('button', { name: new RegExp(`^${title} · \\d+$`) });
+  await expect(log(page).getByRole('heading', { name: 'Delegations' })).toBeVisible({ timeout: 15_000 });
+  if (await button.isVisible() && await button.getAttribute('aria-expanded') === 'false') await button.press('Enter');
+};
 const topPair = (page: Page) => log(page).getByRole('table', { name: 'Common pairings' }).getByRole('row').nth(1);
 const row = (page: Page, summary: string) => log(page).locator('[data-component="delegation-row"]').filter({ hasText: summary });
+
+/** The top of each row, by its first words. */
+const tops = (page: Page) => log(page).locator('[data-component="delegation-row"]').evaluateAll((rows) =>
+  rows.map((element) => [element.querySelector('button')!.textContent!.slice(0, 24), element.getBoundingClientRect().top] as const));
+type Tops = Awaited<ReturnType<typeof tops>>;
+/** What stands more than half a pixel away from where it stood. */
+const moved = (before: Tops, after: Tops) => before.filter(([row, top]) => !after.some(([other, now]) => other === row && Math.abs(now - top) <= 0.5));
 
 for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
   test(`the top pair changes with the time, and every unknown says so (${name})`, async ({ page }, info) => {
     await page.setViewportSize(size);
     await open(page);
-    await expect(topPair(page)).toContainText('work → glm-5.4', { timeout: 15_000 });
+    await openTable(page, 'Common pairings');
+    await expect(topPair(page)).toContainText('work → glm-5.4');
     await expect(topPair(page)).toContainText('33%');
     await expect(topPair(page)).toContainText('1 of 3');
     await expect(topPair(page)).toContainText('Estimate: about');
+    // On a phone the table stays open.
     await log(page).getByLabel('Time').selectOption('30');
     await expect(topPair(page)).toContainText('review → desk');
     await expect(topPair(page)).toContainText('Unavailable');
@@ -121,7 +136,18 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     if (name === 'phone') expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await cancel.focus();
     await page.keyboard.press('Enter');
-    await expect(log(page).getByRole('status')).toHaveText('Canceled. Nothing was started.');
+    const question = page.getByRole('alertdialog');
+    await expect(question).toContainText(summary);
+    await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
+    await page.screenshot({ path: info.outputPath('question.png'), animations: 'disabled' });
+    await page.keyboard.press('Enter');
+    await expect(cancel).toBeFocused();
+    const before = await tops(page);
+    await page.keyboard.press('Enter');
+    await question.getByRole('button', { name: 'Cancel the delegation' }).press('Enter');
+    await expect(page.getByText('Canceled. Nothing was started.')).toBeInViewport();
+    await expect(cancel).toHaveCount(0);
+    expect(moved(before, await tops(page))).toEqual([]);
     await expect(row(page, summary).getByRole('button')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(row(page, summary)).toContainText('No worker started');
@@ -143,10 +169,95 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     await page.screenshot({ path: info.outputPath('offline.png') });
     await page.unroute('**/api/agent-directory/log**');
     await log(page).getByRole('button', { name: 'Try again' }).press('Enter');
+    await openTable(page, 'Common pairings');
     await expect(topPair(page)).toContainText('work → glm-5.4');
 
     await page.route('**/api/agent-directory/log**', (route) => route.fulfill({ status: 403, json: { code: 'not-allowed', error: 'A private task.' } }));
     await open(page);
     await expect(log(page)).toHaveText('The delegation log is private. Ask the person who runs this Overdeck.', { timeout: 15_000 });
+  });
+
+  test(`the rows keep their place, whichever answer comes last (${name})`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    let numbers = () => {};
+    const held = new Promise<void>((resolve) => { numbers = resolve; });
+    await page.route('**/api/agent-directory/log/summary**', async (route) => { await held; await route.fallback(); });
+    const rowsRead = page.waitForResponse((response) => /\/agent-directory\/log(\?|$)/.test(response.url()));
+    await open(page);
+    await rowsRead;
+    await expect(log(page)).toContainText('Loading the delegations…');
+    await expect(row(page, 'Run test file 1.')).toHaveCount(0);
+    numbers();
+    await expect(row(page, 'Run test file 1.')).toBeVisible({ timeout: 15_000 });
+    // The list is near on a phone.
+    if (name === 'phone') expect((await log(page).getByRole('heading', { name: 'Delegations' }).boundingBox())!.y).toBeLessThan(size.height);
+    await page.screenshot({ path: info.outputPath('list.png') });
+
+    // With the mouse on a row: three new delegations.
+    await row(page, 'Run test file 1.').scrollIntoViewIfNeeded();
+    await row(page, 'Run test file 1.').hover();
+    const before = await tops(page);
+    for (const n of [1, 2, 3]) copy(`dlg_new_${name}_${n}`, { summary: `New on ${name}, ${n}.`, requested_at: Date.now() + n });
+    await expect(log(page).getByRole('button', { name: '3 changes · Show' })).toBeVisible({ timeout: 15_000 });
+    expect(moved(before, await tops(page))).toEqual([]);
+    await log(page).getByRole('button', { name: '3 changes · Show' }).click();
+    await expect(row(page, `New on ${name}, 3.`)).toBeVisible();
+  });
+
+  test(`numbers that fail do not hide the rows, and come back without a push (${name})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    let fails = true;
+    await page.clock.install();
+    await page.route('**/api/agent-directory/log/summary**', (route) => (fails ? route.fulfill({ status: 500, json: {} }) : route.fallback()));
+    await open(page);
+    await expect(log(page).getByRole('alert')).toHaveText('The numbers could not be loaded. Try again', { timeout: 15_000 });
+    const before = await tops(page);
+    expect(before.length).toBeGreaterThan(0);
+    fails = false;
+    await page.clock.runFor(16_000);
+    await expect(log(page).getByRole('alert')).toHaveText('The numbers are here now. Show', { timeout: 15_000 });
+    expect(moved(before, await tops(page))).toEqual([]);
+    await log(page).getByRole('button', { name: 'Show', exact: true }).click();
+    await openTable(page, 'Capabilities');
+    await expect(log(page).getByRole('table', { name: 'Capabilities' })).toContainText('docker');
+  });
+
+  test(`the top bar names all three views and keeps everything inside (${name})`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    const heights: number[] = [];
+    for (const [view, label] of [['live', 'Live'], ['history', 'History'], ['log', 'Delegations']]) {
+      await page.goto(`${dashboard.baseUrl}/agents?view=${view}`, { waitUntil: 'domcontentloaded' });
+      const bar = page.locator('[data-component="fleet-agents-view"] [data-component="top-bar"]');
+      const links = bar.getByRole('navigation', { name: 'Agents views' }).getByRole('link');
+      await expect(links).toHaveText(['Live', 'History', 'Delegations'], { timeout: 15_000 });
+      await expect(bar.locator('[aria-current="page"]')).toHaveText(label!);
+      if (view === 'live') await expect(bar.locator('[data-component="agents-meta"]')).toBeVisible();
+      if (name === 'phone') heights.push((await bar.boundingBox())!.height);
+      for (const element of [...await links.all(), bar.getByRole('button', { name: 'Start agent' })]) {
+        const box = (await element.boundingBox())!;
+        expect(box.x, label).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, label).toBeLessThanOrEqual(size.width);
+      }
+      await page.screenshot({ path: info.outputPath(`bar-${view}.png`) });
+    }
+    // Two lines, on every view.
+    for (const height of heights) expect(height).toBeLessThan(80);
+  });
+
+  test(`a long task that waits has the width of the page (${name})`, async ({ page }, info) => {
+    const summary = `Long ${name}: ${'read every caller of the parser and say what each one expects '.repeat(3)}`.slice(0, 200);
+    waiting(`dlg_long_${name}`, summary);
+    await page.setViewportSize(size);
+    await open(page);
+    const cancel = log(page).getByRole('button', { name: `Cancel: ${summary}` });
+    await expect(cancel).toBeVisible({ timeout: 15_000 });
+    const task = (await row(page, summary).getByText(summary).boundingBox())!;
+    if (name === 'phone') {
+      expect(task.width).toBeGreaterThan(300);
+      expect((await cancel.boundingBox())!.y).toBeGreaterThanOrEqual(task.y + task.height);
+    }
+    await row(page, summary).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('long.png') });
+    db.prepare('DELETE FROM delegation_log WHERE id = ?').run(`dlg_long_${name}`);
   });
 }

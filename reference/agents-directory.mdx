@@ -9,7 +9,7 @@ description: See what is running, what needs you and what is waiting at /agents;
 Open `/agents` (experimental: turn on Settings → Experimental → **Experimental features** to show it) to see what your agents are doing right now. The **Live** view
 lists only work that is running or waiting: what is running and making
 progress, what needs you, and what is waiting in the pipeline. Finished work is
-in **History**, one link away in the top bar, and so is the log of [delegations](#delegations). **Start agent** in the top bar opens the Board.
+in **History**. The top bar names the three views, **Live**, **History** and [**Delegations**](#delegations), and marks the open one. **Start agent** in the top bar opens the Board.
 
 With the setting off, the navigation hides the Agents page and `/agents` opens Home.
 
@@ -196,7 +196,7 @@ pan worker run --issue PAN-42 --model glm-5.4 --read-only --prompt "List every c
 3. When the worker reports, the row says **Done**, **Failed** or **Needs an answer**. When it reports again after a failure
    or an answer, the same row changes; none is added.
 
-Click a row for the rest: the issue, the rule that chose the target and what it passed over, capabilities,
+Click a row for the rest: the issue, how the target was chosen and what was passed over, capabilities,
 time, tokens, cost, and **Open the worker**, which goes to its transcript or reply in History.
 
 ### What the numbers mean
@@ -206,10 +206,16 @@ time, tokens, cost, and **Open the worker**, which goes to its transcript or rep
 | **Refused** | Refused by Overdeck or by the target, of all requests that got an answer. A refusal is not a failure. |
 | **Failed** | Errors, timeouts and lost workers, of all that started and came to an end by themselves. |
 | **Cost** | The sum where the cost is known, and for how many that is. Work on a linked machine or at an external agent has no known cost here. |
-| **On the caller's model** | An **estimate**: the same number of tokens at the prices of the model that asked. Another model would have used other tokens. |
+| **On the asking model** | An **estimate**: the same number of tokens at the prices of the model that asked. Another model would have used other tokens. |
 
 **Unavailable** means that nobody knows the value. It is never shown as 0. The columns count the time, project and person
 that you choose at the top, and a delegation counts once under each capability it asked for.
+
+### While you read
+
+The list shows when the numbers above it are read, or after 10 seconds without them. While your mouse moves over the log or the keyboard is on
+a button in it, new delegations wait: **3 changes · Show** brings them in at once, and they come by themselves when you leave. On a narrow
+page the two tables are closed; press **Common pairings** or **Capabilities** to open one.
 
 ### When a request is refused
 
@@ -225,7 +231,7 @@ read how far it came, then ask again.
 
 ### Cancel or stop
 
-- **Cancel** ends a delegation that still waits for its start. Nothing was started then. Today that wait is
+- **Cancel** ends a delegation that still waits for its start. It asks first. Nothing was started then. Today that wait is
   mostly less than a second; a real waiting line with a limit is planned in
   [#8212](https://github.com/eltmon/overdeck/issues/8212).
 - If the start was faster, the page says that the worker runs. Open the row and choose **Stop the worker**.
