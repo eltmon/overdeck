@@ -3,7 +3,8 @@
  * issue waits for, how long it is in this state, and how long it is open. When
  * the words and the times do not fit on one line, the times go to the next one.
  * Words that need more than a whole line are cut, a time never is. A time that
- * nobody knows is left out (PAN-7647).
+ * nobody knows is left out (PAN-7647). The extra words stand only in the room
+ * that the whole state leaves (PAN-8276).
  *
  * While data is read (`reading`), the line keeps the number of lines it was
  * first shown with (PAN-8276): with one line, words that come later are cut, and
@@ -54,8 +55,8 @@ export function IssueStateLine({ issueId, standing, state, opened, extra = [], l
             </span>
           </span>
           {extra.length > 0 && (
-            <span data-testid="issue-state-extra" title={extra.join(' · ')} className={`${styles.group} ${styles.dotted} min-w-0 max-w-max flex-[1_1_0] truncate`}>
-              {extra.join(' · ')}
+            <span data-testid="issue-state-extra" title={extra.join(' · ')} className={`${styles.extra} min-w-0 max-w-max flex-[1_1_0]`}>
+              <span className={`${styles.group} ${styles.dotted} ${styles.extraWords} truncate`}>{extra.join(' · ')}</span>
             </span>
           )}
           {(time || open !== null) && (

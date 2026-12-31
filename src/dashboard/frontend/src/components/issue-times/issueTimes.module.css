@@ -24,6 +24,24 @@
 
 .dotted { position: relative; }
 
+/*
+ * PAN-8276: the extra words stand only in the room that the state leaves. When less than a readable part of them fits
+ * there, they go to a second line, which is cut off with their dot. The empty character gives the box its baseline.
+ */
+.extra {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1lh;
+  overflow: clip;
+}
+
+.extra::before { content: '\200b'; }
+
+.extraWords {
+  flex: 1 0 calc(8px + 3.5em);
+  max-width: max-content;
+}
+
 .dotted::before {
   content: '·';
   position: absolute;
