@@ -2,6 +2,7 @@
  * PAN-6218 WI-8: the Bots page at `/bots`. One row per bot platform, a status line that says
  * whether this machine is reachable from the internet, and one dialog for consent and gates.
  * PAN-8186: above them, the bots Overdeck keeps itself (`identity-create.tsx`).
+ * PAN-8187: and who may ask them, with the steps that wait for the operator (`authority-review.tsx`).
  *
  * Every query uses the same key and query function Settings → Anywhere and Needs you use
  * (FR-11), so the page shares their cache and polls nothing extra. Rows are built by
@@ -52,6 +53,7 @@ import { BOT_ROW_KIND, machineFacts, parseBotsLink, statusItems, type BotsLink, 
 import { BotRow } from './BotRow';
 import { markBotsHintSeen } from './botsHint';
 import { otherRowActive, useBotsFlowStore } from './botsFlowStore';
+import { ReviewManagedBotAuthority } from './authority-review';
 import { CreateManagedBotIdentity } from './identity-create';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
@@ -196,6 +198,7 @@ export function BotsPage() {
           connectHeadingRef.current?.focus({ preventScroll: true });
         }}
       />
+      <ReviewManagedBotAuthority />
 
       <h2 ref={connectHeadingRef} tabIndex={-1} className="mt-8 text-base font-medium text-foreground">Connect a bot to this machine</h2>
       <p className="mt-1 text-sm text-muted-foreground">

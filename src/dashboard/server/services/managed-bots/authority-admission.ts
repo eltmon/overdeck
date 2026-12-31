@@ -30,11 +30,13 @@ import {
   MANAGED_BOT_JOB_RIGHTS,
   MANAGED_BOT_REQUEST_MAX,
   type ManagedBotAuthorityOverview,
+  type ManagedBotEffect,
   type ManagedBotGranteeKind,
   type ManagedBotJobRight,
   type ManagedBotJobView,
   type ManagedBotPrincipal,
   type ManagedBotRight,
+  type ManagedBotWaitingEffect,
 } from '@overdeck/contracts';
 
 import { type AccessTokenScope, scopeSatisfies } from '../../../../lib/access-tokens.js';
@@ -47,13 +49,14 @@ import {
   listManagedBotReceipts,
   liveManagedBotGrant,
   managedBotJobAccess,
+  managedBotJobChain,
   type ManagedBotJobBlock,
   type ManagedBotJobRecord,
   noteManagedBotDenial,
   revokeManagedBotGrant,
   stopManagedBotJobs,
 } from '../../../../lib/overdeck/managed-bot-authority-records.js';
-import { listManagedBotNotes } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { listManagedBotNotes, listWaitingManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { getManagedBot, listManagedBots } from '../../../../lib/overdeck/managed-bot-records.js';
 import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-runner.js';
 import { isPersonCredential } from '../../person-credential.js';
@@ -214,6 +217,19 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
     return null;
   }
 
+  function waitingView(effect: ManagedBotEffect): ManagedBotWaitingEffect[] {
+    const chain = managedBotJobChain(effect.jobId);
+    const [root] = chain;
+    const own = chain.at(-1);
+    if (!root || !own) return [];
+    return [{
+      effect, principal: root.principal, source: root.source, projectKey: own.projectKey,
+      hostLabel: getManagedBot(effect.botId)?.hostLabel ?? effect.hostId,
+      chain: chain.map(({ jobId, botId }) => ({ jobId, botId, botName: getManagedBot(botId)?.name ?? botId })),
+      grant: root.principal.kind === 'operator' ? null : liveManagedBotGrant(root.botId, root.principal, deps.now()),
+    }];
+  }
+
   const inPerson = async (credential: DashboardCredential | null, right: 'administer' | 'approve'): Promise<boolean> =>
     credential !== null && (await callerOfCredential(credential))?.own?.includes(right) === true;
 
@@ -318,6 +334,7 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
       if (!await inPerson(credential, 'approve')) return OPERATOR_IN_PERSON;
       const body: ManagedBotAuthorityOverview = {
         bots: listManagedBots().map(({ id, name, status, projects }) => ({ id, name, status, projects })),
+        waiting: listWaitingManagedBotEffects(deps.now()).flatMap(waitingView),
         grants: listLiveManagedBotGrants(deps.now()),
         receipts: listManagedBotReceipts(RECEIPTS_SHOWN),
         mayAdminister: await inPerson(credential, 'administer'),

@@ -64,6 +64,7 @@ export interface NeedsYouInputs {
   /** Only the issues that need the operator. */
   issues: Record<string, Pick<DerivedIssueState, 'attention' | 'mergeRefusal' | 'operatorPush'>>;
   activity: FeedRow[];
+  managedBots: FeedRow[];
   flywheel: FlywheelNeedsYouRow[];
   diskAlert: DiskAlertSnapshot;
   harnessAutoUpdate: HarnessAutoUpdateSnapshot;
@@ -78,6 +79,7 @@ export const NEEDS_YOU_INPUT_ROUTES: Record<NeedsYouInputName, string | null> = 
   waiting: null,
   issues: null,
   activity: '/api/activity/feed',
+  managedBots: '/api/managed-bots/authority',
   flywheel: '/api/flywheel/status',
   diskAlert: '/api/disk-alert',
   harnessAutoUpdate: '/api/harness-auto-update',
@@ -111,6 +113,7 @@ const inputSources: Record<NeedsYouInputName, WatchedSource> = {
       return [...composeFeed(await activityFeedRows(), { now: Date.now() }).needsYou];
     },
   },
+  managedBots: { read: async (): Promise<NeedsYouInputs['managedBots']> => (await import('./needs-you-feed.js')).managedBotNeedsYouRows() },
   // Read from a transcript, so no more often than a page used to ask for it.
   flywheel: {
     everyMs: 30_000,
@@ -244,7 +247,7 @@ export function createNeedsYouList(deps: NeedsYouListDeps) {
       derived: input('issues') ?? {},
       // An item that names a question is left out: the question's own card stands for it (PAN-7201).
       flywheelRows: (input('flywheel') ?? []).filter((row) => !questions || namedQuestionIds(row.text, questions).length === 0),
-      feedRows: input('activity'),
+      feedRows: [...(input('activity') ?? []), ...(input('managedBots') ?? [])],
       permissions: waiting?.permissions,
       titles,
       projectOf: deps.projects(),

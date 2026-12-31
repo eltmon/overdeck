@@ -398,6 +398,13 @@ export function insertManagedBotJob(job: NewManagedBotJob, operation: ManagedBot
   })();
 }
 
+/** The jobs above this one and the job itself, from the first request on. */
+export function managedBotJobChain(jobId: string): ManagedBotJobRecord[] {
+  const chain: ManagedBotJobRecord[] = [];
+  for (let job = getManagedBotJob(jobId); job !== null && chain.length < MANAGED_BOT_MAX_DEPTH; job = job.parentJobId === null ? null : getManagedBotJob(job.parentJobId)) chain.unshift(job);
+  return chain;
+}
+
 /** What still waited for a decision can never be approved now. */
 function dropWaitingEffects(db: SqliteDatabase, job: ManagedBotJobRecord, code: string, nowMs: number): void {
   const waiting = db.prepare("SELECT id, action FROM managed_bot_effects WHERE job_id = ? AND status = 'waiting'").all<{ id: string; action: string }>(job.jobId);

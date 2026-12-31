@@ -18,6 +18,7 @@ function setup() {
     waiting: { subjects: [{ agentId: 'agent-pan-1', source: 'agent', issueId: 'PAN-1', kinds: ['permissionRequest'], permissionRequestIds: ['p1'], since: '' }], permissions: [{ requestId: 'p1', agentId: 'agent-pan-1' }] },
     issues: { 'PAN-3': { attention: 'needs-you' } },
     activity: [...composeFeed([startFailed], { now: Date.now() }).needsYou],
+    managedBots: [{ kind: 'entry', key: 'entry:managed-bot:mb_1', family: 'other', source: 'managed-bots', level: 'info', message: 'Ops asks to do one step. Approve or deny on the Bots page.', details: null, at: '2026-12-31T12:00:00.000Z', since: '2026-12-31T12:00:00.000Z', needsYou: true, link: '/bots' }],
     flywheel: [{ key: 'decide', text: 'decide', label: 'decide' }, { key: 'see q-0000000a', text: 'see q-0000000a', label: 'see q-0000000a' }],
     diskAlert: { level: 'ok' } as NeedsYouInputs['diskAlert'],
     harnessAutoUpdate: { failures: [{ binary: 'codex', label: 'Codex', failedAt: '' }] } as unknown as NeedsYouInputs['harnessAutoUpdate'],
@@ -57,7 +58,7 @@ describe('the server\'s Needs you list (PAN-7283)', () => {
   it('holds what every feed and every other source says, each thing once', async () => {
     const { list } = setup();
     expect(await keysOf(list)).toEqual([
-      'conversation:chat', 'decision:budget-hold:h1', 'decision:harness-update:codex', 'decision:plan-home-drift:demo', 'decision:q-0000000a', 'flywheel:decide', 'issue:PAN-1', 'issue:PAN-3',
+      'conversation:chat', 'decision:budget-hold:h1', 'decision:harness-update:codex', 'decision:plan-home-drift:demo', 'decision:q-0000000a', 'entry:managed-bot:mb_1', 'flywheel:decide', 'issue:PAN-1', 'issue:PAN-3',
     ]);
     expect((await list.read(everything)).items.find((item) => item.key === 'issue:PAN-1')).toMatchObject({ title: 'PAN-1 — Export', projectKey: 'overdeck' });
   });
@@ -162,7 +163,10 @@ describe('needsYouReader: no caller gets more than on the routes themselves', ()
   it('gives a phone everything but the operator-only feeds', () => {
     const { feeds, inputs } = may('phone', ['read:conversations', 'read:state'], true);
     expect(feeds).toEqual(['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'connectionBreaks', 'backendRestart', 'fleet', 'toApprove']);
-    expect(inputs).toEqual(INPUTS);
+    // PAN-8187: a step of a managed bot waits only for a person who may approve.
+    expect(inputs).toEqual(INPUTS.filter((name) => name !== 'managedBots'));
+    expect(may('phone', ['read:conversations', 'read:state', 'approve'], true).inputs).toEqual(INPUTS);
+    expect(may('internal-token', ['admin']).inputs).not.toContain('managedBots');
   });
 
   it('gives a token without read:state only who waits, and never the questions', () => {

@@ -63,6 +63,11 @@ export function getManagedBotEffect(id: string): ManagedBotEffect | null {
   return row ? effectFromRow(row) : null;
 }
 
+/** What waits for a decision now, oldest first. */
+export function listWaitingManagedBotEffects(nowMs: number): ManagedBotEffect[] {
+  return managedBotAuthorityDatabase().prepare("SELECT * FROM managed_bot_effects WHERE status = 'waiting' AND expires_at > ? ORDER BY created_at, id").all<EffectRow>(nowMs).map(effectFromRow);
+}
+
 export function managedBotEffectNonce(id: string): string | null {
   return managedBotAuthorityDatabase().prepare('SELECT nonce FROM managed_bot_effects WHERE id = ?').get<{ nonce: string }>(id)?.nonce ?? null;
 }

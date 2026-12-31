@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ManagedBotEffect } from '@overdeck/contracts';
+import type { ManagedBotAuthorityOverview, ManagedBotEffect } from '@overdeck/contracts';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8187-effects-'));
@@ -18,6 +18,7 @@ const { checkIsolatedLaunch, finishIsolatedLaunch } = await import('../../../../
 const { guardSessionPermissionAnswer } = await import('../../../../../lib/overdeck/session-permission-guard.js');
 const { processPermissionResponse } = await import('../../../routes/agent-permissions.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
+const { managedBotNeedsYouRows } = await import('../../needs-you-feed.js');
 const { defaultManagedBotEffectsDeps, effectsManagedBotAuthority, MANAGED_BOT_DECISION_MS } = await import('../authority-effects.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -302,5 +303,59 @@ describe('effects.ac2', () => {
     expect(getManagedBotJob(job)?.status).toBe('ended');
     expect((await decide(effect)).status).toBe(409);
     expect((await effects.propose(BOT, merge())).status).toBe(409);
+  });
+});
+
+describe('review.ac1', () => {
+  it('shows the operator the whole step, and the person who asked only that one was not allowed', async () => {
+    const effect = await asked({ args: { note: 'private-command' } });
+    const view = (await admission.overview(OWNER)).body as ManagedBotAuthorityOverview;
+    expect(view.waiting).toEqual([expect.objectContaining({
+      effect, principal: { kind: 'member', id: 'org/ada', label: 'ada' }, source: 'team', hostLabel: 'Desk', projectKey: 'site',
+      chain: [{ jobId: job, botId: OPS, botName: 'Ops' }], grant: expect.objectContaining({ id: GRANT }),
+    })]);
+    expect((await admission.overview(ADA)).status).toBe(403);
+    // Needs you names the bot and nothing of the step.
+    expect(managedBotNeedsYouRows(now)).toEqual([expect.objectContaining({ message: 'Ops asks to do one step. Approve or deny on the Bots page.', link: '/bots', needsYou: true })]);
+
+    const before = receipts().length;
+    expect(await decide(effect, 'deny')).toMatchObject({ status: 200, body: { effect: { status: 'denied' } } });
+    expect(receipts().slice(0, receipts().length - before)).toEqual(['authorization:denied']);
+    const thread = await admission.job(ADA, job);
+    expect(thread).toMatchObject({ status: 200, body: { job: { thread: [{ kind: 'refusal', text: MANAGED_BOT_REFUSAL_NOTE }] } } });
+    expect(JSON.stringify([thread, listManagedBotReceipts(50)])).not.toMatch(/private-command|example\/site/);
+    expect(managedBotNeedsYouRows(now)).toEqual([]);
+    expect(merges).toEqual([]);
+  });
+});
+
+describe('review.ac2', () => {
+  it('checks the access again when a paused bot resumes', async () => {
+    const effect = await asked();
+    setManagedBotState(OPS, 1, 'pause', { id: op(), fingerprint: 'pause' }, now);
+    // Taken away without the revoke of the page, so that only the check at the decision can see it.
+    getOverdeckDatabase().prepare('UPDATE managed_bot_grants SET revoked_at = ?').run(now);
+    setManagedBotState(OPS, 2, 'resume', { id: op(), fingerprint: 'resume' }, now);
+    expect(await decide(effect)).toMatchObject({ status: 409, body: { effect: { status: 'revoked', code: 'access-revoked' } } });
+    expect(merges).toEqual([]);
+  });
+
+  it('keeps the redacted record over a restart and never uses an approval again', async () => {
+    const approved = await asked({ args: { note: 'private-command' } });
+    await decide(approved);
+    const open = await asked();
+    const record = listManagedBotReceipts(50);
+    closeOverdeckDatabase();
+    effects = broker('run-2');
+    effects.reconcile();
+    expect(listManagedBotReceipts(50)).toEqual(record);
+    expect(receipts()).toContain('authorization:approved');
+    expect(getManagedBotEffect(approved.id)).toMatchObject({ status: 'done', args: null, digest: approved.digest });
+    expect((await decide(approved)).status).toBe(409);
+    expect(await decide(open, 'approve', OWNER, approved.digest)).toMatchObject({ body: { code: 'other-digest' } });
+    expect(merges).toHaveLength(1);
+    // A step that waited over the restart can still be decided, once.
+    expect((await decide(open)).status).toBe(200);
+    expect(merges).toHaveLength(2);
   });
 });

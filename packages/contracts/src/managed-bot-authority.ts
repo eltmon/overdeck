@@ -133,9 +133,31 @@ export interface ManagedBotReceipt {
   readonly action: string | null
 }
 
+/** One bot in the path from the person who asked to the step, first to last. */
+export interface ManagedBotHop {
+  readonly jobId: string
+  readonly botId: string
+  readonly botName: string
+}
+
+/** A step that waits for the operator, with everything the decision depends on. */
+export interface ManagedBotWaitingEffect {
+  readonly effect: ManagedBotEffect
+  readonly hostLabel: string
+  readonly projectKey: string | null
+  readonly principal: ManagedBotPrincipal
+  /** The door the request came through. */
+  readonly source: string
+  readonly chain: readonly ManagedBotHop[]
+  /** What lets this person ask the first bot; null for the operator's own request. */
+  readonly grant: ManagedBotGrant | null
+}
+
 /** `GET /api/managed-bots/authority`: the operator's private view. */
 export interface ManagedBotAuthorityOverview {
   readonly bots: ReadonlyArray<{ readonly id: string; readonly name: string; readonly status: ManagedBotStatus; readonly projects: readonly string[] }>
+  /** Oldest first. */
+  readonly waiting: readonly ManagedBotWaitingEffect[]
   /** Grants that count now. */
   readonly grants: readonly ManagedBotGrant[]
   /** Newest first. */

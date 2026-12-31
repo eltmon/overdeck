@@ -20,6 +20,8 @@ export function needsYouReader(caller: NeedsYouCaller): NeedsYouReader {
   return {
     feed: (name) => mayReadFeed(name, caller),
     input: (name) => {
+      // PAN-8187: the route of the managed bots answers a person only, whatever scopes a token has.
+      if (name === 'managedBots' && !PERSON_KINDS.has(caller.kind)) return false;
       const route = NEEDS_YOU_INPUT_ROUTES[name];
       return route === null || caller.scopes.includes('admin') || caller.scopes.includes(requiredScopeFor('GET', route));
     },

@@ -81,7 +81,10 @@ export function makeManagedBotAuthorityRouteLayer(admission: ManagedBotAdmission
     HttpRouter.add('POST', '/api/managed-bots/:id/requests', write((credential, id, body) => admission.request({ via: 'credential', credential }, id, body))),
     HttpRouter.add('GET', '/api/managed-bots/jobs/:id', read((credential, _query, id) => admission.job(credential, id))),
     HttpRouter.add('POST', '/api/managed-bots/jobs/:id/stop', write((credential, id) => admission.stop(credential, id))),
-    HttpRouter.add('GET', '/api/managed-bots/authority', read((credential) => admission.overview(credential))),
+    HttpRouter.add('GET', '/api/managed-bots/authority', read((credential) => {
+      effects.reconcile();
+      return admission.overview(credential);
+    })),
     HttpRouter.add('POST', '/api/managed-bots/:id/grants', write((credential, id, body) => admission.grant(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/grants/:id/revoke', write((credential, id) => admission.revoke(credential, id))),
     HttpRouter.add('POST', '/api/managed-bots/effects', write((credential, _id, body) => effects.propose(credential, body))),

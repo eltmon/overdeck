@@ -60,6 +60,8 @@ export interface ManagedBotEffects {
   /** From the session of a bot. The job comes from that session, never from the body. */
   propose(credential: DashboardCredential | null, body: unknown): Promise<ManagedBotAnswer>;
   decide(credential: DashboardCredential | null, effectId: string, body: unknown): Promise<ManagedBotAnswer>;
+  /** Ends what waited too long, and marks what a stopped server left in the middle, so that the operator's view is true. */
+  reconcile(): void;
 }
 
 /** How long a question to the operator stays open. */
@@ -167,6 +169,8 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
   const forBot = (effect: ManagedBotEffect): ManagedBotAnswer => ({ status: HTTP[effect.status] ?? 409, body: { effect: seen(effect) } });
 
   return {
+    reconcile: () => reconcileManagedBotEffects(serverRun, now()),
+
     async propose(credential, body) {
       const caller = await admission.identify({ via: 'credential', credential });
       const job = caller?.parentJobId ? getManagedBotJob(caller.parentJobId) : null;
