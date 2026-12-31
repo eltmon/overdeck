@@ -404,7 +404,8 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      the merge gate passed to be the same commit. A workspace ahead of the PR
      head (after `pan sync-main`, which never pushes, or a commit made after
      the review) refuses with 409 and the remedy below, ends the run `failed`,
-     pushes nothing and sends nothing to the work agent. A pushed branch that
+     and pushes nothing; the work agent is asked about it afterwards (see
+     [below](#when-github-refuses-a-merge-pan-7580)). A pushed branch that
      moved after the gate passed, or that cannot be fetched, refuses too.
    - Sets planning notes aside before that check (PAN-8279, `setNotesAside` in
      [`workspace-notes.ts`](../src/dashboard/server/routes/workspaces/workspace-notes.ts)),
@@ -825,6 +826,16 @@ asks the operator with `pan ask`. A person is told when no agent can be reached,
 while agents may not be messaged (Deacon frozen), and when nothing moved for 45
 minutes. The person can press Merge on GitHub's page. The App permission
 `workflows` (write) prevents it.
+
+**A workspace with commits nobody reviewed (PAN-8279).** The door refuses a
+workspace that is ahead of the reviewed head by more than planning notes, or
+behind it. The issue's agent is asked once per head, with the reason in the
+door's own words. Ahead, it pushes its commits and requests a review, after it
+reverted what does not belong to the issue; where only the operator pushes, it
+runs `pan done`. Behind, it fast-forwards the workspace and asks the operator
+with `pan ask` to press Merge, because no agent does that. An automatic merge
+stays `failed` at that head and is not armed again. A person is told in the same
+cases as for a workflow file, and gets no phone message before that.
 
 **A reason that passes by itself.** The merge is tried again and nobody is told.
 After 45 minutes of the same reason a person hears of it, and the tries go on.

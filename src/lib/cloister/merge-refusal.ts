@@ -9,6 +9,8 @@
  *
  * - GitHub does not let Overdeck write a new version of a workflow file. The
  *   issue's agent is asked once per head to merge the target branch.
+ * - The workspace is not at the head that was reviewed (PAN-8279). The agent is
+ *   asked once per head to get its commits reviewed, or to catch up.
  * - The reason passes by itself. The merge is tried again, and a person hears of
  *   it after `PASSING_REASON_LIMIT_MS`.
  * - Anything else needs a person.
@@ -41,6 +43,14 @@ export function workflowFileRefusal(message: string): WorkflowFileRefusedTo | nu
 /** The workflow files an answer or a check names, without their folder. */
 export function workflowFilesIn(message: string): string[] {
   return [...new Set([...message.matchAll(/\.github\/workflows\/([\w.-]+\.ya?ml)/g)].map((match) => match[1]!))];
+}
+
+/** PAN-8279: the merge door's own words for a workspace that is not at the reviewed head (`merge-target.ts`, `merge-strike.ts`). */
+const UNREVIEWED_WORKSPACE = /(?:workspace|worktree) HEAD [0-9a-f]{7,64} is not (?:the PR head|the approved head|its reviewed head|[0-9a-f]{12}, the commit this merge lands)/;
+
+/** The merge was refused because the workspace is ahead of or behind the head that was reviewed. */
+export function unreviewedWorkspaceRefusal(message: string): boolean {
+  return UNREVIEWED_WORKSPACE.test(message);
 }
 
 const NOT_YET = /Timed out waiting for GitHub PR|Base branch was modified|what changed is not known yet/i;
@@ -79,7 +89,8 @@ export function refusalData(reason: string, facts: { head?: string | null; prUrl
     reason,
     ...(head ? { head } : {}),
     ...(facts.prUrl ? { prUrl: facts.prUrl } : {}),
-    ...(refusedTo ? { refusal: 'workflow-files', refusedTo, files: workflow?.files ?? workflowFilesIn(reason) } : {}),
+    ...(refusedTo ? { refusal: 'workflow-files', refusedTo, files: workflow?.files ?? workflowFilesIn(reason) }
+      : unreviewedWorkspaceRefusal(reason) ? { refusal: 'unreviewed-workspace' } : {}),
   };
 }
 
@@ -88,7 +99,7 @@ export function refusalData(reason: string, facts: { head?: string | null; prUrl
  * `merge.refusal-escalated` follows.
  */
 export function handledWithoutPerson(type: string, data: Readonly<Record<string, unknown>> | null | undefined): boolean {
-  return type === 'merge.failed' && (data?.['refusal'] === 'workflow-files' || Boolean(data?.['passing']));
+  return type === 'merge.failed' && (data?.['refusal'] === 'workflow-files' || data?.['refusal'] === 'unreviewed-workspace' || Boolean(data?.['passing']));
 }
 
 /** Entries after which a refusal says nothing about the pull request any more. */
@@ -107,6 +118,8 @@ export interface MergeRefusal {
   readonly head: string | null;
   readonly prUrl: string | null;
   readonly workflowFiles: { readonly refusedTo: WorkflowFileRefusedTo; readonly files: readonly string[] } | null;
+  /** PAN-8279: the workspace was not at the reviewed head. The agent is asked about it first. */
+  readonly unreviewedWorkspace: boolean;
   readonly passing: { readonly reason: PassingReason; readonly since: string } | null;
   /** The merge gate had proven the approval of this head: only then does a merge begin. A dropped queue entry may lack it. */
   readonly approved: boolean;
@@ -144,6 +157,7 @@ export function openMergeRefusal(entries: readonly PipelineJournalEntry[]): Merg
       head: text(data?.['head']),
       prUrl: text(data?.['prUrl']),
       workflowFiles: refusedTo ? { refusedTo, files: Array.isArray(data?.['files']) ? data['files'].filter((file) => typeof file === 'string') : workflowFilesIn(reason) } : null,
+      unreviewedWorkspace: unreviewedWorkspaceRefusal(reason),
       passing: passing ? { reason: passing, since: text(data?.['since']) ?? at } : null,
       rearmed: data?.['rearmed'] === true,
       approved: source !== 'merge-queue' || passing !== null,
@@ -157,7 +171,7 @@ export function openMergeRefusal(entries: readonly PipelineJournalEntry[]): Merg
 
 /** Whether a person has to act on it now. The caller knows whether the pull request still waits for a merge. */
 export function refusalNeedsPerson(refusal: MergeRefusal): boolean {
-  return refusal.escalated !== null || (refusal.workflowFiles === null && refusal.passing === null && !refusal.rearmed);
+  return refusal.escalated !== null || (refusal.workflowFiles === null && !refusal.unreviewedWorkspace && refusal.passing === null && !refusal.rearmed);
 }
 
 /**
