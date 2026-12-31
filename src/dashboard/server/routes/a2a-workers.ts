@@ -10,6 +10,7 @@
  * approve: nothing here, and nothing that the external agent answers, reaches an
  * approval.
  */
+import type { DelegationParty } from '@overdeck/contracts';
 import { HttpServerResponse } from 'effect/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
@@ -18,9 +19,11 @@ import { isWorkerId } from '../../../lib/agents/worker/ids.js';
 import { PARENT_ID_RE } from '../../../lib/agents/worker/start.js';
 import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import { readClientFile } from '../../../lib/fleet/client-parts.js';
-import { sendClient } from '../../../lib/fleet/client-send.js';
+import { sendClient, type SendClientRequest } from '../../../lib/fleet/client-send.js';
 import { A2aError } from '../../../lib/fleet/client-transport.js';
 import { listClientAgents } from '../../../lib/fleet/client-register.js';
+import { DelegationCanceledError } from '../../../lib/fleet/log-ledger.js';
+import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 import { contentDisposition, DOWNLOAD_CSP } from '../../../lib/http/download-headers.js';
 import { requireIssueProjectPath, requireStartableIssue } from '../../../lib/issue-home.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
@@ -68,7 +71,11 @@ export async function handleA2aWorkerPost(credential: DashboardCredential | null
   if (!resolved.ok) return { status: resolved.status, body: resolved.body };
   const { caller } = resolved;
   if (caller.issueId === null || typeof body['issueId'] !== 'string' || body['issueId'].toUpperCase() !== caller.issueId.toUpperCase()) {
-    return { status: 403, body: { code: 'not-your-issue', error: 'An agent sends work to an external agent only for its own issue.' } };
+    const refusal: SelfRouteResult = { status: 403, body: { code: 'not-your-issue', error: 'An agent sends work to an external agent only for its own issue.' } };
+    const { a2a, prompt } = body;
+    if (typeof prompt !== 'string' || !prompt.trim()) return refusal;
+    const delegationId = await openDelegation({ issueId: caller.issueId, parentId: workerParentOf(caller), task: prompt, a2a });
+    return recordAnswer(delegationId, async () => refusal, (answer) => answer);
   }
   return handleA2aWorkerStart(credential, { ...body, issueId: caller.issueId, parentId: workerParentOf(caller) }, deps);
 }
@@ -78,6 +85,8 @@ export async function handleA2aWorkerStart(
   credential: DashboardCredential | null,
   body: Record<string, unknown>,
   overrides: A2aWorkerDeps = {},
+  /** The row of the door before this one in the delegation log. */
+  openedAs?: string | null,
 ): Promise<SelfRouteResult> {
   const deps = { ...defaults, ...overrides };
   const bad = (error: string): SelfRouteResult => ({ status: 400, body: { error } });
@@ -92,16 +101,31 @@ export async function handleA2aWorkerStart(
   if (local.length > 0) return bad(`a2a cannot be combined with ${local.join(', ')}: the external agent chooses how it works`);
 
   const caller = await deps.identify(credential);
+  const delegationId = openedAs !== undefined ? openedAs : await openDelegation({ issueId, parentId, stranger: strangerOf(caller), task: prompt, a2a });
+  const run: A2aStart = { agentId: a2a, task: prompt, issueId, parentId, freshContext, delegationId, ...(name ? { name } : {}) };
+  return recordAnswer(delegationId, () => startA2aRun(caller, run, deps), (answer) => answer);
+}
+
+type A2aStart = Omit<SendClientRequest, 'caller' | 'knownParentId'>;
+
+/** Whom the delegation log names instead of the operator or the parent. */
+function strangerOf(caller: ManagedBotCaller | null): DelegationParty | null {
+  if (caller === null) return { kind: 'other', id: 'unknown', label: 'unknown' };
+  const { kind, id, label } = caller.principal;
+  return kind === 'operator' || kind === 'agent' ? null : { kind, id, label };
+}
+
+async function startA2aRun(caller: ManagedBotCaller | null, run: A2aStart, deps: Required<A2aWorkerDeps>): Promise<SelfRouteResult> {
+  const { issueId, parentId } = run;
   if (!mayAsk(caller)) {
     return { status: 403, body: { code: 'no-grant', error: 'You have no grant to send work to an external agent. Only the operator of this Overdeck and their own agents may.' } };
   }
   try {
     deps.requireIssue(issueId);
     const { id, agentId } = await deps.send({
-      agentId: a2a, task: prompt, issueId, parentId, freshContext,
+      ...run,
       caller: { kind: caller.principal.kind, id: caller.principal.id, source: caller.source },
       knownParentId: parentId !== null && deps.parentExists(parentId) ? parentId : null,
-      ...(name ? { name } : {}),
     });
     emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Sent worker ${id} to the external agent ${agentId}`, issueId: issueId.toUpperCase(), details: JSON.stringify({ workerId: id }) });
     return { status: 200, body: { id, a2a: agentId, state: 'waiting', message: `sent to ${agentId}, waiting` } };
@@ -109,8 +133,9 @@ export async function handleA2aWorkerStart(
     const refusal = budgetRefusalResponse(error);
     if (refusal) return { status: refusal.status, body: { ...refusal.body } };
     if (error instanceof IssueHomeMissingError) return { status: 409, body: { code: 'issue-home-missing', error: error.message } };
+    if (error instanceof DelegationCanceledError) return { status: 409, body: { code: error.code, error: error.message } };
     if (!(error instanceof A2aError)) throw error;
-    return refusalOf(error, a2a);
+    return refusalOf(error, run.agentId);
   }
 }
 

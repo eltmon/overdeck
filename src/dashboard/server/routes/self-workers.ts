@@ -12,6 +12,8 @@
  *   door: only an agent on this machine may start one.
  *   `a2a: <agent>` with `freshContext` (PAN-8205) sends the task to a registered
  *   external agent (`a2a-workers.ts`) and never reaches the fleet door either.
+ *   The request gets its row in the delegation log (PAN-8211) before any check,
+ *   and the id goes on to the door that starts the work.
  * - `POST /api/self/workers/:id/stop` (`operate`, PAN-8205) ends a run at an
  *   external agent that the caller started; any other worker has its own route.
  * - `GET /api/self/workers/:id/files/:name` (`read:state`, PAN-8205) serves a file
@@ -58,6 +60,7 @@ import { waitForAnyWorker } from '../../../lib/agents/worker/wait-any.js';
 import { openReservationOf } from '../../../lib/cloister/budget-reservations.js';
 import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import { stopClientRun } from '../../../lib/fleet/client-send.js';
+import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -118,14 +121,14 @@ export interface SelfWorkerStartDeps {
   startA2aWorker?: typeof handleA2aWorkerStart;
 }
 
-async function startChromeHelper(body: Record<string, unknown>, parentId: string, deps: SelfWorkerStartDeps): Promise<SelfRouteResult> {
+async function startChromeHelper(body: Record<string, unknown>, parentId: string, delegationId: string | null, deps: SelfWorkerStartDeps): Promise<SelfRouteResult> {
   if (body['machine'] !== undefined || body['needs'] !== undefined) {
     return { status: 400, body: { error: "chrome cannot be combined with machine or needs: the helper uses the operator's Chrome on this machine" } };
   }
   const parsed = parseStartWorkerBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   try {
-    const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true });
+    const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId });
     return { status: 200, body: { workerId: id, remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: id } } } };
   } catch (error) {
     const refusal = budgetRefusalResponse(error);
@@ -145,6 +148,21 @@ export async function handleSelfWorkerStart(
   const { caller } = resolved;
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { status: 400, body: { error: 'body must be an object' } };
   const input = raw as Record<string, unknown>;
+  const task = input['task'];
+  // Before the first check, so that a refusal has a row too. A request without a task asks for nothing.
+  const delegationId = typeof task === 'string' && task.trim()
+    ? await openDelegation({ ...input, issueId: caller.issueId, parentId: workerParentOf(caller), task, startedBy: null })
+    : null;
+  return recordAnswer(delegationId, () => startSelfWorker(credential, caller, input, delegationId, deps), (answer) => answer);
+}
+
+async function startSelfWorker(
+  credential: DashboardCredential | null,
+  caller: SelfCaller,
+  input: Record<string, unknown>,
+  delegationId: string | null,
+  deps: SelfWorkerStartDeps,
+): Promise<SelfRouteResult> {
   if (caller.issueId === null) return { status: 409, body: NO_ISSUE };
   // PAN-5754: what an isolated agent starts stays isolated.
   const launchRefusal = isolatedLaunchRefusal(credential, input);
@@ -156,16 +174,16 @@ export async function handleSelfWorkerStart(
     if (input[field] !== undefined) body[field] = input[field];
   }
   if (input['a2a'] !== undefined || input['freshContext'] !== undefined) {
-    const answer = await (deps.startA2aWorker ?? handleA2aWorkerStart)(credential, { ...body, a2a: input['a2a'], freshContext: input['freshContext'], chrome: input['chrome'] });
+    const answer = await (deps.startA2aWorker ?? handleA2aWorkerStart)(credential, { ...body, a2a: input['a2a'], freshContext: input['freshContext'], chrome: input['chrome'] }, {}, delegationId);
     if (answer.status !== 200) return answer;
     const { id, ...sent } = answer.body as { id: string };
     return { status: 200, body: { workerId: id, ...sent, next: { tool: 'task_wait', arguments: { workerId: id } } } };
   }
   if (input['chrome'] !== undefined && typeof input['chrome'] !== 'boolean') return { status: 400, body: { error: 'chrome must be true or false' } };
-  if (input['chrome'] === true) return startChromeHelper(body, workerParentOf(caller), deps);
+  if (input['chrome'] === true) return startChromeHelper(body, workerParentOf(caller), delegationId, deps);
   // A token credential always yields a fleet caller.
   const fleet = fleetCaller(credential, undefined)!;
-  const answer = readJsonResponse(await (deps.startFleetWorker ?? handleFleetWorker)(body, fleet));
+  const answer = readJsonResponse(await (deps.startFleetWorker ?? handleFleetWorker)(body, { ...fleet, delegationId }));
   if (answer.status !== 200) return answer;
   const started = answer.body as { id: string; machine: unknown; remote: unknown; reason: unknown };
   return {

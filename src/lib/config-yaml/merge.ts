@@ -15,6 +15,7 @@ import { normalizeGateways, NO_GATEWAYS } from './gateways.js';
 import { normalizeOllamaConfig } from './ollama.js';
 import { normalizeGitHubReaderConfig } from '../github-state/config.js';
 import { normalizeNetworkConfig } from '../network/config.js';
+import { normalizeDelegationLogConfig } from './delegation-log.js';
 import { normalizeJevConfig } from './jev.js';
 import { defaultPushConfig, mergePushConfig } from './push-config.js';
 import { defaultMcpConfig, mergeMcpConfig } from './mcp-config.js';
@@ -450,6 +451,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     result.computerUse = normalizeComputerUseConfig(config.computer_use, result.computerUse); // PAN-5452
     result.githubReader = normalizeGitHubReaderConfig(config.github_reader, result.githubReader); // PAN-6698
     result.network = normalizeNetworkConfig(config.network, result.network); // PAN-7396
+    result.delegationLog = normalizeDelegationLogConfig(config.delegation_log, result.delegationLog); // PAN-8211
     result.integrations = normalizeIntegrationsConfig(config.integrations, result.integrations); // PAN-6147, PAN-6509
 
     // Merge conversation configuration

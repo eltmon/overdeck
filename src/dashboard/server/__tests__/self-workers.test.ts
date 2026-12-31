@@ -110,7 +110,7 @@ describe('POST /api/self/workers (PAN-4938 D-1, D-2)', () => {
     const deps = { caller: callerDeps(), startFleetWorker, startChromeHelper };
     const result = await handleSelfWorkerStart(AGENT_TOKEN, { task: 'Read a title.', model: 'opus', chrome: true, issueId: 'PAN-9', parentId: 'evil' }, deps);
     expect(result).toEqual({ status: 200, body: { workerId: 'agent-pan-1-worker-4', remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: 'agent-pan-1-worker-4' } } } });
-    expect(startChromeHelper).toHaveBeenCalledWith({ issueId: 'PAN-1', prompt: 'Read a title.', parentId: 'agent-pan-1', model: 'opus', chrome: true });
+    expect(startChromeHelper).toHaveBeenCalledWith({ issueId: 'PAN-1', prompt: 'Read a title.', parentId: 'agent-pan-1', model: 'opus', chrome: true, delegationId: expect.any(String) });
 
     for (const extra of [{ machine: 'desk' }, { needs: ['docker'] }, { chrome: 'yes' }]) {
       expect((await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', chrome: true, ...extra }, deps)).status, JSON.stringify(extra)).toBe(400);
