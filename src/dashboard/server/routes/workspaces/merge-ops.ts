@@ -555,7 +555,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     if (request.kind === 'normal' && !isPolyrepo) triedAgain.set(normalizedId, null);
     if (isPolyrepo) {
       // PAN-6944: the merge-set path lives in merge-ops-polyrepo.ts.
-      return await runPolyrepoMerge({ issueId, approvedHead, workspacePath, projectPath, projectConfig: projectConfig ?? null, setStatus, refuseMerge, advanceQueue, completePendingOperation });
+      return await runPolyrepoMerge({ issueId, approvedHead, workspacePath, projectPath, projectConfig: projectConfig ?? null, setStatus, refuseMerge, advanceQueue, completePendingOperation, putNotesBack, returnNotes });
     }
 
     // Monorepo / single-repo merge: PR-based flow

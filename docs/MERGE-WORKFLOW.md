@@ -561,9 +561,15 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      review-free bookkeeping commits (PAN-5814) (`polyrepoMergeStart` per repo). The
      workspace HEAD must be the pushed branch, the reviewed head, or an
      accepted commit between them; or it may be ahead of the pushed branch by
-     accepted commits, such as the `pan sync-main` pre-sync commit of plan
-     state, which sync-main never pushes. The door then starts from the
-     workspace HEAD and pushes it as a plain fast-forward. A workspace and
+     accepted commits. When one of these is a clean merge of the target, such
+     as `pan sync-main`'s, which it never pushes, the door starts from the
+     workspace HEAD and pushes it as a plain fast-forward. When they are
+     planning notes only (PAN-8279), the door pushes none of them, because a
+     push starts the repo's pipeline again: it sets them aside as for a single
+     repository, merges the pushed head, and commits them again before the
+     clean-up. The automatic gate judges such a repo by its pushed head. The
+     clean-up of an issue that spans registered projects does not count these
+     commits as lost work (`member-teardown.ts`). A workspace and
      pushed branch that each hold commits the other lacks refuse. Any other
      local commit, or a code commit pushed after the approval, was never
      reviewed. A mismatch refuses with the polyrepo remedy (pushed commits
