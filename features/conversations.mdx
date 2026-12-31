@@ -749,6 +749,22 @@ with the `add_skills` MCP tool; they arrive after its current turn. See
 [Adding skills to a running conversation](/features/skill-packs#for-one-conversation)
 for the outcomes and which packs need a restart.
 
+### Overdeck tools after an update
+
+An Overdeck update can bring new or changed Overdeck tools. Most running conversations get them within
+about a minute, without a restart. Codex and Grok Build read their tools only at the start of a session. When
+such a conversation lacks a tool that it may use, one line above the message box says so, for example
+"After an Overdeck update, this conversation needs a restart to get 3 new tools." Point at the line
+to see the names.
+
+**Restart** closes the session and starts it again with its history. It works only while the
+conversation is idle: during a turn the button is off, and nothing is queued for later. A
+conversation that waits for your answer is not restarted either, so its question is not lost. Overdeck
+never restarts a conversation for this by itself, and you can go on without the new tools. For a
+conversation on a linked machine, the line shows on that machine only.
+
+See [which harness takes new tools](/configuration/harnesses#overdeck-tools-after-an-update).
+
 ### New conversation with options
 
 **New conversation** is a split button in the left column and on Project home:

@@ -368,6 +368,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/conversations/:name/switch-model': 'target',
   'POST /api/conversations/:name/compact': 'target',
   'POST /api/conversations/:name/compact-and-send': 'target',
+  'POST /api/conversations/:name/restart': 'target',
   'POST /api/conversations/:name/thinking-level': 'target',
   'POST /api/conversations/:name/resume': 'target',
   'POST /api/lanes/:name/stop': 'target',

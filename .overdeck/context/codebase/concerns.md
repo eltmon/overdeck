@@ -965,6 +965,18 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   App Store Connect API keys. `connect.overdeck.ai/healthz` `apns:true`/`fcm:true` only means the
   secrets parse; a delivered push is the proof. Steps and store facts: `apps/mobile/RELEASE.md`.
 
+- **Which harness takes a changed MCP tool list in a running session** (PAN-8349 planning probes, 2026-12-31) — a stdio
+  server added a tool, sent `notifications/tools/list_changed`, and the added tool was then called in the same session.
+  Works: Claude Code 2.1.358, Antigravity 1.6.7, OpenCode 2.7.0 (the tool is found with `search` inside its `execute`
+  tool), Kimi Code 2.12.0 over ACP for models with the `dynamically_loaded_tools` capability. Does not: Codex 0.180.0
+  (its `mcp_tool_list_changed` feature is "under development" and off; with `--enable` it works;
+  `config/mcpServer/reload` does not help a running thread) and Grok Build 1.0.122 (`use_tool` answers "Tool not
+  found"). A re-read is no proof of use: Kimi re-reads for every model, but tells a model without that capability
+  (`kimi-for-coding-highspeed`) not to call the added tool. A stopped and resumed Codex thread reads the new list.
+- **A running `pan mcp serve` is old code after an update** (PAN-8349 planning) — it froze its tools at start, and
+  sessions keep processes of both `.pan-reload-generation-a` and `-b`. A new list and a new tool's `run` can come only
+  from the dashboard. `POST /mcp` answers 406 unless `Accept` names both `application/json` and `text/event-stream`;
+  `createFetchDashboardApi` sends only the first.
 - **Launch-context tools block keys on the MCP gate** (PAN-4935 planning) — the managed launch context ends with
   an "Overdeck tools" (MCP) or "Overdeck commands" (`pan`) block chosen by `overdeckMcpEnabledFor`, the same gate
   `prepareClaudeOverdeckMcp`/`prepareCodexOverdeckMcp` check, computed in `claudeSystemPromptFiles`,
