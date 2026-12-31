@@ -18,7 +18,7 @@ import { spawn } from 'node:child_process';
 import { stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
-import { resolveExecutable } from '../../../lib/harness-binary.js';
+import { resolveExecutable } from '../../../lib/executable-search.js';
 import { adoptRecord, forkRecordAtVersion, materializeOwned, type AdoptResult } from '../../../lib/vault/adopt.js';
 import { driftNote } from '../../../lib/vault/continue-inspect.js';
 import { compareCwdState, readCwdState, type CwdStateField } from '../../../lib/vault/cwd-state.js';
