@@ -131,7 +131,7 @@ export function PlanAnswer({
   return (
     <div className="mt-2 space-y-1.5 text-[12.5px]">
       <div className="flex flex-wrap gap-1.5">
-        <RowButton variant="primary" onClick={() => void act('approve-manual')} disabled={sending}>
+        <RowButton keyTarget="approve" variant="primary" onClick={() => void act('approve-manual')} disabled={sending}>
           {sending ? 'Sending…' : keyHints ? <>Approve<Kc>A</Kc></> : 'Approve'}
         </RowButton>
         <RowButton onClick={() => item.open()}>Read the plan</RowButton>
@@ -140,6 +140,7 @@ export function PlanAnswer({
         <input
           ref={inputRef}
           aria-label="Ask for changes"
+          data-key="reply"
           value={feedback}
           onChange={(e) => setFeedback(e.target.value)}
           onKeyDown={(e) => {
@@ -155,7 +156,7 @@ export function PlanAnswer({
           placeholder={keyHints ? 'Or ask for changes (R)' : 'Or ask for changes'}
           className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
         />
-        <RowButton onClick={() => void act('reject-feedback')} disabled={sending || feedback.trim().length === 0}>Send</RowButton>
+        <RowButton keyTarget="send" onClick={() => void act('reject-feedback')} disabled={sending || feedback.trim().length === 0}>Send</RowButton>
       </div>
       {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
     </div>
@@ -183,7 +184,7 @@ export function PermissionAnswer({
     // No try/finally: the React Compiler skips a component that has one.
     try {
       await respondToChannelPermission(target.agentId, target.requestId, behavior);
-      // As Home's allowOnce does: the refresh drops the answered request from the store.
+      // The refresh drops the answered request from the store.
       await refreshDashboardState(queryClient);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -201,7 +202,7 @@ export function PermissionAnswer({
         </div>
       ) : null}
       <div className="mt-1.5 flex gap-1.5">
-        <RowButton variant="primary" onClick={() => void respond('allow')} disabled={sending}>
+        <RowButton keyTarget="approve" variant="primary" onClick={() => void respond('allow')} disabled={sending}>
           {sending ? 'Sending…' : keyHints ? <>Allow once<Kc>A</Kc></> : 'Allow once'}
         </RowButton>
         <RowButton onClick={() => void respond('deny')} disabled={sending}>Deny</RowButton>

@@ -11,6 +11,7 @@ import type { SimpleIssueDerivation } from '../../../../lib/simple/derive';
 import type { NeedsYouItem } from '../../../../lib/selectors/needsYou';
 import { NeedsYouRow } from '../NeedsYouRow';
 import { useAskUserQuestionUiStore } from '../../../../lib/askUserQuestionUiStore';
+import { useLoopPopupHold } from '../../../../lib/loop/loopPopupHold';
 import { useAnswerDrafts } from '../../../../lib/needsYou/answerDrafts';
 import { useAgentRequestDialogStore } from '../../../../lib/agentRequestDialogStore';
 
@@ -125,11 +126,16 @@ describe('NeedsYouRow', () => {
     expect(screen.getAllByText('Which way?')).toHaveLength(1);
   });
 
-  it('offers Allow once for one Channels request and allows it', async () => {
-    renderRow(<NeedsYouRow card={card({ item: item({ subject: subject() }) })} onOpenIssue={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
-    await waitFor(() => expect(api.respondToChannelPermission).toHaveBeenCalledWith('agent-pan-1', 'req-1', 'allow'));
-    expect(buttons()).toHaveLength(1);
+  it.each([['Allow once', 'allow'], ['Deny', 'deny']])('one permission request shows its command and is answered in the row: %s (PAN-8037)', async (label, behavior) => {
+    const { unmount } = renderRow(<NeedsYouRow card={card({ item: item({ subject: subject({ permissionCommand: 'npm install' }) }) })} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('npm install')).toBeInTheDocument();
+    expect(buttons().map((button) => button.textContent)).toEqual(['Allow once', 'Deny']);
+    // The window for the same request stays closed while the row answers it.
+    expect(useLoopPopupHold.getState().held).toEqual({ 'agent-pan-1': 1 });
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    await waitFor(() => expect(api.respondToChannelPermission).toHaveBeenCalledExactlyOnceWith('agent-pan-1', 'req-1', behavior));
+    unmount();
+    expect(useLoopPopupHold.getState().held).toEqual({});
   });
 
   it('offers no Allow once for a terminal prompt or for two requests', () => {

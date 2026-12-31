@@ -1,6 +1,7 @@
 /** PAN-6033 — the small row buttons of the Home sheet: primary, plain and quiet. */
 import type { ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
+import type { KeyTarget } from '../../answerKeys/keyTargets';
 import { PRIMARY_FILL } from '../../simple/parts';
 
 export function RowButton({
@@ -13,6 +14,7 @@ export function RowButton({
   expanded,
   pressed,
   label,
+  keyTarget,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -27,11 +29,14 @@ export function RowButton({
   pressed?: boolean;
   /** The accessible name, when several rows have the same button. */
   label?: string;
+  /** The key that presses it on Home and in the drawer (PAN-8037). */
+  keyTarget?: KeyTarget;
 }) {
   return (
     <button
       type="button"
       data-testid={testId}
+      data-key={keyTarget}
       aria-expanded={expanded}
       aria-pressed={pressed}
       aria-label={label}

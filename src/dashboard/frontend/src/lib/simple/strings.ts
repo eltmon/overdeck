@@ -97,7 +97,6 @@ export const SIMPLE_STRINGS = {
     resume: 'Let agent continue',
     finishedThisWeekTitle: 'Finished this week',
     /** `{n}` is replaced by the number of hidden rows. */
-    allowOnce: 'Allow once',
     welcome: 'Welcome to Overdeck.',
     firstProjectTitle: 'Add your first project',
     firstProjectBody: 'A project is a code folder or a GitHub repo. Agents work inside it, on their own branch, so your checkout stays untouched.',

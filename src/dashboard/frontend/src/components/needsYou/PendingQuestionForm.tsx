@@ -158,6 +158,7 @@ export function PendingQuestionForm({
                   key={`q-${qIdx}-opt-${oIdx}`}
                   type="button"
                   aria-pressed={selected}
+                  data-key={qIdx === 0 ? 'pick' : undefined}
                   disabled={sending}
                   onClick={() => choose(qIdx, opt.label)}
                   className={`flex min-h-0 w-full items-baseline gap-2 rounded-sm border px-2.5 py-1.5 text-left disabled:opacity-60 ${
@@ -181,6 +182,7 @@ export function PendingQuestionForm({
             <input
               ref={inputRef}
               aria-label="Your answer"
+              data-key="reply"
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
               onKeyDown={(e) => {
@@ -198,7 +200,7 @@ export function PendingQuestionForm({
               className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
             />
           )}
-          <RowButton variant="primary" onClick={() => void send()} disabled={!canSend}>
+          <RowButton keyTarget="send" variant="primary" onClick={() => void send()} disabled={!canSend}>
             {sending ? 'Sending…' : 'Send'}
           </RowButton>
         </div>

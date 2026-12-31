@@ -73,10 +73,12 @@ export function OpenTerminal({ subject, onLeave }: { subject: Pick<PendingInputS
   return <RowButton onClick={open}>Open the terminal</RowButton>;
 }
 
-function ConversationReply({ name }: { name: string }) {
+type ReplyState = 'idle' | 'sending' | 'sent';
+
+/** The block around it holds the state, because it shows whether the question is answered (PAN-8037). */
+function ConversationReply({ name, state, setState }: { name: string; state: ReplyState; setState: (state: ReplyState) => void }) {
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
-  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
   const message = text.trim();
 
@@ -101,6 +103,7 @@ function ConversationReply({ name }: { name: string }) {
       <div className="flex items-center gap-2">
         <input
           aria-label="Your answer"
+          data-key="reply"
           placeholder="Your answer"
           value={text}
           disabled={state === 'sending'}
@@ -113,7 +116,7 @@ function ConversationReply({ name }: { name: string }) {
           }}
           className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
         />
-        <RowButton variant="primary" disabled={!message || state === 'sending'} onClick={() => void send()}>
+        <RowButton keyTarget="send" variant="primary" disabled={!message || state === 'sending'} onClick={() => void send()}>
           {state === 'sending' ? 'Sending…' : 'Send'}
         </RowButton>
       </div>
@@ -127,13 +130,19 @@ function ConversationReply({ name }: { name: string }) {
  * A subject whose question has no text and no choices here. Typed text for an
  * agent would land in the menu on its screen, so it gets no text box.
  */
-function UnquotedSubject({ item, subject, onLeave }: { item: NeedsYouItem; subject: PendingInputSubject; onLeave?: () => void }) {
+function UnquotedSubject({ item, subject, reply, setReply, onLeave }: {
+  item: NeedsYouItem;
+  subject: PendingInputSubject;
+  reply: ReplyState;
+  setReply: (state: ReplyState) => void;
+  onLeave?: () => void;
+}) {
   const inTerminal = subject.permissionView !== undefined;
   return (
     <div className="space-y-2 text-[12.5px]">
       <p className="text-body-foreground">{item.ask}</p>
       {inTerminal ? <p className="text-muted-foreground">Read it and answer it in the terminal.</p> : null}
-      {!inTerminal && subject.source === 'conversation' ? <ConversationReply name={subject.agentId} /> : null}
+      {!inTerminal && subject.source === 'conversation' ? <ConversationReply name={subject.agentId} state={reply} setState={setReply} /> : null}
       {!inTerminal && subject.source === 'agent' ? <SimpleTerminalExcerpt agentId={subject.agentId} /> : null}
       {inTerminal || subject.source === 'agent' ? <OpenTerminal subject={subject} onLeave={onLeave} /> : null}
     </div>
@@ -149,6 +158,7 @@ function SubjectAnswer({ item, subject, decisions, name, onLeave }: {
   onLeave?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [reply, setReply] = useState<ReplyState>('idle');
   const kind = queueItemKind(item);
   const reopenNonce = useAskUserQuestionUiStore((s) => s.reopenNonce);
 
@@ -161,10 +171,10 @@ function SubjectAnswer({ item, subject, decisions, name, onLeave }: {
   }, [reopenNonce, kind, subject.agentId]);
 
   return (
-    <div ref={ref} data-testid="question-card-subject" data-subject-id={subject.agentId}>
+    <div ref={ref} data-testid="question-card-subject" data-subject-id={subject.agentId} data-key-block="" data-answered={kind === 'open' && reply !== 'idle' ? '' : undefined}>
       {name ? <p className="text-xs font-medium text-foreground">{name}</p> : null}
       {kind === 'open'
-        ? <UnquotedSubject item={item} subject={subject} onLeave={onLeave} />
+        ? <UnquotedSubject item={item} subject={subject} reply={reply} setReply={setReply} onLeave={onLeave} />
         : <DecisionAnswer item={item} decisions={decisions} keyHints={false} />}
     </div>
   );

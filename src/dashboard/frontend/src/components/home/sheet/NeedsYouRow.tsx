@@ -2,9 +2,8 @@
  * PAN-6033 — one Needs-you row of Home. One row per `SimpleNeedsYouCard`, so Home lists exactly what the
  * top bar counts (PAN-5371). Each row has at most one button, with the label that
  * the top of the drawer has; an answer field stands below the row (PAN-8034):
- *  - a question, or a plan to approve, answers in the shared `QuestionCard` (PAN-8026);
- *  - one structured Channels permission request offers Allow once (D-1), ahead
- *    of the question branch unless an AskUserQuestion payload is pending;
+ *  - a question, a plan to approve, or one structured permission request answers in the
+ *    shared `QuestionCard` (PAN-8026, PAN-8037);
  *  - start-work, stuck and problems have their button;
  *  - a row that needs an agent has the first of Retry start, its link and Start agent;
  *  - an agent that waits for a sign-in gets the button that opens the page, in the
@@ -15,7 +14,6 @@
  */
 import type { ReactNode } from 'react';
 import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
-import { allowOnceTarget } from '../../../lib/simple/needsYouCards';
 import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL, SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../../lib/simple/useStartIssue';
@@ -64,9 +62,8 @@ export function NeedsYouRow({
   // The row shows the id on its own.
   const title = derivation?.issue.title ?? (issueId && card.title.startsWith(`${issueId} — `) ? card.title.slice(issueId.length + 3) : card.title);
   const { start, pending: starting, problem: startProblem } = useStartIssue(issueId ?? '');
-  const allow = allowOnceTarget(subject);
   const agent = derivation?.primaryAgent;
-  const busy = actions.tell.isPending || actions.recover.isPending || actions.allowOnce.isPending;
+  const busy = actions.tell.isPending || actions.recover.isPending;
 
   if (item.decision?.agentQuestion) {
     return <AgentQuestionCard question={item.decision.agentQuestion} className="rounded-none border-0 border-b px-4 last:border-b-0" />;
@@ -84,9 +81,6 @@ export function NeedsYouRow({
   const several = (item.subjects?.length ?? 0) > 1;
   const asksHere = subject !== undefined && (several || card.card === 'question' || queueItemKind(item) !== 'open');
 
-  // A Channels permission request on an issue's agent gets card kind
-  // 'question' (simpleNeedsYouCards), so Allow once is checked first; only a
-  // pending AskUserQuestion payload keeps the inline answer instead (FR-7).
   const signIns = item.decision?.agentRequest?.kind === 'sign-in' ? item.decision.agentRequest : null;
   if (signIns) {
     kind = 'Sign-in';
@@ -95,13 +89,6 @@ export function NeedsYouRow({
     answer = <SignInRequest group={signIns} />;
   } else if (item.flywheel) {
     answer = <FlywheelRequest row={item.flywheel} />;
-  } else if (allow && !subject?.pendingAskUserQuestion && !several) {
-    kind = 'Permission';
-    primary = (
-      <RowButton disabled={busy} onClick={() => actions.allowOnce.mutate(allow)}>
-        {S.allowOnce}
-      </RowButton>
-    );
   } else if (asksHere) {
     kind = ANSWER_KIND[queueItemKind(item)];
     // The card itself quotes what is asked.
