@@ -1,4 +1,4 @@
-/** PAN-531: Overdeck's own Herdr server on Windows. These run on every system; the workflow windows-conversation runs the real one. */
+/** PAN-531: Overdeck's own Herdr server on Windows. These run on every system; the workflow windows-terminal runs the real one. */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

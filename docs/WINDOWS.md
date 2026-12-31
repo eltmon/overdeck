@@ -5,7 +5,7 @@ WSL2 is not the subject: inside WSL2 Overdeck runs as on Linux.
 
 ## How Overdeck reaches Herdr
 
-The job `terminal` in `.github/workflows/windows-conversation.yml` starts a real
+The job `terminal` in `.github/workflows/windows-terminal.yml` starts a real
 Herdr 0.9.5 server on `windows-latest` and asks it seven questions through
 Overdeck's own Herdr modules. Every answer below comes from
 [run 52795817773](https://github.com/eltmon/overdeck/actions/runs/52795817773) of
@@ -70,8 +70,8 @@ The same run also showed:
 
 ## A conversation in the packed app
 
-The job `installer` in the same workflow builds the setup exe. The job
-`packed-app` runs it for a user who has never used Overdeck, on a computer
+The job `installer` in `.github/workflows/windows-conversation.yml` builds the
+setup exe. The job `packed-app` runs it for a user who has never used Overdeck, on a computer
 without Git, Node.js and Herdr. It does so twice: as the user of the runner, who
 is an administrator, and as `Jörg Test`, a standard user with a space and an
 umlaut in the name of the home folder. Microsoft Defender is on. If a runner
@@ -160,10 +160,28 @@ It proves the way to an agent. It does not prove Claude Code itself.
 
 ## Run the checks on a branch
 
-A push to a `feature/**` branch that changes the workflow or `scripts/windows/`
-starts all three jobs. A pull request also starts them for the sources that they
-prove, such as `src/lib/managed-tools/`. The installer takes about 20 minutes to
-build and 5 to 7 minutes to install.
+Two workflows cover Windows. Each starts only when a file of its path list
+changed; the list stands in the workflow, with the step or question of each file.
+
+| Workflow | Jobs | A pull request | A push to `main` | By hand |
+| --- | --- | --- | --- | --- |
+| `windows-conversation.yml` | `installer`, `packed-app` | yes | yes | yes |
+| `windows-terminal.yml` | `terminal` | yes | no | yes |
+
+A push to a branch starts neither, so a merge of `main` into a branch starts
+nothing. To try a branch without a pull request, start a workflow by hand:
+
+```bash
+gh workflow run windows-conversation.yml --ref <branch>
+gh workflow run windows-terminal.yml --ref <branch>
+```
+
+A newer push to a pull request cancels its older run. A run on `main` goes on.
+The installer takes about 20 minutes to build and 5 to 7 minutes to install.
+
+The installer does not wait for the approval of the review. The event
+`pull_request_review` has no path filter, and a trial that appears only after the
+approval either comes after the merge or holds it like a new required check.
 
 `packed-app` prints one line for each step, with the seconds since its start. At
 the first step that fails it prints `FAILED` with the reason, then the text of
