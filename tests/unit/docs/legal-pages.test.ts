@@ -11,6 +11,7 @@ import {
   INTEGRATION_ALLOWLIST_MAX,
   INTEGRATION_HOLD_MS,
 } from '../../../packages/contracts/src/connect.ts';
+import { AUTOMATIC_SECONDS } from '../../../packages/contracts/src/to-approve.ts';
 import { DRAFT_LINE, checkLegal, parseLegal, renderLegal } from '../../../scripts/render-legal.mjs';
 import { ACCOUNT_SESSION_TTL_MS } from '../../../services/account/src/account-page/session.ts';
 import { DEVICE_GRANT_TTL_MS } from '../../../services/account/src/device-flow.ts';
@@ -110,6 +111,7 @@ describe('docs/legal', () => {
       SLACK_THREAD_TTL_MS: `A thread counts for ${days(SLACK_THREAD_TTL_MS)}`,
       SLACK_THREADS_MAX: `(at most ${SLACK_THREADS_MAX.toLocaleString('en-US')})`,
       HOST_RECONNECT_WINDOW_MS: `or ${minutes(HOST_RECONNECT_WINDOW_MS)} after the host is gone`,
+      AUTOMATIC_SECONDS: `a countdown of ${AUTOMATIC_SECONDS.min} seconds to ${AUTOMATIC_SECONDS.max * 1000 / HOUR} hour`,
       SESSION_MAX_AGE_S: `joining a shared session in the browser works for ${days(SESSION_MAX_AGE_S * 1000)}.`,
     };
     expect(RETENTION.billingUnresolvedMs, 'the text gives one time for both kinds of message ids').toBe(RETENTION.billingEventsMs);
