@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8248",
   "created": "2026-12-31T23:20:11.261Z",
-  "updated": "2026-12-31T23:22:38.760Z",
+  "updated": "2026-12-31T23:31:21.720Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-31T23:22:37.086Z"
     },
     "start-driver": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8248",
-      "claimedAt": "2026-12-31T23:22:38.760Z"
+      "claimedAt": "2026-12-31T23:22:38.760Z",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
     }
   }
 }
