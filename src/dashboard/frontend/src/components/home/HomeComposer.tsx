@@ -111,6 +111,7 @@ export function HomeComposer({ shownProject }: {
   const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
   const [autoFocus] = useState(() => !isOtherInputFocused());
   const [model, setModel] = useState(getDefaultConversationModel);
+  const [modelsRead, setModelsRead] = useState(false);
   const [harness, setHarness] = useState<Harness>();
   const [effort, setEffort] = useState<EffortLevel>(loadStoredEffort);
   useEffect(() => {
@@ -416,7 +417,7 @@ export function HomeComposer({ shownProject }: {
             </div>
             <div className="flex min-w-0 flex-1 order-first basis-full items-center @[570px]/home-composer:order-none @[570px]/home-composer:basis-0 @[570px]/home-composer:min-w-[300px]" data-testid="home-composer-pickers">
               <div className={`${styles.homeModelSlot} min-w-0`} data-testid="home-composer-model">
-                <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={busy} />
+                <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} onModelsRead={() => setModelsRead(true)} followProviderDefault disabled={busy} />
               </div>
               <div className={`${styles.homeCollapsibleSlot} shrink @[570px]/home-composer:shrink-0`} data-testid="home-composer-effort">
                 <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={busy} collapsible />
@@ -484,7 +485,8 @@ export function HomeComposer({ shownProject }: {
       {spawn.error && <p role="alert" className="mt-1.5 text-xs text-destructive">{spawn.error.message}</p>}
       {terminalError && <p role="alert" className="mt-1.5 text-xs text-destructive">{terminalError}</p>}
       {planError && <p role="alert" className="mt-1.5 text-xs text-destructive">{planError}</p>}
-      {!model && <p className="mt-1.5 text-xs text-muted-foreground">Choose a model to start the conversation.</p>}
+      {/* PAN-8285: before that, the line would come and go, and move the whole page. */}
+      {!model && modelsRead && <p className="mt-1.5 text-xs text-muted-foreground">Choose a model to start the conversation.</p>}
     </div>
   );
 }
