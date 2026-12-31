@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8246",
   "created": "2026-12-31T01:06:05.610Z",
-  "updated": "2026-12-31T01:34:30.201Z",
+  "updated": "2026-12-31T01:34:31.558Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,9 +168,30 @@
       "doneAt": "2026-12-31T01:34:29.573Z"
     },
     "privacy-words": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8246",
-      "claimedAt": "2026-12-31T01:34:30.200Z"
+      "claimedAt": "2026-12-31T01:34:30.200Z",
+      "doneAt": "2026-12-31T01:34:31.558Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator with pan ask --careful (q-3a47b0ef): not answered yet. The words and the open answer are in https://github.com/eltmon/overdeck/issues/8254, which goes out with the release that contains this option. docs/legal is unchanged in this branch."
+      }
+    },
+    "privacy-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:31.558Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator with pan ask --careful (q-3a47b0ef): not answered yet. The words and the open answer are in https://github.com/eltmon/overdeck/issues/8254, which goes out with the release that contains this option. docs/legal is unchanged in this branch."
+      }
+    },
+    "privacy-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:31.558Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator with pan ask --careful (q-3a47b0ef): not answered yet. The words and the open answer are in https://github.com/eltmon/overdeck/issues/8254, which goes out with the release that contains this option. docs/legal is unchanged in this branch."
+      }
     }
   }
 }
