@@ -4,17 +4,17 @@
     "created": "2026-12-31T06:50:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8279: An approved, green pull request does not merge when the workspace has an unpushed commit with only planning notes",
-    "updated": "2026-12-31T06:55:28.218Z"
+    "updated": "2026-12-31T06:55:51.490Z"
   },
   "plan": {
     "id": "pan-8279",
     "title": "An approved, green pull request does not merge when the workspace has an unpushed commit with only planning notes",
-    "status": "proposed",
+    "status": "running",
     "uid": "e362b5fe-4aab-4d82-b3bd-f9c128a08afb",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T06:50:00.000Z",
-    "updated": "2026-12-31T06:55:28.218Z",
+    "updated": "2026-12-31T06:55:51.490Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8279",
@@ -536,5 +536,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
