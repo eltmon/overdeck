@@ -34,6 +34,9 @@ import {
   canonicalPathAsync,
   findContainingProject,
   findContainingProjectAsync,
+  forwardSlashes,
+  isWithin,
+  relativeInside,
 } from '../path-containment.js';
 
 type Projects = Record<string, { path?: string }>;
@@ -152,6 +155,48 @@ describe('project path containment', () => {
     for (const path of ['~', '~/Projects/overdeck', join(dirs.root, 'linked-workspace'), join(dirs.overdeck, 'gone', 'deeper')]) {
       await expect(canonicalPathAsync(path)).resolves.toBe(canonicalPath(path));
     }
+  });
+});
+
+describe('relativeInside and isWithin (PAN-531, PAN-8238)', () => {
+  const HOME = 'C:\\Users\\me';
+
+  it.each([
+    [HOME, ''],
+    ['c:/users/ME/', ''],
+    [`${HOME}\\project`, 'project'],
+    [`${HOME}\\..project`, '..project'],
+    ['c:\\users\\ME\\Project\\src\\A.ts', 'Project/src/A.ts'],
+    ['C:/Users/me/a b/ü.png', 'a b/ü.png'],
+  ])('finds %s below the folder on Windows', (path, inside) => {
+    expect(relativeInside(HOME, path, 'win32')).toBe(inside);
+    expect(isWithin(HOME, path, 'win32')).toBe(true);
+  });
+
+  it('takes a folder as git writes it and a file as Windows writes it', () => {
+    expect(relativeInside('C:/Users/x/p', 'C:\\Users\\x\\p\\src\\a.ts', 'win32')).toBe('src/a.ts');
+  });
+
+  it.each([
+    'C:\\Users', 'C:\\Users\\me2', 'C:\\Users\\me\\..\\other', 'D:\\Users\\me', '\\\\server\\share', '\\\\server\\share\\Users\\me',
+  ])('refuses %s on Windows', (path) => {
+    expect(relativeInside(HOME, path, 'win32')).toBeNull();
+    expect(isWithin(HOME, path, 'win32')).toBe(false);
+  });
+
+  it.each(['linux', 'darwin'] as const)('compares with / and with case on %s', (platform) => {
+    expect(relativeInside('/home/me', '/home/me', platform)).toBe('');
+    expect(relativeInside('/home/me', '/home/me/project/a\\b', platform)).toBe('project/a\\b');
+    expect(relativeInside('/', '/home/me', platform)).toBe('home/me');
+    for (const outside of ['/home/me2', '/home/ME/project', '/home', '/home/me/../other']) {
+      expect(relativeInside('/home/me', outside, platform), outside).toBeNull();
+      expect(isWithin('/home/me', outside, platform), outside).toBe(false);
+    }
+  });
+
+  it('forwardSlashes changes a path of Windows only', () => {
+    expect(forwardSlashes('C:\\Users\\Jörg Test\\a.png', 'win32')).toBe('C:/Users/Jörg Test/a.png');
+    expect(forwardSlashes('/home/me/a\\b', 'linux')).toBe('/home/me/a\\b');
   });
 });
 

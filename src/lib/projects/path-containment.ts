@@ -1,5 +1,6 @@
 /**
- * Filesystem-path containment for projects.yaml roots (PAN-4046).
+ * Filesystem-path containment: projects.yaml roots (PAN-4046), working folders and
+ * attachment folders (PAN-8238).
  *
  * A leaf module with no project imports, so projects.ts and project-key.ts
  * share it without an import cycle.
@@ -7,7 +8,7 @@
 import { realpathSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, posix, resolve, sep, win32 } from 'node:path';
 
 /**
  * Absolute, symlink-free form of a projects.yaml or agent path. projects.yaml
@@ -90,11 +91,27 @@ export function __resetCanonicalRootCacheForTests(): void {
   rootCache.clear();
 }
 
-/** True when `target` is `root` or lies under it (platform separators, filesystem root included). */
-export function isWithin(root: string, target: string): boolean {
-  const rel = relative(root, target);
-  if (rel === '') return true;
-  return !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`);
+/** `path` as the server hands it out: with `/` on Windows too, where Node and the agents take both. */
+export function forwardSlashes(path: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? path.replaceAll('\\', '/') : path;
+}
+
+/**
+ * `target` as a path below `root` with `/` separators; '' for `root` itself, null when it is outside.
+ * Compares the names only: resolve links first where they matter. On Windows case does not count, both
+ * separators do, and another drive or a network share is outside.
+ */
+export function relativeInside(root: string, target: string, platform: NodeJS.Platform = process.platform): string | null {
+  const paths = platform === 'win32' ? win32 : posix;
+  const rest = paths.relative(root, target);
+  // For another drive or share, `relative` answers with the absolute target.
+  if (paths.isAbsolute(rest) || rest === '..' || rest.startsWith(`..${paths.sep}`)) return null;
+  return forwardSlashes(rest, platform);
+}
+
+/** True when `target` is `root` or lies under it (filesystem root included). */
+export function isWithin(root: string, target: string, platform: NodeJS.Platform = process.platform): boolean {
+  return relativeInside(root, target, platform) !== null;
 }
 
 interface RootIndex {

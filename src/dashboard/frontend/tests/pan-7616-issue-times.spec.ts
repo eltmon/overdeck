@@ -129,11 +129,17 @@ async function open(page: Page, route: string, { look = { design: 'broadsheet', 
 const listRow = (page: Page, id: string) => page.locator(`[data-component="feature-item"][data-issue-id="${id}"]`);
 const card = (page: Page) => page.locator('[data-component="issue-peek"]');
 
+/** Rests the pointer on the row until the card of that row stands (PAN-8147). */
 async function pointAt(page: Page, id: string): Promise<void> {
-  await page.mouse.move(1200, 980);
-  await expect(card(page)).toHaveCount(0);
-  await listRow(page, id).getByTestId('issue-state-words').hover();
-  await expect(card(page)).toBeVisible();
+  // Every row gets its "none" line when the list of conversations arrives, and moves down.
+  await expect(page.getByTestId('feature-empty')).toHaveCount(ROWS.length);
+  // A row that a late notice moves from under the pointer shows no card, so point at it again.
+  await expect(async () => {
+    await page.mouse.move(1200, 980);
+    await expect(card(page)).toHaveCount(0);
+    await listRow(page, id).getByTestId('issue-state-words').hover();
+    await expect(card(page)).toContainText(id, { timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 test('the row, the hover card and the page say the same of every state', async ({ page }) => {

@@ -663,23 +663,20 @@ it, were not verified.
   checkout under `/mnt/c` was not tested. The runners have no Claude credentials, so "picks
   up" means `claude --resume <id> -p ping` answers "Not logged in" for the materialized id and
   "No conversation found" for a random one; no reply was exchanged.
-- **Native Windows: not supported.** `pan vault join` fails when git has `core.autocrlf=true`,
-  the Git for Windows default: `<url> is neither empty nor a vault (no VAULT-FORMAT on main)`
-  ([#4418](https://github.com/eltmon/overdeck/issues/4418)). The checkout converts the
-  `VAULT-FORMAT` marker to CRLF, and the byte comparison in `initGitVault` rejects it. Every
-  later step depends on join, so the native runs stop there.
-- **Behind that blocker**, a diagnostic run that first sets `git config --global core.autocrlf
-  false` got further. That configuration is not supported. In it, list, `resume --no-launch`
-  and the code snapshot work, and the transcript lands in
-  `%USERPROFILE%\.claude\projects\D--a--temp-w-proj\`, where Claude Code finds it. Launching
-  fails: `resume` without `--no-launch` stops with `Error: spawn claude ENOENT`, because
-  `defaultSpawn` runs `claude` without a shell and npm installs it as `claude.cmd`
-  ([#4419](https://github.com/eltmon/overdeck/issues/4419)). `--no-launch` prints
-  `cd 'D:\a\_temp\w\proj' && claude --resume <id>`, with the path in POSIX single quotes;
-  running that printed command by hand was not tested.
-- **Line endings, exec bit, symlinks** (diagnostic run; the native runs never applied a
-  snapshot): `lf.txt` and `crlf.txt` arrived byte for byte (LF and CRLF). `run.sh` arrived as
-  mode 100644, not 100755, because `core.filemode` is `false`. `link-to-lf` arrived as a real
+- **Native Windows: supported**, checked on 2026-12-31 in
+  [run 52869103703](https://github.com/eltmon/overdeck/actions/runs/52869103703) (Git for
+  Windows 2.56.1, Node 22.24), in PowerShell and in Git Bash. Join, list, resume, the
+  transcript that Claude Code picks up, the code snapshot and the launch of Claude Code by
+  `resume` pass with `core.autocrlf=true`, the Git for Windows default. As in WSL2, there were
+  no Claude credentials, so no reply was exchanged.
+- **The vault clone never changes line endings.** `src/lib/vault/store/git.ts` runs every Git
+  command with `-c core.autocrlf=false`, because the store compares bytes: a `VAULT-FORMAT`
+  with CRLF is no marker, and `pan vault join` then refused every vault
+  ([#4418](https://github.com/eltmon/overdeck/issues/4418)).
+- **Line endings, exec bit, symlinks of your project on native Windows:** the snapshot is
+  applied with your own Git settings. With `core.autocrlf=true`, `lf.txt` arrived with CRLF and
+  `crlf.txt` byte for byte; with `false`, both arrived byte for byte. `run.sh` arrived as mode
+  100644, not 100755, because `core.filemode` is `false`. `link-to-lf` arrived as a real
   symlink (`core.symlinks=true` on the runner).
 - **Dashboard on native Windows:** `npx @overdeck/core` starts the server and its API answers,
   but every page returns 404, because the static root is built from a URL path

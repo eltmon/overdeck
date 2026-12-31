@@ -4,8 +4,8 @@
 # packed-app  installs it on a computer without Git, Node.js and Herdr, once as the
 #           runner's user and once as a new standard user with a space and an `ö`
 #           in the name. The app gets the tools and then Claude Code, and runs a
-#           conversation with it: a message sent at once, sign-in, answer, command,
-#           question, stop, resume. Only the API is a stand-in (PAN-8132).
+#           conversation with it: a message with files sent at once, sign-in, answer,
+#           command, question, stop, resume. Only the API is a stand-in (PAN-8132).
 #
 # Runs on a pull request and on a push to `main` that change a path of the list
 # below, and by hand (PAN-8242). The terminal questions are windows-terminal.yml.
@@ -37,6 +37,7 @@ on:
       - src/dashboard/server/services/setup-*.ts
       # 3: Claude Code comes by itself, and is found.
       - src/lib/coding-agent-install.ts
+      - src/lib/program-starts.ts
       - src/lib/executable-search.ts
       # 2 (Herdr runs) and 8 (it lives on).
       - src/lib/herdr-setup/**
@@ -55,6 +56,7 @@ on:
       # 4: the launch of the conversation and its message.
       - src/lib/skill-overrides/launch*.ts
       - src/dashboard/server/services/conversation-attachments.ts
+      - packages/contracts/src/attachment-mentions.ts
       - src/dashboard/server/routes/codex-auth.ts
       # 4 and 6: start, stop, resume.
       - src/lib/overdeck/conversation-runtime.ts

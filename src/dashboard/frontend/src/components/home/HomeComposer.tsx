@@ -27,7 +27,7 @@ import { HOME_DRAFT_KEY_PREFIX } from '../../lib/attachmentEndpoint';
 import { planHomeSend, type HomeCreateBody } from './homeSendPlan';
 import { loadRecentSkills, pickedInText, rememberSkill } from './homeSkills';
 import { skillMentionInsert } from '../chat/composerTriggers';
-import { getHarnessBehavior, harnessSupportsScheduledMessages } from '@overdeck/contracts';
+import { attachmentMention, getHarnessBehavior, harnessSupportsScheduledMessages } from '@overdeck/contracts';
 import { SendModeMenu, type DeliverAs } from '../chat/SendModeMenu';
 import { homeSkillMenuChrome } from './HomeSkillMenuChrome';
 import { SkillOffWarning } from './SkillOffWarning';
@@ -71,7 +71,7 @@ interface ConversationSpawn {
  * fails, the text becomes the conversation's composer draft, so nothing is lost.
  */
 async function scheduleFirstMessage(conv: ConversationSpawn, text: string): Promise<void> {
-  const composed = [(conv.attachments ?? []).map((path) => `@${path}`).join('\n'), text].filter(Boolean).join('\n');
+  const composed = [(conv.attachments ?? []).map(attachmentMention).join('\n'), text].filter(Boolean).join('\n');
   const res = await fetch(`/api/conversations/${encodeURIComponent(conv.name)}/scheduled-messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

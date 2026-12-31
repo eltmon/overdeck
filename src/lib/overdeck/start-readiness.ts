@@ -4,7 +4,7 @@
  * The order is: coding agent, tools, terminal backend, API key, sign-in. Whatever Overdeck can
  * install starts at once, together, when it may install unasked and the link is not metered.
  *
- * Only a certain gap holds a conversation: a program that is not there, a clear signed-out answer, a
+ * Only a certain gap holds a conversation: a program that is not there or does not start, a clear signed-out answer, a
  * missing API key. A probe that fails, hangs or answers something else lets it start, because the
  * launch then says what is wrong. No line names a tool or a command that the user did not choose.
  */
@@ -20,6 +20,7 @@ import { buildSpawnEnvForModel, ChatGptSignInMissingError, getProviderEnvForMode
 import { readClaudeStatus, type SessionFolder } from '../claude-code/sign-in-status.js';
 import { CODING_AGENT_SETUP, readCodingAgentSignIn } from '../coding-agent-readiness.js';
 import { classifyNativeCodexAuth } from '../codex-auth.js';
+import { installedHarnessProgram } from '../coding-agent-install.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { readCodexAuthFile } from '../diagnostics/harness.js';
 import { checkHostBackend } from '../first-run-checks.js';
@@ -157,7 +158,7 @@ export function hostStartReadinessDeps(installer: StartReadinessDeps['installer'
       automaticInstallAllowed({ session: herdrSessionName(), uid: process.getuid?.(), env: process.env }),
     isLowData,
     now: Date.now,
-    agentInstalled: async (harness) => (await resolveHarnessBinary(harness)) !== null,
+    agentInstalled: async (harness) => (await installedHarnessProgram(harness)) !== null,
     toolsInstalled: async () => (await setupInstallMissing('tools')) === null,
     backendAvailable: async () => (await checkHostBackend({ force: true })).available,
     providerGap: launchProviderGap,
