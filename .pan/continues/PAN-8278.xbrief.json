@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8278",
   "created": "2026-12-31T06:35:14.267Z",
-  "updated": "2026-12-31T06:35:14.267Z",
+  "updated": "2026-12-31T06:41:52.068Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "hold-list-before-press": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8278",
-      "claimedAt": "2026-12-31T06:35:14.267Z"
+      "claimedAt": "2026-12-31T06:35:14.267Z",
+      "doneAt": "2026-12-31T06:41:52.068Z"
+    },
+    "hold-list-before-press.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:41:52.068Z"
+    },
+    "hold-list-before-press.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:41:52.068Z"
+    },
+    "hold-list-before-press.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:41:52.068Z"
+    },
+    "hold-list-before-press.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:41:52.068Z"
+    },
+    "hold-list-before-press.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:41:52.068Z"
     }
   }
 }
