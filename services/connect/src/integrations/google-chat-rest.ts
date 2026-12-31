@@ -240,7 +240,7 @@ const GOOGLE_CODES: readonly unknown[] = [
  * `no-json`, and `our-project` when the fault is in our own Google project. Nothing else of the answer is written.
  */
 export function logFileFailure(step: 'open' | 'piece' | 'post', res: Response | null, answer: unknown): void {
-  const error = isObject(answer) && isObject(answer['error']) ? answer['error'] : {};
+  const error = errorIn(answer);
   const word = GOOGLE_CODES.includes(error['status']) ? String(error['status']) : isObject(answer) ? 'other' : 'no-json';
   logFrame(`google-chat-file-${step}`, null, `${res?.status ?? 0} ${word}${aboutOurProject(error) ? ' our-project' : ''}`);
 }
@@ -253,12 +253,17 @@ export function failureOf(access: Access, res: Response | null, answer: unknown,
   const status = res?.status ?? 0;
   if (status === 401) access.drop();
   if (status === 429) return { ok: false, reason: 'try_later', retryAfterSeconds: retrySeconds(res?.headers.get('Retry-After') ?? null) };
-  if (withFile && FILE_REFUSALS.includes(status)) return { ok: false, reason: 'files_refused' };
+  // Before the refusal: a missing scope says nothing about files in this space.
+  if (withFile && FILE_REFUSALS.includes(status)) return { ok: false, reason: aboutOurProject(errorIn(answer)) ? 'unavailable' : 'files_refused' };
   if (!isObject(answer) || status === 200 || status === 401 || status >= 500) return { ok: false, reason: 'unavailable' };
-  const error = isObject(answer['error']) ? answer['error'] : {};
+  const error = errorIn(answer);
   if (status === 403) return { ok: false, reason: aboutOurProject(error) ? 'unavailable' : 'gone' };
   if (status === 404) return { ok: false, reason: 'missing' };
   return { ok: false, reason: status === 409 && error['status'] === 'ALREADY_EXISTS' ? 'exists' : 'refused' };
+}
+
+function errorIn(answer: unknown): Record<string, unknown> {
+  return isObject(answer) && isObject(answer['error']) ? answer['error'] : {};
 }
 
 /** D-8: a 403 of the domain `googleapis.com` (API off, scope missing) says nothing about the space. */

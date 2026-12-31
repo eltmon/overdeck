@@ -115,11 +115,17 @@ describe('the statuses of both requests', () => {
     [500, { ok: false, reason: 'unavailable' }],
     [503, { ok: false, reason: 'unavailable' }],
   ])('%i', async (status, expected) => {
-    const json = google(() => Response.json({ error: { code: status, details: [{ domain: 'googleapis.com' }] } }, { status, headers: { 'Retry-After': '7' } }));
+    const json = google(() => Response.json({ error: { code: status, details: [{ domain: 'chat.googleapis.com' }] } }, { status, headers: { 'Retry-After': '7' } }));
     expect(await both(json.rest)).toEqual([expected, expected]);
     // Google's upload servers do not always answer in JSON.
     const text = google(() => new Response('no', { status, headers: { 'Retry-After': '7' } }));
     expect(await both(text.rest)).toEqual([expected, expected]);
+  });
+
+  it.each([400, 403, 404, 413])('a %i about our own Google project is no refusal of files', async (status) => {
+    const details = [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT', domain: 'googleapis.com' }];
+    const g = google(() => Response.json({ error: { code: status, status: 'PERMISSION_DENIED', details } }, { status }));
+    expect(await both(g.rest)).toEqual([{ ok: false, reason: 'unavailable' }, { ok: false, reason: 'unavailable' }]);
   });
 
   it('asks for a new token after a 401', async () => {

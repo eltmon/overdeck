@@ -100,11 +100,13 @@ export type GoogleChatHandler = IntegrationHandler & {
 
 const FILES_REFUSED = "Google Chat does not let Overdeck send files to this space. Google allows it only in spaces of the app's own organization, without people from outside.";
 const UPLOAD_UNANSWERED = 'overdeck.ai did not take the file. It may not support files yet.';
+const FILE_UNAVAILABLE = "Google Chat did not take the file. The trouble is at Google or in Overdeck's own access to it, and not in this space.";
 
 /** What the owner reads when a file did not arrive. */
 function fileTrouble(error: unknown): unknown {
   if (!(error instanceof GoogleChatPostError)) return error;
   if (error.reason === 'files_refused') return new AnswerFilesRefused(FILES_REFUSED, true);
+  if (error.reason === 'upstream_unavailable') return new Error(FILE_UNAVAILABLE);
   return error.reason === 'upload_unanswered' ? new Error(UPLOAD_UNANSWERED) : error;
 }
 

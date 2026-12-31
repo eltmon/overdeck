@@ -126,6 +126,13 @@ describe('the call `upload`', () => {
     expect(answerOf(await t.chat({ op: 'post', postId: 'p1', space: SPACE, thread: null, viewer: null, message: { kind: 'text', text: 'Done.' } }))['op']).toBe('post');
   });
 
+  it('answers a fault in our own Google project like trouble at Google, for an upload and for a post', async () => {
+    const t = await connected();
+    const attachment = answerOf(await t.piece(fileOf(5), 0, null))['ticket'] as string;
+    google.intercept.answer = () => Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED', domain: 'googleapis.com' }] } }, { status: 403 });
+    for (const result of [await t.piece(fileOf(5), 0, null), await t.postFile(attachment)]) expect(result).toEqual({ status: 502, body: { error: 'upstream_unavailable' } });
+  });
+
   it.each<[number, Result]>([
     [401, { status: 502, body: { error: 'upstream_unavailable' } }], [429, no('try_later', 2)], [500, { status: 502, body: { error: 'upstream_unavailable' } }],
   ])('answers a %i like the other calls', async (status, expected) => {

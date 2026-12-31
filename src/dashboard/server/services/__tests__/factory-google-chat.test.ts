@@ -1637,6 +1637,15 @@ describe('through the intake', () => {
         expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(false);
       });
 
+      it('does not blame the space for a fault of Overdeck\'s own access to Google', async () => {
+        await fromBob({ text: 'krux: the patch?' });
+        await hold();
+        chat.fileFailures = [new GoogleChatPostError('upstream_unavailable')];
+        expect((await send()).status).toBe(502);
+        expect(await lastError()).toBe("Not sent: Google Chat did not take the file. The trouble is at Google or in Overdeck's own access to it, and not in this space. Press Send to try again, or Send without the files.");
+        expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(false);
+      });
+
       it('sends the file whose answer was lost again as the same post, and the one that arrived not at all', async () => {
         await fromBob({ text: 'krux: the patch?' });
         await hold();

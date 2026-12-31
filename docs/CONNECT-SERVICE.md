@@ -42,7 +42,7 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/integrations/google-chat-install.ts` | PAN-7672: `GoogleChatInstallHost`, one per connected person, and `GoogleChatRouteHost`, one per space or colleague. PAN-7717: the checks of every call, the list of spaces and the 24-hour notice |
 | `src/integrations/google-chat-call.ts` | PAN-7717: the strict decoder of an `integration-chat` call |
 | `src/integrations/google-chat-files.ts` | PAN-7891: the tickets for the files of a message, and for an upload and its finished file (PAN-8250) |
-| `src/integrations/google-chat-upload.ts` | PAN-8250: Google's resumable upload, one piece for each call. When Google does not take a step of a file, one log line `google-chat-file-open`, `-piece` or `-post` holds its status and its fixed word for the error |
+| `src/integrations/google-chat-upload.ts` | PAN-8250: Google's resumable upload, one piece for each call. When Google does not take a step of a file, one log line `google-chat-file-open`, `-piece` or `-post` holds its status and its fixed word for the error. A fault of our own Google project is `upstream_unavailable` and not `files_refused` |
 | `src/integrations/google-chat-rest.ts` | PAN-7717: the requests to the Google Chat API, with one piece of a file (PAN-7891), `cardsV2`, and what each status of Google means |
 | `src/integrations/google-chat-api.ts` | PAN-7672: the route paths, the consent URL, the code exchange, the People API call, and `plain`, which cleans names and labels |
 | `src/integrations/google-chat-routes.ts` | PAN-7672: `GET /i/google-chat/install` and `/callback`, `POST /i/google-chat/events`, the page and status texts |
