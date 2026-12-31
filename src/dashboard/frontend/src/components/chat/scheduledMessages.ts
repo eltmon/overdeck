@@ -29,6 +29,8 @@ export interface ScheduledMessagesSnapshot {
   messages: ScheduledMessage[];
   /** PAN-8169: the conversation waited for its start when the server read these messages. */
   awaitingStart: boolean;
+  /** PAN-8248: the first kept text as the server has it now, null when there is none. Undefined: not read yet, or an older server. */
+  firstStartText?: string | null;
 }
 
 export interface ScheduledMessagesApi extends ScheduledMessagesSnapshot {
@@ -66,6 +68,7 @@ async function fetchScheduledMessages(name: string): Promise<ScheduledMessagesSn
       limit: body.limit ?? null,
       messages: Array.isArray(body.messages) ? body.messages : [],
       awaitingStart: body.awaitingStart === true,
+      ...(body.firstStartText === undefined ? {} : { firstStartText: body.firstStartText }),
     };
   } catch {
     return EMPTY;
@@ -162,13 +165,23 @@ async function mutate(name: string, method: 'POST' | 'PATCH' | 'DELETE', path: s
   await refreshScheduledMessages(name);
 }
 
+/** The message of each conversation whose answer is still out: the same text sent again is the same message (PAN-8248). */
+const unanswered = new Map<string, { text: string; id: string }>();
+
 /** Keeps a message until the conversation starts. False: it has started, so the ordinary send is right (PAN-8169). */
 export async function keepForStart(conversationName: string, text: string): Promise<boolean> {
+  const before = unanswered.get(conversationName);
+  const id = before?.text === text ? before.id : crypto.randomUUID();
+  unanswered.set(conversationName, { text, id });
   try {
-    await mutate(conversationName, 'POST', '', { message: text, forStart: true });
+    await mutate(conversationName, 'POST', '', { message: text, forStart: true, clientMessageId: id });
+    unanswered.delete(conversationName);
     return true;
   } catch (error) {
-    if (error instanceof ScheduledRequestError && error.code === 'already-started') return false;
+    if (error instanceof ScheduledRequestError && error.code === 'already-started') {
+      unanswered.delete(conversationName);
+      return false;
+    }
     throw error;
   }
 }
