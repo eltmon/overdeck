@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8036",
+  "created": "2026-12-31T07:12:11.175Z",
+  "updated": "2026-12-31T07:12:11.175Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "merge-names": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8036",
+      "claimedAt": "2026-12-31T07:12:11.175Z"
+    }
+  }
+}
