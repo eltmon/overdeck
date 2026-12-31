@@ -46,7 +46,7 @@ export function RowButton({
       className={cn(
         'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed',
         // PAN-8026: a fill and a disabled look that can be read in every theme.
-        variant === 'primary' && cn('border-transparent enabled:hover:opacity-90 disabled:border-dashed disabled:border-input disabled:bg-transparent disabled:text-muted-foreground', PRIMARY_FILL),
+        variant === 'primary' && cn('border-transparent enabled:hover:opacity-90 disabled:border-dashed disabled:border-input disabled:bg-transparent disabled:text-muted-foreground [&_.keycap]:text-inherit', PRIMARY_FILL),
         variant !== 'primary' && 'disabled:opacity-50',
         busy && 'cursor-not-allowed',
         variant === 'plain' && 'border-border bg-card text-foreground hover:bg-accent',
