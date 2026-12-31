@@ -4,17 +4,17 @@
     "created": "2026-12-30T23:53:54Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8221: An answer in Google Chat loses its single line breaks: a heading and its text run together",
-    "updated": "2026-12-30T23:53:58.423Z"
+    "updated": "2026-12-30T23:54:50.152Z"
   },
   "plan": {
     "id": "pan-8221",
     "title": "An answer in Google Chat loses its single line breaks: a heading and its text run together",
-    "status": "proposed",
+    "status": "running",
     "uid": "e2eb2e50-8763-454d-9c17-190455a9eede",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T23:53:54Z",
-    "updated": "2026-12-30T23:53:58.423Z",
+    "updated": "2026-12-30T23:54:50.152Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8221",
@@ -342,5 +342,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
