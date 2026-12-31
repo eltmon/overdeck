@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock child_process so `which docker` and `docker network ls` are scripted per test.
 const execSyncMock = vi.fn<(cmd: string, opts?: unknown) => string>();
+const listMock = vi.fn<(cmd: string) => void>();
 const execMock = vi.fn<(cmd: string, opts?: unknown) => Promise<{ stdout: string; stderr: string }>>();
 
 vi.mock('child_process', async () => {
@@ -9,13 +10,14 @@ vi.mock('child_process', async () => {
   return {
     ...actual,
     execSync: (cmd: string, opts?: unknown) => execSyncMock(cmd, opts),
-    exec: (cmd: string, opts: unknown, callback?: unknown) => {
-      // Normalize the callback-style exec API to our mock promise.
-      const cb = typeof opts === 'function' ? opts : callback;
-      execMock(cmd, typeof opts === 'function' ? undefined : opts)
-        .then((result) => (cb as any)?.(null, result))
-        .catch((err) => (cb as any)?.(err));
-      return { on: vi.fn() };
+    execFile: (file: string, args: string[], opts: unknown, callback: (error: Error | null, result?: unknown) => void) => {
+      // `docker network ls -q` answers ids; the scripted stdout is the inspect output.
+      if (args[1] === 'ls') {
+        listMock(`${file} ${args.join(' ')}`);
+        callback(null, { stdout: 'id1\n', stderr: '' });
+        return;
+      }
+      execMock(`${file} ${args.join(' ')}`, opts).then((result) => callback(null, result), (err) => callback(err));
     },
   };
 });
@@ -43,6 +45,11 @@ vi.mock('fs', async () => {
 
 import { checkDockerBridgeNetworkPool } from '../doctor.js';
 
+/** `docker network inspect` output with every network inside the given range. */
+function poolNetworks(names: string[], subnet = '172.18.0.0/16'): string {
+  return names.map((Name) => JSON.stringify({ Name, Labels: {}, IPAM: { Config: [{ Subnet: subnet }] } })).join('\n');
+}
+
 /** 10.200.0.0/16 carved at size 24 → 2^(24-16) = 256 slots. */
 const WIDE_POOLS = JSON.stringify({ 'default-address-pools': [{ base: '10.200.0.0/16', size: 24 }] });
 
@@ -50,6 +57,7 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
   beforeEach(() => {
     execSyncMock.mockReset();
     execMock.mockReset();
+    listMock.mockReset();
     readFileMock.mockReset();
     refusalJson = null;
 
@@ -77,15 +85,12 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
   });
 
   it('asks docker for every bridge network rather than filtering by name', async () => {
-    execMock.mockResolvedValue({ stdout: 'bridge\n', stderr: '' });
+    execMock.mockResolvedValue({ stdout: poolNetworks(['bridge']), stderr: '' });
     readFileMock.mockResolvedValue(WIDE_POOLS);
 
     await checkDockerBridgeNetworkPool();
 
-    expect(execMock).toHaveBeenCalledWith(
-      expect.stringContaining('--filter driver=bridge'),
-      undefined,
-    );
+    expect(listMock).toHaveBeenCalledWith(expect.stringContaining('--filter driver=bridge'));
   });
 
   it('warns on the host-wide bridge count, not the overdeck-named subset', async () => {
@@ -102,7 +107,7 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
     ];
     expect(networks).toHaveLength(26);
 
-    execMock.mockResolvedValue({ stdout: networks.join('\n'), stderr: '' });
+    execMock.mockResolvedValue({ stdout: poolNetworks(networks), stderr: '' });
     readFileMock.mockRejectedValue(new Error('ENOENT')); // no daemon.json → default ~31 limit
 
     const results = await checkDockerBridgeNetworkPool();
@@ -119,7 +124,7 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
 
   it('reports an error once the pool is fully consumed', async () => {
     const networks = Array.from({ length: 31 }, (_, i) => `myn-feature-min-${800 + i}_devnet`);
-    execMock.mockResolvedValue({ stdout: networks.join('\n'), stderr: '' });
+    execMock.mockResolvedValue({ stdout: poolNetworks(networks), stderr: '' });
     readFileMock.mockRejectedValue(new Error('ENOENT'));
 
     const results = await checkDockerBridgeNetworkPool();
@@ -128,12 +133,13 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
     expect(check?.status).toBe('error');
     expect(check?.message).toContain('31 bridge networks');
     expect(check?.message).toContain('cannot be created');
-    expect(check?.fix).toContain('default-address-pools');
+    expect(check?.fix).toContain('New workspaces use their own address range');
+    expect(check?.fix).not.toMatch(/daemon\.json|default-address-pools/);
   });
 
   it('derives the limit from default-address-pools instead of false-alarming at 26', async () => {
     const networks = Array.from({ length: 40 }, (_, i) => `overdeck-feature-pan-${1000 + i}_devnet`);
-    execMock.mockResolvedValue({ stdout: networks.join('\n'), stderr: '' });
+    execMock.mockResolvedValue({ stdout: poolNetworks(networks, '10.200.7.0/24'), stderr: '' });
     readFileMock.mockResolvedValue(WIDE_POOLS);
 
     const results = await checkDockerBridgeNetworkPool();
@@ -143,20 +149,30 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
     expect(results[0].message).toContain('40 of ~256');
   });
 
-  it('warns when daemon.json lacks default-address-pools', async () => {
-    execMock.mockResolvedValue({ stdout: 'overdeck-feature-pan-1234_devnet\n', stderr: '' });
+  it('says nothing about default-address-pools when daemon.json lacks them (PAN-8174)', async () => {
+    execMock.mockResolvedValue({ stdout: poolNetworks(['overdeck-feature-pan-1234_devnet']), stderr: '' });
     readFileMock.mockResolvedValue(JSON.stringify({}));
 
     const results = await checkDockerBridgeNetworkPool();
 
-    const warning = results.find((r) => r.name === 'Docker default-address-pools');
-    expect(warning?.status).toBe('warn');
-    expect(warning?.message).toContain('/etc/docker/daemon.json');
-    expect(warning?.fix).toContain('default-address-pools');
+    expect(results.map((r) => [r.name, r.status])).toEqual([['Docker bridge network pool', 'ok']]);
+    expect(JSON.stringify(results)).not.toMatch(/daemon\.json|default-address-pools/);
+  });
+
+  it('counts only the networks inside the pools (PAN-8174)', async () => {
+    const own = Array.from({ length: 30 }, (_, i) => poolNetworks([`own-${i}`], `10.213.${i}.0/26`));
+    execMock.mockResolvedValue({ stdout: [...own, poolNetworks(['bridge', 'a_devnet', 'b_devnet'])].join('\n'), stderr: '' });
+    readFileMock.mockRejectedValue(new Error('ENOENT'));
+
+    const results = await checkDockerBridgeNetworkPool();
+
+    expect(results).toHaveLength(1);
+    expect(results[0].status).toBe('ok');
+    expect(results[0].message).toContain('3 of ~31');
   });
 
   it('returns ok when few networks exist and default-address-pools is configured', async () => {
-    execMock.mockResolvedValue({ stdout: 'overdeck-feature-pan-1234_devnet\n', stderr: '' });
+    execMock.mockResolvedValue({ stdout: poolNetworks(['overdeck-feature-pan-1234_devnet'], '10.200.7.0/24'), stderr: '' });
     readFileMock.mockResolvedValue(WIDE_POOLS);
 
     const results = await checkDockerBridgeNetworkPool();
@@ -167,14 +183,14 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
     expect(results[0].message).toContain('1 of ~256');
   });
 
-  it('treats a missing daemon.json as absent default-address-pools', async () => {
+  it('stays ok on the built-in pools when daemon.json is missing', async () => {
     execMock.mockResolvedValue({ stdout: '', stderr: '' });
     readFileMock.mockRejectedValue(new Error('ENOENT'));
 
     const results = await checkDockerBridgeNetworkPool();
 
-    const warning = results.find((r) => r.name === 'Docker default-address-pools');
-    expect(warning?.status).toBe('warn');
+    expect(results.map((r) => [r.name, r.status])).toEqual([['Docker bridge network pool', 'ok']]);
+    expect(JSON.stringify(results)).not.toMatch(/daemon\.json|default-address-pools/);
   });
 
   it('does not use execSync for docker network or daemon.json reads', async () => {
@@ -193,7 +209,7 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
     const networks = Array.from({ length: 30 }, (_, i) => `myn-feature-min-${800 + i}_devnet`);
 
     it('reports an error at the bridge count Docker refused at', async () => {
-      execMock.mockResolvedValue({ stdout: networks.join('\n'), stderr: '' });
+      execMock.mockResolvedValue({ stdout: poolNetworks(networks), stderr: '' });
       readFileMock.mockRejectedValue(new Error('ENOENT')); // default ~31 limit
       refusalJson = JSON.stringify({ at: new Date(Date.now() - 60 * 60 * 1000).toISOString(), total: 30, poolLimit: 31 });
 
@@ -206,7 +222,7 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
     });
 
     it('still warns against the default limit with no refusal record', async () => {
-      execMock.mockResolvedValue({ stdout: networks.join('\n'), stderr: '' });
+      execMock.mockResolvedValue({ stdout: poolNetworks(networks), stderr: '' });
       readFileMock.mockRejectedValue(new Error('ENOENT'));
 
       const results = await checkDockerBridgeNetworkPool();
