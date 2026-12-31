@@ -112,11 +112,11 @@ vi.mock('../companion-terminal/index.js', () => ({ closeCompanionTerminalForOwne
 // The real liveness oracle treats an unreachable Herdr socket as
 // "indeterminate" and reads that as alive (rollback safety) — which would
 // short-circuit resume into the reattach branch in this sandboxed test env.
-// Force the one check this suite needs deterministic: the harness is not
-// alive, so resume must take the respawn path.
+// Force the one check this suite needs deterministic: the harness is alive only
+// for a session this run created, so a first resume takes the respawn path.
 vi.mock('../conversation-liveness.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../conversation-liveness.js')>()),
-  conversationHarnessAlive: vi.fn(async () => false),
+  conversationHarnessAlive: vi.fn(async (session: string) => createSessionCalls.some((call) => call.session === session)),
 }));
 
 vi.mock('../../runtimes/kimi-code.js', async (importOriginal) => {
@@ -369,5 +369,105 @@ describe('PAN-5673 a resume clears the deliberate stop', () => {
     expect(decodeJsonResponse(response as unknown as { body: unknown })['status']).toBe('active');
     expect(createSessionCalls).toHaveLength(1);
     expect(conversationStoppedSince(name, 0)).toBe(false);
+  });
+});
+
+describe('PAN-8376 one start at a time for each conversation', () => {
+  beforeEach(() => {
+    ensurePtySupervisorBuildArtifact();
+    overdeckHome = join(tmpdir(), `pan-conv-resume-twice-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    process.env.OVERDECK_HOME = overdeckHome;
+    mkdirSync(overdeckHome, { recursive: true });
+    fakeHome = overdeckHome;
+    resolvedHarnessBinary = '/usr/bin/claude';
+    createSessionCalls = [];
+  });
+
+  afterEach(async () => {
+    await resetConversationDb();
+    rmSync(overdeckHome, { recursive: true, force: true });
+    delete process.env.OVERDECK_HOME;
+    createSessionCalls = [];
+  });
+
+  /** A cleared row and its successor, both ended, which share one terminal session. */
+  async function clearedChain() {
+    const { createConversation, markConversationEnded, setClearedToConvId } = await import('../conversations.js');
+    const cwd = join(overdeckHome, 'projects', 'twice');
+    mkdirSync(cwd, { recursive: true });
+    const sessionFile = join(overdeckHome, 'twice-session.jsonl');
+    writeFileSync(sessionFile, '');
+    const parent = createConversation({ name: 'twice', tmuxSession: 'conv-twice', cwd, harness: 'claude-code', claudeSessionId: 'twice-old' });
+    const sibling = createConversation({ name: 'twice-post-clear', tmuxSession: 'conv-twice', cwd, harness: 'claude-code', claudeSessionId: 'twice-new' });
+    setClearedToConvId(parent.name, sibling.id);
+    markConversationEnded(parent.name);
+    markConversationEnded(sibling.name);
+    return { parent: parent.name, sibling: sibling.name, sessionFile };
+  }
+
+  /** A transcript lookup that the test holds: the resume stops in it until `release`. */
+  function heldLookup(sessionFile: string) {
+    let release!: () => void;
+    let reached!: () => void;
+    const held = new Promise<void>((done) => { release = done; });
+    const called = new Promise<void>((done) => { reached = done; });
+    return { called, release, resolveSessionFile: async () => { reached(); await held; return sessionFile; } };
+  }
+
+  const reply = (response: unknown) => ({
+    status: (response as { status?: number }).status,
+    body: decodeJsonResponse(response as { body: unknown }),
+  });
+
+  it('two resumes at the same time start one session', async () => {
+    const { handleConversationResume } = await import('../conversation-runtime.js');
+    const { parent, sibling, sessionFile } = await clearedChain();
+    const lookup = heldLookup(sessionFile);
+
+    const first = handleConversationResume(parent, {}, { resolveSessionFile: lookup.resolveSessionFile });
+    await lookup.called;
+    const second = handleConversationResume(sibling, {}, { resolveSessionFile: async () => sessionFile });
+    lookup.release();
+    const [one, two] = (await Promise.all([first, second])).map(reply);
+
+    expect(createSessionCalls.map((call) => call.session)).toEqual(['conv-twice']);
+    expect(one).toMatchObject({ status: 200, body: { reattached: false } });
+    expect(two).toMatchObject({ status: 200, body: { reattached: true, name: sibling } });
+  });
+
+  it('a resume that fails lets the waiting one start', async () => {
+    const { handleConversationResume } = await import('../conversation-runtime.js');
+    const { sibling } = await clearedChain();
+    const sessionFile = join(overdeckHome, 'twice-session.jsonl');
+    const lookup = heldLookup(sessionFile);
+
+    const first = handleConversationResume(sibling, {}, {
+      resolveSessionFile: async () => { await lookup.resolveSessionFile(); throw new Error('no transcript store'); },
+    });
+    await lookup.called;
+    const second = handleConversationResume(sibling, {}, { resolveSessionFile: async () => sessionFile });
+    lookup.release();
+    const [one, two] = (await Promise.all([first, second])).map(reply);
+
+    expect(one).toMatchObject({ status: 500, body: { error: 'no transcript store' } });
+    expect(two).toMatchObject({ status: 200, body: { reattached: false } });
+    expect(createSessionCalls.map((call) => call.session)).toEqual(['conv-twice']);
+  });
+
+  it('resumes of two different conversations do not wait for each other', async () => {
+    const { handleConversationResume } = await import('../conversation-runtime.js');
+    const { createConversation, markConversationEnded } = await import('../conversations.js');
+    const { sibling, sessionFile } = await clearedChain();
+    createConversation({ name: 'other', tmuxSession: 'conv-other', cwd: join(overdeckHome, 'projects', 'twice'), harness: 'claude-code', claudeSessionId: 'other-session' });
+    markConversationEnded('other');
+    const lookup = heldLookup(sessionFile);
+
+    const first = handleConversationResume(sibling, {}, { resolveSessionFile: lookup.resolveSessionFile });
+    await lookup.called;
+    const other = reply(await handleConversationResume('other', {}, { resolveSessionFile: async () => sessionFile }));
+    expect(other).toMatchObject({ status: 200, body: { reattached: false } });
+    lookup.release();
+    await first;
+    expect(createSessionCalls.map((call) => call.session)).toEqual(['conv-other', 'conv-twice']);
   });
 });

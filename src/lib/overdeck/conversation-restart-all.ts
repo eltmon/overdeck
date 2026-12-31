@@ -16,6 +16,7 @@ import {
 } from './conversation-runtime.js';
 import { listConversations, markConversationActive, setConversationHarness, type LegacyConversation as Conversation } from './conversations.js';
 import { clearConversationStop } from './conversation-stop-marks.js';
+import { conversationStarts } from './keyed-turns.js';
 import { deliverMandatoryKimiResumeContext } from './resume-contract-delivery.js';
 
 /**
@@ -30,6 +31,14 @@ export async function restartConversationSession(
   deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null> },
 ): Promise<'restarted' | 'failed'> {
   if (conv.awaitingStart) return 'failed'; // PAN-8169: its first start is still running; a second session would race it
+  // PAN-8376: a resume of this session starts it too, so only one of the two runs at a time.
+  return conversationStarts.run(conv.tmuxSession, () => restartSession(conv, deps));
+}
+
+async function restartSession(
+  conv: Conversation,
+  deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null> },
+): Promise<'restarted' | 'failed'> {
   // PAN-7431: resolved before the pane closes, so a refused harness leaves the live session alone.
   let harness: RuntimeName;
   const model = conv.model ? launchModelId(conv.model) : undefined; // PAN-8044: the row keeps its stored id
