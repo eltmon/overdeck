@@ -4,17 +4,17 @@
     "created": "2026-12-31T09:58:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8285: Home and Backlog: rows jump to another group when the agents are known, so a click can hit another issue",
-    "updated": "2026-12-31T09:58:58.252Z"
+    "updated": "2026-12-31T09:59:19.148Z"
   },
   "plan": {
     "id": "pan-8285",
     "title": "Home and Backlog: rows jump to another group when the agents are known, so a click can hit another issue",
-    "status": "proposed",
+    "status": "running",
     "uid": "430cce73-8828-463f-80f1-e9c40a7876ae",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T09:58:39Z",
-    "updated": "2026-12-31T09:58:58.252Z",
+    "updated": "2026-12-31T09:59:19.148Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8285",
@@ -681,5 +681,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
