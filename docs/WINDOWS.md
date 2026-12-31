@@ -96,9 +96,10 @@ order:
 1. The app starts, and its health route answers.
 2. A picture and a text file are uploaded, and a message with both is sent at
    once, without a project. Both names have a space and an umlaut. The
-   conversation keeps the message and waits for the tools. The app gets Git, Node.js and Herdr by itself and names
-   each with its size. The Claude Code hooks are registered with that Node.js, and
-   `herdr.exe` does not carry the mark of a file from the internet.
+   conversation keeps the message and waits for the tools. The app gets Git,
+   Node.js and Herdr by itself and names each with its size. The Claude Code hooks
+   are registered with that Node.js, and `herdr.exe` does not carry the mark of a
+   file from the internet.
 3. The conversation then waits for Claude Code. The install route starts, and the
    script ends npm and the app while npm's text file still stands at `claude.exe`.
    After a new start of the app, the conversation still waits for Claude Code, and
@@ -109,10 +110,10 @@ order:
    stand-in API got the exact bytes of the picture and the words of the text file,
    and the page can show the picture.
 5. A second message with another picture is answered, and that picture arrives
-   too. A command of the agent runs without a prompt,
-   through the real hook. A question of the agent is pending in the dashboard, is
-   answered there, and the agent gets the answer. A second question is read and
-   answered through the agent route.
+   too. A command of the agent runs without a prompt, through the real hook. A
+   question of the agent is pending in the dashboard, is answered there, and the
+   agent gets the answer. A second question is read and answered through the agent
+   route.
 6. Stop ends the agent and keeps the picture. Resume continues the same transcript.
 7. No tool opened a window. CLIProxy is not on the disk, because no model needed
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
@@ -121,8 +122,9 @@ order:
    close first and kills the app when a dialog waits in front of it.
 
 All steps passed for both users in
-[run 52852914287](https://github.com/eltmon/overdeck/actions/runs/52852914287) of
-2026-12-30.
+[run 52872131389](https://github.com/eltmon/overdeck/actions/runs/52872131389) of
+2026-12-31. The install was cut off while `claude.exe` had 1078 bytes, and
+`claude.exe --version` could not be started.
 
 Before attachments were repaired (#8238), the upload of the first message failed
 for both users with `500 {"error":"Invalid attachment path"}`, in
