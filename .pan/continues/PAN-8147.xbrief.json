@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "issueId": "PAN-8147",
+  "created": "2026-12-31T05:49:12.034Z",
+  "updated": "2026-12-31T05:53:14.060Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "hover-again": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8147",
+      "claimedAt": "2026-12-31T05:49:12.034Z",
+      "doneAt": "2026-12-31T05:53:14.060Z"
+    },
+    "hover-again.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T05:53:14.060Z"
+    },
+    "hover-again.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T05:53:14.060Z"
+    }
+  }
+}
