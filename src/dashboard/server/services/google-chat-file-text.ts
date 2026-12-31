@@ -10,7 +10,7 @@
  */
 import { extname } from 'node:path';
 
-import { postedName } from './chat-file-lines.js';
+import { postedName } from '@overdeck/contracts';
 
 /**
  * The most bytes of one such message as JSON, where a line break, a tab and a quote are two bytes each. The Worker and

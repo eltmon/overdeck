@@ -23,12 +23,11 @@
  *
  * `CHAT_TEXT` holds the texts that the handler and the relay post in every provider.
  */
-import { chatFileWhyText, type ChatQuote, type ChatQuoteFacts } from '@overdeck/contracts';
+import { chatFileWhyText, postedName, type ChatQuote, type ChatQuoteFacts } from '@overdeck/contracts';
 
 import { parseIssueId } from '../../../lib/issue-id.js';
 import type { ForeignMessageContext } from '../../../lib/overdeck/foreign-message-records.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
-import { postedName } from './chat-file-lines.js';
 import type { LeftChatFile } from './chat-files.js';
 import { mapGitHubIssue, type GitHubProjectLookups } from './factory-github.js';
 import { memberText } from './linear-agent-api.js';

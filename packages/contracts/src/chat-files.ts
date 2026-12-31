@@ -54,6 +54,20 @@ export function chatFileWhyText(why: ChatFileWhy): string {
   return WHY_TEXT[why]
 }
 
+/** The name of a file that has none, or whose name must not be said. */
+export const UNNAMED_FILE = "a file"
+const POSTED_NAME_CHARS = 80
+
+/** A name in a post: nothing in it may format the text, make a link or call a person. */
+export function postedName(name: string): string {
+  return name.replace(/[<>*_`~[\]@|]/g, " ").replace(/\s+/g, " ").trim().slice(0, POSTED_NAME_CHARS).trim() || UNNAMED_FILE
+}
+
+/** The last line of an answer whose files do not come. The card in "To approve" shows the same line before the press. */
+export function notSentLine(names: readonly string[]): string {
+  return `Not sent with this answer: ${names.map(postedName).join(", ")}.`
+}
+
 /** What a message says about its files. `files` counts all of them; `fileRefs` holds at most CHAT_FILE_LIMITS.files. */
 export interface ChatFileFacts {
   readonly files?: number

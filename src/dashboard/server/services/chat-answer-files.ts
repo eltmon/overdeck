@@ -17,7 +17,7 @@ import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 
-import { CHAT_FILE_LIMITS, chatFileRef, type ChatFileRef } from '@overdeck/contracts';
+import { CHAT_FILE_LIMITS, chatFileRef, type ChatFileRef, UNNAMED_FILE } from '@overdeck/contracts';
 
 import { isAccessFile } from '../../../lib/access-files.js';
 import { getAgentTmpDir, shortScratchName } from '../../../lib/agent-tmpdir.js';
@@ -27,7 +27,7 @@ import { listProjectsAsync, resolveProjectKeyForCwdAsync } from '../../../lib/pr
 import { readFileInside } from '../../../lib/read-inside.js';
 import { encodeClaudeProjectDir } from '../../../lib/runtimes/storage/claude-code.js';
 import { findSecretMatches } from '../../../lib/secret-redaction.js';
-import { NO_CHAT_FILES, UNNAMED_FILE, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
+import { NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import { lookCommand } from './chat-tie-look.js';
 import { answerFileKey, type ChatTie, type ChatTieProvider, type ChatTies, type TiedMessage } from './chat-ties.js';
 import { isInsidePath } from './file-roots.js';

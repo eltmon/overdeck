@@ -879,7 +879,7 @@ describe('an answer with files of its own (PAN-8250)', () => {
       throw new Error('the service is busy');
     });
     expect((await send()).status).toBe(502);
-    expect(await lastError()).toBe('Not sent: the service is busy. This file arrived: fix.patch. Press Send to try again, or Send without the files.');
+    expect(await lastError()).toBe('Not sent: the service is busy. This file arrived: fix.patch. Try again, or press Send without the files.');
     expect(place).toEqual(['fix.patch']);
     restart();
     gate.sweep();
@@ -939,7 +939,7 @@ describe('an answer with files of its own (PAN-8250)', () => {
     await hold(TWO, { '.env': 'secret' });
     rmSync(join(home, 'chat-files', KEY, '2'));
     expect((await send()).status).toBe(502);
-    expect(await lastError()).toBe('Not sent: notes.md is not on this computer any more. Press Send to try again, or Send without the files.');
+    expect(await lastError()).toBe('Not sent: notes.md is not on this computer any more. Try again, or press Send without the files.');
     expect(place).toEqual([]);
     rmSync(join(home, 'chat-files', KEY), { recursive: true });
     restart();
@@ -958,7 +958,7 @@ describe('an answer with files of its own (PAN-8250)', () => {
     await eventually(() => expect(postFiles).toHaveBeenCalledTimes(1));
     await vi.advanceTimersByTimeAsync(FILES_SEND_MS);
     expect((await sending).status).toBe(502);
-    expect(await lastError()).toBe('Not sent: the files took longer than 2 minutes. Press Send to try again, or Send without the files.');
+    expect(await lastError()).toBe('Not sent: the files took longer than 2 minutes. Try again, or press Send without the files.');
     expect(FILES_SEND_MS + 30_000).toBeLessThan(DELIVERY_OVERDUE_MS);
   });
 
@@ -967,7 +967,7 @@ describe('an answer with files of its own (PAN-8250)', () => {
     expect(gate.refusesFiles('slack', 'C1')).toBe(false);
     postFiles.mockRejectedValueOnce(new AnswerFilesRefused('No files in this space.', true));
     expect((await send()).status).toBe(502);
-    expect(await lastError()).toBe('Not sent: No files in this space. Press Send to try again, or Send without the files.');
+    expect(await lastError()).toBe('Not sent: No files in this space. Try again, or press Send without the files.');
     restart();
     expect([gate.refusesFiles('slack', 'C1'), gate.refusesFiles('slack', 'C2'), gate.refusesFiles('google-chat', 'C1')]).toEqual([true, false, false]);
     vi.setSystemTime(T0 + FILES_REFUSED_MS);

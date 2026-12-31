@@ -1622,7 +1622,7 @@ describe('through the intake', () => {
         await hold();
         chat.fileFailures = [new GoogleChatPostError('files_refused')];
         expect((await send()).status).toBe(502);
-        expect(await lastError()).toBe("Not sent: Google Chat does not let Overdeck send files to this space. Google allows it only in spaces of the app's own organization, without people from outside. Press Send to try again, or Send without the files.");
+        expect(await lastError()).toBe("Not sent: Google Chat does not let Overdeck send files to this space. Google allows it only in spaces of the app's own organization, without people from outside. Try again, or press Send without the files.");
         expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(true);
         expect((await send({ withoutFiles: true })).status).toBe(200);
         expect(chat.said()).toEqual(['all@t1: Here it is.\n\nNot sent with this answer: fix.patch, shot.png.']);
@@ -1633,7 +1633,7 @@ describe('through the intake', () => {
         await hold();
         chat.fileFailures = [new GoogleChatPostError('upload_unanswered')];
         expect((await send()).status).toBe(502);
-        expect(await lastError()).toContain('Not sent: overdeck.ai did not take the file. It may not support files yet. Press Send');
+        expect(await lastError()).toContain('Not sent: overdeck.ai did not take the file. It may not support files yet. Try again');
         expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(false);
       });
 
@@ -1642,7 +1642,7 @@ describe('through the intake', () => {
         await hold();
         chat.fileFailures = [new GoogleChatPostError('upstream_unavailable')];
         expect((await send()).status).toBe(502);
-        expect(await lastError()).toBe("Not sent: Google Chat did not take the file. The trouble is at Google or in Overdeck's own access to it, and not in this space. Press Send to try again, or Send without the files.");
+        expect(await lastError()).toBe("Not sent: Google Chat did not take the file. The trouble is at Google or in Overdeck's own access to it, and not in this space. Try again, or press Send without the files.");
         expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(false);
       });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { CHAT_FILE_LIMITS, chatFileFacts, chatFileRef, chatFileWhyText, type ChatFileWhy } from "../chat-files"
+import { CHAT_FILE_LIMITS, chatFileFacts, chatFileRef, chatFileWhyText, type ChatFileWhy, notSentLine } from "../chat-files"
 
 const raw = (over: Partial<Parameters<typeof chatFileRef>[0]> = {}) => chatFileRef({ name: "header.png", type: "image/png", ref: "t1", ...over })
 
@@ -48,4 +48,8 @@ it("chatFileWhyText has words for every reason", () => {
   expect(chatFileWhyText("too_big")).toContain(`${CHAT_FILE_LIMITS.fileBytes / 1024 / 1024} MB`)
   expect(chatFileWhyText("too_many")).toContain(`${CHAT_FILE_LIMITS.files} files and ${CHAT_FILE_LIMITS.messageBytes / 1024 / 1024} MB`)
   expect(chatFileWhyText("no_right")).toContain("Settings → Anywhere → Integrations")
+})
+
+it("notSentLine names the files, and no name formats the line or calls a person (PAN-8250)", () => {
+  expect(notSentLine(["fix.patch", "*a*_b_ <users/all>.md", "``"])).toBe("Not sent with this answer: fix.patch, a b users/all .md, a file.")
 })

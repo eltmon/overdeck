@@ -1341,7 +1341,7 @@ describe('through the intake', () => {
       it('says what to press when the workspace has not given the right', async () => {
         slack.filesFailure = new SlackApiError('missing_scope', 'no');
         expect((await approve({ withFiles: true })).status).toBe(502);
-        expect(await lastError()).toBe('Not sent: Overdeck may not send files in this Slack workspace yet. Press Install Slack again in Settings → Anywhere → Integrations. Press Send to try again, or Send without the files.');
+        expect(await lastError()).toBe('Not sent: Overdeck may not send files in this Slack workspace yet. Press Install Slack again in Settings → Anywhere → Integrations. Try again, or press Send without the files.');
         expect(approval.gate.refusesFiles('slack', 'C1')).toBe(false);
         slack.filesFailure = null;
         expect((await approve({ withFiles: true })).status).toBe(200);

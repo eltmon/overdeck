@@ -129,7 +129,7 @@ export function makeAnswerFileSender(deps: AnswerFileSenderDeps) {
       });
       if (trouble !== null) {
         const here = arrived.size === 0 ? '' : ` ${arrived.size === 1 ? 'This file' : 'These files'} arrived: ${[...arrived].join(', ')}.`;
-        return `Not sent: ${asSentence(trouble)}${here} Press Send to try again, or Send without the files.`;
+        return `Not sent: ${asSentence(trouble)}${here} Try again, or press Send without the files.`;
       }
     }
     try {

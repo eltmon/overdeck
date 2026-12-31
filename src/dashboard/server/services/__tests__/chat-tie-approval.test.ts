@@ -647,7 +647,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await finishTurn();
       trouble = new AnswerFilesRefused('Not in this space.', true);
       expect((await approve({ withFiles: true })).status).toBe(502);
-      expect(await approval.entries()).toMatchObject([{ lastError: 'Not sent: Not in this space. Press Send to try again, or Send without the files.' }]);
+      expect(await approval.entries()).toMatchObject([{ lastError: 'Not sent: Not in this space. Try again, or press Send without the files.' }]);
       await deliver({ text: 'and now?', by: 'ada' });
       await passes(1);
       expect(read.at(-1)).toContain('refused files in this place, so this answer cannot have any. If somebody needs one,');

@@ -289,6 +289,32 @@ describe('a card of To approve', () => {
       expect(screen.getByText('These files go out as text: one message for each, with its name and its whole content, which everybody in the space can read. Look at each one before you send it.')).toBeInTheDocument();
     });
 
+    it('shows a long text in full before the press, and folds it again', async () => {
+      const long = `${'+const a = 1;\n'.repeat(400)}the last line`;
+      await show(feedOf(answer([KEPT[1]!], { service: 'google-chat' })), undefined, { '/api/to-approve/x/files/2': long });
+      const file = screen.getByTestId('to-approve-file');
+      const text = () => within(file).getByText((shown) => shown.startsWith('+const a')).textContent;
+      expect(await within(file).findByText('These are the first 2,000 of 5,613 characters.')).toBeInTheDocument();
+      expect(text()).toBe(long.slice(0, 2_000));
+      const all = within(file).getByRole('button', { name: 'Show all of fix.patch' });
+      expect(all).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(all);
+      expect(text()).toBe(long);
+      expect(file).toHaveTextContent('These are all 5,613 characters.');
+      fireEvent.click(within(file).getByRole('button', { name: 'Show less of fix.patch' }));
+      expect(text()).toHaveLength(2_000);
+    });
+
+    it('shows the line that the answer ends with when it goes without the files, as the machine writes it', async () => {
+      await show(feedOf(answer([KEPT[0]!, { ...KEPT[1]!, name: 'login_fix.patch' }])));
+      const card = screen.getByTestId('to-approve-card');
+      expect(card).toHaveTextContent('Without the files, the answer ends with: Not sent with this answer: shot.png, login fix.patch.');
+      expect(card).toHaveTextContent('Only you see this list:');
+      cleanup();
+      await show(feedOf(answer([])));
+      expect(screen.getByTestId('to-approve-card')).not.toHaveTextContent('Without the files');
+    });
+
     it('names the number on the button and sends the files that are shown', async () => {
       const { sent } = await show(feedOf(answer()));
       expect(buttons()).toEqual(['Send with 2 files', 'Send without the files', 'Edit', 'Do not send']);
@@ -317,7 +343,7 @@ describe('a card of To approve', () => {
     });
 
     it('shows the sentence of the server when the files were refused, and both buttons stay usable', async () => {
-      const lastError = 'Not sent: Google Chat does not let Overdeck send files to this space. Press Send to try again, or Send without the files.';
+      const lastError = 'Not sent: Google Chat does not let Overdeck send files to this space. Try again, or press Send without the files.';
       await show(feedOf(answer(KEPT, { lastError })));
       expect(screen.getByRole('alert')).toHaveTextContent(lastError);
       for (const name of ['Send with 2 files', 'Send without the files']) expect(screen.getByRole('button', { name })).toBeEnabled();
