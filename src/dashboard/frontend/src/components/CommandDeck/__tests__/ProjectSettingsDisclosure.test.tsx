@@ -399,11 +399,11 @@ describe('ProjectSettingsDisclosure', () => {
     card.remove();
   });
 
-  it('opens Awaiting Merge when the page has no merge train card (sparse project Home)', async () => {
+  it('opens Work, Merge for the project when the page has no merge train card (sparse project Home)', async () => {
     const pushState = vi.spyOn(window.history, 'pushState');
     renderDisclosure();
     fireEvent.click(await screen.findByRole('link', { name: /Merge train ↓/ }));
-    expect(pushState).toHaveBeenCalledWith({}, '', '/awaiting-merge');
+    expect(pushState).toHaveBeenCalledWith({}, '', '/work/merge?project=overdeck');
     pushState.mockRestore();
   });
 

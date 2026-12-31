@@ -823,7 +823,6 @@ src/components/AutoMergeToggle.test.tsx
 src/components/CommandDeck/__tests__/ProjectOverview-merge-train.test.tsx
 src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx
 src/components/CommandDeck/__tests__/ProjectOverview.test.tsx
-src/components/AwaitingMergePage.test.tsx
 src/components/CommandDeck/__tests__/ConversationList.unread.test.tsx
 src/components/flywheel/__tests__/FlywheelHeadlineStrip.test.tsx
 src/components/issue-view/useIssueView.test.tsx
