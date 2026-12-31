@@ -4,17 +4,17 @@
     "created": "2026-12-31T15:28:53Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6116: Incremental tsc for local typecheck lanes (tsbuildinfo per worktree)",
-    "updated": "2026-12-31T15:40:17.681Z"
+    "updated": "2026-12-31T15:40:51.340Z"
   },
   "plan": {
     "id": "pan-6116",
     "title": "Incremental tsc for local typecheck lanes (tsbuildinfo per worktree)",
-    "status": "proposed",
+    "status": "running",
     "uid": "80070b66-f216-409b-9bef-ff924de2e8d5",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T15:28:53Z",
-    "updated": "2026-12-31T15:40:17.681Z",
+    "updated": "2026-12-31T15:40:51.340Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6116",
@@ -335,5 +335,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
