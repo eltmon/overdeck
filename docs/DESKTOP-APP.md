@@ -51,7 +51,7 @@ Not every part of Overdeck runs on Windows yet, so the first local start there s
 - **One dialog per run:** the auto-start question is skipped in the run that shows this dialog and its counter is left alone, so the next start asks it.
 - **Local or remote is decided once, at boot.** **Use This Computer** after a remote boot shows nothing in that run; the next local start shows the dialog.
 
-The dialog is modal and blocks the window. An automated run on Windows writes `{"windowsNotice":{"revision":2}}` to `desktop-settings.json` before it starts the app.
+The dialog is modal and blocks the window. The X of the window does nothing until the dialog is closed, with Continue, Enter, Escape or the dialog's own X. A close request from another program, such as `taskkill` without `/F`, ends the app all the same (PAN-8228). An automated run on Windows writes `{"windowsNotice":{"revision":2}}` to `desktop-settings.json` before it starts the app.
 
 **The tools that arrive.** Behind the dialog, the first start downloads what the computer does not have: Node.js, Git with its Git Bash, and then Herdr, about 117 MB together. Nothing needs administrator rights, no window opens, and PATH and the registry stay as they are. The files are in `%USERPROFILE%\.overdeck\tools` ([MANAGED-TOOLS.md](MANAGED-TOOLS.md), "On Windows"). CLIProxy comes later, with the first model that uses the ChatGPT sign-in.
 

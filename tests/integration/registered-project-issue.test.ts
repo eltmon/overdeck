@@ -171,6 +171,8 @@ vi.mock('../../src/lib/tracker-utils.js', async (importOriginal) => ({
 vi.mock('../../src/lib/github-quota/run-gh.js', () => ({
   runGh: async (args: string[]) => { tracker.gh.push(args); return { stdout: '', stderr: '' }; },
 }));
+// PAN-7618: the step after a merge asks who closed a ticket before it reopens it. No test asks GitHub.
+vi.mock('../../src/lib/github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: async () => { throw new Error('no GitHub in tests'); } }));
 vi.mock('../../src/lib/overdeck/derived-issue-state.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/overdeck/derived-issue-state.js')>()),
   readIssueFromTracker: async (issueId: string) => {

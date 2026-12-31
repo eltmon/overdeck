@@ -11,6 +11,9 @@ const lost = () => new TypeError('fetch failed', { cause: Object.assign(new Erro
 let repository: Set<string>;
 let ticket: { closed: boolean; labels: Set<string>; more: number };
 let closers: number;
+/** Who closed the ticket last, as GitHub says it. */
+let closer: object | null;
+const MERGED_PULL = { merged: true };
 let events: string[];
 let writes: string[];
 /** What GitHub refuses, by the alias of the part. */
@@ -40,7 +43,7 @@ function run(mutation: string, variables: Record<string, unknown>) {
 const deps = {
   ask: vi.fn(async (query: string) => ({
     data: { repository: {
-      issue: { id: 'I7', state: ticket.closed ? 'CLOSED' : 'OPEN', labels: { totalCount: ticket.labels.size + ticket.more, nodes: [...ticket.labels].map((name) => ({ id: idOf(name), name })) }, closers: { totalCount: closers } },
+      issue: { id: 'I7', state: ticket.closed ? 'CLOSED' : 'OPEN', labels: { totalCount: ticket.labels.size + ticket.more, nodes: [...ticket.labels].map((name) => ({ id: idOf(name), name })) }, closers: { totalCount: closers }, lastClose: { nodes: ticket.closed ? [{ closer }] : [] } },
       ...Object.fromEntries([...query.matchAll(/(l\d+):label\(name:"([^"]+)"\)/g)].map(([, alias, name]) => [alias, repository.has(name!) ? { id: idOf(name!) } : null])),
     } }, errors: [] as Array<{ message: string }>,
   })),
@@ -58,7 +61,7 @@ beforeEach(() => {
   for (const mock of Object.values(deps)) mock.mockClear();
   repository = new Set(['merged', 'verifying-on-main', 'in-review', 'in-progress', 'bug']);
   ticket = { closed: true, labels: new Set(['bug', 'in-review']), more: 0 };
-  [events, writes, refused, closers] = [[], [], {}, 0];
+  [events, writes, refused, closers, closer] = [[], [], {}, 0, MERGED_PULL];
 });
 
 describe('writeIssueState', () => {
@@ -83,6 +86,31 @@ describe('writeIssueState', () => {
     expect(writes).toHaveLength(1);
   });
 
+  it.each([
+    ['a person or a command', null],
+    ['a pull request that did not merge', { merged: false }],
+    ['a commit without a pull request', { associatedPullRequests: { nodes: [] } }],
+    ['a commit whose pull request did not merge', { associatedPullRequests: { nodes: [{ merged: false }] } }],
+  ])('writes the labels and leaves it closed when %s closed it (PAN-7618)', async (_who, who) => {
+    [closer, closers] = [who, 1];
+    expect(await write()).toEqual(allRight);
+    expect(events).toEqual(['+merged', '+verifying-on-main', '-in-review']);
+    expect(writes[0]).not.toContain('reopenIssue');
+    expect(ticket.closed).toBe(true);
+    expect([deps.ask.mock.calls.length, writes.length, deps.wait.mock.calls.length]).toEqual([1, 1, 0]);
+  });
+
+  it('reopens one that a commit closed which came in with a merged pull request', async () => {
+    closer = { associatedPullRequests: { nodes: [{ merged: false }, { merged: true }] } };
+    await write();
+    expect(events.at(-1)).toBe('reopened');
+  });
+
+  it('asks who closed it last', async () => {
+    await write();
+    expect(deps.ask.mock.calls[0]![0]).toContain('timelineItems(last:1,itemTypes:[CLOSED_EVENT])');
+  });
+
   describe('a ticket that a pull request closes', () => {
     beforeEach(() => { [ticket.closed, closers] = [false, 1]; });
 
@@ -92,6 +120,18 @@ describe('writeIssueState', () => {
       expect(ticket.closed).toBe(false);
       expect(events).toEqual(['+merged', '+verifying-on-main', '-in-review', 'reopened']);
       expect(deps.wait).toHaveBeenCalledWith(CLOSED_LATER_MS);
+    });
+
+    it('stays closed when a person closes it during the wait', async () => {
+      deps.wait.mockImplementationOnce(async () => { [ticket.closed, closer] = [true, null]; });
+      expect(await write()).toEqual(allRight);
+      expect([ticket.closed, deps.ask.mock.calls.length, writes.length]).toEqual([true, 2, 1]);
+    });
+
+    it('is reopened when a commit of a merged pull request closes it during the wait', async () => {
+      deps.wait.mockImplementationOnce(async () => { [ticket.closed, closer] = [true, { associatedPullRequests: { nodes: [{ merged: true }] } }]; });
+      await write();
+      expect([ticket.closed, writes.length]).toEqual([false, 2]);
     });
 
     it('costs one more look, and no write, when it stays open', async () => {
@@ -158,6 +198,14 @@ describe('writeIssueState', () => {
       deps.send.mockImplementationOnce(async () => { ticket.labels.add('merged'); throw lost(); });
       expect(await write()).toEqual(allRight);
       expect(events).toEqual(['+verifying-on-main', '-in-review', 'reopened']);
+    });
+
+    it('and a person has closed the ticket, leaves it closed', async () => {
+      ticket.closed = false;
+      deps.send.mockImplementationOnce(async () => { [ticket.closed, closer] = [true, null]; throw lost(); });
+      expect(await write()).toEqual(allRight);
+      expect(events).toEqual(['+merged', '+verifying-on-main', '-in-review']);
+      expect(ticket.closed).toBe(true);
     });
 
     it('twice, says of each part that it failed', async () => {

@@ -1,4 +1,5 @@
 /** `pan vault` on two computers with the vault on overdeck.ai, against the real Worker (PAN-4297 WI-6). */
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import { statusCommand } from '../../../../src/cli/commands/vault/status.js';
 import { syncCommand } from '../../../../src/cli/commands/vault/sync.js';
 import { writeAccount } from '../../../../src/lib/account/store.js';
 import { decodeChunk, readSessionRecord, refName, type SessionRecord } from '../../../../src/lib/vault/format.js';
+import { joinVault } from '../../../../src/lib/vault/join-core.js';
 import { listOwned, readListCache } from '../../../../src/lib/vault/local-index.js';
 import { openVaultContext } from '../../../../src/lib/vault/open.js';
 import { accountFor } from '../../../helpers/vault/hosted-machine.ts';
@@ -31,6 +33,9 @@ const sent: string[] = [];
 let vaultDown = false;
 /** The next commit reaches the vault, and its answer does not come back. */
 let loseAnswer = false;
+/** The next commit comes after a write of the computer with this token, and the pull after it fails. */
+let overtakenBy: string | null = null;
+let failNextPull = false;
 const realFetch = globalThis.fetch;
 
 let worker: VaultWorker;
@@ -52,11 +57,29 @@ beforeEach(() => {
   sent.length = 0;
   vaultDown = false;
   loseAnswer = false;
+  overtakenBy = null;
+  failNextPull = false;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     if (vaultDown) throw new TypeError('fetch failed');
     const headers = [...new Headers(init?.headers)].filter(([name]) => name !== 'authorization');
     const body = init?.body === undefined ? '' : Buffer.from(init.body as Uint8Array).toString('latin1');
     sent.push(`${init?.method} ${String(input)} ${JSON.stringify(headers)} ${body}`);
+    if (failNextPull && init?.method === 'GET' && new URL(String(input)).pathname === '/v1/refs') {
+      failNextPull = false;
+      throw new TypeError('fetch failed');
+    }
+    if (overtakenBy !== null && init?.method === 'POST' && body.includes('"commit":true')) {
+      const token = overtakenBy;
+      overtakenBy = null;
+      const op = { name: `r/${'c'.repeat(40)}`, expected: null, value: Buffer.from('of another computer').toString('base64') };
+      const other = await realFetch(input, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ batchId: randomUUID(), part: 0, ops: [op], commit: true }),
+      });
+      expect(other.status).toBe(200);
+      failNextPull = true;
+    }
     const res = await realFetch(input, init);
     if (loseAnswer && init?.method === 'POST') {
       loseAnswer = false;
@@ -79,6 +102,7 @@ async function computers(...names: string[]) {
     tokens.set(name, await worker.setUser(numbers[index]!, { userId: `account-${account}`, githubId: account }));
   }
   return {
+    tokenOf: (name: string) => tokens.get(name)!,
     async use(name: string, signedIn = true) {
       const { home, overdeckHome } = fx.useMachine(name);
       if (!existsSync(join(overdeckHome, 'environment-id.json'))) {
@@ -128,6 +152,9 @@ function conversation(id: string, first: string) {
   return { path, session, cwd, say, save: () => cli((io) => saveCommand(path, {}, io)) };
 }
 
+/** The files that a setup or join writes only when it succeeds, as far as they are there. */
+const enabledFiles = (vault: string) => ['key', 'config.json'].filter((name) => existsSync(join(vault, name)));
+
 /** What the vault holds of the conversation that this computer saves from `path`. */
 async function savedText(path: string): Promise<string[]> {
   const opened = await openVaultContext();
@@ -148,7 +175,7 @@ describe('pan vault with overdeck://vault', () => {
     const refused = await setup();
     expect(refused.code).toBe(1);
     expect(refused.stderr).toEqual(['This computer is not signed in to overdeck.ai. Run: pan account login']);
-    expect(existsSync(signedOut.vault) ? readdirSync(signedOut.vault) : []).toEqual([]);
+    expect(enabledFiles(signedOut.vault)).toEqual([]);
 
     const ada = await use('ada');
     const created = await setup();
@@ -167,7 +194,7 @@ describe('pan vault with overdeck://vault', () => {
     const bob = await use('bob');
     const wrong = await joinWith('wrong-horse-battery-staple');
     expect(wrong.code).toBe(1);
-    expect(readdirSync(bob.vault)).toEqual([]);
+    expect(enabledFiles(bob.vault)).toEqual([]);
     expect((await joinWith(passphrase)).stdout).toContain('1 saved conversation(s) listed.');
     expect((await cli((io) => listCommand({}, io))).stdout.join('\n')).toContain(TITLE);
 
@@ -288,6 +315,46 @@ describe('pan vault with overdeck://vault', () => {
     const folder = join(projects, readdirSync(projects)[0]!);
     const resumed = readFileSync(join(folder, readdirSync(folder)[0]!), 'utf8').trim().split('\n');
     expect(resumed.map((line) => JSON.parse(line).message.content)).toEqual(['one', 'two']);
+  });
+
+  it('a join that fails leaves the mirror of another join', { timeout: 60_000 }, async () => {
+    const { use } = await computers('ada', 'bob');
+    await use('ada');
+    const passphrase = passphraseOf(await setup());
+    expect((await conversation('12', TITLE).save()).code).toBe(0);
+
+    await use('bob');
+    const failed = await joinVault({
+      url: BACKEND,
+      secret: async () => {
+        expect((await joinWith(passphrase)).code).toBe(0);
+        return { kind: 'passphrase', value: 'wrong-horse-battery-staple' };
+      },
+    });
+    expect(failed).toMatchObject({ status: 'error', code: 'wrong-passphrase' });
+
+    sent.length = 0;
+    expect((await openVaultContext()).status).toBe('open');
+    expect(sent).toEqual([]);
+    expect((await sync()).code).toBe(0);
+    expect((await readListCache()).map((row) => row.title)).toEqual([TITLE]);
+  });
+
+  it('a rotation whose pull fails needs no new join', { timeout: 60_000 }, async () => {
+    const { use, tokenOf } = await computers('ada', 'bob');
+    await use('ada');
+    await setup();
+    expect((await conversation('11', TITLE).save()).code).toBe(0);
+
+    overtakenBy = tokenOf('bob');
+    const rotated = await cli((io) => rotateKeyCommand({ yes: true, generatePassphrase: true }, io));
+    expect(rotated.code).toBe(0);
+    expect([overtakenBy, failNextPull]).toEqual([null, false]);
+
+    const synced = await sync();
+    expect(synced.stderr).toEqual([]);
+    expect(synced.code).toBe(0);
+    expect((await cli((io) => listCommand({}, io))).stdout.join('\n')).toContain(TITLE);
   });
 
   it('a computer without a free place can join and read', { timeout: 60_000 }, async () => {

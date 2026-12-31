@@ -71,18 +71,23 @@ All limits that depend on the account are decided in the Durable Object, before 
 | Ref value | 1.5 MiB | 413 `ref_too_large` |
 | Ops | 1,000 a part, 100,000 a batch | 400 `invalid_request` |
 | All refs of a vault | 64 MiB, or 1/64 of the storage cap when that is more | 507 `ref_limit` |
+| Live refs of a vault | 16,666, or 50,000 without a machine limit | 507 `ref_limit` |
 | Object | 1 byte to 90 MiB, with a `Content-Length` | 413 `object_too_large`, 411 `length_required` |
 | Storage | `entitlement.storageBytesCap` | 507 `quota_exceeded` with `capBytes` and `usedBytes` |
 | Machines that save | `entitlement.vaultMaxMachines` | 403 `machine_limit` with `max`; reads go on |
-| Request budget | 150,000 units, or 1,000,000 without a machine limit, plus 3 per object, refilled over 30 days | 429 `request_budget`; `Retry-After` is the time until 100 units are back |
+| Request budget | 150,000 units, or 1,000,000 without a machine limit, plus 3 per object; at least 9 per live ref; refilled over 30 days | 429 `request_budget`; `Retry-After` is the time until 100 units are back |
 
-Refs do not count as storage. They have their own allowance, so a full vault can still rotate its key or exclude a conversation. Staged parts may use the same amount once more. After a downgrade a vault can hold more refs than its allowance: it may still rewrite them, but they may not grow. Only a key rotation, the batch that replaces the header, may add up to 256 bytes per ref for the markers that it leaves, so the key of a lost computer can always be retired.
+Refs do not count as storage. They have their own allowance, so a full vault can still rotate its key or exclude a conversation. Staged parts may use the same amount once more. After a downgrade a vault can hold more refs than its allowance: it may still rewrite them, but they may not grow. Only a key rotation may add bytes above the allowance: a batch that gives the header another value gets up to 256 bytes for each marker, a small value that it writes over an existing ref. A version check or an unchanged header gets nothing. The Worker cannot read the values, so it cannot tell a client that sends a changed header in every batch from a rotation. Each marker costs that client at least 2 units, so it can add at most 19 MB a month on the free plan.
+
+**Live refs** are the conversations, excluded conversations and computers, and the header: what a rotation writes again. The markers stay in the vault for ever and do not count, otherwise each rotation would use up the limit. In a rotation each marker takes the place of a ref that gets a new name, so the number stays the same. The limit is what one rotation can move: with one full request budget, and with 100,000 ops, two for each live ref but the header. After a downgrade a vault can be above the limit of its plan; it may still rewrite its refs and rotate its key, but not add refs. So the key of a lost computer can always be retired.
 
 **Storage.** An object counts with its size, but with at least 8 KiB: 1 GiB of 1-byte objects would cost thousands of dollars in R2 operations. The rule is `quotaDecision` of the account service, over committed and reserved bytes.
 
 **Machines.** A machine is the token's `environmentId`, or its device when that is empty. Its first write takes a place; reads never do. After a downgrade the oldest places count. Before a refusal the Durable Object asks the account service about the devices that hold the places, and frees those that were removed on the account page.
 
 **Request budget.** It bounds what one account can cost, whatever it does. A request costs 1 unit; each ref or keywrap it writes 2 more; each op it stages 2 more; each started MiB of ref data after the first 1 more. An object upload costs 10 and gets 9 back when it commits. The Durable Object stores a block of at least 5 units as spent before it does the work, and uses it up from memory. A count stored afterwards would never charge a client that pauses until the object has left memory. After a change of plan the used share of the budget stays the same, so an ended plan does not lock its vault.
+
+A full budget always covers one key rotation. Each live ref needs two ops, the new ref and the marker, and each op costs 2 units when it is staged and 2 when it commits: 8 units, and a ninth for the requests and the data. The limit of 16,666 live refs is 150,000 / 9. Only a vault that keeps more refs after a downgrade gets a larger budget than its plan has, up to 450,000 units for 50,000 refs.
 
 ## Deletion and lapse
 

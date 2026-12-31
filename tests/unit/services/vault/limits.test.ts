@@ -1,7 +1,7 @@
 /** Machine places and the request budget (PAN-4297 WI-2, D-8, D-9). */
 import { describe, expect, it } from 'vitest';
 import { BATCH_PART_MAX_OPS } from '../../../../src/lib/vault/store/hosted-wire.ts';
-import { budgetBase, budgetCapacity, takeUnits, type BudgetState } from '../../../../services/vault/src/request-budget.ts';
+import { budgetBase, budgetCapacity, maxRefs, takeUnits, type BudgetState } from '../../../../services/vault/src/request-budget.ts';
 import { FREE, MIB, NOW, b64, bytes, testWorker } from './helpers.ts';
 
 const DAY = 86_400_000;
@@ -98,30 +98,38 @@ describe('the budget rule', () => {
   const fresh: BudgetState = { spent: 0, at: NOW, base: budgetBase(2) };
 
   it('holds 150,000 units, or 1,000,000 without a machine limit, and 3 more per object', () => {
-    expect(budgetCapacity(budgetBase(2), 0)).toBe(150_000);
-    expect(budgetCapacity(budgetBase(null), 0)).toBe(1_000_000);
-    expect(budgetCapacity(budgetBase(2), 1000)).toBe(153_000);
+    expect(budgetCapacity(budgetBase(2), 0, 0)).toBe(150_000);
+    expect(budgetCapacity(budgetBase(null), 0, 0)).toBe(1_000_000);
+    expect(budgetCapacity(budgetBase(2), 1000, 0)).toBe(153_000);
+  });
+
+  it('grows with the refs only after a downgrade', () => {
+    expect([maxRefs(2), maxRefs(null)]).toEqual([16_666, 50_000]);
+    expect(budgetCapacity(budgetBase(2), 0, maxRefs(2))).toBe(150_000);
+    expect(budgetCapacity(budgetBase(2), 1000, maxRefs(2))).toBe(153_000);
+    expect(budgetCapacity(budgetBase(null), 0, maxRefs(null))).toBe(1_000_000);
+    expect(budgetCapacity(budgetBase(2), 0, maxRefs(null))).toBe(450_000);
   });
 
   it('refuses what does not fit and says when 100 units are back', () => {
-    const full = takeUnits(fresh, budgetBase(2), 0, NOW, 150_000);
+    const full = takeUnits(fresh, budgetBase(2), 0, 0, NOW, 150_000);
     expect(full).toMatchObject({ ok: true, state: { spent: 150_000 } });
     if (!full.ok) return;
-    const refused = takeUnits(full.state, budgetBase(2), 0, NOW, 1);
+    const refused = takeUnits(full.state, budgetBase(2), 0, 0, NOW, 1);
     expect(refused).toEqual({ ok: false, retryAfterS: (30 * DAY) / 1000 / 1500 });
-    expect(takeUnits(full.state, budgetBase(2), 0, NOW + 1728_000, 100).ok).toBe(true);
-    expect(takeUnits(full.state, budgetBase(2), 0, NOW + 1727_000, 100).ok).toBe(false);
+    expect(takeUnits(full.state, budgetBase(2), 0, 0, NOW + 1728_000, 100).ok).toBe(true);
+    expect(takeUnits(full.state, budgetBase(2), 0, 0, NOW + 1727_000, 100).ok).toBe(false);
   });
 
   it('is full again after 30 days, and never more than full', () => {
     const state = { ...fresh, spent: 150_000 };
-    expect(takeUnits(state, budgetBase(2), 0, NOW + 30 * DAY, 150_000).ok).toBe(true);
-    expect(takeUnits(state, budgetBase(2), 0, NOW + 300 * DAY, 150_001).ok).toBe(false);
+    expect(takeUnits(state, budgetBase(2), 0, 0, NOW + 30 * DAY, 150_000).ok).toBe(true);
+    expect(takeUnits(state, budgetBase(2), 0, 0, NOW + 300 * DAY, 150_001).ok).toBe(false);
   });
 
   it('keeps the used share when the plan changes, so an ended plan does not lock its vault', () => {
     const half = { spent: 500_000, at: NOW, base: budgetBase(null) };
-    expect(takeUnits(half, budgetBase(2), 0, NOW, 0)).toMatchObject({ ok: true, state: { spent: 75_000, base: budgetBase(2) } });
+    expect(takeUnits(half, budgetBase(2), 0, 0, NOW, 0)).toMatchObject({ ok: true, state: { spent: 75_000, base: budgetBase(2) } });
   });
 });
 
@@ -227,7 +235,7 @@ describe('the request budget', () => {
     t.sleep();
     const objects = FREE.storageBytesCap / (8 * 1024);
     t.leave(150_000 + 3 * objects, objects);
-    expect(budgetCapacity(budgetBase(2), objects)).toBeGreaterThan(objects);
+    expect(budgetCapacity(budgetBase(2), objects, 0)).toBeGreaterThan(objects);
     expect((await t.get(objectPath(1))).status).toBe(200);
     expect(t.spent()).toBeLessThanOrEqual(5);
   });

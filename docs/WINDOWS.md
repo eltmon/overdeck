@@ -101,11 +101,15 @@ order:
    app gets Git, Node.js and Herdr by itself and names each with its size. The
    Claude Code hooks are registered with that Node.js, and `herdr.exe` does not
    carry the mark of a file from the internet.
-3. Claude Code installs by itself too, because a message needs it. The script then
-   ends the app, removes Claude Code and starts the app. When Claude Code installs
-   again, the script ends npm and the app while npm's text file still stands at
-   `claude.exe`. After one more start of the app, the conversation says that Claude
-   Code installs, and it does. The script fails if three cuts come too late.
+3. Claude Code installs by itself too, because a message needs it. The app is
+   still in its first start, and the script closes it twice with a close request
+   (PAN-8228). First it closes the dialog "Overdeck on Windows" and then asks the
+   window. Then it starts the app as at a first start again and asks the window
+   while the dialog is open and the window is disabled. Next it removes Claude
+   Code and starts the app. When Claude Code installs again, the script ends npm
+   and the app while npm's text file still stands at `claude.exe`. After one more
+   start of the app, the conversation says that Claude Code installs, and it
+   does. The script fails if three cuts come too late.
 4. The conversation waits for the sign-in. The sign-in route opens a terminal
    that shows the address of Claude's login. The script puts a gateway token into
    `~/.claude/settings.json` instead, and the kept message is answered once. The
@@ -120,13 +124,26 @@ order:
 7. No tool opened a window. CLIProxy is not on the disk, because no model needed
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
    page and no log says that something is missing.
-8. The app ends. Herdr and the agent live on. The script asks the window to
-   close first and kills the app when a dialog waits in front of it.
+8. The app ends. Herdr and the agent live on. The script closes every open
+   dialog of the app and asks the window to close.
+
+In step 3 and step 8 the app has 10 s to end after the close request. A later end
+fails the trial, and no close step kills the app.
 
 All steps passed for both users in
 [run 52889027394](https://github.com/eltmon/overdeck/actions/runs/52889027394) of
 2026-12-31. The install was cut off while `claude.exe` had 1078 bytes, and
 `claude.exe --version` could not be started.
+
+The closes of the first start passed for both users in
+[run 52945303440](https://github.com/eltmon/overdeck/actions/runs/52945303440) of
+2026-12-31. The app ended this long after the close request:
+
+| Close request | runner | `Jörg Test` |
+| --- | --- | --- |
+| after the dialog of the first start | 0.4 s | 0.4 s |
+| with that dialog open | 0.4 s | 0.3 s |
+| at the end of the conversation | 0.4 s | 0.4 s |
 
 Before attachments were repaired (#8238), the upload of the first message failed
 for both users with `500 {"error":"Invalid attachment path"}`, in
