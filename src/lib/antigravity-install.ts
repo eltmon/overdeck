@@ -29,7 +29,7 @@ export interface AntigravityInstallDeps {
 }
 
 /** On Windows Defender can hold a program that was just written, so its rename is tried again. */
-async function moveIntoPlace(from: string, to: string, platform: NodeJS.Platform, move: typeof rename): Promise<void> {
+async function moveIntoPlace(from: string, to: string, platform: NodeJS.Platform, move: (from: string, to: string) => Promise<void>): Promise<void> {
   for (let retries = 0; ; retries += 1) {
     try {
       return await move(from, to);
