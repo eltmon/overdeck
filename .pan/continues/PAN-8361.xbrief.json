@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8361",
   "created": "2026-12-31T20:51:12.300Z",
-  "updated": "2026-12-31T20:53:37.961Z",
+  "updated": "2026-12-31T20:53:40.179Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "list-questions.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T20:53:37.960Z"
+    },
+    "comment-door": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8361",
+      "claimedAt": "2026-12-31T20:53:40.178Z"
     }
   }
 }
