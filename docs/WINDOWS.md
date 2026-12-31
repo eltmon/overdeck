@@ -112,6 +112,11 @@ All steps passed for both users in
 [run 52852914287](https://github.com/eltmon/overdeck/actions/runs/52852914287) of
 2026-12-30.
 
+Before attachments were repaired (#8238), the upload of the first message failed
+for both users with `500 {"error":"Invalid attachment path"}`, in
+[run 52868979587](https://github.com/eltmon/overdeck/actions/runs/52868979587) of
+2026-12-31.
+
 Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
 network folder (`isInsideFolder` in `src/lib/overdeck/cwd-containment.ts`).
