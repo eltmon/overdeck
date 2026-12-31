@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8036",
   "created": "2026-12-31T07:12:11.175Z",
-  "updated": "2026-12-31T07:21:24.697Z",
+  "updated": "2026-12-31T07:26:58.904Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,26 @@
       "doneAt": "2026-12-31T07:21:24.164Z"
     },
     "merge-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8036",
-      "claimedAt": "2026-12-31T07:21:24.697Z"
+      "claimedAt": "2026-12-31T07:21:24.697Z",
+      "doneAt": "2026-12-31T07:26:58.903Z"
+    },
+    "merge-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:26:58.903Z"
+    },
+    "merge-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:26:58.903Z"
+    },
+    "merge-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:26:58.903Z"
+    },
+    "merge-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:26:58.903Z"
     }
   }
 }
