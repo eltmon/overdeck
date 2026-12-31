@@ -12,7 +12,9 @@
  *   closed deny-by-default rule list, FR-2, which excludes an issue with a
  *   merge run in progress — PAN-5834), re-checks every fact from fresh reads
  *   inside the per-workspace stack lock, journals `stack.reclaimed`, reads it
- *   back, and only then stops the containers by verified id (D5).
+ *   back, and only then stops the containers by verified id (D5). When no stop
+ *   failed and no container of the stack is active any more, its Docker network
+ *   is given back inside the same lock (PAN-8174).
  * - The restore poll (every `STACK_RESTORE_POLL_MS`) keeps an index of open
  *   reclaims, seeded from every workspace journal on its first tick so it
  *   survives a dashboard restart (FR-7), and restores a stack when one of its
@@ -65,6 +67,7 @@ import { isUnsupported } from '../../../lib/terminal-backends/types.js';
 import { tryComposeProjectNameForWorkspace } from '../../../lib/workspace/stack-health.js';
 import { isStackPinned } from '../../../lib/workspace/stack-idle-config.js';
 import { issueMerging, readMergeSlotHolders } from '../../../lib/workspace/stack-merge-run.js';
+import { releaseStoppedStackNetworks } from '../../../lib/workspace/stack-network-release.js';
 import {
   issueInGateQueue,
   issuePanes,
@@ -120,6 +123,8 @@ export interface StackReclaimServiceDeps {
   mergeReady: (issueId: string) => Promise<boolean>;
   appendEntry: typeof appendPipelineEntry;
   stopContainer: (id: string) => Promise<DockerResult>;
+  /** PAN-8174: gives the networks of the stopped stack back; returns the removed ones and throws on a failure. */
+  releaseNetworks: (composeProject: string) => Promise<string[]>;
   emitActivity: typeof emitActivityEntry;
   restore: typeof restoreReclaimedStack;
   /** PAN-5250 FR-10: a pinned workspace is never reclaimed. */
@@ -168,6 +173,7 @@ function resolveDeps(deps: Partial<StackReclaimServiceDeps> = {}): StackReclaimS
     mergeReady: deps.mergeReady ?? (async (issueId) => (await previewIssueMergeGate(issueId)).ready),
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
     stopContainer: deps.stopContainer ?? stopContainer,
+    releaseNetworks: deps.releaseNetworks ?? releaseStoppedStackNetworks,
     emitActivity: deps.emitActivity ?? emitActivityEntry,
     restore: deps.restore ?? restoreReclaimedStack,
     isPinned: deps.isPinned ?? isStackPinned,
@@ -313,12 +319,17 @@ function reclaimActivityDetails(
   memoryBytes: number,
   head: QualityGateQueueEntry,
   failed: readonly string[],
+  networkReleased: boolean,
 ): string {
   const forIssue = head.issueId ? ` for ${head.issueId}` : '';
   const failedText = failed.length > 0 ? ` docker stop failed for ${failed.join(', ')}.` : '';
+  // A stack whose network was given back has no containers left to `docker start`.
+  const byHand = networkReleased
+    ? `pan workspace up ${issueId}. Its Docker network was given back.`
+    : `docker start ${names.join(' ')}.`;
   return `Stopped ${names.join(', ')} (${formatGib(memoryBytes)} GiB) to free memory for the starved gate queue `
     + `(${head.gateName}${forIssue} is waiting). They start again when ${issueId} next needs them; `
-    + `to start them by hand: docker start ${names.join(' ')}.${failedText}`;
+    + `to start them by hand: ${byHand}${failedText}`;
 }
 
 /** The reclaim poll, steps 1–9 of WI-12. */
@@ -380,7 +391,7 @@ export async function runStackReclaimPoll(
 
   // 8–9: re-check, journal, read back and stop, all under the stack lock.
   let entered = false;
-  let outcome: { kind: 'idle'; reason: string } | { kind: 'stopped'; stopped: string[]; failed: string[]; head: QualityGateQueueEntry };
+  let outcome: { kind: 'idle'; reason: string } | { kind: 'stopped'; stopped: string[]; failed: string[]; networkReleased: boolean; head: QualityGateQueueEntry };
   try {
     outcome = await deps.withLock(stackLockPath(chosen.workspacePath), async () => {
       entered = true;
@@ -420,7 +431,15 @@ export async function runStackReclaimPoll(
           console.warn(`[stack-reclaim] docker stop ${container.name} (${container.id}) failed: ${result.error}`);
         }
       }
-      return { kind: 'stopped' as const, stopped, failed, head: checked.head };
+      let networkReleased = false;
+      if (failed.length === 0) {
+        try {
+          networkReleased = (await deps.releaseNetworks(chosen.composeProject)).length > 0;
+        } catch (error) {
+          console.warn(`[stack-reclaim] ${chosen.issueId}: the Docker network of ${chosen.composeProject} was not given back:`, error instanceof Error ? error.message : String(error));
+        }
+      }
+      return { kind: 'stopped' as const, stopped, failed, networkReleased, head: checked.head };
     });
   } catch (error) {
     if (!entered) return idle('lock-busy');
@@ -434,7 +453,7 @@ export async function runStackReclaimPoll(
     audience: 'timeline',
     issueId: chosen.issueId,
     message: `stack-reclaimed: ${chosen.issueId}`,
-    details: reclaimActivityDetails(chosen.issueId, chosen.containers.map((c) => c.name), chosen.memoryBytes, outcome.head, outcome.failed),
+    details: reclaimActivityDetails(chosen.issueId, chosen.containers.map((c) => c.name), chosen.memoryBytes, outcome.head, outcome.failed, outcome.networkReleased),
   });
   state.restoreIndex.set(chosen.issueId, chosen.workspacePath);
   return { kind: 'reclaimed', issueId: chosen.issueId, stopped: outcome.stopped, failed: outcome.failed };

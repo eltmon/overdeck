@@ -8,6 +8,7 @@ import { composeProjectNameForWorkspace } from '../workspace/stack-health.js';
 import { checkDiskFloor } from '../disk-floor.js';
 import { keptVolumeRemoved, listKeptVolumes, readVolumeUse, settleStackVolumes, type DockerVolumeUse } from './kept-volumes.js';
 import { COMPOSE_PROJECT_RE } from '../workspace/stack-reclaim-docker.js';
+import { prepareStackNetworks } from '../workspace/stack-subnets.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -456,7 +457,7 @@ function escapeForRegex(value: string): string {
 export const WORKSPACE_UI_PROFILE = 'ui';
 
 const UI_SERVICES_TIMEOUT_MS = 30000;
-const UI_PROFILE_UP_TIMEOUT_MS = 600000;
+const STACK_UP_TIMEOUT_MS = 600000;
 
 /**
  * The first compose file a workspace's `.devcontainer/` declares, in the same
@@ -527,6 +528,28 @@ export async function startWorkspaceUiProfile(
   composeFile: string,
   projectName: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  return composeUp(composeFile, projectName, { ui: true, build: true });
+}
+
+/**
+ * PAN-8174: create a workspace's stack again after its containers and networks
+ * were removed. Same checks as `startWorkspaceUiProfile`; its networks first
+ * get subnets of their own, so this needs no place in Docker's address pool and
+ * never takes another stack down. Without `--build`: Compose builds an image
+ * only when it is missing. Never throws.
+ */
+export async function startWorkspaceStack(
+  composeFile: string,
+  projectName: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  return composeUp(composeFile, projectName, { ui: false, build: false });
+}
+
+async function composeUp(
+  composeFile: string,
+  projectName: string,
+  options: { ui: boolean; build: boolean },
+): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!COMPOSE_PROJECT_RE.test(projectName)) {
     return { ok: false, error: 'invalid compose project name' };
   }
@@ -535,9 +558,10 @@ export async function startWorkspaceUiProfile(
   if (diskError !== null) {
     return { ok: false, error: diskError };
   }
-  const args = [...workspaceComposeArgs([composeFile], projectName, { ui: true }), 'up', '-d', '--build'];
+  if (!options.ui) await prepareStackNetworks({ composeFile, projectName });
+  const args = [...workspaceComposeArgs([composeFile], projectName, { ui: options.ui }), 'up', '-d', ...(options.build ? ['--build'] : [])];
   try {
-    await execFileAsync('docker', args, { cwd, timeout: UI_PROFILE_UP_TIMEOUT_MS });
+    await execFileAsync('docker', args, { cwd, timeout: STACK_UP_TIMEOUT_MS });
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };

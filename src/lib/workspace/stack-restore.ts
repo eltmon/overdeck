@@ -21,6 +21,10 @@
  * `pan workspace up`: the restore, then every other exited container of the
  * compose project whose service is wakeable.
  *
+ * PAN-8174: an idle stop, a memory reclaim or an eviction can also remove the
+ * containers, to give the stack's Docker network back. When the project has no
+ * container left, the restore creates the stack again instead.
+ *
  * PAN-6449 adds the create-if-missing step (`ensureUiContainersRunning`): it
  * starts exited ui-profile containers (frontend/server) and, when a ui
  * service has no container at all, creates the whole ui profile. It is the
@@ -38,6 +42,7 @@ import {
   isHousekeepingEntry,
   openStackReclaim,
   readPipelineJournal,
+  type OpenStackReclaim,
   type PipelineJournalEntry,
 } from '../cloister/pipeline-journal.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
@@ -56,9 +61,11 @@ import {
   type DockerContainerLifecycle,
 } from './stack-health.js';
 import { wakeableServicesForIssue } from './stack-idle-config.js';
+import { reconcileTraefikNetworks } from './traefik-connect.js';
 import {
   findWorkspaceComposeFile,
   readWorkspaceUiServices,
+  startWorkspaceStack,
   startWorkspaceUiProfile,
 } from '../workspace-manager/docker.js';
 
@@ -161,6 +168,10 @@ export interface StackRestoreDeps {
   readUiServices: (composeFile: string, projectName: string | null) => Promise<string[] | null>;
   /** PAN-6449: `docker compose --profile ui up -d --build`. */
   startUiProfile: (composeFile: string, projectName: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** PAN-8174: `docker compose up -d` for a stack that has no containers left. */
+  recreateStack: (composeFile: string, projectName: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** PAN-8174: attaches the shared proxy to the networks of a stack that was created again. */
+  connectProxy: () => Promise<unknown>;
 }
 
 function resolveDeps(deps: Partial<StackRestoreDeps> = {}): StackRestoreDeps {
@@ -178,6 +189,8 @@ function resolveDeps(deps: Partial<StackRestoreDeps> = {}): StackRestoreDeps {
     findComposeFile: deps.findComposeFile ?? findWorkspaceComposeFile,
     readUiServices: deps.readUiServices ?? readWorkspaceUiServices,
     startUiProfile: deps.startUiProfile ?? startWorkspaceUiProfile,
+    recreateStack: deps.recreateStack ?? startWorkspaceStack,
+    connectProxy: deps.connectProxy ?? reconcileTraefikNetworks,
   };
 }
 
@@ -205,8 +218,44 @@ function newestHousekeepingType(entries: readonly PipelineJournalEntry[]): Pipel
   return null;
 }
 
+/** PAN-8174: creates the stack again and journals the restore. A failure journals nothing, so the reclaim stays open. */
+async function recreateReclaimedStack(
+  d: StackRestoreDeps,
+  input: { issueId: string; workspacePath: string; trigger: StackRestoreTrigger },
+  open: OpenStackReclaim,
+  composeFile: string,
+  composeProject: string,
+): Promise<StackRestoreResult> {
+  const { issueId, workspacePath, trigger } = input;
+  const created = await d.recreateStack(composeFile, composeProject);
+  if (!created.ok) return { kind: 'failed', failed: [], error: created.error };
+  await d.connectProxy();
+  const listed = await d.listContainers();
+  if (listed === null) return { kind: 'failed', failed: [], error: 'docker listing unavailable' };
+  const started = listed
+    .filter((container) => container.composeProject === composeProject && container.state === 'running')
+    .map((container) => container.name);
+  const snapshot = await refreshSnapshot(d);
+  d.appendEntry(workspacePath, {
+    type: 'stack.restored',
+    issueId,
+    source: `stack-restore:${trigger}`,
+    data: { containers: open.containers, started, alreadyRunning: [], missing: [], refused: [], trigger, reclaimedAt: open.at, recreated: true },
+  });
+  d.emitActivity({
+    source: 'cloister',
+    level: 'info',
+    audience: 'timeline',
+    issueId,
+    message: `stack-restored: ${issueId}`,
+    details: `Created the stack again (${trigger}). Running: ${started.join(', ') || 'none'}.`,
+  });
+  return { kind: 'restored', started, alreadyRunning: [], missing: [], refused: [], snapshot };
+}
+
 /**
- * Starts exactly the containers the open reclaim named, then journals
+ * Starts exactly the containers the open reclaim named, or creates the stack
+ * again when none of its containers is left (PAN-8174), then journals
  * `stack.restored`. Returns `none` when no reclaim is open; never throws.
  */
 export async function restoreReclaimedStack(
@@ -228,6 +277,10 @@ export async function restoreReclaimedStack(
       const composeProject = d.composeProjectFor(workspacePath, issueId);
       const listed = await d.listContainers();
       if (listed === null) return { kind: 'failed', failed: [], error: 'docker listing unavailable' };
+      const composeFile = d.findComposeFile(workspacePath);
+      if (composeProject !== null && composeFile !== null && !listed.some((container) => container.composeProject === composeProject)) {
+        return await recreateReclaimedStack(d, { issueId, workspacePath, trigger }, open, composeFile, composeProject);
+      }
       const byName = new Map(listed.map((container) => [container.name, container]));
 
       const started: string[] = [];

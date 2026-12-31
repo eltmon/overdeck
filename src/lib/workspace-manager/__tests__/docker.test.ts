@@ -24,6 +24,8 @@ vi.mock('util', async () => {
   };
 });
 
+const mockPrepareStackNetworks = vi.hoisted(() => vi.fn(async () => ({ created: [] })));
+vi.mock('../../workspace/stack-subnets.js', () => ({ prepareStackNetworks: mockPrepareStackNetworks }));
 vi.mock('../../disk-floor.js', () => ({
   checkDiskFloor: mockCheckDiskFloor,
 }));
@@ -729,5 +731,42 @@ describe('startWorkspaceUiProfile (PAN-6449 ui-profile-helpers.ac3)', () => {
 
     expect(result).toEqual({ ok: false, error: 'Disk low — new workspace starts are held: only 2.0 GiB free' });
     expect(mockExecAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('startWorkspaceStack (PAN-8174)', () => {
+  const COMPOSE = '/ws/.devcontainer/docker-compose.yml';
+
+  beforeEach(() => {
+    mockExecAsync.mockReset();
+    mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+    mockCheckDiskFloor.mockReset();
+    mockCheckDiskFloor.mockResolvedValue(null);
+    mockPrepareStackNetworks.mockClear();
+    vi.resetModules();
+  });
+
+  it('prepares the networks, then runs up -d without a build and without a profile', async () => {
+    const { startWorkspaceStack } = await import('../docker.js');
+
+    expect(await startWorkspaceStack(COMPOSE, 'myn-feature-min-1')).toEqual({ ok: true });
+
+    expect(mockPrepareStackNetworks).toHaveBeenCalledWith({ composeFile: COMPOSE, projectName: 'myn-feature-min-1' });
+    expect(mockExecAsync).toHaveBeenCalledExactlyOnceWith(
+      'docker', ['compose', '-f', COMPOSE, '-p', 'myn-feature-min-1', 'up', '-d'], expect.objectContaining({ cwd: '/ws/.devcontainer' }),
+    );
+    expect(mockPrepareStackNetworks.mock.invocationCallOrder[0]).toBeLessThan(mockExecAsync.mock.invocationCallOrder[0]!);
+  });
+
+  it('refuses an invalid name or a full disk before it touches docker, and reports a failed up', async () => {
+    const { startWorkspaceStack } = await import('../docker.js');
+    expect(await startWorkspaceStack(COMPOSE, 'Invalid Name!')).toEqual({ ok: false, error: 'invalid compose project name' });
+    mockCheckDiskFloor.mockResolvedValueOnce('Disk low');
+    expect(await startWorkspaceStack(COMPOSE, 'myn-feature-min-1')).toEqual({ ok: false, error: 'Disk low' });
+    expect(mockPrepareStackNetworks).not.toHaveBeenCalled();
+    expect(mockExecAsync).not.toHaveBeenCalled();
+
+    mockExecAsync.mockRejectedValue(new Error('compose up failed'));
+    expect(await startWorkspaceStack(COMPOSE, 'myn-feature-min-1')).toEqual({ ok: false, error: 'compose up failed' });
   });
 });

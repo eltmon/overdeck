@@ -186,6 +186,7 @@ vi.mock('../ensure-devcontainer.js', () => ({
 
 import { readPipelineJournal } from '../../cloister/pipeline-journal.js';
 import { rebuildWorkspaceStack } from '../rebuild-stack.js';
+import { restoreReclaimedStack } from '../stack-restore.js';
 
 const STARTING = 'tst-feature-tst-1';
 const STOPPED = 'tst-feature-tst-2';
@@ -253,6 +254,19 @@ describe('a rebuild while Docker has no free network (PAN-8174)', () => {
       type: 'stack.evicted',
       data: { networks: [`${STOPPED}_devnet`], networksRemaining: [], containers: [`${STOPPED}-dev-1`] },
     }]);
+  });
+
+  it('creates the released stack again on its own subnet when somebody needs it', async () => {
+    docker.ownSubnets = false;
+    await Effect.runPromise(rebuildWorkspaceStack('TST-1'));
+    docker.ownSubnets = true;
+
+    const restored = await restoreReclaimedStack({ issueId: 'TST-2', workspacePath: workspaceOf(STOPPED), trigger: 'spawn' });
+
+    expect(restored).toMatchObject({ kind: 'restored', started: [`${STOPPED}-dev-1`] });
+    expect(docker.networks.find((network) => network.name === `${STOPPED}_devnet`)?.subnet).toMatch(/\/26$/);
+    expect(networkNames()).toContain(`${STARTING}_devnet`);
+    expect(docker.calls.some((args) => args.includes('--volumes'))).toBe(false);
   });
 
   it('keeps the stack of a working agent and reports the refusal', async () => {
