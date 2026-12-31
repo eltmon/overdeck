@@ -124,6 +124,8 @@ async function ask(method, path, body, ms = 120_000) {
       // The window sends both. Without the second one the start counts as one by a script, and does not wait.
       origin: ORIGIN, 'sec-fetch-site': 'same-origin', ...(form ? {} : { 'content-type': 'application/json' }),
       'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(),
+      // PowerShell blocks this script for seconds, and the server ends an idle connection after five.
+      connection: 'close',
     },
     ...(body ? { body: form ? body : JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(ms),

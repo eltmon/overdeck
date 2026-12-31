@@ -66,7 +66,7 @@ The same run also showed:
 
 ## Programs and PATH
 
-- Only a `.exe` counts as a program (`src/lib/harness-binary.ts`), because Node
+- Only a `.exe` counts as a program (`src/lib/executable-search.ts`), because Node
   starts a `.cmd` only through a shell. A Claude Code installed with npm has
   only `claude.cmd` on `PATH`, so Overdeck takes the `claude.exe` of the package
   behind it (`npmProgramPath`). The npm packages of the other coding agents bring

@@ -39,6 +39,7 @@ on:
       - src/lib/terminal-backends/**
       - src/lib/herdr-setup/**
       - src/lib/harness-binary.ts
+      - src/lib/executable-search.ts
       - src/lib/coding-agent-install.ts
       - src/lib/skill-overrides/launch*.ts
       - src/lib/workspace-manager/worktree-ops.ts
