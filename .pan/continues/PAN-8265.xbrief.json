@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8265",
   "created": "2026-12-31T04:58:54.353Z",
-  "updated": "2026-12-31T05:18:45.619Z",
+  "updated": "2026-12-31T05:18:46.635Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,6 +38,11 @@
     "whole-scroll.ac6": {
       "status": "completed",
       "doneAt": "2026-12-31T05:18:45.618Z"
+    },
+    "gap-close": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8265",
+      "claimedAt": "2026-12-31T05:18:46.634Z"
     }
   }
 }
