@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8358",
+  "created": "2026-12-31T20:49:17.820Z",
+  "updated": "2026-12-31T20:49:17.820Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "browser-stand-in": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8358",
+      "claimedAt": "2026-12-31T20:49:17.820Z"
+    }
+  }
+}
