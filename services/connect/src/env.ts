@@ -15,6 +15,7 @@
  * account.overdeck.ai: `integration-install-start` answers `integration_not_configured`, the Linear and Slack
  * `/install` pages answer 503 and Jira reports paused (`jira: false`). Tokens, lists, allowlists and uninstalls
  * of existing installs keep working.
+ * Without FILES_BASE_URL (PAN-8329) no file can be sent to a Google Chat space and no link to one opens.
  */
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { AccountBinding } from './account-types.ts';
@@ -72,6 +73,8 @@ export interface Env {
   INTEGRATION_TOKEN_KEYS?: string;
   /** Var (PAN-6957): the account service origin, https://account.overdeck.ai, where install links pass the owner check. */
   ACCOUNT_BASE_URL?: string;
+  /** Var (PAN-8329): the host of the files sent to Google Chat spaces, https://files.overdeck.ai. Its links hold keys, so this Worker must never log request addresses. */
+  FILES_BASE_URL?: string;
 }
 
 /** Time, outbound HTTP and randomness are injected so tests control all three without waiting. */
@@ -203,15 +206,25 @@ export function parseGoogleChatConfig(env: Env): GoogleChatConfig | null {
 
 /** PAN-6957 D-12: the owner check's account origin: an https origin with no path, query, fragment or credentials; else null. */
 export function parseOwnerCheckConfig(env: Env): { accountBaseUrl: string } | null {
-  if (!present(env.ACCOUNT_BASE_URL)) return null;
+  const accountBaseUrl = httpsOrigin(env.ACCOUNT_BASE_URL);
+  return accountBaseUrl === null ? null : { accountBaseUrl };
+}
+
+/** PAN-8329 D-4: the origin that serves shared files and nothing else, under the same rule; null ⇒ no file can be shared. */
+export function filesBaseUrl(env: Env): string | null {
+  return httpsOrigin(env.FILES_BASE_URL);
+}
+
+function httpsOrigin(value: string | undefined): string | null {
+  if (!present(value)) return null;
   let url: URL;
   try {
-    url = new URL(env.ACCOUNT_BASE_URL.trim());
+    url = new URL(value.trim());
   } catch {
     return null;
   }
   if (url.protocol !== 'https:' || url.pathname !== '/' || url.search !== '' || url.hash !== '' || url.username !== '' || url.password !== '') return null;
-  return { accountBaseUrl: url.origin };
+  return url.origin;
 }
 
 /**

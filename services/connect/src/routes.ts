@@ -1,16 +1,19 @@
 /**
  * Route table and request pipeline for the connect service (PRD PAN-2356 WI-3).
  *
+ * PAN-8329: the host picks the table first. The files host serves the shared files only, and no other host does.
+ *
  * Order per request: match path → 404; match method → 405 with Allow; config gate → 503 for
  * everything but /healthz; handler.
  */
 import { directoryToken, verifyIdentity } from './account.ts';
 import type { Config, Deps, Env } from './env.ts';
-import { HDR_IDENTITY, INTERNAL, jiraInstallsOpen, parseConfig, parseGoogleChatConfig, parseLinearConfig, parseSlackConfig, parseTurnConfig } from './env.ts';
+import { filesBaseUrl, HDR_IDENTITY, INTERNAL, jiraInstallsOpen, parseConfig, parseGoogleChatConfig, parseLinearConfig, parseSlackConfig, parseTurnConfig } from './env.ts';
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
 import { GOOGLE_CHAT_PATHS } from './integrations/google-chat-api.ts';
 import { googleChatCallback, googleChatEvents, googleChatInstall } from './integrations/google-chat-routes.ts';
+import { SHARED_FILE_PATHS, sharedFileDownload, sharedFilePage } from './integrations/google-chat-shared-file-routes.ts';
 import { JIRA_PATHS } from './integrations/jira-api.ts';
 import { OWNER_PATHS, ownerReturn } from './integrations/install-owner.ts';
 import { jiraCallback, jiraInstall } from './integrations/jira-routes.ts';
@@ -100,15 +103,21 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: OWNER_PATHS['google-chat'], handler: ownerReturn('google-chat') },
 ];
 
+/** PAN-8329: the only routes of FILES_BASE_URL. */
+const FILE_ROUTES: Route[] = [
+  { method: 'GET', pattern: SHARED_FILE_PATHS.page, handler: sharedFilePage },
+  { method: 'GET', pattern: SHARED_FILE_PATHS.file, handler: sharedFileDownload },
+];
+
 function methodNotAllowed(allow: string[]): Response {
   return json({ error: 'method_not_allowed' }, 405, { Allow: allow.join(', ') });
 }
 
 export async function handle(req: Request, env: Env, deps: Deps): Promise<Response> {
-  const pathname = new URL(req.url).pathname;
+  const { origin, pathname } = new URL(req.url);
 
   const candidates: Array<{ route: Route; params: Record<string, string> }> = [];
-  for (const route of ROUTES) {
+  for (const route of origin === filesBaseUrl(env) ? FILE_ROUTES : ROUTES) {
     const params = matchPattern(route.pattern, pathname);
     if (params) candidates.push({ route, params });
   }
