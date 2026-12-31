@@ -4,17 +4,17 @@
     "created": "2026-12-31T21:34:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8251: Session Vault: on Windows, a code snapshot turns LF into CRLF when Git for Windows has its default settings",
-    "updated": "2026-12-31T21:34:59.082Z"
+    "updated": "2026-12-31T21:35:25.806Z"
   },
   "plan": {
     "id": "pan-8251",
     "title": "Session Vault: on Windows, a code snapshot turns LF into CRLF when Git for Windows has its default settings",
-    "status": "proposed",
+    "status": "running",
     "uid": "73b25b29-3c1b-42de-b7e5-d2988419581a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T21:34:07Z",
-    "updated": "2026-12-31T21:34:59.082Z",
+    "updated": "2026-12-31T21:35:25.806Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8251",
@@ -152,5 +152,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
