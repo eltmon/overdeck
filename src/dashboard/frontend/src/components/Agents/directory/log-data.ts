@@ -1,0 +1,136 @@
+/**
+ * The delegation log as the page reads and changes it (PAN-8211). One filter goes to the page of rows,
+ * the numbers and the export, so all three always show the same delegations. The filter is in the URL.
+ */
+import { useEffect, useState } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import type { DelegationCancelAnswer, DelegationLogOutcome, DelegationLogPage, DelegationLogRecord, DelegationLogSummary } from '@overdeck/contracts';
+
+import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
+
+const LOG = '/api/agent-directory/log';
+export const DELEGATION_LOG_KEY = 'delegation-log';
+export const LOG_DAYS = ['1', '7', '30', 'all'] as const;
+export type LogDays = (typeof LOG_DAYS)[number];
+
+export interface LogFilter {
+  days: LogDays;
+  project: string;
+  caller: string;
+}
+
+export class LogError extends Error {
+  constructor(readonly status: number) {
+    super(`The delegation log answered ${status}`);
+  }
+}
+
+/** `path` with the filter, for a request or a link. */
+export function logUrl(path: string, { days, project, caller }: LogFilter, cursor?: string): string {
+  const query = new URLSearchParams();
+  if (days !== 'all') query.set('windowHours', String(Number(days) * 24));
+  if (project) query.set('projectKey', project);
+  if (caller) query.set('callerId', caller);
+  if (cursor) query.set('cursor', cursor);
+  return `${LOG}${path}${query.size > 0 ? `?${query}` : ''}`;
+}
+
+async function read<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new LogError(response.status);
+  return response.json() as Promise<T>;
+}
+
+// Without a connection a request fails at once and says so, and the next interval asks again.
+const POLITE = { retry: false, networkMode: 'always', refetchIntervalInBackground: false } as const;
+
+export function useLogRows(filter: LogFilter) {
+  return useInfiniteQuery({
+    ...POLITE,
+    queryKey: [DELEGATION_LOG_KEY, 'rows', filter],
+    queryFn: ({ pageParam }) => read<DelegationLogPage>(logUrl('', filter, pageParam)),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
+    refetchInterval: 5_000,
+  });
+}
+
+export function useLogSummary(filter: LogFilter) {
+  return useQuery({
+    ...POLITE,
+    queryKey: [DELEGATION_LOG_KEY, 'summary', filter],
+    queryFn: () => read<DelegationLogSummary>(logUrl('/summary', filter)),
+    refetchInterval: 15_000,
+  });
+}
+
+/** The whole task; null when the log does not keep it. */
+export function useLogText(id: string, enabled: boolean) {
+  return useQuery({ ...POLITE, queryKey: [DELEGATION_LOG_KEY, 'text', id], queryFn: () => read<{ text: string | null }>(`${LOG}/${encodeURIComponent(id)}`), enabled });
+}
+
+/** Cancels what the operator saw. The server decides; a refusal says how the delegation is now. */
+export async function cancelDelegation({ id, revision }: DelegationLogRecord): Promise<DelegationCancelAnswer> {
+  const response = await fetch(`${LOG}/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST', credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify({ revision }),
+  });
+  if (!response.ok && response.status !== 409) throw new LogError(response.status);
+  return response.json() as Promise<DelegationCancelAnswer>;
+}
+
+/** Stops the worker of a running delegation with the stop route it has anyway. */
+export async function stopDelegatedWorker({ route, workerId }: DelegationLogRecord): Promise<void> {
+  const response = await fetch(`/api/${route === 'machine' ? 'fleet/' : ''}workers/${encodeURIComponent(workerId!)}/stop`, {
+    method: 'POST', credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: '{}',
+  });
+  if (!response.ok) throw new LogError(response.status);
+}
+
+const OUTCOME_TEXT: Record<DelegationLogOutcome, string> = {
+  completed: 'Done',
+  refused: 'Refused by Overdeck',
+  rejected: 'Refused by the target',
+  failed: 'Failed',
+  'timed-out': 'Out of time',
+  lost: 'Lost',
+  'not-delivered': 'Not sent',
+  'unknown-delivery': 'Not known whether it arrived',
+  canceled: 'Canceled',
+  stopped: 'Stopped',
+  'needs-input': 'Needs an answer',
+  'needs-sign-in': 'Needs your sign-in',
+};
+const RED: ReadonlySet<DelegationLogOutcome> = new Set(['failed', 'timed-out', 'lost', 'not-delivered', 'unknown-delivery']);
+
+export function stateOf({ state, queuePosition, outcome }: DelegationLogRecord): { text: string; tone: string } {
+  if (state === 'queued') return { text: `Waiting, number ${queuePosition ?? 1} in line`, tone: 'text-state-waiting' };
+  if (outcome === null) return { text: 'Running', tone: 'text-state-live' };
+  if (RED.has(outcome)) return { text: OUTCOME_TEXT[outcome], tone: 'text-state-stuck' };
+  if (outcome === 'needs-input' || outcome === 'needs-sign-in') return { text: OUTCOME_TEXT[outcome], tone: 'text-state-needs-you' };
+  return { text: OUTCOME_TEXT[outcome], tone: outcome === 'completed' ? 'text-state-done' : 'text-muted-foreground' };
+}
+
+function readFilter(): LogFilter {
+  const params = new URLSearchParams(window.location.search);
+  const days = params.get('days') as LogDays;
+  return { days: LOG_DAYS.includes(days) ? days : '7', project: params.get('logProject') ?? '', caller: params.get('askedBy') ?? '' };
+}
+
+export function useLogFilter(): [LogFilter, (patch: Partial<LogFilter>) => void] {
+  const [filter, setFilter] = useState(readFilter);
+  useEffect(() => {
+    const onPopState = () => setFilter(readFilter());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  return [filter, (patch) => {
+    const next = { ...filter, ...patch };
+    const url = new URL(window.location.href);
+    for (const [name, value] of [['days', next.days === '7' ? '' : next.days], ['logProject', next.project], ['askedBy', next.caller]] as const) {
+      if (value) url.searchParams.set(name, value);
+      else url.searchParams.delete(name);
+    }
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    setFilter(next);
+  }];
+}

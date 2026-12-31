@@ -10,7 +10,7 @@
  *
  * The delegation log (PAN-8211, `lib/fleet/log-query.ts`), never cached by a browser:
  *
- * - `GET /api/agent-directory/log?from=&before=&projectKey=&callerId=&limit=&cursor=` (`read:costs`): one page, newest first.
+ * - `GET /api/agent-directory/log?windowHours=&from=&before=&projectKey=&callerId=&limit=&cursor=` (`read:costs`): one page, newest first.
  * - `GET /api/agent-directory/log/summary` (`read:costs`): the numbers for the same filter.
  * - `GET /api/agent-directory/log/export.jsonl` (`read:costs`): the same filter, one JSON line for each delegation.
  * - `GET /api/agent-directory/log/:id` (`read:costs`): one delegation, with its text when that is kept.
@@ -116,6 +116,12 @@ export function parseDelegationFilter(query: URLSearchParams): DelegationFilter 
     const at = Date.parse(raw);
     if (Number.isNaN(at)) return { error: `${name} must be a date and time, such as 2026-12-31T00:00:00Z` };
     filter[field] = at;
+  }
+  const windowHours = query.get('windowHours');
+  if (windowHours !== null) {
+    if (filter.fromMs !== undefined) return { error: 'use windowHours or from, not both' };
+    if (!/^[1-9]\d{0,3}$/.test(windowHours)) return { error: 'windowHours must be an integer from 1 to 9999' };
+    filter.fromMs = Date.now() - Number(windowHours) * 3_600_000;
   }
   const projectKey = query.get('projectKey');
   const callerId = query.get('callerId');

@@ -144,7 +144,10 @@ describe('the numbers', () => {
     const { callers, projects } = (await call<DelegationLogSummary>('/summary?projectKey=one')).json;
     expect(callers.map(({ id }) => id)).toEqual(['agent-pan-1', 'conv-a']);
     expect(projects).toEqual(['one', 'two']);
-    for (const bad of ['?from=soon', '?limit=0', '?limit=201', '?limit=x']) expect((await call(bad)).status, bad).toBe(400);
+    later(3_600_000 - 1_500);
+    expect(await list('?windowHours=1')).toEqual([2, 1]);
+    expect(await list('?windowHours=2')).toEqual([2, 1, 0]);
+    for (const bad of ['?from=soon', '?limit=0', '?limit=201', '?limit=x', '?windowHours=0', '?windowHours=1.5', '?windowHours=1&from=2026-01-01T00:00:00Z']) expect((await call(bad)).status, bad).toBe(400);
   });
 
   it('takes the end of a worker from its report when the worker could not write to the log', async () => {

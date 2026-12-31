@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- PAN-8211 WI-3: clickable mockup of "Delegations" on the Agents page: who hands work to whom, how it
+     ends, what it costs, and the log itself. Broadsheet light tokens copied from
+     src/dashboard/frontend/src/index.css. All data is made up. ?state=empty | error | private. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delegations mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--cost:#0e7490;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--border)}header b{font-weight:500;flex:1}
+main{max-width:1100px;margin:auto;padding:16px}h2{font-size:14px;font-weight:500;margin:28px 0 8px}p{margin:0}.muted{color:var(--muted-foreground)}
+.filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted-foreground)}
+select,button{font:inherit;color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:2px 10px}
+a{color:var(--primary)}.export{margin-left:auto;min-height:32px;display:inline-flex;align-items:center}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.sum{margin-top:16px}.cost{color:var(--cost)}table{width:100%;border-collapse:collapse}th{font-weight:400;text-align:right;color:var(--muted-foreground);font-size:12px}
+th:first-child,td:first-child{text-align:left}td{text-align:right;font-variant-numeric:tabular-nums;border-top:1px solid var(--border);padding:8px 0 8px 16px}td:first-child{padding-left:0}td small{display:block;color:var(--muted-foreground);font-size:11px}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--border);padding:8px 0}.row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.open{flex:1 1 280px;min-width:0;border:0;padding:4px 0;text-align:left;background:none;cursor:pointer;overflow-wrap:anywhere}.err{color:var(--destructive)}
+dl{display:grid;grid-template-columns:110px 1fr;gap:2px 12px;margin:8px 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:640px){thead{position:absolute;clip-path:inset(50%)}tr{display:block;border-top:1px solid var(--border);padding:8px 0}td{display:flex;justify-content:space-between;border:0;padding:2px 0;text-align:right}td:first-child{font-weight:500}td[data-l]::before{content:attr(data-l);color:var(--muted-foreground)}select,button,.export{min-height:44px}.export{margin-left:0}}
+</style></head>
+<body>
+<header><b>Agents</b><a href="#">Live</a><a href="#">History</a></header>
+<main>
+<div class="filters">
+<label>Time<select id="time"><option value="1">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label>
+<label>Project<select id="project"><option value="">All projects</option><option>overdeck</option><option>website</option></select></label>
+<label>Asked by<select id="who"><option value="">Everyone</option><option>work</option><option>review</option><option>operator</option></select></label>
+<a class="export" href="#" id="export">Export as JSONL</a></div>
+<div id="view" aria-live="polite"></div>
+</main>
+<script>
+const state=new URLSearchParams(location.search).get('state');
+const rows=[
+ {id:1,age:0,who:'work',to:'glm-5.4',project:'overdeck',what:'Find every caller of openDelegation.',s:'Waiting, number 1 in line',tags:['read-only'],wait:1},
+ {id:2,age:0,who:'work',to:'glm-5.4',project:'overdeck',what:'Run the parser tests.',s:'Running',tags:['docker']},
+ {id:3,age:0,who:'review',to:'desk',project:'website',what:'Render the film on the GPU.',s:'Done',tags:['gpu'],min:12},
+ {id:4,age:3,who:'operator',to:'agents.example.com/research',project:'website',what:'Compare March prices.',s:'Refused',why:'The day budget is used up.',tags:[]},
+ {id:5,age:3,who:'work',to:'glm-5.4',project:'overdeck',what:'Write the fixture.',s:'Done',tags:['read-only'],min:4,cost:.31,est:1.9},
+ {id:6,age:4,who:'work',to:'glm-5.4',project:'overdeck',what:'Fix the flaky test.',s:'Failed',tags:['docker'],min:9,cost:.12,est:.8},
+ ...[12,14,15,18,20,22].map((age,i)=>({id:10+i,age,who:'review',to:'desk',project:'website',what:'Render take '+(i+1)+'.',s:i%3?'Done':'Lost',tags:['gpu'],min:20}))];
+const $=q=>document.querySelector(q),usd=n=>'<span class="cost">$'+n.toFixed(2)+'</span>';let open=null,said='';
+const rate=(n,of)=>of?Math.round(100*n/of)+'%<small>'+n+' of '+of+'</small>':'Unavailable';
+function group(list,keys){const by={};for(const r of list)for(const k of keys(r))(by[k]??=[]).push(r);return Object.entries(by).sort((a,b)=>b[1].length-a[1].length)}
+function table(name,first,groups){return '<h2 id="'+first+'">'+name+'</h2>'+(groups.length?'<table aria-labelledby="'+first+'"><thead><tr><th>'+first+'</th><th>Delegations</th><th>Refused</th><th>Failed</th><th>Cost</th><th>Estimate, on the model of the caller</th></tr></thead><tbody>'+groups.map(([k,l])=>{
+ const n=f=>l.filter(f).length,answered=n(r=>!r.wait&&r.s!='Canceled'),bad=n(r=>['Failed','Lost'].includes(r.s)),fin=bad+n(r=>r.s=='Done'),c=l.filter(r=>r.cost),started=n(r=>!r.wait&&!['Refused','Canceled'].includes(r.s)),sum=f=>c.reduce((a,r)=>a+r[f],0);
+ return '<tr><td>'+k+'</td><td data-l="Delegations">'+l.length+'</td><td data-l="Refused"><span>'+rate(n(r=>r.s=='Refused'),answered)+'</span></td><td data-l="Failed"><span>'+rate(bad,fin)+'</span></td><td data-l="Cost"><span>'+(c.length?usd(sum('cost'))+'<small>known for '+c.length+' of '+started+'</small>':'Unavailable')+'</span></td><td data-l="Estimate"><span>'+(c.length?usd(sum('est'))+'<small>about '+usd(sum('est')-sum('cost'))+' saved, '+c.length+' compared</small>':'Unavailable')+'</span></td></tr>'}).join('')+'</tbody></table>':'<p class="muted">None in this time.</p>')}
+function draw(){const v=$('#view');
+ if(state=='private')return v.innerHTML='<p class="sum">The delegation log is private. Ask the person who runs this Overdeck.</p>';
+ if(state=='error')return v.innerHTML='<p class="sum err" role="alert">The delegations could not be loaded. <button>Try again</button></p>';
+ const l=state=='empty'?[]:rows.filter(r=>r.age<$('#time').value&&(!$('#project').value||r.project==$('#project').value)&&(!$('#who').value||r.who==$('#who').value));
+ if(!l.length)return v.innerHTML='<p class="sum muted">No delegations in this time. A row appears here when an agent hands work to a worker, another machine or an external agent.</p>';
+ v.innerHTML=table('Common pairings','Pair',group(l,r=>[r.who+' → '+r.to]))+table('Capabilities','Capability',group(l,r=>r.tags))+'<h2>Delegations</h2><p role="status">'+said+'</p><ul>'+l.map(r=>'<li><div class="row"><button class="open" aria-expanded="'+(open==r.id)+'" data-open="'+r.id+'">'+r.what+'<br><span class="muted">'+r.who+' → '+r.to+'</span></button><span class="'+(['Failed','Lost'].includes(r.s)?'err':'')+'">'+r.s+'</span>'+(r.wait?'<button data-cancel="'+r.id+'">Cancel</button>':'')+'</div>'+(open==r.id?'<dl><dt>Chosen by</dt><dd>The configured default</dd><dt>Capabilities</dt><dd>'+(r.tags.join(', ')||'None asked for')+'</dd><dt>Time</dt><dd>'+(r.min?r.min+' min':'Unavailable')+'</dd>'+(r.why?'<dt>Reason</dt><dd>'+r.why+'</dd>':'')+'<dt>Evidence</dt><dd>'+(r.wait||r.s=='Refused'||r.s=='Canceled'?'No worker started':'<a href="#">Open the worker</a>')+'</dd></dl>':'')+'</li>').join('')+'</ul>'}
+document.addEventListener('change',()=>{said='';draw()});
+document.addEventListener('click',e=>{const d=e.target.closest('button')?.dataset??{};if(d.open){open=open==d.open?null:+d.open;draw();$('[data-open="'+d.open+'"]').focus()}if(d.cancel){const r=rows.find(r=>r.id==d.cancel);r.s='Canceled';r.wait=0;said='Canceled. Nothing was started.';draw()}if(e.target.closest('a'))e.preventDefault()});
+draw();
+</script></body></html>

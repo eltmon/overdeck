@@ -1,0 +1,152 @@
+// playwright-ci: exclude needs the built dashboard (`npm run build`), as the other isolated-dashboard specs do
+/**
+ * PAN-8211: the delegation log on the real Agents page, at desktop and phone width. The refused request
+ * goes through the real worker door of an isolated dashboard. The other rows are copies of it, because
+ * a real one would start an agent. Only the offline and the private state are stubbed.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { expect, test, type Page } from '@playwright/test';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { fetchForRoute } from './fixtures/route-teardown.js';
+
+const HOUR = 3_600_000;
+let dashboard: IsolatedDashboard;
+let db: DatabaseSync;
+
+/** A copy of the refused row, with other values. */
+function copy(id: string, values: Record<string, string | number | null>): void {
+  db.prepare(`CREATE TEMP TABLE one AS SELECT * FROM delegation_log WHERE state = 'ended' AND outcome = 'refused' LIMIT 1`).run();
+  const row: Record<string, string | number | null> = { id, fingerprint: id, caller_kind: 'agent', caller_id: 'agent-pan-1', caller_label: 'work', reason: null, revision: 1, ...values };
+  db.prepare(`UPDATE one SET ${Object.keys(row).map((name) => `${name} = ?`).join(', ')}`).run(...Object.values(row));
+  db.prepare('INSERT OR REPLACE INTO delegation_log SELECT * FROM one').run();
+  db.prepare('DROP TABLE one').run();
+}
+
+const waiting = (id: string, summary: string) => copy(id, { state: 'queued', outcome: null, ended_at: null, summary, requested_at: Date.now(), queued_at: Date.now() });
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000);
+  dashboard = await startIsolatedDashboard();
+  const token = readFileSync(join(dashboard.home, 'internal-token'), 'utf8').trim();
+  const refused = await fetch(`${dashboard.baseUrl}/api/workers`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-overdeck-internal-token': token, origin: dashboard.baseUrl },
+    body: JSON.stringify({ issueId: 'NOPE-1', prompt: 'Ask for work in a project that nobody registered.', model: 'glm-5.4' }),
+  });
+  expect(refused.status).toBeGreaterThanOrEqual(400);
+  db = new DatabaseSync(join(dashboard.home, 'overdeck.db'), { timeout: 5_000 });
+
+  const start = Date.now() - 5 * HOUR;
+  for (let n = 1; n <= 3; n += 1) {
+    const at = start + n * 60_000;
+    copy(`dlg_done_${n}`, {
+      state: 'ended', outcome: n === 3 ? 'failed' : 'completed', worker_id: `agent-pan-1-worker-${n}`, caller_model: 'claude-opus-5', target_model: 'glm-5.4',
+      capabilities: '["docker"]', summary: `Run test file ${n}.`, requested_at: at, started_at: at, ended_at: at + 90_000,
+    });
+    db.prepare('INSERT INTO cost_events (ts, agent_id, model, input, output, cache_read, cache_write, cost, cost_basis) VALUES (?, ?, ?, 100000, 5000, 0, 0, 0.16, ?)').run(at + 1_000, `agent-pan-1-worker-${n}`, 'glm-5.4', 'reported');
+  }
+  for (let n = 1; n <= 6; n += 1) {
+    const at = Date.now() - (10 + n) * 24 * HOUR;
+    copy(`dlg_desk_${n}`, {
+      state: 'ended', outcome: 'completed', route: 'machine', worker_id: `agent-pan-2-worker-${n}`, caller_id: 'agent-pan-2-review', caller_label: 'review',
+      target_kind: 'machine', target_id: 'env-desk', target_label: 'desk', capabilities: '["gpu"]', summary: `Render take ${n}.`, requested_at: at, started_at: at, ended_at: at + 600_000,
+    });
+  }
+});
+test.afterAll(async () => {
+  db?.close();
+  await dashboard?.stop();
+});
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('overdeck:ui-mode', 'advanced');
+    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
+  });
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
+    if (!fetched) return;
+    await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
+  });
+});
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
+const log = (page: Page) => page.locator('[data-component="delegation-log"]');
+const open = (page: Page, query = '') => page.goto(`${dashboard.baseUrl}/agents?view=log${query}`, { waitUntil: 'domcontentloaded' });
+const topPair = (page: Page) => log(page).getByRole('table', { name: 'Common pairings' }).getByRole('row').nth(1);
+const row = (page: Page, summary: string) => log(page).locator('[data-component="delegation-row"]').filter({ hasText: summary });
+
+for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`the top pair changes with the time, and every unknown says so (${name})`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    await open(page);
+    await expect(topPair(page)).toContainText('work → glm-5.4', { timeout: 15_000 });
+    await expect(topPair(page)).toContainText('33%');
+    await expect(topPair(page)).toContainText('1 of 3');
+    await expect(topPair(page)).toContainText('Estimate: about');
+    await log(page).getByLabel('Time').selectOption('30');
+    await expect(topPair(page)).toContainText('review → desk');
+    await expect(topPair(page)).toContainText('Unavailable');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath('numbers.png') });
+
+    await log(page).getByLabel('Asked by').selectOption('agent-pan-2-review');
+    await expect(row(page, 'Run test file 1.')).toHaveCount(0);
+    const link = log(page).getByRole('link', { name: 'Export as JSONL' });
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    const lines = readFileSync(await download.path(), 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line) as { caller: { label: string } });
+    expect(lines.map(({ caller }) => caller.label)).toEqual(Array(6).fill('review'));
+  });
+
+  test(`a refused request says why (${name})`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    await open(page);
+    const refused = row(page, 'Ask for work in a project that nobody registered.');
+    await expect(refused).toContainText('Refused by Overdeck', { timeout: 15_000 });
+    await refused.getByRole('button').click();
+    await expect(refused).toContainText('No worker started');
+    await expect(refused.getByText('Reason', { exact: true })).toBeVisible();
+    await refused.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('refused.png') });
+  });
+
+  test(`the keyboard cancels a waiting delegation, and a reload shows the same end (${name})`, async ({ page }, info) => {
+    const summary = `Wait for a place, ${name}.`;
+    waiting(`dlg_wait_${name}`, summary);
+    await page.setViewportSize(size);
+    await open(page);
+    await expect(row(page, summary)).toContainText('Waiting, number 1 in line', { timeout: 15_000 });
+    const cancel = log(page).getByRole('button', { name: `Cancel: ${summary}` });
+    if (name === 'phone') expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await cancel.focus();
+    await page.keyboard.press('Enter');
+    await expect(log(page).getByRole('status')).toHaveText('Canceled. Nothing was started.');
+    await expect(row(page, summary).getByRole('button')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(row(page, summary)).toContainText('No worker started');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(row(page, summary).locator('[data-component="delegation-state"]')).toHaveText('Canceled', { timeout: 15_000 });
+    await expect(cancel).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('canceled.png') });
+  });
+
+  test(`empty, offline and private each say what they are (${name})`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    await open(page, '&askedBy=nobody');
+    await expect(log(page)).toContainText('No delegations here.', { timeout: 15_000 });
+    await page.screenshot({ path: info.outputPath('empty.png') });
+
+    await page.route('**/api/agent-directory/log**', (route) => route.abort());
+    await open(page);
+    await expect(log(page).getByRole('alert')).toContainText('The delegations could not be loaded.', { timeout: 15_000 });
+    await page.screenshot({ path: info.outputPath('offline.png') });
+    await page.unroute('**/api/agent-directory/log**');
+    await log(page).getByRole('button', { name: 'Try again' }).press('Enter');
+    await expect(topPair(page)).toContainText('work → glm-5.4');
+
+    await page.route('**/api/agent-directory/log**', (route) => route.fulfill({ status: 403, json: { code: 'not-allowed', error: 'A private task.' } }));
+    await open(page);
+    await expect(log(page)).toHaveText('The delegation log is private. Ask the person who runs this Overdeck.', { timeout: 15_000 });
+  });
+}
