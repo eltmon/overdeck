@@ -1,5 +1,5 @@
 import type { Role } from './role.js';
-import { paneHasBlockingChoiceMenu } from '../pane-choice-menu.js';
+import { paneHasBlockingChoiceMenu, resumeSummaryChoiceIndex } from '../pane-choice-menu.js';
 import {
   answerSessionPaneChoice,
   captureSessionPaneChoice,
@@ -11,12 +11,6 @@ import {
 import type { AgentPaneRef } from '../terminal-backends/types.js';
 
 const AUTONOMOUS_RESUME_ROLES = new Set<Role>(['work', 'review', 'test', 'strike']);
-const RESUME_SUMMARY_LABEL = 'Resume from summary';
-const RESUME_GATE_LABELS = [
-  RESUME_SUMMARY_LABEL,
-  'Resume full session as-is',
-  "Don't ask me again",
-];
 
 export type AgentResumePanePreparation =
   | { ready: true; action: 'clear' | 'resumed-from-summary' }
@@ -95,14 +89,8 @@ export async function prepareAutonomousAgentResumePane(
     return { ready: false, reason: `pane is blocked on a choice menu that role=${role} may not answer automatically` };
   }
 
-  const labels = choice.options.map((option) => option.label);
-  const summaryIndex = choice.options.findIndex((option) => (
-    option.label === RESUME_SUMMARY_LABEL && option.recommended
-  ));
-  const isResumeSummaryGate = choice.options.length === RESUME_GATE_LABELS.length
-    && RESUME_GATE_LABELS.every((label) => labels.includes(label))
-    && summaryIndex >= 0;
-  if (!isResumeSummaryGate) {
+  const summaryIndex = resumeSummaryChoiceIndex(choice);
+  if (summaryIndex === null) {
     return { ready: false, reason: 'pane is blocked on a choice menu other than the Claude resume-summary gate' };
   }
 

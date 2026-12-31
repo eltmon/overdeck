@@ -13,18 +13,10 @@ import type { Role } from '../role.js';
 import { prepareAutonomousAgentResumePane } from '../resume-pane-choice.js';
 import type { AgentPaneRef } from '../../terminal-backends/types.js';
 import { CLAUDE_ACCOUNT_DIALOG, CLAUDE_COPY_CONFIRMATION } from '../../../../tests/fixtures/claude-account-dialog.js';
-
-const RESUME_GATE_MENU = [
-  'This session is 4h 5m old and 146.9k tokens.',
-  '',
-  'Resuming the full session will consume a substantial portion of your usage limits. We recommend resuming from a summary.',
-  '',
-  '❯ 1. Resume from summary (recommended)',
-  '  2. Resume full session as-is',
-  "  3. Don't ask me again",
-  '',
-  'Enter to confirm · Esc to cancel',
-].join('\n');
+import {
+  CLAUDE_RESUME_QUESTION_NEW,
+  CLAUDE_RESUME_QUESTION_OLD,
+} from '../../../../tests/fixtures/claude-resume-question.js';
 
 const PERMISSION_MENU = [
   'Claude needs your permission to use Bash',
@@ -66,11 +58,19 @@ function paneDeps(initialPane: string, afterAnswer = CLEAR_COMPOSER) {
   };
 }
 
+const SCREENS = [
+  ['old', CLAUDE_RESUME_QUESTION_OLD],
+  ['new', CLAUDE_RESUME_QUESTION_NEW],
+] as const;
+const ROLES_BY_SCREEN = SCREENS.flatMap(([words, screen]) => (
+  (['work', 'review', 'test', 'strike'] as Role[]).map((role) => [role, words, screen] as const)
+));
+
 describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
-  it.each<Role>(['work', 'review', 'test', 'strike'])(
-    'selects Resume from summary for autonomous %s agents before continuation delivery',
-    async (role) => {
-      const deps = paneDeps(RESUME_GATE_MENU);
+  it.each(ROLES_BY_SCREEN)(
+    'selects Resume from summary for autonomous %s agents on the %s screen',
+    async (role, _words, screen) => {
+      const deps = paneDeps(screen);
 
       const result = await prepareAutonomousAgentResumePane('agent-pan-3411', role, deps);
 
@@ -78,6 +78,18 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
       expect(deps.sendKey.mock.calls.map(([, key]) => key)).toEqual(['Enter']);
     },
   );
+
+  it.each([
+    ['the full-session option', ['❯ 1. Resume from summary (recommended)', "  2. Don't ask again"]],
+    ['a recommended summary option', ['❯ 1. Resume from summary', '  2. Resume full session as-is', "  3. Don't ask again"]],
+  ])('sends no key to a menu that lacks %s', async (_missing, rows) => {
+    const deps = paneDeps([...rows, '', 'Enter to confirm · Esc to cancel'].join('\n'));
+
+    const result = await prepareAutonomousAgentResumePane('agent-pan-3411', 'work', deps);
+
+    expect(result.ready).toBe(false);
+    expect(deps.sendKey).not.toHaveBeenCalled();
+  });
 
   it('passes through immediately when the resumed session already has a composer', async () => {
     const deps = paneDeps(CLEAR_COMPOSER);
@@ -101,7 +113,7 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
   });
 
   it('does not auto-answer the resume gate for roles outside the autonomous delivery set', async () => {
-    const deps = paneDeps(RESUME_GATE_MENU);
+    const deps = paneDeps(CLAUDE_RESUME_QUESTION_OLD);
 
     const result = await prepareAutonomousAgentResumePane('agent-pan-3411-plan', 'plan', deps);
 
@@ -137,7 +149,7 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
   });
 
   it('fails closed when the typed pane-choice door cannot dismiss the menu', async () => {
-    const deps = paneDeps(RESUME_GATE_MENU, RESUME_GATE_MENU);
+    const deps = paneDeps(CLAUDE_RESUME_QUESTION_OLD, CLAUDE_RESUME_QUESTION_OLD);
 
     const result = await prepareAutonomousAgentResumePane('agent-pan-3411', 'work', deps);
 
@@ -175,8 +187,8 @@ describe('prepareAutonomousAgentResumePane on a Herdr pane (review of #3992, M2)
     });
   }
 
-  it('reads the Herdr pane and selects Resume from summary with pane.send_keys', async () => {
-    herdrScreens(RESUME_GATE_MENU, RESUME_GATE_MENU, CLEAR_COMPOSER);
+  it.each(SCREENS)('selects Resume from summary with one pane.send_keys on the %s screen', async (_words, screen) => {
+    herdrScreens(screen, screen, CLEAR_COMPOSER);
 
     const result = await prepareAutonomousAgentResumePane('agent-pan-3960', 'work', {
       pane,
@@ -188,7 +200,8 @@ describe('prepareAutonomousAgentResumePane on a Herdr pane (review of #3992, M2)
       'pane.read',
       expect.objectContaining({ pane_id: 'w1:p7', source: 'visible' }),
     );
-    expect(herdrApi.call).toHaveBeenCalledWith('pane.send_keys', { pane_id: 'w1:p7', keys: ['enter'] });
+    expect(herdrApi.call.mock.calls.filter(([method]) => method === 'pane.send_keys'))
+      .toEqual([['pane.send_keys', { pane_id: 'w1:p7', keys: ['enter'] }]]);
   });
 
   it('refuses to resume when the Herdr pane shows a permission menu the card parser drops', async () => {
