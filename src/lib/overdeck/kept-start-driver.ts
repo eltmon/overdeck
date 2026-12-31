@@ -115,16 +115,16 @@ type Settled = 'delivered' | 'not-sent' | 'unknown' | 'not-ours';
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The signed-in answers of the last two seconds. */
+/** The signed-in answers of the last two seconds. A project can sign in, so each folder has its own. */
 function withSharedSignIn(deps: StartReadinessDeps): StartReadinessDeps {
   const answers = new Map<string, { at: number; answer: ReturnType<StartReadinessDeps['signInGap']> }>();
   return {
     ...deps,
-    signInGap: (harness, model) => {
-      const key = `${harness}\0${model ?? ''}`;
+    signInGap: (harness, model, folder) => {
+      const key = [harness, model, folder.cwd, folder.issueId].join('\0');
       const known = answers.get(key);
       if (known && deps.now() - known.at < SIGN_IN_ANSWER_MS) return known.answer;
-      const answer = deps.signInGap(harness, model);
+      const answer = deps.signInGap(harness, model, folder);
       answers.set(key, { at: deps.now(), answer });
       return answer;
     },

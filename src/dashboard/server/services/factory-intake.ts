@@ -150,6 +150,7 @@ export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps
   };
   return {
     name: provider,
+    account: ({ installationId }) => installationId,
     async allowed({ installationId, actorId }) {
       const install = await deps.installs.get(provider, installationId, { fresh: true });
       return install !== null && [install.installer, ...install.allowlist].some(({ id }) => id === actorId);

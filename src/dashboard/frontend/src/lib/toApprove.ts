@@ -8,7 +8,7 @@
  */
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
-import type { DelegationProvider, ToApproveDecided, ToApproveEntry, ToApproveFeed } from '@overdeck/contracts';
+import { AUTOMATIC_SECONDS, type DelegationProvider, type ToApproveDecided, type ToApproveEntry, type ToApproveFeed } from '@overdeck/contracts';
 
 import { fetchWithTimeout } from './apiFetch';
 import { useNeedsYouPolling } from './needsYouPush';
@@ -52,6 +52,11 @@ export function showsToApprove(feed: ToApproveFeed): boolean {
 
 export function writerOf(entry: Pick<ToApproveEntry | ToApproveDecided, 'writerId' | 'writerName'>): string {
   return entry.writerName ?? entry.writerId;
+}
+
+/** The page's own shortcuts must not act on typing; Escape and Tab belong to the panel around it. */
+export function keepKeys(event: { key: string; stopPropagation(): void }): void {
+  if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
 }
 
 /** What the owner typed or chose for one entry; a missing field is as it came. */
@@ -109,19 +114,49 @@ export async function fetchToApproveFile(id: string, n: number, type: string, si
 }
 
 /** Approves the text as it is on the page now, with the revision that the owner read, and the files that the card shows. */
-export function approveEntry({ id, revision, text, attachments }: ToApproveEntry, draft: ToApproveDraft = {}): Promise<Decision> {
+export function approveEntry({ id, revision, text, attachments, automatic }: ToApproveEntry, draft: ToApproveDraft = {}): Promise<Decision> {
   const edited = draft.text ?? text;
+  // While it counts, the card shows the choice that the machine stored.
+  const answerFirst = automatic?.countdown ? undefined : draft.answerFirst;
   return post(`${encodeURIComponent(id)}/approve`, {
     revision,
     ...(edited === text ? {} : { text: edited }),
     ...(draft.projectKey ? { projectKey: draft.projectKey } : {}),
-    ...(draft.answerFirst === undefined ? {} : { answerFirst: draft.answerFirst }),
+    ...(answerFirst === undefined ? {} : { answerFirst }),
     ...(attachments?.state === 'ready' ? { withFiles: true } : {}),
   });
 }
 
 export function declineEntry({ id, revision }: ToApproveEntry, reason: string): Promise<Decision> {
   return post(`${encodeURIComponent(id)}/decline`, { revision, ...(reason.trim() ? { reason: reason.trim() } : {}) });
+}
+
+/** The seconds that the owner typed, or null when a countdown cannot have them. */
+export function automaticSecondsOf(typed: string): number | null {
+  const seconds = /^\d+$/.test(typed.trim()) ? Number(typed) : NaN;
+  return seconds >= AUTOMATIC_SECONDS.min && seconds <= AUTOMATIC_SECONDS.max ? seconds : null;
+}
+
+/** Lets the messages of this writer go on by themselves (PAN-8246). This one goes on with the choice that the card shows. */
+export function switchOnAutomatic({ id }: ToApproveEntry, seconds: number, answerFirst?: boolean): Promise<Decision> {
+  return post(`${encodeURIComponent(id)}/automatic`, { seconds, ...(answerFirst === undefined ? {} : { answerFirst }) });
+}
+
+/** Stops the countdown of this message only. */
+export function holdEntry({ id, revision }: ToApproveEntry): Promise<Decision> {
+  return post(`${encodeURIComponent(id)}/hold`, { revision });
+}
+
+/** Stores the choice while the message counts, because at zero nobody asks the page. */
+export function storeAnswerFirst({ id, revision }: ToApproveEntry, answerFirst: boolean): Promise<Decision> {
+  return post(`${encodeURIComponent(id)}/answer-first`, { revision, answerFirst });
+}
+
+export type PeopleChange = { readonly id: string; readonly seconds: number } | { readonly id: string; readonly remove: true } | { readonly paused: boolean };
+
+/** Changes or removes the rule for one person, or pauses all of them. */
+export function changePeople(change: PeopleChange): Promise<Decision> {
+  return post('people', { ...change });
 }
 
 export async function markNoticeSeen(client: QueryClient): Promise<void> {

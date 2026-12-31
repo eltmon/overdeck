@@ -13,7 +13,7 @@
   outline-offset: -2px;
 }
 .header, .field, .scopes, .filters, .filters label, .footer, .row, .meta,
-.heading, .heading button, .row a {
+.heading, .heading button, .row > a {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -55,7 +55,7 @@
   color: var(--primary-ink, var(--foreground));
   border-color: var(--primary);
 }
-.palette :is(button, a, select):hover { background: var(--accent); }
+.palette :is(button, .row > a, select):hover { background: var(--accent); }
 .filters { flex-wrap: wrap; padding: 9px 18px; font-size: 12px; }
 .filters select {
   background: var(--surface-overlay-field, var(--background));
@@ -72,13 +72,13 @@
 }
 .heading { padding: 3px 10px; min-height: 42px; font-weight: 500; }
 .heading button, .footer span { margin-left: auto; }
-.heading button, .row a, .field button, .more, .status button {
+.heading button, .row > a, .field button, .more, .status button {
   color: var(--primary-ink, var(--foreground));
   font-size: 12px;
   min-height: 34px;
 }
 .row { gap: 0; }
-.row a { padding-inline: 10px; }
+.row > a { padding-inline: 10px; }
 .item {
   display: flex;
   align-items: flex-start;
@@ -130,7 +130,7 @@
   .filters label:has(input) { flex-direction: row; gap: 6px; align-items: center; min-height: 32px; }
   .filters select { max-width: 30vw; }
   .list { padding-inline: 5px; }
-  .date, .footer, .row a span { display: none; }
+  .date, .footer, .row > a span { display: none; }
   .meta time { display: inline; }
-  .row a { padding-inline: 12px; min-height: 44px; }
+  .row > a { padding-inline: 12px; min-height: 44px; }
 }

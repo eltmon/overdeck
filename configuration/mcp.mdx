@@ -31,6 +31,7 @@ There is no second path to any operation.
 | --- | --- | --- |
 | `list_machines` | Lists this machine and its linked machines with their state, load and capability tags. | `read:state` |
 | `get_plan_usage` | Reads plan usage: 5-hour, weekly and model-scoped limits, resets and credits for the Claude and Codex accounts ([Plan usage](/features/usage)). Account emails are left out. Makes no model call. | `read:state` |
+| `list_bots` | Lists the bots of this Overdeck: `managed` ones it keeps on a chosen computer and `connected` ones that signed in, each with its id. A connected bot sees no other connected bot ([Managed bots](/configuration/bots#managed-bots)). | `read:state` |
 | `list_conversations` | Lists recent conversations with status, harness, model, parent and pending input. `approvalWaitingSince` means a tool call has waited for permission since then, so the conversation is mid-turn, not finished. `limit` 1 to 200, default 50. | `read:conversations` |
 | `search_conversations` | Searches conversations on this machine and every online linked machine by title and transcript text. On no match, a second text block says why, from this machine's transcript index (index off, unavailable, empty, or a recent embedding failure), and how many linked machines also searched or could not be searched. `query`, `limit` 1 to 50, default 20. | `read:conversations` |
 | `read_conversation` | Reads one conversation's messages in chronological order. `conversation` is the name, the numeric id from a `/conv/<id>` dashboard link, or `@<machine>/<name>`. `limit` (1 to 200) returns only the newest rows on the first read, where a row is one message or one run of tool calls; pass the returned `window.cursor` as `before` for older rows. `approvalWaitingSince` is set while a tool call waits for permission. | `read:conversations` |
@@ -85,14 +86,14 @@ A conversation row from a linked machine carries that machine's name for its
 project when the machine sends one, and `null` otherwise.
 
 `tools/list` shows only the tools whose scope the token holds, so a
-`read:state` token sees only `list_machines`, `get_plan_usage`, the four
+`read:state` token sees only `list_machines`, `get_plan_usage`, `list_bots`, the four
 order-book read tools and `list_skill_packs`. Calling a tool the token cannot see answers `Unknown tool <name>`.
 Tools for managed agents are listed only to agent tokens. An isolated agent's
 token (see [Agent isolation](/configuration/agent-isolation)) does not see the
 tools whose routes always refuse it: `search_conversations`,
 `list_pending_input`, `start_conversation`, `start_worker`, `start_issue`, the
 six order-book write tools and `preview_skill_pack`, `add_skill_pack` and
-`set_skill_pack`, and `send_bot_task`. It starts workers and lanes with
+`set_skill_pack`, `send_bot_task`, and `list_bots`. It starts workers and lanes with
 `delegate_task` and `lane_start`.
 
 The order-book tools write the same files the Order books page writes. Like

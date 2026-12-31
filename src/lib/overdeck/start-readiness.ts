@@ -8,8 +8,6 @@
  * missing API key. A probe that fails, hangs or answers something else lets it start, because the
  * launch then says what is wrong. No line names a tool or a command that the user did not choose.
  */
-import { execFile } from 'node:child_process';
-
 import {
   getHarnessBehavior,
   isSettingsPlaceId,
@@ -19,6 +17,7 @@ import {
 } from '@overdeck/contracts';
 
 import { buildSpawnEnvForModel, ChatGptSignInMissingError, getProviderEnvForModel, ProviderKeyMissingError } from '../agents/provider-env.js';
+import { readClaudeStatus, type SessionFolder } from '../claude-code/sign-in-status.js';
 import { CODING_AGENT_SETUP, readCodingAgentSignIn } from '../coding-agent-readiness.js';
 import { classifyNativeCodexAuth } from '../codex-auth.js';
 import { loadConfigSync } from '../config-yaml.js';
@@ -39,7 +38,7 @@ import {
 import { herdrSessionName } from '../terminal-backends/select.js';
 
 /** What the check needs to know about a conversation. */
-export interface StartReadinessSubject {
+export interface StartReadinessSubject extends SessionFolder {
   readonly harness: RuntimeName | null;
   readonly model: string | null;
 }
@@ -59,14 +58,13 @@ export interface StartReadinessDeps {
   /** The API key or the sign-in without which the launch refuses the model's provider. */
   readonly providerGap: (harness: RuntimeName, model: string) => Promise<CredentialGap | null>;
   /** Null: signed in, or nobody can tell. */
-  readonly signInGap: (harness: RuntimeName, model: string | null) => Promise<CredentialGap | null>;
+  readonly signInGap: (harness: RuntimeName, model: string | null, folder: SessionFolder) => Promise<CredentialGap | null>;
 }
 
 export type StartReadiness = { ready: true } | { ready: false; wait: ConversationStartWait };
 
 /** A probe that takes longer holds nothing. */
 const PROBE_LIMIT_MS = 10_000;
-const CLAUDE_STATUS_LIMIT_MS = 5_000;
 const LONG_INSTALL_MS = 2 * 60_000;
 /** A finished set-up whose result is gone again after this time is done once more, not called failed. */
 const REPAIR_AFTER_MS = 5 * 60_000;
@@ -75,22 +73,19 @@ interface HarnessStart {
   /** The launch puts the provider's key or sign-in into the agent's environment, and fails without it. */
   readonly needsProviderEnv: boolean;
   /** Absent: no way to ask this agent whether it is signed in. */
-  readonly signInGap?: (model: string | null) => Promise<CredentialGap | null>;
+  readonly signInGap?: (model: string | null, folder: SessionFolder) => Promise<CredentialGap | null>;
 }
 
 const SIGN_IN: CredentialGap = { kind: 'sign-in' };
 
 const providerOf = (model: string | null): string | null => (model ? getProviderForModel(model).name : null);
 
-/** `claude auth status` prints JSON with both answers, and exits 1 when signed out. */
-async function claudeSignInGap(model: string | null): Promise<CredentialGap | null> {
+/** `claude auth status` prints JSON with both answers. It is asked for the folder, because a project can sign in. */
+async function claudeSignInGap(model: string | null, folder: SessionFolder): Promise<CredentialGap | null> {
   const binary = await resolveHarnessBinary('claude-code');
   if (!binary) return null;
   const env = model ? await buildSpawnEnvForModel(model) : process.env;
-  const stdout = await new Promise<string>((resolve) => {
-    execFile(binary, ['auth', 'status'], { env, timeout: CLAUDE_STATUS_LIMIT_MS }, (_error, output) => resolve(output));
-  });
-  return isClaudeSignedOut(stdout) ? SIGN_IN : null;
+  return isClaudeSignedOut(await readClaudeStatus(binary, folder, env)) ? SIGN_IN : null;
 }
 
 /** Only a complete JSON answer with `loggedIn: false` counts. */
@@ -166,7 +161,7 @@ export function hostStartReadinessDeps(installer: StartReadinessDeps['installer'
     toolsInstalled: async () => (await setupInstallMissing('tools')) === null,
     backendAvailable: async () => (await checkHostBackend({ force: true })).available,
     providerGap: launchProviderGap,
-    signInGap: async (harness, model) => await HARNESS_START[harness].signInGap?.(model) ?? null,
+    signInGap: async (harness, model, folder) => await HARNESS_START[harness].signInGap?.(model, folder) ?? null,
   };
 }
 
@@ -292,6 +287,13 @@ async function askWithin<T>(probe: () => Promise<T>, unclear: T): Promise<T> {
   }
 }
 
+/** While npm installs, a file can stand at the place of the program that is none yet (PAN-8132). */
+async function agentReady(harness: RuntimeName, deps: StartReadinessDeps): Promise<boolean> {
+  const target = SETUP_INSTALL_TARGETS.find((entry) => entry === harnessBinaryName(harness));
+  if (target && deps.installer.report().targets[target].job.state === 'running') return false;
+  return askWithin(() => deps.agentInstalled(harness), true);
+}
+
 /** The callers whose tools were complete once; nobody removes them while the dashboard runs. */
 const toolsComplete = new WeakSet<StartReadinessDeps>();
 
@@ -314,7 +316,7 @@ export async function checkStartReadiness(
   const { model } = conv;
   const retry = options.retry === true;
   const [agent, tools, backend] = await Promise.all([
-    askWithin(() => deps.agentInstalled(harness), true),
+    agentReady(harness, deps),
     toolsReady(deps),
     askWithin(deps.backendAvailable, true),
   ]);
@@ -327,11 +329,11 @@ export async function checkStartReadiness(
   if (missing) return { ready: false, wait: missing };
 
   const gap = (model ? await askWithin(() => deps.providerGap(harness, model), null) : null)
-    ?? await askWithin(() => deps.signInGap(harness, model), null);
+    ?? await askWithin(() => deps.signInGap(harness, model, conv), null);
   if (!gap) return { ready: true };
   const signInWith = gap.kind === 'sign-in' ? gap.harness ?? harness : harness;
   // The sign-in is a command of that agent, so the agent has to be there first.
-  if (signInWith !== harness && !(await askWithin(() => deps.agentInstalled(signInWith), true))) {
+  if (signInWith !== harness && !(await agentReady(signInWith, deps))) {
     return { ready: false, wait: agentWait(signInWith, deps, retry) };
   }
   return { ready: false, wait: credentialWait(signInWith, gap) };

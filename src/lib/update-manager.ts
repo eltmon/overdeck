@@ -203,7 +203,7 @@ export class UpdateManager {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error('[update] pan sync after install failed:', error);
-      return `Installed ${version}, but pan sync failed: ${message}. Run pan sync on this machine.`;
+      return `Installed ${version}, but its skills and hooks could not be set up: ${message}. Overdeck tries again after a restart.`;
     }
   }
 }

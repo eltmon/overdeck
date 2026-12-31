@@ -102,7 +102,7 @@ describe('BoardDecision (PAN-6511)', () => {
   it('board-decision.ac2: the issue id button opens the issue once, and leaves the board hold alone', () => {
     const { onOpenIssue } = renderDecision(questionItem());
 
-    fireEvent.click(screen.getByRole('button', { name: 'PAN-1' }));
+    fireEvent.click(screen.getByRole('link', { name: 'PAN-1' }));
 
     expect(onOpenIssue).toHaveBeenCalledTimes(1);
     expect(onOpenIssue).toHaveBeenCalledWith('PAN-1');

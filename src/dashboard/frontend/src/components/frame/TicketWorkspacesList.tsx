@@ -22,11 +22,11 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../lib/store';
 import { cn } from '../../lib/utils';
-import { navigateToIssue } from '../AgentPillPopoverRow';
 import { epicSignalView } from '../epics/epicText';
 import { navigateToEpic } from '../epics/openEpic';
 import { useEpicAsking } from '../epics/useEpicAsking';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import css from './epicRows.module.css';
 import {
   SECTION_ACTIVE_LIMIT,
@@ -75,18 +75,18 @@ const ROW = `list-row ${ROW_BOX}`;
 function TicketRow({ row, word, selected, nested = false, onSelect }: { row: WorkspaceRegistryRow; word: string; selected: boolean; nested?: boolean; onSelect: (id: string) => void }) {
   const title = useTicketTitle(row);
   const summary = ticketWorkspaceSummary(row);
+  const props = {
+    'aria-current': selected ? 'page' as const : undefined,
+    title: title ? `${row.issueId} ${title}` : row.issueId ?? undefined,
+    'data-testid': `sidebar-ticket-workspace-${row.id}`,
+    className: cn(ROW_BOX, 'min-w-0 flex-1 pr-1', nested && 'pl-[32px]'),
+  };
+  const lines = <RowLines issueKey={row.issueId} title={title} text={ticketCountsText(summary)} tone={summary.signal.tone} word={word} signalTestId={`sidebar-ticket-signal-${row.id}`} />;
   return (
     <IssuePeek issueId={row.issueId ?? ''} className={cn('list-row flex items-center rounded-md pr-1', selected && 'bg-accent')}>
-      <button
-        type="button"
-        onClick={() => (row.issueId ? navigateToIssue(row.issueId) : onSelect(row.id))}
-        aria-current={selected ? 'page' : undefined}
-        title={title ? `${row.issueId} ${title}` : row.issueId ?? undefined}
-        data-testid={`sidebar-ticket-workspace-${row.id}`}
-        className={cn(ROW_BOX, 'min-w-0 flex-1 pr-1', nested && 'pl-[32px]')}
-      >
-        <RowLines issueKey={row.issueId} title={title} text={ticketCountsText(summary)} tone={summary.signal.tone} word={word} signalTestId={`sidebar-ticket-signal-${row.id}`} />
-      </button>
+      {row.issueId
+        ? <IssueAnchor {...props} issueId={row.issueId}>{lines}</IssueAnchor>
+        : <button {...props} type="button" onClick={() => onSelect(row.id)}>{lines}</button>}
       <WorkspacePageButton workspaceId={row.id} issueId={row.issueId} />
     </IssuePeek>
   );

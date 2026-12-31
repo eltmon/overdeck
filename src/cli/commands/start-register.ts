@@ -15,7 +15,7 @@ export function registerStartCommand(program: Command): void {
     .option('--harness <harness>', 'Coding-agent harness: claude-code | pi | codex | acp | kimi-code | opencode | muse | prime-agent | grok | antigravity (defaults to role/provider settings)')
     .option('--effort <level>', 'Claude Code effort: low | medium | high | xhigh | max (defaults to roles.work.effort)')
     .option('--tier <tier>', 'Remote workspace resiliency tier: ephemeral | durable (defaults to remote.resiliency_tier)')
-    .option('--dry-run', 'Show what would be created')
+    .option('--dry-run', 'Show the workspace, branch, base and agent a start would use, and change nothing')
     .option('--remote', 'Use remote workspace (Fly.io)')
     .option('--local', 'Use local workspace (explicit override)')
     .option('--plan <mode>', "Planning depth when no plan exists yet: interactive | auto | skip | inline (default: config planning.default_mode, shipped default auto, which plans an XS issue inline). inline: one session writes a short plan and builds it")

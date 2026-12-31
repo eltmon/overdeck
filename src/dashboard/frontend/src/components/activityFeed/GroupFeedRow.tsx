@@ -1,5 +1,4 @@
 import type { FeedGroupRow, FeedIssueRow } from '@overdeck/contracts';
-import { openIssueFromClick } from '../../lib/openIssue';
 import { IssuePeek } from '../issue-detail/IssuePeek';
 import { FeedRow, StageBadge, TimelineLine, TimelineList } from './FeedRow';
 import { groupTitle } from './feedText';
@@ -9,7 +8,7 @@ function GroupMember({ row, now }: { row: FeedIssueRow; now: Date }) {
   const title = useIssueTitle(row.issueId, row.title);
   return (
     <IssuePeek issueId={row.issueId}>
-      <TimelineLine at={row.at} now={now} onClick={() => openIssueFromClick(row.issueId)}>
+      <TimelineLine at={row.at} now={now} issueId={row.issueId}>
         <span className="mr-2 font-mono-ui text-[11.5px] text-muted-foreground">{row.issueId}</span>
         {title}
       </TimelineLine>

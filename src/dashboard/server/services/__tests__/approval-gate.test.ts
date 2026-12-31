@@ -31,6 +31,7 @@ let events: number;
 function fakeDoor() {
   return {
     name: 'slack' as const,
+    account: () => 'T1',
     tell: vi.fn<GateDoor<object>['tell']>(async () => {}),
     allowed: vi.fn<GateDoor<object>['allowed']>(async () => true),
     current: vi.fn<GateDoor<object>['current']>(async () => 'same'),

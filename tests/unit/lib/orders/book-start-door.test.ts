@@ -7,7 +7,7 @@
  * the autonomous work decision) run for real; the mock of `release-prereqs.js` only routes their
  * calls to the real door with the stubbed reads.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -230,6 +230,20 @@ describe('bookStartRefusal', () => {
       readEvidence.mockImplementation(async (_prereq, opts) => (opts.pinned ? { state: 'refused', reason: `tag v2.4.0 moved from ${opts.pinned.object}` } : SATISFIED));
       const reason = await bookStartRefusal('SVC-42', { role: 'work' });
       expect(reason).toContain('tag v2.4.0 moved from ' + 'a'.repeat(40));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('checks a book wait for a dry run without a fetch and without a receipt (PAN-8202)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'book-receipt-'));
+    try {
+      useWorld(indexOf(held(libraryBook())), { receipts: { workspacePath: () => home } });
+      expect(await bookStartRefusal('SVC-42', { readOnly: true })).toContain('Waiting for library tag v2.4.0');
+      readEvidence.mockResolvedValue(SATISFIED);
+      expect(await bookStartRefusal('SVC-42', { readOnly: true })).toBeNull();
+      expect(readEvidence).toHaveBeenLastCalledWith(LIB_RELEASE, { producerParked: false, noFetch: true });
+      expect(readdirSync(home)).toEqual([]);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

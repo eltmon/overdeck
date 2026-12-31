@@ -67,6 +67,37 @@ async function agentSessionLive(agentId: string): Promise<boolean> {
   return await Effect.runPromise(sessionExists(agentId)).catch(() => false);
 }
 
+/** Why `--fresh` refuses for this agent, or null. Reads only, so `--dry-run` asks it too (PAN-8202). */
+export async function freshSessionRefusal(
+  issueId: string,
+  options: FreshSessionOptions = {},
+  deps: Pick<FreshSessionDeps, 'detectPendingOperatorDecision' | 'assertCanStartFresh'> = {},
+): Promise<string | null> {
+  const agentId = `agent-${issueId.toLowerCase()}`;
+  const { assertCanStartFresh: assertCanStartFreshImpl } = await import('../../lib/work-agent-lifecycle.js');
+  const detectPendingDecision = deps.detectPendingOperatorDecision ?? detectPendingOperatorDecision;
+  const assertCanStartFresh = deps.assertCanStartFresh ?? assertCanStartFreshImpl;
+
+  if (!options.force) {
+    const pendingDecision = await detectPendingDecision(agentId);
+    if (pendingDecision) {
+      const reason = pendingDecision.reason.replaceAll('_', ' ');
+      return `Agent ${agentId} is waiting on an operator decision (${reason}). Answer it with 'pan answer ${issueId}' or open the Decisions panel; pass --force to discard it deliberately.`;
+    }
+  }
+
+  try {
+    await assertCanStartFresh(issueId, {
+      allowPausedForce: false,
+      allowLiveSessionReplacement: true,
+      explicitFresh: true,
+    });
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 export async function prepareFreshWorkAgentSession(
   issueId: string,
   options: FreshSessionOptions = {},
@@ -76,42 +107,16 @@ export async function prepareFreshWorkAgentSession(
   const messages: string[] = [];
 
   const { getAgentState, stopAgent, wipeAgentStateDirs } = await import('../../lib/agents.js');
-  const { assertCanStartFresh: assertCanStartFreshImpl } = await import('../../lib/work-agent-lifecycle.js');
-  const detectPendingDecision = deps.detectPendingOperatorDecision ?? detectPendingOperatorDecision;
-  const assertCanStartFresh = deps.assertCanStartFresh ?? assertCanStartFreshImpl;
   const sessionLive = deps.sessionLive ?? agentSessionLive;
   const stop = deps.stopAgent ?? ((id: string) => Effect.runPromise(stopAgent(id)));
 
   const priorState = getAgentState(agentId);
 
-  if (!options.force) {
-    const pendingDecision = await detectPendingDecision(agentId);
-    if (pendingDecision) {
-      const reason = pendingDecision.reason.replaceAll('_', ' ');
-      return {
-        ok: false,
-        messages,
-        error: `Agent ${agentId} is waiting on an operator decision (${reason}). Answer it with 'pan answer ${issueId}' or open the Decisions panel; pass --force to discard it deliberately.`,
-      };
-    }
-  }
-
-  // The lifecycle guard must run before stopping a live session or wiping the
-  // state dir. A durable session pointer can survive local cleanup, so a
-  // refused command must leave both the process and state files untouched.
-  try {
-    await assertCanStartFresh(issueId, {
-      allowPausedForce: false,
-      allowLiveSessionReplacement: true,
-      explicitFresh: true,
-    });
-  } catch (error) {
-    return {
-      ok: false,
-      messages,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
+  // The guards must run before stopping a live session or wiping the state
+  // dir. A durable session pointer can survive local cleanup, so a refused
+  // command must leave both the process and state files untouched.
+  const refusal = await freshSessionRefusal(issueId, options, deps);
+  if (refusal) return { ok: false, messages, error: refusal };
 
   // PAN-4012: the gate and the stop go through the terminal backend. A tmux-only
   // check missed a Herdr pane, so --fresh skipped the stop and left the old pane

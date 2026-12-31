@@ -1,4 +1,6 @@
 /** PAN-8169 WI-3: the driver that starts a waiting conversation and delivers its kept messages. */
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { KeptStartDriver, KeptStartDriverDeps } from '../kept-start-driver.js';
@@ -152,6 +154,16 @@ describe('a conversation that waits', () => {
     create('c', 'three');
     await pass(0);
     expect(deps.readiness.signInGap).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for each folder, because a project can sign in (PAN-8132)', async () => {
+    world.ready.signedIn = false;
+    const { deps } = await drive();
+    create('a', 'one');
+    kept.createKeptConversation({ name: 'b', tmuxSession: 'conv-b', cwd: join(home, 'project'), harness: 'claude-code', claudeSessionId: 'id-b', model: 'claude-opus-5-6' }, 'two');
+    kept.wakeKeptStart('b');
+    await pass(0);
+    expect(vi.mocked(deps.readiness.signInGap).mock.calls.map(([, , folder]) => folder.cwd)).toEqual([home, join(home, 'project')]);
   });
 
   it('tells the pages only about a change', async () => {

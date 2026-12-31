@@ -14,6 +14,7 @@
  */
 import type { BrowserTabSnapshot } from '@overdeck/contracts';
 
+import { browserWarn } from '../../../lib/browser/engine-log.js';
 import { LINKED_PROXY_ERROR_CODES } from '../../../lib/browser/network/linked-failures.js';
 import { sharedLinkedSocksServers } from '../../../lib/browser/network/linked-socks.js';
 import { browserHostLinkSeam, type BrowserHostLinkSeam } from '../../../lib/browser/server-browser.js';
@@ -40,7 +41,7 @@ const asBridgeLink = (link: SyncedLink): BridgeLink | null =>
 const defaultDeps: LinkedBrowserSyncDeps = {
   host: browserHostLinkSeam,
   stopEnvironment: (environmentId) => sharedLinkedSocksServers().stopEnvironment(environmentId),
-  warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+  warn: browserWarn,
   bridge: new BrowserBridgeClient(),
 };
 

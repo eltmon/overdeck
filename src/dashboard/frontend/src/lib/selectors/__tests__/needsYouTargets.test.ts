@@ -11,7 +11,7 @@ import { useAskUserQuestionUiStore } from '../../askUserQuestionUiStore'
 import { useNeedsYouDialogStore } from '../../needsYouDialogStore'
 import { useRestartRecoveryDialogStore } from '../../restartRecoveryDialogStore'
 import type { Decision } from '../../useDecisions'
-import { buildNeedsYouItems } from '../needsYou'
+import { buildNeedsYouItems, issueOpenedBy } from '../needsYou'
 
 interface Target {
   path: string
@@ -107,13 +107,15 @@ const itemOf = ({ subject, decision }: Pick<Row, 'subject' | 'decision'>) => {
   return items[0]!
 }
 
-/** Everything that a press can open, read after it. */
+/** Everything that a press can open, read after it. The title is a link to the issue exactly when the press opens it (PAN-8072). */
 function press(row: Pick<Row, 'subject' | 'decision'>): Target {
   let usage: string | null = null
   const onUsage = (event: Event) => { usage = (event as CustomEvent<{ provider: string }>).detail.provider }
   window.addEventListener('overdeck:open-plan-usage', onUsage)
-  itemOf(row).open()
+  const item = itemOf(row)
+  item.open()
   window.removeEventListener('overdeck:open-plan-usage', onUsage)
+  expect(issueOpenedBy(item)).toBe(window.location.pathname === ISSUE_PATH ? 'PAN-12' : undefined)
   return {
     path: window.location.pathname + window.location.search,
     window: useAskUserQuestionUiStore.getState().reopenId,

@@ -1,13 +1,15 @@
 /**
- * The one status line of a question in Slack or Google Chat (PAN-8249): "waits for approval", "approved", "waits for
- * its operator" and "still working" are one message, changed in place. The approval gate shows the first two, and the
- * runner of the tied places (`chat-tie-runner.ts`) the others.
+ * The one status line of a question in Slack or Google Chat (PAN-8249): "waits for approval", "goes on in 30 seconds",
+ * "approved" or "went on automatically", "waits for its operator" and "still working" are one message, changed in
+ * place. The approval gate shows them until the message goes on, and the runner of the tied places
+ * (`chat-tie-runner.ts`) the last two.
  *
  * A question is the message that asked: `provider|installationId|eventId`. The file keeps the shown status and what
  * `change` needs to find the message, and no text and no name.
  *
- * 1. A status only goes forward: `waits`, `approved`, then `needsOperator` and `stillWorking`, which replace each
- *    other. The same status, or an earlier one, does nothing.
+ * 1. A status only goes forward: `waits` and `countsDown`, which replace each other, then `approved`, then
+ *    `needsOperator` and `stillWorking`, which replace each other too. The same status, or an earlier one, does nothing.
+ *    Only `countsDown` is shown again, because a new countdown can have another time (PAN-8246).
  * 2. The record is written before the post. A restart before its `ref` is known leaves the first line as it is, so
  *    nothing is posted a second time. Only a post that failed for now takes the record back.
  * 3. A change that is refused posts nothing: a person may have deleted the line. The question gets no status after it.
@@ -26,7 +28,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 const STATUS_LINES_FILENAME = join('integrations', 'chat-status-lines.json');
 export const STATUS_LINE_KEEP_MS = 10 * 24 * 3_600_000;
 
-const RANK = { waits: 0, approved: 1, needsOperator: 2, stillWorking: 2 } as const;
+const RANK = { waits: 0, countsDown: 0, approved: 1, needsOperator: 2, stillWorking: 2 } as const;
 export type ChatStatus = keyof typeof RANK;
 
 export interface ChatQuestion {
@@ -101,7 +103,7 @@ export class ChatStatusLines {
   private async step(key: string, status: ChatStatus, text: string, how: ChatStatusPost): Promise<void> {
     const known = await this.read(key);
     if (known === undefined) return this.first(key, status, text, how);
-    if (known.ref === null || known.status === status || RANK[status] < RANK[known.status]) return;
+    if (known.ref === null || (known.status === status && status !== 'countsDown') || RANK[status] < RANK[known.status]) return;
     try {
       await how.change(known.ref, text);
     } catch (error) {

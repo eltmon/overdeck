@@ -54,10 +54,10 @@ async function defaultPolicy(harness: RuntimeName, model: string): Promise<Harne
 }
 
 /** Why `model` does not fit `harness`, or null when it does. */
-async function unfit(
+export async function unfit(
   harness: RuntimeName,
   model: string,
-  policy: (harness: RuntimeName, model: string) => Promise<HarnessPolicyDecision>,
+  policy: (harness: RuntimeName, model: string) => Promise<HarnessPolicyDecision> = defaultPolicy,
 ): Promise<string | null> {
   const servedReason = unservedReason(harness, model);
   if (servedReason) return servedReason;

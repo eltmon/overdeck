@@ -69,7 +69,7 @@ const electron = vi.hoisted(() => {
 });
 
 const mocks = vi.hoisted(() => ({
-  settings: { seen: false },
+  settings: { revision: 0 },
   updateDesktopSetting: vi.fn(),
   startServer: vi.fn(),
   openConnectWindow: vi.fn(),
@@ -107,7 +107,7 @@ vi.mock("../src/connection.js", () => {
 vi.mock("../src/tray.js", () => ({ createTray: vi.fn(), destroyTray: vi.fn(), refreshTrayMode: vi.fn() }));
 vi.mock("../src/settings.js", () => ({
   loadDesktopSettings: vi.fn(),
-  getDesktopSettings: () => ({ windowsNotice: { seen: mocks.settings.seen } }),
+  getDesktopSettings: () => ({ windowsNotice: { revision: mocks.settings.revision } }),
   updateDesktopSetting: mocks.updateDesktopSetting,
 }));
 vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: vi.fn(), setDesktopBrowserHost: vi.fn() }));
@@ -171,11 +171,11 @@ function serverReady(port = 7825) {
 
 beforeEach(() => {
   setPlatform("win32");
-  mocks.settings.seen = false;
+  mocks.settings.revision = 0;
   mocks.loadMachineRecord.mockReturnValue(null);
   mocks.openConnectWindow.mockClear();
-  mocks.updateDesktopSetting.mockReset().mockImplementation((key: string, value: boolean) => {
-    if (key === "windowsNotice.seen") mocks.settings.seen = value;
+  mocks.updateDesktopSetting.mockReset().mockImplementation((key: string, value: number) => {
+    if (key === "windowsNotice.revision") mocks.settings.revision = value;
   });
   electron.showMessageBox.mockReset().mockResolvedValue({ response: 1 });
 });
@@ -195,7 +195,7 @@ describe("the first start on Windows", () => {
 
     expect(electron.showMessageBox).toHaveBeenCalledTimes(1);
     expect(electron.showMessageBox.mock.calls[0]![0]).toBe(win);
-    expect(mocks.updateDesktopSetting).toHaveBeenCalledWith("windowsNotice.seen", true);
+    expect(mocks.updateDesktopSetting).toHaveBeenCalledWith("windowsNotice.revision", 2);
     const marked = mocks.updateDesktopSetting.mock.invocationCallOrder[0]!;
     const asked = electron.showMessageBox.mock.invocationCallOrder[0]!;
     const served = mocks.startServer.mock.invocationCallOrder[0]!;

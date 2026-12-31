@@ -89,6 +89,19 @@ describe('the status line', () => {
     expect(await lines.shown(QUESTION)).toBe('stillWorking');
   });
 
+  it('a countdown starts, starts again with another time, and is stopped, all in one line (PAN-8246)', async () => {
+    const say = (status: ChatStatus, text: string): Promise<void> => lines.show(QUESTION, status, text, how);
+    await say('waits', 'waits');
+    await say('countsDown', 'in 30 seconds');
+    await say('countsDown', 'in 60 seconds');
+    await say('waits', 'waits now');
+    await say('waits', 'waits');
+    await say('countsDown', 'in 30 seconds');
+    await say('approved', 'went on');
+    await say('countsDown', 'in 30 seconds');
+    expect(calls).toEqual(['post waits', 'change 1.5 in 30 seconds', 'change 1.5 in 60 seconds', 'change 1.5 waits now', 'change 1.5 in 30 seconds', 'change 1.5 went on']);
+  });
+
   it('a restart after the claim posts nothing', async () => {
     let posted = (): void => undefined;
     const claimed = new Promise<void>((resolve) => { posted = resolve; });

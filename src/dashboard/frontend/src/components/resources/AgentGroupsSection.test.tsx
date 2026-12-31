@@ -87,7 +87,7 @@ describe('AgentGroupsSection (PAN-5840)', () => {
     const row = container.querySelector('[data-row-id="pane:w8G:p1"]');
     const texts = [...(row?.querySelectorAll('span.block') ?? [])].map((el) => el.textContent);
     expect(texts).toEqual(['~/p/workspaces/feature-pan-12/src', 'w8G:p1']);
-    expect(screen.getByRole('button', { name: 'PAN-12' }).closest('span')?.textContent).toBe('attributed to PAN-12');
+    expect(screen.getByRole('link', { name: 'PAN-12' }).closest('span')?.textContent).toBe('attributed to PAN-12');
     expect(screen.getByText('not measured')).toBeTruthy();
     for (const name of [/stop/i, /release session/i, /close pane/i]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
