@@ -989,6 +989,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 
 #### `mcp_tool` values
 
+- `add_bot_item`
 - `add_order_book_epic`
 - `add_order_book_issues`
 - `add_skill_pack`
@@ -1051,6 +1052,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `link_machine_wait`
 - `link_pull_request`
 - `list_bot_abilities`
+- `list_bot_items`
 - `list_bot_tasks`
 - `list_bots`
 - `list_conversations`
@@ -1096,6 +1098,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `task_wait`
 - `unarchive_conversation`
 - `unwatch_pull_request`
+- `update_bot_item`
 - `update_order_book`
 - `update_order_book_issue`
 - `update_scheduled`
