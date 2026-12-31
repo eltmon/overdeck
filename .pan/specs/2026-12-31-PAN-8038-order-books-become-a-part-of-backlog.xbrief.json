@@ -1,0 +1,660 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T07:09:31.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8038: Order books become a part of Backlog",
+    "updated": "2026-12-31T07:09:35.376Z"
+  },
+  "plan": {
+    "id": "pan-8038",
+    "title": "Order books become a part of Backlog",
+    "status": "proposed",
+    "uid": "188e49b1-3051-4856-9f0e-42e08cf86ea9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T07:09:31.000Z",
+    "updated": "2026-12-31T07:09:35.376Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8038",
+        "label": "PAN-8038",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "backlog",
+      "order-books"
+    ],
+    "narratives": {
+      "Problem": "Order books say in which order the Flywheel takes issues, which is a question about the backlog, but they have their own page, menu entry and head.",
+      "Proposal": "Order books becomes the third part of Backlog at /backlog/orders under one head, the old address leads there, and the two faults in the same code (#7133, #5919) go.",
+      "NonGoals": "- No change of the phone screens (#7941)\n- No change of the files of a book, the routes under /api/orders, the CLI or the MCP tools\n- No change of Home (#8034), Awaiting Merge (#8036) or the Loop (#8037)\n- No new project choice for What starts next and Forecast, and no Backlog of all projects\n- No question before Remove, and no undo\n- No feature flag and no setting for the old page\n- No raised row in a baseline or allowlist"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Order books has the address /backlog/orders and keeps its own Tab id",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "/orders is rewritten in place with its whole query",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "One head for the three parts, with the names of the approved mockup: What starts next, Forecast, Order books",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Forecast gets the address /backlog?view=forecast",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A change of part adds a history entry and carries only the project",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Each part keeps its own project choice, and only Order books shows all projects",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Backlog takes the place of Order books in the left menu and leaves More",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The links to a book stay plain links that load the page",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Where a finger can touch (any-pointer: coarse) a button with a menu replaces the hover actions",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The IDs in the dialog Choose homes stay text",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "#5919 is solved by asking the server's books again, without a marker",
+        "rationale": "PRD D-11"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "part-of-backlog",
+          "expected": "Backlog has a part Order books with everything of today's page",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Backlog gets a part \"Order books\" with everything of today's page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-part",
+            "criterion": "backlog-part.ac1"
+          }
+        },
+        {
+          "id": "old-address",
+          "expected": "/orders, also with ?book=<id>, leads to the new place",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The old address, also with `?book=<id>`, leads there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-part",
+            "criterion": "backlog-part.ac2"
+          }
+        },
+        {
+          "id": "words-and-drawer",
+          "expected": "Rows use the shared words and open the drawer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Rows use the shared words and open the drawer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-and-docs",
+            "criterion": "browser-and-docs.ac3"
+          }
+        },
+        {
+          "id": "book-phases",
+          "expected": "Queue, draft, archive, restore, pause and resume pickup work in Backlog, Order books",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Queue, draft, archive, restore, pause and resume pickup"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-and-docs",
+            "criterion": "browser-and-docs.ac1"
+          }
+        },
+        {
+          "id": "book-issues",
+          "expected": "Add and remove issues, the lanes and the options work in Backlog, Order books",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Add and remove issues, together or one at a time, options"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-and-docs",
+            "criterion": "browser-and-docs.ac1"
+          }
+        },
+        {
+          "id": "start-and-homes",
+          "expected": "Start the Flywheel and choose homes work in Backlog, Order books",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Start the Flywheel, choose homes"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-and-docs",
+            "criterion": "browser-and-docs.ac1"
+          }
+        },
+        {
+          "id": "book-link",
+          "expected": "A link to one book opens this book",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given a link to one book, then this book is open."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-and-docs",
+            "criterion": "browser-and-docs.ac2"
+          }
+        },
+        {
+          "id": "no-remove-by-touch",
+          "expected": "A touch on a title never triggers Remove",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Look at #7133 (a touch on a title can trigger Remove)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-and-docs",
+            "criterion": "browser-and-docs.ac3"
+          }
+        },
+        {
+          "id": "right-membership",
+          "expected": "No view shows a wrong membership after a change of a book",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "#5919 (wrong membership) in the same code."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fresh-membership",
+            "criterion": "fresh-membership.ac1"
+          }
+        },
+        {
+          "id": "wide-and-narrow",
+          "expected": "The part is checked in a real browser, wide and narrow, with the pictures looked at",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-and-docs",
+            "criterion": "browser-and-docs.ac4"
+          }
+        },
+        {
+          "id": "docs-and-changelog",
+          "expected": "The issue view document, the user pages and a changelog entry change in the same pull request",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/ISSUE-VIEW.md`, the user pages about these views, and a changelog entry are updated in the same pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-and-docs",
+            "criterion": "browser-and-docs.ac5"
+          }
+        },
+        {
+          "id": "way-between-parts",
+          "expected": "The parts keep the project, and Back and a reload return to the part that was open",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Backlog gets a part \"Order books\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-part",
+            "criterion": "backlog-part.ac3"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "backlog-address",
+          "owner": "browser-and-docs",
+          "check": "pan-8038-order-books-in-backlog.spec.ts opens /orders with a book, reads the address after each change of part, and follows the links to a book"
+        }
+      ],
+      "sizeJustification": "The code change touches about a dozen files. The others are one-line changes of the old path in tests and browser specs, and the documents that name the page. The path, the redirect and the menu entry must change together, or links and tests break in between.",
+      "canonicalFilename": "2026-12-31-PAN-8038-order-books-become-a-part-of-backlog.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "backlog-part",
+        "title": "Order books as a part of Backlog: address, head, left menu and links",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:09:31.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/App/appChromeLabels.test.ts",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/backlogMapAddress.ts",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogHead.tsx",
+            "src/dashboard/frontend/src/components/orders/projectScope.ts",
+            "src/dashboard/frontend/src/components/orders/OrderBookIssueChip.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/OrderBookIssueChip.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelOrderBookCard.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/frame/navGroups.ts",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftMenu.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogParts.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "tests/unit/dashboard/no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/__tests__/BacklogParts.test.tsx src/pages/__tests__/OrderBookPage.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx src/App/routes.legacy-redirect.test.ts src/App/appChromeLabels.test.ts src/App.test.tsx src/components/frame/__tests__/LeftNav.test.tsx src/components/frame/__tests__/LeftMenu.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/orders/__tests__/OrderBookIssueChip.test.tsx src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx src/components/knowledge/KnowledgePage.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "npx vitest run tests/unit/dashboard/no-loss-audit.test.ts"
+          ],
+          "expected_outputs": [
+            "BacklogParts.test.tsx reports the three parts on both pages and the project carried between them",
+            "routes.legacy-redirect.test.ts reports each old address at /backlog/orders with its query"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "owns": [
+            "backlog-address"
+          ],
+          "interfaces": [
+            {
+              "name": "backlog-address",
+              "expects": "TAB_PATHS.orders is /backlog/orders; orderBooksHref({project, book}) gives /backlog/orders?project=&book=; /orders is rewritten there with query and hash; Forecast is /backlog?view=forecast; a change of part carries only project"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8038.md: give Order books the address /backlog/orders and one head with List and Forecast, and move the menu entry and the links."
+        },
+        "items": [
+          {
+            "id": "backlog-part.ac1",
+            "title": "Given Backlog of a project, when a person presses Order books, then the address is /backlog/orders?project=<key> and the page shows the title Backlog, the parts What starts next, Forecast and Order books with the last one pressed, and the books of that project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-part.ac2",
+            "title": "Given /orders with ?project, ?book, ?all=1, all three together, or no query, when the address is opened, then it is replaced by /backlog/orders with the same query and hash and adds no history entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-part.ac3",
+            "title": "Given Order books with a book open, when a person presses Forecast and then Back, then Forecast shows the same project without book or all in its address, and Back returns to that book",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-part.ac4",
+            "title": "Given the left menu, when Backlog, its Forecast or Order books shows, then the one entry Backlog is marked as current, and neither an entry Order books nor a Backlog under More appears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-part.ac5",
+            "title": "Given Order books is open, when no issue is opened, then the browser sends no request for the forecast or the status of the sequencer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-links-and-touch",
+        "title": "Links and words in Add issues and the problems, and a menu for touch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:09:31.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/orders/AddIssuesPanel.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/IssueRowMenu.test.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/AddIssuesPanel.test.tsx",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookNotices.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/orders/__tests__/IssueRowMenu.test.tsx src/components/orders/__tests__/AddIssuesPanel.test.tsx src/components/orders/__tests__/BookIssueList.test.tsx src/pages/__tests__/OrderBookNotices.test.tsx"
+          ],
+          "expected_outputs": [
+            "IssueRowMenu.test.tsx reports the request of each menu entry",
+            "AddIssuesPanel.test.tsx reports the link and the state word of a candidate"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "excludes": [
+            "backlog-address"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8038.md: turn the plain issue names into links with the shared word, and offer the row actions through a button where a finger can touch."
+        },
+        "items": [
+          {
+            "id": "row-links-and-touch.ac1",
+            "title": "Given a row in Add issues, when it renders, then it shows the shared state word of the issue, and a click on its ID or title opens the drawer without adding the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-links-and-touch.ac2",
+            "title": "Given a problem that names an issue of the book, when a person clicks the ID, then the drawer opens; given a problem of the whole book, then its ID renders as text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-links-and-touch.ac3",
+            "title": "Given the button More of a row, when a person picks Run one at a time, Options or Remove, then the page sends the same request, or shows the same options, as the matching hover action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-links-and-touch.ac4",
+            "title": "Given a landed row or the read-only list of the Flywheel page, when it renders, then it contains no button More",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fresh-membership",
+        "title": "The right membership everywhere after a change of a book",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:09:31.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/useOrderBooks.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/useOrderBooks.refresh.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/orders/__tests__/useOrderBooks.refresh.test.tsx src/pages/__tests__/OrderBookPage.test.tsx"
+          ],
+          "expected_outputs": [
+            "useOrderBooks.refresh.test.tsx reports a chip that appears after an add and goes after a remove"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8038.md: let a write on Order books also refresh the reads that the other views use for membership."
+        },
+        "items": [
+          {
+            "id": "fresh-membership.ac1",
+            "title": "Given a cached list of books and a mounted order-book chip, when an issue is removed from its book on Order books, then the chip disappears without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh-membership.ac2",
+            "title": "Given a cached sequence of the project, when an issue is added to the active book, then the cached sequence and the cached books of that project are marked as stale, and Order books sends no new request for the whole sequence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh-membership.ac3",
+            "title": "Given cached books of a second project, when a book of the first project changes, then the page sends no request for the second project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-and-docs",
+        "title": "The browser check wide and narrow, the user pages and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:09:31.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8038-order-books-in-backlog.spec.ts",
+            "src/dashboard/frontend/tests/pan-7112-backlog-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-5293-left-column.spec.ts",
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts",
+            "src/dashboard/frontend/tests/pan-7060-orders-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-7627-orders-finished.spec.ts",
+            "src/dashboard/frontend/tests/pan-7687-order-books.spec.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "docs/screenshots/pan-8038/*.png",
+            "images/order-books/*.png",
+            "docs/ISSUE-VIEW.md",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/THE-CUT.md",
+            "configuration/order-books.mdx",
+            "configuration/mcp.mdx",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "features/flywheel.mdx",
+            "changelog.d/pan-8038.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8038-order-books-in-backlog.spec.ts tests/pan-7060-orders-width.spec.ts tests/pan-7112-backlog-width.spec.ts tests/pan-7627-orders-finished.spec.ts tests/pan-7687-order-books.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5293-left-column.spec.ts tests/pan-7480-left-side.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8027-issue-drawer.spec.ts -g 'order-book|needs-you-panel|agents-menu|to-approve|backlog'",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8038-order-books-in-backlog.spec.ts reports passing cases at 1440 and 390 px, with and without touch, and writes its pictures"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "reviews": [
+            "backlog-address"
+          ],
+          "interfaces": [
+            {
+              "name": "backlog-address",
+              "expects": "TAB_PATHS.orders is /backlog/orders; orderBooksHref({project, book}) gives /backlog/orders?project=&book=; /orders is rewritten there with query and hash; Forecast is /backlog?view=forecast; a change of part carries only project"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8038.md: prove the part in an isolated browser at two widths and with touch, look at the pictures, and write the documents."
+        },
+        "items": [
+          {
+            "id": "browser-and-docs.ac1",
+            "title": "Given an isolated dashboard at 1440 and 390 px, when a person queues, moves back to draft, archives, restores, pauses and resumes a book, adds and removes an issue, changes its lane and options, starts the Flywheel and chooses homes at /backlog/orders, then each action sends its request and the page does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac2",
+            "title": "Given /orders?project=<key>&book=<id> in a browser, when it opens, then the address reads /backlog/orders with that query and the heading of that book is visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac3",
+            "title": "Given a browser with touch, when a title in a book is tapped at several places, then the row shows the shared state word, the drawer opens and no DELETE request is sent; when Remove is picked from the button More, then one is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac4",
+            "title": "Given the pictures in docs/screenshots/pan-8038, when a reviewer opens the folder, then it contains What starts next, Forecast and Order books at 1440 and 390 px in light and dark, with the title and the parts at the same place and no cut-off or overlapping text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac5",
+            "title": "Given docs/ISSUE-VIEW.md, configuration/order-books.mdx and features/dashboard-views.mdx, when a reader looks for Order books, then the pages show the way through Backlog and the address /backlog/orders, and changelog.d/pan-8038.md contains entries under Improved and Fixed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "backlog-part",
+        "to": "row-links-and-touch",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-part",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "row-links-and-touch",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "fresh-membership",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
