@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8034",
   "created": "2026-12-31T07:10:51.693Z",
-  "updated": "2026-12-31T07:13:07.997Z",
+  "updated": "2026-12-31T07:13:09.074Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "one-button.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T07:13:07.997Z"
+    },
+    "columns": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8034",
+      "claimedAt": "2026-12-31T07:13:09.074Z"
     }
   }
 }
