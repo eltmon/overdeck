@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8190",
   "created": "2026-12-31T17:48:27.001Z",
-  "updated": "2026-12-31T18:10:48.323Z",
+  "updated": "2026-12-31T18:42:42.041Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,9 +38,18 @@
       "doneAt": "2026-12-31T18:10:47.471Z"
     },
     "board": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8190",
-      "claimedAt": "2026-12-31T18:10:48.323Z"
+      "claimedAt": "2026-12-31T18:10:48.323Z",
+      "doneAt": "2026-12-31T18:42:42.041Z"
+    },
+    "board.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:42:42.041Z"
+    },
+    "board.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:42:42.041Z"
     }
   }
 }
