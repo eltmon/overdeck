@@ -59,8 +59,11 @@ export type ToApproveAttachments =
   | { readonly state: "loading" }
   | {
       readonly state: "ready"
-      /** What goes along. `n` is the file's number in the message: `GET /api/to-approve/:id/files/:n`. */
-      readonly kept: readonly { readonly n: number; readonly name: string; readonly type: string; readonly size: number }[]
+      /**
+       * What goes along. `n` is the file's number in the message: `GET /api/to-approve/:id/files/:n`. `link`: the file goes
+       * out as a download link (PAN-8329), and a yes for it says `linksShown`. `binary`: nobody can read it as text.
+       */
+      readonly kept: readonly { readonly n: number; readonly name: string; readonly type: string; readonly size: number; readonly link?: "text" | "binary" }[]
       /** What is not passed on. `why` is the rest of a sentence, such as "it is in Google Drive". */
       readonly left: readonly { readonly name: string; readonly why: string }[]
     }

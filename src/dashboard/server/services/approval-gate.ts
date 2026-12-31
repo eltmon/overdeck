@@ -33,7 +33,8 @@
  * intake takes one event at a time. Until they are there the entry cannot be approved, because the owner approves
  * the bytes that the card shows. A yes sends them with `withFiles`, which an older page does not know. So a yes
  * without it is refused once with a text that such a page shows (PAN-7966), and a second one from the same sign-in
- * within 10 minutes sends the text alone. What ends an entry deletes the files; after a yes, whoever delivers the
+ * within 10 minutes sends the text alone. A file that goes out as a download link (PAN-8329) needs a yes with
+ * `linksShown`, because an older page says that it goes out as text. What ends an entry deletes the files; after a yes, whoever delivers the
  * message does.
  *
  * The gate remembers which tracker comment a message came from, also of one it refused for lack of room
@@ -280,6 +281,9 @@ const NO_ANSWER_TO_HOLD = refuse(400, 'no-answer-first', 'No answer to this mess
 const NOTHING_TO_SEND = refuse(409, 'nothing-to-send', 'The message has no words, and none of its files can be passed on. Add a text, or decline it.');
 const NO_FILE = refuse(404, 'unknown-file', 'There is no such file. The files of a message are deleted when it was decided.');
 
+/** The yes of a page that says of a download link that it goes out as text (PAN-8329). */
+const LINKS_NOT_SHOWN = refuse(409, 'files-not-shown', 'This page is too old to show how a file goes out. Reload the page or update the app, or press Send without the files.');
+
 /** The yes of a page that cannot show the files. `count` is the number that its card names. */
 function filesNotShown(count: number, hasText: boolean): GateResult {
   const [files, them] = count === 1 ? ['1 file', 'it'] : [`${count} files`, 'them'];
@@ -302,6 +306,8 @@ interface Delivery {
   readonly projectKey: string | null;
   readonly answerFirst?: boolean;
   readonly withFiles: boolean;
+  /** The card said how the files with a `link` go out. */
+  readonly linksShown?: boolean;
   /** Only for an answer, and only by a press. */
   readonly withoutFiles?: boolean;
   readonly by: { readonly press: string | null } | { readonly automaticAtMs: number };
@@ -634,20 +640,21 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   async function approve(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): Promise<GateResult> {
     const record = decidable(credential, id, body);
     if (isResult(record)) return record;
-    const { text, projectKey = null, answerFirst, withFiles = false, withoutFiles = false } = body;
+    const { text, projectKey = null, answerFirst, withFiles = false, linksShown = false, withoutFiles = false } = body;
     if (text !== undefined && (typeof text !== 'string' || text.trim() === '' || text.length > TO_APPROVE_TEXT_MAX)) {
       return refuse(400, 'bad-decision', `text must be 1 to ${TO_APPROVE_TEXT_MAX} characters`);
     }
     if (answerFirst !== undefined && typeof answerFirst !== 'boolean') return refuse(400, 'bad-decision', 'answerFirst must be true or false');
     if (typeof withFiles !== 'boolean') return refuse(400, 'bad-decision', 'withFiles must be true or false');
+    if (typeof linksShown !== 'boolean') return refuse(400, 'bad-decision', 'linksShown must be true or false');
     if (typeof withoutFiles !== 'boolean' || (withoutFiles && (withFiles || record.kind !== 'answer'))) return refuse(400, 'bad-decision', 'withoutFiles is for an answer, and not together with withFiles');
     return deliver(record, {
-      text: text as string | undefined, projectKey: projectKey as string | null, answerFirst, withFiles, withoutFiles, by: { press: credentialKey(credential) },
+      text: text as string | undefined, projectKey: projectKey as string | null, answerFirst, withFiles, linksShown, withoutFiles, by: { press: credentialKey(credential) },
     });
   }
 
   /** The one way on for an entry, after a press and at the end of a countdown. Nothing waits before the claim. */
-  async function deliver(record: ForeignMessageRecord, { text, projectKey, answerFirst, withFiles, withoutFiles = false, by }: Delivery): Promise<GateResult> {
+  async function deliver(record: ForeignMessageRecord, { text, projectKey, answerFirst, withFiles, linksShown = false, withoutFiles = false, by }: Delivery): Promise<GateResult> {
     const { id } = record;
     const { projects } = record.target;
     if (projectKey !== null && !projects.some(({ key }) => key === projectKey)) return refuse(400, 'unknown-project', 'Pick one of the projects in the list.');
@@ -665,6 +672,11 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const hasText = (editedText ?? record.text).trim() !== '';
     // A quoted message is something to send too (PAN-8019).
     if (withFiles && loaded === 0 && !hasText && !record.context.quoted) return NOTHING_TO_SEND;
+    const shown = withFiles && !linksShown ? attachmentsOf(record) : null;
+    if (shown?.state === 'ready' && shown.kept.some(({ link }) => link !== undefined)) {
+      log(id, 'links_not_shown');
+      return LINKS_NOT_SHOWN;
+    }
     // Last of the checks, so a yes that fails for another reason does not count as the first one.
     if ('press' in by && !withFiles && !withoutFiles && loaded) {
       const mark = `${record.revision}:${by.press}`;
