@@ -30,10 +30,6 @@ export const StandalonePaneRoute = lazy(() =>
   import('./StandalonePaneRoute').then((m) => ({ default: m.StandalonePaneRoute })),
 );
 
-export const SearchModal = lazy(() =>
-  import('../components/search/SearchModal').then((m) => ({ default: m.SearchModal })),
-);
-
 const importCommandPalette = () => import('../components/CommandPalette');
 
 export const CommandPalette = lazy(() =>

@@ -19,6 +19,8 @@ export interface ConversationLifecycleRow {
   readonly endedAtMs: number | null;
   readonly lastAttachedAtMs: number | null;
   readonly forkStatus: string | null;
+  /** PAN-8169: set while the conversation waits for its first start; no pass ends such a row. */
+  readonly awaitingStart: string | null;
   readonly clearedToConvId: string | null;
   /** The name starts with `agent-`, `planning-` or `specialist-`. */
   readonly isAgentRow: boolean;
@@ -32,6 +34,7 @@ interface LifecycleRowRecord {
   ended_at: number | null;
   last_attached_at: number | null;
   fork_status: string | null;
+  awaiting_start: string | null;
   cleared_to_conv_id: string | null;
   is_agent_row: number;
 }
@@ -51,7 +54,7 @@ export function listConversationLifecycleRows(filter: { scope: 'all' | 'agent'; 
     .prepare(`
       SELECT name,
         COALESCE(tmux_session, 'conv-' || name) AS tmux_session,
-        status, created_at, ended_at, last_attached_at, fork_status, cleared_to_conv_id,
+        status, created_at, ended_at, last_attached_at, fork_status, awaiting_start, cleared_to_conv_id,
         ${AGENT_ROW_SQL} AS is_agent_row
       FROM conversations
       WHERE ${where.join(' AND ')}
@@ -65,18 +68,20 @@ export function listConversationLifecycleRows(filter: { scope: 'all' | 'agent'; 
     endedAtMs: row.ended_at == null ? null : Number(row.ended_at),
     lastAttachedAtMs: row.last_attached_at == null ? null : Number(row.last_attached_at),
     forkStatus: row.fork_status ?? null,
+    awaitingStart: row.awaiting_start ?? null,
     clearedToConvId: row.cleared_to_conv_id ?? null,
     isAgentRow: Number(row.is_agent_row) === 1,
   }));
 }
 
-/** Ends each row at its `endedAtMs` in one transaction, leaving rows another writer ended, archived or released. Returns rows changed. */
+/** Ends each row at its `endedAtMs` in one transaction, leaving rows another writer ended, archived or released, and rows that wait to start (PAN-8169). Returns rows changed. */
 export function markConversationRowsEnded(entries: readonly { name: string; endedAtMs: number }[]): number {
   if (entries.length === 0) return 0;
   const db = getOverdeckDatabase();
   const statement = db.prepare(`
     UPDATE conversations SET status = 'ended', ended_at = ?
     WHERE name = ? AND status = 'active' AND archived_at IS NULL AND released_to IS NULL AND origin <> 'vault'
+      AND awaiting_start IS NULL
   `);
   return db.transaction(() => entries.reduce(
     (changed, entry) => changed + Number(statement.run(entry.endedAtMs, entry.name).changes),

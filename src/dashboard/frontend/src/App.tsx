@@ -60,7 +60,6 @@ import {
   IssueDrawer,
   PrdViewerHost,
   preloadCommandPalette,
-  SearchModal,
   SharedConversationRoute,
   ShortcutsSheet,
   StandaloneConversationPopoutRoute,
@@ -240,10 +239,9 @@ function DesktopApp() {
     usePanesStore.getState().ensureHome(project.key);
     requestLauncherFocusAfterCreate(target.tab, project.key);
   }, [queryClient, setConversationRoute, setSelectedProjectKey, commandDeckPathRef]);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
-  // Issue prefix of the deck's selected project, reported by CommandDeck — scopes
-  // the app-bar search to that project (PAN-1593).
+  // Issue prefix of the deck's selected project, reported by CommandDeck — offers
+  // the current project in the issue filter (PAN-1593).
   const [searchProjectPrefix, setSearchProjectPrefix] = useState<string | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   useEffect(() => preloadCommandPalette(), []); // PAN-7374: desktop only; popouts and the phone never open it.
@@ -454,11 +452,11 @@ function DesktopApp() {
   // App-level shortcuts go through the shortcut registry (PAN-5287).
   const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
   const openShortcutsSheet = useCallback(() => setShortcutsSheetOpen(true), []);
-  useAppShortcuts({ isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope });
+  useAppShortcuts({ isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope });
   useShortcut({
     id: 'frame.activity-feed', keys: { mac: ']', other: ']' }, scope: 'not-editing',
     label: 'Toggle activity feed', group: 'General',
-    when: () => !isPaletteOpen && !isSearchOpen,
+    when: () => !isPaletteOpen,
     run: toggleSessionFeedSidebar,
   });
 
@@ -582,11 +580,11 @@ function DesktopApp() {
             onPendingConversationTargetConsumed={() => setPendingConversationTarget(null)}
             onProjectPrefixChange={setSearchProjectPrefix}
             onCockpitChange={onCockpitChange}
-            onSearchOpen={() => setIsSearchOpen(true)}
+            onSearchOpen={() => { setPaletteInitialScope('all'); setIsPaletteOpen(true); }}
             onTabChange={setActiveTab}
             onOpenIssue={openIssue}
             onSelectAgent={setSelectedAgent}
-            keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}
+            keyboardShortcutsDisabled={isPaletteOpen}
           />
           </ConversationLinkOpenerProvider>
           </IssueAddressRoute>
@@ -615,18 +613,6 @@ function DesktopApp() {
 
       <AppLiveStoreHost />
 
-      {/* Search Modal */}
-      {isSearchOpen && <Suspense fallback={null}>
-        <SearchModal
-          isOpen
-          onClose={() => setIsSearchOpen(false)}
-          onSelectIssue={openIssue}
-          cycleFilter="current"
-          includeCompletedFilter={false}
-          projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
-        />
-      </Suspense>}
-
       {/* PAN-6045: the cookie-import wizard, opened from Settings, the palette, the new-tab page and New profile. */}
       <CookieImportWizardHost onNavigate={(tab) => setActiveTab(tab as Tab)} />
 
@@ -639,6 +625,7 @@ function DesktopApp() {
         <DeckNavigationProvider value={deckNavigation}>
         <CommandPaletteHost
           initialScope={paletteInitialScope}
+          projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
           onClose={() => setIsPaletteOpen(false)}
           onNavigate={(tab, issueId) => {
             if (issueId) openIssue(issueId);

@@ -320,6 +320,8 @@ export interface LegacyConversation {
   releasedTo: string | null;
   /** PAN-6825: who started the conversation; NULL or an unrecognized value reads as unknown. */
   startedBy: ConversationStartedBy;
+  /** PAN-8169: null = not waiting to start; 'waiting', 'failed', or the token of the attempt that launches it now (`kept-start.ts`). */
+  awaitingStart: string | null;
 }
 
 export type LegacyFavoriteType = 'conversation';
@@ -446,6 +448,7 @@ export function rowToLegacyConversation(row: LegacyConversationRow): LegacyConve
     environmentId: row.environment_id ?? null,
     releasedTo: row.released_to ?? null,
     startedBy: isConversationStartedBy(row.started_by) ? row.started_by : 'unknown',
+    awaitingStart: row.awaiting_start ?? null,
   };
 }
 
@@ -653,7 +656,7 @@ export function resolveEffectiveLauncher(name: string): LegacyConversation | nul
 }
 
 const nullIfEmpty = (value: string | undefined): string | null => value?.trim() || null;
-export function createConversation(opts: {
+export interface CreateConversationOptions {
   name: string;
   tmuxSession: string;
   cwd: string;
@@ -687,7 +690,9 @@ export function createConversation(opts: {
   refuseExistingName?: boolean;
   /** PAN-5849: who started this row; omitted = defaultConversationStartOrigin (pipeline names, lanes, the Flywheel). Written once. */
   startOrigin?: ConversationStartOrigin;
-}): LegacyConversation {
+}
+
+export function createConversation(opts: CreateConversationOptions): LegacyConversation {
   if (opts.name.startsWith('vault-')) throw new Error('conversation names starting with "vault-" are reserved for Session Vault browse copies');
   const db = overdeckDb();
   const id = randomUUID();

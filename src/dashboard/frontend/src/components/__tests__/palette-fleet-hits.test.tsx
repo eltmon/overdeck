@@ -13,10 +13,12 @@ describe('fleet palette hits (PAN-4651 WI-21)', () => {
   it('ac21: groups hits "On desk" with @<env>/<name> ids, and choosing one opens /conv/@<env>/<name>', () => {
     const open = vi.fn();
     const actions = fleetHitActions([
-      { environmentId: 'env-desk', label: 'desk', conversations: [HIT] },
+      { environmentId: 'env-desk', label: 'desk', conversations: [{ ...HIT, harness: 'ohmypi', lastMatchAt: '2026-05-01' }] },
       { environmentId: 'env-lab', label: 'lab', conversations: [], error: 'did not answer within 2.5 s' },
     ], open);
     expect(actions.map((action) => [action.group, action.label])).toEqual([['On desk', 'Fix the cache']]);
+    expect(actions[0]!.description).toContain('Oh My Pi');
+    expect(actions[0]!.sortTs).toBe('2026-05-01');
     actions[0]!.onSelect();
     expect(open).toHaveBeenCalledWith('/conv/@env-desk/conv-a');
   });

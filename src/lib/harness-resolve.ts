@@ -23,6 +23,11 @@ export type ResolveHarnessInput = {
   explicit?: RuntimeName;
   role?: Role;
   model: string;
+  /**
+   * PAN-8169: the caller waits until the harness is installed and signed in, so neither gap refuses
+   * the pick. Refusals that no set-up can cure stay, and so does the fallback to Claude Code.
+   */
+  deferReadiness?: boolean;
 };
 
 export class HarnessResolutionError extends Error {
@@ -58,7 +63,13 @@ async function hasHarnessBinary(harness: RuntimeName): Promise<boolean> {
     executablePath ? { executablePath } : undefined,
   ).then((resolved) => resolved !== null);
   harnessAvailabilityCache.set(cacheKey, check);
-  return check;
+  // PAN-8169: only a found program is remembered, so one installed later is found without a restart.
+  const available = await check.catch((error: unknown) => {
+    harnessAvailabilityCache.delete(cacheKey);
+    throw error;
+  });
+  if (!available) harnessAvailabilityCache.delete(cacheKey);
+  return available;
 }
 
 function logBuiltInDefaultNotice(provider: string, harness: RuntimeName): void {
@@ -112,7 +123,9 @@ export async function resolveHarness(input: ResolveHarnessInput): Promise<Runtim
     logBuiltInDefaultNotice(provider, winner);
   }
 
-  const authMode = await getProviderAuthModeForModel(input.model);
+  const resolvedAuthMode = await getProviderAuthModeForModel(input.model);
+  // An OpenAI model reads 'api-key' only while nobody is signed in to Codex, and a sign-in wins over the key.
+  const authMode = input.deferReadiness && provider === 'openai' && resolvedAuthMode === 'api-key' ? undefined : resolvedAuthMode;
   const modelDecision = canUseModelWithAuth(input.model, authMode);
   if (!modelDecision.allowed) {
     throw new HarnessResolutionError(modelDecision.reason ?? `Model ${input.model} is not allowed with the current auth mode`);
@@ -156,6 +169,7 @@ export async function resolveHarness(input: ResolveHarnessInput): Promise<Runtim
     // fail-loud contract: falling back would silently ignore the operator's
     // transport choice.
     if (explicit || winner === 'acp' || (builtInHarness && builtInHarness !== 'claude-code')) {
+      if (input.deferReadiness) return winner;
       const remediation = configuredHarnessBinaryPath(winner)
         ? `Fix the configured executable path ${binary} and retry.`
         : `Install ${binary} (check its PATH) and retry.`;

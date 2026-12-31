@@ -147,13 +147,29 @@ describe('startConversationRuntime (PAN-4223 WI-2)', () => {
     await expect(startConversationRuntime({
       conv, tmuxSession: 'conv-rt-start-fail', cwd: TEST_HOME, claudeSessionId: 'sess-fail',
       harness: 'opencode', launchContext: { bareContext: false, skipClaudeMd: false }, message: 'go',
-    }, deps as never)).resolves.toBeUndefined();
+    }, deps as never)).resolves.toEqual({ ok: false, error: 'opencode binary missing' });
 
     expect(deps.deliver).not.toHaveBeenCalled();
     expect(deps.stop).toHaveBeenCalledTimes(1);
     expect(deps.stop).toHaveBeenCalledWith(conv, 'rt-start-fail');
     expect(getConversationByName('rt-start-fail')?.spawnError).toBe('opencode binary missing');
     expect(emitOnlyMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'conversation.created', payload: { conversationName: 'rt-start-fail' } }));
+  });
+
+  it('says how the start went, and leaves a failure to its caller when that asks for it (PAN-8169)', async () => {
+    const conv = createConversation({ name: 'rt-start-own', tmuxSession: 'conv-rt-start-own', cwd: TEST_HOME, harness: 'claude-code', workspaceId: null });
+    const deps = { ...fakes(), recordFailure: vi.fn() };
+    const input = {
+      conv, tmuxSession: 'conv-rt-start-own', cwd: TEST_HOME, claudeSessionId: 'sess-own',
+      harness: 'claude-code' as const, launchContext: { bareContext: false, skipClaudeMd: false }, message: 'go',
+    };
+    await expect(startConversationRuntime(input, deps as never)).resolves.toEqual({ ok: true });
+
+    deps.waitReady.mockRejectedValueOnce(new Error('never ready'));
+    await expect(startConversationRuntime(input, deps as never)).resolves.toEqual({ ok: false, error: 'never ready' });
+    expect(deps.recordFailure).toHaveBeenCalledExactlyOnceWith('rt-start-own', 'never ready');
+    expect(getConversationByName('rt-start-own')?.spawnError).toBeNull();
+    expect(emitOnlyMock).not.toHaveBeenCalled();
   });
 
   it('records an unsubmitted first message without marking the spawn failed (PAN-7006)', async () => {
