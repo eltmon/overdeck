@@ -1,0 +1,146 @@
+/** PAN-8207 WI-3: one door for the page, the CLI and the MCP tool, and what it says to whom. */
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const auth = vi.hoisted(() => ({ credential: null as unknown }));
+vi.mock('../dashboard-auth.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../dashboard-auth.js')>()),
+  resolveRequestCredential: () => auth.credential,
+  rejectUnauthorizedDashboardRequest: () => null,
+  rejectUnsafeDashboardMutationRequest: () => null,
+}));
+
+import type { DelegationTarget, DelegationTargetsResponse, ManagedBotEntry } from '@overdeck/contracts';
+import { callTool, connectClient, resultJson } from '../../../../../tests/unit/lib/mcp/harness.js';
+import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
+import { runAgentsList } from '../../../../cli/commands/agents.js';
+import { catalogTags } from '../../../../lib/fleet/tags-catalog.js';
+import { requiredScopeFor } from '../../route-scopes.js';
+import { buildTargetDirectory } from '../../services/agent-directory-targets.js';
+import type { DashboardCredential } from '../dashboard-auth.js';
+import { makeTargetRouteLayer } from '../agent-directory.js';
+
+const HERE = '11111111-1111-4111-8111-111111111111';
+const OPERATOR = { kind: 'root-session' } as DashboardCredential;
+const AGENT: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['read:state', 'operate'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' };
+const ADA = { kind: 'member', tokenId: 'a', userId: 'ada', orgId: 'org', login: 'ada', scopes: [] } as DashboardCredential;
+const bot = (id: string, name: string): ManagedBotEntry => ({
+  id, qualifiedId: `${HERE}/${id}`, name, handle: id, hostId: HERE, hostLabel: 'Desk', ownerId: `operator:${HERE}`, purpose: '', status: 'active', availability: 'available',
+}) as unknown as ManagedBotEntry;
+const SHARED = `${HERE}/mb_shared`;
+const PRIVATE = `${HERE}/mb_private`;
+
+const directory = buildTargetDirectory({
+  now: Date.now,
+  self: async () => ({ environmentId: HERE, label: 'Desk' }),
+  listBots: async () => [bot('mb_shared', 'Shared QA'), bot('mb_private', 'Private QA')],
+  listSpecialists: async () => [],
+  admission: {
+    identify: async ({ credential }: { credential?: DashboardCredential }) => ({
+      principal: { kind: credential?.kind === 'member' ? 'member' : credential?.kind === 'token' ? 'agent' : 'operator', id: HERE, label: 'You' },
+      own: credential?.kind === 'root-session' ? ['administer'] : [], parentJobId: null,
+    }),
+    rightsAt: (caller: { principal: { kind: string } }, id: string) => (caller.principal.kind === 'operator' || (caller.principal.kind === 'member' && id === 'mb_shared') ? ['view', 'request'] : []),
+  } as never,
+  isIsolated: () => false,
+});
+
+let db: OverdeckTestDb;
+beforeEach(() => {
+  db = setupOverdeckTestDb();
+  const owner = { id: HERE, label: 'You', administers: true };
+  for (const id of [SHARED, PRIVATE]) catalogTags.edit(owner, { id, ownerId: `operator:${HERE}` }, 0, { tags: ['mobile-qa', id === PRIVATE ? 'secret-project' : 'ios'] });
+});
+afterEach(() => teardownOverdeckTestDb(db));
+
+async function door(method: string, path: string, body?: unknown): Promise<Response> {
+  const init = body === undefined ? { method } : { method, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } };
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
+  const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(makeTargetRouteLayer(directory)), (app) =>
+    Effect.provideService(app, HttpServerRequest.HttpServerRequest, request))));
+  return new Response(new TextDecoder().decode((response.body as unknown as { body: Uint8Array }).body), { status: response.status });
+}
+async function ask(credential: DashboardCredential, query = ''): Promise<{ status: number; text: string; ids: string[] }> {
+  auth.credential = credential;
+  const response = await door('GET', `/api/agent-directory/targets${query}`);
+  const text = await response.text();
+  return { status: response.status, text, ids: ((JSON.parse(text) as Partial<DelegationTargetsResponse>).targets ?? []).map(({ id }) => id) };
+}
+async function cli(options: Partial<Parameters<typeof runAgentsList>[1]>): Promise<string> {
+  const lines: string[] = [];
+  await runAgentsList({
+    callDashboard: (path, { method, body }) => door(method, path, body), stdout: (line) => lines.push(line), stderr: (line) => lines.push(line), env: {}, cwd: '/', now: Date.now,
+  }, { capability: [], ...options });
+  return lines.join('\n');
+}
+async function mcp(args: Record<string, unknown>): Promise<DelegationTarget[]> {
+  const client = await connectClient({
+    request: async (method, path, body) => {
+      const response = await door(method, path, body);
+      return { status: response.status, json: await response.json() as unknown };
+    },
+  }, ['read:state']);
+  return (resultJson(await callTool(client, 'list_agents', args)) as DelegationTargetsResponse).targets;
+}
+
+describe('discover.ac1: the CLI and the MCP tool find the same agents', () => {
+  it.each([
+    ['one tag', { capability: ['Mobile QA'] }, { capabilities: ['Mobile QA'] }, [PRIVATE, SHARED]],
+    ['two tags', { capability: ['mobile-qa', 'ios'] }, { capabilities: ['mobile-qa', 'ios'] }, [SHARED]],
+    ['a computer', { capability: ['ios'], host: 'desk' }, { capabilities: ['ios'], host: 'desk' }, [SHARED]],
+    ['another computer', { host: 'laptop' }, { host: 'laptop' }, []],
+    ['what takes work', { available: true }, { available: true }, [PRIVATE, SHARED, `${HERE}/role:worker`]],
+  ])('%s', async (_what, options, args, ids) => {
+    auth.credential = OPERATOR;
+    const fromMcp = await mcp(args);
+    expect(fromMcp.map(({ id }) => id)).toEqual(ids);
+    expect(JSON.parse(await cli({ ...options, json: true }))).toEqual(fromMcp);
+  });
+
+  it('says why an agent that is listed cannot be used', async () => {
+    auth.credential = AGENT;
+    const text = await cli({ capability: ['ios'] });
+    expect(text).toContain('Shared QA (bot on Desk)');
+    expect(text).toMatch(/Grant: +no\n +Takes work: +no\. You have no grant to give it work/);
+  });
+});
+
+describe('discover.ac2: a filter tells nothing about what the caller may not see', () => {
+  it('a teammate finds the bot they were given and no sign of the other', async () => {
+    for (const query of ['', '?capability=mobile-qa', '?host=desk', '?available=1']) {
+      const { ids, text } = await ask(ADA, query);
+      expect(ids).toEqual([SHARED]);
+      expect(text).not.toMatch(/private|secret|"mayEdit":true/i);
+    }
+    expect((await ask(ADA, '?capability=secret-project')).text).toBe((await ask(ADA, '?capability=no-such-tag')).text);
+    expect((await ask(OPERATOR, '?capability=secret-project')).ids).toEqual([PRIVATE]);
+    expect((await ask(ADA, '?capability=a/b')).status).toBe(400);
+  });
+
+  it('answers everybody but the operator alike, whether the agent exists or not', async () => {
+    for (const credential of [ADA, AGENT, { kind: 'internal-token' } as DashboardCredential]) {
+      auth.credential = credential;
+      const answers = await Promise.all([PRIVATE, 'nobody'].flatMap((id) => [
+        door('POST', '/api/agent-directory/targets/edit', { id, revision: 0, tags: ['x'] }), door('GET', `/api/agent-directory/targets/history?id=${encodeURIComponent(id)}`),
+      ]));
+      expect(answers.map(({ status }) => status)).toEqual([403, 403, 403, 403]);
+      expect(new Set(await Promise.all(answers.map((answer) => answer.text()))).size).toBe(1);
+    }
+    expect(requiredScopeFor('POST', '/api/agent-directory/targets/edit')).toBe('admin');
+    expect(requiredScopeFor('GET', '/api/agent-directory/targets/history')).toBe('admin');
+  });
+
+  it('a stale editor gets a conflict with the revision of now', async () => {
+    auth.credential = OPERATOR;
+    const save = (body: unknown) => door('POST', '/api/agent-directory/targets/edit', body);
+    expect(await (await save({ id: SHARED, revision: 1, tags: ['android'] })).json()).toEqual({ revision: 2 });
+    const stale = await save({ id: SHARED, revision: 1, tags: ['ios'] });
+    expect([stale.status, await stale.json()]).toEqual([409, expect.objectContaining({ code: 'stale-revision', revision: 2 })]);
+    expect((await save({ id: 'nobody', revision: 0, tags: [] })).status).toBe(404);
+    for (const body of [{ id: SHARED, revision: 2, tags: 'x' }, { id: SHARED, revision: 2, tags: ['write:github'] }]) expect((await save(body)).status).toBe(400);
+    expect((await save({ id: SHARED, tags: ['x'] })).status).toBe(409);
+    const { changes } = await (await door('GET', `/api/agent-directory/targets/history?id=${encodeURIComponent(SHARED)}`)).json() as { changes: unknown[] };
+    expect(changes).toHaveLength(2);
+  });
+});

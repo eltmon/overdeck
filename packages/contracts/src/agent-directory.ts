@@ -221,6 +221,23 @@ export const DelegationTargetsResponse = Schema.Struct({
 })
 export type DelegationTargetsResponse = typeof DelegationTargetsResponse.Type
 
+export interface TargetFilter {
+  /** Normalized tags; the target has all of them. */
+  capabilities?: readonly string[]
+  /** The id or the name of a computer or host. */
+  host?: string
+  /** Only what the caller can give work now. */
+  available?: boolean
+}
+
+/** One rule for the page, `pan agents list` and `list_agents`, so that a filter always finds the same targets. */
+export function matchesTarget(target: DelegationTarget, { capabilities = [], host = "", available = false }: TargetFilter): boolean {
+  const wanted = host.trim().toLowerCase()
+  return capabilities.every((tag) => target.tags.some((has) => has.tag === tag))
+    && (wanted === "" || target.hostId.toLowerCase() === wanted || target.hostLabel.toLowerCase() === wanted)
+    && (!available || target.selectable)
+}
+
 /** What one origin says about a target. */
 export const TargetValues = Schema.Struct({
   tags: Schema.Array(Schema.String),

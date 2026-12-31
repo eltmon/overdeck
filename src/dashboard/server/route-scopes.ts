@@ -103,6 +103,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/approve', scope: 'approve' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
+  // PAN-8207: the service shows each caller only the targets they may see. Editing and the history need admin, so they have no row.
+  { method: 'GET', path: '/api/agent-directory/targets', scope: 'read:state' },
   // PAN-8211: the delegation log names people, tasks and costs. The route then decides whose delegations a credential reaches.
   { method: 'GET', path: '/api/agent-directory/log', scope: 'read:costs' },
   { method: 'GET', path: '/api/agent-directory/log/summary', scope: 'read:costs' },

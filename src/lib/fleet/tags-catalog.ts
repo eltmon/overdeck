@@ -109,9 +109,10 @@ export function parseTags(raw: readonly unknown[]): string[] {
   return [...spelled.keys()].sort();
 }
 
+/** On one line, and without what can move the text of a terminal. */
 export function parseDescription(raw: unknown): string | null {
   if (raw === null) return null;
-  const text = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : null;
+  const text = typeof raw === 'string' ? raw.replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, ' ').trim() : null;
   if (text === null || text.length > TARGET_DESCRIPTION_MAX) throw new TagError('invalid-description', `A description is text of at most ${TARGET_DESCRIPTION_MAX} characters.`);
   if (findSecretMatches(text).length > 0) throw new TagError('invalid-description', 'The description looks like it holds a credential.');
   return text === '' ? null : text;

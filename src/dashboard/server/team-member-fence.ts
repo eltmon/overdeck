@@ -49,6 +49,7 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/notes', action: 'act' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/subscription', action: 'read' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/presence', action: 'read' },
+  { method: 'GET', pattern: '/api/agent-directory/targets', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/:id/requests', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/jobs/:id', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/jobs/:id/stop', action: 'principal' },

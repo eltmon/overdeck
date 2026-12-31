@@ -69,7 +69,7 @@ export function buildTargetDirectory(deps: TargetDirectoryDeps = defaultTargetDi
     return [
       ...LOCAL_ROLES.map(({ role, does, takesWork }): TargetCandidate => ({
         id: `${environmentId}/role:${role}`, kind: 'role', hostId: environmentId, hostLabel: label, name: role, aliases: [`role:${role}`], ownerId, description: does, reachability: 'reachable',
-        closed: takesWork ? null : 'Overdeck starts this role itself, at its step of an issue. Give work to a worker.',
+        closed: takesWork ? null : 'Overdeck starts this role itself. Give work to a worker.',
       })),
       ...bots.map((bot): TargetCandidate => ({
         id: bot.qualifiedId, kind: 'bot', hostId: bot.hostId, hostLabel: bot.hostLabel, name: bot.name, aliases: [bot.id, bot.handle, `@${bot.handle}`], ownerId: bot.ownerId, description: bot.purpose || null,
