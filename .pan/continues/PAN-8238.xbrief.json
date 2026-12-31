@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8238",
   "created": "2026-12-31T00:14:40.117Z",
-  "updated": "2026-12-31T01:09:03.486Z",
+  "updated": "2026-12-31T01:09:04.363Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "attachment-mentions.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T01:09:03.486Z"
+    },
+    "install-starts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8238",
+      "claimedAt": "2026-12-31T01:09:04.362Z"
     }
   }
 }
