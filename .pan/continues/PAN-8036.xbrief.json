@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8036",
   "created": "2026-12-31T07:12:11.175Z",
-  "updated": "2026-12-31T07:48:53.555Z",
+  "updated": "2026-12-31T08:13:40.900Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T08:13Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-31T08:13:40.899Z"
+    }
+  ],
   "items": {
     "merge-names": {
       "status": "completed",
@@ -175,5 +181,14 @@
       "status": "completed",
       "doneAt": "2026-12-31T07:48:53.555Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-31T08:13:40Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8036 (PR #8289)\n\nCodeRabbit posted 4 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5107338243 · src/dashboard/frontend/src/components/issue-detail/WhenItMerges.tsx:10 [Minor]: Merge rule disappears after a write for an issue without a pull request.\n  https://github.com/eltmon/overdeck/pull/8289#discussion_r5107338243\n- Thread 5107338245 · src/dashboard/frontend/src/lib/issueForce.ts:33 [Major]: Disclose unread member repositories before confirming force actions.\n  https://github.com/eltmon/overdeck/pull/8289#discussion_r5107338245\n- Thread 5107338272 · src/dashboard/frontend/src/lib/issueForce.ts:114 [Minor]: Do not report failed discovery as a completed approval.\n  https://github.com/eltmon/overdeck/pull/8289#discussion_r5107338272\n- Thread 5107338279 · src/dashboard/frontend/src/lib/issueMerge.ts:58 [Minor]: Preserve the known primary PR in the confirmation.\n  https://github.com/eltmon/overdeck/pull/8289#discussion_r5107338279\n\n## What to do\n\nPR #8289 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8289/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-8036 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
 }

@@ -1184,7 +1184,8 @@ const postForgeApproveRoute = HttpRouter.add(
         return jsonResponse({ error: `No merge set found for ${issueId}` }, { status: 404 });
       }
 
-      const results: Array<{ repoKey: string; approved: boolean; error?: string }> = [];
+      // `noPullRequest`: there is nothing to approve in this repository, which is no failure.
+      const results: Array<{ repoKey: string; approved: boolean; noPullRequest?: true; error?: string }> = [];
       for (const repo of mergeSet.repos) {
         if (repo.repoMerge === 'merged' || repo.repoMerge === 'skipped') {
           results.push({ repoKey: repo.repoKey, approved: true });
@@ -1228,11 +1229,11 @@ const postForgeApproveRoute = HttpRouter.add(
               upsertMergeSet(mergeSet);
               console.log(`[forge-approve] Discovered artifact for ${issueId}/${repo.repoKey}: ${artifactUrl}`);
             } else {
-              results.push({ repoKey: repo.repoKey, approved: true });
+              results.push({ repoKey: repo.repoKey, approved: false, noPullRequest: true });
               continue;
             }
-          } catch {
-            results.push({ repoKey: repo.repoKey, approved: true });
+          } catch (err: any) {
+            results.push({ repoKey: repo.repoKey, approved: false, error: `Its pull request could not be read: ${err.message}` });
             continue;
           }
         }
@@ -1270,7 +1271,7 @@ const postForgeApproveRoute = HttpRouter.add(
         });
       }
 
-      const allApproved = results.every(r => r.approved);
+      const allApproved = approvedCount > 0 && results.every(r => r.approved || r.noPullRequest);
       return jsonResponse(
         { success: allApproved, results },
         { status: allApproved ? 200 : 207 }

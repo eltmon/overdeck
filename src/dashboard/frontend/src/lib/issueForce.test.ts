@@ -76,6 +76,17 @@ describe('the questions', () => {
     await requestForceApprove(deps, 'PAN-1');
     expect(question().message).toContain('This approves api #12 and web !7 on GitHub and GitLab.');
   });
+
+  it('say that other repositories of the issue were not read', async () => {
+    const known = useDashboardStore.getState().derivedIssueStateByIssueId['PAN-1']!;
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { ...known, landedCount: 0, requiredCount: 3 } } });
+    await requestForceApprove(deps, 'PAN-1');
+    expect(question().message).toContain('This approves #12 on GitHub. It also tries 2 repositories of this issue that Overdeck could not read. It skips');
+    confirm.mockClear();
+    await requestForceMerge(deps, 'PAN-1');
+    expect(question().message).toContain('This merges #12 on GitHub now. It also tries 2 repositories of this issue that Overdeck could not read. It skips:');
+    expect(question().message).toContain('It stops at the first one that does not merge.');
+  });
 });
 
 describe.each([
@@ -136,6 +147,14 @@ describe('what came of it', () => {
       kind: 'error', text: 'PAN-1 is not approved everywhere',
       data: { description: 'web: You cannot approve your own\ndocs: no reason was given', duration: Infinity },
     });
+  });
+
+  it('a repository without a pull request is no failure, and an issue without any was not approved', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true, results: [{ repoKey: 'api', approved: true }, { repoKey: 'docs', approved: false, noPullRequest: true }] }));
+    expect(await requestForceApprove(deps, 'PAN-1')).toBe('done');
+    fetchMock.mockResolvedValueOnce(Response.json({ success: false, results: [{ repoKey: 'api', approved: false, noPullRequest: true }] }, { status: 207 }));
+    expect(await requestForceApprove(deps, 'PAN-1')).toBe('failed');
+    expect(said()).toMatchObject({ kind: 'error', text: 'PAN-1 was not approved', data: { description: 'It has no pull request.' } });
   });
 
   it.each([[API, 'github'], [WEB, 'gitlab']])('a forced merge of %s is counted for its service', async (url, forge) => {

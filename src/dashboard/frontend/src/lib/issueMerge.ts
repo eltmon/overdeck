@@ -9,7 +9,7 @@ import { MutationObserver, useIsMutating, useQueryClient, type QueryClient } fro
 import { toast } from 'sonner';
 import { useConfirm } from '../components/DialogProvider';
 import { derivedForIssue } from './pipeline-state';
-import { pullRequestNames } from './pullRequestNames';
+import { openPullRequests, pullRequestNames } from './pullRequestNames';
 import { refreshDashboardState } from './refresh-dashboard-state';
 import { recoveryFromBody, StartBlockHandoff, useResumeRecovery } from './resumeRecovery';
 import { useDashboardStore } from './store';
@@ -55,8 +55,8 @@ const CHECKED_ONCE_MORE = 'Overdeck checks the review and the tests once more, t
 
 /** The texts of the question. An issue with several open pull requests names each of them (PAN-8036). */
 export function mergeQuestion(issueId: string, derived: DerivedIssueState | undefined): { title: string; message: string; confirmLabel: string; focusCancel: true } {
-  const urls = derived?.pr?.openPrUrls ?? [];
-  const count = Math.max(urls.length, (derived?.requiredCount ?? 0) - (derived?.landedCount ?? 0));
+  const { urls, unread } = openPullRequests(derived);
+  const count = urls.length + unread;
   if (count < 2) {
     return {
       title: `Merge ${issueId} to main?`,
@@ -65,7 +65,6 @@ export function mergeQuestion(issueId: string, derived: DerivedIssueState | unde
       focusCancel: true,
     };
   }
-  const unread = count - urls.length;
   const lines = pullRequestNames(urls).map((name) => `• ${name}`);
   if (urls.length === 0) lines.push(`• ${unread} pull requests that Overdeck could not read`);
   else if (unread > 0) lines.push(`• ${unread} more that Overdeck could not read`);

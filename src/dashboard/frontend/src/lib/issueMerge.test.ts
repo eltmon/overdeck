@@ -154,8 +154,15 @@ describe('mergeQuestion', () => {
     expect(question.message).toContain('This merges:\n• api #12\n• web #7\n• 1 more that Overdeck could not read\n\n');
   });
 
-  it('names none when the addresses are not known', () => {
+  it('names the one that is known when another one could not be read', () => {
     const question = mergeQuestion('PAN-1', derivedWith(undefined, { landedCount: 0, requiredCount: 2 }));
+    expect(question.title).toBe('Merge the 2 pull requests of PAN-1?');
+    expect(question.message).toContain('This merges:\n• #12\n• 1 more that Overdeck could not read\n\n');
+  });
+
+  it('names none when the only known one can be the one that landed', () => {
+    const derived = derivedWith(undefined, { landedCount: 1, requiredCount: 3 });
+    const question = mergeQuestion('PAN-1', { ...derived, pr: { ...derived.pr!, mergeable: null } });
     expect(question.title).toBe('Merge the 2 pull requests of PAN-1?');
     expect(question.message).toContain('This merges:\n• 2 pull requests that Overdeck could not read\n\n');
     expect(question.message).not.toContain('#12');

@@ -58,7 +58,7 @@ export async function forgeMerge(issueId: string): Promise<unknown> {
 
 /** What an approval did in each repository. The server answers 207, which `fetch` calls ok, when one of them failed. */
 export interface ForgeApproval {
-  results?: ReadonlyArray<{ repoKey: string; approved: boolean; error?: string }>;
+  results?: ReadonlyArray<{ repoKey: string; approved: boolean; noPullRequest?: true; error?: string }>;
 }
 
 export async function forgeApprove(issueId: string): Promise<ForgeApproval> {

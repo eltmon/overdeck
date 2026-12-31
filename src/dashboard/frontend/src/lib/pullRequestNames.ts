@@ -1,5 +1,15 @@
 /** PAN-8036: short names for the pull requests of one issue, for a question that says which ones it means. */
-import { parsePullRequestRef } from '@overdeck/contracts';
+import { parsePullRequestRef, type DerivedIssueState } from '@overdeck/contracts';
+
+/** The addresses of the open pull requests of the issue, and how many of its other repositories Overdeck could not read. */
+export function openPullRequests(derived: DerivedIssueState | undefined): { urls: readonly string[]; unread: number } {
+  const pr = derived?.pr;
+  const landed = derived?.landedCount ?? 0;
+  // After one repository landed, `pr` can be the landed one while the rest is unread; its `mergeable` is null then.
+  const surelyOpen = pr && !pr.merged && (landed === 0 || pr.mergeable !== null);
+  const urls = pr?.openPrUrls ?? (surelyOpen ? [pr.url] : []);
+  return { urls, unread: Math.max(0, (derived?.requiredCount ?? 0) - landed - urls.length) };
+}
 
 const lastPart = (repository: string) => repository.slice(repository.lastIndexOf('/') + 1);
 

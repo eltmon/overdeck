@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { forgeApprove, forgeMerge } from '../components/awaitingMergeApi';
 import type { MergeDeps } from './issueMerge';
 import { derivedForIssue } from './pipeline-state';
-import { pullRequestNames } from './pullRequestNames';
+import { openPullRequests, pullRequestNames } from './pullRequestNames';
 import { refreshDashboardState } from './refresh-dashboard-state';
 import { useDashboardStore } from './store';
 import { capture, captureException } from './telemetry';
@@ -28,18 +28,21 @@ const derivedOf = (issueId: string) => derivedForIssue(useDashboardStore.getStat
 const and = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 const forgeOf = (url: string) => parsePullRequestRef(url)?.forge ?? 'github';
 
-/** "#12 on GitHub", or "api #12 and web !7 on GitHub and GitLab". */
-function target(derived: DerivedIssueState | undefined): { text: string; count: number } {
-  const urls = derived?.pr?.openPrUrls ?? (derived?.pr ? [derived.pr.url] : []);
-  if (urls.length === 0) return { text: 'its pull request', count: 0 };
+/** "#12 on GitHub", or "api #12 and web !7 on GitHub and GitLab", and a sentence about the repositories that were not read. */
+function target(derived: DerivedIssueState | undefined): { text: string; more: string; count: number } {
+  const { urls, unread } = openPullRequests(derived);
+  const more = unread === 0 ? '' : ` It also tries ${unread === 1 ? '1 repository' : `${unread} repositories`} of this issue that Overdeck could not read.`;
+  const count = urls.length + unread;
+  if (urls.length === 0) return { text: 'its pull request', more, count };
   const services = [...new Set(urls.map((url) => (forgeOf(url) === 'gitlab' ? 'GitLab' : 'GitHub')))];
-  return { text: `${and(pullRequestNames(urls))} on ${and(services)}`, count: urls.length };
+  return { text: `${and(pullRequestNames(urls))} on ${and(services)}`, more, count };
 }
 
 export function forceApproveQuestion(issueId: string, derived: DerivedIssueState | undefined): ForceQuestion {
+  const { text, more } = target(derived);
   return {
     title: `Force approve ${issueId}?`,
-    message: `This approves ${target(derived).text}. It skips the review by Overdeck.\n\nIt does not merge now. If this issue merges by itself, Overdeck merges it when its tests are green, and does not wait for a review that still runs. To prevent that, set it to Hold first.`,
+    message: `This approves ${text}.${more} It skips the review by Overdeck.\n\nIt does not merge now. If this issue merges by itself, Overdeck merges it when its tests are green, and does not wait for a review that still runs. To prevent that, set it to Hold first.`,
     confirmLabel: 'Force approve',
     requiredText: 'Force approve',
     focusCancel: true,
@@ -47,12 +50,12 @@ export function forceApproveQuestion(issueId: string, derived: DerivedIssueState
 }
 
 export function forceMergeQuestion(issueId: string, derived: DerivedIssueState | undefined): ForceQuestion {
-  const { text, count } = target(derived);
+  const { text, more, count } = target(derived);
   return {
     title: `Force merge ${issueId}?`,
     message: [
       [
-        `This merges ${text} now. It skips:`,
+        `This merges ${text} now.${more} It skips:`,
         "• Overdeck's review and tests",
         '• the update of the branch from main, and the checks after it',
         '• the cleanup after the merge: labels, the ticket, the test stack',
@@ -112,7 +115,11 @@ export function requestForceApprove(deps: MergeDeps, issueId: string): Promise<F
     loading: `Approving ${issueId}…`,
     send: () => forgeApprove(issueId),
     answered: ({ results = [] }, id) => {
-      const failed = results.filter(({ approved }) => !approved);
+      const failed = results.filter(({ approved, noPullRequest }) => !approved && !noPullRequest);
+      if (failed.length === 0 && results.length > 0 && results.every(({ noPullRequest }) => noPullRequest)) {
+        toast.error(`${issueId} was not approved`, { ...STAYS, id, description: 'It has no pull request.' });
+        return false;
+      }
       if (failed.length === 0) {
         toast.success(`${issueId} is approved.`, { ...PLAIN, id });
         return true;
