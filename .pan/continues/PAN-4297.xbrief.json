@@ -1,0 +1,202 @@
+{
+  "version": "1",
+  "issueId": "PAN-4297",
+  "created": "2026-12-30T17:52:57.455Z",
+  "updated": "2026-12-30T21:06:52.446Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T20:25Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-30T20:25:13.286Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T21:06Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-30T21:06:50.812Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T21:06:52.445Z"
+    }
+  ],
+  "items": {
+    "vault-worker-refs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T17:52:57.455Z",
+      "doneAt": "2026-12-30T18:06:44.815Z"
+    },
+    "vault-worker-refs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:44.815Z"
+    },
+    "vault-worker-refs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:44.815Z"
+    },
+    "vault-worker-refs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:44.815Z"
+    },
+    "vault-worker-refs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:44.815Z"
+    },
+    "vault-worker-refs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:44.815Z"
+    },
+    "vault-objects-limits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:09:21.312Z",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-deletion-lapse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:13:34.081Z",
+      "doneAt": "2026-12-30T18:23:36.465Z"
+    },
+    "vault-deletion-lapse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:23:36.465Z"
+    },
+    "vault-deletion-lapse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:23:36.465Z"
+    },
+    "vault-deletion-lapse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:23:36.465Z"
+    },
+    "vault-deletion-lapse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:23:36.465Z"
+    },
+    "vault-deletion-lapse.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:23:36.465Z"
+    },
+    "refused-saves": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:23:37.501Z",
+      "doneAt": "2026-12-30T18:26:44.684Z"
+    },
+    "refused-saves.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:26:44.684Z"
+    },
+    "refused-saves.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:26:44.684Z"
+    },
+    "refused-saves.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:26:44.684Z"
+    },
+    "refused-saves.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:26:44.684Z"
+    },
+    "refused-saves.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:26:44.684Z"
+    },
+    "hosted-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:26:45.942Z",
+      "doneAt": "2026-12-30T18:35:41.546Z"
+    },
+    "hosted-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:35:41.546Z"
+    },
+    "hosted-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:35:41.546Z"
+    },
+    "hosted-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:35:41.546Z"
+    },
+    "hosted-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:35:41.546Z"
+    },
+    "hosted-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:35:41.546Z"
+    },
+    "hosted-setup-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:35:42.343Z",
+      "doneAt": "2026-12-30T18:50:45.583Z"
+    },
+    "hosted-setup-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:45.583Z"
+    },
+    "hosted-setup-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:45.583Z"
+    },
+    "hosted-setup-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:45.583Z"
+    },
+    "hosted-setup-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:45.583Z"
+    },
+    "hosted-setup-cli.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:45.583Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T20:25:13Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-4297\n\n# Review — PAN-4297\n## Verdict: CHANGES REQUESTED — a commit that lands but whose answer is lost makes the next save append the same lines again, so the saved and resumed conversation has duplicate lines\n\n## Context\n- Run ID: agent-pan-4297-review-57d2e6c9\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-4297/.pan/review/agent-pan-4297-review-57d2e6c9/context.json\n- Branch / workspace: feature/pan-4297, /home/eltmon/Projects/overdeck/workspaces/feature-pan-4297 (PR #8178)\n- HEAD reviewed: 57d2e6c923ba343f7b4f41166b8f42a75c77d728\n- Base / prior cycle SHA: origin/main (merge base diff) / none, first cycle\n- CodeRabbit findings: none. Semgrep: absent. Author replies: none.\n\n## Blocking Findings\n### [correctness] A lost commit answer duplicates conversation lines in the vault — `src/lib/vault/settle.ts:243`, `src/lib/vault/store/hosted.ts:222`\n- Severity: !\n- Classification / requirement scope: implementation defect plus a wrong premise in the PRD; in_pr_scope (FR-1, WI-5). The weakness in `settle()` is older, but this PR adds the transport that reaches it easily and relies on `settle()` to handle it.\n- Trigger and changed-code connection: `HostedVaultClient.send` throws `VaultOfflineError` when the answer to `POST /v1/refs/batch` is lost or passes its time limit, although the Durable Object may have committed. The same happens when the commit is answered but the `pull()` that follows it in `HostedVaultStore.commit` fails. `settle()` then answers `offline` and does not advance `index.json`.\n  - `syncOnce` always calls `store.refresh()` first. The mirror then holds the landed record with its new version. `settle()` takes the new lines from the old local tail, appends the same chunk ids to a record that already has them, and the CAS succeeds.\n  - `settle()` compares its tail with the landed record only after a `conflict`, and a refreshed mirror gives no conflict.\n  - Without a sync it also happens when the conversation has grown: the first save answers `diverged` (the tails differ), and the next one appends the landed lines again together with the new ones.\n- Expected / observed / impact: PRD WI-5 says \"After a lost answer throw `VaultOfflineError`; `settle()` already recognizes its own landed write\", and `docs/SESSION-VAULT.md` says \"the next sync sees whether it landed\". Observed: the record is changed permanently, its `logLines` count is wrong, and `pan vault resume` writes the duplicate lines into the transcript on the other computer. Nothing reports an error. A connection that drops between request and answer is ordinary on a laptop, and the dashboard syncs by itself.\n- Evidence: reproduced against the real bundled Worker in Miniflare with the real `setupVault`, `settle`, `syncOnce` and `resumeCommand`; only the answer of one POST was dropped.\n  - Save \"one\", add \"two\", lose the answer, then sync: vault log `[\"one\",\"two\",\"two\"]`, settlements `[[1,1],[2,2],[2,3]]`; resume reported \"Materialized 3 lines\" and the transcript holds one, two, two.\n  - Same, but add \"three\" and save twice without a sync: `diverged`, then `append`; vault log `[\"one\",\"two\",\"two\",\"three\"]`, and the resumed transcript holds the same four lines.\n  - Control: saving again at once, without a sync and without growth, gives the correct log. This is the only case that `settle()` recognizes.\n  - `mirror.test.ts` \"a commit whose answer is lost…\" checks one raw ref and never runs `settle()` or `syncOnce()`, so it does not see this.\n  - Static trace only: `git.ts` can reach the same path when a push lands and its acknowledgement is lost.\n- Fix: before `settle()` computes the new lines, compare the owned tail with this machine's segment tail in the record it read. If this machine owns the record and the segment tail is ahead of the local tail and matches the live file (`checkContinuity` with that tail), use the record's tail and advance the local index. Add tests that lose the answer of a commit and then (a) sync, and (b) grow the transcript and save twice; each line must be in the log once. Correct the sentence in the docs if the behavior differs from it afterwards.\n\n## Non-blocking Findings\n### [correctness] A vault above its ref allowance cannot rotate its key, although the code says it can — `services/vault/src/refs.ts:149`, `:193`\n- Severity: ~\n- Classification: implementation defect, in_pr_scope (D-5), narrow trigger.\n- The comment in `stage()` says the larger limit is there \"so that a key rotation … also works after a downgrade\". A rotation writes every record at a new name and also a marker at each old name, so the refs always grow and `fits()` in `commitStaged` refuses. Reproduced on `VaultHost`: 70 MiB of refs written on a paid plan, then the batch shape of `rotateVaultKey` on the free plan: `ref_limit` at the last part; the same batch commits on the paid plan.\n- Impact: somebody who downgraded with more than 64 MiB of refs, or whose refs are almost at the allowance, cannot retire the key of a lost computer. The refusal is clean and nothing is lost. A vault that is full only by storage is not affected.\n- Fix: allow a small growth for markers when the batch replaces the header, or correct the comment and `docs/VAULT-SERVICE.md`. The existing test rewrites one ref at equal size and does not cover a rotation.\n\n### [correctness] After a downgrade, freeing the places of removed devices can take several refused saves — `services/vault/src/machines.ts:39`\n- Severity: ?\n- `claim()` checks only the oldest `max` places. If more than `max` removed devices are older than the caller, the first save frees two of them and still answers `machine_limit`; later saves free the rest. It heals by itself, and the PRD sets \"at most `max` calls\". Static trace, not reproduced.\n\n### [requirements] The plan names `resetOwnedTails`; the code does it differently\n- Severity: none, a note. `settle()` and `syncOnce()` treat an owned transcript without a record as new. This also covers the other computers, which a reset at setup would not. The acceptance criterion is met.\n\n## Coverage\nDimensions: correctness, security, performance and requirements were each checked over the whole diff, with a second pass over defaults, overrides, races and deletion.\n\n**Security.** Every route except `/healthz` verifies the token before it touches the Durable Object or R2, and the object is always the one of the token's `userId`. Ref names and object ids are checked by pattern on both sides, so a server answer cannot leave the mirror folder. The token goes only to the fixed address or `OVERDECK_VAULT_URL`, redirects are errors, and errors are redacted. No finding.\n\n**Performance.** Bodies stream to R2, pulls are paged by count and size, staged batches commit in SQL, and the budget is charged ahead. An idle sync sends two requests. No finding.\n\n**Limits and deletion.** Reserve and commit run in one transaction each; the commit checks the closed mark, the row and the time. Wipes that overlap, a lapse overtaken by an account deletion, and late uploads were traced and are safe.\n\n### Changed files\n| Files | Result |\n| --- | --- |\n| `services/vault/src/*` (14 files), `package.json`, `wrangler.jsonc`, `tsconfig.json`, `.gitignore` | Reviewed; two advisories |\n| `services/account/src/{contract,devices,index}.ts` | Reviewed; the entitlement rule is shared and not copied |\n| `src/lib/vault/store/{hosted,hosted-client,hosted-mirror,hosted-wire,refusals,types,dir}.ts` | Reviewed; blocker in `hosted.ts` together with `settle.ts` |\n| `src/lib/vault/{backend,continuity,join-core,open,settle,setup-core,sync}.ts`, `src/lib/account/client.ts` | Reviewed; blocker in `settle.ts` |\n| `src/cli/commands/account/login.ts`, `src/cli/commands/vault/{index,join,save,setup,shared,status,sync}.ts` | Reviewed |\n| `docs/{ACCOUNT-SERVICE,SESSION-VAULT,TELEMETRY,VAULT-SERVICE}.md`, `docs/legal/{EVIDENCE,privacy}.md`, `CLAUDE.md` | Reviewed; \"Lost answers\" and the allowance text need the corrections above |\n| `package.json`, `bun.lock`, `scripts/contract-gates.json` | Reviewed; wiring only, no new external package |\n| `tests/**` and `restart-within-a-minute.test.ts` (29 files, with helpers) | Reviewed; gaps named in the findings |\n| `.pan/drafts/PAN-4297.md` | Read as the requirement source |\n| `.pan/specs/*PAN-4297*`, `.pan/continues/PAN-4297.xbrief.json` | Planning records; criteria read through the manifest, no code review needed |\n\nUnchanged callers traced: `keyring.ts`, `rotate.ts`, `local-index.ts`, `file-lock.ts`, `store/git.ts`, `vault-service.ts`, `vault-settle-poller.ts`, `conversation-release-service.ts`, `anywhere-status.ts`, `entitlement.ts`, `deletion.ts`.\n\n### Acceptance criteria\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1 no token, 401, no storage | met | `routes.test.ts` \"sign-in\" over all routes |\n| 2 two accounts | met | `routes.test.ts` \"two accounts\", integration `refs.test.ts` |\n| 3 batch all or nothing | met | unit and integration `refs.test.ts` |\n| 4 pull since, reset | met | `refs.test.ts` \"a pull\" |\n| 5 `GET /v1/vault` | met | `routes.test.ts` \"GET /v1/vault\" |\n| 6 parallel uploads at the cap | met | `objects.test.ts`, integration `limits.test.ts` |\n| 7 stored object at the cap | met | `objects.test.ts` \"at the cap\" |\n| 8 abandoned upload | met | `objects.test.ts` \"is released after an hour\" |\n| 9 machine limit | met | unit and integration `limits.test.ts` |\n| 10 request budget | met | `limits.test.ts` \"the request budget\" |\n| 11 paged deletion | met | `deletion.test.ts` |\n| 12 upload during deletion | met | unit and integration `deletion.test.ts` |\n| 13 lapse deletes, new vaultId | met | `lapse.test.ts` |\n| 14 lapse deletes nothing | met | `lapse.test.ts` |\n| 15 legal rows for seven tables | met | `legal-pages.test.ts` with `VAULT_SCHEMA` |\n| 16 refusal, still pulls | met | `sync.test.ts` \"for lack of space\" |\n| 17 sync, `save --all`, hook | met | `save-sync.test.ts` |\n| 18 refused lines saved later | met | `sync.test.ts`, same case |\n| 19 `object-too-large` | met | `sync.test.ts` |\n| 20 refused snapshot | met | `settle-wip.test.ts` |\n| 21 store contract | met | integration `store-contract.test.ts` |\n| 22 idle sync, two requests | met | `mirror.test.ts` |\n| 23 conflict and wrong mirror | met | `mirror.test.ts` |\n| 24 lost answer | met as written; the caller corrupts the record | `mirror.test.ts`; blocking finding |\n| 25 token goes nowhere else | met | `hosted-client.test.ts` |\n| 26 setup, join, resume, signed out | met | `two-machines.test.ts` |\n| 27 nothing readable sent | met | `two-machines.test.ts` byte search |\n| 28 emptied vault, first line | met | `two-machines.test.ts` |\n| 29 status | met | `two-machines.test.ts` |\n| 30 login hint, 5 s | met | `login.test.ts` |\n\nNon-goals: none is violated. `VAULT` stays commented in `services/account/wrangler.jsonc`, the Worker has no route, there is no flag, and the privacy text is marked as not online.\n\n## Verification\n- Run by me at this HEAD: `npx vitest run` on the six files of `tests/unit/services/vault/`, `hosted-client.test.ts`, `settle.test.ts`, `sync.test.ts` and `vault-entitlement.test.ts`: 10 files, 161 tests, all passed.\n- Reused: `npm run test:related` and `legal-pages.test.ts` passed at 20:10 UTC on tree `24a71e62`, which is the tree of this HEAD (`.overdeck/passed-checks.json`). That record does not list the files it ran. The vault integration tests and the CLI tests cited in the table are therefore checked by reading them plus this record; I did not get my own result. My two runs of them were still waiting in the shared queue, and I cancelled them because the verdict does not depend on them.\n- Scratch probes (outside the repository, throwaway homes, Miniflare on loopback): lost answer with sync, lost answer with growth, immediate retry as control, and rotation above the ref allowance. Results are in the findings.\n- `gh pr checks 8178`, looked at during the review: no failed job. The `lint-group`, `test-shard`, `test-frontend` and `test-e2e-shard` jobs were pending, so `lint:effect-diagnostics` and the full suites are unverified. The local typecheck gate was still running at 20:11 UTC. None of this affects the verdict.\n- Not run: the full test suite, by rule; no live Cloudflare service exists for this Worker.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-4297/.pan/review/agent-pan-4297-review-57d2e6c9/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-4297 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T21:06:50Z",
+      "markdownBody": "# CodeRabbit findings for PAN-4297 (PR #8178)\n\nCodeRabbit posted 12 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5103041948 · docs/legal/EVIDENCE.md:25 [Minor]: Make the publication commands support the deferred section.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103041948\n- Thread 5103041957 · docs/legal/privacy.md:265 [Minor]: Qualify deletion by the account’s storage cap.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103041957\n- Thread 5103041964 · services/vault/src/objects.ts:66 [Minor]: Keep rejected uploads tracked until key cleanup succeeds.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103041964\n- Thread 5103041970 · services/vault/src/refs.ts:166 [Minor]: Do not count assertion-only operations as rotation markers.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103041970\n- Thread 5103041980 · services/vault/src/refs.ts:195 [Minor]: Keep accepted vault sizes compatible with atomic key rotation.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103041980\n- Thread 5103041988 · src/cli/commands/vault/save.ts:205 [Minor]: Continue past quota refusals so smaller transcripts can still save.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103041988\n- Thread 5103041996 · src/lib/vault/backend.ts:24 [Minor]: Failed joins can delete a mirror that another process is still using.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103041996\n- Thread 5103042002 · src/lib/vault/backend.ts:47 [Minor]: Compare the stored origin URL before rejecting an existing clone.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103042002\n- Thread 5103042010 · src/lib/vault/store/hosted-mirror.ts:106 [Minor]: Keep a complete mirror readable during replacement.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103042010\n- Thread 5103042017 · src/lib/vault/store/hosted.ts:193 [Minor]: Do not treat an unknown account ID as a matching identity.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103042017\n- Thread 5103042024 · src/lib/vault/store/hosted.ts:239 [Minor]: Keep acknowledged writes readable when the follow-up pull fails.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103042024\n- Thread 5103042030 · src/lib/vault/store/refusals.ts:35 [Minor]: Remove the unsupported migration command.\n  https://github.com/eltmon/overdeck/pull/8178#discussion_r5103042030\n\n## What to do\n\nPR #8178 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8178/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-4297 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ],
+  "agentModel": "claude-opus-5-6"
+}

@@ -1,5 +1,5 @@
 /** PAN-4446 WI-2: `joinVault()` performs `pan vault join`'s state changes without printing or exiting. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readVaultConfig } from '../../../../src/lib/vault/config.js';
@@ -7,7 +7,7 @@ import { NO_PASSPHRASE_MESSAGE, joinVault } from '../../../../src/lib/vault/join
 import { PASSPHRASE_MISMATCH_MESSAGE } from '../../../../src/lib/vault/keywrap.js';
 import { setupVault, type SetupPassphrase } from '../../../../src/lib/vault/setup-core.js';
 import { gitVaultCloneDir } from '../../../../src/lib/vault/store/git.js';
-import { Fixture } from '../../cli/vault/helpers.js';
+import { Fixture, git } from '../../cli/vault/helpers.js';
 
 const PASSPHRASE = 'quiet harbor lantern 42 mosaic';
 
@@ -21,6 +21,7 @@ describe('joinVault (PAN-4446 WI-2)', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     fx.cleanup();
   });
 
@@ -59,6 +60,18 @@ describe('joinVault (PAN-4446 WI-2)', () => {
     const result = await joinVault({ url: remote, secret: { kind: 'phrase', value: 'not a recovery phrase' } });
     expect(result).toMatchObject({ status: 'error', code: 'bad-phrase' });
     expect(existsSync(gitVaultCloneDir())).toBe(false);
+  });
+
+  it('joins again with the clone that is here when Git rewrites its address (url.*.insteadOf)', async () => {
+    await setUpOnA({ mode: 'custom', value: PASSPHRASE });
+    const url = 'https://vault.invalid/vault.git';
+    vi.stubEnv('GIT_CONFIG_COUNT', '1');
+    vi.stubEnv('GIT_CONFIG_KEY_0', `url.${remote}.insteadOf`);
+    vi.stubEnv('GIT_CONFIG_VALUE_0', url);
+    const joinHere = () => joinVault({ url, secret: { kind: 'passphrase', value: PASSPHRASE } });
+    expect(await joinHere()).toMatchObject({ status: 'joined', backend: url });
+    expect(git(gitVaultCloneDir(), 'remote', 'get-url', 'origin').trim(), 'the address that Git reports is another one').toBe(remote);
+    expect(await joinHere()).toMatchObject({ status: 'joined', backend: url, offline: false });
   });
 
   it('ac5: a callback returning fail returns aborted with its message and removes the clone it created', async () => {

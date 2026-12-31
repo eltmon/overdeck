@@ -70,6 +70,7 @@ function installFetch(costsSummary: unknown = { week: { totalCost: 12 }, today: 
         { key: 'overdeck', name: 'Overdeck', path: '/home/someone/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', issuePrefixes: ['PAN'] },
         { key: 'myn', name: 'Mind Your Now', path: '/home/someone/myn', linearTeam: null, githubRepo: null, gitlabRepo: 'myn/app', trackerConflict: 'myn names Linear: set `tracker: github`, or `status_owner: tracker`.' },
         { key: 'secret', name: 'Secret', path: '/home/someone/secret', linearTeam: 'SEC', githubRepo: null, staysLocal: true },
+        { key: 'notes', name: 'Notes', path: '/home/someone/notes', linearTeam: 'NOTE', githubRepo: null, plainFolder: true },
       ])
     }
     if (url.endsWith('/release-status')) return Response.json({ available: false, runs: [] })
@@ -450,6 +451,16 @@ describe('ProjectHome', () => {
     render(<ProjectHome projectName="overdeck" projectKey="overdeck" api={api()} />)
     await screen.findByRole('link', { name: 'eltmon/overdeck' })
     expect(screen.queryByText(/Stays on this computer/)).toBeNull()
+  })
+
+  it('says what works in a folder without Git, and only there (PAN-8091)', async () => {
+    const { unmount } = render(<ProjectHome projectName="notes" projectKey="notes" api={api({ deckKey: 'notes' })} />)
+    expect(await screen.findByRole('note', { name: 'A folder without Git' }))
+      .toHaveTextContent('Planning and conversations work here. Building needs a Git repository.')
+    unmount()
+    render(<ProjectHome projectName="overdeck" projectKey="overdeck" api={api()} />)
+    await screen.findByRole('link', { name: 'eltmon/overdeck' })
+    expect(screen.queryByText(/Building needs a Git repository/)).toBeNull()
   })
 
   it('renders only the title and the core actions on the no-project deck', () => {

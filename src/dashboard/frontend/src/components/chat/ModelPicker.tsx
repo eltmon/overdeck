@@ -110,6 +110,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   opencode: 'OpenCode Zen',
   'opencode-go': 'OpenCode Go',
   grok: 'Grok Build',
+  custom: 'Custom gateways',
 };
 
 export const FALLBACK_GROUPS: ModelGroup[] = [

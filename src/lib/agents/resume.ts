@@ -217,7 +217,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     || isCrashed
     || isCompactRecovery;
 
-  // PAN-6360 trigger 3: a live pane still on the old Claude account is moved
+  // PAN-6360 trigger 3: a live pane refused for the old Claude account is moved
   // (the move resumes it on the current account), not refused as healthy.
   if (!canResume && isRunningOrStarting) {
     const accountMove = await ensureOnCurrentClaudeAccount(normalizedId, 'resume');

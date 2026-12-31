@@ -158,6 +158,10 @@ describe('ProjectSettingsDisclosure', () => {
       if (method === 'GET' && url === '/api/projects/overdeck/status-owner') {
         return Response.json({ value: 'overdeck', tracker: null });
       }
+      // PAN-8091: the tickets repository.
+      if (method === 'GET' && url === '/api/projects/overdeck/issues-repo') {
+        return Response.json({ value: null, code: 'eltmon/overdeck', unsupported: null, openWorkspaces: [] });
+      }
       if (method === 'GET' && url === '/api/projects/overdeck/version-sync') {
         if (versionSyncLoadFails) return Response.json({ error: 'registry unavailable' }, { status: 503 });
         return Response.json({ config: versionSyncConfig, lastOutcome: versionShipOutcome });

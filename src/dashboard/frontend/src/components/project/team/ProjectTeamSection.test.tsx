@@ -159,6 +159,18 @@ describe('ProjectTeamSection (PAN-2608)', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/projects/overdeck/team/members/u-bob')).toBe(true));
   });
 
+  it('a refused change over the daily limit shows its sentence and no error code (PAN-8155)', async () => {
+    mockFetch(() => SHARED);
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      init?.method === 'POST' ? new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429 }) : answer(url, init));
+    const { container } = renderSection();
+    fireEvent.change(await screen.findByLabelText('GitHub login'), { target: { value: 'carol' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+    expect(await screen.findByText('Too many team changes in the last 24 hours. Try again later.')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/rate_limited|429/);
+  });
+
   it('a successful invite shows the code once; Done hides it and a reload of the team never shows it again', async () => {
     const calls = mockFetch(() => SHARED, {
       'POST /api/projects/overdeck/team/invitations': { invitationId: 'i1', code: CODE, expiresAt: Date.UTC(2026, 11, 9), invitee: { githubId: 200, githubLogin: 'carol' } },

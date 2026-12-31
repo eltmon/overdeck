@@ -20,19 +20,20 @@ it('opens the drawer and does not click the row around it; the tracker has its o
   render(
     <QueryClientProvider client={new QueryClient()}>
       <div onClick={onRow}>
-        <IssueOpener issueId="PAN-7" trackerUrl="https://example.com/7" />
+        <IssueOpener issueId="PAN-7" className="truncate" trackerUrl="https://example.com/7" />
         <TrackerButton issueId="PAN-7" url="https://example.com/7" />
         <TrackerButton issueId="ZZZ-7" />
       </div>
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'PAN-7' }));
+  const issue = screen.getByRole('link', { name: 'PAN-7' });
+  expect(issue).toHaveAttribute('href', '/issues/PAN-7');
+  expect(issue).toHaveClass('issue-name', 'truncate');
+  fireEvent.click(issue);
   expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'PAN-7', trackerUrl: 'https://example.com/7' });
   expect(window.location.pathname).toBe('/resources');
 
-  const links = screen.getAllByRole('link');
-  expect(links).toHaveLength(1);
-  expect(links[0]).toHaveAccessibleName('Open PAN-7 on its tracker');
-  fireEvent.click(links[0]!);
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('link', { name: 'Open PAN-7 on its tracker' }));
   expect(onRow).not.toHaveBeenCalled();
 });

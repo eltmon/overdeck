@@ -1,13 +1,14 @@
 /**
  * PAN-6033 — one Home row: a 6 px state dot (or a lead icon), a kind line
- * (state word plus issue id), the title as a button that opens the subject,
+ * (state word plus issue id), the title as a link or a button that opens the subject,
  * optional body, then at most one primary action plus a quiet Open. Below
  * 640 px of page width the actions wrap under the text. One colored signal per row.
  */
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
-import { IssueButton } from '../../issue-link/IssueOpener';
+import { IssueNameLink } from '../../issue-link/IssueOpener';
+import { RowTitle } from './RowTitle';
 
 export type RowTone = 'needs-you' | 'live' | 'stuck' | 'waiting' | 'done' | 'none';
 
@@ -39,7 +40,7 @@ export function RowKind({ word, wordTone, id, extra }: { word?: ReactNode; wordT
           {word}
         </span>
       )}
-      {id && <IssueButton issueId={id} className="font-mono-ui text-[11px]" />}
+      {id && <IssueNameLink issueId={id} className="font-mono-ui text-[11px]" />}
       {extra}
     </div>
   );
@@ -59,26 +60,18 @@ export interface HomeRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'titl
   onOpen?: () => void;
   /** The hover card of this issue shows on the row's text, not on what a person answers or presses. */
   peekIssueId?: string;
+  /** The issue that a click on the title opens; null when it opens something else. Default `peekIssueId`. */
+  linkIssueId?: string | null;
   body?: ReactNode;
   actions?: ReactNode;
   compact?: boolean;
 }
 
-export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, body, actions, compact = false, children, className, ...rest }: HomeRowProps) {
+export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, linkIssueId = peekIssueId, body, actions, compact = false, children, className, ...rest }: HomeRowProps) {
   const text = (
     <>
       {kind}
-      {onOpen ? (
-        <button
-          type="button"
-          onClick={onOpen}
-          className="block max-w-full break-words text-left text-sm font-medium leading-snug text-foreground hover:underline hover:underline-offset-[3px]"
-        >
-          {title}
-        </button>
-      ) : (
-        <div className="break-words text-sm font-medium leading-snug text-foreground">{title}</div>
-      )}
+      <RowTitle issueId={linkIssueId} onOpen={onOpen} className="break-words text-sm font-medium leading-snug text-foreground">{title}</RowTitle>
       {body && <div className="mt-1 max-w-[64ch] break-words text-[13px] text-body-foreground">{body}</div>}
     </>
   );

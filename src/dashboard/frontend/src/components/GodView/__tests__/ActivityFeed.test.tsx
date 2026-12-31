@@ -1,5 +1,5 @@
-import { act, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GodViewActivityEvent } from '../../../hooks/useGodViewSocket';
 import { useDashboardStore } from '../../../lib/store';
 import { ActivityFeed } from '../ActivityFeed';
@@ -19,6 +19,84 @@ const messages = (container: HTMLElement) => [...container.querySelectorAll('[da
 
 describe('ActivityFeed', () => {
   beforeEach(() => seed([]));
+
+  describe('pressing a feed row', () => {
+    const first = event('1', 'Work started', { issueId: 'PAN-120' });
+    const next = event('2', 'Review started', { issueId: 'PAN-102' });
+    const pointer = { pointerId: 7, isPrimary: true, button: 0 };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      seed([first]);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    it('holds rows during a press and shows the latest distinct events after the click', () => {
+      const select = vi.fn();
+      const { container } = render(<ActivityFeed onIssueSelect={select} />);
+      const title = screen.getByText(first.message);
+      fireEvent.pointerDown(title, pointer);
+      act(() => seed([next, first]));
+      fireEvent.pointerUp(window, { pointerId: 8 });
+      fireEvent.pointerCancel(window, { pointerId: 8 });
+      act(() => vi.advanceTimersToNextFrame());
+      expect(messages(container)).toEqual([first.message]);
+      act(() => seed([next, event('3', 'Approved'), next, first]));
+      fireEvent.pointerUp(title, pointer);
+      expect(messages(container)).toEqual([first.message]);
+      expect(select).not.toHaveBeenCalled();
+      fireEvent.click(title);
+      expect(select.mock.calls).toEqual([['PAN-120']]);
+      act(() => vi.advanceTimersToNextFrame());
+      expect(messages(container)).toEqual(['Approved', next.message, first.message]);
+      expect(screen.getByText(first.message)).toBe(title);
+    });
+
+    it.each(['cancel', 'blur', 'outside release'])('releases without opening on %s', (end) => {
+      const select = vi.fn();
+      const { container } = render(<ActivityFeed onIssueSelect={select} />);
+      fireEvent.pointerDown(screen.getByText(first.message), pointer);
+      act(() => seed([next, first]));
+      expect(messages(container)).toEqual([first.message]);
+      if (end === 'blur') fireEvent.blur(window);
+      else if (end === 'cancel') fireEvent.pointerCancel(window, pointer);
+      else fireEvent.pointerUp(document.body, pointer);
+      act(() => vi.advanceTimersToNextFrame());
+      expect(messages(container)).toEqual([next.message, first.message]);
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it('keeps updating for issue-less rows and secondary presses', () => {
+      const select = vi.fn();
+      const system = event('3', 'Heartbeat');
+      seed([system, first]);
+      const { container } = render(<ActivityFeed onIssueSelect={select} />);
+      const title = screen.getByText(first.message);
+      fireEvent.pointerDown(title, { ...pointer, button: 2 });
+      fireEvent.pointerDown(title, { ...pointer, isPrimary: false });
+      fireEvent.pointerDown(screen.getByText(system.message), pointer);
+      act(() => seed([system, next, first]));
+      expect(messages(container)).toEqual([system.message, next.message, first.message]);
+      fireEvent.click(screen.getByText(system.message));
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it('removes the press listeners on unmount', () => {
+      const { unmount } = render(<ActivityFeed />);
+      const add = vi.spyOn(window, 'addEventListener');
+      const remove = vi.spyOn(window, 'removeEventListener');
+      fireEvent.pointerDown(screen.getByText(first.message), pointer);
+      unmount();
+      for (const type of ['pointerup', 'pointercancel', 'blur']) {
+        const listener = add.mock.calls.find(([name]) => name === type);
+        expect(listener).toBeDefined();
+        expect(remove.mock.calls).toContainEqual(listener);
+      }
+    });
+  });
 
   it('shows a new event of the store as a new row and keeps the rows it had', () => {
     const first = event('1', 'Work started');

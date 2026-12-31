@@ -589,7 +589,8 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
 Agent panes and the Flywheel refuse writes of the operator grant labels (`GRANT_LABEL_DENY_SH`); agent panes of every
 role except `ship` also refuse merges, releases and deletes (`GH_DESTRUCTIVE_DENY_SH`). Both read the command from
 `_overdeck_gh_cmd` and `_overdeck_gh_sub` (`GH_SUBCOMMAND_SH` in `src/lib/launcher-gh-shim-limits.ts`), never from `$1`
-and `$2`. The parser follows `gh`: before the subcommand, any `--flag` or `-f` without `=` takes the next word, so
+and `$2`. No `case` may stand inline in a `$( )`, because Bash 3.2 on macOS cannot run it
+([agent-fleets/fixgh.md](agent-fleets/fixgh.md)). The parser follows `gh`: before the subcommand, any `--flag` or `-f` without `=` takes the next word, so
 `gh -R o/r pr merge 5` and `gh -t x pr merge 5` are both `pr merge`. A new deny must use those two variables too.
 
 | Same action by another route | What the shim does |

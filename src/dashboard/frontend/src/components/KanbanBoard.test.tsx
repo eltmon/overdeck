@@ -6,10 +6,11 @@ import { toast } from 'sonner';
 import type { BackendPane, DerivedIssueState, Issue, Agent } from '../types';
 // PAN-1048 — SpecialistAgent retired; specialist-style indicators now come
 // from role-tagged AgentSnapshots passed through the `specialists` prop.
-import { applyDerivedStateToIssue, getPipelineCallToAction, groupByCanceledType, groupByLabels, groupByStatus, IssueCard, KanbanBoard, ListIssueRow, shouldShowAgentDoneBadge, shouldShowReviewReadyBadge, FeatureCard, CompactChildCard, DroppableColumn } from './KanbanBoard';
+import { applyDerivedStateToIssue, getPipelineCallToAction, groupByCanceledType, IssueCard, shouldShowAgentDoneBadge, shouldShowReviewReadyBadge, FeatureCard, CompactChildCard, DroppableColumn } from './KanbanBoard';
 import { useDashboardStore } from '../lib/store';
 import { DialogProvider } from './DialogProvider';
 import IssueCardPrimitive from './primitives/IssueCard';
+import { WorkBoard } from '../test-utils/WorkBoard';
 
 const mockUseDroppable = vi.fn(() => ({ isOver: false, setNodeRef: vi.fn() }));
 
@@ -27,116 +28,6 @@ vi.mock('sonner', () => ({
     error: vi.fn(),
   },
 }));
-
-describe('groupByLabels', () => {
-  const createMockIssue = (id: string, labels: string[]): Issue => ({
-    id,
-    identifier: `TEST-${id}`,
-    title: `Test Issue ${id}`,
-    description: '',
-    status: 'Todo',
-    priority: 3,
-    labels,
-    url: `https://test.com/${id}`,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    project: {
-      id: 'proj-1',
-      name: 'Test Project',
-      color: '#000',
-      icon: 'test',
-    },
-    source: 'github',
-  });
-
-  it('should group issues by single labels', () => {
-    const issues: Issue[] = [
-      createMockIssue('1', ['bug']),
-      createMockIssue('2', ['feature']),
-      createMockIssue('3', ['bug']),
-    ];
-
-    const result = groupByLabels(issues);
-
-    expect(result['bug']).toHaveLength(2);
-    expect(result['feature']).toHaveLength(1);
-    expect(result['bug'].map(i => i.id)).toContain('1');
-    expect(result['bug'].map(i => i.id)).toContain('3');
-    expect(result['feature'].map(i => i.id)).toContain('2');
-  });
-
-  it('should group issues with multiple labels into each label group', () => {
-    const issues: Issue[] = [
-      createMockIssue('1', ['bug', 'urgent']),
-      createMockIssue('2', ['feature']),
-    ];
-
-    const result = groupByLabels(issues);
-
-    expect(result['bug']).toHaveLength(1);
-    expect(result['urgent']).toHaveLength(1);
-    expect(result['bug'][0].id).toBe('1');
-    expect(result['urgent'][0].id).toBe('1');
-    expect(result['feature']).toHaveLength(1);
-  });
-
-  it('should put issues with no labels into Uncategorized', () => {
-    const issues: Issue[] = [
-      createMockIssue('1', []),
-      createMockIssue('2', ['bug']),
-      createMockIssue('3', []),
-    ];
-
-    const result = groupByLabels(issues);
-
-    expect(result['Uncategorized']).toHaveLength(2);
-    expect(result['Uncategorized'].map(i => i.id)).toContain('1');
-    expect(result['Uncategorized'].map(i => i.id)).toContain('3');
-    expect(result['bug']).toHaveLength(1);
-  });
-
-  it('should sort groups alphabetically', () => {
-    const issues: Issue[] = [
-      createMockIssue('1', ['zebra']),
-      createMockIssue('2', ['alpha']),
-      createMockIssue('3', ['beta']),
-    ];
-
-    const result = groupByLabels(issues);
-    const keys = Object.keys(result);
-
-    expect(keys[0]).toBe('alpha');
-    expect(keys[1]).toBe('beta');
-    expect(keys[2]).toBe('zebra');
-  });
-
-  it('should handle empty issues array', () => {
-    const result = groupByLabels([]);
-    expect(Object.keys(result)).toHaveLength(0);
-  });
-
-  it('should handle undefined labels as empty', () => {
-    const issue: Issue = {
-      ...createMockIssue('1', []),
-      labels: undefined as unknown as string[],
-    };
-
-    const result = groupByLabels([issue]);
-    expect(result['Uncategorized']).toHaveLength(1);
-  });
-
-  it('should put Uncategorized at the end when sorting', () => {
-    const issues: Issue[] = [
-      createMockIssue('1', []),
-      createMockIssue('2', ['alpha']),
-    ];
-
-    const result = groupByLabels(issues);
-    const keys = Object.keys(result);
-
-    expect(keys[keys.length - 1]).toBe('Uncategorized');
-  });
-});
 
 describe('applyDerivedStateToIssue', () => {
   const createMockIssue = (overrides: Partial<Issue> = {}): Issue => ({
@@ -281,264 +172,6 @@ describe('getPipelineCallToAction', () => {
   });
 });
 
-describe('groupByStatus', () => {
-  const createMockIssue = (id: string, status: string, overrides: Partial<Issue> = {}): Issue => ({
-    id,
-    identifier: `TEST-${id}`,
-    title: `Test Issue ${id}`,
-    description: '',
-    status,
-    priority: 3,
-    labels: [],
-    url: `https://test.com/${id}`,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    project: {
-      id: 'proj-1',
-      name: 'Test Project',
-      color: '#000',
-      icon: 'test',
-    },
-    source: 'github',
-    ...overrides,
-  });
-
-  it('places merged issues into the done column', () => {
-    const issues: Issue[] = [
-      createMockIssue('1', 'Done', { labels: ['merged'] }),
-      createMockIssue('2', 'In Review'),
-    ];
-
-    const result = groupByStatus(issues);
-
-    expect(result.done.map((issue) => issue.identifier)).toContain('TEST-1');
-    expect(result.in_review.map((issue) => issue.identifier)).toContain('TEST-2');
-  });
-});
-
-describe('ListIssueRow', () => {
-  const createMockIssue = (overrides: Partial<Issue> = {}): Issue => ({
-    id: 'issue-1',
-    identifier: 'TEST-123',
-    title: 'Test Issue',
-    description: '',
-    status: 'Todo',
-    priority: 3,
-    labels: [],
-    url: 'https://test.com/TEST-123',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    project: {
-      id: 'proj-1',
-      name: 'Test Project',
-      color: '#000',
-      icon: 'test',
-    },
-    source: 'github',
-    ...overrides,
-  });
-
-  const createMockAgent = (overrides: Partial<Agent> = {}): Agent => ({
-    id: 'agent-1',
-    issueId: 'TEST-123',
-    runtime: 'claude-code',
-    model: 'test-model',
-    status: 'healthy',
-    startedAt: new Date().toISOString(),
-    consecutiveFailures: 0,
-    killCount: 0,
-    ...overrides,
-  });
-
-  // PAN-1048 — specialist-style agents are now role-tagged AgentSnapshots
-  // (review / test / ship) keyed off the `role` primitive.
-  const createMockRoleAgent = (overrides: Partial<Agent> = {}): Agent => ({
-    id: 'review-1',
-    issueId: 'TEST-123',
-    runtime: 'claude-code',
-    model: 'test-model',
-    status: 'running',
-    startedAt: new Date().toISOString(),
-    consecutiveFailures: 0,
-    killCount: 0,
-    role: 'review',
-    ...overrides,
-  });
-
-  it('should render issue identifier and title', () => {
-    const issue = createMockIssue();
-    render(
-      <ListIssueRow
-        issue={issue}
-        agents={[]}
-        specialists={[]}
-        issueCosts={{}}
-        selectedIssue={null}
-        onSelectIssue={vi.fn()}
-        onPlan={vi.fn()}
-      />
-    );
-
-    expect(screen.getByText('TEST-123')).toBeDefined();
-    expect(screen.getByText('Test Issue')).toBeDefined();
-  });
-
-  it('should show urgent priority for priority 1', () => {
-    const issue = createMockIssue({ priority: 1 });
-    render(
-      <ListIssueRow
-        issue={issue}
-        agents={[]}
-        specialists={[]}
-        issueCosts={{}}
-        selectedIssue={null}
-        onSelectIssue={vi.fn()}
-        onPlan={vi.fn()}
-      />
-    );
-
-    expect(screen.getByText('Urgent')).toBeDefined();
-  });
-
-  it('should show high priority for priority 2', () => {
-    const issue = createMockIssue({ priority: 2 });
-    render(
-      <ListIssueRow
-        issue={issue}
-        agents={[]}
-        specialists={[]}
-        issueCosts={{}}
-        selectedIssue={null}
-        onSelectIssue={vi.fn()}
-        onPlan={vi.fn()}
-      />
-    );
-
-    expect(screen.getByText('High')).toBeDefined();
-  });
-
-  it('should show agent running indicator when agent is active', () => {
-    const issue = createMockIssue();
-    const agents = [createMockAgent({ issueId: 'TEST-123', status: 'healthy' })];
-    render(
-      <ListIssueRow
-        issue={issue}
-        agents={agents}
-        specialists={[]}
-        issueCosts={{}}
-        selectedIssue={null}
-        onSelectIssue={vi.fn()}
-        onPlan={vi.fn()}
-      />
-    );
-
-    expect(screen.getByTitle('Agent running')).toBeDefined();
-  });
-
-  it('should not show running indicator for dead agents', () => {
-    const issue = createMockIssue();
-    const agents = [createMockAgent({ issueId: 'TEST-123', status: 'dead' })];
-    render(
-      <ListIssueRow
-        issue={issue}
-        agents={agents}
-        specialists={[]}
-        issueCosts={{}}
-        selectedIssue={null}
-        onSelectIssue={vi.fn()}
-        onPlan={vi.fn()}
-      />
-    );
-
-    expect(screen.queryByTitle('Agent running')).toBeNull();
-  });
-
-  it('should show specialist indicators (PAN-1048 role primitive)', () => {
-    const issue = createMockIssue();
-    const specialists = [
-      createMockRoleAgent({ id: 'review-1', role: 'review', issueId: 'TEST-123' }),
-      createMockRoleAgent({ id: 'test-1', role: 'test', issueId: 'TEST-123' }),
-    ];
-    render(
-      <ListIssueRow
-        issue={issue}
-        agents={[]}
-        specialists={specialists}
-        issueCosts={{}}
-        selectedIssue={null}
-        onSelectIssue={vi.fn()}
-        onPlan={vi.fn()}
-      />
-    );
-
-    // Title is now `${role} agent` — derived from AgentSnapshot.role.
-    expect(screen.getByTitle('review agent')).toBeDefined();
-    expect(screen.getByTitle('test agent')).toBeDefined();
-  });
-
-  it('should call onSelectIssue when clicked', () => {
-    const issue = createMockIssue();
-    const onSelectIssue = vi.fn();
-    const { container } = render(
-      <ListIssueRow
-        issue={issue}
-        agents={[]}
-        specialists={[]}
-        issueCosts={{}}
-        selectedIssue={null}
-        onSelectIssue={onSelectIssue}
-        onPlan={vi.fn()}
-      />
-    );
-
-    fireEvent.click(container.firstChild!);
-    expect(onSelectIssue).toHaveBeenCalledWith('TEST-123');
-  });
-
-  it('should deselect when clicking already selected issue', () => {
-    const issue = createMockIssue();
-    const onSelectIssue = vi.fn();
-    const { container } = render(
-      <ListIssueRow
-        issue={issue}
-        agents={[]}
-        specialists={[]}
-        issueCosts={{}}
-        selectedIssue="TEST-123"
-        onSelectIssue={onSelectIssue}
-        onPlan={vi.fn()}
-      />
-    );
-
-    fireEvent.click(container.firstChild!);
-    expect(onSelectIssue).toHaveBeenCalledWith(null);
-  });
-
-  it('should have correct external link to tracker', () => {
-    const issue = createMockIssue({ url: 'https://github.com/test/repo/issues/123' });
-    render(
-      <ListIssueRow
-        issue={issue}
-        agents={[]}
-        specialists={[]}
-        issueCosts={{}}
-        selectedIssue={null}
-        onSelectIssue={vi.fn()}
-        onPlan={vi.fn()}
-      />
-    );
-
-    // The identifier is shown as a span; the ExternalLink icon button links to the tracker
-    const identifier = screen.getByText('TEST-123');
-    expect(identifier.tagName).toBe('SPAN');
-
-    const links = screen.getAllByRole('link');
-    const trackerLink = links.find(l => l.getAttribute('href') === 'https://github.com/test/repo/issues/123');
-    expect(trackerLink).toBeDefined();
-    expect(trackerLink!.getAttribute('target')).toBe('_blank');
-  });
-});
-
 describe('KanbanBoard drawer wiring', () => {
   function createBoardIssue(overrides: Partial<Issue> = {}): Issue {
     return {
@@ -556,7 +189,7 @@ describe('KanbanBoard drawer wiring', () => {
     };
   }
 
-  function renderBoard(props: Partial<ComponentProps<typeof KanbanBoard>> = {}) {
+  function renderBoard(props: ComponentProps<typeof WorkBoard> = {}) {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
@@ -564,7 +197,7 @@ describe('KanbanBoard drawer wiring', () => {
     return render(
       <QueryClientProvider client={queryClient}>
         <DialogProvider>
-          <KanbanBoard {...props} />
+          <WorkBoard {...props} />
         </DialogProvider>
       </QueryClientProvider>,
     );
@@ -688,12 +321,12 @@ describe('KanbanBoard shared Work filters', () => {
     };
   }
 
-  function renderBoard(props: Partial<ComponentProps<typeof KanbanBoard>> = {}) {
+  function renderBoard(props: ComponentProps<typeof WorkBoard> = {}) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     return render(
       <QueryClientProvider client={queryClient}>
         <DialogProvider>
-          <KanbanBoard {...props} />
+          <WorkBoard {...props} />
         </DialogProvider>
       </QueryClientProvider>,
     );
@@ -742,6 +375,36 @@ describe('KanbanBoard shared Work filters', () => {
     expect(await screen.findByTestId('issue-card-PAN-1')).toBeInTheDocument();
     expect(screen.queryByTestId('issue-card-PAN-2')).toBeNull();
     expect(screen.queryByTestId('issue-card-OPS-3')).toBeNull();
+  });
+
+  it('PAN-8035: draws one column for each group, also an empty one, and puts an issue where its derived state says', async () => {
+    useDashboardStore.setState({
+      issuesRaw: [boardIssue('PAN-1', 'In review, and the tracker still says Todo'), { ...boardIssue('PAN-2', 'Has a plan'), hasPlan: true }, boardIssue('OPS-3', 'Merged')],
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review' }, 'OPS-3': { issueId: 'OPS-3', state: 'merged' } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderBoard();
+    await screen.findByTestId('issue-card-PAN-1');
+    const columns = screen.getAllByTestId(/^kanban-column-/);
+    expect(columns.map((column) => [column.dataset.testid, within(column).queryAllByTestId(/^issue-card-/).map((card) => card.dataset.testid)])).toEqual([
+      ['kanban-column-not-started', []], ['kanban-column-planned', ['issue-card-PAN-2']], ['kanban-column-building', []],
+      ['kanban-column-review', ['issue-card-PAN-1']], ['kanban-column-done', ['issue-card-OPS-3']],
+    ]);
+    expect(columns.map((column) => within(column).getAllByRole('heading')[0]!.textContent)).toEqual(['Not started', 'Planned', 'Building', 'Review and merge', 'Done']);
+  });
+
+  it('PAN-8035: with one group shows only its column, without the strip and the buttons of the columns', async () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } } } as Parameters<typeof useDashboardStore.setState>[0]);
+    const { unmount } = renderBoard();
+    await screen.findByTestId('board-strip-title');
+    expect(screen.getByTestId('board-column-nav')).toBeInTheDocument();
+    unmount();
+    window.history.replaceState(null, '', '/work/board?phase=planned');
+    const { container } = renderBoard();
+    await screen.findByTestId('issue-card-PAN-1');
+    expect(screen.getAllByTestId(/^kanban-column-/)).toHaveLength(1);
+    expect(screen.getByTestId('droppable-column-planned')).toHaveClass('max-w-[480px]');
+    expect(screen.queryByTestId('board-column-nav')).toBeNull();
+    expect(container.querySelector('[data-component="needs-you-strip"]')).toBeNull();
   });
 
   it('renders every card and no Projects row without filters', async () => {
@@ -796,7 +459,7 @@ describe('KanbanBoard j/k card navigation', () => {
     };
   }
 
-  function renderBoard(props: Partial<ComponentProps<typeof KanbanBoard>> = {}) {
+  function renderBoard(props: ComponentProps<typeof WorkBoard> = {}) {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
@@ -804,7 +467,7 @@ describe('KanbanBoard j/k card navigation', () => {
     return render(
       <QueryClientProvider client={queryClient}>
         <DialogProvider>
-          <KanbanBoard {...props} />
+          <WorkBoard {...props} />
         </DialogProvider>
       </QueryClientProvider>,
     );
@@ -844,7 +507,7 @@ describe('KanbanBoard j/k card navigation', () => {
         createBoardIssue({ identifier: 'PAN-3', title: 'In progress', status: 'In Progress', state: 'in_progress' }),
       ],
       agentsById: {},
-      derivedIssueStateByIssueId: {},
+      derivedIssueStateByIssueId: { 'PAN-3': { issueId: 'PAN-3', state: 'working' } },
       backendPanesById: {},
     } as Parameters<typeof useDashboardStore.setState>[0]);
 
@@ -1257,6 +920,23 @@ describe('IssueCard', () => {
         ],
       }
     `);
+  });
+
+  it.each([
+    ['an epic', ['epic'], []], ['any other issue', [], ['▶ Start · TEST-123', 'Start work']],
+  ] as const)('of a planned issue offers a start, and of an epic none (PAN-8078): %s', (_name, labels, starts) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'TEST-123': { issueId: 'TEST-123', state: 'planned' } }, backendPanesById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    const { unmount } = renderIssueCard({ issue: createMockIssue({ status: 'Todo', state: 'todo', labels: [...labels], hasPlan: true, hasTasks: true }) });
+    fireEvent.pointerEnter(screen.getByTestId('issue-card-TEST-123'));
+    const buttons = within(screen.getByTestId('issue-card-TEST-123')).getAllByRole<HTMLButtonElement>('button', { name: /start|plan/i });
+    expect(buttons.filter((button) => !button.disabled).map((button) => button.textContent)).toEqual(starts);
+    // The gray button of an epic says why.
+    if (starts.length === 0) expect(buttons.map((button) => button.title)).toEqual(['An epic is never started. Its child issues are built instead.']);
+    unmount();
+    vi.unstubAllGlobals();
   });
 
   it('does not render Board card launch controls after planning completes', () => {
@@ -1863,7 +1543,7 @@ describe('DroppableColumn', () => {
   it('applies blocked styles when dragging over a different column', () => {
     mockUseDroppable.mockReturnValue({ isOver: true, setNodeRef: vi.fn() });
     const { container } = render(
-      <DroppableColumn status="in_progress" activeDragStatus="done">
+      <DroppableColumn groupId="building" activeDragGroup="done">
         <div>content</div>
       </DroppableColumn>,
     );
@@ -1876,7 +1556,7 @@ describe('DroppableColumn', () => {
   it('applies outline when dragging over a valid drop target', () => {
     mockUseDroppable.mockReturnValue({ isOver: true, setNodeRef: vi.fn() });
     const { container } = render(
-      <DroppableColumn status="in_progress" activeDragStatus="in_progress">
+      <DroppableColumn groupId="building" activeDragGroup="building">
         <div>content</div>
       </DroppableColumn>,
     );
@@ -1889,7 +1569,7 @@ describe('DroppableColumn', () => {
   it('applies no hover styles when not dragging over', () => {
     mockUseDroppable.mockReturnValue({ isOver: false, setNodeRef: vi.fn() });
     const { container } = render(
-      <DroppableColumn status="in_progress" activeDragStatus="done">
+      <DroppableColumn groupId="building" activeDragGroup="done">
         <div>content</div>
       </DroppableColumn>,
     );

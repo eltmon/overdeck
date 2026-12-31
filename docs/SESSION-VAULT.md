@@ -12,7 +12,7 @@ projects (NFR-7). `pan vault` sends no telemetry (P-12).
 | Term | Meaning |
 | --- | --- |
 | **Vault** | One user's encrypted store of conversations, keyed by one 32-byte vault key. Lives in a git remote the user owns (`pan vault setup <git-url>`); a `dir:<path>` backend exists for tests and NAS mounts. |
-| **Backend** | An immutable object store plus compare-and-swap refs (`src/lib/vault/store/types.ts`). Layout on both backends: `VAULT-FORMAT` marker, `objects/<id[0:2]>/<id>`, `refs/<name>`. Ref names are keyed HMACs, so the backend cannot link records to conversations. One object name is reserved rather than content-addressed: `objects/keywrap/v1`, the scrypt-wrapped vault key for the optional passphrase, written and deleted only through `putSlot`, which publishes immediately (PAN-4328). `putObjects` rejects it. `casRefs(ops)` is an all-or-nothing CAS over several distinct refs (an op without a value only asserts a version), and `casRef` is its single-op form; `discardUnpublished()` drops objects no ref write has published (PAN-4333). A hosted store (PAN-4297) must pass the shared contract suite (`tests/unit/lib/vault/store/contract.ts`), which covers both. |
+| **Backend** | An immutable object store plus compare-and-swap refs (`src/lib/vault/store/types.ts`). Layout on `git` and `dir`: `VAULT-FORMAT` marker, `objects/<id[0:2]>/<id>`, `refs/<name>`. Ref names are keyed HMACs, so the backend cannot link records to conversations. One object name is reserved rather than content-addressed: `objects/keywrap/v1`, the scrypt-wrapped vault key for the optional passphrase, written and deleted only through `putSlot`, which publishes immediately (PAN-4328). `putObjects` rejects it. `casRefs(ops)` is an all-or-nothing CAS over several distinct refs (an op without a value only asserts a version), and `casRef` is its single-op form; `discardUnpublished()` drops objects no ref write has published (PAN-4333). The third backend is `overdeck://vault` on overdeck.ai (see [The vault on overdeck.ai](#the-vault-on-overdeckai)). All three pass the shared contract suite (`tests/unit/lib/vault/store/contract.ts`). |
 | **Record** | One saved conversation: an encrypted ref value (`r/<hmac>`) holding owner, harness, title, cwd, the LOG, the VIEW pointer, segments, settlements and lineage (`SessionRecord` in `src/lib/vault/format.ts`). |
 | **Chunk** | The lines one settlement added, stored as `{ v, codec: "zstd", lineHashes, lines }`, compressed and sealed with AES-256-GCM. The chunk id is `HMAC-SHA256(K_id, plaintext)[:40]` and is the associated data, so a chunk cannot be swapped under another id. |
 | **LOG** | The ordered chunk ids of a record: every native line ever saved, byte for byte. |
@@ -223,9 +223,19 @@ optionally filtered by `--since` and `--harness`. Each settlement prints one ver
 | `excluded` | The session matches an exclusion. |
 | `offline` | The backend is unreachable; the local index did not advance. |
 
-`sync` settles every owned transcript that grew, registers this machine, pulls every record
+`sync` settles every owned transcript that grew or has no record in the vault, registers this machine, pulls every record
 ref and refreshes the list cache. `pan vault setup --hooks` registers one Claude Code `Stop`
 hook that runs `pan vault save --hook` after every turn.
+
+**A refused save.** The vault on overdeck.ai can refuse a write although it was reached, for example because
+it is full. The store then throws `VaultRefusedError` with a code (`src/lib/vault/store/types.ts`) and the text
+for the user (`store/refusals.ts`); a lost connection stays `VaultOfflineError`. `sync` stops settling, still pulls
+every record, prints the text after its counts and exits 1. `save --all` stops at the first refusal. The Stop hook
+stays silent and exits 0. The local index does not advance, so the next sync saves what was refused. Only
+`object-too-large` concerns one transcript: it is an error of that transcript, and the others go on. When only the
+code snapshot is refused, the conversation is saved and the settlement records the snapshot as `skipped: 'error'`
+with the reason. `SyncReport.refused` carries the code and text to the dashboard, which does not show them yet
+([#8161](https://github.com/eltmon/overdeck/issues/8161)).
 
 ### Resume, versions and drift
 
@@ -458,13 +468,49 @@ works the same way against the same on-disk vault.
   the receiving machine, a browse row's menu offers **Check for new conversations**, which runs
   `POST /api/vault/sync`.
 
+## The vault on overdeck.ai
+
+`overdeck://vault` keeps the vault in the overdeck.ai account that this computer is signed in to
+([PAN-4297](https://github.com/eltmon/overdeck/issues/4297)). There is one vault per account, so this is the only
+address; any other `overdeck://…` is refused. The service is described in [VAULT-SERVICE.md](VAULT-SERVICE.md). It is
+not open yet ([#8162](https://github.com/eltmon/overdeck/issues/8162)).
+
+- **Where the sign-in goes.** Requests carry the device token of `account.json`. They go to `https://vault.overdeck.ai`,
+  or to `OVERDECK_VAULT_URL` for tests, never to a host from the backend string or a redirect. When this computer is
+  signed in at another account service and `OVERDECK_VAULT_URL` is unset, nothing is sent.
+- **The mirror.** `syncOnce` reads every ref one by one, so the store keeps a local copy of all refs, still encrypted, and
+  pulls only what changed since the last sequence number. An idle sync of any size sends two requests. `readRef` and
+  `listRefs` never use the network. Opening the store pulls only when there is no usable `state.json`.
+- **Writes.** A batch goes in parts of at most 500 refs and 4 MiB; the last one commits all of them. When nobody else wrote
+  in between, the store enters its own values into the mirror, otherwise it pulls. After a conflict it pulls before it
+  answers, so the caller reads the winning value. If the mirror then still shows what the service refused, the mirror is
+  wrong and is pulled from zero.
+- **Lost answers.** A commit is never sent twice. When its answer is lost, the store throws `VaultOfflineError`, although
+  the commit may have landed. `settle()` finds out: when the record holds a newer position of this computer than the local
+  index, it continues from there, so each line is saved once. The first save of a conversation writes its id to the index
+  before it commits, and a fork gets the same id at each attempt, so that a repeated save finds the record of the lost one.
+  When the commit was confirmed and only the pull after it fails, the save succeeded.
+- **Another vault.** Signing in with another account, or a vault that was emptied, replaces the mirror. `refresh()` then
+  throws `vault-gone` once if the old mirror had a header.
+- **An emptied vault.** While the vault holds nothing, `openVaultContext()` answers `key-mismatch` with `empty: true`, and
+  asks the service each time whether another computer has set it up again. `pan vault setup overdeck://vault` creates it
+  with the key of this computer; the recovery phrase stays the same and is not shown again. `sync` then saves every
+  conversation of this computer from its first line, because its record is missing. The other computers need no setup.
+- **Setup and join.** `openOrInitBackend()` (`src/lib/vault/backend.ts`) opens the backend for both and undoes what it made
+  when they fail. A computer beyond the plan's number of saving computers can still join and read; `join` prints the
+  reason. When the answer to the first write is lost, setup keeps the new key, because the vault may exist with it.
+- **Status.** `pan vault status` asks the service for `Storage:` and `Saving machines:`, and after the end of a plan for the
+  day on which a vault above the free cap is deleted; `--json` has the whole answer in `hosted`, or null.
+- **Sign-in.** `pan account login` asks for at most 5 seconds whether the account has a vault and, when the vault is off on
+  this computer, prints the `pan vault join` command. A failure prints nothing.
+
 ## Configuration
 
 `${OVERDECK_HOME}/vault/config.json` (mode 0600):
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `backend` | absent | Git remote URL (or `dir:<path>`). Absent means the vault is off. |
+| `backend` | absent | Git remote URL, `dir:<path>` or `overdeck://vault`. Absent means the vault is off. |
 | `exclude` | `{ paths: [], origins: [], sessions: [] }` | Exclusions. |
 | `syncIntervalSec` | 300 | Sync loop interval (Overdeck mode). |
 | `debounceSec` | 30 | Settle this long after the last transcript growth (Overdeck mode). |
@@ -488,8 +534,9 @@ works the same way against the same on-disk vault.
 | `${OVERDECK_HOME}/vault/eviction-batch.json` | Pending-deletion batch and declines. |
 | `${OVERDECK_HOME}/vault/browse/<vaultId>.jsonl`, `${OVERDECK_HOME}/vault/browse/rollout-<vaultId>.jsonl` | Decrypted browse copies of records another machine owns (Claude Code, Codex), 0600. Rebuilt from the vault; safe to lose. |
 | `${OVERDECK_HOME}/vault/browse/manifest.json` | Per browse copy: LOG chunks and bytes cached, plus the record metadata, so a refresh appends only new chunks. 0600. |
+| `${OVERDECK_HOME}/vault/hosted/refs/`, `hosted/state.json` | Only with `overdeck://vault`: the encrypted refs, and whose they are and how new (`{ githubId, vaultId, seq }`). A derived copy; without `state.json` everything is pulled again. |
 | `${OVERDECK_HOME}/environment-id.json` | Machine identity shared with PAN-3762. |
-| `${OVERDECK_HOME}/vault/git.lock`, `index.json.lock`, `allowed-secrets.json.lock`, `eviction-batch.json.lock` | Cross-process lock files (O_EXCL, reclaimed after 30 s if a holder crashed). Every `pan vault` process shares the clone, the index, the allow-list and the batch, so each read-modify-write runs under its lock. |
+| `${OVERDECK_HOME}/vault/git.lock`, `index.json.lock`, `allowed-secrets.json.lock`, `eviction-batch.json.lock` | Cross-process lock files (O_EXCL, reclaimed after 30 s if a holder crashed). `hosted/lock` is the same for the mirror, reclaimed after 150 s. Every `pan vault` process shares the clone, the index, the allow-list and the batch, so each read-modify-write runs under its lock. |
 
 ## Troubleshooting
 
@@ -501,6 +548,11 @@ works the same way against the same on-disk vault.
   saving again starts a new record.
 - **`error: …` in `save --all` or `sync`** — one transcript's settlement threw (for example an
   unreadable file). The other transcripts still settle; fix or exclude the named file.
+- **`Your vault on overdeck.ai is full …`, `… computers already save to this vault …`, `This vault has used up its
+  requests …`, `This vault holds too many conversations …`** — overdeck.ai refused the save. Nothing in the vault was
+  deleted and reading still works. Do what the text says; the next `pan vault sync` saves the rest.
+- **`The vault on overdeck.ai is empty now. …`** — the vault was deleted after a plan ended, or this computer is signed in
+  with another account. Run `pan vault setup overdeck://vault`, or sign in with the right account.
 - **A transcript never becomes eligible for eviction** — eviction requires that restore would
   reproduce the file byte for byte and that the LOG holds exactly this machine's lines. A file
   with blank lines or no final newline, or a record whose LOG was appended twice, is kept on disk.
@@ -550,7 +602,13 @@ src/lib/vault/continuity.ts       line hashes, noop/append/diverged
 src/lib/vault/turns.ts            human-turn filter (FR-18); Codex injected prefixes: <environment_context>, <recommended_plugins>, # AGENTS.md instructions, <turn_aborted>, <subagent_notification>
 src/lib/vault/secrets.ts          pre-settlement secret scan and allow list
 src/lib/vault/cwd-state.ts        bounded git summary and drift comparison
+src/lib/vault/backend.ts          opens or creates the backend for setup and join
 src/lib/vault/store/{types,dir,git}.ts   VaultStore contract and backends
+src/lib/vault/store/hosted.ts     overdeck://vault: the store on overdeck.ai
+src/lib/vault/store/hosted-mirror.ts   its local copy of all refs
+src/lib/vault/store/hosted-client.ts   its HTTP client: address, token, time limits, refusals
+src/lib/vault/store/hosted-wire.ts     routes, error codes and limits, shared with services/vault
+src/lib/vault/store/refusals.ts   the text of each refusal of the vault on overdeck.ai
 src/lib/vault/local-index.ts      owned tails and list cache
 src/lib/vault/exclude.ts          exclusions
 src/lib/vault/settle.ts           one settlement
@@ -605,23 +663,20 @@ it, were not verified.
   checkout under `/mnt/c` was not tested. The runners have no Claude credentials, so "picks
   up" means `claude --resume <id> -p ping` answers "Not logged in" for the materialized id and
   "No conversation found" for a random one; no reply was exchanged.
-- **Native Windows: not supported.** `pan vault join` fails when git has `core.autocrlf=true`,
-  the Git for Windows default: `<url> is neither empty nor a vault (no VAULT-FORMAT on main)`
-  ([#4418](https://github.com/eltmon/overdeck/issues/4418)). The checkout converts the
-  `VAULT-FORMAT` marker to CRLF, and the byte comparison in `initGitVault` rejects it. Every
-  later step depends on join, so the native runs stop there.
-- **Behind that blocker**, a diagnostic run that first sets `git config --global core.autocrlf
-  false` got further. That configuration is not supported. In it, list, `resume --no-launch`
-  and the code snapshot work, and the transcript lands in
-  `%USERPROFILE%\.claude\projects\D--a--temp-w-proj\`, where Claude Code finds it. Launching
-  fails: `resume` without `--no-launch` stops with `Error: spawn claude ENOENT`, because
-  `defaultSpawn` runs `claude` without a shell and npm installs it as `claude.cmd`
-  ([#4419](https://github.com/eltmon/overdeck/issues/4419)). `--no-launch` prints
-  `cd 'D:\a\_temp\w\proj' && claude --resume <id>`, with the path in POSIX single quotes;
-  running that printed command by hand was not tested.
-- **Line endings, exec bit, symlinks** (diagnostic run; the native runs never applied a
-  snapshot): `lf.txt` and `crlf.txt` arrived byte for byte (LF and CRLF). `run.sh` arrived as
-  mode 100644, not 100755, because `core.filemode` is `false`. `link-to-lf` arrived as a real
+- **Native Windows: supported**, checked on 2026-12-31 in
+  [run 52869103703](https://github.com/eltmon/overdeck/actions/runs/52869103703) (Git for
+  Windows 2.56.1, Node 22.24), in PowerShell and in Git Bash. Join, list, resume, the
+  transcript that Claude Code picks up, the code snapshot and the launch of Claude Code by
+  `resume` pass with `core.autocrlf=true`, the Git for Windows default. As in WSL2, there were
+  no Claude credentials, so no reply was exchanged.
+- **The vault clone never changes line endings.** `src/lib/vault/store/git.ts` runs every Git
+  command with `-c core.autocrlf=false`, because the store compares bytes: a `VAULT-FORMAT`
+  with CRLF is no marker, and `pan vault join` then refused every vault
+  ([#4418](https://github.com/eltmon/overdeck/issues/4418)).
+- **Line endings, exec bit, symlinks of your project on native Windows:** the snapshot is
+  applied with your own Git settings. With `core.autocrlf=true`, `lf.txt` arrived with CRLF and
+  `crlf.txt` byte for byte; with `false`, both arrived byte for byte. `run.sh` arrived as mode
+  100644, not 100755, because `core.filemode` is `false`. `link-to-lf` arrived as a real
   symlink (`core.symlinks=true` on the runner).
 - **Dashboard on native Windows:** `npx @overdeck/core` starts the server and its API answers,
   but every page returns 404, because the static root is built from a URL path
@@ -630,7 +685,8 @@ it, were not verified.
   terminal.backend: tmux in ~/.overdeck/config.yaml". Whether `pan install` provides Herdr
   on Windows was not tested.
 
-To check a fix, run the workflow again (Actions → windows-smoke → Run workflow). It also runs
-on any push that changes `scripts/windows-smoke/**`. The fixture builder, the two probes and
-the summarizer live in `scripts/windows-smoke/`; the step catalogue and results schema are in
+To check a fix, run the workflow again (Actions → windows-smoke → Run workflow). Otherwise it
+runs only on a pull request that changes one of its paths, such as `scripts/windows-smoke/**`; see
+[BUILD.md](BUILD.md#when-the-windows-and-desktop-workflows-run). The fixture builder, the two
+probes and the summarizer live in `scripts/windows-smoke/`; the step catalogue and results schema are in
 `.pan/drafts/PAN-4331.md`.

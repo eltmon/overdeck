@@ -6,12 +6,13 @@
  */
 import { type IssueStateGaps, needsYouCount, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { useState } from 'react';
+import { isEpicIssue } from '../../lib/epicIssue';
 import { PLAN_AND_START } from '../../lib/issueStateWords';
 import type { LoopIssueGroup, LoopIssueRow } from '../../lib/loop/groups';
 import { RowButton } from '../home/sheet/RowButton';
 import type { RowTone } from '../home/sheet/HomeRow';
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
-import { IssueButton } from '../issue-link/IssueOpener';
+import { IssueNameLink } from '../issue-link/IssueOpener';
 import { Kc, LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
 import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
@@ -85,7 +86,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
       if (queueKey) actions = <RowButton onClick={() => onAnswer(queueKey)}>Answer<Kc>→</Kc></RowButton>;
     } else if (row.group === 'progress') {
       if (prUrl) actions = <RowButton variant="quiet" onClick={() => onGotoPr(id)}>PR</RowButton>;
-    } else {
+    } else if (!isEpicIssue(issue.title, issue.labels)) {
       actions = (
         <RowButton testId="loop-start" onClick={() => onStart(row)} disabled={starting !== null}>
           {starting === id ? 'Starting…' : <>{row.derivation.planned ? 'Start' : PLAN_LABEL}<Kc>S</Kc></>}
@@ -103,7 +104,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
         tone={tone.dot}
         kind={(
           <>
-            <IssueButton issueId={id} className="font-mono-ui text-[11px] text-body-foreground" />
+            <IssueNameLink issueId={id} className="font-mono-ui text-[11px] text-body-foreground" />
             {row.projectKey ? <span>{row.projectKey}</span> : null}
             <span aria-hidden>·</span>
             <span className={tone.word}>{display.title}</span>

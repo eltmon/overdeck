@@ -21,7 +21,7 @@ const delegateTask: OverdeckTool = {
     properties: {
       task: { type: 'string', description: 'The worker brief.' },
       harness: { type: 'string', description: 'The agent harness, such as claude-code or codex.' },
-      model: { type: 'string', description: 'The model id or alias.' },
+      model: { type: 'string', description: 'The model id or alias; custom:<gateway>/<model id> for a custom gateway.' },
       effort: { type: 'string', description: 'Reasoning effort: low, medium, high, xhigh or max.' },
       readOnly: { type: 'boolean', description: 'Run in the issue workspace behind a read-only git guard.' },
       machine: MACHINE_PROPERTY,

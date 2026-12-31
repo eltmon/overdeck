@@ -13,7 +13,6 @@ function actions(over: Partial<AppShortcutActions> = {}): AppShortcutActions {
     activeTab: 'home',
     openShortcutsSheet: vi.fn(),
     setActiveTab: vi.fn(),
-    setIsSearchOpen: vi.fn(),
     setIsPaletteOpen: vi.fn(),
     setPaletteInitialScope: vi.fn(),
     ...over,

@@ -1,0 +1,932 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T02:02:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8174: A finished plan never starts, and nobody is told, when Docker has no more networks for workspaces",
+    "updated": "2026-12-31T02:07:20.999Z"
+  },
+  "plan": {
+    "id": "pan-8174",
+    "title": "A finished plan never starts, and nobody is told, when Docker has no more networks for workspaces",
+    "status": "running",
+    "uid": "d853aad8-b567-4fbe-8aa9-5c27702dbc98",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T02:02:41Z",
+    "updated": "2026-12-31T02:07:20.999Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8174",
+        "label": "PAN-8174",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "docker",
+      "workspaces",
+      "pipeline",
+      "needs-you"
+    ],
+    "narratives": {
+      "Problem": "Stopped workspace stacks keep their places in Docker's small network pool, the eviction skips every stack with a live session, and a start that is refused for it is shown nowhere for two hours.",
+      "Proposal": "Give each stack a small subnet of its own, release pool networks of stopped stacks through one function and create them again for the next user, show a waiting start under Needs you and on the ticket, and let a project allow work without containers.",
+      "NonGoals": "- Do not edit /etc/docker/daemon.json or restart Docker\n- Do not edit the operator's ~/.overdeck/projects.yaml, and do not turn work_without_containers on for any project\n- Do not change compose templates or generate Compose override files\n- Do not remove volumes when a network is released\n- Do not remove containers or networks of other tools\n- Do not add a Needs you row for guardrail refusals\n- Do not change the retry times or the two-hour window\n- Do not give networks that a project configures itself another subnet\n- Do not start or stop a stack because an idle-stopped agent takes a turn"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Overdeck creates the stack's network with its own subnet before Compose runs",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "A /26 per stack from 10.213.0.0/16, then 10.87.0.0/16, then 172.16.0.0/16",
+        "rationale": "PRD D-2, D-3; the issue names a /28 as an example"
+      },
+      {
+        "summary": "Narrower than the issue: a stop releases only networks from Docker's pool; a stopped stack with its own subnet keeps its network and containers",
+        "rationale": "PRD D-4; such a network takes no place that anybody waits for, and releasing it would build the stack again after every idle stop"
+      },
+      {
+        "summary": "Idle means idle or done; blocked and unknown keep the stack",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The restore door creates a released or evicted stack again, and never evicts another one",
+        "rationale": "PRD D-6, D-7"
+      },
+      {
+        "summary": "The Needs you row is the existing agent-start failure row, written at the second failed retry",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Creating a stack again starts its default services; the app's containers follow on demand",
+        "rationale": "PRD D-13"
+      },
+      {
+        "summary": "Only container refusals get the early row",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The ticket shows the waiting word from the first deferral",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The permission is workspace.docker.work_without_containers, off by default",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "A low-disk hold still stops a start without containers",
+        "rationale": "PRD D-12"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One failure with one mechanism: the subnet decides what is counted, evicted, released and created again, so items 1 to 4 cannot ship apart without a stack that is released and not returned. Items 5 and 6 are what the same refusal does to the person and to the start: the issue asks for them in the same delivery, and both read the refusal text that items 2 and 3 change. The file count comes from one-line calls at the five doors that start a stack, the consumers of one state word, and the test files.",
+      "expectedBehaviors": [
+        {
+          "id": "idle-stack-is-candidate",
+          "expected": "A stopped stack of an open ticket gives way when its agent is idle.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A stopped stack of an open ticket whose agent is idle is a candidate"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "idle-eviction",
+            "criterion": "idle-eviction.ac1"
+          }
+        },
+        {
+          "id": "next-user-rebuilds",
+          "expected": "The next user of a stack that gave way gets it back without a command.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "its next user rebuilds it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-and-return",
+            "criterion": "stop-and-return.ac3"
+          }
+        },
+        {
+          "id": "reclaim-gives-network-back",
+          "expected": "A stack that Overdeck stops gives its place in Docker's pool back.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A stack that the memory reclaim stops gives its network back"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-and-return",
+            "criterion": "stop-and-return.ac1"
+          }
+        },
+        {
+          "id": "one-release-function",
+          "expected": "Every place that frees a network uses one function.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "use one function for this together with `docker.ts`, not a second copy"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "idle-eviction",
+            "criterion": "idle-eviction.ac4"
+          }
+        },
+        {
+          "id": "no-limit",
+          "expected": "Workspaces do not use up Docker's pool, and nobody edits a system file.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not run into the limit at all."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "own-subnet",
+            "criterion": "own-subnet.ac1"
+          }
+        },
+        {
+          "id": "deferred-start-under-needs-you",
+          "expected": "After the second failed retry the start is under Needs you with one button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "after the second failed retry it appears under Needs you, in plain words with one button"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-start-seen",
+            "criterion": "waiting-start-seen.ac1"
+          }
+        },
+        {
+          "id": "ticket-says-waits",
+          "expected": "The ticket says that it waits for room in Docker.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It must not look like a ticket that nobody has started."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-start-seen",
+            "criterion": "waiting-start-seen.ac3"
+          }
+        },
+        {
+          "id": "start-without-containers",
+          "expected": "Where the project allows it, work starts without containers.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "goes on without them instead of waiting, if the project allows it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-without-containers",
+            "criterion": "start-without-containers.ac1"
+          }
+        },
+        {
+          "id": "deferred-start-needs-you",
+          "expected": "After the second failed retry, a deferred start appears under Needs you with a plain explanation and one button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "after the second failed retry it appears under Needs you, in plain words with one button"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-start-seen",
+            "criterion": "waiting-start-seen.ac1"
+          }
+        },
+        {
+          "id": "deferred-start-ticket-state",
+          "expected": "The ticket visibly says that its start waits for room in Docker, rather than appearing never started.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and on the ticket (\"waits for room in Docker\"). It must not look like a ticket that nobody has started."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-start-seen",
+            "criterion": "waiting-start-seen.ac3"
+          }
+        },
+        {
+          "id": "containerless-start-progresses",
+          "expected": "When a start needs no containers and the project allows it, work starts despite unavailable workspace networks.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A start that needs none (most work on Overdeck's own code) goes on without them instead of waiting, if the project allows it."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "start-without-containers",
+            "criterion": "start-without-containers.ac1"
+          }
+        },
+        {
+          "id": "docs-and-changelog",
+          "expected": "Users can find documentation and a changelog entry for the new workspace network and deferred-start behavior.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs and a changelog entry belong to it."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "docs"
+          }
+        },
+        {
+          "id": "stopped-stack-released-for-rebuild",
+          "expected": "A stopped workspace stack for an open ticket with an idle agent can give up its network, and its next user can rebuild it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A stopped stack of an open ticket whose agent is idle is a candidate; its next user rebuilds it."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "stop-and-return"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "pool membership",
+          "owner": "idle-eviction",
+          "check": "bridge-pool-fake-docker.test.ts rebuilds a stack against a fake Docker with a full pool: a network outside the pools is created and no stack is evicted; when that creation is refused, the idle stack on a pool network is released"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8174-a-finished-plan-never-starts-and-nobody-is-told-when-docker-has-no-more-networks-for-workspaces.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "own-subnet",
+        "title": "Every workspace stack gets a subnet of its own",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T02:02:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8174",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "idle-eviction",
+            "stop-and-return"
+          ],
+          "files_scope": [
+            "src/lib/workspace/stack-subnets.ts",
+            "src/lib/workspace/rebuild-stack.ts",
+            "src/lib/workspace-manager/create.ts",
+            "src/cli/commands/workspace-create.ts",
+            "src/dashboard/server/services/workspace-service.ts",
+            "src/lib/cloister/uat-stack.ts",
+            "src/lib/workspace/__tests__/stack-subnets.test.ts",
+            "src/lib/workspace/__tests__/rebuild-stack-bridge-pool.test.ts",
+            "tests/unit/lib/cloister/uat-stack.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/stack-subnets.test.ts src/lib/workspace/__tests__/rebuild-stack-bridge-pool.test.ts tests/unit/lib/cloister/uat-stack.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The 3 named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "create stack networks with a subnet of their own"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8174.md: create the stack's networks with a subnet of our own before every compose up."
+        },
+        "items": [
+          {
+            "id": "own-subnet.ac1",
+            "title": "Given a compose file with a plain network that does not exist, when a stack is about to start, then Overdeck creates that network with a /26 subnet from 10.213.0.0/16 and with the two Compose labels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-subnet.ac2",
+            "title": "Given a host route, a host interface, a Docker network or a Docker address pool that overlaps a subnet, when a subnet is picked, then the overlapping one is skipped, and with 10.0.0.0/8 routed the pick falls back to 172.16.0.0/16",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-subnet.ac3",
+            "title": "Given Docker answers that the pool overlaps, when the network is created, then Overdeck applies the next subnet, and after 20 refusals it returns without an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-subnet.ac4",
+            "title": "Given a network that is external, has options of its own or exists already, when the stack starts, then Overdeck preserves it and creates nothing for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-subnet.ac5",
+            "title": "Given the preparation fails at any step, when the rebuild, workspace creation or UAT door starts the stack, then docker compose up still runs and Compose creates the network",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pool-count",
+        "title": "The pool warning counts only networks that use the pool",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T02:02:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8174",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/docker-bridge-pool.ts",
+            "src/lib/workspace/orphan-networks.ts",
+            "src/cli/commands/doctor.ts",
+            "src/lib/__tests__/docker-bridge-pool.test.ts",
+            "src/lib/cloister/__tests__/bridge-pool-patrol.test.ts",
+            "src/cli/commands/__tests__/doctor-bridge-pool.test.ts",
+            "src/lib/workspace/__tests__/orphan-networks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/docker-bridge-pool.test.ts src/lib/cloister/__tests__/bridge-pool-patrol.test.ts src/cli/commands/__tests__/doctor-bridge-pool.test.ts src/lib/workspace/__tests__/orphan-networks.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The 4 named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "pool membership",
+              "expects": "A bridge network uses a place in Docker's pool exactly when its IPv4 subnet overlaps a range that dockerPoolRanges returns; its row then has inPool true"
+            }
+          ],
+          "owns": [
+            "decide which networks use Docker's pool"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8174.md: decide from the subnet which networks use the pool, count only those and correct the doctor's advice."
+        },
+        "items": [
+          {
+            "id": "pool-count.ac1",
+            "title": "Given 30 bridge networks outside Docker's pools and 3 inside, when the patrol and pan doctor count, then both return 3 used places and emit no pressure warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-count.ac2",
+            "title": "Given a project network with its own ipam subnet, when the networks are counted, then it is excluded outside the pools and included inside one, also for pools declared in daemon.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-count.ac3",
+            "title": "Given a host whose daemon.json declares no address pools, when pan doctor runs, then it emits no default-address-pools warning and none of its texts names daemon.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-count.ac4",
+            "title": "Given a network that disappears between docker network ls and docker network inspect, when the rows are listed, then the listing returns the other networks with their inPool value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "idle-eviction",
+        "title": "A stopped stack with an idle agent gives way, through one release function",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T02:02:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8174",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "stop-and-return"
+          ],
+          "files_scope": [
+            "src/lib/workspace-manager/docker.ts",
+            "src/lib/workspace/stack-network-release.ts",
+            "src/lib/workspace/bridge-pool-eviction.ts",
+            "src/lib/workspace/__tests__/bridge-pool-eviction.test.ts",
+            "src/lib/workspace/__tests__/stack-network-release.test.ts",
+            "src/lib/workspace/__tests__/bridge-pool-fake-docker.test.ts",
+            "src/lib/workspace-manager/__tests__/docker.test.ts",
+            "tests/unit/lib/workspace-manager/docker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/bridge-pool-eviction.test.ts src/lib/workspace/__tests__/stack-network-release.test.ts src/lib/workspace/__tests__/bridge-pool-fake-docker.test.ts src/lib/workspace-manager/__tests__/docker.test.ts tests/unit/lib/workspace-manager/docker.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The 5 named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "pool membership",
+              "expects": "A bridge network uses a place in Docker's pool exactly when its IPv4 subnet overlaps a range that dockerPoolRanges returns; its row then has inPool true"
+            }
+          ],
+          "owns": [
+            "build the one function that releases a stack's networks"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8174.md: make the eviction look at what a pane does, and put the release of networks into one function."
+        },
+        "items": [
+          {
+            "id": "idle-eviction.ac1",
+            "title": "Given a stopped stack of an open ticket whose panes are all idle or done, when another stack is refused a network, then the eviction accepts it as a candidate, and with a working, blocked or unknown pane it rejects it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-eviction.ac2",
+            "title": "Given a fake Docker that answers 'all predefined address pools have been fully subnetted' and a shared proxy attached to a stopped stack, when a rebuild cannot use its own subnet, then the proxy is disconnected, the network is removed and the second up creates the new stack, whether docker compose down exits 0 or 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-eviction.ac3",
+            "title": "Given the same fake Docker with own subnets available, when a stack is rebuilt, then it starts and no other stack is brought down",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-eviction.ac4",
+            "title": "Given a workspace teardown, when it removes labelled networks and an unlabelled _devnet, then it calls removeComposeProjectNetworks and docker.ts holds no second copy of the disconnect and remove steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-eviction.ac5",
+            "title": "Given a pane that starts to work between the selection and the lock, when the eviction checks again, then it skips that stack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stop-and-return",
+        "title": "A stopped stack gives its network back and returns for its next user",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T02:02:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8174",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/stack-idle-stop-service.ts",
+            "src/dashboard/server/services/stack-reclaim-service.ts",
+            "src/lib/cloister/pipeline-journal.ts",
+            "src/lib/workspace/stack-restore.ts",
+            "src/lib/workspace/stack-health.ts",
+            "src/lib/workspace-manager/docker.ts",
+            "src/dashboard/server/services/__tests__/stack-idle-stop-service.test.ts",
+            "src/dashboard/server/services/__tests__/stack-reclaim-service.test.ts",
+            "src/lib/cloister/__tests__/pipeline-journal.test.ts",
+            "src/lib/workspace/__tests__/stack-restore.test.ts",
+            "src/lib/workspace/__tests__/stack-health.test.ts",
+            "tests/unit/lib/workspace-manager/docker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/stack-idle-stop-service.test.ts src/dashboard/server/services/__tests__/stack-reclaim-service.test.ts src/lib/cloister/__tests__/pipeline-journal.test.ts src/lib/workspace/__tests__/stack-restore.test.ts src/lib/workspace/__tests__/stack-health.test.ts tests/unit/lib/workspace-manager/docker.test.ts"
+          ],
+          "expected_outputs": [
+            "The 6 named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "pool membership",
+              "expects": "A bridge network uses a place in Docker's pool exactly when its IPv4 subnet overlaps a range that dockerPoolRanges returns; its row then has inPool true"
+            }
+          ],
+          "excludes": [
+            "build the one function that releases a stack's networks"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8174.md: release the pool network after an idle stop or memory reclaim, and create the stack again in the restore door."
+        },
+        "items": [
+          {
+            "id": "stop-and-return.ac1",
+            "title": "Given a stack on a pool network, when the idle stop or the memory reclaim stops its last active container, then its network is removed inside the stack lock, and with another container still active or a stop that failed the network is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-and-return.ac2",
+            "title": "Given a stack whose networks all lie outside Docker's pools, when the idle stop stops it, then its containers and its network are preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-and-return.ac3",
+            "title": "Given a released or evicted stack with no container left, when a spawn, a verification, pan workspace up or the app URL needs it, then the restore door creates it with its own subnet, preserves its named volumes and journals stack.restored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-and-return.ac4",
+            "title": "Given the creation fails, when the restore door returns, then it returns failed, brings no other stack down and the reclaim stays open for the next user",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-and-return.ac5",
+            "title": "Given an evicted stack, when its agent takes a turn, then it is created again only if a memory reclaim was open, and the ticket's stack display emits no fault while it is released",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "waiting-start-seen",
+        "title": "A start that waits for Docker shows under Needs you and on the ticket",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T02:02:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8174",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "packages/contracts/src/issue-words.ts",
+            "src/lib/overdeck/work-start-state.ts",
+            "src/lib/cloister/deferred-handoff.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.ts",
+            "src/dashboard/frontend/src/lib/simple/startProblem.ts",
+            "src/lib/epics/epic-state.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "src/lib/flywheel/board.ts",
+            "src/lib/cloister/__tests__/deacon-lite-retry-deferred-handoff.test.ts",
+            "src/lib/overdeck/__tests__/work-start-state.test.ts",
+            "packages/contracts/src/__tests__/activity-feed.test.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.test.ts",
+            "src/dashboard/frontend/src/lib/simple/startProblem.test.ts",
+            "tests/unit/lib/epics/epic-state.test.ts",
+            "tests/unit/lib/flywheel/board.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/deacon-lite-retry-deferred-handoff.test.ts src/lib/overdeck/__tests__/work-start-state.test.ts packages/contracts/src/__tests__/activity-feed.test.ts src/dashboard/frontend/src/lib/issueStateWords.test.ts src/dashboard/frontend/src/lib/simple/startProblem.test.ts tests/unit/lib/epics/epic-state.test.ts tests/unit/lib/flywheel/board.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The 7 named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8174.md: write the Needs you row at the second failed retry and give the ticket its own word."
+        },
+        "items": [
+          {
+            "id": "waiting-start-seen.ac1",
+            "title": "Given a deferred start that the containers refuse, when the second retry fails, then Needs you shows one row with the plain text of the PRD and one button, Retry start; the first retry emits none and the third emits none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-start-seen.ac2",
+            "title": "Given that row, when the work agent starts or the hand-off stands down because of a pause, a stop or a budget, then Overdeck emits the recovery that takes the row out of Needs you, and until then the retries go on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-start-seen.ac3",
+            "title": "Given a start that Docker refused a network, when the ticket or the epic page renders, also from the first deferral on and also when plan commits made the state working, then it renders 'Waits for room in Docker' and not 'Planned, not started' or 'Building'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-start-seen.ac4",
+            "title": "Given a start that a guardrail refuses, when its second retry fails, then no Needs you row is emitted and the ticket preserves its present words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-start-seen.ac5",
+            "title": "Given a start by hand that Docker refuses a network, when the start problem renders, then it says that Docker has no free network and what to do, without a command or a file name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-without-containers",
+        "title": "Work starts without containers where the project allows it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T02:02:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8174",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-config.ts",
+            "src/lib/projects.ts",
+            "src/lib/workspace/stack-idle-config.ts",
+            "src/lib/agents/workspace-stack-spawn-gate.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/lib/agents/__tests__/spawn-gate-without-containers.test.ts",
+            "src/lib/agents/__tests__/spawn-gate-rebuild-failure.test.ts",
+            "src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts",
+            "src/lib/workspace/__tests__/stack-idle-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/spawn-gate-without-containers.test.ts src/lib/agents/__tests__/spawn-gate-rebuild-failure.test.ts src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts src/lib/workspace/__tests__/stack-idle-config.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The 4 named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8174.md: let the project permission turn a container refusal of a work start into a start on the host."
+        },
+        "items": [
+          {
+            "id": "start-without-containers.ac1",
+            "title": "Given a project with workspace.docker.work_without_containers: true and a stack that cannot be rebuilt, when its work agent starts, then the start goes on on the host and emits one agent-spawn-host-fallback entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-without-containers.ac2",
+            "title": "Given a project without the setting, or with any value except true, when its stack cannot be rebuilt, then the start returns 422 as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-without-containers.ac3",
+            "title": "Given the setting and containers that are still starting, when the work agent starts, then the route does not wait for them and does not save a host override on the agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-without-containers.ac4",
+            "title": "Given the setting and a low-disk hold, or a gate that rejects the start for another reason, when the work agent starts, then the start is still refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-without-containers.ac5",
+            "title": "Given a refusal for a full network pool, when the gate returns its text, then the text names no system file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs and the changelog describe networks, waiting starts and the new setting",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T02:02:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8174",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/MERGE-WORKFLOW.md",
+            "infra/.devcontainer-template/README.md",
+            "features/workspaces.mdx",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-8174.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "docs lint passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-8",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8174.md: change the five doc files and the codebase map, and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/WORKSPACES-AND-PROJECTS.md, when a reader opens the part on freeing a network, then it names the three address ranges, what counts as a pool network, the idle rule, the release on stop and the creation for the next user, and the configuration block shows work_without_containers with its default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/PIPELINE-GATES.md, when a reader looks up handoff.retried, then it says that the second container refusal writes the Needs you row and names what clears it, and no longer tells the reader to edit daemon.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given features/workspaces.mdx, when a user reads it, then it explains 'Waits for room in Docker' and the setting without an internal term",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given changelog.d/pan-8174.md, when npm run lint:docs runs, then the command exits 0 and the entry has a Fixed and an Improved heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pool-count",
+        "to": "own-subnet",
+        "type": "blocks"
+      },
+      {
+        "from": "own-subnet",
+        "to": "idle-eviction",
+        "type": "blocks"
+      },
+      {
+        "from": "pool-count",
+        "to": "idle-eviction",
+        "type": "blocks"
+      },
+      {
+        "from": "idle-eviction",
+        "to": "stop-and-return",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

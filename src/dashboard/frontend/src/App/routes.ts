@@ -1,6 +1,7 @@
 import { phoneIssueSheetPath } from '@overdeck/contracts';
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import type { Tab } from '../components/Header';
+import { ORDER_BOOKS_PATH } from '../components/orders/projectScope';
 import { LEGACY_WORK_PATHS, WORK_TAB_BY_VIEW, normalizeLegacyWorkUrl } from '../lib/work/workRoute';
 
 export const LAST_TAB_STORAGE_KEY = 'overdeck:last-tab';
@@ -12,7 +13,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   kanban: '/work/board',
   'command-deck': '/command-deck',
   agents: '/agents',
-  orders: '/orders',
+  orders: ORDER_BOOKS_PATH,
   flywheel: '/flywheel',
   backlog: '/backlog',
   resources: '/resources',
@@ -46,6 +47,9 @@ const PATH_TO_TAB: Record<string, Tab> = {
   ) as Record<string, Tab>,
 };
 
+/** Where Order books stood before it became a part of Backlog (PAN-8038). */
+const LEGACY_ORDER_BOOKS_PATH = '/orders';
+
 export function getLastTab(): Tab | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -62,8 +66,8 @@ export function getLastTab(): Tab | null {
 export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
-  // PAN-1234: until /issues/:id has found its project, and for an issue without one, the user's last
-  // surface shows, defaulting to Pipeline when there is no prior tab.
+  // PAN-1234: the user's last surface stands under the drawer of /issues/:id, defaulting to Pipeline when there
+  // is no prior tab. While the issue waits for its project, IssueAddressRoute shows a line instead (PAN-8168).
   if (path.startsWith('/issues/')) {
     return getLastTab() ?? 'pipeline';
   }
@@ -76,6 +80,8 @@ export function getTabFromPath(): Tab {
   if (path.startsWith('/epics/')) return 'epic';
   const tab = PATH_TO_TAB[path];
   if (tab) return tab;
+  // PAN-8038: the old address of Order books, read before it is rewritten.
+  if (path === LEGACY_ORDER_BOOKS_PATH) return 'orders';
   // PAN-6510: a legacy Work path (/board, /pipeline, /loop, /metrics, /work) still names its view.
   if (Object.prototype.hasOwnProperty.call(LEGACY_WORK_PATHS, path)) return WORK_TAB_BY_VIEW[LEGACY_WORK_PATHS[path]];
   return 'home';
@@ -106,16 +112,15 @@ export function getIssueIdFromPath(path = window.location.pathname): string | nu
 }
 
 /**
- * Parse a cockpit deep-link `/command-deck/<project>/<issue>` into its parts, or
- * null when the path is not a cockpit route. Lets a reload/bookmark/back-button
- * restore the exact issue cockpit tab (panes are otherwise localStorage-only).
+ * The issue that the address opens (PAN-8168); null for another path, and for an address with `?issue=`, which is a page
+ * under an open drawer.
  */
-export function getCockpitRouteFromPath(path = window.location.pathname): { project: string; issue: string } | null {
-  const m = path.match(/^\/command-deck\/([^/]+)\/([^/]+)$/);
-  if (!m) return null;
-  const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
-  return { project: dec(m[1] ?? ''), issue: dec(m[2] ?? '') };
+export function getIssueAddress(): string | null {
+  return new URLSearchParams(window.location.search).has('issue') ? null : getIssueIdFromPath();
 }
+
+// In a file of its own, because a link in a chat text reads it and this file imports the chat.
+export { getCockpitRouteFromPath } from '../lib/cockpitRoute';
 
 /**
  * Parse a project-home deep-link `/command-deck/<project>`. The issue cockpit
@@ -243,6 +248,11 @@ export function normalizeCurrentRoute() {
   const target = LEGACY_REDIRECTS[pathname];
   if (target) {
     window.history.replaceState(window.history.state, '', target);
+    return;
+  }
+  // PAN-8038: Order books moved under Backlog. Its links carry the book in the query, so the query and hash come along.
+  if (pathname === LEGACY_ORDER_BOOKS_PATH) {
+    window.history.replaceState(window.history.state, '', `${ORDER_BOOKS_PATH}${search}${hash}`);
     return;
   }
   // PAN-8029: the page of a ticket by its key is now the issue with its gather panel open.

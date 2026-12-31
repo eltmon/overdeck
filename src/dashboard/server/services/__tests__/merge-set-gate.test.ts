@@ -136,6 +136,14 @@ describe('evaluateMergeSetGate (PAN-6070)', () => {
     expect(result.reason).toMatch(/^fe: the workspace HEAD 99999999 holds commits the pushed branch \(PR\/MR head ffffffff\) lacks/);
   });
 
+  it('is ready when a workspace is ahead by notes only (PAN-8279)', async () => {
+    const d = deps({
+      mergeStart: async (_dir, m) => ({ head: HEADS[m.repoKey]!, reviewedHead: HEADS[m.repoKey]!, ...(m.repoKey === 'fe' ? { workspace: '9'.repeat(40), notes: true as const } : { workspace: HEADS[m.repoKey]! }) }),
+    });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result.ready).toBe(true);
+  });
+
   it('refuses a project that has not opted in, before any read (PAN-6070 review)', async () => {
     const reviewed = vi.fn();
     const d = deps({ optedIn: () => false, reviewed });

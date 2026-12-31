@@ -47,6 +47,7 @@ import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { readBrowserConfig } from './config.js';
 import { clearProfileCookies } from './cookie-clear.js';
 import { withCookieMutationLock } from './cookie-import/mutation-lock.js';
+import { browserWarn } from './engine-log.js';
 import { browserProfilesDir } from './host-lock.js';
 import { isPartitionOfProfile, sweepUnlinkedPartitions } from './partitions.js';
 import {
@@ -300,7 +301,7 @@ export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDep
     projectState: defaultProjectState,
     newProfileId: () => `p-${randomBytes(4).toString('hex')}`,
     now: Date.now,
-    warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+    warn: browserWarn,
     forgetPasswordVault,
     ...overrides,
   };

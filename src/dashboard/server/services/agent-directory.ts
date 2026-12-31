@@ -59,6 +59,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
 import { agentsWithRemoteState } from '../../../lib/remote/remote-agent-folders.js';
+import { withGatewayUsage, type ReadGatewayUsage } from './agent-directory-gateway-usage.js';
 import { listExternalCandidates, type ExternalDirectoryCandidate } from './agent-directory-external.js';
 import { SUBAGENT_WORKING_MTIME_MS, listAgentSubagents, listTranscriptSubagents } from './agent-subagents.js';
 import { getBackendPanes } from './backend-inventory.js';
@@ -139,6 +140,8 @@ export interface AgentDirectoryDeps {
   readonly readWorkerName?: (agentId: string) => Promise<string | null>;
   /** Phase C: external registrations as candidates (default: agent-directory-external.ts). */
   readonly listExternalEntries?: (now: number) => Promise<readonly ExternalDirectoryCandidate[]>;
+  /** PAN-8204: ledger totals of agents on a custom gateway, by agent id or conversation session. */
+  readonly readGatewayUsage?: ReadGatewayUsage;
   readonly projectKeyForIssue?: (issueId: string) => string | null;
   /** Issue id (uppercase) → title, from the tracker cache the dashboard already holds. */
   readonly issueTitles?: () => ReadonlyMap<string, string> | Promise<ReadonlyMap<string, string>>;
@@ -657,7 +660,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
   // 6. Project keys (D5): issue → the row's own project → cwd → unassigned.
   //    A subagent inherits its parent's key (parents precede their subagents).
   const projectKeys = new Map<string, string>();
-  return candidates.map(({ entry, cwd, explicitProjectKey }) => {
+  return withGatewayUsage(candidates.map(({ entry, cwd, explicitProjectKey }) => {
     const inherited = entry.kind === 'subagent' && entry.parentId ? projectKeys.get(entry.parentId) : undefined;
     const projectKey = inherited
       ?? (entry.issueId ? projectKeyForIssue(entry.issueId) : null)
@@ -666,7 +669,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
       ?? UNASSIGNED_PROJECT;
     projectKeys.set(entry.id, projectKey);
     return { ...entry, projectKey, issueTitle: entry.issueId ? issueTitles.get(entry.issueId) ?? null : null };
-  });
+  }), deps.readGatewayUsage);
 }
 
 function subagentCandidates(

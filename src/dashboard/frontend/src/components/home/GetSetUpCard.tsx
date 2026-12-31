@@ -233,7 +233,7 @@ export function hasRequiredFailing(report: GetSetUpReport): boolean {
 
 export interface GetSetUpReportState {
   report: GetSetUpReport | undefined;
-  /** The query returned a report with a checks list, from a server that is not on Windows. */
+  /** The query returned a report with a checks list. */
   valid: boolean;
   requiredFailing: boolean;
   /** No coding agent is installed: Home shows the card, but nothing is failing (PAN-6202 D2). */
@@ -270,8 +270,7 @@ export function useGetSetUpReport(): GetSetUpReportState {
     retry: 1,
   });
 
-  // PAN-8129: agents can't start on a Windows server, so Home offers no setup and claims none.
-  const valid = !!report && Array.isArray(report.checks) && report.platform !== 'win32';
+  const valid = !!report && Array.isArray(report.checks);
   const requiredFailing = valid ? hasRequiredFailing(report) : false;
   const needsCodingAgent = valid && report.codingAgents?.state === 'none-installed';
   const showCard = requiredFailing || needsCodingAgent || ranThisVisit || targets?.tools?.job.state === 'failed';

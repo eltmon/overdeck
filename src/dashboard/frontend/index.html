@@ -42,11 +42,11 @@
           box.id = id;
           box.setAttribute('role', 'dialog');
           box.setAttribute('aria-modal', 'true');
-          box.setAttribute('aria-label', 'Command palette');
+          box.setAttribute('aria-label', 'Search');
           box.setAttribute('data-scope', scope);
           var input = document.createElement('input');
           input.type = 'text';
-          input.placeholder = 'Search commands, issues, conversations, memory…';
+          input.placeholder = 'Search Overdeck';
           input.setAttribute('autocomplete', 'off');
           input.setAttribute('spellcheck', 'false');
           box.appendChild(input);

@@ -11,7 +11,8 @@ import { IntegrationRequestError } from '../integration-requests.js';
 import { ChatFileTryLater } from '../chat-files.js';
 import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tokens.js';
 import { gaveNoAnswer } from '../linear-command-run.js';
-import { createSlackWebApi, isSlackTransient, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { createSlackWebApi, isSlackTransient, SLACK_ANSWER_MAX_CHARS, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
 
 // Built at run time: push protection reads a literal token as a leak.
 const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
@@ -85,6 +86,18 @@ describe('posts', () => {
     expect(get).toHaveBeenCalledWith('slack', 'T1');
   });
 
+  it.each(LINE_BREAK_ANSWERS)('keeps the line breaks of $name in markdown_text (PAN-8221)', async ({ answer: markdown, posted }) => {
+    answer({ ok: true });
+    await client().post('T1', { ...THREAD, markdown });
+    expect(json()['markdown_text']).toBe(posted);
+  });
+
+  it('adds no line break beyond what Slack takes (PAN-8221)', async () => {
+    answer({ ok: true });
+    await client().post('T1', { ...THREAD, markdown: 'ab\n'.repeat(SLACK_ANSWER_MAX_CHARS / 3) });
+    expect(json()['markdown_text']).toHaveLength(SLACK_ANSWER_MAX_CHARS);
+  });
+
   it('posts an answer as markdown_text, unchanged', async () => {
     answer({ ok: true });
     await client().post('T1', { ...THREAD, markdown: '**a** & b' });
@@ -115,6 +128,33 @@ describe('posts', () => {
     answer({ ok: true });
     await client().postEphemeral('T1', { channel: 'C1', threadTs: null, user: 'U2', text: 'only you' });
     expect(json()).toEqual({ channel: 'C1', user: 'U2', text: 'only you' });
+  });
+});
+
+describe('a line that is changed later (PAN-8249)', () => {
+  it('is posted as escaped text in the thread, and returns its time', async () => {
+    answer({ ok: true, ts: '1.5' });
+    expect(await client().postLine('T1', { ...THREAD, text: 'a <!channel> & b' })).toBe('1.5');
+    expect(sent[0]!.url).toBe('https://slack.com/api/chat.postMessage');
+    expect(json()).toEqual({ channel: 'C1', thread_ts: THREAD.threadTs, text: 'a &lt;!channel&gt; &amp; b', unfurl_links: false, unfurl_media: false });
+  });
+
+  it('is posted all the same when Slack names no time', async () => {
+    answer({ ok: true });
+    expect(await client().postLine('T1', { ...THREAD, text: 'a' })).toBeNull();
+  });
+
+  it('is changed as a whole, with empty blocks', async () => {
+    answer({ ok: true, ts: '1.5' });
+    await client().updateLine('T1', { channel: 'C1', ts: '1.5' }, 'b & <c>');
+    expect(sent[0]!.url).toBe('https://slack.com/api/chat.update');
+    expect(json()).toEqual({ channel: 'C1', ts: '1.5', text: 'b &amp; &lt;c&gt;', blocks: [] });
+  });
+
+  it('that a person deleted is a refusal, which no later try changes', async () => {
+    answer({ ok: false, error: 'message_not_found' });
+    const error = await failure(client().updateLine('T1', { channel: 'C1', ts: '1.5' }, 'b'));
+    expect([(error as SlackApiError).code, isSlackTransient(error)]).toEqual(['not_found', false]);
   });
 });
 

@@ -58,7 +58,9 @@ describe('AgentPillPopoverRow', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button'));
+    const link = screen.getByRole('link');
+    expect(link).toHaveAttribute('href', '/issues/PAN-2377');
+    fireEvent.click(link);
 
     expect(pushState).toHaveBeenCalledWith({}, '', '/issues/PAN-2377');
     expect(dispatchEvent).toHaveBeenCalledWith(expect.any(PopStateEvent));

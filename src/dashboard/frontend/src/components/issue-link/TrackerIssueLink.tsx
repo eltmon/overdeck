@@ -3,8 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { parseTrackerIssueUrl } from '@overdeck/contracts';
 import { ISSUE_HOMES_QUERY_KEY, issueOfTrackerUrl, type IssueHomes } from '../../lib/issueHomes';
 import { isPlainClick, openIssueFromClick } from '../../lib/openIssue';
+import { isIssueOnScreen } from '../../lib/issueOnScreen';
 import type { RegisteredProject } from '../../lib/registeredProjects';
-import { useDashboardStore } from '../../lib/store';
 import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
 
 /**
@@ -39,8 +39,8 @@ function DrawerIssueLink({ onClick, ...props }: TrackerIssueLinkProps) {
     }
     // A row or a card around the link has its own click.
     event.stopPropagation();
-    // A link to the issue the drawer already shows opens the address: opening it again would change the tab.
-    if (!isPlainClick(event) || useDashboardStore.getState().drawer.issueId === issueId) return;
+    // A link to the issue on the screen opens the address: the drawer has nothing new to show, and would change its tab.
+    if (!isPlainClick(event) || isIssueOnScreen(issueId)) return;
     event.preventDefault();
     openIssueFromClick(issueId, { trackerUrl: props.href });
   };

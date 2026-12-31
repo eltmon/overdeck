@@ -5,7 +5,7 @@
  * internal token and prints the join link, the join code and both join commands. It never starts a
  * dashboard: the host hub must run in the full `pan up` stack. The host token never reaches the CLI.
  */
-import type { ShareView } from '@overdeck/contracts';
+import { SHARE_NO_RELAY_NOTE, type ShareView } from '@overdeck/contracts';
 
 import { formatShareCode } from '../../../lib/sharing/share-code.js';
 import { defaultAccountIo, type AccountIo } from '../account/shared.js';
@@ -67,4 +67,5 @@ export async function shareCommand(
   io.out(`Viewers join with: pan join ${code}`);
   io.out(`No Overdeck installed? npx @overdeck/core join ${code}`);
   io.out('Let people in from the share dialog in the dashboard (⋮ → Share this conversation).');
+  if (view.snapshot?.relay === false) io.out(SHARE_NO_RELAY_NOTE);
 }

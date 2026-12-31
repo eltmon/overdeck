@@ -45,6 +45,8 @@ describe('epicTicketState', () => {
     ['6 approved by the merge gate', { pullRequests: [open()], overdeckReady: true }, 'needs-you', 'Approved, waits for the merge'],
     ['7 awaiting push', { attention: 'awaiting-push', agentLive: true }, 'needs-you', 'Ready, waiting for your push'],
     ['7 work not started', { attention: 'work-not-started' }, 'needs-you', 'Planned, not started'],
+    ['7 no network in Docker', { attention: 'work-not-started', waitsForDockerRoom: true }, 'needs-you', 'Waits for room in Docker'],
+    ['11 no network in Docker yet', { waitsForDockerRoom: true, tracker: tracker({ started: true }) }, 'not-started', 'Waits for room in Docker'],
     ['8 live agent', { agentLive: true, pullRequests: [open({ checks: 'running' })] }, 'in-progress', 'Building'],
     ['9 open, checks running', { pullRequests: [open(), open({ checks: 'running' })] }, 'in-progress', 'In review'],
     ['9 open', { pullRequests: [open()] }, 'in-progress', 'In review'],

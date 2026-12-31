@@ -1,10 +1,10 @@
 /**
- * Admin screen: header, owner line, allowlisted accounts table, add form, revoke (PRD PAN-4293 §7.12 parts 1–4; D-9, D-14, D-15, D-26).
+ * Admin screen: header, owner line, accounts table, add form, revoke (PRD PAN-4293 §7.12 parts 1–4; D-9, D-14, D-15, D-26).
  * PAN-5455: the header and a sign-up line follow SIGNUP_MODE; open mode shows the 24-hour sign-up window.
  * Server-rendered, no JavaScript; every value passes through escapeHtml().
  */
 import { adminBillingSections, billingCellText, foundingSoldText, loadAdminBilling, type AdminBilling } from '../billing/admin-view.ts';
-import { runPendingCancels } from '../billing/cancel.ts';
+import { endSubscription, runPendingCancels } from '../billing/cancel.ts';
 import { parseBillingConfig } from '../billing/catalog.ts';
 import { DEFAULT_STORAGE_CAP_BYTES, FREE_STORAGE_CAP_BYTES } from '../entitlement.ts';
 import type { Handler, RequestContext } from '../env.ts';
@@ -113,7 +113,7 @@ export async function renderAdminPage(rc: RequestContext, session: AdminSession,
   const rows = grants.map((g) => grantRow(g, session.csrfToken, now, billing)).join('\n');
   const columns = billing === null ? 10 : 11;
   const foundingLine = billing === null ? '' : `\n<p>${escapeHtml(foundingSoldText(billing.foundingSold))}</p>`;
-  const billingSections = billing === null ? '' : `\n${adminBillingSections(billing, new Set(await listGrantIds(rc)))}`;
+  const billingSections = billing === null ? '' : `\n${adminBillingSections(billing, new Set(await listGrantIds(rc)), session.csrfToken, now)}`;
   const header = rc.config.signupMode === 'open' ? 'Overdeck accounts (open sign-up)' : 'Overdeck accounts (invite-only)';
   const capLine =
     total > ACCOUNTS_TABLE_LIMIT
@@ -124,11 +124,11 @@ export async function renderAdminPage(rc: RequestContext, session: AdminSession,
 <form class="inline" method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${escapeHtml(session.csrfToken)}"><button type="submit">Sign out</button></form></p>
 <p>Owner (always allowed): GitHub id ${escapeHtml(rc.config.ownerGithubId)}</p>
 ${await signupModeLines(rc)}${foundingLine}
-<h2>Allowlisted accounts</h2>
+<h2>Accounts</h2>
 <table>
 <thead><tr><th>Login</th><th>GitHub id</th><th>Granted</th><th>Entitlement</th><th>Storage cap</th><th>Note</th><th>Expires</th><th>Active devices</th><th>Last seen</th>${billing === null ? '' : '<th>Billing</th>'}<th></th></tr></thead>
 <tbody>
-${rows || `<tr><td colspan="${columns}" class="muted">No accounts allowlisted yet.</td></tr>`}
+${rows || `<tr><td colspan="${columns}" class="muted">No accounts yet.</td></tr>`}
 </tbody>
 </table>${capLine}${billingSections}
 ${addForm(session.csrfToken, state)}
@@ -200,5 +200,15 @@ export const revokeGrant: Handler = async (req, rc) => {
   await revokeGrantRow(rc, githubId);
   const billing = parseBillingConfig(rc.env);
   if (billing !== null) rc.ctx.waitUntil(runPendingCancels(rc, billing));
+  return redirect('/admin', 303);
+};
+
+/** POST /admin/subscriptions/:subscriptionId/end — end one paid plan without touching the account (PAN-8156 FR-7). */
+export const endPlan: Handler = async (req, rc) => {
+  const owner = await requireOwnerSession(req, rc);
+  if (!owner.ok) return owner.response;
+  const userId = await endSubscription(rc, rc.params.subscriptionId ?? '');
+  const billing = parseBillingConfig(rc.env);
+  if (userId !== null && billing !== null) rc.ctx.waitUntil(runPendingCancels(rc, billing, userId));
   return redirect('/admin', 303);
 };

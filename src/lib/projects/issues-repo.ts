@@ -9,12 +9,13 @@
  * A wrong value fails closed: its tickets are no issues of any repository, and nothing is read or written for them.
  * It never falls back to `github_repo`, where the same number is an unrelated issue.
  */
-import { existsSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { extractPrefix, parseIssueId } from '../issue-id.js';
 import { homeWorkspacePath, listNames } from '../issue-home-record.js';
 import { prefixFacts, prefixFactsForIssue, projectIssuePrefixes, ticketTrackerOutsideGitHub, type PrefixFacts } from '../project-tracker-type.js';
 import { getIssuePrefix, loadProjectsConfigSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
+import { holdsWork, isFromBeforeIssuesRepo, writeTicketsMark } from './tickets-mark.js';
 
 export interface GitHubRepository { owner: string; repo: string }
 
@@ -22,7 +23,7 @@ const same = (a: string | undefined, b: string | undefined): boolean => a?.toLow
 const slugOf = (repository: GitHubRepository | null): string | undefined => (repository ? `${repository.owner}/${repository.repo}` : undefined);
 
 /** `issues_repo` as a repository, or null when it is not `owner/repo`. */
-function parseIssuesRepo(value: unknown): GitHubRepository | null {
+export function parseIssuesRepo(value: unknown): GitHubRepository | null {
   const [, owner, repo] = /^([\w.-]+)\/([\w.-]+)$/.exec(typeof value === 'string' ? value.trim() : '') ?? [];
   return owner && repo ? { owner, repo } : null;
 }
@@ -122,8 +123,8 @@ export function issueTicketsProblem(issueId: string): string | null {
 
 /**
  * Why no dashboard may act on this ticket, or null: its tickets repository is not known, or its id is from before
- * `issues_repo`. No workspace can be made for a ticket of a split project yet, so one that exists is older than the
- * setting, and its number means an issue of the code repository.
+ * `issues_repo`. A workspace without the mark of this tickets repository is older than the setting, and its number means
+ * an issue of the code repository.
  */
 export function issuesRepoStop(issueId: string): string | null {
   const problem = issueTicketsProblem(issueId);
@@ -131,9 +132,18 @@ export function issuesRepoStop(issueId: string): string | null {
   const split = splitProjectOf(issueId);
   if (!split) return null;
   const old = [homeWorkspacePath(split.project, issueId), join(split.project.path, 'workspaces', `feature-${issueId.toLowerCase()}-strike`)];
-  return old.some((path) => existsSync(path))
-    ? `Overdeck does not act on ${issueId.toUpperCase()}: its workspace is older than issues_repo of ${split.key}, so the number means another issue now.`
+  return old.some((path) => isFromBeforeIssuesRepo(path, ticketsNameOf(split.project)))
+    ? `Overdeck does not act on ${issueId.toUpperCase()}: its workspace is older than issues_repo of ${split.key}, so the number means another issue now. Remove that workspace, then start the ticket again.`
     : null;
+}
+
+/** Marks a new workspace of a private ticket with the tickets repository. False when the ticket is not private. */
+export function markTicketsWorkspace(workspacePath: string, issueId: string): boolean {
+  const split = splitProjectOf(issueId);
+  const repository = split && ticketsNameOf(split.project);
+  if (!repository) return false;
+  writeTicketsMark(workspacePath, repository);
+  return true;
 }
 
 export interface IssuesRepoProblem { key: string; problem: string; level: 'warn' | 'error' }
@@ -153,17 +163,32 @@ export function issuesRepoProblems(projects: Record<string, ProjectConfig>): Iss
   });
 }
 
-/** The tickets that have a workspace in a split project. Those are older than the setting. */
-export function workspacesOlderThanIssuesRepo(key: string, project: ProjectConfig): string[] {
-  if (!isSplitProject(project)) return [];
+/** The tickets of a project whose workspace folder passes `counts`. */
+function workspaceTickets(key: string, project: ProjectConfig, counts: (folder: string) => boolean): string[] {
   const prefixes = projectIssuePrefixes(key, project);
   const folders = new Set([dirname(homeWorkspacePath(project, 'x')), join(project.path, 'workspaces')]);
   const ids = [...folders].flatMap((folder) => {
     try {
-      return readdirSync(folder);
+      return readdirSync(folder).filter((name) => name.startsWith('feature-') && counts(join(folder, name)));
     } catch {
       return []; // No workspace was ever made there.
     }
-  }).flatMap((name) => (name.startsWith('feature-') ? [name.slice('feature-'.length).replace(/-strike$/, '').toUpperCase()] : []));
+  }).map((name) => name.slice('feature-'.length).replace(/-strike$/, '').toUpperCase());
   return [...new Set(ids)].filter((id) => parseIssueId(id) !== null && prefixes.includes(extractPrefix(id) ?? '')).sort();
+}
+
+/** The tickets of a split project whose workspace is older than the setting. */
+export function workspacesOlderThanIssuesRepo(key: string, project: ProjectConfig): string[] {
+  return isSplitProject(project) ? workspaceTickets(key, project, (folder) => isFromBeforeIssuesRepo(folder, ticketsNameOf(project))) : [];
+}
+
+/** The tickets of a project whose workspace holds work: while there is one, `issues_repo` stays as it is (PAN-8091). */
+export function openWorkspacesOf(key: string, project: ProjectConfig): string[] {
+  return workspaceTickets(key, project, (folder) => {
+    try {
+      return holdsWork(folder);
+    } catch {
+      return true; // A folder that cannot be read may hold work.
+    }
+  });
 }

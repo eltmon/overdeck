@@ -56,7 +56,11 @@ When the status fetch fails, the page shows "Can't reach the server — retrying
 
 ## Board layout
 
-The Status tab reads top to bottom: the health strip, the run summary, the last tick and its freshness (quiet `last tick <age>` text; a red badge only when `stalled`), the Needs-you cards, the lane board, and the Shipped-today timeline. The board's seven lanes stack vertically in pipeline order — Plan, Build, Checks, Review, Merge, Deploy, Done today — each headed `<Lane> · <count>`, with a muted `—` when empty, so nothing scrolls sideways in the 360 px rail. An in-flight card is one button that opens the issue: issue id, time in stage, cost, owner, the full title clamped to two lines, the agent line (`<role> · <model> · <state>` or `no agent`), the blocker in its severity tone (waiting muted, stuck destructive, needs-you warning), and `last: <activity> · <age>`. Deploy and Done-today cards link to their PR. Below the `md` breakpoint the rail stacks above the conversation at full width and the resize handle hides.
+The Status tab reads top to bottom: the health strip, the run summary, the last tick and its freshness (quiet `last tick <age>` text; a red badge only when `stalled`), the Needs-you cards, the in-flight count with the link **Show the steps in Work**, and the Shipped-today timeline.
+
+The step board is the filter **Flywheel** of Work (`/work/board?show=flywheel`, PAN-8035). `FlywheelSteps` (`components/work/FlywheelSteps.tsx`) reads `GET /api/flywheel/status`, applies Work's project and search, and draws `FlywheelLaneBoard` as seven columns (Board) or seven stacked sections (List), in pipeline order: Plan, Build, Checks, Review, Merge, Deploy, Done today. Each has the head `<Lane> · <count>`, with a muted `—` when empty. The columns are at least 220 px wide and scroll sideways below 1636 px, with a button for each column; the page never does. An in-flight card is one button that opens the issue: issue id, time in stage, cost, owner, the full title clamped to two lines, the agent line (`<role> · <model> · <state>` or `no agent`), the blocker in its severity tone (waiting muted, stuck destructive, needs-you warning), and `last: <activity> · <age>`. Deploy and Done-today cards link to their PR.
+
+On the Flywheel page, below the `md` breakpoint the rail stacks above the conversation at full width and the resize handle hides.
 
 ## Tick marker contract
 

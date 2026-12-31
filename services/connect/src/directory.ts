@@ -35,6 +35,7 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
+import { frameAllowed } from './frame-limit.ts';
 import { nextRecheckAlarmAt, recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import { releaseTurnMint, reserveTurnMint } from './turn-mints.ts';
 import { InboxFailureWindow, inboxClientKey } from './inbox-failures.ts';
@@ -71,6 +72,9 @@ import { fetchIceServers } from './turn.ts';
  * hibernated before the client role shipped. The role lives in the attachment instead.
  */
 export const MACHINE_TAG = 'machine';
+
+/** PAN-8156 D-6: the socket's plan is out of date; clients reconnect after this standard code. */
+const PLAN_CHANGED_CLOSE_CODE = 1012;
 
 /**
  * Per-socket state that survives hibernation. `environmentId` is set by a valid `hello`, `clientId`
@@ -171,6 +175,8 @@ export class DirectoryHost {
    * account Worker refuses the token, and a revoked device id is never active again.
    */
   private readonly revokedDevices = new Set<string>();
+  /** PAN-8155: sockets closed for too many messages; whatever they still send is dropped. */
+  private readonly overLimit = new WeakSet<WebSocket>();
   private state: DirectoryState = EMPTY_DIRECTORY;
   private inbox!: InboxStore;
   /** PAN-6140: install states, the install index and held integration events. */
@@ -265,9 +271,15 @@ export class DirectoryHost {
       // PAN-6231: close the socket if the account Worker's current token hash no longer matches the
       // one this socket authenticated with (an in-place token rotation).
       expectedTokenHash: before.identity.tokenHash,
+      expectedPlan: before.identity.plan,
     });
     if (result.outcome === 'revoked') {
       safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
+      return;
+    }
+    if (result.outcome === 'plan-changed') {
+      // 1012 (service restart) is no refusal: every released client reconnects after it, on the new plan.
+      safeClose(ws, PLAN_CHANGED_CLOSE_CODE, 'plan changed');
       return;
     }
     if (result.outcome === 'skip') return;
@@ -277,14 +289,23 @@ export class DirectoryHost {
 
 
 
+  /** PAN-8155: closes a socket with 1008 once its device is over FRAME_LIMIT; the client reconnects on its backoff. */
+  private async enforceFrameLimit(ws: WebSocket, deviceId: string): Promise<void> {
+    if (await frameAllowed(this.env.FRAME_LIMIT, `device:${deviceId}`)) return;
+    this.overLimit.add(ws);
+    safeClose(ws, 1008, 'too many messages');
+  }
+
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const attachment = attachmentOf(ws);
-    if (!attachment) return;
+    if (!attachment || this.overLimit.has(ws)) return;
     if (this.revokedDevices.has(attachment.identity.deviceId)) {
       safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
       return;
     }
     this.ctx.waitUntil(this.recheckSocket(ws).catch(() => undefined));
+    // Beside the frame, never before it: a limiter call that delayed one frame could let the next overtake it.
+    this.ctx.waitUntil(this.enforceFrameLimit(ws, attachment.identity.deviceId));
     const registeredAs = attachment.environmentId;
     const clientId = attachment.clientId ?? null;
     const decoded = decodeFrame(message, roleOf(attachment));

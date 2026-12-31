@@ -13,6 +13,7 @@ describe('buildChildEnv', () => {
       ANTHROPIC_AUTH_TOKEN: 'secret',
       OPENAI_API_KEY: 'sk-xxx',
       SEMGREP_APP_TOKEN: 'semgrep-platform-secret',
+      GATEWAY_ACME_KEY: 'gateway-secret',
       HOME: '/home/test',
     };
     const result = buildChildEnv(base as NodeJS.ProcessEnv, { CUSTOM: 'value' });
@@ -29,6 +30,7 @@ describe('buildChildEnv', () => {
     expect(result.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     expect(result.OPENAI_API_KEY).toBeUndefined();
     expect(result.SEMGREP_APP_TOKEN).toBeUndefined();
+    expect(result.GATEWAY_ACME_KEY).toBeUndefined();
   });
 
   it('blanks stale Semgrep Platform credentials for pane-server overrides', () => {

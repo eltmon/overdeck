@@ -141,7 +141,8 @@ describe('Cmd-K workspaces scope filter (PAN-5233)', () => {
       workspaceRow({ id: 'ws-fav-agent-scratch', kind: 'scratch', origin: 'agent', name: 'scratch-agent-fav', issueId: null, isFavorite: true, lastAccessedAt: 20 }),
       workspaceRow({ id: 'ws-pipeline-issue', kind: 'issue', origin: 'pipeline', name: 'feature-pan-1001', issueId: 'PAN-1001', lastAccessedAt: 10 }),
     ]);
-    const { container } = renderPalette();
+    const { baseElement: container } = renderPalette();
+    fireEvent.change(screen.getByLabelText('More places to search'), { target: { value: 'workspaces' } });
 
     await waitFor(() => expect(container.textContent).toContain('scratch-lens'));
     expect(container.textContent).toContain('scratch-agent-fav');
@@ -153,11 +154,12 @@ describe('Cmd-K workspaces scope filter (PAN-5233)', () => {
 
   it('never surfaces a workspace-pipeline-expand action, even when the operator types a hidden workspace name', async () => {
     stubFetch();
-    const { container } = renderPalette();
+    const { baseElement: container } = renderPalette();
+    fireEvent.change(screen.getByLabelText('More places to search'), { target: { value: 'workspaces' } });
     await waitFor(() => expect(container.textContent).toContain('scratch-lens'));
 
     fireEvent.change(
-      screen.getByPlaceholderText('Search commands, issues, conversations, memory…'),
+      screen.getByPlaceholderText('Search Overdeck'),
       { target: { value: 'feature-pan' } },
     );
 
