@@ -75,7 +75,7 @@ import type { ModelId } from '../../lib/settings.js';
 import { resolvePlanningMode, type PlanningMode } from './planning-mode.js';
 import type { IssueOptions } from './start-options.js';
 import { prepareFreshWorkAgentSession } from './start-fresh-session.js';
-import { isWorkspaceSetupIncomplete } from '../../lib/workspace-manager/setup-marker.js';
+import { workspaceNeedsSetup } from '../../lib/workspace-manager/setup-marker.js';
 
 /**
  * Determine workspace location based on flags and config
@@ -911,8 +911,8 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     let workspaceCreatedThisRun = false;
     let skipSyncMainForUnsafeWorkspace = false;
 
-    // PAN-4171: `pan workspace create` resumes an unfinished setup; a resumed worktree is never rolled back.
-    const resumingSetup = !!workspace && isWorkspaceSetupIncomplete(workspace);
+    // PAN-4171, PAN-8091: `pan workspace create` resumes an unfinished setup, also around a folder with only plan files; neither is rolled back.
+    const resumingSetup = !!workspace && workspaceNeedsSetup(workspace);
     if (!workspace || resumingSetup) {
       prep.update(resumingSetup ? `Finishing workspace setup for ${id}...` : `Creating workspace for ${id}...`);
       const expectedWorkspacePath = workspace ?? join(projectRoot, 'workspaces', `feature-${normalizedId}`);

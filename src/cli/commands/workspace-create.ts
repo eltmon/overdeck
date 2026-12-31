@@ -27,6 +27,8 @@ import { mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import { createWorkspace as createWorkspaceFromConfig } from '../../lib/workspace-manager.js';
 import { hasPackageJson, installCommandFor } from '../../lib/workspace-manager/dependency-install.js';
 import { ensureWorkspaceSyncExclude } from '../../lib/workspace-manager/sync-exclude.js';
+import { holdsOnlyPreWorktreeMetadata } from '../../lib/workspace-manager/setup-marker.js';
+import { restorePreWorktreeMetadata, stagePreWorktreeMetadata } from '../../lib/workspace-manager/worktree-ops.js';
 import { createWorktree } from '../../lib/worktree.js';
 import { MemberRequestError, printAttachReply, requestIssueMembers, type AttachReply } from './workspace-members-call.js';
 
@@ -316,7 +318,8 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
       return;
     }
 
-    if (existsSync(workspacePath)) {
+    // PAN-8091: a folder with only plan files comes from a project that was no repository then.
+    if (existsSync(workspacePath) && !holdsOnlyPreWorktreeMetadata(workspacePath)) {
       spinner.fail(`Workspace already exists: ${workspacePath}`);
       return exitCli(1);
     }
@@ -328,9 +331,14 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
 
     // Create worktree
     spinner.text = 'Creating git worktree...';
-    await Effect.runPromise(
-      createWorktree(projectRoot, workspacePath, branchName).pipe(Effect.provide(nodeServicesLayer)),
-    );
+    const planFiles = stagePreWorktreeMetadata(workspacePath);
+    try {
+      await Effect.runPromise(
+        createWorktree(projectRoot, workspacePath, branchName).pipe(Effect.provide(nodeServicesLayer)),
+      );
+    } finally {
+      restorePreWorktreeMetadata(planFiles, workspacePath);
+    }
     await prepareTicketsWorkspace(issueId, workspacePath);
     // Also with --no-skills: a later launch writes .claude/settings.json.
     await hideSyncOutput(workspacePath, spinner);
