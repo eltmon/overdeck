@@ -59,6 +59,7 @@
 | Topic | Doc |
 | --- | --- |
 | Harnesses (claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, antigravity; pi is the default for non-Anthropic, non-OpenAI providers except Google (Antigravity)), ToS gate | [configuration/harnesses.mdx](configuration/harnesses.mdx), [reference/harness-landscape.mdx](reference/harness-landscape.mdx) |
+| Custom OpenAI-compatible gateways (`custom:<name>/<model id>`): key store, launch resolver, cost basis | [docs/agent-fleets/gateway.md](docs/agent-fleets/gateway.md) |
 | Roles, sub-roles, agent taxonomy, review architecture | [docs/ROLES.md](docs/ROLES.md), [docs/REVIEW-AGENT-ARCHITECTURE.md](docs/REVIEW-AGENT-ARCHITECTURE.md) |
 | Dashboard server architecture, WS endpoints, terminal protocol | [docs/DASHBOARD-ARCHITECTURE.md](docs/DASHBOARD-ARCHITECTURE.md) |
 | Terminal backends (Herdr default, tmux supported) | [docs/TERMINAL-BACKENDS.md](docs/TERMINAL-BACKENDS.md) |

@@ -8,6 +8,9 @@
  *
  * On an isolated dashboard with the seed of PAN-8027, in the browser context of the test. Every write is answered here.
  * `npm run build` first. With PAN_8083_WRITE=1 the pictures go to docs/screenshots/pan-8083/.
+ *
+ * PAN-8234 adds what needs the same seed: the ✕ at the end of the row of tabs, the room of the transcript beside a
+ * question, and "Question" in the row. With PAN_8234_WRITE=1 its pictures go to docs/screenshots/pan-8234/.
  */
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -19,6 +22,9 @@ import { minutesAgo, type SeededIssue } from './fixtures/simple-issue.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const PICTURES = path.join(REPO_ROOT, 'docs/screenshots/pan-8083');
+const PICTURES_8234 = path.join(REPO_ROOT, 'docs/screenshots/pan-8234');
+/** The work agent and four that have ended, which make the list of sessions as high as it gets. */
+const AGENT_IDS = ['agent-pan-101', 'planning-pan-101', 'agent-pan-101-review', 'agent-pan-101-test', 'strike-pan-101'];
 /** 120 characters. */
 const TITLE = 'Remember the last open project of every window, also after a restart of the computer and after a new name of the project';
 const PR = { url: 'https://github.com/acme/overdeck/pull/901', number: 901, state: 'open', reviewState: 'none', checks: 'green', mergeable: true };
@@ -40,9 +46,12 @@ const question = () => ({
     options: ['The last one', 'The first in the list', 'The newest', 'Ask every time'].map((label) => ({ label, description: 'It also says what happens to the projects that are open now, and what a restart changes for each of them.' })),
   }],
 });
-const issueWith = (asking: boolean): SeededIssue => ({
+const issueWith = (asking: boolean, agents = 1): SeededIssue => ({
   id: 'PAN-101', title: TITLE, issue: { state: 'in_progress', status: 'In Progress', hasPlan: true },
-  agents: [{ id: 'agent-pan-101', lastActivity: minutesAgo(4), ...(asking ? { hasPendingQuestion: true, pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: question() } : {}) }],
+  agents: [
+    { id: 'agent-pan-101', lastActivity: minutesAgo(4), ...(asking ? { hasPendingQuestion: true, pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: question() } : {}) },
+    ...AGENT_IDS.slice(1, agents).map((id) => ({ id, status: 'stopped' as const, lastActivity: minutesAgo(50) })),
+  ],
   derived: { state: 'working', agentLive: true, ...(asking ? { attention: 'needs-you' } : {}), pr: PR, branch: { name: 'feature/pan-101', pushed: true, aheadOfMain: 2 } } as SeededIssue['derived'],
 });
 
@@ -75,11 +84,11 @@ test.afterAll(async () => {
 });
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
-interface OpenOptions { width?: Width; asking?: boolean; tab?: string; theme?: 'light' | 'dark' }
+interface OpenOptions { width?: Width; height?: number; asking?: boolean; agents?: number; tab?: string; theme?: 'light' | 'dark' }
 
 /** Opens the issue on a tab. `answers` has each answer to the question; no write reaches the server. */
-async function open(page: Page, size: Size, { width = 390, asking = true, tab = 'overview', theme = 'light' }: OpenOptions = {}): Promise<{ answers: unknown[] }> {
-  await seedIssuePlaces(page, { theme, issues: [issueWith(asking)] });
+async function open(page: Page, size: Size, { width = 390, height, asking = true, agents = 1, tab = 'overview', theme = 'light' }: OpenOptions = {}): Promise<{ answers: unknown[] }> {
+  await seedIssuePlaces(page, { theme, issues: [issueWith(asking, agents)] });
   await page.route(/\/api\/(agents|issues|workspaces)\b/, (route) => (route.request().method() === 'GET' ? route.fallback() : route.fulfill({ json: { success: true } })));
   const answers: unknown[] = [];
   await page.route('**/api/agents/*/answer-question', (route) => {
@@ -110,7 +119,7 @@ async function open(page: Page, size: Size, { width = 390, asking = true, tab = 
       headline: 'The last project is stored.', status: null,
       observations: ['Wrote a test that shows the problem', 'Stored the last project', 'Checked it after a restart'].map((summary, index) => ({ id: `o${index}`, timestamp: minutesAgo(30 - index * 9), summary, actionStatus: null })),
     })],
-    ['**/api/command-deck/activity/PAN-101*', () => ({ sections: [{ type: 'work', sessionId: 'agent-pan-101', model: 'claude-opus-5-6', status: 'running', startedAt: minutesAgo(40) }] })],
+    ['**/api/command-deck/activity/PAN-101*', () => ({ sections: AGENT_IDS.slice(0, agents).map((sessionId, index) => ({ type: 'work', sessionId, model: 'claude-opus-5-6', status: index === 0 ? 'running' : 'stopped', startedAt: minutesAgo(40 + index) })) })],
     ['**/api/issues/PAN-101/activity*', () => ({ issueId: 'PAN-101', title: null, trail: [], items: Array.from({ length: 20 }, (_, index) => ({ id: `e${index}`, at: minutesAgo(9 + index), kind: 'activity', stage: null, text: `Change number ${20 - index} of the list`, details: null, level: 'info', source: 'work', link: null })) })],
     ['**/api/agents/agent-pan-101/conversation*', () => ({ messages, workLog: [], streaming: false })],
     ['**/api/agents/*/has-session*', () => ({ lifecycle: { canResumeSession: true } })],
@@ -118,7 +127,7 @@ async function open(page: Page, size: Size, { width = 390, asking = true, tab = 
   ];
   for (const [url, json] of gets) await page.route(url, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: json() }) : route.fallback()));
   await page.routeWebSocket(/\/ws\/terminal/, (ws) => ws.send(`\u0000${JSON.stringify({ type: 'snapshot', cols: 80, rows: 24, data: SCREEN })}`));
-  await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+  await page.setViewportSize({ width, height: height ?? (width === 390 ? 844 : 1000) });
   const address = size === 'drawer' ? `/work/board?issue=PAN-101&tab=${tab}` : `/command-deck/overdeck/PAN-101?tab=${tab}`;
   await page.goto(`${dashboard.baseUrl}${address}`, { waitUntil: 'domcontentloaded' });
   await expect(issue(page, size).getByTestId('drawer-tabs')).toBeVisible({ timeout: 30_000 });
@@ -338,10 +347,10 @@ async function fits(page: Page, size: Size, name: string): Promise<void> {
   expect(await shell(page, size).evaluate((element) => [document.documentElement, element].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.tagName)), name).toEqual([]);
 }
 
-async function picture(page: Page, name: string): Promise<void> {
-  if (process.env['PAN_8083_WRITE'] !== '1') return;
+async function picture(page: Page, name: string, folder = PICTURES, write = 'PAN_8083_WRITE'): Promise<void> {
+  if (process.env[write] !== '1') return;
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: path.join(PICTURES, `${name}.png`), animations: 'disabled' });
+  await page.screenshot({ path: path.join(folder, `${name}.png`), animations: 'disabled' });
 }
 
 for (const size of ['drawer', 'page'] as const) {
@@ -523,6 +532,8 @@ for (const size of ['drawer', 'page'] as const) {
     await issue(page, size).getByTestId('issue-action-overflow-button').first().click();
     const menu = page.getByRole('menu').first();
     await expect(menu).toBeVisible();
+    // Until its read answers, the menu holds a disabled "Reading…" item, which takes no pointer.
+    await expect(menu.getByTestId('plan-ahead-unread')).toHaveCount(0);
     const tabs = (await row(page, size).boundingBox())!;
     const box = (await menu.boundingBox())!;
     expect(box.y + box.height, 'the menu reaches over the row of tabs').toBeGreaterThan(tabs.y);
@@ -552,6 +563,201 @@ for (const size of ['drawer', 'page'] as const) {
     const view = (await issue(page, size).locator('[data-component="issue-detail"]').boundingBox())!;
     const editor = (await issue(page, size).locator('[data-composer-editor]').last().boundingBox())!;
     expect(editor.height).toBeLessThanOrEqual(view.height * 0.7);
+  });
+}
+
+/** PAN-8234: every button of the page with the name of the drawer's ✕, and the one in the row of tabs. */
+const closeButtons = (page: Page) => page.getByRole('button', { name: 'Close issue drawer' });
+const closeInRow = (page: Page) => row(page, 'drawer').getByRole('button', { name: 'Close issue drawer' });
+/** Where the body of the tab starts in the content of the drawer, which no scroll position changes. */
+const bodyStart = async (page: Page) => (await body(page, 'drawer').boundingBox())!.y + await scrollTop(page, 'drawer');
+
+test('the ✕ stays in reach, at 390 px', async ({ page }) => {
+  await open(page, 'drawer');
+  await loaded(page, 'drawer', 'Overview');
+  for (const tab of ['Overview', 'Conversation']) {
+    await toTop(page, 'drawer');
+    await pick(page, 'drawer', tab);
+    await loaded(page, 'drawer', tab);
+    await toTop(page, 'drawer');
+    await expect(closeButtons(page), `${tab}, at the top`).toHaveCount(1);
+    const [rowHeight, start] = [(await row(page, 'drawer').boundingBox())!.height, await bodyStart(page)];
+
+    await wheelToEnd(page, 'drawer');
+    await expect(closeInRow(page), tab).toBeVisible();
+    expect(await closeButtons(page).evaluateAll((buttons) => buttons.filter((button) => {
+      const [box, frame] = [button.getBoundingClientRect(), button.closest('[data-issue-scroller]')!.getBoundingClientRect()];
+      return box.bottom > frame.top && box.top < frame.bottom;
+    }).length), `${tab}: one in sight`).toBe(1);
+    const [tabs, box] = [(await row(page, 'drawer').boundingBox())!, (await closeInRow(page).boundingBox())!];
+    expect(box.width, tab).toBeGreaterThanOrEqual(44);
+    expect(box.height, tab).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(tabs.y + tabs.height - box.y - box.height), `${tab}: in the last line of the row`).toBeLessThanOrEqual(1.5);
+    expect(await closeInRow(page).evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+      return [[x, y], [left + 2, y], [right - 2, y], [x, top + 2], [x, bottom - 2]].every(([atX, atY]) => element.contains(document.elementFromPoint(atX!, atY!)));
+    }), `${tab}: nothing covers it`).toBe(true);
+    expect(tabs.height, `${tab}: the row keeps its height`).toBe(rowHeight);
+    expect(await bodyStart(page), `${tab}: the tab keeps its distance to the row`).toBeCloseTo(start, 0);
+  }
+
+  await toTop(page, 'drawer');
+  await expect(closeButtons(page), 'back at the top').toHaveCount(1);
+  await wheelToEnd(page, 'drawer');
+  await closeInRow(page).click();
+  await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await open(page, 'drawer');
+  await wheelToEnd(page, 'drawer');
+  await expect(closeInRow(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await open(page, 'drawer', { width: 1440 });
+  await loaded(page, 'drawer', 'Overview');
+  await innerBoxesToEnd(page, 'drawer');
+  await expect(closeButtons(page), 'at 1440 px').toHaveCount(1);
+});
+
+const questionButton = (page: Page, size: Size) => row(page, size).getByRole('button', { name: 'Question' });
+const slot = (page: Page, size: Size) => issue(page, size).locator('[data-section="NeedsYouSlot"]');
+
+/** How much of the transcript is between the row of tabs and the lower edge of the shell, and how high its three highest messages are. */
+async function transcript(page: Page, size: Size): Promise<{ shown: number; three: number }> {
+  return body(page, size).evaluate((root) => {
+    const frame = root.closest('[data-issue-scroller]')!.getBoundingClientRect();
+    const rowBottom = root.parentElement!.querySelector('[data-section="DrawerTabs"]')!.getBoundingClientRect().bottom;
+    const scroller = root.querySelector('[data-testid="messages-timeline-scroll"]')!;
+    const box = scroller.getBoundingClientRect();
+    const heights = [...scroller.querySelectorAll('[data-index]')].map((message) => message.getBoundingClientRect().height).sort((a, b) => b - a);
+    return { shown: Math.min(box.bottom, frame.bottom) - Math.max(box.top, rowBottom), three: heights.slice(0, 3).reduce((sum, height) => sum + height, 0) };
+  });
+}
+
+/** The end of the Conversation tab. */
+async function endOfConversation(page: Page, size: Size): Promise<void> {
+  await pick(page, size, 'Conversation');
+  await loaded(page, size, 'Conversation');
+  await innerBoxesToEnd(page, size);
+  await wheelToEnd(page, size);
+}
+
+/** Is the part what a press at its middle reaches? */
+const onTop = (part: Locator) => part.evaluate((element) => {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+});
+
+test('Question and the ✕ stand side by side in the row, drawer, at 390 px', async ({ page }) => {
+  await open(page, 'drawer');
+  await loaded(page, 'drawer', 'Overview');
+  const rowHeight = (await row(page, 'drawer').boundingBox())!.height;
+  await wheelToEnd(page, 'drawer');
+  await expect(questionButton(page, 'drawer')).toBeVisible();
+  await expect(closeInRow(page)).toBeVisible();
+  const [asked, close] = [(await questionButton(page, 'drawer').boundingBox())!, (await closeInRow(page).boundingBox())!];
+  expect(asked.x + asked.width, 'no overlap').toBeLessThanOrEqual(close.x + 0.5);
+  expect(Math.abs(asked.y - close.y), 'side by side').toBeLessThanOrEqual(1);
+  expect(await onTop(questionButton(page, 'drawer')), 'Question').toBe(true);
+  expect(await onTop(closeInRow(page)), 'the ✕').toBe(true);
+  expect((await row(page, 'drawer').boundingBox())!.height, 'the row keeps its height').toBe(rowHeight);
+  // Its text stays in its place also in the font of another theme.
+  for (const theme of ['ledger', 'broadsheet']) {
+    expect(await questionButton(page, 'drawer').evaluate(async (element, name) => {
+      document.documentElement.dataset['theme'] = name;
+      await document.fonts.ready;
+      return element.getBoundingClientRect().width - element.parentElement!.getBoundingClientRect().width;
+    }, theme), theme).toBeLessThanOrEqual(0);
+  }
+});
+
+for (const size of ['drawer', 'page'] as const) {
+  test(`with a question, the transcript shows three messages, ${size}, at 390 px`, async ({ page }) => {
+    for (const agents of [1, 5]) {
+      for (const height of [844, 664]) {
+        const name = `${agents} agents, ${height} px`;
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        await open(page, size, { agents, height });
+        if (agents > 1) await pick(page, size, 'Conversation');
+        if (agents > 1) await expect(body(page, size).getByTestId('issue-session-list').locator('li'), name).toHaveCount(agents);
+        await endOfConversation(page, size);
+        await expect.poll(async () => {
+          const { shown, three } = await transcript(page, size);
+          return three > 0 ? shown - three : -1;
+        }, { message: name }).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  test(`one press leads back to the question, ${size}, at 390 px`, async ({ page }) => {
+    const { answers } = await open(page, size);
+    await loaded(page, size, 'Overview');
+    await expect(questionButton(page, size), 'the card is in sight').toHaveCount(0);
+    for (const tab of ['Conversation', 'Overview']) {
+      await toTop(page, size);
+      await pick(page, size, tab);
+      await loaded(page, size, tab);
+      await wheelToEnd(page, size);
+      await questionButton(page, size).click();
+      await expect(questionButton(page, size), tab).toHaveCount(0);
+      await expect(slot(page, size), tab).toBeFocused();
+      await uncovered(page, size, card(page, size).getByText('Which project should open first?'), `${tab}: the title of the card`);
+    }
+
+    await card(page, size).getByRole('button', { name: /Ask every time/ }).click();
+    await card(page, size).getByRole('button', { name: 'Send', exact: true }).click();
+    await expect.poll(() => answers.length).toBe(1);
+    await expect(card(page, size)).toHaveCount(0);
+    await wheelToEnd(page, size);
+    await expect(questionButton(page, size), 'after the answer').toHaveCount(0);
+    expect(answers).toHaveLength(1);
+  });
+
+  test(`without a question the Conversation tab stays as it was, ${size}, at 390 px`, async ({ page }) => {
+    await open(page, size, { asking: false, tab: 'session' });
+    await loaded(page, size, 'Conversation');
+    await expect(body(page, size).locator('[contenteditable="true"]'), 'the input is whole in the window').toBeInViewport({ ratio: 1 });
+    expect(await scrollTop(page, size)).toBe(0);
+    await wheelToEnd(page, size);
+    await expect(questionButton(page, size)).toHaveCount(0);
+  });
+
+  test(`at 1440 px a question gives the ${size} no Question and the pane no floor`, async ({ page }) => {
+    await open(page, size, { width: 1440, tab: 'session' });
+    await loaded(page, size, 'Conversation');
+    await expect(questionButton(page, size)).toHaveCount(0);
+    expect(await body(page, size).locator('[data-section="DrawerAgentSession"]').evaluate((element) => getComputedStyle(element).minHeight)).toBe('0px');
+    await innerBoxesToEnd(page, size);
+    await expect(questionButton(page, size), 'after a scroll').toHaveCount(0);
+    await expect(closeButtons(page), 'only the ✕ of the drawer').toHaveCount(size === 'drawer' ? 1 : 0);
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`pictures of a question at 390 px, ${theme}: the end of Conversation, and after Question`, async ({ page }) => {
+    for (const size of ['drawer', 'page'] as const) {
+      await open(page, size, { theme });
+      await endOfConversation(page, size);
+      await picture(page, `${size}-conversation-390-${theme}`, PICTURES_8234, 'PAN_8234_WRITE');
+      await questionButton(page, size).click();
+      await expect(questionButton(page, size)).toHaveCount(0);
+      await picture(page, `${size}-question-390-${theme}`, PICTURES_8234, 'PAN_8234_WRITE');
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`pictures of a question at 1440 px, ${theme}`, async ({ page }) => {
+    for (const size of ['drawer', 'page'] as const) {
+      await open(page, size, { width: 1440, theme, tab: 'session' });
+      await loaded(page, size, 'Conversation');
+      await picture(page, `${size}-conversation-1440-${theme}`, PICTURES_8234, 'PAN_8234_WRITE');
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
   });
 }
 

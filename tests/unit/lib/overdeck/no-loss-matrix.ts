@@ -1009,6 +1009,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'PUT /api/settings',                                    kind: 'http', disposition: 'WRITE',       door: 'FILE-CONFIG' },
   { surface: 'PUT /api/settings/ui-theme',                           kind: 'http', disposition: 'WRITE',       door: 'FILE-CONFIG (ui-theme.json)' },
   { surface: 'PUT /api/settings/design-language',                    kind: 'http', disposition: 'WRITE',       door: 'FILE-CONFIG via saveDesignLanguage (theme-only merge)' },
+  { surface: 'GET /api/settings/custom-gateways',                    kind: 'http', disposition: 'READ',        door: 'FILE-CONFIG + catalogGateway (src/lib/fleet/gateway-catalog.ts)' },
+  { surface: 'PUT /api/settings/custom-gateways',                    kind: 'http', disposition: 'WRITE',       door: 'FILE-CONFIG via saveCustomGateway' },
   { surface: 'GET /api/settings/openrouter/models',                  kind: 'http', disposition: 'RELOCATE',    door: 'OpenRouter service' },
   { surface: 'PUT /api/settings/openrouter/favorites',               kind: 'http', disposition: 'WRITE',       door: 'FILE-CONFIG' },
   { surface: 'PUT /api/settings/openrouter/api-key',                 kind: 'http', disposition: 'RELOCATE',    door: 'provider-auth' },

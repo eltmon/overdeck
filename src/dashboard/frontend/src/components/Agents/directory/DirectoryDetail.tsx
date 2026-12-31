@@ -20,6 +20,7 @@ import { displayStateOf, externalSourceLabel, hoursSince, known } from './direct
 import { agentSubagentTranscriptQueryKey, DirectoryTranscript } from './DirectoryTranscript';
 import { isLiveState } from './directory-tree';
 import { Money } from '../../shared/Money';
+import { UsageGateway } from './gateway-usage';
 
 /**
  * Cost for kinds the list does not price (D-cost): the transcript's
@@ -30,7 +31,8 @@ import { Money } from '../../shared/Money';
  */
 function useTranscriptCost(entry: DirectoryEntry): number | null {
   const queryClient = useQueryClient();
-  const ref = entry.costUsd === null ? entry.transcript : null;
+  // A gateway entry's transcript holds a cost of 0 that means nothing (PAN-8204).
+  const ref = entry.costUsd === null && !entry.gatewayUsage ? entry.transcript : null;
   const agentId = ref?.route === 'agent' || ref?.route === 'agent-subagent' ? ref.agentId : null;
   const subagentId = ref?.route === 'agent-subagent' ? ref.subagentId : null;
   const read = useCallback((): number | null => {
@@ -78,10 +80,11 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
         </div>
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
           <span className="font-mono-ui">{entry.id}</span>
-          {runtime && <span className="font-mono-ui">· {runtime}</span>}
+          {runtime && <span className="min-w-0 font-mono-ui [overflow-wrap:anywhere]">· {runtime}</span>}
           {entry.startedAt && <span>· started {formatRelativeTime(entry.startedAt, now)}</span>}
           {entry.lastActivityAt && <span>· active {formatRelativeTime(entry.lastActivityAt, now)}</span>}
-          {cost !== null && <span className="font-mono-ui tabular-nums text-signal-cost">· <Money usd={cost} /></span>}
+          {entry.gatewayUsage && <span>· <UsageGateway usage={entry.gatewayUsage} /></span>}
+          {cost !== null && !entry.gatewayUsage && <span className="font-mono-ui tabular-nums text-signal-cost">· <Money usd={cost} /></span>}
         </div>
         {entry.kind === 'external' && (
           <p className="mt-1 text-[11px] text-muted-foreground" data-component="directory-external-note">

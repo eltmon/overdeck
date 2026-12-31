@@ -58,6 +58,8 @@ export interface ModelsConfig {
   providers: ProvidersConfig;
   provider_harnesses?: Partial<Record<Provider, HarnessOverride>>;
   provider_default_harnesses?: Partial<Record<Provider, Harness>>;
+  /** PAN-8204: GatewaysPanel owns these through its own route; the page never sends them. */
+  custom_gateways?: Record<string, unknown>;
   gemini_thinking_level?: number; // 1-4 (Minimal, Low, Medium, High)
   default_conversation_model?: ModelId;
 }
