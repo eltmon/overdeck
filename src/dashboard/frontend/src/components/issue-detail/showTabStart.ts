@@ -1,7 +1,7 @@
 /**
- * PAN-8083 — after a press that opens a tab, in a narrow window: show the start of that tab. The shell is the one
+ * PAN-8083 — after a press that opens a tab, while the whole issue scrolls: show the start of that tab. The shell is the one
  * scroller there, so without this the next tab opens in its middle, and a press at the top of the issue changes
- * something below the window. A wide window never moves: its row of tabs is not sticky.
+ * something below the window. With today's scroller in the tab nothing moves: the row of tabs is not sticky there.
  */
 
 /** With less of the tab than this in sight, the press looks as if it did nothing. */

@@ -4,7 +4,7 @@ import { useOutOfSight } from './useOutOfSight';
 const SLOT = '[data-section="NeedsYouSlot"]';
 
 /**
- * PAN-8234 — "Question" at the end of the row of tabs, in a narrow window, while the question card is scrolled out of
+ * PAN-8234 — "Question" at the end of the row of tabs, while the whole issue scrolls and the question card is out of
  * sight above. A press goes back to the card. No answer gets the focus: a permission must stay a choice of its own.
  * Its place is always there while a card waits. `from` is any element in the issue's shell.
  */
@@ -19,7 +19,7 @@ export function QuestionButton({ from }: { from: HTMLElement | null }) {
     slot.focus({ preventScroll: true });
   };
   return (
-    <span className="flex h-[44px] w-[90px] items-center justify-center sm:hidden">
+    <span className="hidden h-[34px] w-[90px] items-center justify-center max-sm:h-[44px] whole-scroll:flex">
       {needed && (
         <button
           type="button"
