@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../../config-yaml/defaults.js';
 import { LEGACY_DB_FILENAME } from '../../legacy-names.js';
-import { buildIsolationPolicy, HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, serializePolicy, type IsolationPolicyInput } from '../policy.js';
+import { buildDelegatedIsolationPolicy, buildIsolationPolicy, HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, serializePolicy, type IsolationPolicyInput } from '../policy.js';
 import { findProjectConfigPaths, removeStaleLockPlaceholders, resolveIsolationPolicyInput } from '../policy-input.js';
 
 const HOME = '/home/op';
@@ -48,6 +48,27 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 const writable = (policy: ReturnType<typeof buildIsolationPolicy>, path: string) =>
   policy.allowWrite.some((root) => under(path, root)) && !policy.denyWrite.some((root) => under(path, root));
+
+// AC effects.ac2
+describe('buildDelegatedIsolationPolicy (PAN-8187)', () => {
+  it('leaves a managed bot its own cache and no shell, network, workspace or operator exception', () => {
+    const wide = input({ allowDocker: true, extraAllowWrite: ['/srv/data'] });
+    const policy = buildDelegatedIsolationPolicy(wide);
+    expect(policy.allowWrite).toEqual([wide.agentCacheDir]);
+    for (const path of [`${wide.workspace}/src/a.ts`, '/tmp/x', '/srv/data/x', '/r/.git/refs/heads/main', `${OD}/logs/x`]) expect(writable(policy, path), path).toBe(false);
+    expect(policy.allowedDomains).toEqual([]);
+    expect(policy.allowAllUnixSockets).toBe(false);
+    expect(policy.maskedSocketDirs).toContain('/var/run/docker.sock');
+    expect(policy.builtInTools).toEqual(['Read', 'Glob', 'Grep']);
+    expect(policy.deniedTools).toEqual(expect.arrayContaining(['Bash', 'WebFetch', 'SendMessage', 'RemoteTrigger', 'Agent', 'CronCreate']));
+    expect(policy.deniedTools.filter((tool) => policy.builtInTools!.includes(tool))).toEqual([]);
+    expect(policy.denyRead).toEqual(expect.arrayContaining(buildIsolationPolicy(input()).denyRead));
+  });
+
+  it('changes nothing for the operator\'s own agents', () => {
+    expect(buildIsolationPolicy(input())).toMatchObject({ allowedDomains: ['*'], builtInTools: null, deniedTools: [] });
+  });
+});
 
 describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
   it('denies the internal token for read and write and re-allows only the own token dir', () => {

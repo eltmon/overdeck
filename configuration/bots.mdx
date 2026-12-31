@@ -83,6 +83,32 @@ managed bot cannot approve anything, and asking it for work never counts as an a
 that is not [isolated](/configuration/agent-isolation) runs with your rights, so its `pan bot`
 commands count as yours.
 
+### Who may ask it, and who approves
+
+These are two different things. Under **Requests and approvals** on the Bots page you decide both.
+
+- **Asking:** nobody but you can ask a managed bot for work until you let them. Whoever tries is refused,
+  and you see it under **Asked without access**.
+- **Approving:** only you can approve what the bot does. You do it signed in to the dashboard, in your browser
+  or on a paired phone or device that may approve. Nobody can be given this right.
+
+**Before you start:** you have a managed bot, and the other person can reach your Overdeck, for example as a
+teammate. Bots do no work yet: a request is kept, and no session starts for it until a later release.
+
+For example, Bo asks `Release Echo` for release notes:
+
+1. Bo is refused: "You may not do this. Ask the person who runs this Overdeck."
+2. You open **Bots** and see "Bo asked Release Echo and was refused." Click **Let them ask**.
+3. Check who it is under **Who exactly**. Choose whether the bot may answer Bo without asking you, the
+   projects, and for how long. Click **Let them ask** again.
+4. Bo asks again. The first request was not kept.
+
+Bo now sees only the work Bo asked for. When the bot wants to do more than answer, the step
+[waits for you](/configuration/to-approve#steps-of-a-managed-bot).
+
+**To stop it,** click **Take away** beside the person. Their open work stops, and steps that wait are dropped.
+A step that already ran is not undone. **Pause** on the bot stops new work of everybody.
+
 ### Stop it and bring it back
 
 - **Pause** stops new work. The page shows how many tasks are still in flight. **Resume** ends the
@@ -100,6 +126,8 @@ or its sign-in.
 | `the bot changed since you loaded it` (`stale-revision`) | Someone changed it in another window. Click **Load current values**, or run the command again. |
 | `this computer is not linked` (`host-not-linked`) | Link the computer again. Until then you can pause or archive the bot, not edit, resume or restore it. |
 | `more than one bot has this name` (`ambiguous-bot`) | Use one of the ids the message lists. |
+| `You may not do this. Ask the person who runs this Overdeck.` (`not-allowed`) | The owner lets the person ask on the Bots page. Then ask again. |
+| `This list may be old` or `These requests may be old` | Overdeck does not answer. The page tries again by itself; do not decide from an old list. |
 | Overdeck does not answer | Start it with `pan up` and save again. A save that did get through is not done twice. |
 
 See [`pan bot`](/cli/bot#create) for every flag.

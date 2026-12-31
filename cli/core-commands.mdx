@@ -459,6 +459,17 @@ pan up --detach
 
 `pan up` runs in the foreground by default. Before the other sidecars start, it writes the `pan`/`overdeck` shim and, when your shell doesn't already resolve it, adds `~/.overdeck/cli-bin` to the end of your shell's PATH — see [pan: command not found](/reference/troubleshooting#pan-command-not-found).
 
+`pan up` waits for the dashboard to answer. A fast computer waits only as long as the start takes.
+After 10 seconds it says that the first start can take a little longer, and it waits up to 90 seconds.
+It warns in two cases only, and then does not open the browser:
+
+- **The dashboard process ended.** The warning comes at once, with the exit code or signal. Run
+  `pan doctor`, then run `pan up` again.
+- **90 seconds passed.** The dashboard is still starting. Wait a few minutes, then open the address
+  that the warning names.
+
+See [pan up: Overdeck did not answer or stopped while starting](/reference/troubleshooting#pan-up-overdeck-did-not-answer-or-stopped-while-starting).
+
 `pan up` and `pan serve` (also bare `npx @overdeck/core`) leave a running dashboard of another
 version alone. They change nothing, print one line and exit 0:
 

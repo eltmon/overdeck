@@ -379,6 +379,12 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/bot-tasks': 'refused',
   'POST /api/bot-tasks/:id/claim': 'refused',
   'POST /api/bot-tasks/:id/report': 'refused',
+  // PAN-8187: a linked computer's operator can get a grant; its agents cannot ask.
+  'POST /api/managed-bots/:id/requests': 'refused',
+  'POST /api/managed-bots/jobs/:id/stop': 'refused',
+  'POST /api/managed-bots/grants/:id/revoke': 'refused',
+  'POST /api/managed-bots/effects': 'refused',
+  'POST /api/managed-bots/effects/:id/decide': 'refused',
   'POST /api/workers': 'refused',
   'POST /api/conversations/:name/stop': OWN_CONVERSATION,
   'POST /api/conversations/:name/abort': OWN_CONVERSATION,
