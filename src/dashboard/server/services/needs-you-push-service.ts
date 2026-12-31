@@ -14,6 +14,8 @@
  *   4. Edge events: `agent.heartbeat_dead` and selected `pipeline.journal`
  *      entries (finished / failed).
  *
+ * The scan also reads the open questions that Codex asked with its own tool (PAN-8359), each a subject of its own.
+ *
  * A fifth is the list "To approve" (PAN-7881): `approval-gate-boot.ts` hands it over whenever it changes.
  *
  * Providers: Web Push, optional ntfy, and the Overdeck app (`native`, PAN-4843).
@@ -36,9 +38,12 @@ import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import type { PushEventKind } from '../../../lib/config-yaml/push-config.js';
 import { isNotificationsPaused } from '../../../lib/notifications/pause.js';
+import { listLiveAgentQuestions } from '../../../lib/overdeck/agent-question-records.js';
+import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { readRecordedAgentStopAt } from '../../../lib/overdeck/event-reads.js';
 import {
   edgeNotificationFromEvent,
+  pendingItemFromAgentQuestion,
   pendingItemFromToApprove,
   pendingItemsFromConversationRow,
   pendingItemsFromEnrichment,
@@ -106,6 +111,7 @@ interface ServiceState {
   wakeTimer: ReturnType<typeof setTimeout> | null;
   scanInFlight: boolean;
   conversationSubjects: Set<string>;
+  questionSubjects: Set<string>;
   history: PushHistory;
   now: () => number;
   startedAt: number;
@@ -122,6 +128,30 @@ export function defaultProviders(): PushProvider[] {
 
 const EMPTY_STATS: DispatcherStats = { sent: 0, dropped: 0, rateLimited: 0, lastError: null, byProvider: {} };
 
+/**
+ * PAN-8359: a question from Codex's own tool. One whose answer is on its way still counts, because the answer may
+ * first start the conversation again: the note of the answer comes after that. An archived conversation shows no card.
+ */
+function scanCodexQuestions(current: ServiceState, notify: boolean): void {
+  try {
+    const seen = new Set<string>();
+    for (const question of listLiveAgentQuestions()) {
+      if (question.source !== 'codex' || question.status === 'sent') continue;
+      const conversation = question.askerKind === 'conversation' ? getConversationByName(question.askerId) : null;
+      if (conversation?.archivedAt) continue;
+      const item = pendingItemFromAgentQuestion(question, conversation?.title || question.askerId);
+      seen.add(item.subject);
+      current.dispatcher.observeSubject(item.subject, [item], { notify });
+    }
+    for (const subject of current.questionSubjects) {
+      if (!seen.has(subject)) current.dispatcher.observeSubject(subject, [], { notify });
+    }
+    current.questionSubjects = seen;
+  } catch (error) {
+    console.warn('[push] question scan failed:', error instanceof Error ? error.message : error);
+  }
+}
+
 async function scanConversations(): Promise<void> {
   const current = state;
   if (current === null || current.scanInFlight) return;
@@ -132,6 +162,7 @@ async function scanConversations(): Promise<void> {
     // D-8a: keep observing departures of tracked items even without a target.
     const notify = await current.dispatcher.hasTargets();
     if (!notify && !current.dispatcher.tracksConversations()) return;
+    scanCodexQuestions(current, notify);
     const result = await current.readConversationFeed();
     if (result.status !== undefined || !Array.isArray(result.body)) return;
     const seen = new Set<string>();
@@ -246,6 +277,7 @@ export function startNeedsYouPushService(deps: {
     wakeTimer: null,
     scanInFlight: false,
     conversationSubjects: new Set(),
+    questionSubjects: new Set(),
     history,
     now,
     startedAt: now(),

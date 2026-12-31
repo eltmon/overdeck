@@ -15,10 +15,14 @@ export interface NeedsYouCaller {
   scopes: readonly string[];
 }
 
-/** Each source of the list follows the access rule of its own route, so the list gives no caller more than those routes do. */
-export function needsYouReader(caller: NeedsYouCaller): NeedsYouReader {
+/**
+ * Each source of the list follows the access rule of its own route, so the list gives no caller more than those routes do.
+ * `questionTitles` (PAN-8361) also builds the questions into a token's list. Only for an answer that sends such a caller
+ * no more of a question than its title and asker (`listEntry` of `GET /api/needs-you`), never for one that sends whole items.
+ */
+export function needsYouReader(caller: NeedsYouCaller, options: { questionTitles?: boolean } = {}): NeedsYouReader {
   return {
-    feed: (name) => mayReadFeed(name, caller),
+    feed: (name) => mayReadFeed(name, caller) || (name === 'questions' && options.questionTitles === true && caller.kind === 'token'),
     input: (name) => {
       // PAN-8187: the route of the managed bots answers a person only, whatever scopes a token has.
       if (name === 'managedBots' && !PERSON_KINDS.has(caller.kind)) return false;

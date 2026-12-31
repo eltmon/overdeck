@@ -17,7 +17,7 @@ A notification for four kinds of item:
 
 | Kind | When it fires |
 | --- | --- |
-| **Question** | An agent or conversation asks an AskUserQuestion, or a `pan ask` decision is waiting for you. |
+| **Question** | An agent or conversation asks an AskUserQuestion, Codex asks with [its own question tool](/configuration/harnesses#question-tools-of-the-harnesses), or a `pan ask` decision is waiting for you. |
 | **Approval needed** | A plan waits for approval, a permission prompt waits in an agent or conversation, or a message of somebody else, or one that a conversation wants to send to a chat, waits in [To approve](/configuration/to-approve). |
 | **Finished** | A work agent ran `pan done` (verification started), or an issue merged. |
 | **Failed** | An agent stopped responding, a merge failed, a stalled review escalated, a conflict repair escalated, or free disk space dropped below the alert level (5 GiB by default, `resources.disk_warn_gb`) or the critical level (2 GiB by default, `resources.disk_critical_gb`). An agent that ended normally, such as a planning agent after its plan is finalized, does not notify. |

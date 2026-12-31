@@ -60,6 +60,10 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',
   // PAN-7201: the operator's answer to an agent's question; a failed delivery opens the question again.
   'dashboard/server/services/agent-questions.ts|const result = await deliverAgentMessage(asker.id, message, \'agent-question-answer\', undefined, { sender: senderFromEnv({}) });',
+  // PAN-8361: the answer to an agent that has ended wakes it; only `delivered` counts, else the answer goes to the issue or the Flywheel.
+  'dashboard/server/services/agent-question-route.ts|const outcome = await messageAgent(id, message, \'agent-question-answer\', { sender: senderFromEnv({}), dedupKey });',
+  // PAN-8361: the running Flywheel gets it too; alone, a failed delivery opens the question again.
+  'dashboard/server/services/agent-question-route.ts|const result = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, \'agent-question-answer\', undefined, { sender: senderFromEnv({}) });',
   // PAN-7797: the result of a sign-in that the agent does not wait for; a failed delivery is logged, and sign_in_wait still answers it.
   'dashboard/server/services/sign-ins.ts|await messageAgent(request.agentId, text, \'sign-in\', { dedupKey: request.id });',
   // PAN-6363: bot task report/expiry delivered to the sending agent; any outcome but delivered is held and retried.

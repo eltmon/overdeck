@@ -36,6 +36,7 @@ import { ACTIVE_WRITER_WAIT_MS } from './thread-open-limits.js';
 import { applyCodexPromptMemory, createCodexTurnMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
 import { codexLiveDropName, liveDropDir, writeLiveDrop } from '../plan-usage/live-drop.js';
 import { createWorkerTurnObserver } from './worker-turn-failure.js';
+import { recordAsyncQuestions } from './async-questions.js';
 import { CodexHostHookReview } from './app-server-host-hooks.js';
 
 type JsonRecord = Record<string, unknown>;
@@ -936,8 +937,6 @@ async function waitForPath(path: string, timeoutMs: number): Promise<boolean> {
   }
 }
 
-export { parseArgs } from './app-server-host-args.js';
-
 /** Default companion close for an app-server that died under a live pane (loaded lazily). */
 async function closeCompanionForOwner(ownerSession: string): Promise<void> {
   const { closeCompanionTerminalForOwner } = await import('../overdeck/companion-terminal/index.js');
@@ -986,7 +985,7 @@ async function main(): Promise<void> {
     stdin: process.stdin,
     stdout: process.stdout,
     promptMemory: turnMemory.apply,
-    onOwnerNotification: (message) => { turnMemory.observe(message); observeWorkerTurn?.(message); },
+    onOwnerNotification: (message) => { turnMemory.observe(message); observeWorkerTurn?.(message); recordAsyncQuestions(agentId, message); },
   });
   installHostExitHandlers(host);
   await host.start();
