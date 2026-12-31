@@ -4,17 +4,17 @@
     "created": "2026-12-31T19:57:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8349: After an update, running conversations keep the old list of Overdeck tools, and nobody is told",
-    "updated": "2026-12-31T20:05:15.353Z"
+    "updated": "2026-12-31T20:05:41.750Z"
   },
   "plan": {
     "id": "pan-8349",
     "title": "After an update, running conversations keep the old list of Overdeck tools, and nobody is told",
-    "status": "proposed",
+    "status": "running",
     "uid": "e9ba7be1-f3e7-4365-8157-24962f1b1906",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T19:57:56Z",
-    "updated": "2026-12-31T20:05:15.353Z",
+    "updated": "2026-12-31T20:05:41.750Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8349",
@@ -632,5 +632,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
