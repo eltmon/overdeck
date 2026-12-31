@@ -8,7 +8,7 @@ import { readPrimeAgentSessionFile } from '../../lib/runtimes/storage/prime-agen
  * are implemented via TerminalService (dual-runtime PTY, B20).
  */
 
-import { Effect, Layer, Queue, Schedule, Scope, Stream } from 'effect';
+import { Context, Effect, Layer, Queue, Schedule, Scope, Stream } from 'effect';
 import { existsSync, watch as fsWatch } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
@@ -43,6 +43,7 @@ import { getConversationsConfig } from '../../lib/config-yaml.js';
 import { streamWithMessageKinds } from '../../lib/overdeck/message-kinds.js';
 import type { ConversationFilter, DiscoveredSession } from '../../lib/overdeck/discovered-sessions.js';
 import type { SessionsFeedRow } from '../../lib/overdeck/sessions-feed.js';
+import { isManagedBotSession } from './managed-bot-chat-fence.js';
 import { authorizeRpcUpgrade, restrictedRpcGroup, selectRpcHandler, withRpcRevocation } from './ws-rpc-auth.js';
 import { jsonResponse } from './http-helpers.js';
 import { runDashboardDbJob } from './services/dashboard-db-task.js';
@@ -979,8 +980,14 @@ export const websocketRpcRouteLayer = Layer.unwrap(
     // shared by the full group and every scoped group (PAN-4645 D-4645-14).
     const rpcContext = yield* Layer.build(Layer.mergeAll(PanRpcLayer, RpcSerialization.layerJson));
     const rpcWebSocketHttp = yield* RpcServer.toHttpEffectWebsocket(PanRpcGroup).pipe(Effect.provide(rpcContext));
-    const buildRestricted = (omit: ReadonlyArray<string>) => RpcServer.toHttpEffectWebsocket(restrictedRpcGroup(omit))
-      .pipe(Effect.provide(rpcContext), Effect.provideService(Scope.Scope, scope));
+    // PAN-8188: a caller who is not the operator reads no conversation behind a chat with a managed bot.
+    const withoutBotSessions = Context.merge(rpcContext, yield* Layer.build(PanRpcGroup.toLayerHandler(
+      WS_METHODS.subscribeConversationMessages,
+      Effect.map(PanRpcGroup.accessHandler(WS_METHODS.subscribeConversationMessages), (subscribe): typeof subscribe =>
+        (input, options) => isManagedBotSession(input.conversationName) ? conversationDiscoveringStream() : subscribe(input, options)),
+    )).pipe(Effect.provide(rpcContext)));
+    const buildRestricted = (omit: ReadonlyArray<string>, opensBotSessions: boolean) => RpcServer.toHttpEffectWebsocket(restrictedRpcGroup(omit))
+      .pipe(Effect.provide(opensBotSessions ? rpcContext : withoutBotSessions), Effect.provideService(Scope.Scope, scope));
 
     return HttpRouter.add('GET', '/ws/rpc', Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;

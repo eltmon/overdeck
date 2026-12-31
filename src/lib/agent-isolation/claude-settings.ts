@@ -71,6 +71,37 @@ export function transcriptReadRules(root: string, own: readonly string[]): strin
   });
 }
 
+/** Characters of file names that `PROJECT_DIR_CHARS` leaves out. */
+const OTHER_NAME_CHARS = [' ', '+', '@', '=', '~', ',', '%', '#', '&', "'", '$'];
+
+/**
+ * PAN-8188: `Read` rules for everything outside `roots`: at each directory on the way to one, everything that is not
+ * on the way. Like `transcriptReadRules`, they hold for files that are created later. The other characters have rules of
+ * their own, so that a version of Claude Code that cannot read those still obeys the rest.
+ */
+export function readOnlyWithinRules(roots: readonly string[]): string[] {
+  const ways = new Map<string, Set<string>>();
+  for (const root of roots) {
+    if (roots.some((other) => root.startsWith(`${other}/`))) continue;
+    const parts = root.split('/').filter(Boolean);
+    parts.forEach((name, depth) => {
+      const parent = ['', ...parts.slice(0, depth)].join('/');
+      ways.set(parent, (ways.get(parent) ?? new Set()).add(name.toLowerCase()));
+    });
+  }
+  return [...ways].flatMap(([parent, found]) => {
+    const names = [...found];
+    const prefixes = new Set(names.flatMap((name) => Array.from({ length: name.length + 1 }, (_, end) => name.slice(0, end))));
+    return [
+      ...transcriptReadRules(parent, names.map((name) => `${parent}/${name}`)),
+      ...[...prefixes].map((prefix) => {
+        const others = OTHER_NAME_CHARS.filter((char) => !names.some((name) => name.startsWith(prefix + char)));
+        return `Read(/${parent}/${prefix}[${others.join('')}\u0080-\uffff]*)`;
+      }),
+    ];
+  });
+}
+
 export function renderIsolationClaudeSettings(
   policy: IsolationPolicy,
   guardHookPath: string,
@@ -99,6 +130,7 @@ export function renderIsolationClaudeSettings(
         ...policy.deniedTools,
         ...permissionRules('Read', policy.denyRead.filter((path) => path !== policy.claudeProjects.root)),
         ...transcriptReadRules(policy.claudeProjects.root, policy.claudeProjects.own),
+        ...(policy.readOnlyWithin ? readOnlyWithinRules(policy.readOnlyWithin) : []),
         ...permissionRules('Edit', policy.denyWrite),
         ...projectConfigRules(policy.allowWrite),
         ...overdeck.deny,

@@ -598,8 +598,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/work/projects/:jobId`
 - `/api/machines/work/workers`
 - `/api/managed-bots`
+- `/api/managed-bots/:id/chats`
 - `/api/managed-bots/:id/requests`
 - `/api/managed-bots/authority`
+- `/api/managed-bots/chats`
+- `/api/managed-bots/chats/:id`
+- `/api/managed-bots/chats/:id/invite`
+- `/api/managed-bots/chats/:id/messages`
+- `/api/managed-bots/chats/:id/remove`
 - `/api/managed-bots/effects`
 - `/api/managed-bots/effects/:id/decide`
 - `/api/managed-bots/find`

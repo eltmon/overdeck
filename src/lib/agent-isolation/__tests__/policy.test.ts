@@ -20,6 +20,8 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     overdeckHome: OD,
     homeDir: HOME,
     workspace: '/r/workspaces/feature-pan-1',
+    workspaces: ['/r/workspaces/feature-pan-1'],
+    attachmentsDir: `${OD}/conversation-attachments/agent-pan-1`,
     repoRoots: ['/r/workspaces/feature-pan-1'],
     gitDirs: [{
       commonDir: '/r/.git',
@@ -65,8 +67,14 @@ describe('buildDelegatedIsolationPolicy (PAN-8187)', () => {
     expect(policy.denyRead).toEqual(expect.arrayContaining(buildIsolationPolicy(input()).denyRead));
   });
 
+  it('lets its file tools read its working directory and nothing beside it (PAN-8188)', () => {
+    expect(buildDelegatedIsolationPolicy(input()).readOnlyWithin).toEqual([
+      '/r/workspaces/feature-pan-1', '/home/op/.claude/projects/-r-ws', `${OD}/conversation-attachments/agent-pan-1`,
+    ]);
+  });
+
   it('changes nothing for the operator\'s own agents', () => {
-    expect(buildIsolationPolicy(input())).toMatchObject({ allowedDomains: ['*'], builtInTools: null, deniedTools: [] });
+    expect(buildIsolationPolicy(input())).toMatchObject({ allowedDomains: ['*'], builtInTools: null, deniedTools: [], readOnlyWithin: null });
   });
 });
 

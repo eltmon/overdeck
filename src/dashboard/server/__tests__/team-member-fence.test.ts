@@ -35,7 +35,7 @@ async function bodyOf(response: ReturnType<typeof rejectUnauthorizedDashboardReq
 }
 
 describe('teamMemberFence (PAN-630)', () => {
-  it('lists exactly the nineteen member routes', () => {
+  it('lists exactly the member routes', () => {
     expect(MEMBER_ROUTES.map((route) => `${route.method} ${route.pattern} ${route.action}`)).toEqual([
       'GET /api/team/me principal',
       'GET /api/team/projects/:projectKey/work read',
@@ -56,6 +56,12 @@ describe('teamMemberFence (PAN-630)', () => {
       'POST /api/managed-bots/:id/requests principal',
       'GET /api/managed-bots/jobs/:id principal',
       'POST /api/managed-bots/jobs/:id/stop principal',
+      'GET /api/managed-bots/chats principal',
+      'POST /api/managed-bots/:id/chats principal',
+      'GET /api/managed-bots/chats/:id principal',
+      'POST /api/managed-bots/chats/:id/messages principal',
+      'POST /api/managed-bots/chats/:id/invite principal',
+      'POST /api/managed-bots/chats/:id/remove principal',
     ]);
   });
 
@@ -84,7 +90,7 @@ describe('teamMemberFence (PAN-630)', () => {
   it('lets a member ask a managed bot (PAN-8187) and refuses grants, decisions and the private view', () => {
     expect(teamMemberFence(MEMBER, 'POST', '/api/managed-bots/mb_1/requests')).toBe(false);
     expect(teamMemberFence(MEMBER, 'GET', '/api/managed-bots/jobs/mbj_1')).toBe(false);
-    for (const [method, path] of [['GET', '/api/managed-bots'], ['GET', '/api/managed-bots/authority'], ['POST', '/api/managed-bots/mb_1/grants'], ['POST', '/api/managed-bots/grants/mbg_1/revoke'], ['POST', '/api/managed-bots/effects/mbe_1/decide']] as const) {
+    for (const [method, path] of [['GET', '/api/managed-bots'], ['GET', '/api/managed-bots/authority'], ['POST', '/api/managed-bots/mb_1/grants'], ['POST', '/api/managed-bots/grants/mbg_1/revoke'], ['POST', '/api/managed-bots/effects/mbe_1/decide'], ['POST', '/api/managed-bots/mb_1/chats/adopt'], ['GET', '/api/conversations/mbot-1/messages'], ['GET', '/api/conversations/mbot-1/attachments/plan.pdf']] as const) {
       expect(teamMemberFence(MEMBER, method, path), path).toBe(true);
     }
   });

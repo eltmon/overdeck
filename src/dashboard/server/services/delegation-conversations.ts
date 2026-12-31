@@ -19,6 +19,14 @@
  * relays (and `anywhere-boot.ts`, which imports them) to the dashboard's route modules in an import
  * cycle.
  */
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import type { ManagedBotRuntime } from '@overdeck/contracts';
+
+import { createKeptConversation, wakeKeptStart } from '../../../lib/overdeck/kept-start.js';
+import { getOverdeckHome } from '../../../lib/paths.js';
 import type { ConversationActivity } from './linear-conversation-activity.js';
 
 export const ANSWER_TIMEOUT_MS = 30 * 60_000;
@@ -119,6 +127,41 @@ export async function defaultStopConversation(name: string): Promise<DoorAnswer>
   ]);
   return decodeDoorResponse(await handleConversationStop(name, {}));
 }
+
+/** The conversation behind a chat of a managed bot (PAN-8188). */
+export interface BotConversation {
+  readonly name: string;
+  readonly cwd: string;
+  readonly projectKey: string | null;
+  readonly runtime: ManagedBotRuntime;
+  readonly title: string;
+  readonly text: string;
+}
+
+/** Where a bot works: the folder of the project, or a private empty one. Null when the project has no folder here. */
+export async function defaultBotWorkingDirectory(botId: string, projectKey: string | null): Promise<string | null> {
+  if (projectKey !== null) {
+    const { resolveProjectCwd } = await import('../../../lib/overdeck/conversation-create-input.js');
+    const resolved = await resolveProjectCwd(projectKey);
+    return 'error' in resolved ? null : resolved.cwd;
+  }
+  const folder = join(getOverdeckHome(), 'managed-bots', botId);
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  return folder;
+}
+
+/**
+ * Stores a bot's conversation with its first message. It writes in the transaction of the caller, who binds
+ * the job to the name in the same one, so no session can start without its boundary. `wakeKeptStart` launches it.
+ */
+export function defaultStoreBotConversation({ name, cwd, projectKey, runtime, title, text }: BotConversation): void {
+  createKeptConversation({
+    name, tmuxSession: `conv-${name}`, cwd, projectKey, claudeSessionId: randomUUID(), title, titleSource: 'manual',
+    harness: runtime.harness, model: runtime.model, effort: runtime.effort, refuseExistingName: true, startOrigin: { startedBy: 'unknown' },
+  }, text);
+}
+
+export const defaultLaunchBotConversation = (name: string): void => wakeKeptStart(name);
 
 /** The newest messages of the conversation's transcript. */
 export async function defaultRecentMessages(name: string): Promise<readonly RelayMessage[]> {

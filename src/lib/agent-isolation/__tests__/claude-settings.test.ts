@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { renderBashEnvFile, renderIsolationClaudeSettings, transcriptReadRules, writeIsolationFiles } from '../claude-settings.js';
+import { renderBashEnvFile, readOnlyWithinRules, renderIsolationClaudeSettings, transcriptReadRules, writeIsolationFiles } from '../claude-settings.js';
 import { buildIsolationPolicy, type IsolationPolicy } from '../policy.js';
 
 function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false, found: { home?: string[]; overdeck?: string[] } = {}): IsolationPolicy {
@@ -191,6 +191,23 @@ describe('transcript Read rules (PAN-7023)', () => {
     const settings = renderIsolationClaudeSettings(policy('/home/op/.overdeck', false, { home: ['/home/op/.ssh'] }), '/g', '/p', '/n/node') as unknown as Settings;
     expect(settings.permissions.deny).toContain('Read(//home/op/.overdeck/agent-tokens/**)');
     expect(settings.permissions.deny).toContain('Read(//home/op/.ssh/**)');
+  });
+});
+
+describe('readOnlyWithinRules (PAN-8188)', () => {
+  const ROOTS = ['/home/op/Projects/shop', '/home/op/.claude/projects/-home-op-Projects-shop'];
+  const patterns = readOnlyWithinRules(ROOTS).map((rule) => new RegExp(`^${rule.slice('Read(/'.length, -1).replace(/\[[^\]]*\]|\./g, (part) => (part === '.' ? '\\.' : part)).replace(/\*/g, '[^/]*')}(?:/.*)?$`, 'i'));
+  const denied = (path: string) => patterns.some((pattern) => pattern.test(path));
+
+  it('leaves the given directories readable, and every directory on the way to them', () => {
+    for (const path of [...ROOTS, `${ROOTS[0]}/src/a.ts`, `${ROOTS[0]}/My notes.md`, `${ROOTS[1]}/tool-results/1.txt`, '/home', '/home/op', '/home/op/Projects']) expect(denied(path), path).toBe(false);
+  });
+
+  it('denies everything beside them, also what is created later', () => {
+    for (const path of [
+      '/etc/passwd', '/home/ada/plan.md', '/home/op/notes.txt', '/home/op/Documents/tax.pdf', '/home/op/My Files/a', '/home/op/Projects/shop2/a', '/home/op/Projects/sho', '/home/op/Projects/shop@old/a',
+      '/home/op/Projects/other/a', '/home/op/Ärzte/a', '/home/op/.claude/settings.json', '/home/op/.claude/projects/-home-op/x.jsonl', '/r/a',
+    ]) expect(denied(path), path).toBe(true);
   });
 });
 

@@ -41,6 +41,10 @@ export interface IsolationPolicyInput {
   overdeckHome: string;
   homeDir: string;
   workspace: string;
+  /** The workspace as it was given, and where it really is. */
+  workspaces: string[];
+  /** The files that were sent to this session. */
+  attachmentsDir: string;
   /** The workspace root and each child repo root (polyrepo); each `<root>/.git` pointer file is write-denied. */
   repoRoots: string[];
   /** The git dirs of every repo root. */
@@ -102,6 +106,8 @@ export interface IsolationPolicy {
   builtInTools: string[] | null;
   /** Tools of Claude Code that are denied altogether. */
   deniedTools: string[];
+  /** When set, the file tools read nothing outside these directories (PAN-8188). */
+  readOnlyWithin: string[] | null;
 }
 
 /** The operator secret set inside `<OVERDECK_HOME>` (D-8 read deny). */
@@ -394,6 +400,7 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
     allowedDomains: ['*'],
     builtInTools: null,
     deniedTools: [],
+    readOnlyWithin: null,
   };
 }
 
@@ -414,7 +421,7 @@ export const DELEGATED_DENIED_TOOLS: readonly string[] = [
 /**
  * PAN-8187: the policy of a session that works on a job of a managed bot. Everything outside its own
  * cache goes through the broker (`authority-effects.ts`), so it gets three tools that read, no shell, no
- * network and no writable workspace. The operator's `allow_docker` and `allow_write` do not apply: they were given to
+ * network and no writable workspace. PAN-8188: these tools read its working directory, and nothing beside it. The operator's `allow_docker` and `allow_write` do not apply: they were given to
  * the operator's own agents, and a teammate can ask a bot.
  */
 export function buildDelegatedIsolationPolicy(input: IsolationPolicyInput): IsolationPolicy {
@@ -426,6 +433,8 @@ export function buildDelegatedIsolationPolicy(input: IsolationPolicyInput): Isol
     allowedDomains: [],
     builtInTools: [...DELEGATED_TOOLS],
     deniedTools: [...DELEGATED_DENIED_TOOLS],
+    // Whoever may ask the bot would otherwise read what the operator's account can read.
+    readOnlyWithin: unique([...input.workspaces, ...input.ownClaudeProjectDirs, input.attachmentsDir]),
   };
 }
 

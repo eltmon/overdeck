@@ -478,6 +478,10 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/managed-bots/:id/requests': 'handler',
   'POST /api/managed-bots/jobs/:id/stop': 'handler',
   'POST /api/managed-bots/effects': 'handler',
+  'POST /api/managed-bots/:id/chats': 'handler',
+  'POST /api/managed-bots/chats/:id/messages': 'handler',
+  'POST /api/managed-bots/chats/:id/invite': 'handler',
+  'POST /api/managed-bots/chats/:id/remove': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
   // PAN-7807: choosing the home of a ticket; the handler refuses agent tokens as well.
