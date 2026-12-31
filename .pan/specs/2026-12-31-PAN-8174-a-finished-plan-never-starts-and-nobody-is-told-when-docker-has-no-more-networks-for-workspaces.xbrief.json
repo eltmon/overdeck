@@ -4,17 +4,17 @@
     "created": "2026-12-31T02:02:41Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8174: A finished plan never starts, and nobody is told, when Docker has no more networks for workspaces",
-    "updated": "2026-12-31T02:06:50.521Z"
+    "updated": "2026-12-31T02:07:20.999Z"
   },
   "plan": {
     "id": "pan-8174",
     "title": "A finished plan never starts, and nobody is told, when Docker has no more networks for workspaces",
-    "status": "proposed",
+    "status": "running",
     "uid": "d853aad8-b567-4fbe-8aa9-5c27702dbc98",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T02:02:41Z",
-    "updated": "2026-12-31T02:06:50.521Z",
+    "updated": "2026-12-31T02:07:20.999Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8174",
@@ -928,5 +928,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
