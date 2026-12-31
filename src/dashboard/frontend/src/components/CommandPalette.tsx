@@ -34,7 +34,7 @@ import {
   MessageSquarePlus,
   Clock,
   Power,
-  Repeat,
+  House,
 } from 'lucide-react';
 import { triggerEmergencyStop } from './EmergencyStopOverlay';
 import { triggerShutdownDialog } from './ShutdownDialog';
@@ -488,11 +488,11 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       keywords: ['new conversation with options', 'new', 'conversation', 'chat', 'options', 'model', 'effort', 'skills', 'issue'],
       onSelect: () => openNewConversationDialog(),
     },
-    { // PAN-6143: the Loop page
-      id: 'open-loop', label: 'Open Work: Loop', icon: Repeat, group: 'Actions',
-      description: 'Issues, the Needs-you queue and pull requests across all projects',
-      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you', 'work'],
-      onSelect: () => onNavigate('loop'),
+    { // PAN-8037: Home answers what the page Loop answered
+      id: 'open-home', label: 'Open Home', icon: House, group: 'Actions',
+      description: 'What needs you, what you can start and what is finished',
+      keywords: ['home', 'loop', 'queue', 'needs you', 'questions', 'start'],
+      onSelect: () => onNavigate('home'),
     },
     { // PAN-3964: the Flywheel page
       id: 'pan-flywheel', label: 'Open Flywheel', icon: RefreshCw, group: 'Actions',
@@ -581,7 +581,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       description: 'View issues and agent status',
       icon: FolderOpen,
       group: 'Navigation',
-      keywords: ['board', 'issues', 'home', 'work'],
+      keywords: ['board', 'issues', 'prs', 'pull requests', 'work'],
       onSelect: () => onNavigate('kanban'),
     },
     {

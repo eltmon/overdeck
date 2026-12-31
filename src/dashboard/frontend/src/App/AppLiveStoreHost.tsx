@@ -15,7 +15,6 @@ import { PlanApprovalDialog } from '../components/PlanApprovalDialog';
 import { isRunningAgentStatus } from '../components/AgentPillPopoverRow';
 import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useDashboardStore } from '../lib/store';
-import { useLoopPopupHold } from '../lib/loop/loopPopupHold';
 import { useNotificationPauseSync } from '../lib/notificationPause';
 import { usePendingInputDialogs } from './hooks/usePendingInputDialogs';
 import { useDesktopActivityNotifications } from './hooks/useDesktopActivityNotifications';
@@ -76,15 +75,13 @@ export function AppLiveStoreHost() {
   useMcpSignInNotifications(); // PAN-6236 FR-7 (b)
   useNotificationPauseSync(); // PAN-6264 D-11
   useRebuildStackInvalidation();
-  // PAN-6143 (FR-21): the Loop page answers these three in its Queue column.
-  const loopActive = useLoopPopupHold((s) => s.active);
 
   return (
     <>
       <ChannelPermissionDialog
         request={currentChannelPermissionRequest}
         issueId={currentChannelPermissionIssueId}
-        isOpen={!!currentChannelPermissionRequest && !loopActive}
+        isOpen={!!currentChannelPermissionRequest}
         isSubmitting={isChannelPermissionSubmitting}
         onAllow={handleAllowChannelPermission}
         onDeny={handleDenyChannelPermission}
@@ -94,7 +91,7 @@ export function AppLiveStoreHost() {
           agents and conversation sessions — same modal, same code path). */}
       <AskUserQuestionDialog
         subject={currentAskUserQuestionSubject}
-        isOpen={!!currentAskUserQuestionSubject && !currentChannelPermissionRequest && !loopActive}
+        isOpen={!!currentAskUserQuestionSubject && !currentChannelPermissionRequest}
         isSubmitting={isAskUserQuestionSubmitting}
         onSubmit={handleSubmitAskUserQuestion}
         onDismiss={handleDismissAskUserQuestion}
@@ -104,7 +101,7 @@ export function AppLiveStoreHost() {
           modal > AUQ dialog > plan dialog (extends the existing exclusion). */}
       <PlanApprovalDialog
         subject={currentPlanApprovalSubject}
-        isOpen={!!currentPlanApprovalSubject && !currentChannelPermissionRequest && !currentAskUserQuestionSubject && !loopActive}
+        isOpen={!!currentPlanApprovalSubject && !currentChannelPermissionRequest && !currentAskUserQuestionSubject}
         isSubmitting={isPlanActionSubmitting}
         onApprove={handleApprovePlan}
         onRequestChanges={handleRequestPlanChanges}

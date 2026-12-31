@@ -1,6 +1,6 @@
 /**
- * The Work destination (PAN-6510): one page with Board, List, Merge, Loop, Analytics and Feedback tabs over
- * WorkIssues (Board and List are its two layouts, PAN-8035), WorkMerge (PAN-8036), LoopPage, MetricsPage and FeedbackView (PAN-6522). The header owns the shared Work
+ * The Work destination (PAN-6510): one page with Board, List, Merge, Analytics and Feedback tabs over
+ * WorkIssues (Board and List are its two layouts, PAN-8035), WorkMerge (PAN-8036), MetricsPage and FeedbackView (PAN-6522). The header owns the shared Work
  * filters (project, search); the URL holds them (lib/work/workRoute.ts), so every view reads the
  * same project and query, and a filter is never active without the filter indicator saying so.
  *
@@ -46,7 +46,6 @@ import {
 
 const MetricsPage = lazy(() => import('../components/MetricsPage').then((m) => ({ default: m.MetricsPage })));
 const WorkMerge = lazy(() => import('../components/work/merge/WorkMerge').then((m) => ({ default: m.WorkMerge })));
-const LoopPage = lazy(() => import('../components/loop/LoopPage').then((m) => ({ default: m.LoopPage })));
 const FeedbackView = lazy(() => import('../components/feedback/FeedbackView').then((m) => ({ default: m.FeedbackView })));
 
 export interface WorkViewProps {
@@ -174,7 +173,7 @@ export function WorkView({
     if (!current || target.getAttribute('role') !== 'tab') return;
     const next = tabForKey(event.key, current, visibleViews);
     if (!next) return;
-    // D-16: the Board, List and Loop key handlers skip events already handled here.
+    // D-16: the Board and List key handlers skip events already handled here.
     event.preventDefault();
     selectView(next);
     document.getElementById(`work-tab-${next}`)?.focus();
@@ -210,12 +209,6 @@ export function WorkView({
     );
   } else if (view === 'merge') {
     panel = <WorkMerge project={project} query={query} onOpenProject={onOpenProject} />;
-  } else if (view === 'loop') {
-    panel = (
-      <div className="h-full w-full overflow-hidden">
-        <LoopPage keyboardShortcutsDisabled={keyboardShortcutsDisabled} project={project} query={query} />
-      </div>
-    );
   } else if (view === 'feedback') {
     if (feedbackProjects.length > 0) {
       panel = (

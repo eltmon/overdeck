@@ -925,19 +925,29 @@ describe('CommandPalette navigation actions', () => {
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('flywheel'));
   });
 
-  it('lists Open Work: Loop first for the query loop and opens the Loop page (PAN-6143)', async () => {
+  it.each(['loop', 'needs you', 'home'])('lists Open Home first for the query %s, and opens Home (PAN-8037)', async (query) => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();
 
-    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'loop');
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), query);
 
-    const option = document.querySelector('[role="option"][data-value="open-loop"]');
-    expect(option).not.toBeNull();
-    expect(option?.textContent).toContain('Open Work: Loop');
-    const flywheel = document.querySelector('[role="option"][data-value="pan-flywheel"]');
-    if (flywheel) expect(option!.compareDocumentPosition(flywheel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const option = document.querySelector('[role="option"][data-value="open-home"]');
+    expect(option?.textContent).toContain('Open Home');
+    for (const other of ['pan-flywheel', 'open-kanban']) {
+      const row = document.querySelector(`[role="option"][data-value="${other}"]`);
+      if (row) expect(option!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByText(/Work: Loop/)).toBeNull();
     await user.click(option as Element);
-    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('loop'));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('home'));
+  });
+
+  it('leads "pull requests" to Work (PAN-8037)', async () => {
+    const user = userEvent.setup();
+    const { onNavigate } = renderPalette();
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'pull requests');
+    await user.click(document.querySelector('[role="option"][data-value="open-kanban"]') as Element);
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('kanban'));
   });
 
   it('shows Context navigation and opens the Context page', async () => {

@@ -90,11 +90,11 @@ export function usePendingInputDialogs() {
       });
       return;
     }
-    // PAN-6143 (FR-21): the Loop page holds the question, plan and permission
+    // PAN-6511: the strip of the Board holds the question, plan and permission
     // popups while it is in view. A reopen from a toast or a notification goes
     // to its subject first (the issue drawer or page, or the conversation),
     // which releases the hold, so the dialog can open.
-    if (useLoopPopupHold.getState().active || useLoopPopupHold.getState().board) {
+    if (useLoopPopupHold.getState().board) {
       if (convRow) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'conversation' });
       else if (agentEntry?.issueId) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'agent', issueId: agentEntry.issueId });
     }

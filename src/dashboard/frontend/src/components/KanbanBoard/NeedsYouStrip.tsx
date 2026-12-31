@@ -37,7 +37,8 @@ import type { Decision } from '../../lib/useDecisions';
 import { useDecisions } from '../../lib/useDecisions';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { queueItemKind } from '../needsYou/DecisionAnswer';
-import { matchesWorkQuery, workUrlForTab } from '../../lib/work/workRoute';
+import { openHome } from '../../lib/homeRoute';
+import { matchesWorkQuery } from '../../lib/work/workRoute';
 import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { QuestionCard } from '../needsYou/QuestionCard';
@@ -277,13 +278,10 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
         <button
           type="button"
           data-testid="needs-you-strip-more"
-          onClick={() => {
-            window.history.pushState({ tab: 'loop' }, '', workUrlForTab('loop'));
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }}
+          onClick={() => openHome(project)}
           className="flex flex-none items-center px-2 text-xs text-muted-foreground hover:text-foreground hover:underline"
         >
-          {stillReading(needsGaps) ? 'More in Loop' : `+${moreCount} more in Loop`}
+          {stillReading(needsGaps) ? 'More on Home' : `+${moreCount} more on Home`}
         </button>
       )}
       {filteredReadyToStart.length > 0 && (

@@ -1,11 +1,10 @@
 /**
- * PAN-6143 (WI-8b, D-14, FR-21) — while the Loop page is mounted, the
- * app-wide AskUserQuestion, plan approval and channel permission popups stay
- * closed: those items are answered in the Loop's Queue column. Nothing is
- * dismissed or marked, so leaving the page lets them open again as before.
+ * The hold that keeps the app-wide AskUserQuestion, plan approval and channel
+ * permission popups closed while a card answers them in place. Nothing is
+ * dismissed or marked, so they open again as before when the card is gone.
  *
- * PAN-6511 — the visible Board strip holds the popups of answerable subjects
- * the same way, so they are answered inline on the card instead of a modal.
+ * PAN-6511 — the visible Board strip holds the popups of answerable subjects,
+ * so they are answered inline on the card instead of a modal.
  *
  * PAN-8026 (D-6) — a mounted `QuestionCard` holds the popups of the subjects it
  * answers itself, by agent id or conversation name, wherever it is. A popup
@@ -17,8 +16,6 @@ import { useLayoutEffect } from 'react';
 import { create } from 'zustand';
 
 export const useLoopPopupHold = create<{
-  active: boolean;
-  setActive(active: boolean): void;
   board: boolean;
   setBoard(board: boolean): void;
   /** Subject id → how many mounted cards answer it. */
@@ -26,8 +23,6 @@ export const useLoopPopupHold = create<{
   /** Holds the popups of these subjects until the returned function is called. */
   hold(ids: readonly string[]): () => void;
 }>((set) => ({
-  active: false,
-  setActive: (active) => set({ active }),
   board: false,
   setBoard: (board) => set({ board }),
   held: {},

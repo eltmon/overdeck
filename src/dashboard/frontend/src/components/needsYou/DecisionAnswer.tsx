@@ -1,12 +1,13 @@
 /**
- * PAN-6511 (WI-3, D-1, D-5, D-6) — the per-kind answer body the Loop's Queue
- * column (`LoopQueueColumn.tsx`, PAN-6143) built inline, moved here so the
- * Board's decision card (`BoardDecision`, PAN-6511) can reuse it unchanged.
+ * PAN-6511 (WI-3, D-1, D-5, D-6) — the answer body of a Needs-you item, one per
+ * kind. `QuestionCard` (the issue view, the top bar and Home) and the Board's
+ * decision card (`BoardDecision`) render it.
  *
- * `keyHints` (default true) drops the "(R)"/"A" keyboard hints the Loop
- * shows but the Board has no shortcuts for.
+ * `keyHints` (default true) shows the "(R)"/"A" keyboard hints; a place without
+ * those keys turns them off. The keys press the controls marked with `data-key`
+ * (`components/answerKeys`, PAN-8037).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { otherReason, severalWaiting } from '@overdeck/contracts';
 import { respondToChannelPermission } from '../../App/api';
@@ -25,10 +26,10 @@ import { AgentQuestionAnswer } from './AgentQuestionCard';
 import { NeedsYouRowActions } from './NeedsYouRowActions';
 import { PendingQuestionForm } from './PendingQuestionForm';
 
-export type LoopQueueItemKind = 'question' | 'plan' | 'permission' | 'open';
+export type AnswerItemKind = 'question' | 'plan' | 'permission' | 'open';
 
-/** D-6: how a Queue (or Board) item is answered. */
-export function queueItemKind(item: NeedsYouItem): LoopQueueItemKind {
+/** D-6: how an item is answered on its card. */
+export function queueItemKind(item: NeedsYouItem): AnswerItemKind {
   const subject = item.subject;
   // PAN-6511 (CodeRabbit) — a subject parked on a terminal permission prompt
   // (`permissionView` set) must not also expose its question or plan
@@ -57,31 +58,13 @@ export function decisionFor(subject: PendingInputSubject, decisions: readonly De
   return decisions.find((d) => !d.remote && d.id === subject.agentId && (d.source === 'agent') === (subject.source === 'agent'));
 }
 
-/** Runs `action` when `nonce` changes after mount; a nonce present at mount was meant for another render. */
-export function useNonceAction(nonce: number | undefined, action: () => void) {
-  const handled = useRef(nonce);
-  const latest = useRef(action);
-  useEffect(() => {
-    latest.current = action;
-  });
-  useEffect(() => {
-    if (nonce === undefined || handled.current === nonce) return;
-    handled.current = nonce;
-    void Promise.resolve().then(() => latest.current());
-  }, [nonce]);
-}
-
 export function PlanAnswer({
   item,
   subject,
-  replyNonce,
-  approveNonce,
   keyHints = true,
 }: {
   item: NeedsYouItem;
   subject: PendingInputSubject;
-  replyNonce: number | undefined;
-  approveNonce: number | undefined;
   keyHints?: boolean;
 }) {
   const markPlanResolved = useAskUserQuestionUiStore((s) => s.markPlanResolved);
@@ -94,7 +77,6 @@ export function PlanAnswer({
   const error = useAnswerErrors((s) => (toolUseId ? s.errors[toolUseId] : undefined));
   const [feedback, setFeedback] = useState(() => draft ?? '');
   const [sending, setSending] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const kind = subject.source === 'agent' ? 'agent' : 'conv';
 
   useEffect(() => {
@@ -125,9 +107,6 @@ export function PlanAnswer({
     }
   };
 
-  useNonceAction(approveNonce, () => void act('approve-manual'));
-  useNonceAction(replyNonce, () => inputRef.current?.focus());
-
   return (
     <div className="mt-2 space-y-1.5 text-[12.5px]">
       <div className="flex flex-wrap gap-1.5">
@@ -138,7 +117,6 @@ export function PlanAnswer({
       </div>
       <div className="flex items-center gap-1.5">
         <input
-          ref={inputRef}
           aria-label="Ask for changes"
           data-key="reply"
           value={feedback}
@@ -165,11 +143,9 @@ export function PlanAnswer({
 
 export function PermissionAnswer({
   subject,
-  approveNonce,
   keyHints = true,
 }: {
   subject: PendingInputSubject;
-  approveNonce: number | undefined;
   keyHints?: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -192,8 +168,6 @@ export function PermissionAnswer({
     setSending(false);
   };
 
-  useNonceAction(approveNonce, () => void respond('allow'));
-
   return (
     <div className="mt-1.5">
       {subject.permissionCommand ? (
@@ -215,14 +189,10 @@ export function PermissionAnswer({
 export interface DecisionAnswerProps {
   item: NeedsYouItem;
   decisions: readonly Decision[];
-  pick?: { optionIndex: number; nonce: number } | null;
-  replyNonce?: number | undefined;
-  approveNonce?: number | undefined;
-  sendNonce?: number | undefined;
   keyHints?: boolean;
 }
 
-/** The answer body QueueRow and BoardDecision render, after a line for what else the item holds: the others who ask about the issue, and another reason that it needs a person. */
+/** The answer body of a card, after a line for what else the item holds: the others who ask about the issue, and another reason that it needs a person. */
 export function DecisionAnswer(props: DecisionAnswerProps) {
   const { item } = props;
   const several = severalWaiting(item.subjects);
@@ -240,7 +210,7 @@ export function DecisionAnswer(props: DecisionAnswerProps) {
   );
 }
 
-function AnswerBody({ item, decisions, pick = null, replyNonce, approveNonce, sendNonce, keyHints = true }: DecisionAnswerProps) {
+function AnswerBody({ item, decisions, keyHints = true }: DecisionAnswerProps) {
   const kind = queueItemKind(item);
   const subject = item.subject;
   const pending = kind === 'question' ? subject?.pendingAskUserQuestion : undefined;
@@ -259,10 +229,6 @@ function AnswerBody({ item, decisions, pick = null, replyNonce, approveNonce, se
             error={error}
             onError={reportAnswerError}
             density="desk"
-            pick={pick}
-            focusReplyNonce={replyNonce}
-            sendNonce={sendNonce}
-            onCannotSend={() => item.open()}
             keyHints={keyHints}
           />
         </div>
@@ -277,7 +243,7 @@ function AnswerBody({ item, decisions, pick = null, replyNonce, approveNonce, se
             item's strip key, so a second plan on the same issue/agent slot
             remounts with its own draft and sending state, not the first
             plan's (the selector keeps only one unresolved subject per key). */}
-        <PlanAnswer key={subject.pendingProposedPlan?.toolUseId} item={item} subject={subject} replyNonce={replyNonce} approveNonce={approveNonce} keyHints={keyHints} />
+        <PlanAnswer key={subject.pendingProposedPlan?.toolUseId} item={item} subject={subject} keyHints={keyHints} />
       </>
     );
   }
@@ -285,7 +251,7 @@ function AnswerBody({ item, decisions, pick = null, replyNonce, approveNonce, se
     return (
       <>
         <p className="mt-0.5 text-[12.5px] text-body-foreground">{subject.permissionSummary ?? item.ask}</p>
-        <PermissionAnswer subject={subject} approveNonce={approveNonce} keyHints={keyHints} />
+        <PermissionAnswer subject={subject} keyHints={keyHints} />
       </>
     );
   }

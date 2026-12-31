@@ -1,7 +1,7 @@
 /**
  * LeftNav — the top part of the left menu (PAN-5293 F-D11, PAN-7480 FR-1):
  * Project home, Files (PAN-5448: opens the selected deck's work dock on Files,
- * like Ctrl+Shift+E), Work (PAN-6510: Board, List, Loop and Analytics, with the
+ * like Ctrl+Shift+E), Work (PAN-6510: Board, List, Merge and Analytics, with the
  * Needs-you count), Flywheel (with "running" while a run is going), Backlog
  * (PAN-8038, with Order books as one of its parts), Usage (with the tightest plan limit), and More, which holds every other
  * view (MORE_GROUPS): a popup while the menu is narrow, unfolded in place when

@@ -1,7 +1,7 @@
 /**
  * PendingQuestionForm — the one AskUserQuestion answer form shared by the
- * phone Needs-you card (`density="phone"`, PAN-2355) and the Loop page's
- * Queue column (`density="desk"`, PAN-6143 D-8).
+ * phone Needs-you card (`density="phone"`, PAN-2355) and the
+ * desktop cards (`density="desk"`, PAN-6143 D-8).
  *
  * The answer goes through `pendingInputAnswer.ts`, the same transports the
  * desktop dialog uses, so an agent, a pi conversation, any other conversation
@@ -9,7 +9,7 @@
  * selected options; a Codex approval has no typed answer. In `desk` density a
  * `multiSelect` question takes several choices (PAN-8026).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Decision } from '../../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useAnswerDrafts } from '../../lib/needsYou/answerDrafts';
@@ -25,13 +25,6 @@ export interface PendingQuestionFormProps {
   error: string | undefined;
   onError: (toolUseId: string, message: string | undefined) => void;
   density: 'phone' | 'desk';
-  /** Desk only: an option of question 0 chosen by a digit key. A new nonce applies it. */
-  pick?: { optionIndex: number; nonce: number } | null;
-  /** Desk only: focus the typed-answer box when this nonce changes. */
-  focusReplyNonce?: number;
-  /** Desk only: send when this nonce changes; calls `onCannotSend` when the answer is incomplete. */
-  sendNonce?: number;
-  onCannotSend?: () => void;
   /** Desk only: false drops the "(R)" key-hint from the typed-answer placeholder (e.g. the Board, which has no R shortcut). Default true. */
   keyHints?: boolean;
 }
@@ -42,10 +35,6 @@ export function PendingQuestionForm({
   error,
   onError,
   density,
-  pick,
-  focusReplyNonce,
-  sendNonce,
-  onCannotSend,
   keyHints = true,
 }: PendingQuestionFormProps) {
   const markAnswered = useAskUserQuestionUiStore((s) => s.markAnswered);
@@ -57,17 +46,11 @@ export function PendingQuestionForm({
   const setQuestionDraft = useAnswerDrafts((s) => s.setQuestion);
   const clearDraft = useAnswerDrafts((s) => s.clear);
   const [chosen, setChosen] = useState<string[][]>(() => draft?.chosen ?? questions.map(() => []));
-  // The last pick applied to question 0. A pick that was already there at
-  // mount was meant for another row, so it counts as applied.
-  const [appliedPick, setAppliedPick] = useState<number | null>(() => pick?.nonce ?? null);
   // PAN-6511 (CodeRabbit): a restored draft with typed text must show it —
   // on the phone, `typing` controls whether that text or the picker shows.
   const [typing, setTyping] = useState(() => (draft?.customText ?? '').length > 0);
   const [customText, setCustomText] = useState(() => draft?.customText ?? '');
   const [sending, setSending] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const handledFocus = useRef(focusReplyNonce);
-  const handledSend = useRef(sendNonce);
 
   const several = (qIdx: number): boolean => density === 'desk' && questions[qIdx]?.multiSelect === true;
   const withChoice = (qIdx: number, label: string): string[][] => chosen.map((labels, i) => {
@@ -75,11 +58,6 @@ export function PendingQuestionForm({
     if (!several(qIdx)) return [label];
     return labels.includes(label) ? labels.filter((l) => l !== label) : [...labels, label];
   });
-  if (pick && pick.nonce !== appliedPick) {
-    setAppliedPick(pick.nonce);
-    const label = questions[0]?.options[pick.optionIndex]?.label;
-    if (label !== undefined) setChosen(withChoice(0, label));
-  }
   // Several labels go in the order of the options, as in the question window.
   const answers = questions.map((q, i) => q.options.map((o) => o.label).filter((label) => chosen[i]?.includes(label)).join(', '));
 
@@ -126,22 +104,6 @@ export function PendingQuestionForm({
     }
   };
 
-  useEffect(() => {
-    if (focusReplyNonce === undefined || handledFocus.current === focusReplyNonce) return;
-    handledFocus.current = focusReplyNonce;
-    inputRef.current?.focus();
-  }, [focusReplyNonce]);
-
-  useEffect(() => {
-    if (sendNonce === undefined || handledSend.current === sendNonce) return;
-    handledSend.current = sendNonce;
-    void Promise.resolve().then(() => {
-      if (canSend) return send();
-      onCannotSend?.();
-      return undefined;
-    });
-  });
-
   if (density === 'desk') {
     return (
       <div className="space-y-2 text-[12.5px]">
@@ -180,7 +142,6 @@ export function PendingQuestionForm({
         <div className="flex items-center gap-2">
           {!isCodexApproval && (
             <input
-              ref={inputRef}
               aria-label="Your answer"
               data-key="reply"
               value={customText}

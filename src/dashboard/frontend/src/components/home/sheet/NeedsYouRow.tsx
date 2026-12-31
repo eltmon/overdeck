@@ -21,7 +21,7 @@ import { issueOpenedBy } from '../../../lib/selectors/needsYou';
 import { targetHostLabel } from '../../../lib/needsYouTarget';
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest';
 import { AgentQuestionCard } from '../../needsYou/AgentQuestionCard';
-import { queueItemKind, type LoopQueueItemKind } from '../../needsYou/DecisionAnswer';
+import { queueItemKind, type AnswerItemKind } from '../../needsYou/DecisionAnswer';
 import { IssueRowActions } from '../../needsYou/NeedsYouRowActions';
 import { QuestionCard } from '../../needsYou/QuestionCard';
 import { SignInRequest } from '../../signIn/SignInRequest';
@@ -32,7 +32,7 @@ import { StartProblemLine } from './StartProblemLine';
 
 const S = SIMPLE_STRINGS.home;
 
-const ANSWER_KIND: Record<LoopQueueItemKind, string> = { question: 'Question', plan: 'Plan approval', permission: 'Permission', open: 'Question' };
+const ANSWER_KIND: Record<AnswerItemKind, string> = { question: 'Question', plan: 'Plan approval', permission: 'Permission', open: 'Question' };
 
 export function NeedsYouRow({
   card,

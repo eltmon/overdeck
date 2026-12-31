@@ -1,5 +1,5 @@
 /**
- * PAN-6143 (WI-10, FR-3) — the G L lens opens the Loop page.
+ * The lens chords of the app; G L opens Home since the page Loop ended (PAN-8037).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, renderHook } from '@testing-library/react';
@@ -33,14 +33,14 @@ afterEach(() => {
 });
 
 describe('useAppShortcuts lenses', () => {
-  it('opens the Loop tab on G then L', () => {
+  it('opens Home on G then L', () => {
     const a = actions();
     ({ unmount } = renderHook(() => useAppShortcuts(a)));
 
     press('g');
     press('l');
 
-    expect(a.setActiveTab).toHaveBeenCalledWith('loop');
+    expect(a.setActiveTab).toHaveBeenCalledWith('home');
   });
 
   it('ignores G L while the command palette is open', () => {
@@ -69,7 +69,7 @@ describe('useAppShortcuts lenses', () => {
   });
 });
 
-// PAN-6510 (D-9): G W opens Work at its last view; the G L/P/B lenses name their Work view.
+// PAN-6510 (D-9): G W opens Work at its last view; the G P/B lenses name their Work view.
 describe('useAppShortcuts Work lens', () => {
   afterEach(() => {
     sessionStorage.clear();
@@ -86,14 +86,14 @@ describe('useAppShortcuts Work lens', () => {
   });
 
   it('opens the last Work view on G then W', () => {
-    rememberWorkUrl('/work/loop');
+    rememberWorkUrl('/work/merge');
     const a = actions();
     ({ unmount } = renderHook(() => useAppShortcuts(a)));
 
     press('g');
     press('w');
 
-    expect(a.setActiveTab).toHaveBeenCalledWith('loop');
+    expect(a.setActiveTab).toHaveBeenCalledWith('awaiting-merge');
   });
 
   it('labels the lenses with their Work view', () => {
@@ -105,7 +105,7 @@ describe('useAppShortcuts Work lens', () => {
     unmount = off;
     const labels = Object.fromEntries(result.current.map((def) => [def.id, def.label]));
 
-    expect(labels['app.lens-loop']).toBe('Go to Work: Loop');
+    expect(labels['app.lens-home']).toBe('Go to Home');
     expect(labels['app.lens-pipeline']).toBe('Go to Work: List');
     expect(labels['app.lens-board']).toBe('Go to Work: Board');
     expect(labels['app.lens-work']).toBe('Go to Work');

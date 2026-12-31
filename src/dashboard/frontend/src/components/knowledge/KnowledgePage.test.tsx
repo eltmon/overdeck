@@ -71,7 +71,6 @@ describe('KnowledgePage', () => {
     expect(epic).toBe('/epics');
     expect(legacyPaths).toEqual({
       home: '/',
-      loop: '/work/loop',
       pipeline: '/work/list',
       kanban: '/work/board',
       'command-deck': '/command-deck',
