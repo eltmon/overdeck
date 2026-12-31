@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8345",
   "created": "2026-12-31T18:46:10.946Z",
-  "updated": "2026-12-31T18:55:16.164Z",
+  "updated": "2026-12-31T19:11:04.654Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,9 +106,46 @@
       "doneAt": "2026-12-31T18:55:06.387Z"
     },
     "live-proof": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8345",
-      "claimedAt": "2026-12-31T18:55:16.164Z"
+      "claimedAt": "2026-12-31T18:55:16.164Z",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    },
+    "live-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    },
+    "live-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    },
+    "live-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    },
+    "live-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
     }
   }
 }
