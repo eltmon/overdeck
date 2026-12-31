@@ -172,6 +172,51 @@ describe('getProjectChanges', () => {
     ]);
   });
 
+  it('lists the pull requests behind a merge of main into another branch, with their attribution (PAN-7629)', async () => {
+    const repo = createRepo('back-merge');
+    git(repo, ['commit', '--quiet', '--allow-empty', '-m', 'initial']);
+    git(repo, ['checkout', '--quiet', '-b', 'ops/notes']);
+    git(repo, ['commit', '--quiet', '--allow-empty', '-m', 'notes']);
+    git(repo, ['checkout', '--quiet', 'main']);
+    git(repo, ['commit', '--quiet', '--allow-empty', '-m', 'feat: one (#1)', '--trailer', 'Overdeck-Agent: agent-pan-12']);
+    git(repo, ['commit', '--quiet', '--allow-empty', '-m', 'feat: two (#2)', '--trailer', 'Overdeck-Conversation: conv-two']);
+    git(repo, ['checkout', '--quiet', 'ops/notes']);
+    git(repo, ['merge', '--quiet', '--no-ff', '-m', "Merge remote-tracking branch 'origin/main' into ops/notes", 'main']);
+    git(repo, ['branch', '--quiet', '-f', 'main', 'ops/notes']);
+    projectsMocks.getProjectSync.mockImplementation(() => ({ name: 'Back', path: repo }));
+
+    const { getProjectChanges } = await import('../../../../src/lib/overdeck/project-changes.js');
+    const result = await getProjectChanges('back', { sinceIso: new Date(Date.now() - 86_400_000).toISOString() });
+
+    expect(result.status).toBe(200);
+    if (result.status !== 200) return;
+    const bySubject = new Map(result.body.commits.map((c) => [c.subject, c.by]));
+    expect(bySubject.get('feat: one (#1)')).toEqual({ kind: 'agent', id: 'agent-pan-12', title: 'PAN-12' });
+    expect(bySubject.get('feat: two (#2)')).toEqual({ kind: 'conversation', id: 'two', title: 'conv-two' });
+  });
+
+  it('returns the newest 500 of 501 landed commits, and an empty list when none is in the window (PAN-7629)', async () => {
+    const repo = createRepo('many');
+    const now = Math.floor(Date.now() / 1000);
+    const commits = Array.from({ length: 501 }, (_, i) => {
+      const message = `commit ${i}`;
+      return `commit refs/heads/main\ncommitter changes <changes@example.test> ${now - 600 + i} +0000\ndata ${message.length}\n${message}\n`;
+    });
+    execFileSync('git', ['fast-import', '--quiet'], { cwd: repo, env: fixtureEnv, input: commits.join('') });
+    projectsMocks.getProjectSync.mockImplementation(() => ({ name: 'Many', path: repo }));
+    const { getProjectChanges } = await import('../../../../src/lib/overdeck/project-changes.js');
+
+    const full = await getProjectChanges('many', { sinceIso: new Date(Date.now() - 86_400_000).toISOString() });
+    expect(full.status).toBe(200);
+    if (full.status !== 200) return;
+    expect(full.body.commits).toHaveLength(500);
+    expect(full.body.commits[0]?.subject).toBe('commit 500');
+    expect(full.body.commits.at(-1)?.subject).toBe('commit 1');
+
+    const none = await getProjectChanges('many', { sinceIso: new Date(Date.now() + 86_400_000).toISOString() });
+    expect(none).toEqual({ status: 200, body: { projectKey: 'many', branch: 'main', commits: [] } });
+  });
+
   it('returns 404 for an unknown project key', async () => {
     projectsMocks.getProjectSync.mockReturnValue(null);
     const { getProjectChanges } = await import('../../../../src/lib/overdeck/project-changes.js');

@@ -1,3 +1,5 @@
+import { ARG_REWRITING_VARIABLE } from './windows/git-bash.js';
+
 /**
  * The harness lines of a generated launcher, with job control for claude-code.
  *
@@ -13,17 +15,23 @@
  * still ends the launcher when the harness ends. A PTY-supervisor launch
  * hides the harness from Herdr either way, so it keeps `exec`. Other harnesses
  * do not need Herdr detection and are returned unchanged.
+ *
+ * On Windows the harness line switches the argument rewriting of Git Bash off
+ * (PAN-8132). The `--settings` of the launch switch it on again for the agent's
+ * own Bash, so a line without them keeps the rewriting.
  */
 export function harnessLaunchLines(
   config: { harness?: string; useSupervisor?: boolean },
   commandParts: readonly string[],
+  platform: NodeJS.Platform = process.platform,
 ): string[] {
   if (commandParts.length === 0) return [];
   if ((config.harness ?? 'claude-code') !== 'claude-code') return [...commandParts];
   const lines = ['set -m'];
   for (const part of commandParts) {
-    if (part.startsWith('exec ') && !config.useSupervisor) lines.push(part.slice('exec '.length), 'exit $?');
-    else lines.push(part);
+    const prefix = platform === 'win32' && part.includes('$PAN_SKILL_SETTINGS') ? `${ARG_REWRITING_VARIABLE}='*' ` : '';
+    if (part.startsWith('exec ') && !config.useSupervisor) lines.push(prefix + part.slice('exec '.length), 'exit $?');
+    else lines.push(prefix + part);
   }
   return lines;
 }

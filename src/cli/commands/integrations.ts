@@ -28,6 +28,7 @@ import { howToAskText } from '@overdeck/contracts';
 import type { Command } from 'commander';
 
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
+import { formatAgo } from './machines.js';
 
 export const INTEGRATIONS_NOT_RUNNING = 'Dashboard is not running. Start it with pan up.';
 const DOCS_PAGE = 'configuration/linear-agent.mdx';
@@ -558,6 +559,8 @@ interface ChatTie {
   readonly conversation: { readonly id: number; readonly title: string } | null;
   readonly state: 'ok' | 'archived' | 'stopped' | 'gone';
   readonly waiting: number;
+  /** Oldest first. Absent: the dashboard is older. */
+  readonly queue?: ReadonlyArray<{ readonly at: string }>;
 }
 
 interface ChatPlace {
@@ -622,13 +625,15 @@ export async function runIntegrationsConnectConversation(
   return 0;
 }
 
-function connectionLine({ provider, place, placeLabel, conversation, state, waiting }: ChatTie): string {
+function connectionLine({ provider, place, placeLabel, conversation, state, waiting, queue }: ChatTie, now: number): string {
   const answers =
     conversation === null
       ? 'its conversation is archived or gone, connect another one'
       : `answers from "${conversation.title}" (conv/${conversation.id})${state === 'stopped' ? ', which the operator stopped' : ''}`;
-  const queue = waiting === 0 ? '' : ` · ${waiting} ${waiting === 1 ? 'message waits' : 'messages wait'}`;
-  return `${PROVIDER_NAMES[provider]} · ${placeLabel} (${place}): ${answers}${queue}`;
+  const oldest = queue?.[0];
+  const came = oldest === undefined ? '' : `, ${waiting === 1 ? 'it' : 'the oldest'} came ${formatAgo(oldest.at, now)}`;
+  const waits = waiting === 0 ? '' : ` · ${waiting} ${waiting === 1 ? 'message waits' : 'messages wait'}${came}`;
+  return `${PROVIDER_NAMES[provider]} · ${placeLabel} (${place}): ${answers}${waits}`;
 }
 
 async function chatTies(deps: IntegrationsDeps): Promise<readonly ChatTie[] | null> {
@@ -639,7 +644,7 @@ async function chatTies(deps: IntegrationsDeps): Promise<readonly ChatTie[] | nu
 export async function runIntegrationsConnections(options: { json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
   const ties = await chatTies(deps);
   if (ties === null) return 1;
-  deps.stdout(options.json ? JSON.stringify({ ties }, null, 2) : ties.map(connectionLine).join('\n') || 'No channel or space is connected to a conversation.');
+  deps.stdout(options.json ? JSON.stringify({ ties }, null, 2) : ties.map((tie) => connectionLine(tie, deps.now())).join('\n') || 'No channel or space is connected to a conversation.');
   return 0;
 }
 
@@ -652,8 +657,8 @@ async function connectionAt(deps: IntegrationsDeps, place: string): Promise<Chat
   if (matches.length !== 1) {
     deps.stderr(
       matches.length > 1
-        ? `Several connected places match ${place}; pass the id at the start of one line:\n${matches.map((tie) => `  ${tie.id}  ${connectionLine(tie)}`).join('\n')}`
-        : `${place} is not connected to a conversation.${ties.length === 0 ? '' : ` Connected are:\n${ties.map((tie) => `  ${connectionLine(tie)}`).join('\n')}`}`,
+        ? `Several connected places match ${place}; pass the id at the start of one line:\n${matches.map((tie) => `  ${tie.id}  ${connectionLine(tie, deps.now())}`).join('\n')}`
+        : `${place} is not connected to a conversation.${ties.length === 0 ? '' : ` Connected are:\n${ties.map((tie) => `  ${connectionLine(tie, deps.now())}`).join('\n')}`}`,
     );
     return null;
   }

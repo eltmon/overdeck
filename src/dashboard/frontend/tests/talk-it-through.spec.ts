@@ -10,7 +10,7 @@ test.afterEach(async ({ page }) => {
 
 // PAN-3834: exercise the real long model label and badges. No agent is launched.
 // PAN-4280 / PAN-6032: the composer is HomeComposer's prompt editor; typing
-// then clicking Simple Home's "Not sure yet? Talk it through first" link
+// then clicking Home's "Not sure yet? Talk it through first" link
 // submits the discuss-first flow.
 for (const width of [1280, 785, 390, 320]) {
   test(`Talk it through controls do not overlap at ${width}px`, async ({ page }) => {
@@ -40,7 +40,7 @@ for (const width of [1280, 785, 390, 320]) {
       await route.fulfill({ status: 503, json: { error: 'Conversation service unavailable. Try again.' } });
     });
     await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-    const home = page.locator('[data-component="simple-home-page"]');
+    const home = page.locator('[data-component="home-page"]');
     const input = home.getByTestId('home-composer-input');
     const chip = home.getByTestId('home-composer-project');
     // PAN-6032: at 640 px and below the model picker hides its label, so find it
@@ -67,7 +67,7 @@ for (const width of [1280, 785, 390, 320]) {
     // The model menu is portaled to <body> (PAN-4266), outside the Home element.
     await expect(page.getByPlaceholder('Search models…')).toBeVisible();
     await input.click();
-    // PAN-6032: Simple Home's hint-line link sends on the talk route.
+    // PAN-6032: Home's hint-line link sends on the talk route.
     await home.getByRole('button', { name: 'Not sure yet? Talk it through first' }).click();
     await expect(home.getByRole('alert')).toContainText('Conversation service unavailable');
     await expect(input).toHaveText('Discuss the weekly digest');

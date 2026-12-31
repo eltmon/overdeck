@@ -1,0 +1,182 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T14:22:07.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8092: Start work at the top of an issue changes into Recover agent when the list of its sessions arrives",
+    "updated": "2026-12-31T14:26:00.449Z"
+  },
+  "plan": {
+    "id": "pan-8092",
+    "title": "Start work at the top of an issue changes into Recover agent when the list of its sessions arrives",
+    "status": "running",
+    "uid": "b7e28e86-a404-4944-a7e1-ebbe95557098",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T14:22:07.000Z",
+    "updated": "2026-12-31T14:26:00.449Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8092",
+        "label": "PAN-8092",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The band at the top of an issue learns only from the list of sessions that the work agent has stopped, so it first shows Start work or Open pull request and then replaces it with Recover agent.",
+      "Proposal": "The band takes a stopped or waiting agent from the store, which every view has before it renders, so the answer of the sessions route changes no button.",
+      "NonGoals": "- No wait, no empty place and no time limit for the list of sessions at the top of an issue.\n- No change to the server, to the route GET /api/command-deck/activity/:issueId or to how often it is read.\n- No change to the order of the rows in bandSteps, to the labels or styles of the buttons, or to the pickup state.\n- No change for a question that only a session reports, because its agent is not in the store or only its pane is blocked: Open conversation still comes with the list of sessions.\n- No change to the other readers of the list of sessions (session list, pipeline strip, agent rows, reviewers).\n- No Recover agent for stopped slots or stopped workers.\n- No feature flag or setting.\n- No change for an agent whose status is unknown because the terminal backend has not answered since the start of the server: it does not count as stopped until the backend answers."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Know the stopped agent from the store instead of keeping the place of the button empty until the sessions are read.",
+        "rationale": "PRD D-1 and D-2; the issue names both ways as acceptable."
+      },
+      {
+        "summary": "Take an agent that waits for an answer from the store in the same change.",
+        "rationale": "PRD D-5; the same read can also swap the button for Open conversation, and the issue asks that no button is replaced."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "no-swap-on-sessions",
+          "expected": "When the work agent has stopped, a late and a failed list of sessions replace no button at the top of an issue, at 1440 and 390 px.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with a late and with a failed answer of that route: no button is replaced by another."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stopped-agent-from-store",
+            "criterion": "stopped-agent-from-store.ac1"
+          }
+        },
+        {
+          "id": "recover-in-review-too",
+          "expected": "An issue in review whose work agent has stopped does not show Open pull request first and Recover agent after it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "In review, **Open pull request** can change to **Recover agent** in the same way."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stopped-agent-from-store",
+            "criterion": "stopped-agent-from-store.ac2"
+          }
+        },
+        {
+          "id": "docs-name-rule",
+          "expected": "docs/ISSUE-VIEW.md, \"The top band\", names the rule.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/ISSUE-VIEW.md`, \"The top band\", names the rule."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stopped-agent-from-store",
+            "criterion": "stopped-agent-from-store.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8092-start-work-at-the-top-of-an-issue-changes-into-recover-agent-when-the-list-of-its-sessions-arrives.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "stopped-agent-from-store",
+        "title": "The top of an issue takes a stopped or waiting agent from the store, not from the list of sessions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:22:07.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8092",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "src/dashboard/frontend/tests/pan-8026-issue-top.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8092.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/useIssueView.test.tsx src/components/issue-view/IssueTopBand.test.tsx src/components/issue-view/sameTop.test.tsx src/components/drawer/IssueDrawer.test.tsx src/components/drawer/issueFunctions.noLoss.test.tsx src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/Stage/cockpit/IssueMissionControl.test.tsx src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx",
+            "npm run lint:docs",
+            "npm run lint:manual-memo",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8026-issue-top.spec.ts -g \"list of sessions\""
+          ],
+          "expected_outputs": [
+            "The nine named Vitest files pass, with the new cases of useIssueView.test.tsx and of the describe \"the list of sessions (PAN-8092)\"",
+            "lint:docs exits 0 with changelog.d/pan-8092.md present",
+            "lint:manual-memo exits 0 with 2 for useIssueView.ts",
+            "The 8 new tests named \"list of sessions\" pass in an isolated browser context, and git status shows no changed picture under docs/screenshots"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8092.md: derive the needs `stopped` and `awaiting_input` from the store, then prove it with unit tests and with the browser test."
+        },
+        "items": [
+          {
+            "id": "stopped-agent-from-store.ac1",
+            "title": "Given a working issue whose work agent is stopped in the store, when GET /api/command-deck/activity/PAN-1 is held and then answers, or answers 500, the browser test at 1440 and at 390 px shows Recover agent before the answer, and the labels of every animation frame contain no other button beside the sentence.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stopped-agent-from-store.ac2",
+            "title": "Given an issue in review with an open pull request and a stopped work agent, the same browser test shows Recover agent before and after the late and the failed answer, and Open pull request appears in no frame.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stopped-agent-from-store.ac3",
+            "title": "Given a planned issue and one with requested changes, each with a stopped work agent, IssueTopBand renders Recover agent as its only button while the list of sessions is pending, after its answer and after a 500.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stopped-agent-from-store.ac4",
+            "title": "buildIssueViewModel returns the need `stopped` from the store alone: a session that says running does not remove it, and it is absent when the agent has a pane that has not exited, has the status unknown, has the role plan, or is only a slot; an agent of the issue that waits for an answer produces exactly one need `awaiting_input` with and without its session.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stopped-agent-from-store.ac5",
+            "title": "\"The top band\" in docs/ISSUE-VIEW.md states that the button takes a stopped or waiting agent from the store and that a late or failed list of sessions changes no button, and names which agent counts and when it counts as stopped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

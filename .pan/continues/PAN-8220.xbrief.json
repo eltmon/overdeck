@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-8220",
+  "created": "2026-12-30T22:03:10.672Z",
+  "updated": "2026-12-30T22:36:23.092Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "needs-you-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8220",
+      "claimedAt": "2026-12-30T22:03:10.672Z",
+      "doneAt": "2026-12-30T22:07:21.455Z"
+    },
+    "needs-you-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:07:21.455Z"
+    },
+    "needs-you-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:07:21.455Z"
+    },
+    "needs-you-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:07:21.455Z"
+    },
+    "needs-you-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:07:21.455Z"
+    },
+    "needs-you-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:07:21.455Z"
+    },
+    "chat-place-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8220",
+      "claimedAt": "2026-12-30T22:07:26.834Z",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-settled": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8220",
+      "claimedAt": "2026-12-30T22:12:25.895Z",
+      "doneAt": "2026-12-30T22:36:23.091Z"
+    },
+    "chat-place-settled.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:36:23.091Z"
+    },
+    "chat-place-settled.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:36:23.091Z"
+    },
+    "chat-place-settled.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:36:23.091Z"
+    },
+    "chat-place-settled.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:36:23.091Z"
+    }
+  }
+}

@@ -35,13 +35,13 @@ Then add Overdeck to the spaces where people should use it. In Google Chat, clic
 
 ## Who can ask
 
-You can always ask, because you are the connected person, and your messages start work at once. Anyone else must be on the connection's allowlist, and what they write waits in [To approve](/configuration/to-approve) until you approve it. No model reads it before that. The thread says that the message waits, and later what became of it. Only "stop" does not wait.
+You can always ask, because you are the connected person, and your messages start work at once. Anyone else must be on the connection's allowlist, and what they write waits in [To approve](/configuration/to-approve) until you approve it. No model reads it before that. You can also let the messages of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless you stop them. The thread says that the message waits, and later what became of it. Only "stop" does not wait.
 
 - **Add people:** in the panel, open **Add people** on the Google Chat connection and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`. The list holds the people of the spaces where Overdeck was used.
-- **A new space:** after your first mention in a space, **Needs you** in Overdeck shows **People to allow** with the space's name, and one line in the chat that only you see says so. **Add people** opens the list with the people of that space only; press **Allow** next to each name, or **Show everybody** for the whole list. The notice goes away when the list has shown them, or with **Not now**, and does not come back for that space.
+- **A new space:** after your first mention in a space, **Needs you** in Overdeck shows **People to allow** with the space's name, and one line in the chat that only you see says so. Press it: a dialog lists the people of that space who are not allowed yet. Check the ones you want and press **Add people**, or press **Not now**. Both end the notice, and it does not come back for that space. Closing the dialog keeps it. No notice comes when everybody in the space is allowed already, and one that waits goes away once they are.
 - **Where there is no notice:** in a direct message, in a space where Overdeck already works or that is [connected to a conversation](#connect-a-space-to-a-conversation), and on a phone, a linked browser or another machine. It shows in the dashboard on the computer that receives the messages.
 - **A space that belongs to somebody else:** when another connected person mentioned Overdeck there first, the space is theirs. The notice still comes after your mention, because your machine cannot tell, but in that space their allowlist counts and not yours. See [Whose machine does the work](#whose-machine-does-the-work).
-- **Tell them how to ask:** after **Allow**, the panel and the command show a "How to ask here" text. Copy it and post it in the space yourself. It says to choose Overdeck from the list, and what to do when no answer comes.
+- **Tell them how to ask:** after **Allow** or **Add people**, the dialog, the panel and the command show a "How to ask here" text. Copy it and post it in the space yourself. It says to choose Overdeck from the list, and what to do when no answer comes.
 - **Somebody is missing:** mention Overdeck in a space with them, then open the list again. The list starts with the spaces used last and can be cut off when there are many.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The connected person cannot be removed.
 - **Limit:** the allowlist holds at most 200 people besides you.
@@ -72,6 +72,8 @@ A message that names two issues starts none; name one per thread. Overdeck does 
 
 Overdeck posts the answer of a conversation, the pull request when it opens, and the merge or the close of the issue. It also says when something did not start or a message did not arrive, and when a message did not reach the work because the work waits for a permission.
 
+Overdeck marks each line break of the answer so that Google Chat keeps it; only a paragraph that was wrapped at a fixed width flows together.
+
 ### What the thread shows
 
 No line confirms that your message arrived. The thread shows what your machine does with it:
@@ -81,11 +83,13 @@ No line confirms that your message arrived. The thread shows what your machine d
 | Starts or resumes an issue | "Overdeck works on PAN-123. The result is posted here." |
 | Opens a conversation | "Overdeck works on it. The answer comes here.", then the answer |
 | Is a question in a [connected space](#connect-a-space-to-a-conversation) | The answer. After 30 seconds without one, "Still working on it. The answer comes when it is ready." |
-| Is from another person | "Your message waits for Ada's approval. No model has read it.", and after your yes "Ada approved your message. Overdeck works on it now." |
+| Is from another person | One line: "Your message waits for Ada's approval. No model has read it." After your yes, the same line changes to "Ada approved your message. Overdeck works on it now." |
 | Goes to an agent or a conversation that is already at work | Nothing, or why it did not arrive |
 | Is "stop", names no clear project, names an issue that already runs, or cannot be done | A line that says so |
 
 So a later message is confirmed only when it did not arrive. When your computer is not connected, the thread says that the message is queued, with the name of the computer.
+
+A question has at most one line that says how far it is. Overdeck changes that line in place, so nobody gets a notification for each step. The answer is always a new post, and so is a line that needs a look, such as a message that was declined or did not arrive.
 
 ### What Overdeck hears
 
@@ -172,11 +176,47 @@ Google Chat folds the replies of a thread away. So the answer to a new question 
 
 ![The space Team. Bo asked "@Overdeck why is CI red?", and the replies of that question are folded away as "2 replies". Below, at the bottom of the space, Overdeck's answer begins with: Bo asked: "why is CI red?"](/images/google-chat/connected-space-answer.png)
 
-- **You ask in the space:** the answer stands at the bottom of the space. The short lines before it stay in the thread of your question, for example that the conversation is busy or still works on it.
+- **You ask in the space:** the answer stands at the bottom of the space. The short lines before it stay in the thread of your question, for example that the conversation still works on it.
 - **You ask inside a thread:** the answer comes into that thread, without the line about the question.
 - **The message you quoted could not be passed on:** the answer says so above its text.
 - **The last line says how to answer.** A name that is only typed does not reach Overdeck. So an answer ends with "To answer, type @ and choose Overdeck from the list." The line goes away once everybody else you allow has mentioned Overdeck in the space, and after three answers at most. It does not appear when you allow nobody else.
 - **You want to ask more:** mention Overdeck again, below the answer or in its thread. Both reach the same conversation. Without a mention, Overdeck does not read your message.
+
+### Files with an answer
+
+The conversation can send text files with its answer, for example a finished patch. Ask for it in your message: "@Overdeck send me the patch". **Each file goes out as text:** a message of its own with the name of the file and its whole content in one code block. Then the answer follows. Google does not let Overdeck attach files.
+
+Nothing goes out by itself: **an answer with files always waits in [To approve](/configuration/to-approve#an-answer-with-files), also when the question was yours.** You see each file there and press **Send with 2 files** or **Send without the files**.
+
+| | What the conversation can send |
+| --- | --- |
+| Kinds | Text files: patches, diffs, `.txt`, `.md`, `.json`, `.csv` and source code |
+| Size and number | Up to about 25 KB for a file, and 10 files. A file is never cut into two messages. |
+| Folders | Files in the conversation's own folder, in its project, and in its scratch folder |
+| Left out | A file that may hold a key, a password or a sign-in, such as `.env`, and a patch that changes such a file |
+| Left out, because a message would change it | A file with Windows line breaks, with control characters, or with a text that Google reads as a mention |
+
+**To use a patch,** copy the content of the code block into a file with the name above it, and end the file with a line break. If the message says "no line break at the end of the file", end it without one.
+
+Everybody in the space can read the files. Overdeck copies each file when the conversation names it, so you send what the card shows, also when the file on the disk changes later. The check for keys and passwords finds the usual forms and not every one, so look at each file yourself.
+
+For a picture, a PDF or a longer text, the conversation names the file and says where you find it: a link if the file is online already, or its path in the project on the computer of the person who connected Google Chat. Files that you attach to your own message [go along](#pictures-and-files) as before.
+
+In [Slack](/configuration/slack#files-with-an-answer), a conversation can also send pictures, PDF files and longer texts, as real attachments.
+
+### Messages that the conversation prepares
+
+Sometimes a result comes later than the answer. The conversation can then prepare a message for the space by itself, with text, text files or both. Nobody has to ask again. **It is never sent by itself:** it waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until you press **Send**. The space reads nothing about it before that.
+
+The message starts a new one at the bottom of the space, or it goes into the thread of an earlier message. The card says which. Google Chat folds the replies of a thread away, so a new message is easier to see. Its files follow the same rules as [files with an answer](#files-with-an-answer), so each one goes out as text.
+
+**Example.** Mia asks in the space `Launch`: "@Overdeck can we have the budget as a table?" The conversation answers: "I am working on it. The table comes later."
+
+1. An hour later the table is ready, and the conversation prepares a message with `budget.csv`.
+2. Your phone shows "Approval · a message to a chat". The card says "It starts a new message in the space."
+3. You look at the file and press **Send with 1 file**. The space gets the content of the file and then the text.
+
+If you press **Do not send**, nobody in the space hears of it.
 
 ### Send an answer again
 
@@ -196,17 +236,17 @@ The list holds the last text of every turn, also of turns that you started in Ov
 
 While the space is connected:
 
-- **Everyone in the space can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
+- **Everyone in the space can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted. Nothing else that is said in the conversation goes out, except [a message that it prepares](#messages-that-the-conversation-prepares) and you send.
 - **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the connected person. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer stands [where it would stand for your own question](#where-the-answer-stands). Tick **Show me the answer first** to read that answer before the space does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the space's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them.
 - **The text of a message that you quote goes along** with the name of its writer, as background, also when somebody else wrote it. When another person quotes a message, the card in To approve shows it, and it goes along only after you approve. A mention with a quote and no other word is a request about the quoted message.
-- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to.
-- **Questions and permission requests of the conversation never go to the space.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
+- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to. The conversation [can send text files back](#files-with-an-answer).
+- **Questions and permission requests of the conversation never go to the space.** The line of your message in the thread only says that the conversation waits for its operator. Answer in Overdeck. Then the same line says that the conversation still works on it.
 
-**When the conversation is busy**, your message waits for its turn, in order of arrival, and the thread hears it once. At most 20 messages wait for a space, each for at most a day. Write "stop" in the thread to drop your messages that wait there. When you or anything else writes in the conversation while it works on a message from the space, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer by itself. The answer waits in [To approve](/configuration/to-approve#show-me-the-answer-first), and the space hears that you look at it first. Read the whole text, because it may be about something else, then press **Send it to the space** or **Do not send**.
+**When the conversation is busy**, your message waits for its turn, in order of arrival. The space gets no line about that; the answer comes when it is ready. To see what waits, open the conversation: the line above the message box lists each waiting message with its writer and its age. `pan integrations connections` prints how many wait and when the oldest came. At most 20 messages wait for a space, each for at most a day. Write "stop" in the thread to drop your messages that wait there. When you or anything else writes in the conversation while it works on a message from the space, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer by itself. The answer waits in [To approve](/configuration/to-approve#show-me-the-answer-first), and the space hears that you look at it first. Read the whole text, because it may be about something else, then press **Send it to the space** or **Do not send**.
 
-**When an answer takes a while,** the thread of your message says after 30 seconds that the conversation still works on it. It says so once. For another person's message that you approved, that line comes after 30 minutes.
+**When an answer takes a while,** the thread of your message says after 30 seconds that the conversation still works on it. For another person's message that you approved, the line "Ada approved your message" changes to that after 30 minutes. If somebody deleted the line, Overdeck posts no new one, and the answer still comes.
 
 **When the conversation changes:**
 

@@ -396,6 +396,56 @@ describe('needs-you dispatcher push history (PAN-5111)', () => {
   });
 });
 
+describe('a new wave of a pending key (PAN-8246)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const old = new Date(START - 3_600_000).toISOString();
+  const msg = (wave?: string, askedAt = new Date(START).toISOString()) => item('msg:m-1', { subject: 'to-approve', askedAt, ...(wave === undefined ? {} : { wave }) });
+
+  it('notifies again once for each wave, under the same tag', () => {
+    const { provider, dispatcher } = setup();
+    for (const wave of [undefined, 'a', 'a', undefined, 'a', 'b', 'failed', 'failed']) dispatcher.observeSubject('to-approve', [msg(wave)]);
+    expect(provider.sent.map(({ tag }) => tag)).toEqual(['msg:m-1', 'msg:m-1', 'msg:m-1', 'msg:m-1']);
+  });
+
+  it('stays silent about a countdown that ran before a restart, and speaks when a new one starts', () => {
+    const { provider, dispatcher } = setup();
+    dispatcher.observeSubject('to-approve', [msg('a', old)]);
+    dispatcher.observeSubject('to-approve', [msg('a', old)]);
+    expect(provider.sent).toHaveLength(0);
+    // Also for a key that is old: `failed` has the time at which the message came.
+    dispatcher.observeSubject('to-approve', [msg('failed', old)]);
+    expect(provider.sent).toHaveLength(1);
+  });
+
+  it('forgets the wave with its key', () => {
+    const { provider, dispatcher } = setup();
+    dispatcher.observeSubject('to-approve', [msg('a')]);
+    dispatcher.observeSubject('to-approve', []);
+    dispatcher.observeSubject('to-approve', [msg('a')]);
+    expect(provider.sent).toHaveLength(2);
+  });
+
+  it('resolves the notification before it in the history, and keeps the new one open', async () => {
+    const { history, dispatcher } = historySetup();
+    dispatcher.observeSubject('to-approve', [msg('a')]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    dispatcher.observeSubject('to-approve', [msg('b')]);
+    await vi.advanceTimersByTimeAsync(RESOLVE_GRACE_MS);
+    expect(history.sent.map(({ id }) => id)).toEqual(['id-1', 'id-2']);
+    expect(history.resolved).toMatchObject([{ id: 'id-1', outcome: 'resolved-without-answer' }]);
+    expect([...dispatcher.trackedIds()]).toEqual(['id-2']);
+    dispatcher.observeSubject('to-approve', []);
+    await vi.advanceTimersByTimeAsync(RESOLVE_GRACE_MS);
+    expect(history.resolved.map(({ id }) => id)).toEqual(['id-1', 'id-2']);
+  });
+});
+
 describe('notification pause (PAN-6264)', () => {
   beforeEach(() => {
     vi.useFakeTimers();

@@ -184,6 +184,28 @@ a tier or through `--model`, the launch preflight starts the server when an agen
 needs it. If the server will not start, `pan up` prints a warning and continues;
 cloud-model agents are unaffected.
 
+## Other local servers
+
+This page's `ollama:` ids are for Ollama with Claude Code. For another server on
+this computer or in your network that speaks the OpenAI API, such as vLLM,
+llama.cpp or LM Studio, add a custom gateway instead. It runs on Pi or
+oh-my-pi:
+
+1. Open Settings → Providers → Custom gateways and add the server's address, for
+   example `http://localhost:8000/v1`. Plain `http://` works for this computer
+   and private network addresses only. On a network, it sends your key
+   unencrypted.
+2. If the server asks for no key, enter any word as the key. Overdeck starts
+   nothing on a gateway without a stored key.
+3. List the model with prices of 0 if it costs you nothing. Without prices, its
+   cost shows as unknown.
+
+Overdeck does not start or check such a server before a run, and it does not
+read the context window from it: set `contextWindow` for the model in
+`config.yaml` when it is not 128000 tokens. See
+[Run a role on your own gateway](/configuration/model-routing#run-a-role-on-your-own-gateway)
+for the worked example, the refusals and how to remove a gateway.
+
 ## Limits
 
 - **claude-code only.** Every harness other than `claude-code` is refused for

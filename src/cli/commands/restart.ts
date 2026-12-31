@@ -21,7 +21,7 @@ import { exitCli } from '../exit.js';
 
 import chalk from 'chalk';
 import { execFileSync, spawn } from 'child_process';
-import { dirname, join, parse, resolve, sep } from 'path';
+import { dirname, join, parse, posix, resolve, sep, win32 } from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync, mkdirSync } from 'fs';
 import {
@@ -257,7 +257,7 @@ const RESTART_INVOCATION_ENV = [
   RESTART_GATE_CLAIMED_ENV,
 ] as const;
 
-export function scrubAgentIdentityFromDashboardEnv(env: NodeJS.ProcessEnv): void {
+export function scrubAgentIdentityFromDashboardEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): void {
   if (env.OVERDECK_AGENT_ID !== undefined) {
     env.OVERDECK_DASHBOARD_SPAWNED_BY = env.OVERDECK_AGENT_ID;
   }
@@ -273,8 +273,10 @@ export function scrubAgentIdentityFromDashboardEnv(env: NodeJS.ProcessEnv): void
   // An agent-launched restart inherits the launcher's git-guard shim dir on
   // PATH; a dashboard running behind that shim has every `git stash`/`git
   // rebase` it issues rejected (the 2026-07-26 workspaces-route GitError storm).
-  if (env.PATH !== undefined) {
-    env.PATH = env.PATH.split(':').filter(segment => !segment.endsWith('/git-guard')).join(':');
+  // `env` is a copy, and in a copy Windows' own spelling `Path` is another key than `PATH`.
+  for (const key of Object.keys(env).filter(name => name === 'PATH' || (platform === 'win32' && name.toUpperCase() === 'PATH'))) {
+    const { delimiter } = platform === 'win32' ? win32 : posix;
+    env[key] = env[key]?.split(delimiter).filter(segment => !/[\\/]git-guard$/.test(segment)).join(delimiter);
   }
 }
 
@@ -768,7 +770,7 @@ async function runRestart(options: RestartOptions, scope: 'dashboard' | 'cliprox
         const cliproxy = await import('../../lib/cliproxy.js');
         await restartCliproxy({
           stopCliproxy: cliproxy.stopCliproxy,
-          startCliproxy: cliproxy.startCliproxy,
+          startCliproxy: () => cliproxy.startCliproxy({ download: true }),
           isCliproxyRunning: cliproxy.isCliproxyRunning,
           installCliproxy: cliproxy.installCliproxy,
         }, { force: options.force === true });
@@ -862,13 +864,16 @@ async function runFullRestart(
   }
 
   // restartCliproxy handles stop-sleep-start-verify in one shot.
+  // Windows without one: there is nothing to restart until a model needs it (PAN-8131).
   const cliproxy = await import('../../lib/cliproxy.js');
-  await runRestartStage('Restarting CLIProxy', 'cliproxy', FULL_RESTART_STAGE_LIMIT_MS.cliproxy, () => restartCliproxy({
-    stopCliproxy: cliproxy.stopCliproxy,
-    startCliproxy: cliproxy.startCliproxy,
-    isCliproxyRunning: cliproxy.isCliproxyRunning,
-    installCliproxy: cliproxy.installCliproxy,
-  }));
+  if (!cliproxy.cliproxyWaitsForModel()) {
+    await runRestartStage('Restarting CLIProxy', 'cliproxy', FULL_RESTART_STAGE_LIMIT_MS.cliproxy, () => restartCliproxy({
+      stopCliproxy: cliproxy.stopCliproxy,
+      startCliproxy: cliproxy.startCliproxy,
+      isCliproxyRunning: cliproxy.isCliproxyRunning,
+      installCliproxy: cliproxy.installCliproxy,
+    }));
+  }
 
   console.log(chalk.dim('  Starting the dashboard and waiting for its health check…'));
   const spawnedDashboard = spawnDashboardDetached(config, opts.bootGateOptions);

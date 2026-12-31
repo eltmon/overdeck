@@ -22,12 +22,21 @@ export interface ChatPlace {
   readonly placeLabel: string;
 }
 
+export interface ChatTieWaiting {
+  readonly at: string;
+  readonly writer: string;
+  /** Empty for a message with nothing but files. */
+  readonly words: string;
+}
+
 export interface ChatTieRow extends ChatPlace {
   readonly id: string;
   /** What the tie means now; null when it can answer no more. */
   readonly conversation: { readonly name: string; readonly id: number; readonly title: string } | null;
   readonly state: 'ok' | 'archived' | 'stopped' | 'gone';
   readonly waiting: number;
+  /** The messages that wait, oldest first (PAN-8249). Absent: the server is older. */
+  readonly queue?: readonly ChatTieWaiting[];
 }
 
 export const CHAT_PROVIDERS: Readonly<Record<ChatTieProvider, { readonly name: string; readonly room: string }>> = {

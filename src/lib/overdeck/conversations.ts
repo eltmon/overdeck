@@ -320,11 +320,20 @@ export interface LegacyConversation {
   releasedTo: string | null;
   /** PAN-6825: who started the conversation; NULL or an unrecognized value reads as unknown. */
   startedBy: ConversationStartedBy;
+  /** PAN-8169: null = not waiting to start; 'waiting', 'failed', or the token of the attempt that launches it now (`kept-start.ts`). */
+  awaitingStart: string | null;
 }
 
 export type LegacyFavoriteType = 'conversation';
 
 const AGENT_CONVERSATION_PREFIXES = ['agent-', 'planning-', 'specialist-'];
+
+/** PAN-8188: the conversations behind the chats of managed bots. The chat list shows those chats, not the conversation list. */
+export const MANAGED_BOT_CONVERSATION_PREFIX = 'mbot-';
+
+export function isManagedBotConversationName(name: string): boolean {
+  return name.startsWith(MANAGED_BOT_CONVERSATION_PREFIX);
+}
 
 export function isAgentConversationName(name: string): boolean {
   return AGENT_CONVERSATION_PREFIXES.some((p) => name.startsWith(p));
@@ -446,6 +455,7 @@ export function rowToLegacyConversation(row: LegacyConversationRow): LegacyConve
     environmentId: row.environment_id ?? null,
     releasedTo: row.released_to ?? null,
     startedBy: isConversationStartedBy(row.started_by) ? row.started_by : 'unknown',
+    awaitingStart: row.awaiting_start ?? null,
   };
 }
 
@@ -480,9 +490,10 @@ function sharedListedConversations(): readonly Readonly<LegacyConversation>[] {
 }
 
 /** The unarchived operator-side conversations, newest first. The array is the caller's; the rows are frozen. */
-export function listConversations(options?: { limit?: number; offset?: number }): Readonly<LegacyConversation>[] {
+export function listConversations(options?: { limit?: number; offset?: number; /** PAN-8188: leave out the sessions of managed bots. */ withoutBots?: boolean }): Readonly<LegacyConversation>[] {
   const [start, limit] = [Math.max(options?.offset ?? 0, 0), options?.limit ?? -1]; // as in SQL, a negative limit is no limit
-  return sharedListedConversations().slice(start, limit < 0 ? undefined : start + limit);
+  const rows = sharedListedConversations();
+  return (options?.withoutBots ? rows.filter((row) => !isManagedBotConversationName(row.name)) : rows).slice(start, limit < 0 ? undefined : start + limit);
 }
 
 /** The active rows of `listConversations()`, from the same shared read. */
@@ -653,7 +664,7 @@ export function resolveEffectiveLauncher(name: string): LegacyConversation | nul
 }
 
 const nullIfEmpty = (value: string | undefined): string | null => value?.trim() || null;
-export function createConversation(opts: {
+export interface CreateConversationOptions {
   name: string;
   tmuxSession: string;
   cwd: string;
@@ -687,7 +698,9 @@ export function createConversation(opts: {
   refuseExistingName?: boolean;
   /** PAN-5849: who started this row; omitted = defaultConversationStartOrigin (pipeline names, lanes, the Flywheel). Written once. */
   startOrigin?: ConversationStartOrigin;
-}): LegacyConversation {
+}
+
+export function createConversation(opts: CreateConversationOptions): LegacyConversation {
   if (opts.name.startsWith('vault-')) throw new Error('conversation names starting with "vault-" are reserved for Session Vault browse copies');
   const db = overdeckDb();
   const id = randomUUID();
@@ -988,6 +1001,16 @@ export function recordConversationHandoff(sourceName: string, targetName: string
 export function setClearedToConvId(name: string, convId: number): void {
   const targetUuid = conversationUuidForLegacyId(convId);
   overdeckDb().prepare(`UPDATE conversations SET cleared_to_conv_id = ? WHERE name = ?`).run(targetUuid, name);
+}
+
+/** The name of the conversation that went on as this one after a `/clear`, or null. */
+export function conversationClearedInto(name: string): string | null {
+  return overdeckDb().prepare('SELECT name FROM conversations WHERE cleared_to_conv_id = (SELECT id FROM conversations WHERE name = ?) LIMIT 1').get<{ name: string }>(name)?.name ?? null;
+}
+
+/** PAN-8188: from its next start on, this conversation gets no context of the operator, and neither does what is forked from it. */
+export function withholdOperatorContext(name: string): void {
+  overdeckDb().prepare('UPDATE conversations SET bare_context = 1, skip_claude_md = 1 WHERE name = ?').run(name);
 }
 
 export function hasOtherActiveConversationOnTmuxSession(_tmuxSession: string, _excludeName: string): boolean {

@@ -8,6 +8,7 @@
  */
 import { ISSUE_WORDS, type OrderBookItem } from '@overdeck/contracts';
 
+import { blockerWord } from '../../../../../lib/orders/blocker-landing.js';
 import { countBookWork, type BookWork } from '../../../../../lib/orders/book-work.js';
 import { evaluateOrderDispatchEligibility, type OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
 import { IN_FLIGHT_STATES } from '../../lib/pipeline-state';
@@ -102,6 +103,22 @@ export function unmetPrerequisites(context: OrderBookContext, item: OrderBookIte
     });
 }
 
+/**
+ * Each of `prereqs` with the word of its landing (PAN-8314), or with what `labelOf` says of one that is not merged. The
+ * status and the row notes both use it, so they agree.
+ */
+export function prerequisiteLabels(context: OrderBookContext, prereqs: readonly string[], labelOf: (prereq: string) => string = (prereq) => prereq): string[] {
+  return prereqs.map((prereq) => {
+    const word = blockerWord(context.book.prerequisiteLandings?.[prereq]);
+    return word ? `${prereq} (${word})` : labelOf(prereq);
+  });
+}
+
+/** The prerequisites whose merge was taken back, for an item that started before that. */
+export function takenBackPrerequisites(context: OrderBookContext, item: OrderBookItem): string[] {
+  return item.prereqs.map((prereq) => prereq.toUpperCase()).filter((prereq) => context.book.prerequisiteLandings?.[prereq]?.state === 'taken-back');
+}
+
 /** What is left to do in a book, counted from live state, so every number on the page agrees with its rows. */
 export function bookWorkOf(book: Pick<BookListRow, 'items' | 'progress'>, derivedById: Readonly<Record<string, DerivedIssueState>>): BookWork {
   const progress = new Map(book.progress?.items?.map((entry) => [entry.issue.toUpperCase(), entry]));
@@ -160,7 +177,7 @@ export function itemStatus(context: OrderBookContext, item: OrderBookItem): Item
 
   if (unmet('pickup-posture')) return waiting('Pickup paused');
   if (unmet('prerequisites')) {
-    const ids = unmetPrerequisites(context, item);
+    const ids = prerequisiteLabels(context, unmetPrerequisites(context, item));
     return waiting(`Waiting for ${(ids.length > 0 ? ids : item.prereqs.map((prereq) => prereq.toUpperCase())).join(', ')}`);
   }
   const release = eligibility.conditions.find((condition) => condition.key === 'release-prerequisites' && !condition.met);

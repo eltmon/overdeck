@@ -1,17 +1,16 @@
 /**
- * PAN-2908 · C-SIMPLE — the simple-mode action handlers.
+ * PAN-2908 · C-SIMPLE — the action handlers of Home and the drawer.
  *
  * Thin wrappers over the EXISTING endpoints (no new server routes). Every
  * mutation refreshes the dashboard state on success and surfaces errors via
- * the global alert dialog. Advanced actions (stop/wipe/reset…) deliberately
- * do not exist here — they live in Advanced mode only.
+ * the global alert dialog. Destructive actions (stop/wipe/reset…) deliberately
+ * do not exist here.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { refreshDashboardState } from '../refresh-dashboard-state';
 import { useAlert } from '../../components/DialogProvider';
 import { recoveryFromBody, useResumeRecovery } from '../resumeRecovery';
 import { dashboardMutationJsonHeaders } from '../wsTransport';
-import { respondToChannelPermission } from '../../App/api';
 
 async function postJson(url: string, body?: unknown): Promise<unknown> {
   const res = await fetch(url, {
@@ -73,13 +72,5 @@ export function useSimpleActions() {
     onError,
   });
 
-  // PAN-6033 (FR-7, D-1): answer one structured Channels permission request.
-  const allowOnce = useMutation({
-    mutationFn: ({ agentId, requestId }: { agentId: string; requestId: string }) =>
-      respondToChannelPermission(agentId, requestId, 'allow'),
-    onSuccess,
-    onError,
-  });
-
-  return { tell, recover, unpause, allowOnce };
+  return { tell, recover, unpause };
 }

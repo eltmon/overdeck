@@ -40,6 +40,12 @@ async function readIndexTail(path: string): Promise<string | null> {
   }
 }
 
+/** The transcript the newest entry of a session index names, or null. Reads at most the last 64 KiB of `indexPath`. */
+export async function newestIndexedTranscript(indexPath: string): Promise<string | null> {
+  const text = await readIndexTail(indexPath);
+  return text ? parseSessionIndex(text).findLast((entry) => entry.path)?.path ?? null : null;
+}
+
 /** Newest mtime of the transcripts the session index names, or null. Reads at most the last 64 KiB of sessions.json. */
 export async function lastTranscriptWriteMs(
   tmuxSession: string,

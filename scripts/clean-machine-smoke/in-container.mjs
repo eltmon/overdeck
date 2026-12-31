@@ -1,10 +1,11 @@
 /**
  * The part of the clean-machine smoke that runs in the container (PAN-8103); see
- * ../clean-machine-smoke.sh. Node.js built-ins only. Exit 0: the text arrived. Exit 1: it did not,
- * or a tool is missing.
+ * ../clean-machine-smoke.sh. Node.js built-ins only. The conversation is created before the tools are
+ * there and before anyone is signed in, and the dashboard is killed while it waits (PAN-8169).
+ * Exit 0: each text arrived once, in order. Exit 1: it did not, or a tool is missing.
  */
 import { spawn } from 'node:child_process';
-import { accessSync, constants, createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, createWriteStream, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -13,6 +14,12 @@ const HOME = '/tmp/home';
 const PORT = 3011;
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const TEXT = 'hello from a clean machine';
+const SECOND_TEXT = 'and a second message';
+/** The fake claude is signed in when this file exists. */
+const SIGNED_IN = join(HOME, 'signed-in');
+/** Herdr knows an agent by the name of its program, so the prompt has the name too. */
+const PROMPT_SCRIPT = join(HOME, 'fake-prompt', 'claude');
+const PROJECTS = join(HOME, '.claude', 'projects');
 const CLAUDE_LOG = '/logs/claude.log';
 const SERVER_LOG = '/logs/dashboard.log';
 const PATH = ['/usr/local/bin', '/usr/bin', '/bin'].join(delimiter);
@@ -64,11 +71,16 @@ async function api(method, path, body) {
 }
 
 /**
- * Like Claude Code, it runs the SessionStart hooks that the user's settings.json names and then reads
- * its prompt. It has only the PATH that Overdeck gave the agent, so Node.js must come from there.
+ * Like Claude Code, it says whether somebody is signed in, runs the SessionStart hooks that the user's
+ * settings.json names, and then reads its prompt. It has only the PATH that Overdeck gave the agent, so
+ * Node.js must come from there.
  */
 const FAKE_CLAUDE = `#!/bin/bash
-case "$1" in --version|-v) echo "2.1.358 (Claude Code)"; exit 0 ;; esac
+case "$1" in
+  --version|-v) echo "2.1.358 (Claude Code)"; exit 0 ;;
+  auth) if [ -e ${SIGNED_IN} ]; then echo '{"loggedIn": true}'; exit 0; else echo '{"loggedIn": false}'; exit 1; fi ;;
+esac
+[ -t 0 ] || exit 1 # for example the daily update
 exec 2>>${CLAUDE_LOG}
 for tool in node git; do echo "tool $tool $(command -v "$tool") $("$tool" --version)" >> ${CLAUDE_LOG}; done
 id=""
@@ -81,13 +93,46 @@ node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).hooks.S
   echo "hook $hook" >> ${CLAUDE_LOG}
   printf '%s' "$input" | bash -c "$hook" > /dev/null
 done
-printf '❯ '
-while IFS= read -r line; do
-  printf 'input %s\\n' "$line" >> ${CLAUDE_LOG}
-  printf '❯ '
-done
-sleep 3600
+node ${PROMPT_SCRIPT} "$id"
 `;
+
+/** The prompt: Enter after the end of a paste sends the text, and each sent text is a row of the transcript. */
+const FAKE_PROMPT = String.raw`
+const fs = require('node:fs'), { join } = require('node:path');
+const id = process.argv[2];
+const folder = join('${PROJECTS}', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'));
+fs.mkdirSync(folder, { recursive: true });
+let count = 0;
+const write = (type, message) => fs.appendFileSync(join(folder, id + '.jsonl'), JSON.stringify({
+  type, message, sessionId: id, cwd: process.cwd(), uuid: type + ++count, timestamp: new Date().toISOString(),
+}) + '\n');
+const prompt = () => process.stdout.write('\r\n\u276f ');
+process.stdin.setRawMode(true);
+process.stdout.write('\x1b[?2004h');
+prompt();
+let buffer = '';
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  if (buffer.lastIndexOf('\x1b[200~') > buffer.lastIndexOf('\x1b[201~') || !/[\r\n]$/.test(buffer)) return;
+  const text = buffer.replace(/\x1b\[20[01]~/g, '').replace(/\r\n?/g, '\n').trim();
+  buffer = '';
+  if (!text) return;
+  fs.appendFileSync('${CLAUDE_LOG}', 'input ' + JSON.stringify(text) + '\n');
+  write('user', { role: 'user', content: text });
+  write('assistant', { role: 'assistant', id: 'm' + count, model: 'claude-opus-5-6', stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] });
+  prompt();
+});
+`;
+
+/** The texts of the user in every transcript, so a second session would show too. */
+const transcriptTexts = () => {
+  let files;
+  try { files = readdirSync(PROJECTS, { recursive: true }); } catch { return []; }
+  return files.filter((file) => file.endsWith('.jsonl'))
+    .flatMap((file) => read(join(PROJECTS, file)).split('\n').filter(Boolean).map((line) => JSON.parse(line)))
+    .filter((row) => row.type === 'user')
+    .map((row) => row.message.content);
+};
 
 // ─── The machine is clean ─────────────────────────────────────────────────────
 
@@ -97,6 +142,8 @@ for (const tool of absent) {
 }
 mkdirSync(join(HOME, '.local', 'bin'), { recursive: true });
 writeFileSync(join(HOME, '.local', 'bin', 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+mkdirSync(join(HOME, 'fake-prompt'));
+writeFileSync(PROMPT_SCRIPT, FAKE_PROMPT);
 
 // ─── The first start ──────────────────────────────────────────────────────────
 
@@ -105,14 +152,52 @@ const [file, args, extra] = CASE === 'npx'
   : [process.execPath, ['/app/node_modules/@overdeck/core/dist/dashboard/server.js'],
       // apps/desktop/src/server.ts
       { OVERDECK_MODE: 'desktop', OVERDECK_NO_BROWSER: '1', API_PORT: String(PORT), OVERDECK_PORT: String(PORT), DASHBOARD_URL: URL_BASE }];
-const dashboard = spawn(file, args, { env: { ...ENV, ...extra }, cwd: HOME, stdio: ['ignore', 'pipe', 'pipe'] });
 const log = createWriteStream(SERVER_LOG);
-dashboard.stdout.pipe(log);
-dashboard.stderr.pipe(log);
-dashboard.on('error', (error) => fail(`the dashboard did not start: ${error.message}`));
-dashboard.on('exit', (code) => fail(`the dashboard ended with ${code}`));
 
-await until('the dashboard answers', () => fetch(`${URL_BASE}/api/health`).then((response) => (response.ok ? true : undefined), () => undefined));
+/** Starts the dashboard and answers the process id of its server, which is not `previousPid`. */
+async function startDashboard(what, previousPid) {
+  const dashboard = spawn(file, args, { env: { ...ENV, ...extra }, cwd: HOME, stdio: ['ignore', 'pipe', 'pipe'] });
+  dashboard.stdout.pipe(log, { end: false });
+  dashboard.stderr.pipe(log, { end: false });
+  dashboard.on('error', (error) => fail(`the dashboard did not start: ${error.message}`));
+  const ended = (code) => fail(`the dashboard ended with ${code}`);
+  dashboard.on('exit', ended);
+  const pid = await until(what, async () => {
+    const health = await fetch(`${URL_BASE}/api/health`).then((response) => (response.ok ? response.json() : undefined), () => undefined);
+    return health && health.pid !== previousPid ? health.pid : undefined;
+  });
+  return {
+    pid,
+    kill: async () => {
+      dashboard.off('exit', ended);
+      const gone = new Promise((resolve) => dashboard.once('exit', resolve));
+      process.kill(pid, 'SIGKILL');
+      await gone;
+    },
+  };
+}
+
+const firstRun = await startDashboard('the dashboard answers');
+
+// ─── The first conversation, before Overdeck has its tools ────────────────────
+
+const conversation = await api('POST', '/api/conversations', { message: TEXT, model: 'claude-opus-5-6', harness: 'claude-code' })
+  .catch((error) => fail(error.message));
+console.log(`✓ created conversation ${conversation.name}`);
+
+const startWait = async () => {
+  const answer = await api('GET', '/api/conversations');
+  const row = (Array.isArray(answer) ? answer : answer.conversations).find(({ name }) => name === conversation.name);
+  if (!row) fail('the conversation is not in the list');
+  if (row.startWait?.state === 'failed') fail(`the conversation did not start: ${row.startWait.line}`);
+  return row.startWait;
+};
+
+await until('the conversation says that Overdeck installs its tools', async () => {
+  const wait = await startWait();
+  if (wait?.action) fail(`it asks for ${JSON.stringify(wait)} before the tools are there`);
+  return wait?.state === 'working' && wait.line.startsWith('Setting up Overdeck') ? true : undefined;
+});
 
 await until('Overdeck got its tools', async () => {
   const { starting, targets } = await api('GET', '/api/prereqs/installs');
@@ -123,13 +208,26 @@ await until('Overdeck got its tools', async () => {
   return !starting && ['tools', 'herdr'].every((name) => ['idle', 'succeeded'].includes(targets[name].job.state)) ? true : undefined;
 });
 
-// ─── The first conversation ───────────────────────────────────────────────────
-
-const conversation = await api('POST', '/api/conversations', { message: TEXT, model: 'claude-opus-5-6', harness: 'claude-code' })
+const signInButton = async () => {
+  const action = (await startWait())?.action;
+  return action?.kind === 'sign-in' && action.terminal === 'claude' && action.label === 'Sign in to Claude' ? true : undefined;
+};
+await until('the conversation asks for the sign-in', signInButton);
+await api('POST', `/api/conversations/${conversation.name}/scheduled-messages`, { message: SECOND_TEXT, forStart: true })
   .catch((error) => fail(error.message));
-console.log(`✓ created conversation ${conversation.name}`);
 
-await until('the text arrived in the conversation', () => (read(CLAUDE_LOG).split('\n').some((line) => line.startsWith('input ') && line.includes(TEXT)) ? true : undefined));
+// ─── The dashboard dies while the messages wait ───────────────────────────────
+
+await firstRun.kill();
+await startDashboard('the dashboard answers again after SIGKILL', firstRun.pid);
+await until('the conversation still asks for the sign-in', signInButton);
+if (transcriptTexts().length > 0) fail('a message went out before the sign-in');
+
+writeFileSync(SIGNED_IN, '');
+await until('the conversation started', async () => (await startWait() === null ? true : undefined));
+await until('a text arrived in the conversation', () => (transcriptTexts().length > 0 ? true : undefined));
+const arrived = JSON.stringify(transcriptTexts());
+if (arrived !== JSON.stringify([`${TEXT}\n\n${SECOND_TEXT}`])) fail(`expected each text once and in order, the transcript has ${arrived}`);
 
 const claudeLog = read(CLAUDE_LOG);
 for (const tool of ['node', 'git']) {

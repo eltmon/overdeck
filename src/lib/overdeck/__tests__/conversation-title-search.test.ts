@@ -93,6 +93,26 @@ describe('searchConversationTitles', () => {
     expect(ids.indexOf('newer-eltmon')).toBeLessThan(ids.indexOf('older-eltmon'));
   });
 
+  it('keeps an old archived conversation whose whole title is the query ahead of newer ones (PAN-2649)', () => {
+    createConversation({ name: 'walrus-exact', tmuxSession: 'conv-walrus-exact', cwd: TEST_HOME, title: 'Walrus' });
+    getOverdeckDatabase().prepare('UPDATE conversations SET created_at = 1000, archived_at = 2000 WHERE name = ?').run('walrus-exact');
+    for (const name of ['walrus-a', 'walrus-b']) createConversation({ name, tmuxSession: `conv-${name}`, cwd: TEST_HOME, title: `Notes on the ${name}` });
+    const results = searchConversationTitles(' walrus ', 2);
+    expect(results).toHaveLength(2);
+    expect(results[0]).toMatchObject({ conversationId: 'walrus-exact', archived: true });
+  });
+
+  it('takes a title for the whole query whatever its spaces, punctuation and word lengths (PAN-2649)', () => {
+    const query = 'quail quailhouse case';
+    createConversation({ name: 'quail-exact', tmuxSession: 'conv-quail-exact', cwd: TEST_HOME, title: 'Quail  quailhouse: Case!' });
+    getOverdeckDatabase().prepare('UPDATE conversations SET created_at = 1000 WHERE name = ?').run('quail-exact');
+    getOverdeckDatabase().transaction(() => {
+      for (let index = 0; index < 210; index += 1) createConversation({ name: `quail-${index}`, tmuxSession: `conv-quail-${index}`, cwd: TEST_HOME, title: `Quail quailhouse case notes ${index}` });
+    })();
+    expect(searchConversationTitles(query)).toHaveLength(50);
+    expect(searchConversationTitles(query)[0]!.conversationId).toBe('quail-exact');
+  });
+
   it('finds a conversation by a topic word not present in its transcript', () => {
     const results = searchConversationTitles('portfolio');
     expect(results.map((row) => row.conversationId)).toEqual(['portfolio-convo']);

@@ -370,6 +370,16 @@ describe('reconcileComposerEchoes attachment messages rewritten for non-Claude h
     expect(result.consumedEchoIds).toContain('codex-user-1');
   });
 
+  it('clears a bubble with quoted paths of Windows, as sent and as a file list (PAN-8238)', () => {
+    const [a, b] = ['C:/Users/Jörg Test/.overdeck/conversation-attachments/c1/a.png', 'C:/Users/Jörg Test/.overdeck/conversation-attachments/c1/b.txt'];
+    const text = `@"${a}"\n@"${b}"\nWhat is this?`;
+    for (const recorded of [text, `Use the Read tool to inspect these attached files:\n- ${a}\n- ${b}\n\nMessage:\nWhat is this?`]) {
+      const local = optimisticMessage({ text, createdAt: '2026-11-06T12:39:00.000Z' });
+      const record: ChatMessage = { id: 'windows-user', role: 'user', text: recorded, createdAt: '2026-11-06T12:39:01.000Z' };
+      expect(reconcileComposerEchoes(makeState([local]), [record]).optimistic).toEqual([]);
+    }
+  });
+
   it('clears an attachment-only bubble from the failed outbox', () => {
     const failed: FailedMessage = {
       id: 'failed-1',

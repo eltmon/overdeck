@@ -7,7 +7,8 @@
  * rows of the open project come from its full read once that has answered.
  *
  * An answer to a write belongs to the project it was sent to, so it changes the cached reads of
- * that project, whatever is open by then.
+ * that project, whatever is open by then. The other views of the dashboard read the membership
+ * too, so a write marks their reads as old (PAN-8038).
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -119,6 +120,16 @@ export function useOrderBooks() {
       predicate: ({ queryKey, state }) => (queryKey[2] ?? (state.data as OrdersPayload | undefined)?.project ?? null) === (owner ?? null),
     });
     void queryClient.invalidateQueries({ queryKey: ALL_KEY });
+    // PAN-8038 (#5919): the List, "Why it waits", the chip and the action menu read these. One by one and exact, because
+    // `['order-books']` as a prefix would also read every project of the reads above again.
+    for (const queryKey of [['order-books'], ['order-books', owner], ['order-books', 'backlog-candidates', owner ?? null]]) {
+      void queryClient.invalidateQueries({ queryKey, exact: true });
+    }
+    void queryClient.invalidateQueries({ queryKey: ['backlog-issue-state'] });
+    // Only marked as old: the page itself uses the whole sequence for the notes of its rows, and it is large.
+    for (const queryKey of [['backlog-sequence'], ['backlog-forecast']]) {
+      void queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+    }
   };
 
   /** Shows the server's answer to a write, in the reads of the project it was sent to. */

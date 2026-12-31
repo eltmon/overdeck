@@ -11,9 +11,11 @@ import { DESIGN_LANGUAGE_RULE, isDesignLanguage, isTerminalBackendName, KNOWN_HA
 import { DEFAULT_TIERED_EXECUTION_CONFIG, TieredExecutionConfigError, validateTieredExecutionConfig } from '../agents/tier-table.js';
 import { DEFAULT_CONFIG } from './defaults.js';
 import { KEY_ONLY_PROVIDERS } from '../configurable-providers.js';
+import { normalizeGateways, NO_GATEWAYS } from './gateways.js';
 import { normalizeOllamaConfig } from './ollama.js';
 import { normalizeGitHubReaderConfig } from '../github-state/config.js';
 import { normalizeNetworkConfig } from '../network/config.js';
+import { normalizeDelegationLogConfig } from './delegation-log.js';
 import { normalizeJevConfig } from './jev.js';
 import { defaultPushConfig, mergePushConfig } from './push-config.js';
 import { defaultMcpConfig, mergeMcpConfig } from './mcp-config.js';
@@ -420,6 +422,8 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
       else explicitlyDisabled.add(provider);
     }
 
+    result.customGateways = normalizeGateways(config.models?.providers?.custom, result.customGateways ?? NO_GATEWAYS); // PAN-8204
+
     // Merge tmux configuration
     if (config.tmux?.config_mode) {
       result.tmux.configMode = config.tmux.config_mode;
@@ -447,6 +451,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     result.computerUse = normalizeComputerUseConfig(config.computer_use, result.computerUse); // PAN-5452
     result.githubReader = normalizeGitHubReaderConfig(config.github_reader, result.githubReader); // PAN-6698
     result.network = normalizeNetworkConfig(config.network, result.network); // PAN-7396
+    result.delegationLog = normalizeDelegationLogConfig(config.delegation_log, result.delegationLog); // PAN-8211
     result.integrations = normalizeIntegrationsConfig(config.integrations, result.integrations); // PAN-6147, PAN-6509
 
     // Merge conversation configuration

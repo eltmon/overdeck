@@ -40,6 +40,7 @@ function renderRow(props: Partial<ComponentProps<typeof FeatureItem>> = {}, conv
 
 const row = () => document.querySelector<HTMLElement>('[data-component="feature-item"]')!;
 const EMPTY = 'No agents or conversations yet.';
+const READING = 'Reading agents and conversations';
 
 describe('the unfolded issue row (PAN-8031)', () => {
   beforeEach(() => {
@@ -59,11 +60,12 @@ describe('the unfolded issue row (PAN-8031)', () => {
     renderRow({ feature: makeFeature({ sessions: [makeSession()] }) });
     const agent = row().querySelector<HTMLElement>('[data-section="SessionNode"]')!;
     const own = within(row()).getAllByRole('button').filter((button) => !agent.contains(button));
-    expect(own).toHaveLength(3);
+    expect(own).toHaveLength(2);
     expect(own[0]).toHaveAccessibleName('Collapse sessions');
     expect(own[1]).toHaveAccessibleName('Full page');
-    expect(own[2]).toHaveTextContent('The title');
-    expect(within(row()).queryAllByRole('link')).toEqual([]);
+    const links = within(row()).getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('The title');
     expect(row()).not.toHaveTextContent(/#42|UAT|Containers|Merge$/);
     expect(screen.getByTestId('issue-state-words')).toHaveTextContent('Approved, waits for the merge');
   });
@@ -88,7 +90,7 @@ describe('the unfolded issue row (PAN-8031)', () => {
 
   it('opens the menu of the issue on a right-click of the row', () => {
     renderRow();
-    fireEvent.contextMenu(screen.getByText('The title').closest('button')!);
+    fireEvent.contextMenu(screen.getByText('The title').closest('a')!);
     expect(within(screen.getByRole('menu')).getByText('Issue actions')).toBeInTheDocument();
   });
 
@@ -101,9 +103,11 @@ describe('the unfolded issue row (PAN-8031)', () => {
   it('does not say so while a list still loads, or when the filter hides the agent', () => {
     renderRow({ agentsPending: true });
     expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.getByText(READING)).toBeInTheDocument();
     cleanup();
     renderRow({}, null);
     expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.getByText(READING)).toBeInTheDocument();
     cleanup();
     renderRow({ feature: makeFeature({ sessions: [makeSession()] }), filter: 'failed' });
     expect(row().querySelector('[data-section="SessionNode"]')).toBeNull();

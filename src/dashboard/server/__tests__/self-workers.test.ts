@@ -18,7 +18,8 @@ import { jsonResponse } from '../http-helpers.js';
 import type { SelfCallerDeps } from '../self-caller.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { type FleetCaller, type FleetWorkerDeps, handleFleetWorker } from '../routes/fleet-work.js';
-import { handleSelfWorkerGet, handleSelfWorkerList, handleSelfWorkerStart, handleSelfWorkerWait, NO_ISSUE, ownedWorker, UNKNOWN_WORKER, workerParentOf } from '../routes/self-workers.js';
+import { handleSelfWorkerGet, handleSelfWorkerList, handleSelfWorkerStart, handleSelfWorkerWait, NO_ISSUE, ownedWorker, UNKNOWN_WORKER } from '../routes/self-workers.js';
+import { workerParentOf } from '../self-caller.js';
 import { startWorkerFromBody } from '../routes/workers.js';
 
 const AGENT_TOKEN: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate', 'read:state'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' };
@@ -109,7 +110,7 @@ describe('POST /api/self/workers (PAN-4938 D-1, D-2)', () => {
     const deps = { caller: callerDeps(), startFleetWorker, startChromeHelper };
     const result = await handleSelfWorkerStart(AGENT_TOKEN, { task: 'Read a title.', model: 'opus', chrome: true, issueId: 'PAN-9', parentId: 'evil' }, deps);
     expect(result).toEqual({ status: 200, body: { workerId: 'agent-pan-1-worker-4', remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: 'agent-pan-1-worker-4' } } } });
-    expect(startChromeHelper).toHaveBeenCalledWith({ issueId: 'PAN-1', prompt: 'Read a title.', parentId: 'agent-pan-1', model: 'opus', chrome: true });
+    expect(startChromeHelper).toHaveBeenCalledWith({ issueId: 'PAN-1', prompt: 'Read a title.', parentId: 'agent-pan-1', model: 'opus', chrome: true, delegationId: expect.any(String) });
 
     for (const extra of [{ machine: 'desk' }, { needs: ['docker'] }, { chrome: 'yes' }]) {
       expect((await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', chrome: true, ...extra }, deps)).status, JSON.stringify(extra)).toBe(400);

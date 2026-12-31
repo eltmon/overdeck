@@ -415,6 +415,23 @@ describe('pan orders show says what is left (PAN-7627)', () => {
     })).toEqual(['1 of 4 still to do.', 'To fix: PAN-5 PAN-5 was closed without its work being done.']);
   });
 
+  it('says of each waiting issue what it waits for (PAN-8314)', async () => {
+    const row = (issue: string, more = {}) => ({ issue, closed: false, parked: false, terminal: false, ...more });
+    const lines = await runOrdersWorkLines('b', { projectKey: 'p', callDashboard: answers({
+      items: [
+        { issue: 'PAN-81', prereqs: [] }, { issue: 'PAN-82', prereqs: ['pan-81'] }, { issue: 'PAN-83', prereqs: ['PAN-81', 'PAN-90'] },
+        { issue: 'PAN-84', prereqs: ['PAN-91', 'PAN-86'] }, { issue: 'PAN-85', prereqs: ['PAN-90'] }, { issue: 'PAN-86', prereqs: ['PAN-90'] }, { issue: 'PAN-87' },
+      ],
+      progress: { items: [row('PAN-81'), row('PAN-82'), row('PAN-83'), row('PAN-84'), row('PAN-85', { closed: true, terminal: true }), row('PAN-86', { merged: true })] },
+      prerequisiteTerminal: { 'PAN-81': false, 'PAN-90': false, 'PAN-91': true },
+      prerequisiteLandings: { 'PAN-81': { state: 'main-checking' } },
+    }) });
+    expect(lines).toEqual([
+      'PAN-82: not startable yet: PAN-81 is merged and main is being checked.',
+      'PAN-83: not startable yet: PAN-81 is merged and main is being checked, and PAN-90 must land first.',
+    ]);
+  });
+
   it('returns one line and does not throw without a dashboard', async () => {
     const callDashboard = vi.fn(async () => { throw new DashboardUnreachableError('refused'); });
     expect(await runOrdersWorkLines('b', { projectKey: 'p', callDashboard })).toEqual([noAnswer]);
@@ -460,6 +477,13 @@ describe('pan orders show says what is left (PAN-7627)', () => {
     it('show-same-words.ac2: prints the JSON alone to stdout and the words to stderr', async () => {
       const { err } = await show([], async () => Response.json({ work: { sentence: '1 of 4 still to do.' }, validation: { blocks: [block] } }));
       expect(err).toEqual(['1 of 4 still to do.', 'To fix: PAN-5 PAN-5 was closed without its work being done.']);
+    });
+
+    it('prints a wait to stderr, and stdout stays JSON (PAN-8314)', async () => {
+      const { err } = await show([], async () => Response.json({
+        items: [{ issue: 'PAN-82', prereqs: ['PAN-81'] }], prerequisiteTerminal: { 'PAN-81': false }, prerequisiteLandings: { 'PAN-81': { state: 'main-red' } },
+      }));
+      expect(err).toEqual(['PAN-82: not startable yet: PAN-81 is merged and main is red.']);
     });
 
     it('show-same-words.ac3: --json leaves the words out', async () => {

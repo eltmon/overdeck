@@ -152,6 +152,8 @@ const inviteOnlyPage = (code: string | null) =>
     403,
     code,
   );
+const refusedPage = (code: string | null) =>
+  outcomePage('Sign-in refused', 'This GitHub account cannot sign in to overdeck.ai right now.', 403, code);
 const deniedPage = (code: string | null) => outcomePage('Sign-in cancelled', 'GitHub sign-in was cancelled.', 400, code);
 const deletingPage = (code: string | null) => outcomePage('Account being deleted', 'This overdeck.ai account is being deleted.', 403, code);
 const blockedPage = (code: string | null) =>
@@ -251,7 +253,7 @@ export const webCallback: Handler = async (req, rc) => {
   } catch {
     return withCookies(unavailablePage(shortCode), clear);
   }
-  if (!redeemed.ok) return withCookies(redeemed.error === 'access_denied' ? inviteOnlyPage(shortCode) : expiredPage(shortCode), clear);
+  if (!redeemed.ok) return withCookies(redeemed.error === 'access_denied' ? refusedPage(shortCode) : expiredPage(shortCode), clear);
 
   const session = await seal(web.sessionKeyHex, { v: 1, token: redeemed.accessToken, iat: rc.deps.now() } satisfies SessionPayload, rc.deps);
   return redirectTo(`/s/${shortCode}`, 303, [cookie(SESSION_COOKIE, session, 'Strict', SESSION_MAX_AGE_S), ...clear]);

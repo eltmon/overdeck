@@ -1,0 +1,241 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T20:58:45.280Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-8184: Wake Grok Bot automatically when Overdeck queues a task",
+    "updated": "2026-12-30T20:58:58.394Z"
+  },
+  "plan": {
+    "id": "pan-8184",
+    "title": "Wake Grok Bot automatically when Overdeck queues a task",
+    "status": "proposed",
+    "uid": "f0868766-89ca-491c-b386-a82596d26794",
+    "author": "agent:codex",
+    "sequence": 2,
+    "created": "2026-12-30T20:58:45.280Z",
+    "updated": "2026-12-30T20:58:58.394Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8184",
+        "label": "PAN-8184",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bots"
+    ],
+    "narratives": {
+      "Problem": "Queued Grok tasks wait for manual pickup.",
+      "Proposal": "Wake a linked Grok routine automatically for work in its inbox.",
+      "NonGoals": "- No polling Grok or forwarding task text to a webhook.\n- No changes to other bots or the meaning of a claim."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "auto-pickup",
+          "expected": "A newly queued Grok task wakes the bot without the operator asking it to check its inbox.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Ok can you implement that gap please?"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wake",
+            "criterion": "wake.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8184-wake-grok-bot-automatically-when-overdeck-queues-a-task.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "wake",
+        "title": "Trigger Grok routines for queued jobs and recover after restart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T20:58:45.280Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8184",
+          "files_scope": [
+            "src/dashboard/server/services/bot-tasks.ts",
+            "src/dashboard/server/routes/bot-tasks.ts",
+            "src/dashboard/server/services/grok-pickup.ts",
+            "src/dashboard/server/routes/grok-pickup.ts",
+            "src/dashboard/server/services/__tests__/grok-pickup.test.ts",
+            "src/dashboard/server/routes/__tests__/bot-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/grok-pickup.test.ts src/dashboard/server/routes/__tests__/bot-tasks.test.ts"
+          ],
+          "expected_outputs": [
+            "Check passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Trigger Grok routines for queued jobs and recover after restart. Follow .pan/drafts/pan-8184.md."
+        },
+        "items": [
+          {
+            "id": "wake.ac1",
+            "title": "Given a configured Grok client, when work arrives then it wakes without waiting for a claim or leaking the job.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake.ac2",
+            "title": "Given a failed request, when a retry runs then only live queued work for that client can trigger it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake.ac3",
+            "title": "Given a non-operator or unsafe URL, when configuring a wake then the request fails without exposing the secret.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup",
+        "title": "Add automatic pickup under Grok task controls",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T20:58:45.280Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8184",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotTaskControls.tsx",
+            "src/dashboard/frontend/src/components/bots/GrokPickup.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/GrokPickup.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/GrokPickup.test.tsx"
+          ],
+          "expected_outputs": [
+            "Check passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Add automatic pickup under Grok task controls. Follow .pan/drafts/pan-8184.md."
+        },
+        "items": [
+          {
+            "id": "setup.ac1",
+            "title": "Given a Grok sign-in, when the operator opens Manage then setup and safe status are available next to Tasks.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup.ac2",
+            "title": "Given a webhook result, when viewing Tasks then the real task status remains distinct from the wake result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document setup, retries and task states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T20:58:45.280Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8184",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/mcp.mdx",
+            "integrations/grok-bot/README.md",
+            "changelog.d/pan-8184.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "Check passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Document setup, retries and task states. Follow .pan/drafts/pan-8184.md."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "Given the published setup procedure, when an operator follows it then they have the routine prompt, the destination for the key, and instructions for checking claims.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "Given the release notes, when a reader opens the announcement then it states the requirement for a linked Grok webhook.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wake",
+        "to": "setup",
+        "type": "blocks"
+      },
+      {
+        "from": "setup",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

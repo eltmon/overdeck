@@ -13,7 +13,7 @@ import { History } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Harness } from '../chat/ModelPicker';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 import styles from './styles/command-deck.module.css';
 
 interface RetrospectiveButtonProps {

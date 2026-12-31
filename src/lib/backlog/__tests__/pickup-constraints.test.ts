@@ -21,6 +21,7 @@ import {
   type ClassifyLookups,
   type PickupDoc,
 } from '../pickup.js';
+import type { BlockerLanding } from '../../orders/blocker-landing.js';
 import type { SequenceEdge, SequenceNode, SequenceZone, ZoneMembership } from '../types.js';
 
 function node(issue: string, rank: number, extra: Partial<SequenceNode> = {}): SequenceNode {
@@ -53,6 +54,7 @@ interface Facts {
   started?: string[];
   closed?: string[];
   landed?: string[];
+  landings?: Record<string, BlockerLanding>;
   scope?: Record<string, { paths: string[]; complete: boolean }>;
 }
 
@@ -65,6 +67,7 @@ function lookups(facts: Facts = {}): ClassifyLookups {
     isWorkStarted: (id) => has(facts.started, id),
     isClosed: (id) => has(facts.closed, id),
     hasLanded: (id) => has(facts.closed, id) || has(facts.landed, id),
+    landingOf: (id) => facts.landings?.[id] ?? null,
     planFilesScope: (id) => facts.scope?.[id] ?? null,
   };
 }
@@ -456,5 +459,59 @@ describe('nodePickupDetails: the line and what waits (PAN-6396)', () => {
     };
     const found = nodePickupDetails(input, selectStartable(input));
     expect([found.get('A-1')!.bookHeld, found.get('A-2')!.bookHeld]).toEqual([false, true]);
+  });
+});
+
+describe('a merged blocker (PAN-8314)', () => {
+  const chain = doc([node('PAN-A', 1), node('PAN-B', 2)], [edge('PAN-A', 'PAN-B')]);
+  const constraint = (landing: BlockerLanding, facts: Facts = {}) => pickupConstraint('PAN-B', { doc: chain, lk: lookups({ landings: { 'PAN-A': landing }, ...facts }) });
+  const select = (facts: Facts) => selectStartable({ doc: chain, lk: lookups({ started: ['PAN-A'], ...facts }), slots: 5 });
+
+  it('releases its dependents once it has landed', () => {
+    expect(select({ landings: { 'PAN-A': { state: 'landed' } } }).start.map((entry) => entry.issue)).toEqual(['PAN-B']);
+    expect(constraint({ state: 'landed' })).toBeNull();
+    expect(select({}).start).toEqual([]);
+  });
+
+  it.each<[BlockerLanding, string]>([
+    [{ state: 'main-checking' }, 'PAN-A is merged and main is being checked'],
+    [{ state: 'main-red' }, 'PAN-A is merged and main is red'],
+    [{ state: 'main-unknown' }, 'PAN-A is merged and it is not known whether main is green'],
+    [{ state: 'more-to-land', why: 'no merged pull request finishes it' }, 'PAN-A is merged in part: no merged pull request finishes it'],
+    [{ state: 'taken-back' }, 'the merge of PAN-A was taken back'],
+  ])('%j waits, and says so', (landing, clause) => {
+    const reason = constraint(landing)!;
+    expect(reason).toEqual({ kind: 'blocked-by', blockers: ['PAN-A'], landings: { 'PAN-A': landing } });
+    expect(describeWaitReason(reason)).toBe(`Not startable yet: ${clause}.`);
+  });
+
+  it('keeps the closed rule without a landing, and says that a parked blocker is parked', () => {
+    const reason = pickupConstraint('PAN-B', { doc: chain, lk: lookups() })!;
+    expect(reason).toEqual({ kind: 'blocked-by', blockers: ['PAN-A'] });
+    expect(describeWaitReason(reason)).toBe('Not startable yet: PAN-A must land first.');
+    expect(describeWaitReason({ kind: 'blocked-by', blockers: ['PAN-A'], stalled: [{ issue: 'PAN-A', state: 'parked' }], landings: { 'PAN-A': { state: 'main-red' } } }))
+      .toBe('Not startable yet: PAN-A is merged and main is red, and PAN-A is parked.');
+  });
+
+  it('never stops an issue that started, and names the blocker that was taken back, also a closed one', () => {
+    const landings = { 'PAN-A': { state: 'taken-back' as const } };
+    expect(constraint({ state: 'taken-back' }, { started: ['PAN-B'] })).toBeNull();
+    for (const closed of [[], ['PAN-A']]) {
+      const input = { doc: chain, lk: lookups({ landings, closed, started: ['PAN-B'] }), slots: 1 };
+      expect(nodePickupDetails(input, selectStartable(input)).get('PAN-B')).toMatchObject({ blockers: closed.length ? [] : ['PAN-A'], takenBack: ['PAN-A'] });
+    }
+  });
+
+  it('gives the landings of the blockers also for an issue that nobody released', () => {
+    const input = { doc: chain, lk: lookups({ labels: { 'PAN-B': ['ready'] }, landings: { 'PAN-A': { state: 'main-red' } } }), slots: 1 };
+    expect(nodePickupDetails(input, selectStartable(input)).get('PAN-B')).toMatchObject({ wait: null, landings: { 'PAN-A': { state: 'main-red' } }, takenBack: [] });
+  });
+
+  it('is expected to land before the second wave when only main is missing', () => {
+    const waves = (landing: BlockerLanding) => computeWaves(chain, lookups({ started: ['PAN-A'], landed: ['PAN-A'], landings: { 'PAN-A': landing } }), 5).map((wave) => wave.map(({ issue, waitReason }) => [issue, waitReason]));
+    expect(waves({ state: 'main-checking' })).toEqual([[['PAN-B', { kind: 'blocked-by', blockers: ['PAN-A'], landings: { 'PAN-A': { state: 'main-checking' } } }]]]);
+    expect(waves({ state: 'more-to-land', why: 'w' })).toEqual([]);
+    const lanes = computeLanes(chain, lookups({ started: ['PAN-A'], landed: ['PAN-A'], landings: { 'PAN-A': { state: 'main-red' } } }), 2);
+    expect(lanes.blocks.map((block) => block.issue)).toEqual(['PAN-B']);
   });
 });

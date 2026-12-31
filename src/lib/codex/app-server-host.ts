@@ -32,6 +32,7 @@ import { calculateCost, getPricing } from '../cost.js';
 import { recordAgentActivity } from '../agents/agent-state.js';
 import { appendSessionIdToHistory } from '../session-history.js';
 import { isEffortLevel } from '@overdeck/contracts';
+import { ACTIVE_WRITER_WAIT_MS } from './thread-open-limits.js';
 import { applyCodexPromptMemory, createCodexTurnMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
 import { codexLiveDropName, liveDropDir, writeLiveDrop } from '../plan-usage/live-drop.js';
 import { createWorkerTurnObserver } from './worker-turn-failure.js';
@@ -54,7 +55,7 @@ interface AppServerHostManager extends EventEmitter {
   threadScope?(threadId: string): ThreadScope;
   killChildSync?(): void;
   startThread(options: ThreadOptions): Promise<unknown>;
-  resumeThread(threadId: string, options: ThreadOptions, resumeOptions?: { strict?: boolean }): Promise<unknown>;
+  resumeThread(threadId: string, options: ThreadOptions, resumeOptions?: { strict?: boolean; waitUntil?: number }): Promise<unknown>;
   startTurn(text: string, options?: TurnOptions): Promise<unknown>;
   interruptTurn(): Promise<unknown>;
   /** PAN-5852: read the owner thread with its turns; revert it before one turn (Edit from here). */
@@ -349,9 +350,12 @@ export class CodexAppServerHost {
    * Start or resume the owner thread once. Dashboard messages and terminal
    * attach share this lock, so racing callers never create two threads.
    * `strict` (terminal attach) never substitutes a fresh thread for a
-   * resume target Codex cannot open.
+   * resume target Codex cannot open. A caller that waited for another one's
+   * attempt has that time taken off its own wait, so a message is answered
+   * before its sender gives up (PAN-8349).
    */
   private async ensureThread(model: string, options: { strict: boolean }): Promise<void> {
+    const waitUntil = Date.now() + ACTIVE_WRITER_WAIT_MS;
     let attempted = false;
     for (;;) {
       if (this.manager.getState().threadId) return;
@@ -362,7 +366,7 @@ export class CodexAppServerHost {
       }
       if (attempted) return;
       attempted = true;
-      const attempt = this.openOwnerThread(model, options);
+      const attempt = this.openOwnerThread(model, { ...options, waitUntil });
       this.threadReady = attempt;
       try {
         await attempt;
@@ -372,12 +376,12 @@ export class CodexAppServerHost {
     }
   }
 
-  private async openOwnerThread(model: string, options: { strict: boolean }): Promise<void> {
+  private async openOwnerThread(model: string, options: { strict: boolean; waitUntil: number }): Promise<void> {
     const resumeThreadId = this.options.resumeThreadId;
     const { forkThread } = this.manager;
     const forkFrom = !resumeThreadId && forkThread ? await readForkFromRequest(this.agentDir()) : null;
     const result = resumeThreadId
-      ? await this.manager.resumeThread(resumeThreadId, this.threadOptions(model), { strict: options.strict })
+      ? await this.manager.resumeThread(resumeThreadId, this.threadOptions(model), options)
       : forkFrom && forkThread
         ? await openForkedOwnerThread({ forkThread: forkThread.bind(this.manager) }, this.threadOptions(model), forkFrom, this.agentDir(), this.options.codexHome ?? codexHome())
         : await this.manager.startThread(this.threadOptions(model));

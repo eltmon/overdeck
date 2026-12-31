@@ -106,6 +106,11 @@ describe("findSettingsPaths (PAN-7826)", () => {
     expect(linked("Settings → Roles")).toEqual([{ steps: [], unknown: "Roles" }])
   })
 
+  it("reads GitHub under Tracker Keys as the key, and alone as the identities (PAN-8217)", () => {
+    expect(linked("Settings → Tracker Keys → GitHub")[0]?.steps.at(-1)).toEqual(["GitHub", "tracker-keys-github"])
+    expect(linked("Settings → GitHub")[0]?.steps.at(-1)).toEqual(["GitHub", "github-identities"])
+  })
+
   // A pattern that backtracks would run into the test timeout here.
   it("reads a long run of spaces", () => {
     expect(findSettingsPaths(`Settings${" ".repeat(200_000)}x `.repeat(3))).toEqual([])

@@ -1,5 +1,5 @@
 /** PAN-4197 WI-6 — the Agents page shell: Live by default, History behind one link. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +8,8 @@ import type { LiveCounts } from './live/LiveAgentsView';
 vi.mock('./directory/AgentsDirectory', () => ({
   AgentsDirectory: () => <div data-component="agents-directory">Agents Directory</div>,
 }));
+
+vi.mock('./directory/log-view', () => ({ ViewLog: () => <div data-component="delegation-log">Log</div> }));
 
 let liveCounts: LiveCounts = { live: 2, needsYou: 1, waiting: 0, idle: 14 };
 vi.mock('./live/LiveAgentsView', () => ({
@@ -102,18 +104,35 @@ describe('FleetAgentsView', () => {
 
   it('the History link sets view=history and the Live link removes it', () => {
     renderAt('/agents?entry=agent-pan-1');
-    const link = screen.getByTestId('agents-view-link');
+    const link = screen.getByTestId('agents-view-link-history');
     expect(link).toHaveTextContent('History');
     expect(link).toHaveAttribute('href', '/agents?entry=agent-pan-1&view=history');
     fireEvent.click(link);
     expect(view()).toBe('history');
     expect(document.querySelector('[data-component="agents-directory"]')).not.toBeNull();
 
-    const back = screen.getByTestId('agents-view-link');
+    const back = screen.getByTestId('agents-view-link-live');
     expect(back).toHaveTextContent('Live');
     fireEvent.click(back);
     expect(view()).toBeNull();
     expect(document.querySelector('[data-component="agents-live"]')).not.toBeNull();
+  });
+
+  it('names all three views and marks the open one (PAN-8211)', () => {
+    renderAt('/agents');
+    const views = () => within(screen.getByRole('navigation', { name: 'Agents views' })).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('aria-current')]);
+    expect(views()).toEqual([['Live', 'page'], ['History', null], ['Delegations', null], ['Capabilities', null]]);
+    fireEvent.click(screen.getByRole('link', { name: 'Delegations' }));
+    expect(views()).toEqual([['Live', null], ['History', null], ['Delegations', 'page'], ['Capabilities', null]]);
+  });
+
+  it('the Delegations link opens the log, which links to both other views (PAN-8211)', () => {
+    const { container } = renderAt('/agents');
+    fireEvent.click(screen.getByRole('link', { name: 'Delegations' }));
+    expect(view()).toBe('log');
+    expect(container.querySelector('[data-component="delegation-log"]')).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Live' })).toHaveAttribute('href', '/agents');
+    expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/agents?view=history');
   });
 
   it('follows browser back and forward between the views', () => {

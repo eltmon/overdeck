@@ -1,5 +1,5 @@
 import type { FeedEntryRow, FeedSystemRow } from '@overdeck/contracts';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 import { FeedLink, FeedRow, StageBadge, TimelineLine, TimelineList } from './FeedRow';
 import { clockTime, linkLabel, splitMessage, systemLink, systemText } from './feedText';
 

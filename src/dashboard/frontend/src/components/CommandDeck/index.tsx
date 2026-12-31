@@ -11,6 +11,7 @@ import { openConversationTab } from './openConversationTab';
 import { type ViewMode } from '../chat/ConversationPanel';
 import type { Issue } from '../../types';
 import { useDashboardStore } from '../../lib/store';
+import { usePanesStore } from '../../lib/panesStore';
 import { useAgentSetInvalidation } from '../../lib/useAgentSetInvalidation';
 import { agentIdsByIssueKey, issueCreatedAtById, issueTitlesByKey } from './agentIdsByIssueKey';
 import { useCommandDeckSelection } from '../../lib/commandDeckSelection';
@@ -131,7 +132,9 @@ export function CommandDeck({
     ...usePageStatusPolling('conversations', 10_000),
   });
 
-  const { conversations, error: conversationRouteError } = usePriorityConversation(convId, conversationList);
+  const showsUnregisteredSession = usePanesStore((s) => Object.values(s.panesByWorkspace)
+    .some((panes) => panes.some((pane) => pane.conversationId === convId && pane.unregisteredSession)));
+  const { conversations, error: conversationRouteError } = usePriorityConversation(convId, conversationList, showsUnregisteredSession);
 
   const { handleSelectFeature } = useIssueSessionActions(selectedProject);
   const {

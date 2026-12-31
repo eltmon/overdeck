@@ -1,4 +1,4 @@
-/** PAN-6033 WI-7 — the Feature registry moved from Advanced Home to the Knowledge page. */
+/** PAN-6033 WI-7 — the Feature registry stands on the Knowledge page. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';

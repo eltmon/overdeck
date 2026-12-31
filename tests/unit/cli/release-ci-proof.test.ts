@@ -2,7 +2,7 @@
 import { Command } from 'commander';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ commands: [] as string[], ci: [] as Array<{ ok: boolean; isRunning: boolean; detail: string }>, desktop: { ok: true, isRunning: false, detail: 'built' }, failing: '' }));
+const state = vi.hoisted(() => ({ commands: [] as string[], ci: [] as Array<{ ok: boolean; isRunning: boolean; detail: string }>, desktop: { ok: true, isRunning: false, detail: 'built' }, trial: { ok: true, isRunning: false, detail: 'ran' }, failing: '' }));
 vi.mock('child_process', async (original) => {
   const start = (command: string): string => {
     state.commands.push(command);
@@ -21,7 +21,7 @@ vi.mock('child_process', async (original) => {
   };
 });
 vi.mock('../../../src/lib/release/ci-run-check.js', () => ({ checkCiRun: async () => (state.ci.length > 1 ? state.ci.shift() : state.ci[0]) }));
-vi.mock('../../../src/lib/release/desktop-build-check.js', () => ({ checkDesktopBuild: async () => state.desktop }));
+vi.mock('../../../src/lib/release/desktop-build-check.js', () => ({ checkDesktopBuild: async () => state.desktop, checkWindowsTrial: async () => state.trial }));
 vi.mock('../../../src/lib/deploy/build-from-origin.js', () => ({ resolveBunBinary: async () => { throw new Error('preflight passed'); } }));
 vi.mock('../../../src/cli/exit.js', () => ({ exitCli: async (code: number) => { throw new Error(`exit ${code}`); } }));
 
@@ -46,6 +46,7 @@ beforeEach(() => {
   state.commands = [];
   state.ci = [GREEN];
   state.failing = '';
+  state.trial = { ok: true, isRunning: false, detail: 'ran' };
   printed = [];
   vi.spyOn(console, 'log').mockImplementation((line = '') => { printed.push(String(line)); });
 });
@@ -80,6 +81,22 @@ describe('pan release and the tests', () => {
 
   it.each(['stable', 'canary'])('%s does not know --skip-tests any more', async (channel) => {
     expect(await release(channel, '--skip-tests')).toContain("unknown option '--skip-tests'");
+  });
+});
+
+/** PAN-8242: a version needs a green Windows trial of its files. */
+describe('pan release and the Windows trial', () => {
+  it.each([
+    [['check']],
+    [['stable', '--version', '999.0.0']],
+    [['canary', '--version', '999.0.0-canary.1']],
+  ])('%j is red when only the trial is red, and tags nothing', async (args) => {
+    state.trial = { ok: false, isRunning: false, detail: 'failure: the-trial' };
+    expect(await release(...args)).toBe('exit 1');
+    // `check` builds in any case; a release stops before the build.
+    if (args[0] !== 'check') expect(state.commands).not.toContain('npm run build');
+    expect(state.commands.filter((command) => /^git (tag -a|commit|add)/.test(command))).toEqual([]);
+    expect(printed.join('\n')).toContain('failure: the-trial');
   });
 });
 

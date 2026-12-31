@@ -1,14 +1,16 @@
 ---
 title: "To approve: messages of other people wait for you"
 sidebarTitle: "To approve"
-description: "What somebody else writes to Overdeck in Slack, Google Chat, Linear, GitHub, Jira or Rally waits in a list until you approve, edit or decline it. No model reads it before that."
+description: "What somebody else writes to Overdeck in Slack, Google Chat, Linear, GitHub, Jira or Rally waits in a list until you approve, edit or decline it, or until a countdown that you switched on for its writer ends. No model reads it before that. What a conversation wants to send to a chat by itself waits there too."
 ---
 
 # To approve
 
-When you let other people write to your Overdeck, their messages do not start work by themselves. Each one waits in the list **To approve** until you approve it, and no model reads it before that, not even one that makes a title.
+When you let other people write to your Overdeck, their messages do not start work by themselves. Each one waits in the list **To approve** until you approve it, or until [its countdown ends](#approve-automatically-after-a-countdown) if you switched that on for its writer. No model reads it before that, not even one that makes a title.
 
-The list is beside **Needs you** in the top bar, and it is on **Home** on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Jira trigger, or in `allowed_users` for Rally. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you do not see it.
+The list also holds what Overdeck wants to send and you should see first: [some answers](#show-me-the-answer-first), and [messages that a conversation prepared](#a-message-that-a-conversation-prepared) for its connected channel or space.
+
+The list is beside **Needs you** in the top bar, and it is on **Home** on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Jira trigger, or in `allowed_users` for Rally. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you see it only while something waits.
 
 ## Which ways wait
 
@@ -32,7 +34,7 @@ Guests and team members follow in [#7885](https://github.com/eltmon/overdeck/iss
 - **A second account of yours is another person.** If you write in GitHub with an account that is not the one in the table, your request waits until you approve it.
 - **Whatever writes with your account counts as you.** An agent that comments with your own `gh` sign-in or with the Jira account of Overdeck does not wait.
 
-There is no setting and no list of trusted people. Everybody except you waits. The lists and the write access still decide who may ask at all: a person without them gets no entry here.
+Everybody except you waits. You can choose a person whose messages [go on after a countdown](#approve-automatically-after-a-countdown), and nobody has that until you switch it on. The lists and the write access still decide who may ask at all: a person without them gets no entry here.
 
 ### What does not wait
 
@@ -51,6 +53,33 @@ A card shows who wrote, in which service and place, when, the whole text, the qu
 - **Edit** changes the text first. The model gets your text. The writer does not hear that it was changed.
 - **Decline** sends nothing on. You can add an answer to the writer.
 - **Approve selected** sends several messages, oldest first. If one cannot be sent, it stays with the reason, and the others still go.
+- **Wait for me** is there while a message counts down. It stops [the countdown](#approve-automatically-after-a-countdown) of this message, and you decide later. **Edit** and **Decline** stop it too, before their field opens.
+
+### Approve automatically after a countdown
+
+You can let the messages of a person go on by themselves after some seconds, unless you stop them. Tick **Approve messages of Mia automatically after 30 seconds** on a card. You can choose 5 to 3,600 seconds.
+
+**Nobody may have read such a message before it goes on.** If you do not look in time, it goes on exactly as it stands on the card, with its files and your **Show me the answer first**. Choose this only for people whose messages you would approve anyway. The agent reads that your rule let the message through and that you may not have read it.
+
+- **It holds for one account of the person in one service**, in every place there, and not for somebody else with the same name. Mia in Slack and Mia in GitHub are two choices.
+- **It starts at once for the messages of this person that wait already.** They go on one after the other, oldest first: with 30 seconds, the third one goes on after 90.
+- **While a message counts**, the card shows the seconds that are left, and the list says how many messages go on and when the next one does. **Approve now** sends it at once. **Wait for me** stops only this message.
+- **Some messages always wait for you**: an answer of Overdeck, with or without [files](#an-answer-with-files), [a message that a conversation prepared](#a-message-that-a-conversation-prepared), a message for which you must choose a project, one that you stopped, and one that Overdeck tried to send and could not.
+- **A message with files** starts to count when its files are loaded and the card shows them.
+- **If your computer slept or Overdeck was off when a countdown ended**, nothing is sent. The countdown starts again in full when Overdeck runs.
+
+**Example.** Mia writes "@Overdeck web: why is CI red?" in Slack, and you switched this on for Mia with 30 seconds.
+
+1. The thread reads "Your message goes on in 30 seconds unless Ed stops it. No model has read it."
+2. Your phone shows a notification with the time.
+3. You do nothing. The same line changes to "Your message went on automatically. Overdeck works on it now."
+4. Under **Decided**, the message has the line "Approved automatically after 30 s".
+
+To change this later, take the tick away on any card of the person, or open **Settings → Anywhere → Automatic approval**. It lists each person with the service, their id there, the seconds and the day on which you switched it on. New seconds count for countdowns that start later. **Remove** ends it for one person. **Pause all** stops every countdown, and after **Resume** each one starts again in full.
+
+A person whom you take off the allowlist can send you nothing, but stays in this list until you remove them there too. If you let them write again later, their messages go on automatically again.
+
+A page or an Overdeck app from before this version shows no countdown. The message goes on there too, so update the app before you switch this on.
 
 ### Pictures and files
 
@@ -75,8 +104,14 @@ In a channel or space that is connected to a conversation ([Slack](/configuratio
 1. The thread reads "Your message waits for Ed's approval. No model has read it."
 2. Your phone shows "Approval · a message". You tap it, and the card opens.
 3. You change the text to "Say why the login page fails. Change nothing.", tick **Show me the answer first** and approve.
-4. The thread reads "Ed approved your message. Overdeck works on it now."
-5. The answer comes into **To approve**, and the thread reads "The answer waits for Ed." You read it and press **Send**.
+4. The line of step 1 changes to "Ed approved your message. Overdeck works on it now." The thread still has one line, and nobody gets a second notification.
+5. The answer comes into **To approve**, and the thread gets a new line: "The answer waits for Ed." You read it and press **Send**.
+
+So after your approval the thread reads:
+
+> **Mia:** @Overdeck web: fix the login page and tell me what was wrong
+>
+> **Overdeck:** Ed approved your message. Overdeck works on it now.
 
 ### Requests without words
 
@@ -86,19 +121,22 @@ In GitHub and Linear you can edit that sentence, and the agent gets your text. A
 
 ### What the writer reads
 
-- **Slack, Google Chat and Linear:** a line in the thread or the session.
+- **Slack and Google Chat:** one line in the thread, which first says that the message waits. When you approve, Overdeck changes that line instead of writing a second one. If somebody deleted the line, nothing takes its place, and the answer still comes. A decline, a message that ended without your decision, and an answer that waits for you are lines of their own.
+- **Linear:** a line in the session for each step.
 - **GitHub and Jira:** a line in Overdeck's status comment on the issue, such as "mia: Your message waits for Ed's approval. No model has read it.". Overdeck changes that comment instead of writing new ones, and a changed comment notifies nobody. So the writer sees your decision when they look at the issue.
 - **Rally:** an answer in the discussion.
 
+If the message [counts down](#approve-automatically-after-a-countdown), the writer reads "Your message goes on in 30 seconds unless Ed stops it. No model has read it." After that it reads "Your message went on automatically. Overdeck works on it now.", or "Your message waits for Ed's approval now." if you stopped it. In Slack and Google Chat, these texts are the same one line, which changes. If somebody deleted that line, the writer does not see the countdown there.
+
 ### What can happen before you decide
 
-- **The writer changes the message in Slack or Linear, or the comment in GitHub or Jira:** your approval sends nothing. The card shows the new text, and you decide again. Overdeck does not notice a change in Google Chat or Rally.
+- **The writer changes the message in Slack or Linear, or the comment in GitHub or Jira:** your approval sends nothing. The card shows the new text, and you decide again. Overdeck does not notice a change in Google Chat or Rally. A message that counts down is not sent either when it changed: the new text counts again in full.
 - **The writer deletes it there, takes the assignment back or takes the label off:** nothing is sent, and the entry ends.
 - **You remove the writer from the list, or they lose write access to the repository:** an approval sends nothing.
 - **The issue was closed:** nothing starts, and the writer reads why.
 - **The channel or space is connected to another conversation:** an approval sends nothing, and the card says why. Decline the message, and ask its writer to send it again.
-- **You decide on two devices:** only the first decision counts.
-- **Overdeck restarts while it sends a message:** the entry comes back and says that the message may have arrived. Look in the thread before you approve it again.
+- **You decide on two devices, or at the moment in which a countdown ends:** only the first decision counts, and the message is sent once.
+- **Overdeck restarts while it sends a message:** the entry comes back and says that the message may have arrived. Look in the thread before you approve it again. Such a message never goes on automatically.
 
 ## When an agent starts on the same issue
 
@@ -139,30 +177,91 @@ Overdeck remembers the box for the channel or space, and in direct messages for 
 
 A message for an issue has no box, because the issue's agent posts no answer in the thread.
 
+### An answer with files
+
+**An answer with files waits without the tick too.** A conversation that is connected to a [Slack channel](/configuration/slack#files-with-an-answer) can attach files to its answer. In a [Google Chat space](/configuration/google-chat#files-with-an-answer) it can send text files: the card says that they go out as text, one message for each with its whole content. Everybody in the channel or space can read them, so look at each one: the card shows a picture as a picture, a text or a patch with its first 2,000 characters. **Show all** opens the rest on the card, and **Download** saves the file.
+
+- **Send with 2 files** posts the files first and then the text. The button names how many files go along. After an edit it reads **Send the edited answer with 2 files**.
+- **Send without the files** posts the text with one line at its end that names the files, for example "Not sent with this answer: login-fix.patch." The card shows this line before you press.
+- **Do not send** posts nothing.
+
+A file that Overdeck does not attach is listed with the reason in a list that only you see, for example "Not attached: .env (it may hold a key, a password or a sign-in)". The text that is posted says that a file is missing and why. It does not name one that may hold a secret or that lies outside the conversation's folders. When no file is left, the button is **Send** as usual.
+
+**Example.** You ask in the channel `#launch`: "@Overdeck send me the login fix as a patch". The thread reads "The answer has files, so it waits for Ed." The card shows the text and `login-fix.patch`, and you press **Send with 1 file**.
+
+If a file does not arrive, the text is not posted either. The card says why and which files arrived. Press the button again to send the rest, or press **Send without the files**. When it says that Slack did not confirm the files, look in the channel first, or they may stand there twice.
+
+An older page or Overdeck app does not show these files. If you press **Send** there, the card tells you to reload the page or update the app, as for [files of a message](#pictures-and-files).
+
+### A message that a conversation prepared
+
+A conversation that is connected to a [Slack channel](/configuration/slack#messages-that-the-conversation-prepares) or a [Google Chat space](/configuration/google-chat#messages-that-the-conversation-prepares) can prepare a message by itself, for example to bring a file that it promised. **Only you can send it.** It never counts down, and the tool that prepares it cannot approve it.
+
+The card is called "Message from" and the name of the conversation. It says:
+
+- **where the message goes:** a new message in the channel or space, or the thread of an earlier message, with its writer and time;
+- **what it replaces:** one message waits for each conversation and channel or space. A newer one takes the place of the one that waits, and the card says so. If you had tried to send the older one, the card also says why that failed.
+
+You can **Send** it, **Edit** it first, or press **Do not send**. With files, the buttons are those of [an answer with files](#an-answer-with-files). The channel or space reads nothing while the message waits, and also nothing when you do not send it, when it ends after 7 days or when a newer one replaces it. The conversation does not hear what you decide either.
+
+**Example.** The conversation `Budget plan` is connected to `#launch`. Yesterday it told Mia that a table comes later.
+
+1. It prepares "Here is the budget as a table." with `budget.csv`. The card says "It goes into the thread of Mia's message (yesterday)."
+2. Before you look, it corrects the table and prepares the message again. The list has one card with the new file, which says "It takes the place of an earlier message that you did not send." The older one is under **Decided** as "Replaced by a newer message".
+3. You press **Send with 1 file**. The thread gets the file and then the text.
+
+If you disconnect the channel while a message waits, the message stays, and you can still send it or not. An Overdeck app from before this version shows the card as "Answer to" and your own name, with the same buttons. It does not say where the message goes.
+
 ## Questions of the agent
 
 When work that somebody else started stops at a question or a permission request, **you** get it in Needs you, and for Slack and Google Chat also in your direct messages with Overdeck. The writer cannot answer it and does not see it. Their thread reads only that Overdeck asked you. In Linear, GitHub and Jira it reads "A decision is waiting in Overdeck.", and in Rally that the issue needs a person.
 
 Who started the work counts, not who wrote last. If you started it, its questions show in Linear, GitHub and Jira as before.
 
+## Steps of a managed bot
+
+A [managed bot](/configuration/bots#managed-bots) that works for somebody else asks you before each sensitive step. These steps are not in the list **To approve**. They are on the page **Bots** under **Requests and approvals**, and Needs you says that a bot waits, without the step itself.
+
+**Before you start:** you have a managed bot, and you [let somebody ask it](/configuration/bots#who-may-ask-it-and-who-approves). A bot can do two things for them now: answer in the thread, and end the work. Every other step is refused until Overdeck can do it safely.
+
+An example. Ada may ask `Release Echo`, but you did not let the bot answer her by itself:
+
+1. The bot wants to answer. The page shows the step `reply`, the whole text, who asked and how, the bots in between, the access you gave, and until when the step is open.
+2. Read the text, then click **Approve once**. The bot sends exactly this text, one time. The next answer waits again.
+3. Or click **Deny**. Ada reads only "The bot could not do one step, because it was not allowed." She does not see the text or the reason.
+
+| You see | What it means, and what to do |
+| --- | --- |
+| The access behind it was taken away | You ended the person's access while the step waited. Nothing ran. Let them ask again if you want it. |
+| The target has changed since the bot asked | For example, there is a new commit. Nothing ran. The bot has to ask again, and you see the new version. |
+| Its time was over | A step waits for one hour. The bot has to ask again. |
+| Overdeck does not know whether it happened | Overdeck stopped while the step ran. Check the target yourself. The step never runs a second time. |
+
+To end it, click **Take away access** on the step, or **Take away** beside the person. **Record** keeps who asked, what you decided and what happened, without texts and targets.
+
 ## Notifications
 
-Each new entry notifies you once, on every device with [notifications](/configuration/push-notifications) on. The title is "Approval · a message", without a name. A tap opens the entry.
+Each new entry notifies you once, on every device with [notifications](/configuration/push-notifications) on. The title is "Approval · a message", without a name. A tap opens the entry. For [a message that a conversation prepared](#a-message-that-a-conversation-prepared), the title is "Approval · a message to a chat", and the button in a browser is always **Read and approve**. A newer one that replaces it notifies you again.
 
-In a browser, the notification also has buttons. **Approve** is there only when the notification shows everything that you approve: `includePreview` is on, the text is not longer than 140 characters, and there is no quote, thread, file or project to choose. A quote that Overdeck cannot read counts as one. Otherwise the button is **Read and approve**, which opens the entry and sends nothing. The Overdeck app shows no buttons on the notification.
+A message that [counts down](#approve-automatically-after-a-countdown) has a notification that names the time: "A message goes on in 30 seconds unless you stop it." In a browser it has the button **Wait for me**, which stops the countdown without opening a page. When a countdown starts again, or the message could not be sent, a new notification takes the place of the one before.
 
-An Overdeck app from before this version shows the notification too, but does not have the list. A tap opens Needs you there. Nothing is approved and nothing is lost: the message keeps waiting until you decide in the dashboard, in the phone's browser or in an updated app.
+**A notification that you miss stops nothing.** The countdown runs whether or not a device showed it.
+
+In a browser, the notification also has buttons. **Approve** is there only when the notification shows everything that you approve: `includePreview` is on, the text is not longer than 140 characters, and there is no quote, thread, file or project to choose. A quote that Overdeck cannot read counts as one. Otherwise the button is **Read and approve**, which opens the entry and sends nothing. While a message counts down, the first button is called **Approve now**. The Overdeck app shows no buttons on the notification.
+
+An Overdeck app from before this version shows the notification too, but does not have the list. A tap opens Needs you there. Nothing is lost: the message keeps waiting until you decide in the dashboard, in the phone's browser or in an updated app, or until its countdown ends.
 
 ## Limits
 
-- One person can have 5 messages waiting, and the list holds 200. The writer hears when there is no more room.
-- A message that you do not decide within 7 days ends, and the writer hears that nothing ran. A held answer ends in the same way and is not posted.
-- 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer. An approved message with files names there which were passed on, and which were not and why.
+- One person can have 5 messages waiting, and the list holds 200. The writer hears when there is no more room. Messages that count down are among them.
+- A message that you do not decide within 7 days ends, and the writer hears that nothing ran. A held answer ends in the same way and is not posted. So does a message that a conversation prepared, but nobody in the channel or space hears of that.
+- One prepared message waits for each conversation and channel or space.
+- 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer. An approved message with files names there which were passed on, and which were not and why. An answer names the files that were sent.
 - Of a comment in Linear, GitHub, Jira or Rally, Overdeck then keeps its number, its issue and whether you approved it, without text or name. So a declined comment stays held back.
 
 ## Who can decide
 
-Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide. There is no command and no MCP tool for it.
+Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. The same is true for the [steps of a managed bot](#steps-of-a-managed-bot). An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide, and neither can they switch on or change [automatic approval](#approve-automatically-after-a-countdown). There is no command and no MCP tool for it. The tool with which a conversation prepares a message only puts it into the list. It decides nothing.
 
 This keeps agents out that work through Overdeck. It is not a wall against every program on the computer: with [agent isolation](/configuration/agent-isolation) off, a process that runs as your own user can read Overdeck's database and the files that wait.
 

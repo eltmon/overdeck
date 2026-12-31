@@ -9,8 +9,30 @@ import {
   resumeCrashedWorkAgents,
   type CrashedWorkResumeDeps,
 } from '../../../../src/lib/cloister/crashed-work-resume.js';
+// Imported here so that the first tick's lazy import of the governor is quick.
+import { readGovernorReserves, resetGovernorModeForTests } from '../../../../src/lib/cloister/memory-governor.js';
 import { buildSuspendedAgentEvents } from '../../../../src/lib/cloister/agent-status-events.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
+
+// PAN-8335: a test can turn the host into Windows: its reading, no CPU PSI, no load.
+const windows = vi.hoisted(() => ({ reading: null as { totalBytes: number; freeBytes: number } | null }));
+vi.mock('../../../../src/dashboard/server/services/proc-memory.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/dashboard/server/services/proc-memory.js')>();
+  return {
+    ...actual,
+    readProcMemory: async () => (windows.reading
+      ? actual.windowsMemorySnapshot(windows.reading.totalBytes, windows.reading.freeBytes)
+      : actual.readProcMemory()),
+  };
+});
+vi.mock('../../../../src/lib/system-health/cpu-psi.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/system-health/cpu-psi.js')>();
+  return { ...actual, readCpuPsi: async () => (windows.reading ? { someAvg10: null, someAvg60: null } : actual.readCpuPsi()) };
+});
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return { ...actual, platform: () => (windows.reading ? 'win32' : actual.platform()) };
+});
 
 const T0 = Date.parse('2026-11-15T12:02:49.000Z');
 const TICK = 60_000;
@@ -408,5 +430,37 @@ describe('after a start in low-data mode (PAN-7396)', () => {
     releaseStartHold();
     await runTicks(deps, 3, T0 + 3 * TICK);
     expect(deps.resumeAgent).not.toHaveBeenCalled();
+  });
+});
+
+describe('resumeCrashedWorkAgents on Windows (PAN-8335)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    __resetCrashedWorkResumeStateForTests();
+    resetGovernorModeForTests();
+  });
+  afterEach(() => {
+    windows.reading = null;
+    resetGovernorModeForTests();
+    vi.useRealTimers();
+  });
+
+  it('waits with little memory and resumes with enough, through the real governor', async () => {
+    const { hardBytes, recoveryBytes } = readGovernorReserves();
+    const enough = recoveryBytes + 1024 ** 3;
+    windows.reading = { totalBytes: 2 * enough, freeBytes: hardBytes / 2 };
+    const { deps } = deadHost([workAgent('agent-pan-5337')]);
+    const { memoryAdmits: _stub, ...withRealGovernor } = deps;
+
+    const waiting = await runTicks(withRealGovernor, 3);
+
+    expect(deps.resumeAgent).not.toHaveBeenCalled();
+    expect(waiting.flat()).toContainEqual(expect.stringContaining('the memory governor does not admit (band hard'));
+
+    windows.reading = { totalBytes: 2 * enough, freeBytes: enough };
+    await runTicks(withRealGovernor, 1, T0 + 3 * TICK);
+
+    expect(deps.resumeAgent).toHaveBeenCalledWith('agent-pan-5337');
   });
 });

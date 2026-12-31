@@ -20,7 +20,7 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 
 import { panCliInvocation } from './pan-cli-invocation.js';
 import { getOverdeckHome } from './paths.js';
@@ -129,18 +129,36 @@ function defaultIsExecutableFile(path: string): boolean {
   }
 }
 
+export interface FindExecutableDeps {
+  isExecutableFile?: (path: string) => boolean;
+  platform?: NodeJS.Platform;
+  /** Windows only. Default `process.env.PATHEXT`. */
+  pathExt?: string;
+}
+
+/** On Windows a program is found by an extension of PATHEXT, and a file without one does not start. */
+function fileNamesOf(name: string, pathExt: string): string[] {
+  const extensions = pathExt.split(';').filter(Boolean).map((extension) => extension.toLowerCase());
+  return extensions.includes(win32.extname(name).toLowerCase()) ? [name] : extensions.map((extension) => `${name}${extension}`);
+}
+
 /** First executable `name` found on `pathEnv`, or `null` if there is none. */
 export function findExecutableOnPath(
   name: string,
   pathEnv: string | undefined,
-  deps: { isExecutableFile?: (path: string) => boolean } = {},
+  deps: FindExecutableDeps = {},
 ): string | null {
   if (!pathEnv) return null;
   const isExecutableFile = deps.isExecutableFile ?? defaultIsExecutableFile;
-  for (const segment of pathEnv.split(':')) {
+  const windows = (deps.platform ?? process.platform) === 'win32';
+  const paths = windows ? win32 : posix;
+  const names = windows ? fileNamesOf(name, deps.pathExt ?? process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD') : [name];
+  for (const segment of pathEnv.split(paths.delimiter)) {
     if (!segment) continue;
-    const candidate = join(segment, name);
-    if (isExecutableFile(candidate)) return candidate;
+    for (const fileName of names) {
+      const candidate = paths.join(segment, fileName);
+      if (isExecutableFile(candidate)) return candidate;
+    }
   }
   return null;
 }
