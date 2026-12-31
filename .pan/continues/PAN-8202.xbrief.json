@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8202",
   "created": "2026-12-31T00:47:00.540Z",
-  "updated": "2026-12-31T00:55:08.690Z",
+  "updated": "2026-12-31T00:55:59.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,10 @@
     "variants.ac1": {
       "status": "completed",
       "doneAt": "2026-12-31T00:55:08.690Z"
+    },
+    "variants.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:55:59.692Z"
     }
   }
 }
