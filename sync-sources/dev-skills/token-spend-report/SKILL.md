@@ -22,9 +22,8 @@ Overdeck token spend report published at
 ## Non-Negotiables
 
 - Use `~/.overdeck/costs/events.jsonl` as the single report data source.
-- Aggregate in file order. The sums and per-key totals do not depend on event
-  order; only the sorted outputs (`monthly`, `dailyCosts`) need chronological
-  order, applied after aggregation.
+- Read in file order. The duplicate check for calls without IDs depends on
+  the last matching row kept. Sort daily and monthly totals after aggregation.
 - Run `pan cost backfill` first. Use dry-run first, then `pan cost backfill --write`
   when the dry-run summary is sane: look at `Cost`, and at the models under
   `Without a price`, which add calls and tokens but no dollars. `--write` is safe while the dashboard runs: it
@@ -54,10 +53,9 @@ Check the current coverage file when present:
 test -f docs/token-spend-report/coverage.json && cat docs/token-spend-report/coverage.json
 ```
 
-Preserve the report's existing dark visual system and chart structure unless the
+Preserve the report's existing dark visual system and charts unless the
 user asks for a redesign. In particular, keep the monthly cost chart as a bar
-chart with `borderRadius: 6` and `borderSkipped: false`, and keep the subscription
-comparison labels unchanged.
+chart with `borderRadius: 6` and `borderSkipped: false`, and label costs as pay-per-use equivalents.
 
 ## Backfill First
 
@@ -75,42 +73,67 @@ regenerating the HTML.
 
 ## Extract Data
 
-Aggregate from `~/.overdeck/costs/events.jsonl` only:
+Stream the log in file order from the repo root. By default the command
+captures the current length for a fresh report. To check an existing snapshot,
+set `REPORT_BYTES` to `canonicalEventsJsonl.bytes` from its `coverage.json`
+if the log still has the same prefix. Never load the entire log into memory.
 
 ```bash
-node <<'NODE'
-const fs = require('fs');
-const readline = require('readline');
-const path = `${process.env.HOME}/.overdeck/costs/events.jsonl`;
-(async () => {
-  // Stream line by line: the log is past V8's 512 MiB string cap (PAN-6090).
-  const total = { cost: 0, calls: 0, tokens: 0 };
-  const rl = readline.createInterface({ input: fs.createReadStream(path), crlfDelay: Infinity });
-  for await (const line of rl) {
-    if (!line) continue;
-    const e = JSON.parse(line);
-    total.cost += Number(e.cost || 0);
-    if (!e.correction) total.calls += 1; // a correction adds cost to earlier calls
-    total.tokens += Number(e.input || 0) + Number(e.output || 0)
-      + Number(e.cacheRead || 0) + Number(e.cacheWrite || 0);
+node --input-type=module <<'NODE'
+import fs from 'node:fs';
+import readline from 'node:readline';
+const path = process.env.HOME + '/.overdeck/costs/events.jsonl';
+const bytes = Number(process.env.REPORT_BYTES ?? fs.statSync(path).size);
+const input = fs.createReadStream(path, { end: bytes - 1 });
+const seen = new Set(), lastKept = new Map();
+const total = { cost: 0, calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const skipped = { invalid: 0, repeatedId: 0, window: 0, cumulative: 0 };
+for await (const line of readline.createInterface({ input, crlfDelay: Infinity })) {
+  if (!line) continue;
+  let e;
+  try { e = JSON.parse(line); } catch { skipped.invalid++; continue; }
+  if (e.type && e.type !== 'cost') continue;
+  if (!e.ts) { skipped.invalid++; continue; }
+  const id = e.requestId || '';
+  const cost = Number(e.cost || 0);
+  // Corrections adjust prior usage and bypass the call filters.
+  if (!e.correction) {
+    if (id) {
+      if (seen.has(id)) { skipped.repeatedId++; continue; }
+      seen.add(id);
+    } else {
+      const key = [e.agentId, e.issueId, e.model, e.input, e.output, e.cacheRead, e.cacheWrite].map(String).join('|');
+      const time = Date.parse(e.ts);
+      const last = lastKept.get(key);
+      if (last !== undefined && Math.abs(time - last) < 60000) { skipped.window++; continue; }
+      lastKept.set(key, time);
+    }
+    // Exclude cumulative Codex counters. Keep named models without a price.
+    if ((!e.model || e.model === 'unknown') && cost === 0) { skipped.cumulative++; continue; }
   }
-  console.log(total);
-})();
+  const calls = e.correction ? 0 : id.endsWith('#removed') ? -1 : 1;
+  const raw = Number(e.input || 0), cacheRead = Number(e.cacheRead || 0);
+  const uncached = id.startsWith('codex:') ? Math.max(0, raw - cacheRead) : raw;
+  const output = Number(e.output || 0), cacheWrite = Number(e.cacheWrite || 0);
+  total.cost += cost;
+  total.calls += calls;
+  total.input += uncached;
+  total.output += output;
+  total.cacheRead += cacheRead;
+  total.cacheWrite += cacheWrite;
+}
+const tokens = total.input + total.output + total.cacheRead + total.cacheWrite;
+console.log({ bytes, skipped, total, tokens });
 NODE
 ```
 
-Aggregate `models`, `providers`, `stages`, and `monthly` inside this same
-streaming loop; never collect all events into an array or read the file with
-`readFileSync`, because the log is larger than Node's 512 MiB string limit.
+Use the same filtered rows and adjusted fields for each breakdown. Round costs
+only after summing. Preserve these keys in `reportData`:
 
-For the report data object, compute:
-
-- `models`: top 10 by cost, with token totals.
-- `providers`: provider cost totals.
-- `stages`: `sessionType` cost totals.
-- `monthly`: `YYYY-MM` cost totals sorted chronologically.
-- `issues`: top 15 by `issueId`, with cost, calls, and average cost per call.
-- `dailyCosts`: `YYYY-MM-DD` cost totals sorted chronologically.
+- `models`: top 10 by cost, with calls and token totals.
+- `providers` and `sessionTypes`: costs and calls by provider and session type.
+- `monthly` and `daily`: costs by UTC month and date, sorted chronologically.
+- `topIssues`: top 15 by cost, with calls. The page computes cost per call.
 
 Fetch issue titles from the Overdeck repo when useful:
 
@@ -124,12 +147,17 @@ Use descriptive placeholders for `UNKNOWN`, test issues, or non-GitHub IDs.
 
 Edit `docs/token-spend-report/index.html`:
 
-- Update hero counters from the extracted totals.
+- Update the date range and summary from the extracted totals.
 - Replace the full `reportData` object, preserving the variable name.
-- Preserve existing card and chart structure.
-- Keep the coverage banner prominent and orange/warning-styled.
+- Keep the summary and monthly chart first. Omit unmeasured savings and feature claims.
+- Keep coverage dates and the source in the expandable methodology near the end.
 - Keep the archival note stating the pre-rebrand era was deliberately not imported.
 - Do not claim continuity with the old $54k figure.
+
+Update `docs/token-spend-report/coverage.json` with the byte count, scan results,
+duplicate counts, corrections and any errors. Keep prior runs. Update the
+snapshot dates, totals and explorer ref in `reference/token-spend-report.mdx`
+to match the embedded report.
 
 If updating `fileGrowth`, use true git tree snapshots, not per-commit churn:
 
@@ -170,9 +198,9 @@ confirm there are no console errors.
 
 ## Codebase Timelapse Data
 
-The Codebase Timelapse section has the Gource video and an "Explore it live"
-view: the `@overdeck/timelapse` player (`packages/timelapse/`) reading a
-committed snapshot of the git history. Regenerate the snapshot on every report
+Use only the `@overdeck/timelapse` explorer. Check that scrolling it into view
+starts playback without a click and reduced motion leaves it paused.
+Keep the archived video for offline comparison only. Regenerate the snapshot on every report
 refresh:
 
 ```bash

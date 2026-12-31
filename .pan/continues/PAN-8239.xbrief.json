@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "issueId": "PAN-8239",
+  "created": "2026-12-31T00:00:03.223Z",
+  "updated": "2026-12-31T00:26:25.885Z",
+  "gitState": {
+    "branch": "feature/pan-8239",
+    "sha": "9c04a0c6ac9",
+    "dirty": false
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Load history only when visible so the visitor sees playback from the beginning.",
+      "recordedAt": "2026-12-31T00:00:03.223Z"
+    },
+    {
+      "id": "D2",
+      "recordedAt": "2026-12-31T00:26:25.885Z",
+      "summary": "Review expanded guidance.ac1 to include reference/token-spend-report.mdx, which embeds the report and repeats its totals and refresh instructions. Record the user-visible change in changelog.d/pan-8239.md and document the missing transcript in coverage.json."
+    }
+  ],
+  "hazards": [],
+  "tasksMapping": {},
+  "agentModel": "agent:codex",
+  "items": {
+    "snapshot": {
+      "status": "completed",
+      "claimedBy": "conv-20261230-9019",
+      "claimedAt": "2026-12-31T00:07:09.251Z",
+      "doneAt": "2026-12-31T00:13:45.332Z"
+    },
+    "guidance": {
+      "status": "completed",
+      "claimedBy": "conv-20261230-9019",
+      "claimedAt": "2026-12-31T00:07:20.907Z",
+      "doneAt": "2026-12-31T00:13:46.453Z"
+    },
+    "summary": {
+      "status": "completed",
+      "claimedBy": "conv-20261230-9019",
+      "claimedAt": "2026-12-31T00:07:22.012Z",
+      "doneAt": "2026-12-31T00:13:47.459Z"
+    },
+    "snapshot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:13:45.332Z"
+    },
+    "guidance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:13:46.453Z"
+    },
+    "summary.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:13:47.459Z"
+    },
+    "explorer": {
+      "status": "completed",
+      "claimedBy": "conv-20261230-9019",
+      "claimedAt": "2026-12-31T00:13:48.291Z",
+      "doneAt": "2026-12-31T00:14:31.825Z"
+    },
+    "explorer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:14:31.825Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-31T00:24:09Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8239\n\n# Review — PAN-8239\n## Verdict: CHANGES REQUESTED — `reference/token-spend-report.mdx` still tells the refresher to keep the coverage banner and describes the removed report\n## Context\n- Run ID: agent-pan-8239-review-7a2f7b0c\n- Manifest: .pan/review/agent-pan-8239-review-7a2f7b0c/context.json\n- Branch / workspace: feature/pan-8239, workspaces/feature-pan-8239 (PR #8241)\n- HEAD reviewed: 7a2f7b0cc1855e73f5edba775b156b92c44d1ef2\n- Base / prior cycle SHA: 9c04a0c6ac9 / none\n\n## Blocking Findings\n### [requirements] The public docs page still gives the old refresh instructions — `reference/token-spend-report.mdx:86`\n- Severity: !\n- Classification / requirement scope: implementation defect with a contributing specification gap; in_pr_scope (guidance.ac1)\n- Trigger and changed-code connection: this page embeds the changed report in an iframe and documents both its content and its refresh procedure. The branch rewrites the report but does not touch the page.\n- Expected: \"Refresh instructions describe the single explorer and do not restore the warning banner.\"\n- Observed:\n  - Line 86, a refresh step: \"It updates `docs/token-spend-report/index.html`, keeping the coverage banner ...\". This contradicts the updated SKILL.md and the acceptance criterion.\n  - \"Key Sections\" lists sections this branch removed: Coverage Boundary, Executive Summary, Archive vs Reconstruction, Cache Savings, Cost Reduction Features (\"RTK, Caveman and TLDR\"), GitHub Actions CI Cost, Cost-Saving Features, and \"The Gource video ... and an interactive player\".\n  - \"What's Inside\" says data runs to December 18 and that the 60-second rule drops 202,413 rows (about $28.5k). coverage.json now says 16,017 rows and $2,549.15.\n  - \"Data Freshness\" gives 2026-12-18, 1,940,706 calls, $178,591, 22,278 commits, snapshot 42479cefd328. The embedded report shows 2,117,609 calls, $236,059, 23,651 commits, snapshot 9c04a0c6ac9.\n- Impact: after merge, one public page shows the new report and, below it, totals about $57k lower and a list of sections that do not exist. A person who follows its steps restores the banner this issue removes.\n- Evidence: static read of the page; `git diff origin/main...HEAD --name-only` has no .mdx file. The previous refresh (576eb507749, #6671) updated this page together with the report.\n- Fix: update the intro, \"What's Inside\", \"Key Sections\", refresh steps 4 to 6 and \"Data Freshness\" to match the new report. Spec note: the `guidance` item's files_scope lists only SKILL.md and the package README. Leave the pushed spec alone and record the added file in the continue file or PR text.\n\n## Non-blocking Findings\n- `~` SKILL.md \"Extract Data\" does not reproduce the published method. Its snippet does not deduplicate, does not leave out the 30,948 cumulative Codex rows, and does not subtract cached Codex input. The published totals need all three, as coverage.json records. Mostly pre-existing; worth adding since the skill is being edited.\n- `~` coverage.json records one Claude Code backfill error with no cause. The skill says to investigate non-zero errors. It is disclosed there and in the PR text.\n- `?` No `changelog.d/pan-8239.md`. Add one if the public report counts as a user-facing change.\n- CodeRabbit: skipped, no findings to verify.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| docs/token-spend-report/index.html | Reviewed in full: data, charts, tables, loader, retry, CSS; rendered at 1280 and 390 px |\n| docs/token-spend-report/coverage.json | Reviewed; totals recomputed from the log |\n| docs/token-spend-report/timelapse/data.json | Checked by replay against the ref's tree |\n| docs/token-spend-report/timelapse/player.js | Generated bundle; byte-identical to packages/timelapse/dist/timelapse.global.js. Not read line by line |\n| packages/timelapse/README.md | Reviewed |\n| scripts/token-report/{measure-timelapse-fps,report-server,shoot-timelapse}.mjs | Reviewed; compare-timelapse.mjs, unchanged, also calls openLiveView and stays compatible |\n| sync-sources/dev-skills/token-spend-report/SKILL.md | Reviewed |\n| tests/e2e/browser/token-report-timelapse.slow.test.ts | Reviewed and run |\n| .pan/specs, .pan/continues | Reviewed as requirements and state |\n\n- Correctness: the observer disconnects before loading, so there is one mount. A failed fetch shows the retry button, and retry reuses the loaded script.\n- Security: static page. Values reach the DOM through textContent; the issue link accepts only `PAN-<digits>`. No email-shaped string or unmapped author in data.json. No new dependency.\n- Performance: history (929 KB gzipped) and player (66 KB) load only when the explorer is visible. No video is requested.\n\n| Acceptance criterion | Status | Evidence |\n| --- | --- | --- |\n| Chart agrees with headline; no warning, tool claims or CI estimates | Met | Monthly sum $236,059.24 against $236,059.25; full read of the page and browser test |\n| Final tree matches the ref; size and author checks | Met | 23,678 alive and 23,678 in the tree, 0 missing, 0 extra; both files within budget |\n| Plays on scroll, paused for reduced motion, retry works, no video | Met | Browser tests |\n| Refresh instructions describe the single explorer, no banner | Unmet | SKILL.md is correct; reference/token-spend-report.mdx:86 is not |\n\nNon-goals respected: no agent configuration or pricing change; recordings kept.\n\n## Verification\n- `VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner` on token-report-timelapse.slow.test.ts and pages-workflow.test.ts: 2 files, 16 tests passed.\n- Recomputed from the first 2,558,641 lines of events.jsonl: cost $236,059.25, every monthly and provider cost, 2,117,609 calls, correction counts, both duplicate counts, and output, cache-read and cache-write tokens all match.\n- Input tokens: my approximation of the cached-Codex subtraction lands within about 0.3% of the published 10.32B. The exact rule was not available, so this one figure is not reproduced exactly.\n- Git at 9c04a0c6ac9: 23,687 files, 23,651 commits and all monthly commit counts match.\n- Full-page render with the CDN available: charts draw, no console errors, no horizontal overflow at either width.\n- Not run: fps measurement, screenshot and comparison scripts, full suite. `lint:effect-diagnostics` not applicable (no Effect or compiler configuration change).\n- CI on this head: `dist` and `integrations` pass; test, lint and other jobs were pending when checked, so unverified.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8239/.pan/review/agent-pan-8239-review-7a2f7b0c/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8239 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import {
   parseBillingConfig,
   relayPair,
 } from '../../../../services/account/src/billing/catalog.ts';
+import { ANNUAL_OPTION, FOUNDING_OPTION, MONTHLY_OPTION, RELAY_OPTION } from '../../../../services/account/src/billing/page-sections.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 
 const PRODUCT_IDS = {
@@ -104,5 +105,18 @@ describe('billing catalog (PAN-4294 billing-schema-catalog)', () => {
       '$60 a year (founding price)',
       '$90 a year with the relay (founding price)',
     ]);
+  });
+
+  it('every price text shows its number of cents (PAN-8156)', () => {
+    const cents = (text: string) => Number(/^\$(\d+) a (month|year)\b/.exec(text)?.[1]) * 100;
+    for (const key of PRODUCT_KEYS) expect(cents(PRODUCTS[key].priceText), key).toBe(PRODUCTS[key].priceCents);
+    // The choices on the account page say the same prices, the relay as what it adds.
+    expect(cents(MONTHLY_OPTION)).toBe(PRODUCTS.anywhere_monthly.priceCents);
+    expect(cents(ANNUAL_OPTION)).toBe(PRODUCTS.anywhere_annual.priceCents);
+    expect(cents(FOUNDING_OPTION)).toBe(PRODUCTS.founding_annual.priceCents);
+    const [monthly, annual] = [...RELAY_OPTION.matchAll(/\+\$(\d+) a (?:month|year)/g)].map((m) => Number(m[1]) * 100);
+    expect(PRODUCTS.anywhere_monthly_relay.priceCents - PRODUCTS.anywhere_monthly.priceCents).toBe(monthly);
+    expect(PRODUCTS.anywhere_annual_relay.priceCents - PRODUCTS.anywhere_annual.priceCents).toBe(annual);
+    expect(PRODUCTS.founding_annual_relay.priceCents - PRODUCTS.founding_annual.priceCents).toBe(annual);
   });
 });

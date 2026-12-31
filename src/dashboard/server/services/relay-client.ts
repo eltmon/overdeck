@@ -9,14 +9,13 @@
  * to whatever else answers.
  */
 import type { Duplex } from 'node:stream';
-import { RELAY_CAP_MESSAGE, type DirectoryToMachineFrame, type MachineToDirectoryFrame, type RelayStatus } from '@overdeck/contracts';
+import { RELAY_CAP_MESSAGE, RELAY_PLAN_MESSAGE, type DirectoryToMachineFrame, type MachineToDirectoryFrame, type RelayStatus } from '@overdeck/contracts';
 
 import { relayUsageSampler } from '../../../lib/telemetry/anywhere.js';
 
 export const RELAY_REPORT_INTERVAL_MS = 60_000;
 /** The directory accepts at most 1e9 bytes per report. */
 export const MAX_REPORT_BYTES = 1_000_000_000;
-export const RELAY_PLAN_MESSAGE = 'The relay needs the relay plan';
 
 /** A relay data channel's raw transport with its byte counters (an `RtcDuplex`). */
 export type MeteredTransport = Duplex & { bytesIn: number; bytesOut: number };

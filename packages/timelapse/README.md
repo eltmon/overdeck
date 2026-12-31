@@ -6,7 +6,7 @@ An interactive, Gource-style timelapse of a git repository that runs in the brow
 - a Node data builder that reads `git log` into the timelapse data format;
 - the `overdeck-timelapse build` CLI, which writes a self-contained HTML page for any repository.
 
-It is written from scratch for Overdeck and released under the [MIT license](LICENSE). The token spend report's "Explore it live" view uses it.
+It is written from scratch for Overdeck and released under the [MIT license](LICENSE). The token spend report starts the explorer when it scrolls into view. With reduced motion enabled, press Play to start.
 
 ## Install
 
