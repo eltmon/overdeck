@@ -1540,3 +1540,6 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **A new advisory turns main red without a change of ours.** The way is an exception with a proof for each advisory and an end date, not a version younger than 7 days.
 - **Large foundations wait for a release that is about to go:** Electron 45 (#8075) and Effect 4.2.2 (PAN-4551) stay drafts until 0.103.0 is out.
 - **The clean-up of settings copies visits only registered projects.** I looked for the setting names, never the values, to find the four files that were left.
+
+- 2026-12-31: a message that `pan tell` saves for a stopped agent was never delivered on resume; the only reader is `pan monitor`, which no agent runs (PAN-8371). Until that is live: after a resume, check the transcript for the message and send it again.
+- 2026-12-31: compare what I say is open with `list_pending_input`. Two questions were not in the operator's list (PAN-8359, PAN-8361).
