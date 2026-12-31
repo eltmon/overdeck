@@ -207,6 +207,9 @@ jobs:
           path: |
             ${{ runner.temp }}/bare-host/result.json
             ${{ runner.temp }}/bare-host/*.log
+            ${{ runner.temp }}/bare-host/home/.overdeck/logs/*.log
+          # .overdeck is a hidden folder, which the action leaves out without this.
+          include-hidden-files: true
           if-no-files-found: warn
 
   # PAN-8103: the first conversation of a new user, in a container without git,
@@ -399,6 +402,9 @@ jobs:
           path: |
             ${{ runner.temp }}/bare-host/result.json
             ${{ runner.temp }}/bare-host/*.log
+            ${{ runner.temp }}/bare-host/home/.overdeck/logs/*.log
+          # .overdeck is a hidden folder, which the action leaves out without this.
+          include-hidden-files: true
           if-no-files-found: warn
 
   # PAN-5176: the known-bad canary. Smoke @overdeck/core@0.81.0, the last

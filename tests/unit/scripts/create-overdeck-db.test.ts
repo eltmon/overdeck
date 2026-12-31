@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type SqliteDatabase } from '../../../src/lib/database/driver.js';
 import { LEGACY_DB_FILENAME } from '../../../src/lib/legacy-names.js';
-import { createOverdeckDatabase, getOverdeckDatabasePath, OVERDECK_TABLE_COUNT } from '../../../scripts/create-overdeck-db.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../src/lib/overdeck/infra.js';
+import {
+  createOverdeckDatabase,
+  getOverdeckDatabasePath,
+  OVERDECK_MIGRATION_PATH,
+  OVERDECK_TABLE_COUNT,
+} from '../../../scripts/create-overdeck-db.js';
 
 const previousHome = process.env.OVERDECK_HOME;
 let tempDirs: string[] = [];
@@ -29,7 +35,17 @@ function tableNames(db: SqliteDatabase): string[] {
     .map((row) => row.name);
 }
 
+/** A creation that fails at its last statement, after every table was made. */
+function cutOffCreation(dir: string): string {
+  const migrationPath = join(dir, 'broken.sql');
+  writeFileSync(migrationPath, `${readFileSync(OVERDECK_MIGRATION_PATH, 'utf8')}\n--> statement-breakpoint\nNOT SQL;`);
+  const dbPath = join(dir, 'overdeck.db');
+  expect(() => createOverdeckDatabase({ dbPath, migrationPath })).toThrow(/syntax error/i);
+  return dbPath;
+}
+
 afterEach(() => {
+  closeOverdeckDatabase();
   process.env.OVERDECK_HOME = previousHome;
   for (const dir of tempDirs) {
     rmSync(dir, { recursive: true, force: true });
@@ -74,6 +90,28 @@ describe('createOverdeckDatabase', () => {
     } finally {
       db.close();
     }
+  });
+
+  it('leaves no table when a statement fails', () => {
+    const dbPath = cutOffCreation(makeTempDir());
+
+    const db = openDatabase(dbPath);
+    try {
+      expect(tableNames(db)).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('a creation that was cut off is completed by the next open', () => {
+    const home = makeTempDir();
+    process.env.OVERDECK_HOME = home;
+    cutOffCreation(home);
+
+    const tables = tableNames(getOverdeckDatabase());
+
+    expect(tables).toContain('events');
+    expect(tables).toContain('flywheel_substrate_bugs');
   });
 
   it('enforces foreign keys when PRAGMA foreign_keys=ON', () => {

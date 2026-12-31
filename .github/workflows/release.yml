@@ -328,6 +328,9 @@ jobs:
           path: |
             ${{ runner.temp }}/bare-host/result.json
             ${{ runner.temp }}/bare-host/*.log
+            ${{ runner.temp }}/bare-host/home/.overdeck/logs/*.log
+          # .overdeck is a hidden folder, which the action leaves out without this.
+          include-hidden-files: true
           if-no-files-found: warn
 
   npm:

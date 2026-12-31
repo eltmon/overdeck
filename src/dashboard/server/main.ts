@@ -178,8 +178,9 @@ await initTrackerConfigCache().catch(err => {
 try {
   const overdeckDbPath = getOverdeckDatabasePath();
   if (!existsSync(overdeckDbPath)) {
+    const startedAt = performance.now();
     createOverdeckDatabase({ dbPath: overdeckDbPath });
-    console.log(`[overdeck] Created overdeck.db at ${overdeckDbPath}`);
+    console.log(`[boot-timing] overdeck.db created in ${Math.round(performance.now() - startedAt)}ms at ${overdeckDbPath}`);
   }
 } catch (err) {
   // Non-fatal: dashboard continues with whatever data is in overdeck.db.

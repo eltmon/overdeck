@@ -38,6 +38,7 @@ import { ensureCostSessionRollup } from './cost-session-rollup.js';
 import { ensureCostAgentRollup } from './cost-agent-rollup.js';
 import { DELIVERY_TIMELINES_DDL } from './delivery-timelines-schema.js';
 import { EPIC_ITEMS_DDL } from './epic-items-schema.js';
+import { applyOverdeckInitMigration } from './init-migration.js';
 import { MESSAGE_ORIGINS_DDL } from './message-origins-schema.js';
 import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
 import { REVIEW_RECORDS_DDL } from './review-records-schema.js';
@@ -70,23 +71,6 @@ let overdeckDbSync: { path: string; db: SqliteDatabase } | null = null;
 // PAN-6436: shared writable-connection PRAGMAs (auto_vacuum is set before WAL by applyConnectionPragmas).
 const OVERDECK_WRITE_PRAGMAS = { foreignKeys: true, mmapSizeBytes: 268_435_456, incrementalAutoVacuum: true } as const;
 let overdeckReadOnlyDbSync: { path: string; db: SqliteDatabase } | null = null;
-
-function runOverdeckMigrationSync(db: SqliteDatabase): void {
-  // PAN-3917: the sentinel used to be the `agents` table, but the pipeline-state
-  // mirror tables (agents, review_status, ...) are dropped by
-  // dropPipelineStateMirrorTablesSync below. `events` is drizzle-owned and never
-  // dropped, so it stays a valid fresh-vs-existing signal.
-  const row = db
-    .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'events'`)
-    .get();
-  if (row) return;
-
-  const migration = readFileSync(OVERDECK_MIGRATION_PATH, 'utf8');
-  for (const statement of migration.split('--> statement-breakpoint')) {
-    const trimmed = statement.trim();
-    if (trimmed) db.exec(trimmed);
-  }
-}
 
 /**
  * Run one idempotent schema top-up without hiding unexpected SQLite failures.
@@ -676,7 +660,7 @@ export function getOverdeckDatabase(
   const db = openDatabase(dbPath);
   try {
     applyConnectionPragmas(db, { ...OVERDECK_WRITE_PRAGMAS, cacheSizeKiB: isMainThread ? 64_000 : 16_000 });
-    runOverdeckMigrationSync(db);
+    applyOverdeckInitMigration(db);
     ensureRuntimeIndexesSync(db);
     // Compile every required column/join without scanning conversation rows.
     db.prepare(`${LEGACY_CONVERSATION_SELECT} LIMIT 0`).all();
