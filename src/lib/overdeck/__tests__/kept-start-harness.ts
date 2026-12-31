@@ -92,7 +92,7 @@ export async function fakeDeps(world: FakeWorld, overrides: Partial<KeptStartDri
     startRuntime: vi.fn(async (input, seams = {}) => {
       try {
         if (world.launchError) throw new Error(world.launchError);
-        await (seams.placePane ?? ((place) => place()))(async () => {
+        await (seams.placePane ?? (<T>(place: () => Promise<T>) => place()))(async () => {
           world.launches.push(input.claudeSessionId);
           world.live.set(input.conv.name, input.claudeSessionId);
         });
