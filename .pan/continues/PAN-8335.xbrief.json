@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8335",
   "created": "2026-12-31T16:16:15.542Z",
-  "updated": "2026-12-31T16:16:15.543Z",
+  "updated": "2026-12-31T16:18:01.826Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "windows-memory-reading": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8335",
-      "claimedAt": "2026-12-31T16:16:15.542Z"
+      "claimedAt": "2026-12-31T16:16:15.542Z",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
     }
   }
 }
