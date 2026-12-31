@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8359",
   "created": "2026-12-31T21:06:01.685Z",
-  "updated": "2026-12-31T21:13:04.048Z",
+  "updated": "2026-12-31T21:13:06.077Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "record-protocol.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T21:13:04.047Z"
+    },
+    "question-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:13:06.076Z"
     }
   }
 }
