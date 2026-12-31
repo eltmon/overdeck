@@ -4,17 +4,17 @@
     "created": "2026-12-31T00:46:11.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8242: The one-hour Windows trial runs for nearly every pull request and holds up all other checks",
-    "updated": "2026-12-31T00:50:09.514Z"
+    "updated": "2026-12-31T00:51:17.283Z"
   },
   "plan": {
     "id": "pan-8242",
     "title": "The one-hour Windows trial runs for nearly every pull request and holds up all other checks",
-    "status": "proposed",
+    "status": "running",
     "uid": "a167e222-b626-4dcb-8e33-10eb16aa6644",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T00:46:11.000Z",
-    "updated": "2026-12-31T00:50:09.514Z",
+    "updated": "2026-12-31T00:51:17.283Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8242",
@@ -708,5 +708,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
