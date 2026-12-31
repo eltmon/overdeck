@@ -340,7 +340,8 @@ the 8 hours and 997 in the 7 days. Of the 1,577 minutes, 1,064 came from the
 `push` trigger on feature branches. The `windows-smoke` replay does not count a
 pull request that changes `.bun-version`, which now starts it too.
 
-`desktop-build.yml` stays as it is. It has no `push` trigger and one run per pull
+`desktop-build.yml` has none of these mistakes, so it stays as it is: it took
+4,181 minutes in that week. It has no `push` trigger and one run per pull
 request, and each of its runs belonged to a branch that changed one of its paths,
 or was started by hand. `bun.lock` is in its list on purpose, so the minutes of
 that week come from dependency updates.
