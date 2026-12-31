@@ -1,9 +1,10 @@
 /** Request-body parsing for POST /api/conversations (PAN-4486): project/cwd resolution and launch-context flags. */
 import { realpath, stat } from 'node:fs/promises';
 import { listProjectsAsync, type ProjectConfig } from '../projects.js';
+import { isWithin } from '../projects/path-containment.js';
 import { isCoreSkill } from '../skill-overrides/resolve.js';
 import type { ConversationLaunchContext } from './conversation-launch-context.js';
-import { isAbsoluteCwd, isInsideFolder } from './cwd-containment.js';
+import { isAbsoluteCwd } from './cwd-containment.js';
 
 /** A malformed create request; the route answers 400. */
 export class ConversationCreateInputError extends Error {}
@@ -97,6 +98,6 @@ export async function resolveConversationCreateTarget(
   if (!isAbsoluteCwd(cwd)) throw outside;
   const [realCwd, realProject] = await Promise.all([realpath(cwd).catch(() => null), realpath(resolved.cwd)]);
   if (realCwd === null || !(await stat(realCwd)).isDirectory()) throw outside;
-  if (!isInsideFolder(realProject, realCwd)) throw outside;
+  if (!isWithin(realProject, realCwd)) throw outside;
   return { cwd: realCwd, projectKey: resolved.key };
 }

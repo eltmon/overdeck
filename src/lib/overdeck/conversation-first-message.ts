@@ -25,6 +25,7 @@ import {
   hasConversationAttachment,
 } from '../../dashboard/server/services/conversation-attachments.js';
 import { modelSupportsImages } from '../model-capabilities.js';
+import { forwardSlashes } from '../projects/path-containment.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { ConversationSkillScopeQuery } from '../skill-overrides/conversation-scope.js';
 import {
@@ -87,10 +88,11 @@ export async function prepareFirstMessage(input: FirstMessageInput): Promise<Fir
 
   // Uploads are flat files in the draft folder, so each keeps its basename after the move.
   const conversationDir = getConversationAttachmentDir(conversationName);
-  const movedPaths = attachments.map((path) => join(conversationDir, basename(path)));
+  const movedPaths = attachments.map((path) => forwardSlashes(join(conversationDir, basename(path))));
   // PAN-6041: text that names a draft file by path (the browser notes envelope lists each
   // screenshot) must point where the move puts it, so a model without image input can read it.
-  const movedText = text.split(`${getConversationAttachmentDir(draftDirName)}/`).join(`${conversationDir}/`);
+  const movedText = text.split(`${forwardSlashes(getConversationAttachmentDir(draftDirName))}/`)
+    .join(`${forwardSlashes(conversationDir)}/`);
   const moveDraft = async (): Promise<string[]> => {
     await rename(getConversationAttachmentDir(draftDirName), conversationDir);
     return movedPaths;

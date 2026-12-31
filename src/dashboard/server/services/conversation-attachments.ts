@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { ALLOWED_ATTACHMENT_EXTENSIONS } from '../../../lib/overdeck/attachment-extensions.js';
 import { DRAFT_ATTACHMENT_MAX_AGE_MS, isValidDraftId } from '../../../lib/overdeck/conversation-drafts.js';
+import { relativeInside } from '../../../lib/projects/path-containment.js';
 
 const CONVERSATION_ATTACHMENTS_DIR = 'conversation-attachments';
 
@@ -143,17 +144,11 @@ async function listConversationAttachmentPaths(name: string): Promise<string[]> 
   }
 }
 
-/** Synchronous containment check: does the normalized path start with the
- *  pre-resolved attachment directory prefix?  Uses resolve() (not realpath)
- *  so the check is I/O-free — safe because we are only cataloguing references
- *  in the JSONL, not accessing the filesystem. */
+/** Is the path below the pre-resolved attachment directory? It follows no links
+ *  (no realpath), so the check is I/O-free — safe because we are only
+ *  cataloguing references in the JSONL, not accessing the filesystem. */
 function isUnderAttachmentDir(resolvedAttachmentDir: string, attachmentPath: string): boolean {
-  try {
-    const normalized = resolve(attachmentPath);
-    return normalized.startsWith(`${resolvedAttachmentDir}/`);
-  } catch {
-    return false;
-  }
+  return Boolean(relativeInside(resolvedAttachmentDir, attachmentPath));
 }
 
 async function readSessionAttachmentBasenames(sessionFile: string, name: string): Promise<Set<string>> {
@@ -337,7 +332,8 @@ async function resolveForContainment(attachmentPath: string): Promise<string> {
     // nearest existing parent, then append the remaining segments.
     let dir = dirname(attachmentPath);
     const remaining = [basename(attachmentPath)];
-    while (dir !== '/' && dir !== '.') {
+    // The parent of `/`, of `.` and of a Windows drive is itself.
+    while (dirname(dir) !== dir) {
       try {
         const realDir = await realpath(dir);
         return join(realDir, ...remaining);
@@ -355,7 +351,7 @@ export async function isManagedConversationAttachmentPath(attachmentPath: string
   try {
     const attachmentsRoot = await realpath(getConversationAttachmentsRoot());
     const candidate = await resolveForContainment(attachmentPath);
-    return candidate.startsWith(`${attachmentsRoot}/`);
+    return Boolean(relativeInside(attachmentsRoot, candidate));
   } catch {
     return false;
   }
@@ -365,7 +361,7 @@ export async function isConversationAttachmentPath(name: string, attachmentPath:
   try {
     const attachmentDir = resolve(getConversationAttachmentDir(name));
     const candidate = await resolveForContainment(attachmentPath);
-    return candidate.startsWith(`${attachmentDir}/`);
+    return Boolean(relativeInside(attachmentDir, candidate));
   } catch {
     return false;
   }
@@ -375,7 +371,7 @@ export async function hasConversationAttachment(name: string, attachmentPath: st
   try {
     const attachmentDir = await realpath(getConversationAttachmentDir(name));
     const candidate = await resolveForContainment(attachmentPath);
-    if (!candidate.startsWith(`${attachmentDir}/`)) {
+    if (!relativeInside(attachmentDir, candidate)) {
       return false;
     }
     // Use the resolved path for existence check so dangling symlinks inside

@@ -30,6 +30,7 @@ import { Schema } from 'effect';
 import { getAgentDir } from '../../agents/agent-state-read.js';
 import { isValidDraftId } from '../../overdeck/conversation-drafts.js';
 import { getOverdeckHome } from '../../paths.js';
+import { forwardSlashes } from '../../projects/path-containment.js';
 import { NOTE_IMAGE_EXTENSIONS } from './note-store.js';
 
 /** Copies in `~/.overdeck/browser/sent/` older than this are deleted before the next agent send. */
@@ -152,7 +153,7 @@ async function copyNoteFiles(
   for (const [index, note] of notes.entries()) {
     let screenshot = note.screenshot;
     if (screenshot) {
-      const target = join(dir, `${randomUUID()}.png`);
+      const target = forwardSlashes(join(dir, `${randomUUID()}.png`));
       if (await copyIfPresent(screenshot.path, target)) {
         screenshot = { ...screenshot, path: target };
         copied.push(target);
@@ -163,7 +164,7 @@ async function copyNoteFiles(
     }
     const images: BrowserNoteImage[] = [];
     for (const image of note.images) {
-      const target = join(dir, `${randomUUID()}${NOTE_IMAGE_EXTENSIONS[image.mimeType] ?? extname(image.path)}`);
+      const target = forwardSlashes(join(dir, `${randomUUID()}${NOTE_IMAGE_EXTENSIONS[image.mimeType] ?? extname(image.path)}`));
       if (await copyIfPresent(image.path, target)) {
         images.push({ ...image, path: target });
         copied.push(target);
