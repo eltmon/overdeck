@@ -323,12 +323,13 @@ export const FlywheelOrderBookSummary = Schema.Struct({
 })
 export type FlywheelOrderBookSummary = typeof FlywheelOrderBookSummary.Type
 
-/** One PR merge on the default branch since local midnight (PAN-5283 D12). */
+/** One pull request that landed on the default branch since local midnight (PAN-5283 D12, PAN-7629). */
 export const FlywheelShippedMerge = Schema.Struct({
   sha: Schema.String,
   at: Schema.String,
   subject: Schema.String,
-  prNumber: Schema.Number,
+  /** Null only for a member of a merge-train batch, whose commit names no number. */
+  prNumber: Schema.NullOr(Schema.Number),
   prUrl: Schema.NullOr(Schema.String),
   issueId: Schema.NullOr(Schema.String),
   title: Schema.NullOr(Schema.String),
@@ -476,9 +477,9 @@ export function needsYouTick(
   }
 }
 
-/** Cards on the Deploy and Done-today lanes. */
-export function shippedCardCount(status: Pick<FlywheelDerivedStatus, "shipped">): number {
-  return status.shipped?.merges.length ?? 0
+/** The different issues shipped today; a pull request without an issue counts as one of its own. */
+export function shippedIssueCount(status: Pick<FlywheelDerivedStatus, "shipped">): number {
+  return new Set((status.shipped?.merges ?? []).map((merge) => merge.issueId ?? `#${merge.prNumber}`)).size
 }
 
 export const decodeFlywheelDerivedStatus = Schema.decodeUnknownSync(FlywheelDerivedStatus)

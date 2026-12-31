@@ -66,6 +66,17 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
       expect(drawer()).toBe('ACME-1482');
       close();
     }
+    // PAN-8072: the number, the title and the card are links; the row takes the focus, so those in it are no tab stops.
+    const links = within(row).getAllByRole('link');
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/issues/ACME-1482');
+      expect(link).toHaveAttribute('tabindex', '-1');
+      fireEvent.click(link);
+      expect(drawer()).toBe('ACME-1482');
+      close();
+    }
+    expect(screen.getByTestId('ticket-workspaces-card-acme-1482')).toHaveAttribute('href', '/issues/ACME-1482');
     expect(onSelectWorkspace).not.toHaveBeenCalled();
     const page = within(row).getByRole('button', { name: 'Open the folder of ACME-1482' });
     fireEvent.keyDown(page, { key: 'Enter' });

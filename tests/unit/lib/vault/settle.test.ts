@@ -155,6 +155,123 @@ describe('vault settle', () => {
     expect((await getOwned(nativePath))!.tail.lineCount).toBe(3);
   });
 
+  it('saves the whole conversation again when the backend has no record of it, as after a vault was emptied', async () => {
+    const first = await settle({ nativePath, harness: 'claude-code', store, keys, config });
+    if (first.verdict !== 'append') throw new Error('expected append');
+    store = await DirVaultStore.open(join(root, 'empty-backend'));
+    const idle = await settle({ nativePath, harness: 'claude-code', store, keys, config });
+    expect(idle).toMatchObject({ verdict: 'append', vaultId: first.vaultId, lines: 3, version: 1 });
+    expect(await settle({ nativePath, harness: 'claude-code', store, keys, config })).toMatchObject({ verdict: 'noop' });
+  });
+
+  describe('when a commit lands but its answer is lost', () => {
+    const save = () => settle({ nativePath, harness: 'claude-code', store, keys, config });
+    /** The next commit lands and is reported as offline. */
+    const loseAnswer = () => {
+      const real = store.casRef.bind(store);
+      vi.spyOn(store, 'casRef').mockImplementationOnce(async (...args) => {
+        expect(await real(...args)).toBe('ok');
+        throw new VaultOfflineError('the answer was lost');
+      });
+    };
+    const add = (text: string) => appendFileSync(nativePath, user(text, cwd) + '\n');
+    /** The texts of all records but `except`, each with its lines in order. */
+    async function saved(except?: string): Promise<string[][]> {
+      const all: string[][] = [];
+      for (const { name } of await store.listRefs('r/')) {
+        const record = (await readSessionRecord(name, (await store.readRef(name))!.value, keys)) as SessionRecord;
+        if (record.vaultId === except) continue;
+        const lines: string[] = [];
+        for (const id of record.log) lines.push(...(await decodeChunk((await store.getObject(id))!, id, keys)).lines);
+        all.push(lines.map((line) => JSON.parse(line).message.content).map((content) => (typeof content === 'string' ? content : content[0].text)));
+      }
+      return all;
+    }
+    const START = ['fix the parser bug', 'Looking into it.', 'thanks'];
+
+    it('the next save sees that its lines are there', async () => {
+      await save();
+      add('two');
+      loseAnswer();
+      expect(await save()).toMatchObject({ verdict: 'offline' });
+      expect(await save()).toMatchObject({ verdict: 'noop' });
+      expect((await getOwned(nativePath))!.tail.lineCount).toBe(4);
+      expect(await saved()).toEqual([[...START, 'two']]);
+    });
+
+    it('a save after more lines adds only those', async () => {
+      await save();
+      add('two');
+      loseAnswer();
+      await save();
+      add('three');
+      expect(await save()).toMatchObject({ verdict: 'append', lines: 1 });
+      expect(await saved()).toEqual([[...START, 'two', 'three']]);
+    });
+
+    it('the first save of a conversation makes one record', async () => {
+      loseAnswer();
+      expect(await save()).toMatchObject({ verdict: 'offline' });
+      add('two');
+      expect(await save()).toMatchObject({ verdict: 'append', lines: 1 });
+      expect(await saved()).toEqual([[...START, 'two']]);
+    });
+
+    it('a fork is made once', async () => {
+      const first = await save();
+      if (first.verdict !== 'append') throw new Error('expected append');
+      const name = refName('record', first.vaultId, keys.K_ref);
+      const before = (await store.readRef(name))!;
+      const moved: SessionRecord = { ...(await readRecord(first.vaultId)), owner: { environmentId: 'env-other', label: 'laptop' } };
+      expect(await store.casRef(name, before.version, await encryptRef(name, moved, keys))).toBe('ok');
+      add('two');
+      loseAnswer();
+      expect(await save()).toMatchObject({ verdict: 'offline' });
+      add('three');
+      expect(await save()).toMatchObject({ verdict: 'append', lines: 1 });
+      expect(await saved(first.vaultId)).toEqual([[...START, 'two', 'three']]);
+    });
+
+    it('a fork is made once although the other computer saved before the retry', async () => {
+      const first = await save();
+      if (first.verdict !== 'append') throw new Error('expected append');
+      const name = refName('record', first.vaultId, keys.K_ref);
+      const change = async (record: SessionRecord) =>
+        expect(await store.casRef(name, (await store.readRef(name))!.version, await encryptRef(name, record, keys))).toBe('ok');
+      const mine = await readRecord(first.vaultId);
+      // No settlement of the parent has the line count of this computer.
+      const [settlement] = mine.settlements;
+      const theirs: SessionRecord = { ...mine, owner: { environmentId: 'env-other', label: 'laptop' }, settlements: [{ ...settlement!, lines: 50 }] };
+      await change(theirs);
+      add('two');
+      loseAnswer();
+      expect(await save()).toMatchObject({ verdict: 'offline' });
+      const forkRefs = (await store.listRefs('r/')).filter((ref) => ref.name !== name);
+      expect(forkRefs).toHaveLength(1);
+      const fork = (await readSessionRecord(forkRefs[0]!.name, (await store.readRef(forkRefs[0]!.name))!.value, keys)) as SessionRecord;
+
+      await change({ ...theirs, settlements: [...theirs.settlements, { ...settlement!, lines: 51 }] });
+      add('three');
+      expect(await save()).toMatchObject({ verdict: 'append', vaultId: fork.vaultId, lines: 1 });
+      expect((await getOwned(nativePath))!.vaultId).toBe(fork.vaultId);
+      expect(await saved(first.vaultId)).toEqual([[...START, 'two', 'three']]);
+      add('four');
+      expect(await save()).toMatchObject({ verdict: 'append', vaultId: fork.vaultId, lines: 1 });
+      expect(await saved(first.vaultId)).toEqual([[...START, 'two', 'three', 'four']]);
+    });
+
+    it('a transcript that differs from what landed is still diverged', async () => {
+      await save();
+      add('two');
+      loseAnswer();
+      await save();
+      writeFileSync(nativePath, readFileSync(nativePath, 'utf8').replace('"two"', '"TWO"'));
+      add('three');
+      expect(await save()).toMatchObject({ verdict: 'diverged' });
+      expect(await saved()).toEqual([[...START, 'two']]);
+    });
+  });
+
   it('ac4: when another machine owns the record, new lines become a fork owned here', async () => {
     const first = await settle({ nativePath, harness: 'claude-code', store, keys, config });
     if (first.verdict !== 'append') throw new Error('expected append');

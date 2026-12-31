@@ -524,6 +524,32 @@ describe('the notification of "To approve" (PAN-7881)', () => {
       url: '/m?tab=to-approve&entry=m-1', tag: 'msg:m-1', issueId: null, ts: new Date(NOW).toISOString(),
     });
   });
+
+  it('names the time of a countdown on the phone and in ntfy, without a button, and tells of a try that failed (PAN-8246)', async () => {
+    const counting = { rule: { id: 'p-1', seconds: 30 }, countdown: { endsAt: new Date(NOW + 30_000).toISOString(), seconds: 30 }, stopped: null } as const;
+    pushToApprove([waiting()]);
+    pushToApprove([waiting({ automatic: counting })]);
+    expect(provider.sent.map(({ tag }) => tag)).toEqual(['msg:m-1', 'msg:m-1']);
+    const { buildPhonePushPayload } = await import('../../../../lib/push/native-provider.js');
+    expect(buildPhonePushPayload(provider.sent[1]!, 'machine-1')).toEqual({
+      v: 1, machine: 'machine-1', kind: 'approval', title: 'Approval · a message', body: 'A message goes on in 30 seconds unless you stop it.',
+      url: '/m?tab=to-approve&entry=m-1', tag: 'msg:m-1', issueId: null, ts: new Date(NOW).toISOString(),
+    });
+    // All that ntfy sends.
+    expect(provider.sent[1]!.publicTitle).toBe('Approval · a message goes on in 30 seconds');
+
+    pushToApprove([waiting({ status: 'sending', automatic: { ...counting, countdown: null } })]);
+    const failed = waiting({ lastError: 'Not sent: the project is gone.', automatic: { ...counting, countdown: null, stopped: 'failed' } });
+    pushToApprove([failed]);
+    pushToApprove([failed]);
+    expect(provider.sent.slice(2).map(({ body }) => body)).toEqual(['A message did not go on. It waits for your approval.']);
+    pushToApprove([]);
+    await vi.advanceTimersByTimeAsync(11_000);
+    const view = await getPushHistoryView();
+    expect(view).toHaveLength(3);
+    expect(view.filter(({ state }) => state === 'answered')).toEqual([]);
+    expect(JSON.stringify(view)).not.toMatch(/Mia|login page|Launch room|the project is gone/);
+  });
 });
 
 describe('needs-you push routing to a task owner (PAN-6520 D-7a)', () => {

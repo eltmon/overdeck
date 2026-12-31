@@ -13,6 +13,8 @@ interface ConfirmOptions {
   cancelLabel?: string;
   variant?: 'default' | 'destructive';
   requiredText?: string;
+  /** Opens with the focus on Cancel, as a destructive question does: for a merge, an approval, and what cannot be taken back. */
+  focusCancel?: boolean;
 }
 
 interface AlertOptions {
@@ -64,13 +66,14 @@ function ConfirmDialogContent({
   const requiresText = !!options.requiredText;
   const confirmationMatches = !requiresText || confirmationText === options.requiredText;
 
+  const startsOnCancel = isDestructive || options.focusCancel === true;
   useEffect(() => {
-    if (isDestructive) {
+    if (startsOnCancel) {
       cancelRef.current?.focus();
     } else {
       confirmRef.current?.focus();
     }
-  }, [isDestructive]);
+  }, [startsOnCancel]);
 
   return (
     <Modal
@@ -78,6 +81,8 @@ function ConfirmDialogContent({
       size="narrow"
       alert
       describedBy="dialog-message"
+      // The repeat of a held Enter, which opened the question, must not answer it (PAN-8036).
+      onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
       onClose={onCancel}
       footer={
         <>

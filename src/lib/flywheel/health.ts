@@ -5,17 +5,18 @@
  * merges its answer into `GET /api/flywheel/status` as the optional `health`
  * and `shipped` fields; `pan flywheel status` never computes them. Every fact
  * is derived on read — the newest completed main CI run, the running build
- * against it, the gate queue, the next train batch, release tags and today's
- * first-parent PR merges — and nothing is stored. An in-memory memo keeps the
+ * against it, the gate queue, the next train batch, release tags and the pull
+ * requests that landed today (PAN-7629) — and nothing is stored. An in-memory memo keeps the
  * 5 s page poll cheap (D6, NFR-5): the whole result per project root for 30 s.
  * The CI run comes from the dashboard's shared CI state (PAN-6698), which
  * reads GitHub only when a webhook or its repair interval makes a read due. Any sub-read that fails nulls its own field
  * only. Git runs through promisified `execFile`, never a sync child (NFR-3).
  */
 
-import { deriveProjectCi, type FlywheelHealth, type FlywheelShippedEvent, type FlywheelShippedMerge, type ProjectCiSnapshot } from '@overdeck/contracts';
+import { deriveProjectCi, pullRequestsLandedBy, type FlywheelHealth, type FlywheelShippedEvent, type FlywheelShippedMerge, type ProjectCiSnapshot } from '@overdeck/contracts';
 
 import { hostGitEnv } from '../git/folder-git.js';
+import { landedCommits, landedLogArgs } from '../git/landed-commits.js';
 import { createRefStoreMemo } from '../git/ref-store-memo.js';
 import type { QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
 import { getBuildInfo } from '../deploy/build-info.js';
@@ -136,8 +137,6 @@ export function localMidnightIso(nowMs: number): string {
   return midnight.toISOString();
 }
 
-const PR_MERGE_RE = /\(#(\d+)\)\s*$/;
-const ISSUE_ID_RE = /\b[A-Z]+-\d+\b/;
 const SEP = '\x1f';
 
 const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'action_required', 'startup_failure', 'stale']);
@@ -204,7 +203,8 @@ async function computeHealth(projectRoot: string, deps: FlywheelHealthDeps, nowM
     attempt(() => (deps.batchingPausedUntil ?? (() => defaultBatchingPausedUntil(projectRoot)))(), null),
     attempt<readonly RestartStatus[]>(() => (deps.restartEvents ?? defaultRestartEvents)(), []),
     attempt(() => git(['for-each-ref', '--sort=-creatordate', '--count=20', '--format=%(refname:short)%1f%(creatordate:iso-strict)', 'refs/tags/v*']), ''),
-    attempt<string | null>(() => git(['log', mainRef, '--first-parent', `--since=${midnight}`, `--format=%H${SEP}%cI${SEP}%s`]), null),
+    // A project without a remote has no `origin/<branch>`; the project page falls back the same way.
+    attempt<string | null>(() => git(landedLogArgs(mainRef, midnight)).catch(() => git(landedLogArgs(branch, midnight))), null),
   ]);
 
   const mainCi = ci && mainCiFrom(ci);
@@ -228,23 +228,19 @@ async function computeHealth(projectRoot: string, deps: FlywheelHealthDeps, nowM
     .map(([tag, at]) => ({ tag: tag!, at: at!, url: releaseUrl(tag!) }));
 
   const merges: FlywheelShippedMerge[] = [];
-  for (const line of (logOut ?? '').split('\n')) {
-    const [sha, at, subject] = line.split(SEP);
-    if (!sha || !at || !subject) continue;
-    const pr = PR_MERGE_RE.exec(subject);
-    if (!pr?.[1]) continue;
-    const prNumber = Number(pr[1]);
-    const issueId = ISSUE_ID_RE.exec(subject)?.[0] ?? null;
-    merges.push({
-      sha,
-      at,
-      subject,
-      prNumber,
-      prUrl: repo ? `https://github.com/${repo}/pull/${prNumber}` : null,
-      issueId,
-      title: issueId && deps.trackerTitle ? await attempt(() => deps.trackerTitle!(issueId), null) : null,
-      deployed: notDeployed ? !notDeployed.has(sha) : null,
-    });
+  for (const { sha, committedAt: at, subject } of landedCommits(logOut ?? '', branch)) {
+    for (const { prNumber, issueId } of pullRequestsLandedBy(subject)) {
+      merges.push({
+        sha,
+        at,
+        subject,
+        prNumber,
+        prUrl: repo && prNumber !== null ? `https://github.com/${repo}/pull/${prNumber}` : null,
+        issueId,
+        title: issueId && deps.trackerTitle ? await attempt(() => deps.trackerTitle!(issueId), null) : null,
+        deployed: notDeployed ? !notDeployed.has(sha) : null,
+      });
+    }
   }
 
   const since = (iso: string) => {

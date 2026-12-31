@@ -1,5 +1,5 @@
 /**
- * PAN-6033 WI-1 — useHomeDerivations returns the buckets SimpleHomePage
+ * PAN-6033 WI-1 — useHomeDerivations returns the buckets HomePage
  * computed, and leaves a Needs-you-covered issue out of `working`.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

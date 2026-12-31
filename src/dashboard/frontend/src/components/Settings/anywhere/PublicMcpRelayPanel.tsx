@@ -4,11 +4,14 @@
  * overdeck.ai relay. The relay forwards the still-encrypted connection; TLS ends here.
  * PAN-6240: under it, the shared-address switch (`SharedAddressRow`), where TLS ends at
  * overdeck.ai instead.
+ * PAN-8155: the free account has no relay, so the switch cannot be turned on there. A relay that is
+ * already on can always be switched off.
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Toggle } from '../Shared/Toggle';
+import { ACCOUNT_QUERY_KEY, loadAccount, plansUrl } from './accountApi';
 import {
   ANYWHERE_MCP_RELAY_QUERY_KEY,
   ANYWHERE_PUBLIC_MCP_QUERY_KEY,
@@ -50,6 +53,8 @@ export function PublicMcpRelayPanel() {
     queryFn: loadMcpRelay,
     refetchInterval: (query) => polling(query.state.data),
   });
+  const { data: account } = useQuery({ queryKey: ACCOUNT_QUERY_KEY, queryFn: loadAccount });
+  const notInPlan = account?.plan === 'free' && data?.enabled === false;
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -91,8 +96,18 @@ export function PublicMcpRelayPanel() {
                 machine. Needs an overdeck.ai account with the relay add-on. Only sign-ins you approve in this dashboard
                 get access.
               </p>
+              {notInPlan && (
+                <p className="text-[13px] leading-relaxed text-foreground">
+                  Not included in the free account. Use Public MCP with Tailscale Funnel instead.
+                </p>
+              )}
+              {account?.manageUrl && account.relayIncluded === false && (
+                <a href={plansUrl(account.manageUrl)} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
+                  See the add-on
+                </a>
+              )}
             </div>
-            <Toggle checked={data.enabled} onChange={(next) => void change(next)} disabled={saving} ariaLabel="Public MCP through overdeck.ai" />
+            <Toggle checked={data.enabled} onChange={(next) => void change(next)} disabled={saving || notInPlan} ariaLabel="Public MCP through overdeck.ai" />
           </div>
           <StateLine data={data} />
           {data.enabled && data.url && (

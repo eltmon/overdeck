@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getCostsByIssue, getCostsByIssueFullScan, insertCostEvent } from '../../../src/lib/overdeck/cost-sync.js';
+import { getCostsByIssue, getCostsByIssueFullScan, getIssueCostFromRollup, insertCostEvent } from '../../../src/lib/overdeck/cost-sync.js';
 import { closeOverdeckDatabase } from '../../../src/lib/overdeck/infra.js';
 
 // A module-wide mock: infra.ts then also skips the install, which is the state under test.
@@ -50,6 +50,9 @@ describe('getCostsByIssue rollup fallback (PAN-4724)', () => {
     expect(first).toEqual(getCostsByIssueFullScan());
     expect(Object.keys(first).sort()).toEqual(['PAN-5', 'null']);
     getCostsByIssue();
+    // PAN-4544: the one-issue read has the same totals without the rollup.
+    expect(getIssueCostFromRollup('pan-5')).toMatchObject(first['PAN-5']!);
+    expect(getIssueCostFromRollup('pan-6')).toBeNull();
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(String(warnSpy.mock.calls[0]![0])).toContain('[cost-issue-rollup]');

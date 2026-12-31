@@ -7,7 +7,7 @@
  * the autonomous work decision) run for real; the mock of `release-prereqs.js` only routes their
  * calls to the real door with the stubbed reads.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +18,7 @@ import type { OrderBook, OrderBookItem, ReleasePrereq } from '@overdeck/contract
 
 import type { ActiveBookEntry, ActiveOrderBookIndex } from '../../../../src/lib/cloister/flywheel.js';
 import type { BookStartDeps, ReleaseEvidenceResult } from '../../../../src/lib/orders/release-prereqs.js';
+import type { BlockerLanding } from '../../../../src/lib/orders/blocker-landing.js';
 import type { MergeLanding } from '../../../../src/lib/orders/merge-landing.js';
 import type { OrderBookProgress, OrderIssueState } from '../../../../src/lib/orders/types.js';
 
@@ -169,6 +170,7 @@ function held(book: OrderBook, terminal: Record<string, boolean> = { 'LIB-7': tr
 const readEvidence = vi.fn<NonNullable<BookStartDeps['readEvidence']>>();
 const readMerge = vi.fn<NonNullable<BookStartDeps['readMerge']>>();
 const readIssue = vi.fn<NonNullable<BookStartDeps['readIssue']>>();
+const blockerLandings = vi.fn<NonNullable<BookStartDeps['blockerLandings']>>();
 
 /** The live tracker row the door reads for a prerequisite its cache calls open. */
 function liveRow(issue: string, extra: Partial<OrderIssueState> = {}): OrderIssueState {
@@ -191,6 +193,7 @@ function useWorld(index: ActiveOrderBookIndex | (() => Promise<ActiveOrderBookIn
     readEvidence,
     readMerge,
     readIssue,
+    blockerLandings,
     started: () => false,
     ...extra,
   } satisfies BookStartDeps;
@@ -199,6 +202,7 @@ function useWorld(index: ActiveOrderBookIndex | (() => Promise<ActiveOrderBookIn
 beforeEach(() => {
   readEvidence.mockReset().mockResolvedValue({ state: 'waiting', reason: 'refs/tags/v2.4.0 is not on origin yet' });
   readMerge.mockReset().mockResolvedValue(null);
+  blockerLandings.mockReset().mockResolvedValue(new Map());
   readIssue.mockReset().mockImplementation(async (id) => liveRow(id));
   useWorld(indexOf(held(libraryBook())));
 });
@@ -230,6 +234,20 @@ describe('bookStartRefusal', () => {
       readEvidence.mockImplementation(async (_prereq, opts) => (opts.pinned ? { state: 'refused', reason: `tag v2.4.0 moved from ${opts.pinned.object}` } : SATISFIED));
       const reason = await bookStartRefusal('SVC-42', { role: 'work' });
       expect(reason).toContain('tag v2.4.0 moved from ' + 'a'.repeat(40));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('checks a book wait for a dry run without a fetch and without a receipt (PAN-8202)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'book-receipt-'));
+    try {
+      useWorld(indexOf(held(libraryBook())), { receipts: { workspacePath: () => home } });
+      expect(await bookStartRefusal('SVC-42', { readOnly: true })).toContain('Waiting for library tag v2.4.0');
+      readEvidence.mockResolvedValue(SATISFIED);
+      expect(await bookStartRefusal('SVC-42', { readOnly: true })).toBeNull();
+      expect(readEvidence).toHaveBeenLastCalledWith(LIB_RELEASE, { producerParked: false, noFetch: true });
+      expect(readdirSync(home)).toEqual([]);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -362,8 +380,11 @@ describe('a merged prerequisite (PAN-7353)', () => {
     useWorld(indexOf(held(book, {})), { issueLookup: lookupOf([], ['LIB-7', 'SVC-42']) });
   }
 
+  const land = (landing: BlockerLanding | null) => blockerLandings.mockImplementation(async (ids) => new Map(landing ? ids.map((id) => [id, landing]) : []));
+
   beforeEach(() => {
     readMerge.mockResolvedValue(MERGED);
+    land({ state: 'landed' });
     useOpenPrerequisite();
   });
 
@@ -392,7 +413,34 @@ describe('a merged prerequisite (PAN-7353)', () => {
       'is still open in its tracker, which must close it first, and is not parked'],
   ])('refuses and names what is missing: %s', async (_case, merge, text) => {
     readMerge.mockResolvedValue(merge);
+    land(null);
     expect(await bookStartRefusal('SVC-42')).toContain(`prerequisite LIB-7 ${text}`);
+  });
+
+  it('goes from waiting to started with the landing of the prerequisite (PAN-8314)', async () => {
+    land(null);
+    expect(await bookStartRefusal('SVC-42')).toContain('prerequisite LIB-7 is merged, but Overdeck does not know yet whether main is green for it');
+    land({ state: 'main-checking' });
+    expect(await bookStartRefusal('SVC-42')).toContain('prerequisite LIB-7 is not ready: LIB-7 is merged and main is being checked');
+    land({ state: 'landed' });
+    expect(await bookStartRefusal('SVC-42')).toBeNull();
+  });
+
+  it('starts on the merge alone on GitLab, without a landing (PAN-8314)', async () => {
+    useWorld(indexOf(held(inBook(), {})), { issueLookup: lookupOf([], ['LIB-7', 'SVC-42']), releasesOnMerge: () => true });
+    expect(await bookStartRefusal('SVC-42')).toBeNull();
+    expect(blockerLandings).not.toHaveBeenCalled();
+    readMerge.mockResolvedValue({ state: 'open-pr', number: 9, mergedNumber: 5 });
+    expect(await bookStartRefusal('SVC-42')).toContain('#9 is still open');
+  });
+
+  it('follows the landing when another branch finished the issue, but not over an open pull request or a failed read (PAN-8314)', async () => {
+    readMerge.mockResolvedValue({ state: 'not-merged', sourceBranch: 'feature/lib-7', defaultBranch: 'main' });
+    expect(await bookStartRefusal('SVC-42')).toBeNull();
+    readMerge.mockResolvedValue({ state: 'open-pr', number: 9 });
+    expect(await bookStartRefusal('SVC-42')).toContain('pull request #9 is open');
+    readMerge.mockResolvedValue({ state: 'unreadable', reason: 'gh: HTTP 504' });
+    expect(await bookStartRefusal('SVC-42')).toContain('gh: HTTP 504');
   });
 
   it('refuses when the merge read rejects', async () => {

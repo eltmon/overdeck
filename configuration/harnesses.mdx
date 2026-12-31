@@ -382,37 +382,41 @@ could confuse a shell running `claude` directly.
 
 #### Switching Claude accounts
 
-A `/login` to another account stops every running Claude Code session at its
-next turn with "This session belongs to another account". Overdeck moves each
-of those sessions to the new account the next time it is used, not all at
-once. A move restarts the session on the new account with its history (the
-same transcript). A session is used when:
+After a `/login` to another account, a running Claude Code session uses the
+new account at its next request. It keeps its work and is not restarted. The
+account change itself restarts, stops or moves no session.
+
+Three kinds of session do not take the new account by themselves:
+
+- **A session with its own token** (`CLAUDE_CODE_OAUTH_TOKEN`) keeps the
+  account of that token.
+- **A session with its own `CLAUDE_CONFIG_DIR` folder** keeps the account of
+  that folder.
+- **A session that was started without `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`**
+  can be refused: Claude Code answers "This session belongs to another
+  account" and sends nothing. Overdeck sets this variable for every Claude Code
+  session it starts, so you should not see this. An idle session can show
+  Claude Code's own menu instead; Overdeck never answers that menu.
+
+If Claude Code refuses a turn for the old account, the top bar shows an
+**Old account · N** chip. Click it to see the blocked sessions. Overdeck moves
+a blocked session to the new account the next time it is used, and only then:
 
 - you send it a message from the dashboard composer;
 - an agent message reaches it, through `pan tell` or pipeline feedback;
-- the pipeline resumes it with `pan resume`, `pan unpause` or `pan recover`;
-- Claude Code refuses its turn. Overdeck moves it within 15 seconds and
-  continues the refused turn.
+- the pipeline resumes it with `pan resume`, `pan unpause` or `pan recover`.
 
-Overdeck never interrupts a busy session to move it. Its next turn is refused,
-and then it moves. The backlog sequencer runner is stopped and starts fresh on
-its next run. The top bar shows an **Old account · N** chip; click it to see
-the sessions and "Each moves the next time it is used". Each row has a
-**Move now** button, and **Move all now** moves every listed session at once.
+You can also click **Move now** in its row. A move restarts that one session
+on the new account with its history (the same transcript). Claude Code then
+rereads the earlier history, so the next replies may use more tokens. The
+backlog sequencer runner is only stopped, and starts fresh on its next run.
+
 Each session in the list is a link: click it to open that conversation, or
 the issue the agent works on. A failed move stays listed with its error, and
 the message that triggered it is not lost: the composer offers Resend, and
 `pan tell` keeps the text in the agent's mail. On a phone the chips are
 hidden, so open the health dot: the same list is its **Old Claude account**
 section.
-
-Overdeck launches Claude Code with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so
-a resumed session never stops on Claude Code's "belongs to another account"
-menu. Claude Code then rereads the earlier history on the new account (it
-notes that thinking from another organization cannot be reused, so the next
-replies may use more tokens).
-
-Overdeck never answers that menu itself.
 
 ### Muse Code
 
@@ -1561,6 +1565,32 @@ Stop your Prime Agent agents and conversations, run
 `npm uninstall -g prime-agent`, then run `pan doctor` and confirm it lists no
 orphaned Prime Agent daemons.
 
+## Overdeck tools after an update
+
+After an Overdeck update, each running session is told when the list of Overdeck tools changed
+([MCP server](/configuration/mcp#after-an-overdeck-update)). The harness decides whether it reads the
+list again:
+
+| Harness | Version tested | Reads the list again | A new tool can be used |
+| --- | --- | --- | --- |
+| Claude Code (`claude-code`) | 2.1.358 | Yes | At once |
+| Antigravity (`antigravity`) | 1.6.7 | Yes | At once |
+| OpenCode (`opencode`) | 2.7.0 | Yes | At once, through its `execute` tool |
+| Kimi Code over ACP (`acp`) | 2.12.0 | Yes | At once, except with `kimi-for-coding-highspeed` |
+| Codex (`codex`) | 0.180.0 | No | After a restart |
+| Grok Build (`grok`) | 1.0.122 | No | After a restart |
+| pi, oh-my-pi, Kimi Code native, Muse, Prime Agent | | | These get no `overdeck` server |
+
+Measured on 2026-12-31: a test server added a tool to a running session and sent
+`notifications/tools/list_changed`, and the session was then asked to call the new tool.
+
+Overdeck does not go by this table. It looks at whether the harness reads the list within 10 seconds,
+and shows the **Restart** line only when it does not. So the line goes away by itself when a later
+version of Codex or Grok Build learns to read the list again.
+
+Kimi Code reads the list again for every model, but it does not let `kimi-for-coding-highspeed` use a
+tool that was added later. A session with that model needs a restart although it shows no line.
+
 ## Semgrep in sessions
 
 With `security.semgrep.enabled` and `security.semgrep.mcp` turned on (and
@@ -1885,9 +1915,10 @@ an extra middleware process; CLIProxy gives you Claude Code's tooling/UX with
 non-Anthropic providers. Pick by which UX you want; there is no correctness
 difference today.
 
-CLIProxy auto-installs its pinned release on Linux, macOS, and Windows for amd64 and
-arm64 systems. On Windows, the sidecar is installed as `~/.overdeck/bin/cliproxy.exe`
-using the OS-bundled `curl` and `tar` tools.
+CLIProxy auto-installs its pinned release on Linux and macOS (amd64 and arm64) and on
+Windows (amd64). On Linux and macOS it arrives when Overdeck starts. On Windows it
+arrives, as `~/.overdeck/bin/cliproxy.exe`, when you first start a model that uses your
+ChatGPT sign-in.
 
 CLIProxy listens on `127.0.0.1:8317` by default (a `server.host` in
 `config.extra.yaml` can change that) and accepts a request only when it
@@ -1963,6 +1994,7 @@ name. Every field is required, so a harness cannot leave a decision undeclared.
 | `startupMenuStallSignal` | A launch that shows a blocking menu and has written no transcript 180 s later is reported as a startup stall (`paneQuestion`). Only Claude Code declares it (PAN-4242). |
 | `planAccountRoute` | Which plan sign-in the harness's traffic spends, so a plan-usage account switch can list the conversations still on the old account (PAN-6058): `codex-native` (Codex), `by-model` (Claude Code: OpenAI models through CLIProxy's Codex pool, other models on the Claude Code sign-in), or `null` (every other harness). |
 | `servedModelProviders` | The model providers the harness can run, or `null` when the harness policy alone decides. Codex declares `openai`. The New conversation dialog uses this to switch models. Worker starts with a named harness use it to filter configured picks and reject unsupported explicit models. |
+| `customGateway` | A launch can give the harness the address, key and model id of a [custom OpenAI-compatible gateway](/configuration/model-routing#run-a-role-on-your-own-gateway) (PAN-8204). Pi and Oh My Pi declare it. |
 | `agentIsolation` | How an isolated pipeline agent is kept from the operator credential (PAN-5754): `os-sandbox` (Claude Code: every command runs in its OS sandbox under Overdeck's isolation policy), `write-sandbox` (Codex: writes are confined, operator secrets stay readable), `harness-default` (Muse: its own sandbox, not configured by Overdeck), `none` (every other harness: only the agent token is used). `pan doctor` warns for each configured harness that is not `os-sandbox`. See [Agent isolation](/configuration/agent-isolation). |
 | `tokenReporting` | How soon the harness's token use reaches the cost ledger, so the top bar shows unknown use as missing and never as zero (PAN-7208): `per-request` (Claude Code: each request is recorded as it ends), `swept` (Codex, Pi and Oh My Pi: each request keeps its own time, but the cost sweep records it up to 5 minutes later), `not-live` (`acp`, Kimi Code, OpenCode, Muse Code, Prime Agent, Grok Build and Antigravity: recorded once at the end of a turn, or not at all). |
 | `transcriptShowsRunningTurn` | The transcript, not the runtime state, says whether a turn of a conversation runs now (PAN-7712). Codex and the harnesses on the ACP transcript (`acp`, OpenCode, Grok Build and Antigravity) declare it. |

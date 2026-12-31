@@ -90,6 +90,8 @@ export function ComposerToolbar({
     showDeliverySelector ? sendModeButtonLabel({ value: deliverAs, steerKind, scheduleAvailable: scheduleSupported && !agentId }) : null,
   ].filter(Boolean).join(' · ')}`;
 
+  /** The picker must not put the stored default over it; a waiting conversation has its model already (PAN-8169). */
+  const modelIsSet = conversation.sessionAlive || Boolean(conversation.startWait);
   return (
     <div className={styles.composerToolbarContainer} data-testid="composer-toolbar-container">
       <RetiredConversationNotice conversation={conversation} agentId={agentId} />
@@ -116,7 +118,7 @@ export function ComposerToolbar({
                 lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
                 harness={harness}
                 onHarnessChange={onHarnessChange}
-                liveConversation={conversation.sessionAlive}
+                liveConversation={modelIsSet}
                 agentKey={agentId ?? conversation.tmuxSession}
                 sessionAlive={conversation.sessionAlive}
                 collapsible
@@ -130,7 +132,7 @@ export function ComposerToolbar({
                 lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
                 harness={harness}
                 onHarnessChange={onHarnessChange}
-                liveConversation={conversation.sessionAlive}
+                liveConversation={modelIsSet}
                 collapsible
               />
             )}

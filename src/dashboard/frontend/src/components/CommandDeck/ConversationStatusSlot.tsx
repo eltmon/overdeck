@@ -20,7 +20,7 @@ import styles from './styles/command-deck.module.css';
 
 // ─── WorkingSpinner ───────────────────────────────────────────────────────────
 
-const PHASE_ICONS = {
+export const PHASE_ICONS = {
   init:       Zap,
   thinking:   Loader2,
   bash:       Terminal,
@@ -66,6 +66,7 @@ export interface ConversationStatusSlotProps {
     name: string;
     currentTool?: string | null;
     pendingInputKinds?: ReadonlyArray<string>;
+    startWait?: unknown;
   };
   status: ConversationStatus;
   /** The usage-limit hold entry, when `status.kind` is `limited`. */
@@ -85,7 +86,7 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
 
   switch (status.variant) {
     case 'forking':
-      return <Loader2 size={size} className={styles.conversationWorkingSpinner} aria-label={`Forking ${conv.name}`} />;
+      return <Loader2 size={size} className={styles.conversationWorkingSpinner} aria-label={`${status.label} ${conv.name}`} />;
     case 'compacting':
       return (
         <span title="Compacting conversation history" style={{ display: 'contents' }}>
@@ -125,7 +126,8 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
             // answered from the card in the conversation, so it opens that too.
             const hasDialog = kinds.includes('askUserQuestion') || kinds.includes('exitPlanMode') || kinds.includes('enterPlanMode');
             const answeredInConversation = ['secretRequest', 'machineLink', 'signInRequest', 'paneChoice', 'usageLimit'].some((k) => kinds.includes(k));
-            if (answeredInConversation && !hasDialog) onSelect(conv.name);
+            // PAN-8169: so is what a conversation needs before it can start.
+            if (conv.startWait || (answeredInConversation && !hasDialog)) onSelect(conv.name);
             else onReopenInput(conv.name);
           }}
         />

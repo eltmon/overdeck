@@ -1,0 +1,938 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T10:33:09.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8037: Loop goes: questions are on Home, pull requests in Work",
+    "updated": "2026-12-31T10:33:58.599Z"
+  },
+  "plan": {
+    "id": "pan-8037",
+    "title": "Loop goes: questions are on Home, pull requests in Work",
+    "status": "running",
+    "uid": "a4d8bd09-c70f-4f14-b00d-dc31effd64d6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T10:33:09.000Z",
+    "updated": "2026-12-31T10:33:58.599Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8037",
+        "label": "PAN-8037",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "home",
+      "drawer",
+      "work",
+      "keyboard"
+    ],
+    "narratives": {
+      "Problem": "Loop shows issues, questions and pull requests that Home and Work show too, but only Loop can answer, approve and start with the keyboard.",
+      "Proposal": "Home and the drawer get the keys of Loop, Work, Merge gets its acceptance results, every way to Loop gets a new target, and the page goes.",
+      "NonGoals": "- No change of the Flywheel page: its place in the left column, /flywheel and its \"Needs you\" cards stay\n- No question leaves the top bar, Home or the Board\n- No key that merges, and no key that forces an approval or a merge\n- No keys on the full page of an issue, in the top bar menu or on the cards of the Board\n- No change for a person who uses only the mouse on Home, except that a permission also shows Deny and its command\n- No side-by-side view of issues, questions and pull requests at another place\n- No feature flag and no setting that brings Loop back\n- No change of the phone screens (#7941)\n- No rename of lib/loop/loopPopupHold.ts, its hook or LoopQueueItemKind\n- No removal of the telemetry value loop\n- No raised row in a baseline or allowlist"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The selected row is the element with the focus, set only by a key; a mouse click selects nothing",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The next row comes from the key of the selected row through a MutationObserver",
+        "rationale": "PRD D-3, D-4; tried in Chromium"
+      },
+      {
+        "summary": "A permission on Home is answered in the shared card, with Deny and the command",
+        "rationale": "PRD D-6: nothing held its window, and Loop had both"
+      },
+      {
+        "summary": "A digit moves the focus on an agent question instead of sending",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The keys of Board and List are off while the drawer is open",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "\"Open the loop\" goes; G L and the search window open Home for all projects; acceptance leads to Work, Merge",
+        "rationale": "PRD D-9: the comment of the operator of 2026-12-31 names the places, questions go to Home and pull requests to Work, Merge"
+      },
+      {
+        "summary": "In an open drawer S and A act without a selection first",
+        "rationale": "PRD D-8: the drawer shows one issue, so there is nothing to choose; a held key does nothing again, and no key merges"
+      },
+      {
+        "summary": "The telemetry value loop stays in dashboard_tab",
+        "rationale": "PRD WI-5: older versions still send it"
+      },
+      {
+        "summary": "The full page of an issue gets no keys",
+        "rationale": "The issue names Home and the drawer only"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Loop can only go when each of its functions works elsewhere, and the issue asks for both in one pull request. Most of the files are deletions, their tests, and one-line changes of links and marks; the new code is three small modules.",
+      "expectedBehaviors": [
+        {
+          "id": "next-question",
+          "expected": "After an answer with the keyboard on Home, the next question is selected",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given a question on Home, when it is answered with the keyboard only, then the next one is selected."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "home-keys",
+            "criterion": "home-keys.ac1"
+          }
+        },
+        {
+          "id": "same-keys",
+          "expected": "Home and the drawer answer and approve with the same keys",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Answer and approve with the keyboard | Home and drawer, the same keys"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "drawer-keys",
+            "criterion": "drawer-keys.ac1"
+          }
+        },
+        {
+          "id": "start-everywhere",
+          "expected": "S starts an issue, or opens the plan window for one without a plan",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Start; without a plan it plans and then builds | \"Plan and start…\", everywhere"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "home-keys",
+            "criterion": "home-keys.ac5"
+          }
+        },
+        {
+          "id": "each-function",
+          "expected": "Every function of the table works at its new place, pull requests and Merge in Work, Merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given each function in the table, then it is at its new place."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-docs",
+            "criterion": "browser-docs.ac3"
+          }
+        },
+        {
+          "id": "old-address",
+          "expected": "/loop and /work/loop lead to Home with the chosen project",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The old addresses `/loop` and `/work/loop` lead to Home and keep the chosen project."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "loop-ends",
+            "criterion": "loop-ends.ac1"
+          }
+        },
+        {
+          "id": "five-places",
+          "expected": "The five places that led to Loop lead to Home or to Work, Merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "These places lead to Loop today and need a new target"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "loop-ends",
+            "criterion": "loop-ends.ac3"
+          }
+        },
+        {
+          "id": "flywheel-stays",
+          "expected": "The Flywheel page, its address and its cards stay as they are",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The **Flywheel page stays** as it is"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-docs",
+            "criterion": "browser-docs.ac2"
+          }
+        },
+        {
+          "id": "flywheel-questions",
+          "expected": "Top bar, Home and Board show the same questions as before, and each can be answered",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "shows the same questions as before, also those of the Flywheel, and each can still be answered there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-docs",
+            "criterion": "browser-docs.ac2"
+          }
+        },
+        {
+          "id": "click-count",
+          "expected": "A question of the Flywheel takes no more clicks than today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The design check counts the clicks to reach and answer a question of the Flywheel, before and after. It must not take more than today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-docs",
+            "criterion": "browser-docs.ac2"
+          }
+        },
+        {
+          "id": "browser-check",
+          "expected": "The work is checked in a real browser, wide and narrow, and the pictures are looked at",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-docs",
+            "criterion": "browser-docs.ac3"
+          }
+        },
+        {
+          "id": "docs-and-changelog",
+          "expected": "The issue view doc, the user pages and a changelog entry say where Loop went",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/ISSUE-VIEW.md`, the user pages about these views, and a changelog entry are updated in the same pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-docs",
+            "criterion": "browser-docs.ac5"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "key marks",
+          "owner": "browser-docs",
+          "check": "With keys only, each kind of question on Home and in the drawer is answered once, a sent Flywheel request is skipped, and a refused answer can be answered again"
+        },
+        {
+          "interface": "answer key handlers",
+          "owner": "browser-docs",
+          "check": "The ? list shows the keys of Home on Home and also those of the drawer while it is open, and each key acts only in its own place"
+        },
+        {
+          "interface": "acceptance link",
+          "owner": "browser-docs",
+          "check": "\"Acceptance in Work\" on a project whose only pull request is in review shows the summary of that pull request without another click"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8037-loop-goes-questions-are-on-home-pull-requests-in-work.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "key-marks",
+        "title": "Marks for the keys, and the permission card on Home",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T10:33:09.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8037",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/answerKeys/keyTargets.ts",
+            "src/dashboard/frontend/src/components/answerKeys/keyTargets.test.ts",
+            "src/dashboard/frontend/src/components/answerKeys/answerShortcuts.ts",
+            "src/dashboard/frontend/src/components/home/sheet/RowButton.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/NeedsYouRow.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx",
+            "src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx",
+            "src/dashboard/frontend/src/components/needsYou/QuestionCard.tsx",
+            "src/dashboard/frontend/src/components/needsYou/FlywheelRequest.tsx",
+            "src/dashboard/frontend/src/components/needsYou/AgentQuestionCard.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/FlywheelRequest.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/AgentQuestionCard.test.tsx",
+            "src/dashboard/frontend/src/components/shared/DialogChoice.tsx",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.ts",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/components/home/sections/__tests__/sheetFixtures.ts",
+            "src/dashboard/frontend/src/__tests__/fr7-conversation-pending-input.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/answerKeys/keyTargets.test.ts src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/needsYou/__tests__/FlywheelRequest.test.tsx src/components/needsYou/__tests__/AgentQuestionCard.test.tsx src/lib/simple/useSimpleActions.test.tsx src/__tests__/fr7-conversation-pending-input.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "keyTargets.test.ts reports the focused, first, answered, disabled and busy cases",
+            "NeedsYouRow.test.tsx reports Allow once, Deny, the command and the hold",
+            "typecheck ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ],
+          "owns": [
+            "marks on the answer controls",
+            "Allow once and Deny on Home"
+          ],
+          "interfaces": [
+            {
+              "name": "key marks",
+              "expects": "data-key names the control (start, approve, reply, send, open, pick, choice), data-key-block stands on each answer block, and data-answered stands on a block from the start of the send until a failure"
+            },
+            {
+              "name": "answer key handlers",
+              "expects": "answerShortcutDefs(place, handlers: () => AnswerKeyHandlers): the type is LoopKeyHandlers without columnLeft and columnRight, with optional rowDown and rowUp and with keepsEnter(event): boolean"
+            }
+          ],
+          "foundationFor": [
+            "home-keys",
+            "drawer-keys"
+          ],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8037.md: mark the controls and blocks that keys use, and answer a permission on Home in the shared card."
+        },
+        "items": [
+          {
+            "id": "key-marks.ac1",
+            "title": "Given a row with two answer blocks, when no block has the focus, then keyTarget returns the control of the first block without data-answered, and with the focus in the second block it returns the control of the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "key-marks.ac2",
+            "title": "Given a control that is disabled, stands in a disabled fieldset or is busy, when keyTarget looks for it, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "key-marks.ac3",
+            "title": "Given one structured permission request, when Home renders its row, then the row shows the command with \"Allow once\" and \"Deny\", and the window for the same request stays closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "key-marks.ac4",
+            "title": "Given a request of the Flywheel or a question of an agent, when its answer is being sent, then its block carries data-answered, and when the send fails, then the block loses the mark and shows the error with the typed text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-keys",
+        "title": "Home is answered with the keyboard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T10:33:09.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8037",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/useHomeKeys.ts",
+            "src/dashboard/frontend/src/components/home/useHomeKeys.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/useTypeToFocus.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/RowTitle.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/HomeRow.test.tsx",
+            "src/dashboard/frontend/src/components/home/sections/HomeNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/home/sections/HomeReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/sections/HomeWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/home/sections/HomeFinishedSection.tsx",
+            "src/dashboard/frontend/src/components/needsYou/AgentQuestionCard.tsx",
+            "src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx",
+            "src/dashboard/frontend/src/components/shared/Kc.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopIssuesColumn.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/useHomeKeys.test.tsx src/components/home/__tests__/useTypeToFocus.test.tsx src/components/home/sheet/__tests__/HomeRow.test.tsx src/pages/HomePage.test.tsx"
+          ],
+          "expected_outputs": [
+            "useHomeKeys.test.tsx reports one passing case for each key and each way in and out",
+            "useTypeToFocus.test.tsx reports that a selected row keeps the letters"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It shares no file with drawer-keys; both build on key-marks only.",
+          "owns": [
+            "selected row of Home",
+            "next row after an answer"
+          ],
+          "excludes": [
+            "keys inside the drawer"
+          ],
+          "interfaces": [
+            {
+              "name": "key marks",
+              "expects": "data-key names the control (start, approve, reply, send, open, pick, choice), data-key-block stands on each answer block, and data-answered stands on a block from the start of the send until a failure"
+            },
+            {
+              "name": "answer key handlers",
+              "expects": "answerShortcutDefs(place, handlers: () => AnswerKeyHandlers): the type is LoopKeyHandlers without columnLeft and columnRight, with optional rowDown and rowUp and with keepsEnter(event): boolean"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8037.md: select, answer and start rows of Home with the keys of Loop, and go to the next row after an answer."
+        },
+        "items": [
+          {
+            "id": "home-keys.ac1",
+            "title": "Given a selected question on Home, when a digit and then Enter are pressed, then the answer is sent once and the next unanswered row of the section carries data-selected and the focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-keys.ac2",
+            "title": "Given a selected row of the Flywheel, when R, a text and Enter are pressed, then the answer is sent, the row stays with \"Sent, the Flywheel answers in its next look\", and the next unanswered row is selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-keys.ac3",
+            "title": "Given no selected row, when a letter is typed, then it is in the message box, and when ↓ is pressed with an empty message box, then the first row is selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-keys.ac4",
+            "title": "Given a mouse click on a row, when a letter key such as S or A is pressed, then no start and no answer is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-keys.ac5",
+            "title": "Given a selected issue that can start, when S is pressed, then Start work starts it or \"Plan and start…\" opens the plan window, and a held S, A, digit or Enter sends nothing a second time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-keys",
+        "title": "The drawer has the same keys",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T10:33:09.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8037",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/useDrawerKeys.ts",
+            "src/dashboard/frontend/src/components/drawer/useDrawerKeys.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/needsYou/QuestionCard.tsx",
+            "src/dashboard/frontend/src/App.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/drawer/useDrawerKeys.test.tsx src/components/issue-view/IssueTopBand.test.tsx"
+          ],
+          "expected_outputs": [
+            "useDrawerKeys.test.tsx reports S, A, R, a digit and Enter, and no action under a dialog",
+            "IssueTopBand.test.tsx reports key hints in the drawer and none on the page"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "owns": [
+            "keys inside the drawer"
+          ],
+          "excludes": [
+            "selected row of Home"
+          ],
+          "interfaces": [
+            {
+              "name": "key marks",
+              "expects": "data-key names the control (start, approve, reply, send, open, pick, choice), data-key-block stands on each answer block, and data-answered stands on a block from the start of the send until a failure"
+            },
+            {
+              "name": "answer key handlers",
+              "expects": "answerShortcutDefs(place, handlers: () => AnswerKeyHandlers): the type is LoopKeyHandlers without columnLeft and columnRight, with optional rowDown and rowUp and with keepsEnter(event): boolean"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8037.md: start, approve, reply, pick and send in the drawer with the same keys, and stop the keys of the list under it."
+        },
+        "items": [
+          {
+            "id": "drawer-keys.ac1",
+            "title": "Given a drawer opened with a mouse click on a title, so that the focus is on a link under it, when a digit and Enter are pressed, then the answer is sent once and the drawer still shows the same issue, and A approves a plan or allows a permission once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-keys.ac2",
+            "title": "Given the drawer of an issue without a plan, when S is pressed, then the plan window opens, and with a plan the work starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-keys.ac3",
+            "title": "Given the drawer over the List or the Board with a selected issue there, when Enter, J or K is pressed, then the drawer still shows the same issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-keys.ac4",
+            "title": "Given a confirm question or another window above the drawer, when A, S or Enter is pressed, then nothing in the drawer is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-keys.ac5",
+            "title": "Given /?issue=<ID> with the focus in the message box of Home, when the drawer opens, then the box loses the focus and the next letter is not typed into it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-acceptance",
+        "title": "Acceptance results in Work, Merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T10:33:09.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8037",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/factory-results.tsx",
+            "src/dashboard/frontend/src/components/work/merge/WorkMerge.tsx",
+            "src/dashboard/frontend/src/components/work/merge/MergeRow.tsx",
+            "src/dashboard/frontend/src/components/work/merge/ReadyRow.tsx",
+            "src/dashboard/frontend/src/components/work/merge/BlockedRow.tsx",
+            "src/dashboard/frontend/src/components/work/merge/ForceRow.tsx",
+            "src/dashboard/frontend/src/components/work/merge/WorkMerge.test.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopPrsColumn.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/work/merge/WorkMerge.test.tsx src/components/work/merge/ReadyRow.test.tsx src/components/CommandDeck/__tests__/ProjectOverview.test.tsx src/components/__tests__/factory-results.test.tsx"
+          ],
+          "expected_outputs": [
+            "WorkMerge.test.tsx reports the summary on ready, blocked and not ready rows",
+            "ProjectOverview.test.tsx reports the address of the link"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "owns": [
+            "acceptance results in Work, Merge"
+          ],
+          "interfaces": [
+            {
+              "name": "acceptance link",
+              "expects": "/work/merge?project=<key>#not-ready opens Work, Merge with the part \"Not ready, merge anyway\" open"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8037.md: show the acceptance results on the rows of Work, Merge and lead the project overview there."
+        },
+        "items": [
+          {
+            "id": "merge-acceptance.ac1",
+            "title": "Given a project with acceptance checks, when Work, Merge renders its ready, blocked and opened not ready rows, then each open pull request with results shows its summary, which expands in place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-acceptance.ac2",
+            "title": "Given 30 rows of one project, when Work, Merge reads the results, then it sends two requests for at most 25 issues each, and none for the closed part \"Not ready, merge anyway\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-acceptance.ac3",
+            "title": "Given the overview of a project, when \"Acceptance in Work\" is pressed, then Work, Merge opens for that project with \"Not ready, merge anyway\" open and in view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-ends",
+        "title": "Loop ends, and its addresses lead to Home",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T10:33:09.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-8037",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/homeRoute.ts",
+            "src/dashboard/frontend/src/lib/homeRoute.test.ts",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/routes.loop.test.tsx",
+            "src/dashboard/frontend/src/App/factory-work.tsx",
+            "src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx",
+            "src/dashboard/frontend/src/App/__tests__/countAgreement.test.tsx",
+            "src/dashboard/frontend/src/App/AppLiveStoreHost.tsx",
+            "src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts",
+            "src/dashboard/frontend/src/App/hooks/__tests__/useAppShortcuts.test.tsx",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.loop-hold.test.tsx",
+            "src/dashboard/frontend/src/components/Header.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/factory-answers.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeSheetHeader.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx",
+            "src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/DecisionAnswer.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/PendingQuestionForm.test.tsx",
+            "src/dashboard/frontend/src/components/loop/*.tsx",
+            "src/dashboard/frontend/src/components/loop/loopShortcuts.ts",
+            "src/dashboard/frontend/src/components/loop/__tests__/*.tsx",
+            "src/dashboard/frontend/src/lib/loop/*.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/groups.test.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/loopPopupHold.test.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/useLoopStart.test.tsx",
+            "src/dashboard/frontend/src/lib/work/workRoute.ts",
+            "src/dashboard/frontend/src/lib/work/workRoute.test.ts",
+            "src/dashboard/frontend/src/lib/planAction.ts",
+            "src/dashboard/server/routes/factory-results.ts",
+            "tests/unit/dashboard/no-loss-audit.test.ts",
+            "scripts/frontend-test-subset.txt",
+            "scripts/state-words-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/homeRoute.test.ts src/App/routes.loop.test.tsx src/App/__tests__/factory-work.test.tsx src/App/hooks/__tests__/useAppShortcuts.test.tsx src/lib/work/workRoute.test.ts src/components/CommandPalette.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx src/App/__tests__/countAgreement.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/needsYou/__tests__/DecisionAnswer.test.tsx src/components/needsYou/__tests__/PendingQuestionForm.test.tsx src/lib/loop/__tests__/loopPopupHold.test.ts src/components/frame/__tests__/LeftNav.test.tsx src/components/knowledge/KnowledgePage.test.tsx",
+            "npx vitest run tests/unit/dashboard/no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "routes.loop.test.tsx reports both old addresses with and without a project",
+            "no-loss-audit.test.ts reports the new number of tabs",
+            "typecheck ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It starts after every item that moves a function, so nothing runs beside it.",
+          "owns": [
+            "old addresses of Loop",
+            "removal of Loop"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8037.md: redirect the old addresses, give the other places their new targets, then delete the page Loop with its code and tests."
+        },
+        "items": [
+          {
+            "id": "loop-ends.ac1",
+            "title": "Given /loop?project=overdeck&q=x or /work/loop?project=overdeck, when it opens cold or through Back, then the address is /?project=overdeck and Home shows that project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-ends.ac2",
+            "title": "Given the Board with more than 6 questions and a chosen project, when \"+N more on Home\" is pressed, then Home opens for that project and shows the remaining questions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-ends.ac3",
+            "title": "Given any page, when G L is pressed or \"Open Home\" is chosen in the search window, then Home opens, and typing \"loop\" there still shows \"Open Home\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-ends.ac4",
+            "title": "Given Work, when it renders, then it has the tabs Board, List, Merge, Analytics and Feedback but no Loop, and a stored last view of Loop opens the Board",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-ends.ac5",
+            "title": "Given a question that no card on the page answers, when it arrives, then its window opens as before, and with a card for it on the page the window stays closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-docs",
+        "title": "Browser check, docs and pictures",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T10:33:09.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8037",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8037-loop-goes.spec.ts",
+            "src/dashboard/frontend/tests/pan-7112-loop-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-6510-work.spec.ts",
+            "src/dashboard/frontend/tests/pan-8025-start-and-merge.spec.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "src/dashboard/frontend/tests/pan-8028-same-words.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/issue-places.ts",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/THE-CUT.md",
+            "docs/design/pan-8024/FUNCTIONS.md",
+            "features/dashboard-views.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "features/planning.mdx",
+            "README.md",
+            "docs/readme/home-light.webp",
+            "docs/readme/home-dark.webp",
+            "docs/readme/loop-light.webp",
+            "docs/readme/loop-dark.webp",
+            "changelog.d/pan-8037.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8037-loop-goes.spec.ts tests/pan-7710-needs-you-answer.spec.ts tests/pan-6511-board-answers.spec.ts tests/pan-6510-work.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8025-start-and-merge.spec.ts tests/pan-8027-issue-drawer.spec.ts tests/pan-8028-same-words.spec.ts tests/pan-8034-one-home.spec.ts tests/pan-8036-work-merge.spec.ts",
+            "npm run lint:docs",
+            "! grep -nE '\\bLoop\\b' features/*.mdx configuration/*.mdx reference/*.mdx README.md | grep -v 'Gauntlet Loop'"
+          ],
+          "expected_outputs": [
+            "pan-8037-loop-goes.spec.ts passes at 1440 px and 390 px in light and dark",
+            "pan-7710-needs-you-answer.spec.ts and pan-6511-board-answers.spec.ts pass without a change to either file",
+            "lint:docs ends without errors",
+            "the grep prints no line, so no user page names the page Loop"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ],
+          "owns": [
+            "browser proof of the new places"
+          ],
+          "reviews": [
+            "next row after an answer",
+            "keys inside the drawer",
+            "old addresses of Loop",
+            "acceptance results in Work, Merge"
+          ],
+          "interfaces": [
+            {
+              "name": "key marks",
+              "expects": "data-key names the control (start, approve, reply, send, open, pick, choice), data-key-block stands on each answer block, and data-answered stands on a block from the start of the send until a failure"
+            },
+            {
+              "name": "answer key handlers",
+              "expects": "answerShortcutDefs(place, handlers: () => AnswerKeyHandlers): the type is LoopKeyHandlers without columnLeft and columnRight, with optional rowDown and rowUp and with keepsEnter(event): boolean"
+            },
+            {
+              "name": "acceptance link",
+              "expects": "/work/merge?project=<key>#not-ready opens Work, Merge with the part \"Not ready, merge anyway\" open"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8037.md: prove every line of the tables in a real browser, look at the pictures, and describe the new places in the docs."
+        },
+        "items": [
+          {
+            "id": "browser-docs.ac1",
+            "title": "Given an isolated browser at 1440 px and at 390 px, when a question, a plan, a permission, a request of the Flywheel and a question of an agent are answered on Home with keys only, then each time the next row is selected and the message box stays empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-docs.ac2",
+            "title": "Given a question of the Flywheel, when it is reached and answered from Home, the top bar, the Board, \"+N more on Home\" and the Flywheel page, then the spec records at most the clicks of the column \"Today\" in the PRD, and /flywheel shows its place in the left column and its cards as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-docs.ac3",
+            "title": "Given each line of the table \"Where each function goes\", when the spec runs, then the function answers at its new place, and pictures of Home, the drawer and Work, Merge at both widths show no cut or overlapping text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-docs.ac4",
+            "title": "Given the user pages, when a reader looks for the keys, then features/keyboard-shortcuts.mdx shows them under \"Home and the issue drawer\", and no page there or in README.md shows a page Loop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-docs.ac5",
+            "title": "Given docs/ISSUE-VIEW.md and changelog.d/pan-8037.md, when they are read, then the first explains how the next row is chosen and that a mouse click selects nothing, and the second shows where Loop went",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "key-marks",
+        "to": "home-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "key-marks",
+        "to": "drawer-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "home-keys",
+        "to": "loop-ends",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-keys",
+        "to": "loop-ends",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-acceptance",
+        "to": "loop-ends",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-ends",
+        "to": "browser-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

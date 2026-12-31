@@ -277,6 +277,7 @@ export const make = (deps: ServerBrowserDeps) =>
           profilesDir: deps.profilesDir(),
           executable: async () => resolved.executablePath,
           sandbox: config.sandbox,
+          engineLog: deps.engineLog,
           chrome: { version: resolved.version ?? '', platform: deps.host.platform },
           // Playwright's launch error drops Chrome's own output; its sandbox note survives.
           diagnose: async (executable, cause) => {

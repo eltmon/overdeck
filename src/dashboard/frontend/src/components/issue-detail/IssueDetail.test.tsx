@@ -92,8 +92,12 @@ vi.mock('../deft/queries', async (importOriginal) => ({
 }));
 vi.mock('../deft/DeftDecisionsTab', () => ({ DeftDecisionsTab: () => <div data-testid="deft-decisions" /> }));
 vi.mock('../issue-view/IssueTopBand', () => ({ IssueTopBand: () => <div data-testid="mock-top-band" /> }));
+// PAN-8083: what it does is in showTabStart.test.ts; here, only who calls it.
+const showTabStartMock = vi.hoisted(() => vi.fn());
+vi.mock('./showTabStart', () => ({ showTabStart: showTabStartMock }));
 
 beforeEach(() => {
+  showTabStartMock.mockClear();
   useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
   useReviewSessionsMock.mockReturnValue([]);
   // Overview-tab panels query their domains; answer everything benignly.
@@ -510,6 +514,30 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     const band = screen.getByTestId('mock-top-band');
     expect(screen.getByTestId('mock-pipeline-strip').compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(band.compareDocumentPosition(screen.getByTestId('drawer-tabs')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the start of a tab after a press, in the next frame, with the body of the tab (PAN-8083)', async () => {
+    renderDetail(<ControlledTabDetail initialTab="overview" />);
+    fireEvent.click(screen.getByTestId('drawer-tab-tasks'));
+    // A frame that an earlier test asked for can still arrive, so the call is found by its body.
+    await waitFor(() => expect(showTabStartMock.mock.calls.some(([body]) => (body as HTMLElement | null)?.contains(screen.queryByTestId('tasks-panel')))).toBe(true));
+    // A press at the top of the issue, which opens the Conversation tab.
+    showTabStartMock.mockClear();
+    fireEvent.click(screen.getByTestId('open-review-conversation'));
+    await waitFor(() => expect(showTabStartMock).toHaveBeenCalled());
+  });
+
+  it('shows no start when the issue opens, or when an effect leaves a tab (PAN-8083)', async () => {
+    const nextFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
+    // A frame that an earlier test asked for.
+    await nextFrame();
+    showTabStartMock.mockClear();
+    const onTab = vi.fn();
+    renderDetail(<ControlledTabDetail initialTab="skills" onTab={onTab} />);
+    fireEvent.click(screen.getByRole('button', { name: 'report unavailable' }));
+    expect(onTab).toHaveBeenCalledWith('conversation');
+    await nextFrame();
+    expect(showTabStartMock).not.toHaveBeenCalled();
   });
 
   it('puts Overview first in the tab row', () => {

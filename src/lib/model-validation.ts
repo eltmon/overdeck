@@ -1,4 +1,5 @@
 
+import { isGatewayModel, parseGatewayModel } from './fleet/gateway-model-id.js';
 import { apiLaunchModelId } from './model-context-windows.js';
 import { launchModelId } from './model-retirements.js';
 
@@ -16,6 +17,9 @@ export function normalizeModelOverride(value: unknown): string | undefined {
   if (trimmed.length === 0) return undefined;
   if (!MODEL_ID_PATTERN.test(trimmed)) {
     throw new Error('model must match [A-Za-z0-9._:/@-] plus square brackets, with 1-128 characters and no whitespace or shell metacharacters.');
+  }
+  if (isGatewayModel(trimmed) && !parseGatewayModel(trimmed)) {
+    throw new Error('a gateway model must be custom:<gateway name>/<model id>, for example custom:acme/vendor/model.');
   }
   return launchModelId(trimmed);
 }

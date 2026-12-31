@@ -12,10 +12,12 @@ const card = (over: Json = {}): Json => ({ title: 'Deploy?', text: 'Two files ch
 const post = (over: Json = {}): Json => ({ op: 'post', postId: 'p_1-a', space: 'AAAA', thread: 't_1', viewer: '1001', message: TEXT, ...over });
 const postCard = (over: Json = {}): Json => post({ message: { kind: 'card', card: card(over) } });
 const file = (over: Json = {}): Json => ({ op: 'file', space: 'AAAA', ticket: 'k1.aB+/.cD==', offset: 0, ...over });
+const PIECE = LIMITS.uploadPieceBytes;
+const upload = (over: Json = {}): Json => ({ op: 'upload', space: 'AAAA', name: 'fix.patch', size: 5, offset: 0, ticket: null, data: Buffer.from('patch').toString('base64'), ...over });
 const button = (over: Json): Json => ({ buttons: [{ label: 'Yes', value: 'v', ...over }] });
 
 describe('chatCallOf (PAN-7717 WI-2)', () => {
-  it('returns each of the six calls with its known keys only', () => {
+  it('returns each of the seven calls with its known keys only', () => {
     const calls: Json[] = [
       post(),
       post({ thread: null, viewer: null }),
@@ -28,6 +30,10 @@ describe('chatCallOf (PAN-7717 WI-2)', () => {
       { op: 'direct', person: '1001' },
       file(),
       file({ offset: CHAT_FILE_LIMITS.fileBytes - CHAT_FILE_LIMITS.pieceBytes, ticket: 't'.repeat(CHAT_FILE_LIMITS.refChars) }),
+      post({ message: { kind: 'file', ticket: 'k1.aB+/.cD==' } }),
+      upload(),
+      upload({ size: PIECE + 1, data: Buffer.alloc(PIECE).toString('base64') }),
+      upload({ size: PIECE + 1, offset: PIECE, ticket: 'k1.aB+/.cD==', data: 'AA==' }),
     ];
     for (const call of calls) expect(chatCallOf({ ...call, requestId: 'raw', updateMask: '*' }), JSON.stringify(call)).toEqual(call);
     const noisy = post({ message: { kind: 'card', extra: 1, card: { ...card({ input: { label: 'Why?', extra: 1 } }), extra: 1, buttons: [{ label: 'Yes', value: 'v', url: 'https://x.test' }] } } });
@@ -81,6 +87,21 @@ describe('chatCallOf (PAN-7717 WI-2)', () => {
     ['an offset below 0', file({ offset: -CHAT_FILE_LIMITS.pieceBytes })],
     ['an offset at the size limit', file({ offset: CHAT_FILE_LIMITS.fileBytes })],
     ['an offset that is a text', file({ offset: '0' })],
+    ['an update with a file', { op: 'update', postId: 'p', space: 'AAAA', message: { kind: 'file', ticket: 'k1.a.b' } }],
+    ['a post of a file without a ticket', post({ message: { kind: 'file' } })],
+    ['a slash in the space of an upload', upload({ space: 'a/b' })],
+    ['an upload without a name', upload({ name: ' ' })],
+    ['a name over the limit', upload({ name: 'n'.repeat(CHAT_FILE_LIMITS.nameChars + 1) })],
+    ['an empty file', upload({ size: 0, data: '' })],
+    ['a file over the size limit', upload({ size: CHAT_FILE_LIMITS.fileBytes + 1, data: Buffer.alloc(PIECE).toString('base64') })],
+    ['a size that is not whole', upload({ size: 5.5 })],
+    ['an upload that starts with a ticket', upload({ ticket: 'k1.a.b' })],
+    ['a later piece without a ticket', upload({ size: PIECE + 1, offset: PIECE, data: 'AA==' })],
+    ['an upload offset inside a piece', upload({ size: PIECE + 1, offset: 1, ticket: 'k1.a.b', data: Buffer.alloc(PIECE).toString('base64') })],
+    ['an upload offset at the end', upload({ size: PIECE, offset: PIECE, ticket: 'k1.a.b', data: 'AA==' })],
+    ['a piece that is too short', upload({ data: Buffer.from('patc').toString('base64') })],
+    ['a piece that is too long', upload({ data: Buffer.from('patch!').toString('base64') })],
+    ['a piece that is no base64', upload({ data: 'cGF0Y2g' })],
     ['an unknown message kind', post({ message: { kind: 'html', text: 'x' } })],
     ['a text that is only control characters', post({ message: { kind: 'text', text: '\u001b\n ' } })],
     ['a text over the limit', post({ message: { kind: 'text', text: 'x'.repeat(LIMITS.textChars + 1) } })],

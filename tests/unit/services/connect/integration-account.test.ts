@@ -5,13 +5,13 @@
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACCOUNT_PATHS } from '../../../../services/connect/src/account-view.ts';
+import { ACCOUNT_PATHS, ACCOUNT_TABLES } from '../../../../services/connect/src/account-view.ts';
 import { DirectoryHost } from '../../../../services/connect/src/directory.ts';
 import { SCHEMA } from '../../../../services/connect/src/directory-store.ts';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_ACCOUNT_DO, HDR_PROVIDER, INTERNAL } from '../../../../services/connect/src/env.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
-import { INTEGRATION_STATE_TTL_MS, IntegrationAccountStore } from '../../../../services/connect/src/integrations/account-store.ts';
+import { INTEGRATION_REMOVAL_RETRY_MS, INTEGRATION_STATE_TTL_MS, IntegrationAccountStore } from '../../../../services/connect/src/integrations/account-store.ts';
 import type { MachineKeyPair } from '../../../../src/lib/anywhere/machine-key.ts';
 import { openSealed } from '../../../../src/lib/anywhere/sealed-box.ts';
 
@@ -117,7 +117,7 @@ function setup(options: { linear?: boolean; slack?: boolean; googleChat?: boolea
   /** PAN-6141: the `HDR_PROVIDER` header of each install DO call, in call order. */
   const installProviders: Array<string | null> = [];
   /** The stub install DO's answer per path; `/status` answers the workspace's view by default. */
-  const installAnswer: Record<string, (call: InstallCall) => Response> = {
+  const installAnswer: Record<string, (call: InstallCall) => Response | Promise<Response>> = {
     '/status': (call) => jsonAnswer(view(call.name.slice('linear:'.length))),
     '/allowlist': (call) => jsonAnswer(view(call.name.slice('linear:'.length))),
     '/uninstall': () => jsonAnswer({ ok: true, removed: true }),
@@ -809,21 +809,182 @@ describe('integration teardown (PAN-6140 WI-8, D-6140-14, FR-12)', () => {
     expect(t.db.prepare('SELECT workspace_id FROM integration_installs').all()).toEqual([{ workspace_id: 'org-2' }]);
   });
 
-  it('/delete-account uninstalls every install, ignoring a failure, and empties the four tables', async () => {
+  const deleteAccount = (t: Setup): Promise<Response> => t.host.fetch(new Request(`https://directory${ACCOUNT_PATHS.deleteAccount}`, { method: 'POST' }));
+  const indexed = (t: Setup): unknown[] => t.db.prepare('SELECT workspace_id FROM integration_installs ORDER BY workspace_id').all().map((r) => r['workspace_id']);
+  const waiting = (t: Setup): unknown[] => t.db.prepare('SELECT workspace_id, environment_id, next_attempt_at FROM integration_removals').all().map((r) => Object.values(r));
+  const uninstalls = (t: Setup): unknown[] => t.installCalls.filter((c) => c.path === '/uninstall').map((c) => [c.name, c.body]);
+
+  it('/delete-account uninstalls every install and empties every table', async () => {
     const t = await withInstalls();
     const created = await t.internal(INTERNAL.integrationState, { op: 'create', provider: 'linear', environmentId: ENV_1 });
     const nonceHash = await sha256Hex(String(created.body['state']).split('.')[1] ?? '');
     expect((await t.internal(INTERNAL.integrationState, { op: 'owner-begin', nonceHash, browserHash: BROWSER })).status).toBe(200);
-    t.installAnswer['/uninstall'] = (call) => (call.name === 'linear:org-1' ? jsonAnswer({ error: 'boom' }, 500) : jsonAnswer({ ok: true, removed: true }));
-    const res = await t.host.fetch(new Request(`https://directory${ACCOUNT_PATHS.deleteAccount}`, { method: 'POST' }));
-    expect(res.status).toBe(200);
-    expect(t.installCalls.map((c) => [c.name, c.path, c.body])).toEqual([
-      ['linear:org-1', '/uninstall', { environmentId: null, revoke: true }],
-      ['linear:org-2', '/uninstall', { environmentId: null, revoke: true }],
+    expect((await deleteAccount(t)).status).toBe(200);
+    expect(uninstalls(t)).toEqual([
+      ['linear:org-1', { environmentId: null, revoke: true }],
+      ['linear:org-2', { environmentId: null, revoke: true }],
     ]);
-    for (const table of ['integration_installs', 'integration_states', 'integration_state_owners', 'integration_events']) {
-      expect(t.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
+    for (const table of ACCOUNT_TABLES) expect(t.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
+  });
+
+  /** Every answer that means the record can still be there (PAN-7695 D-6). */
+  const FAILURES: Array<[string, () => Response]> = [
+    ['answers 500', () => jsonAnswer({ error: 'internal_error' }, 500)],
+    ['answers 503', () => jsonAnswer({ error: 'integration_not_configured' }, 503)],
+    ['throws', () => { throw new Error('stub down'); }],
+  ];
+
+  it.each(FAILURES)('/delete-account answers 503 while an uninstall %s, keeps only that index row, and finishes on the next call (PAN-7695)', async (_name, failure) => {
+    const t = await withInstalls();
+    const ws = t.machine(ENV_2);
+    const works = t.installAnswer['/uninstall']!;
+    t.installAnswer['/uninstall'] = (call) => (call.name === 'linear:org-1' ? failure() : works(call));
+    const res = await deleteAccount(t);
+    expect([res.status, await res.json()]).toEqual([503, { error: 'uninstall_failed' }]);
+    expect(uninstalls(t)).toHaveLength(2);
+    expect(indexed(t)).toEqual(['org-1']);
+    for (const table of ACCOUNT_TABLES) {
+      expect(t.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toEqual({ n: table === 'integration_installs' ? 1 : 0 });
     }
+    // The person's sockets do not wait for the connection.
+    expect(ws.readyState).toBe(3);
+
+    t.installAnswer['/uninstall'] = works;
+    expect((await deleteAccount(t)).status).toBe(200);
+    expect(uninstalls(t).at(-1)).toEqual(['linear:org-1', { environmentId: null, revoke: true }]);
+    expect(uninstalls(t)).toHaveLength(3);
+    expect(indexed(t)).toEqual([]);
+  });
+
+  it('/delete-account counts an install whose object answers 404 unknown_install as removed (PAN-7695)', async () => {
+    const t = await withInstalls();
+    t.installAnswer['/uninstall'] = () => jsonAnswer({ error: 'unknown_install' }, 404);
+    expect((await deleteAccount(t)).status).toBe(200);
+    expect(indexed(t)).toEqual([]);
+  });
+
+  it('/delete-account answers 503 when an install arrives while it uninstalls the others (PAN-7695)', async () => {
+    const t = setup();
+    await indexInstall(t, 'org-1');
+    const works = t.installAnswer['/uninstall']!;
+    t.installAnswer['/uninstall'] = async (call) => {
+      await indexInstall(t, 'org-late');
+      return works(call);
+    };
+    expect((await deleteAccount(t)).status).toBe(503);
+    expect(indexed(t)).toEqual(['org-late']);
+  });
+
+  /** Removes ENV_1 while the uninstall of org-1 fails; ENV_2 is online. */
+  async function failedForget(failure: () => Response, viaPage = false): Promise<{ t: Setup; other: FakeSocket }> {
+    const t = await withInstalls();
+    // Without org-2's held event the alarm can only be the removal's.
+    t.db.exec('DELETE FROM integration_events');
+    const other = t.machine(ENV_2);
+    t.installAnswer['/uninstall'] = failure;
+    if (viaPage) {
+      await t.host.fetch(new Request(`https://directory${ACCOUNT_PATHS.removeMachine}`, { method: 'POST', body: JSON.stringify({ environmentId: ENV_1 }) }));
+    } else {
+      await t.host.webSocketMessage(t.machine(ENV_1) as unknown as WebSocket, JSON.stringify({ type: 'forget', environmentId: ENV_1 }));
+    }
+    expect(uninstalls(t)).toEqual([['linear:org-1', { environmentId: ENV_1, revoke: true }]]);
+    expect(indexed(t)).toEqual(['org-1', 'org-2']);
+    expect(waiting(t)).toEqual([['org-1', ENV_1, NOW + INTEGRATION_REMOVAL_RETRY_MS]]);
+    expect(t.alarm.at).toBe(NOW + INTEGRATION_REMOVAL_RETRY_MS);
+    return { t, other };
+  }
+
+  it('retries a removal one hour later', () => {
+    expect(INTEGRATION_REMOVAL_RETRY_MS).toBe(3_600_000);
+  });
+
+  it.each(FAILURES)('an uninstall that %s when its machine is removed is tried again by the alarm (PAN-7695)', async (_name, failure) => {
+    for (const viaPage of [false, true]) {
+      const { t, other } = await failedForget(failure, viaPage);
+      // Not due yet: nothing is tried.
+      t.clock.now = NOW + INTEGRATION_REMOVAL_RETRY_MS - 1;
+      await t.host.alarm();
+      expect(uninstalls(t)).toHaveLength(1);
+
+      // Another failure waits one more hour.
+      t.clock.now = NOW + INTEGRATION_REMOVAL_RETRY_MS;
+      await t.host.alarm();
+      expect(uninstalls(t)).toHaveLength(2);
+      expect(indexed(t)).toEqual(['org-1', 'org-2']);
+      expect(t.alarm.at).toBe(NOW + 2 * INTEGRATION_REMOVAL_RETRY_MS);
+
+      t.installAnswer['/uninstall'] = () => jsonAnswer({ ok: true, removed: true, installedAt: NOW });
+      t.clock.now = NOW + 2 * INTEGRATION_REMOVAL_RETRY_MS;
+      other.sent.length = 0;
+      await t.host.alarm();
+      expect(uninstalls(t).at(-1)).toEqual(['linear:org-1', { environmentId: ENV_1, revoke: true }]);
+      expect(indexed(t)).toEqual(['org-2']);
+      expect(waiting(t)).toEqual([]);
+      expect(t.alarm.at).toBeNull();
+      expect(other.sent).toEqual([{ type: 'integration-changed' }]);
+    }
+  });
+
+  it('notes the removal and sets the alarm before the first try, so a restart loses nothing (PAN-7695)', async () => {
+    const t = await withInstalls();
+    let during: unknown[] = [];
+    t.installAnswer['/uninstall'] = () => {
+      during = [waiting(t).length, t.alarm.at];
+      return jsonAnswer({ ok: true, removed: true });
+    };
+    t.db.exec('DELETE FROM integration_events');
+    await t.host.webSocketMessage(t.machine(ENV_1) as unknown as WebSocket, JSON.stringify({ type: 'forget', environmentId: ENV_1 }));
+    expect(during).toEqual([1, NOW + INTEGRATION_REMOVAL_RETRY_MS]);
+    expect(waiting(t)).toEqual([]);
+  });
+
+  it('settles a removal whose record belongs to another machine now, and keeps its index row (PAN-7695)', async () => {
+    const { t } = await failedForget(() => jsonAnswer({ error: 'boom' }, 500));
+    t.installAnswer['/uninstall'] = () => jsonAnswer({ ok: true, removed: false });
+    t.clock.now = NOW + INTEGRATION_REMOVAL_RETRY_MS;
+    await t.host.alarm();
+    expect(indexed(t)).toEqual(['org-1', 'org-2']);
+    expect(waiting(t)).toEqual([]);
+  });
+
+  it('a new install of the workspace clears its waiting removal, but a new sign-in of the machine does not (PAN-7695)', async () => {
+    const { t } = await failedForget(() => jsonAnswer({ error: 'boom' }, 500));
+    await hello(t, t.unbound(ENV_1), ENV_1, KEYS_1, 'Studio');
+    expect(waiting(t)).toHaveLength(1);
+
+    await indexInstall(t, 'org-1', ENV_2);
+    expect(waiting(t)).toEqual([]);
+    t.clock.now = NOW + INTEGRATION_REMOVAL_RETRY_MS;
+    await t.host.alarm();
+    expect(uninstalls(t)).toHaveLength(1);
+    expect(indexed(t)).toEqual(['org-1', 'org-2']);
+  });
+
+  it('an install made while the alarm removes another one is not uninstalled (PAN-7695)', async () => {
+    const t = setup();
+    await indexInstall(t, 'org-1');
+    await indexInstall(t, 'org-3');
+    t.installAnswer['/uninstall'] = () => jsonAnswer({ error: 'boom' }, 500);
+    await t.host.webSocketMessage(t.machine(ENV_1) as unknown as WebSocket, JSON.stringify({ type: 'forget', environmentId: ENV_1 }));
+    expect(uninstalls(t)).toHaveLength(2);
+    t.installAnswer['/uninstall'] = async () => {
+      await indexInstall(t, 'org-3', ENV_2);
+      return jsonAnswer({ ok: true, removed: true });
+    };
+    t.clock.now = NOW + INTEGRATION_REMOVAL_RETRY_MS;
+    await t.host.alarm();
+    expect(uninstalls(t).slice(2)).toEqual([['linear:org-1', { environmentId: ENV_1, revoke: true }]]);
+    expect(indexed(t)).toEqual(['org-3']);
+  });
+
+  it('integration-list leaves out a connection that waits for its removal and whose object fails (PAN-7695)', async () => {
+    const { t, other } = await failedForget(() => jsonAnswer({ error: 'boom' }, 500));
+    t.installAnswer['/status'] = (call) => (call.name === 'linear:org-1' ? jsonAnswer({ error: 'boom' }, 500) : jsonAnswer(view('org-2', ENV_2)));
+    expect(await t.request(other, { type: 'integration-list', requestId: 'r1' })).toEqual({ type: 'integration-installs', requestId: 'r1', installs: [view('org-2', ENV_2)] });
+    expect(indexed(t)).toEqual(['org-1', 'org-2']);
+    // Without the waiting removal, a failing object still fails the list.
+    t.db.exec('DELETE FROM integration_removals');
+    expect(await t.request(other, { type: 'integration-list', requestId: 'r2' })).toMatchObject({ type: 'error', code: 'upstream_unavailable' });
   });
 });
 

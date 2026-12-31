@@ -31,6 +31,8 @@ There is no second path to any operation.
 | --- | --- | --- |
 | `list_machines` | Lists this machine and its linked machines with their state, load and capability tags. | `read:state` |
 | `get_plan_usage` | Reads plan usage: 5-hour, weekly and model-scoped limits, resets and credits for the Claude and Codex accounts ([Plan usage](/features/usage)). Account emails are left out. Makes no model call. | `read:state` |
+| `list_agents` | Lists who can be given work, by `capabilities`, `host` and `available`: roles, managed bots and external agents, each with its tags, reachability, your grant and the reason when it cannot take work ([Capabilities](/reference/agents-directory#capabilities)). | `read:state` |
+| `list_bots` | Lists the bots of this Overdeck: `managed` ones it keeps on a chosen computer and `connected` ones that signed in, each with its id. A connected bot sees no other connected bot ([Managed bots](/configuration/bots#managed-bots)). | `read:state` |
 | `list_conversations` | Lists recent conversations with status, harness, model, parent and pending input. `approvalWaitingSince` means a tool call has waited for permission since then, so the conversation is mid-turn, not finished. `limit` 1 to 200, default 50. | `read:conversations` |
 | `search_conversations` | Searches conversations on this machine and every online linked machine by title and transcript text. On no match, a second text block says why, from this machine's transcript index (index off, unavailable, empty, or a recent embedding failure), and how many linked machines also searched or could not be searched. `query`, `limit` 1 to 50, default 20. | `read:conversations` |
 | `read_conversation` | Reads one conversation's messages in chronological order. `conversation` is the name, the numeric id from a `/conv/<id>` dashboard link, or `@<machine>/<name>`. `limit` (1 to 200) returns only the newest rows on the first read, where a row is one message or one run of tool calls; pass the returned `window.cursor` as `before` for older rows. `approvalWaitingSince` is set while a tool call waits for permission. | `read:conversations` |
@@ -75,6 +77,11 @@ There is no second path to any operation.
 | `answer_agent_plan` | Approves or rejects a plan an agent on this machine is waiting on: `agentId`, `action`, optional `feedback`. | `approve` |
 | `answer_agent_permission` | Allows or denies a tool-permission request from an agent on this machine: `agentId`, `requestId`, `behavior` (`allow`/`deny`). | `approve` |
 
+The session of a [managed bot](/configuration/bots#managed-bots) sees seven other tools and none of these:
+`list_bot_abilities`, `read_bot_skill`, `use_connected_tool`, `suggest_bot_note`,
+`list_bot_items`, `add_bot_item` and `update_bot_item`
+([What a bot knows and can use](/features/conversations#what-a-bot-knows-and-can-use)).
+
 No tool pairs devices, creates or revokes tokens, reads or writes settings, or
 touches the session vault.
 
@@ -85,17 +92,17 @@ A conversation row from a linked machine carries that machine's name for its
 project when the machine sends one, and `null` otherwise.
 
 `tools/list` shows only the tools whose scope the token holds, so a
-`read:state` token sees only `list_machines`, `get_plan_usage`, the four
+`read:state` token sees only `list_machines`, `get_plan_usage`, `list_agents`, `list_bots`, the four
 order-book read tools and `list_skill_packs`. Calling a tool the token cannot see answers `Unknown tool <name>`.
 Tools for managed agents are listed only to agent tokens. An isolated agent's
 token (see [Agent isolation](/configuration/agent-isolation)) does not see the
 tools whose routes always refuse it: `search_conversations`,
 `list_pending_input`, `start_conversation`, `start_worker`, `start_issue`, the
 six order-book write tools and `preview_skill_pack`, `add_skill_pack` and
-`set_skill_pack`, and `send_bot_task`. It starts workers and lanes with
+`set_skill_pack`, `send_bot_task`, and `list_bots`. It starts workers and lanes with
 `delegate_task` and `lane_start`.
 
-The order-book tools write the same files the Order books page writes. Like
+The order-book tools write the same files that Order books, a part of Backlog, writes. Like
 the page, they do not commit them; commit `.pan/orders/` yourself or use
 `pan orders`.
 
@@ -126,15 +133,17 @@ it explicitly when you work on a different project's books.
 | `unwatch_pull_request` | Stops a watch by its `id` (from `watch_pull_request` or `list_pull_request_watches`). | `tell` (agent tokens only) |
 | `wait_pull_request` | Waits up to 50 s until a GitHub pull request (`url`) meets `until`: `checks`, `review`, `mergeable` or `merged`. Answers `done` with `outcome` and `reason`, or `pending` with `next`. | `read:state` (agent tokens only) |
 | `wait_ci` | Waits up to 50 s for CI on a commit of a `repository` (optional `branch` and `commit`). Answers `done` with `outcome` `success`, `failure` or `superseded` (with `supersededBy`, the newer commit), or `pending` with `next`. | `read:state` (agent tokens only) |
+| `attach_chat_files` | Names the files that go with the answer to a message from a connected Slack channel or Google Chat space: `message` (the id in the message) and `files` (paths in the project or the scratch folder; at most 10 files of 5 MB each; in Google Chat only text files up to about 25 KB, which go out as messages). Answers which files were kept, and why the others were not. Each call replaces the files of the call before. The files wait for the operator. Conversations only. | `tell` (agent tokens only) |
+| `prepare_chat_message` | Prepares a message for the Slack channel or Google Chat space that is connected to the conversation: `text` (at most 10,000 characters), `files` (as for `attach_chat_files`) or both, `reply_to` (the id of an earlier chat message, whose thread it goes into; without it, a new message) and `place` (only when the conversation has several). It sends nothing: the message waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until the operator sends it. A newer one takes the place of the one that waits. Conversations only. | `tell` (agent tokens only) |
 | `link_machine` | Asks the operator to link a machine the agent was told about, by a `hint` such as "my desk Mac"; answers a `requestId` and `next`, the `link_machine_wait` call to make. | `tell` (agent tokens only) |
 | `link_machine_wait` | Waits up to 50 s. Answers `pending` with `next`, `linked` with `machine` (`environmentId` and `label`), `declined` or `expired`. | `read:state` (agent tokens only) |
 | `memory_add` | Records a curated memory fact by running `pan memory add` in the agent's checkout: `id`, `type` (`feedback`, `project`, `reference`, `user`), a one-line `description`, optional `title`, `body`, `tags`, `citations` and `store` (`project` by default, `user` for type `user`, or `machine`). `citations` is a list of at most 10 references to what backs the fact: a path with lines such as `src/x.ts:183`, `issue:`, `pr:`, `commit:`, `https://` or `conversation:`; a reference that is not found refuses the fact (see [Citing the evidence](/configuration/memory#citing-the-evidence)). A project fact is written uncommitted, so the agent commits `.overdeck/memory/<id>.md`. A non-zero `exitCode` means nothing was saved, for example because the project git-ignores `.overdeck/memory/`; `stderr` says why and what to do. | `tell` (agent tokens only) |
 | `memory_search` | Searches memory for `query` (at most 500 characters) by running `pan memory search --facts`: up to 5 matching facts from the agent's checkout, the operator store and the machine store, each with its file path, then observations from the agent's project (`limit` 1-20, default 10). | `read:state` (agent tokens only) |
-| `delegate_task` | Starts a worker on your own issue to do `task`, here or on `machine`; you are its parent. Optional `harness`, `model`, `effort`, `readOnly`, `name`, `needs`, `chrome` ([Sign-ins](#sign-ins)). A caller without an issue gets `delegate_task needs an issue; use start_conversation`. | `operate` (agent tokens only) |
+| `delegate_task` | Starts a worker on your own issue to do `task`, here or on `machine`; you are its parent. Optional `harness`, `model`, `effort`, `readOnly`, `name`, `needs`, `chrome` ([Sign-ins](#sign-ins)). With `a2a` the task goes to a [registered external agent](/configuration/a2a-delegation), and `freshContext` starts a new conversation there. A caller without an issue gets `delegate_task needs an issue; use start_conversation`. | `operate` (agent tokens only) |
 | `task_wait` | Waits up to 50 s for one of your workers to report. Answers `done` with the report, `ended` when it stopped without one (with its last message), or `running` with `next`. While the worker waits for a permission answer, `approvalWait` says so with the age. Under a [hard budget](/features/costs#hard-budgets), `reservation` names what the worker reserved and what it has cost so far. Pass `afterSeq` for the report after the one you consumed. | `read:state` (agent tokens only) |
 | `task_status` | One of your workers: state, idle time, `approvalWait` while a call waits for permission, where it runs and its newest report's seq, time and status. Under a [hard budget](/features/costs#hard-budgets), `reservation` names what the worker reserved and what it has cost so far. Your workers only, including ones on linked machines. | `read:state` (agent tokens only) |
 | `list_workers` | Every worker you started, on this machine or linked ones, with the same fields as `task_status`. | `read:state` (agent tokens only) |
-| `task_cancel` | Stops one of your workers, on this machine or another. Its reports so far stay readable. | `operate` (agent tokens only) |
+| `task_cancel` | Stops one of your workers, on this machine, another one or at an external agent. Its reports so far stay readable. | `operate` (agent tokens only) |
 | `lane_start` | Launches a gauntlet lane (`role`, `brief`, with `key` or `for`, and optional `run`, `project`, `model`, `harness`, `effort`, `title`, `branch`, `from`, `at`, `machine`, `needs`, `reuse`, `replace`). Conversations only: the lane's parent is the calling conversation. | `operate` (agent tokens only) |
 | `lane_status` | Reads one lane by name. | `read:state` (agent tokens only) |
 | `lane_stop` | Stops one lane, here or on the machine it runs on. | `operate` (agent tokens only) |
@@ -699,8 +708,10 @@ when that certificate expires. A crt.sh outage only delays the check.
 **Prerequisites:** an overdeck.ai account signed in on this machine (Settings →
 Anywhere → Account) with the relay add-on, and the primary dashboard on this
 machine. Without the add-on the switch stays off and shows: "Public MCP through
-overdeck.ai needs the relay add-on. Add it on your account page, or publish
-Public MCP with Tailscale Funnel."
+overdeck.ai needs the relay add-on. Add it on
+account.overdeck.ai/account#plans, or publish Public MCP with Tailscale Funnel." On the free account the
+panel says so before you try: the switch is disabled, and a relay that is already on can still be
+turned off.
 
 **Turn it on** in Settings → Anywhere → "Public MCP through overdeck.ai", or with
 `PUT /api/mcp/relay` and the body `{ "enabled": true }` (root credentials only).
@@ -896,6 +907,21 @@ Claude Code, Codex, `acp`, `opencode` and `grok`. When the token cannot be
 minted or the config cannot be written, the agent starts without the server and
 the log shows one `[agent-injection] overdeck MCP skipped for <id>: <reason>`
 warning. The agent can still reach Overdeck through `pan`.
+
+### After an Overdeck update
+
+An update can add, change or remove Overdeck tools while your sessions run. Each session's `overdeck`
+server compares its list with the dashboard's once a minute. When they differ, it takes over the
+dashboard's list, tells the harness that the list changed (`notifications/tools/list_changed`), and
+runs new and changed tools through the dashboard. You do not restart anything.
+
+Not every harness reads the list again. Codex and Grok Build do not, so their sessions keep the tools
+they started with. When such a session lacks a new or changed tool that it may use, the conversation
+says so in one line with a **Restart** button. Overdeck never restarts a session for this by itself.
+See [which harness takes new tools](/configuration/harnesses#overdeck-tools-after-an-update).
+
+This works for the server of an agent that Overdeck started. A client that you set up with your own
+token, and the session of a managed bot, keep the list they started with until you restart them.
 
 ### What the agent is told
 
@@ -1197,7 +1223,20 @@ message" level because a report puts text into your conversation. A task that
 is already claimed is being worked on by another chat of the same bot: the
 bot should not redo it unless `claimedAt` is more than 2 hours old.
 
-**Checking for tasks.** A bot does not check for tasks on its own. Bots with
+**Grok Bot notifications.** The dashboard owner can
+[link a routine](/configuration/bots#automatic-pickup-for-grok-bot) to a Grok
+client with message access. Overdeck sends the routine a webhook with the
+event `overdeck.tasks.available` and `taskIds` for that client. Task text, files
+and download links stay out of the webhook. Grok reads and claims tasks through
+the same tools as a manual check. A successful webhook leaves the tasks queued.
+
+After a timeout, connection error, HTTP 408, 429 or server error, Overdeck
+rechecks the inbox after 15 seconds and again after a further minute if needed.
+It skips claimed or expired tasks and remembers accepted notifications across
+dashboard restarts. If the first response was lost, the routine may receive the
+same ID twice. Skip a claim that returns `reclaimed: true`.
+
+**Checking for tasks without a routine.** Bots with
 the Overdeck plugin or skill (the Grok Bot plugin, the ChatGPT directory
 package) read the skill's "Overdeck tasks" section. A bot added as a custom
 connector reads only tool descriptions, so Connect a bot and the Bots page

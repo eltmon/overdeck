@@ -1,0 +1,76 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T13:55:00Z",
+    "updated": "2026-12-31T13:52:06.833Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8266"
+  },
+  "plan": {
+    "id": "pan-8266",
+    "title": "Unpack the shared CI build without a pipe between zstd and tar",
+    "status": "running",
+    "uid": "6e8f745a-5b07-4af6-91f2-938a27f2bc37",
+    "created": "2026-12-31T13:55:00Z",
+    "updated": "2026-12-31T13:52:06.833Z",
+    "narratives": {
+      "Problem": "Job bare-host-macos failed once in run 52893465229 (attempt 1, step Pack the bare-host subject) with `tar: Child process exited with status 1` in .github/actions/restore-build. The artifact digest matched and attempt 2 passed on the same archive. macOS tar runs zstd -d -qq as a child process and closes the pipe at the end-of-archive marker; with SIGPIPE ignored, zstd then exits 1 without a message when its last write loses the race. Reproduced locally with zstd 1.5.7.",
+      "Proposal": "restore-build decompresses build-output.tar.zst to a .tar file with zstd, then unpacks that file with tar -m, then removes the .tar. No pipe, so no race. Decision: no retry, because a retry hides the cause. Risk: the uncompressed tar needs disk space in RUNNER_TEMP for a short time.",
+      "NonGoals": "The packing step in job dist, and the other bare-host steps."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "unpack-without-pipe",
+        "title": "Unpack the shared build from a decompressed file",
+        "status": "pending",
+        "narrative": {
+          "Action": "In .github/actions/restore-build/action.yml run zstd -d to a .tar file, then tar -xmf on that file, and write SETUP_FAULT=unpack when either fails. Test the step script in tests/unit/scripts/restore-build.test.ts and note the reason in docs/PIPELINE-GATES.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8266",
+          "requiresInspection": false,
+          "files_scope": [
+            ".github/actions/restore-build/action.yml",
+            "tests/unit/scripts/restore-build.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/restore-build.test.ts"
+          ],
+          "expected_outputs": [
+            "restore-build.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "unpack-without-pipe.ac1",
+            "title": "Given a build archive, the restore step unpacks its files and tar starts no decompressor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpack-without-pipe.ac2",
+            "title": "Given a damaged archive, the restore step fails and writes SETUP_FAULT=unpack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-31-PAN-8266-unpack-the-shared-ci-build-without-a-pipe-between-zstd-and-tar.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

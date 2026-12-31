@@ -2,8 +2,8 @@
  * Orphaned workspace Docker networks (PAN-3900).
  *
  * A workspace stack's bridge network outlives the stack whenever the worktree
- * is removed out of band or compose down cannot remove it. Each one holds a
- * slot of Docker's ~31-network bridge pool until `docker network create`
+ * is removed out of band or compose down cannot remove it. Each one with a
+ * subnet from Docker's ~31-network bridge pool holds a slot of it until `docker network create`
  * refuses and no workspace stack can start.
  *
  * A network is reported as an Overdeck-owned orphan only when ALL of these
@@ -25,6 +25,7 @@ import { promisify } from 'node:util';
 import { getDefaultWorkspaceConfig } from '../workspace-config.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { RALLY_ID_LOWER } from '../issue-id-pattern.js';
+import { type BridgeNetwork, listBridgeNetworks, readDockerDaemonPools, usesDockerPool } from '../docker-bridge-pool.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -32,6 +33,8 @@ export interface DockerNetworkRow {
   name: string;
   composeProject: string;
   composeNetwork: string;
+  /** The network uses a place in Docker's address pool (PAN-8174). */
+  inPool?: boolean;
 }
 
 export interface OrphanedWorkspaceNetwork {
@@ -55,16 +58,13 @@ export interface OrphanNetworkDeps {
 /** `overdeck-feature-pan-3894`, `myn-feature-min-888-slot-3`, `feature-pan-1`. */
 const WORKSPACE_COMPOSE_PROJECT_RE = new RegExp(`^(?:[a-z0-9][a-z0-9_-]*-)?feature-(${RALLY_ID_LOWER}|[a-z]+-\\d+)((?:-slot-\\d+)?)$`);
 
-/** Parses `docker network ls` rows formatted as `name\tproject\tnetwork`. */
-export function parseNetworkRows(stdout: string): DockerNetworkRow[] {
-  return stdout
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [name = '', composeProject = '', composeNetwork = ''] = line.split('\t');
-      return { name: name.trim(), composeProject: composeProject.trim(), composeNetwork: composeNetwork.trim() };
-    });
+export function toNetworkRows(networks: readonly BridgeNetwork[], pools: unknown[] | null): DockerNetworkRow[] {
+  return networks.map((network) => ({
+    name: network.name,
+    composeProject: network.composeProject,
+    composeNetwork: network.composeNetwork,
+    inPool: usesDockerPool(network, pools),
+  }));
 }
 
 /**
@@ -131,15 +131,8 @@ export function workspacesDirsForIssue(issueId: string): string[] {
 }
 
 export async function listDockerNetworkRows(): Promise<DockerNetworkRow[]> {
-  const { stdout } = await execFileAsync(
-    'docker',
-    [
-      'network', 'ls', '--filter', 'driver=bridge', '--format',
-      '{{.Name}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.network"}}',
-    ],
-    { encoding: 'utf-8', timeout: 30000 },
-  );
-  return parseNetworkRows(String(stdout));
+  const [networks, pools] = await Promise.all([listBridgeNetworks(), readDockerDaemonPools()]);
+  return toNetworkRows(networks, pools);
 }
 
 export async function countAttachedContainers(network: string): Promise<number> {

@@ -11,6 +11,7 @@ import {
   CONNECT_CLOSE_CODES,
   CONNECT_PROTOCOL_VERSION,
   FREE_MACHINE_LIMIT_MESSAGE,
+  INBOX_PLAN_MESSAGE,
   planAllowsInbox,
   planAllowsRelay,
   wirePlanOf,
@@ -561,7 +562,7 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
         return {
           state,
           effects: [
-            { kind: 'send', to: 'self', frame: errorFrame('plan_required', 'the inbox needs the Anywhere plan', { requestId: f.requestId }) },
+            { kind: 'send', to: 'self', frame: errorFrame('plan_required', INBOX_PLAN_MESSAGE, { requestId: f.requestId }) },
             { kind: 'log', type: f.type, environmentId: self, outcome: 'plan_required' },
           ],
         };

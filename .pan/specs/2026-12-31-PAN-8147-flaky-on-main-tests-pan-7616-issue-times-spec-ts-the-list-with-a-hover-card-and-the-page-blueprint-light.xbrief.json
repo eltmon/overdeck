@@ -1,0 +1,75 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T06:00:00Z",
+    "updated": "2026-12-31T05:49:06.824Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8147"
+  },
+  "plan": {
+    "id": "pan-8147",
+    "title": "Flaky browser test: the hover card of an issue row does not appear when a late notice moves the rows",
+    "status": "running",
+    "uid": "6f1c2a9e-8147-4d52-9a1b-3c7e5b0f8147",
+    "created": "2026-12-31T06:00:00Z",
+    "updated": "2026-12-31T05:49:06.824Z",
+    "narratives": {
+      "Problem": "In CI run 52787606500, 'the list with a hover card, and the page (blueprint-light)' in src/dashboard/frontend/tests/pan-7616-issue-times.spec.ts waited 5 s for the hover card and none came. The page snapshot of the failure shows the strip 'Conversation search needs an OpenAI API key'. It arrives after the rows and moves them down. A row that moves away from a resting pointer drops the 350 ms intent timer of IssuePeek, and the helper pointAt hovers only once.",
+      "Proposal": "pointAt hovers again (pointer away, then back on the row) until the card shows. The product stays as it is: a hover that ends before 350 ms shows no card on purpose. PAN-8159 already removed that one strip for a missing key, but other notices of the same row depend on the machine and can still arrive late. Risk: a card that never opens now fails after the retry window instead of 5 s.",
+      "NonGoals": "No change to IssuePeek, to the notices row or to other specs."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "hover-again",
+        "title": "Hover again when the row moved away from the pointer",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/pan-7616-issue-times.spec.ts make pointAt retry the whole hover (move away, expect no card, hover, expect card) until the card shows. Prove the cause with a temporary injected notice that is not committed."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8147",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7616-issue-times.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx playwright test tests/pan-7616-issue-times.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7616-issue-times.spec.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "hover-again.ac1",
+            "title": "Given a notice that moves the rows after the pointer came to rest, pointAt still ends with the hover card visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-again.ac2",
+            "title": "Given the built dashboard, every test of pan-7616-issue-times.spec.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "docsJustification": "Only the way one browser test hovers changes; no product behaviour or documented surface changes.",
+      "canonicalFilename": "2026-12-31-PAN-8147-flaky-browser-test-the-hover-card-of-an-issue-row-does-not-appear-when-a-late-notice-moves-the-rows.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

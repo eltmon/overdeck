@@ -10,7 +10,9 @@ import {
 } from '../../lib/issueActions';
 import { useBusyText } from '../../lib/useBusyText';
 import { useDerivedIssueState } from '../../lib/store';
+import { isOpenMergeRequest } from '../../lib/work/workIssues';
 import { pickupStageFor } from '../backlog/pickupStatus';
+import { ForceItems } from './ForceItems';
 import type { IssueActionMenuItemPrimitiveProps, IssueActionMenuPrimitives } from './menuPrimitives';
 import { PlanAheadItems } from './PlanAheadItems';
 import type { IssueActionView, UseIssueActionsResult } from './useIssueActions';
@@ -35,7 +37,10 @@ export type IssueActionGroupedBodyProps = {
    * because their card owns them.
    */
   ignorePlacement?: boolean;
-  /** PAN-8032: the issue whose pickup settings the group "Plan ahead" has. Omitted: only what the registry gives. */
+  /**
+   * Set by the menus of an open issue (the drawer and the full page): the issue whose pickup settings the group "Plan
+   * ahead" has (PAN-8032), and whose force rows stand under Danger (PAN-8036). Omitted: only what the registry gives.
+   */
   planAheadIssueId?: string;
 };
 
@@ -174,7 +179,8 @@ export function IssueActionGroupedBody({
   planAheadIssueId,
 }: IssueActionGroupedBodyProps) {
   const { Item, Label, Separator } = primitives;
-  const planAheadStage = pickupStageFor(useDerivedIssueState(planAheadIssueId)?.state);
+  const derived = useDerivedIssueState(planAheadIssueId);
+  const planAheadStage = pickupStageFor(derived?.state);
   const [dangerOpen, setDangerOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [explain, setExplain] = useState(() => {
@@ -192,6 +198,8 @@ export function IssueActionGroupedBody({
   const primaryKeys = new Set(phasePrimary.map((view) => view.action.key));
   const groupedActions = menuActions.filter((view) => !primaryKeys.has(view.action.key));
   const dangerActions = groupedActions.filter((view) => view.action.group === 'danger');
+
+  const forceIssueId = isOpenMergeRequest(derived) ? planAheadIssueId : undefined;
 
   const toggleDanger = () => setDangerOpen((open) => !open);
   const toggleDebug = () => setDebugOpen((open) => !open);
@@ -270,7 +278,7 @@ export function IssueActionGroupedBody({
         </>
       ) : null}
 
-      {dangerActions.length > 0 ? (
+      {dangerActions.length > 0 || forceIssueId ? (
         <>
           <Separator />
           <Item
@@ -288,6 +296,7 @@ export function IssueActionGroupedBody({
               {dangerActions.map((view) => (
                 <ActionRow key={view.action.key} view={view} explain={explain} primitives={primitives} />
               ))}
+              {forceIssueId ? <ForceItems issueId={forceIssueId} primitives={primitives} /> : null}
             </div>
           ) : null}
         </>

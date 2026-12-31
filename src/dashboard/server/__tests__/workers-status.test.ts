@@ -17,7 +17,7 @@ function deps(verdict: LivenessVerdict, reports: WorkerReport[], overrides: Part
     idleAgeMs: () => 42_000,
     listReports: async () => reports,
     lastAssistantMessage: async () => 'last words',
-    stop: vi.fn(async () => undefined),
+    stop: vi.fn(async () => true),
     ...overrides,
   };
 }
@@ -52,5 +52,10 @@ describe('worker status (D-4651-4)', () => {
     const d = deps({ alive: true, paneAlive: true }, []);
     expect(readJsonResponse(await handleWorkerStop(FACTS.id, { kind: 'root-session' }, d))).toEqual({ status: 200, body: { stopped: true } });
     expect(d.stop).toHaveBeenCalledWith(FACTS.id);
+  });
+
+  it('says so when the terminal could not be closed', async () => {
+    const d = deps({ alive: true, paneAlive: true }, [], { stop: async () => false });
+    expect(readJsonResponse(await handleWorkerStop(FACTS.id, { kind: 'root-session' }, d))).toMatchObject({ status: 500, body: { code: 'not-stopped' } });
   });
 });

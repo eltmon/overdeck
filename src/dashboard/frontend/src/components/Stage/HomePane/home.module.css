@@ -23,6 +23,17 @@
   padding-bottom: 64px;
 }
 
+/* PAN-8285: the parts that keep their places while the page reads. */
+.held {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.held:empty {
+  display: none;
+}
+
 /* The header band: identity, primary actions, metadata, facts and tools. */
 .band {
   background: color-mix(in srgb, var(--card) 82%, transparent);

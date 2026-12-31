@@ -1,15 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const execFileMock = vi.hoisted(() => vi.fn<(args: string[]) => string>());
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return {
+    ...actual,
+    execFile: (_file: string, args: string[], _options: unknown, callback: (error: Error | null, result?: unknown) => void) => {
+      callback(null, { stdout: execFileMock(args), stderr: '' });
+    },
+  };
+});
+
 import { __resetBridgePoolPatrolState, patrolDockerBridgePool } from '../bridge-pool-patrol.js';
 
-/** Names are irrelevant to the threshold — only the host-wide count is (PAN-3053). */
+/** Names are irrelevant to the threshold — only the count of networks in the pool is (PAN-3053). */
 function networks(count: number): string[] {
   return Array.from({ length: count }, (_, i) => `overdeck-feature-pan-${1000 + i}_devnet`);
 }
 
 function deps(count: number, emit = vi.fn()) {
   return {
-    listBridgeNetworkNames: async () => networks(count),
+    listPoolNetworkNames: async () => networks(count),
     readPools: async () => null,
     readRefusal: async () => null,
     deleteRefusal: vi.fn(async () => undefined),
@@ -74,7 +86,7 @@ describe('patrolDockerBridgePool (PAN-3053)', () => {
     const emit = vi.fn();
 
     const actions = await patrolDockerBridgePool({
-      listBridgeNetworkNames: async () => networks(40),
+      listPoolNetworkNames: async () => networks(40),
       readPools: async () => [{ base: '10.200.0.0/16', size: 24 }],
       readRefusal: async () => null,
       emit,
@@ -84,11 +96,33 @@ describe('patrolDockerBridgePool (PAN-3053)', () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
+  it('counts only the networks inside the pools (PAN-8174)', async () => {
+    const emit = vi.fn();
+    const subnets = [
+      ...Array.from({ length: 30 }, (_, i) => `10.213.${i}.0/26`),
+      '172.17.0.0/16', '172.18.0.0/16', '192.168.16.0/20',
+    ];
+    execFileMock.mockImplementation((args) => (args[1] === 'ls'
+      ? subnets.map((_, i) => `id${i}`).join('\n')
+      : subnets.map((Subnet, i) => JSON.stringify({ Name: `net-${i}`, IPAM: { Config: [{ Subnet }] } })).join('\n')));
+    const { listPoolNetworkNames: _scripted, ...rest } = deps(0, emit);
+
+    expect(await patrolDockerBridgePool(rest)).toEqual([]);
+    expect(emit).not.toHaveBeenCalled();
+
+    // A refusal at 3 used places makes the same count the limit, which proves the 3.
+    const actions = await patrolDockerBridgePool({
+      ...rest,
+      readRefusal: async () => ({ at: '2026-12-19T11:00:00.000Z', total: 3, poolLimit: 31 }),
+    });
+    expect(actions[0]).toContain('3 of 3 slots used');
+  });
+
   it('skips the cycle when docker is unreachable', async () => {
     const emit = vi.fn();
 
     const actions = await patrolDockerBridgePool({
-      listBridgeNetworkNames: async () => { throw new Error('docker daemon not running'); },
+      listPoolNetworkNames: async () => { throw new Error('docker daemon not running'); },
       readPools: async () => null,
       readRefusal: async () => null,
       emit,

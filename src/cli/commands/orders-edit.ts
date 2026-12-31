@@ -9,6 +9,8 @@ import type { OrderBook, ReleasePrereq } from '@overdeck/contracts';
 import { Command, InvalidArgumentError } from 'commander';
 
 import type { SequenceNode } from '../../lib/backlog/types.js';
+import { getAgentState } from '../../lib/agents/agent-state-read.js';
+import { blockerClauses, type BlockerLanding } from '../../lib/orders/blocker-landing.js';
 import { addedIssueWarnings } from '../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../lib/orders/brief.js';
 import { listBooks, normalizeOrderIssueId } from '../../lib/orders/resolver.js';
@@ -259,21 +261,45 @@ export async function runOrdersCheck(
   return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [], closed };
 }
 
+/** What the dashboard says about the prerequisites of a book. An item the caller cannot read has no `prereqs`. */
+interface PrerequisiteFacts {
+  items?: Array<{ issue: string; prereqs?: string[] }>;
+  progress?: { items?: Array<{ issue: string; closed?: boolean; parked?: boolean; terminal?: boolean; merged?: boolean }> };
+  prerequisiteTerminal?: Record<string, boolean>;
+  prerequisiteLandings?: Record<string, BlockerLanding>;
+}
+
+/** One line for each issue of the book that waits for another. One that started, as the start door judges it, does not wait. */
+function waitLines(book: PrerequisiteFacts): string[] {
+  const rows = new Map((book.progress?.items ?? []).map((row) => [row.issue.toUpperCase(), row]));
+  const releases = (id: string): boolean => {
+    const row = rows.get(id);
+    return row?.terminal === true || row?.merged === true || book.prerequisiteTerminal?.[id] === true;
+  };
+  return (book.items ?? []).flatMap(({ issue, prereqs = [] }) => {
+    const row = rows.get(issue.toUpperCase());
+    const unmet = prereqs.map((prereq) => prereq.toUpperCase()).filter((id) => !releases(id));
+    if (unmet.length === 0 || row?.closed || row?.parked || row?.merged || getAgentState(`agent-${issue.toLowerCase()}`)) return [];
+    return [`${issue}: not startable yet: ${blockerClauses(unmet, book.prerequisiteLandings ?? {})}.`];
+  });
+}
+
 /** `pan orders show` prints the book from its file, so it waits only this long for the words about it. */
 const ORDERS_WORK_TIMEOUT_MS = 3_000;
 
 /**
  * PAN-7627: what the order book page says about the book, one line per fact: what is left to do,
- * then each problem to fix. Never throws: without a dashboard, one line says that this is missing.
+ * then each problem to fix, then each issue that waits for another (PAN-8314). Never throws: without a dashboard, one
+ * line says that this is missing.
  */
 export async function runOrdersWorkLines(bookId: string, deps: OrdersCheckDeps = {}): Promise<string[]> {
   try {
-    const { work, validation } = await readDashboard<{
+    const book = await readDashboard<PrerequisiteFacts & {
       work?: { sentence: string | null };
       validation?: { blocks?: OrderBookFinding[] };
     }>(`/api/orders/${encodeURIComponent(bookId)}`, deps, ORDERS_WORK_TIMEOUT_MS);
-    const toFix = (validation?.blocks ?? []).map((block) => `To fix: ${block.issue} ${block.message}`);
-    return work?.sentence ? [work.sentence, ...toFix] : toFix;
+    const toFix = (book.validation?.blocks ?? []).map((block) => `To fix: ${block.issue} ${block.message}`);
+    return [...(book.work?.sentence ? [book.work.sentence] : []), ...toFix, ...waitLines(book)];
   } catch {
     return ['The dashboard did not answer, so what is left to do is not shown.'];
   }

@@ -38,6 +38,7 @@ import { ensureCostSessionRollup } from './cost-session-rollup.js';
 import { ensureCostAgentRollup } from './cost-agent-rollup.js';
 import { DELIVERY_TIMELINES_DDL } from './delivery-timelines-schema.js';
 import { EPIC_ITEMS_DDL } from './epic-items-schema.js';
+import { applyOverdeckInitMigration } from './init-migration.js';
 import { MESSAGE_ORIGINS_DDL } from './message-origins-schema.js';
 import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
 import { REVIEW_RECORDS_DDL } from './review-records-schema.js';
@@ -70,23 +71,6 @@ let overdeckDbSync: { path: string; db: SqliteDatabase } | null = null;
 // PAN-6436: shared writable-connection PRAGMAs (auto_vacuum is set before WAL by applyConnectionPragmas).
 const OVERDECK_WRITE_PRAGMAS = { foreignKeys: true, mmapSizeBytes: 268_435_456, incrementalAutoVacuum: true } as const;
 let overdeckReadOnlyDbSync: { path: string; db: SqliteDatabase } | null = null;
-
-function runOverdeckMigrationSync(db: SqliteDatabase): void {
-  // PAN-3917: the sentinel used to be the `agents` table, but the pipeline-state
-  // mirror tables (agents, review_status, ...) are dropped by
-  // dropPipelineStateMirrorTablesSync below. `events` is drizzle-owned and never
-  // dropped, so it stays a valid fresh-vs-existing signal.
-  const row = db
-    .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'events'`)
-    .get();
-  if (row) return;
-
-  const migration = readFileSync(OVERDECK_MIGRATION_PATH, 'utf8');
-  for (const statement of migration.split('--> statement-breakpoint')) {
-    const trimmed = statement.trim();
-    if (trimmed) db.exec(trimmed);
-  }
-}
 
 /**
  * Run one idempotent schema top-up without hiding unexpected SQLite failures.
@@ -179,6 +163,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `skill_overrides` text');
   // PAN-4499: the kickoff a held handoff has not sent yet; non-null means held.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `held_kickoff` text');
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `awaiting_start` text'); // PAN-8169: NULL, 'waiting', 'failed' or an attempt token (kept-start.ts).
   // PAN-3822: pull requests linked to conversations (branch-detected by the
   // pull-request sync sweep). Mirrors the init migration for existing DBs.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `conversation_pull_requests` (`conversation_id` text NOT NULL, `host` text NOT NULL, `repository` text NOT NULL, `number` integer NOT NULL, `url` text NOT NULL, `source` text NOT NULL, `linked_at` integer NOT NULL, `dismissed_at` integer, `snapshot_json` text, PRIMARY KEY(`conversation_id`, `host`, `repository`, `number`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)');
@@ -675,7 +660,7 @@ export function getOverdeckDatabase(
   const db = openDatabase(dbPath);
   try {
     applyConnectionPragmas(db, { ...OVERDECK_WRITE_PRAGMAS, cacheSizeKiB: isMainThread ? 64_000 : 16_000 });
-    runOverdeckMigrationSync(db);
+    applyOverdeckInitMigration(db);
     ensureRuntimeIndexesSync(db);
     // Compile every required column/join without scanning conversation rows.
     db.prepare(`${LEGACY_CONVERSATION_SELECT} LIMIT 0`).all();
