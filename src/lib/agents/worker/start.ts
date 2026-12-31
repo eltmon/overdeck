@@ -16,12 +16,18 @@
  * With hard budgets on, the worker reserves its budget before a worktree exists
  * (PAN-7866); a refusal leaves no worktree and no agent folder.
  *
+ * Every start has a row in the delegation log (PAN-8211, `fleet/log-ledger.ts`), a refused one too.
+ * The row is asked once more just before the worktree: a delegation canceled by then starts nothing.
+ * So is the match of a request with required capabilities (PAN-8208, `confirm`).
+ *
  * `chrome` starts a Chrome helper (PAN-7838, `./chrome.ts`): always read-only, so no worktree.
  */
 import { access, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { EffortLevel, EffortSource } from '@overdeck/contracts';
 
+import { DelegationCanceledError, ledgerLog, type LedgerLog } from '../../fleet/log-ledger.js';
+import { openDelegation } from '../../fleet/log-open.js';
 import type { RuntimeName } from '../../runtimes/types.js';
 import type { PrimaryCheckoutMatch } from '../../projects/primary-checkout.js';
 import { createItemWorktree, worktreeBranch } from '../../workspaces/item-worktree.js';
@@ -32,7 +38,7 @@ import { chromeHelperMarker } from './chrome-marker.js';
 import { type ChromeHelperDeps, chromeHelperRefusal, chromeHelperRules, oneChromeStartAtATime } from './chrome.js';
 import { writeWorkerFacts as writeFacts, type WorkerFacts } from './facts.js';
 import { agentsRoot, allocateWorkerId, workerDir, workerNumber } from './ids.js';
-import { resolveWorkerModel } from './model.js';
+import { checkWorkerGateway, resolveWorkerModel } from './model.js';
 
 export { readWorkerFacts, type WorkerFacts } from './facts.js';
 
@@ -53,6 +59,10 @@ export interface StartWorkerOptions {
   chrome?: boolean;
   /** PAN-4651 D-4651-3: the linked machine (and its parent) that asked for this worker through the work door. */
   startedBy?: { environmentId: string; parentId: string | null } | null;
+  /** The row a door opened in the delegation log, or null when it could not. Absent: `startWorker` opens one. */
+  delegationId?: string | null;
+  /** PAN-8208: asked just before the launch. It throws when the worker may not take this work any more (`fleet/match-guard.ts`). */
+  confirm?: () => Promise<void>;
 }
 
 export interface StartedWorker {
@@ -91,11 +101,13 @@ export interface StartWorkerDeps {
   now?: () => Date;
   effortConfig?: EffortConfigSlice;
   resolveWorkerModel?: typeof resolveWorkerModel;
+  checkWorkerGateway?: typeof checkWorkerGateway;
   chrome?: Partial<ChromeHelperDeps>;
   /** Throws `BudgetPausedError` when the worker does not fit its budgets. */
   reserveBudget?: (worker: { id: string; issueId: string; model?: string }) => Promise<void>;
   /** Gives back the reservation of a worker that did not start. */
   releaseBudget?: (id: string) => Promise<void>;
+  ledger?: Pick<LedgerLog, 'open' | 'admit' | 'launched' | 'refuse'>;
 }
 
 /** An agent id, a conversation tmux session, or `claude-session:<uuid>` (NFR-8). */
@@ -151,11 +163,20 @@ async function defaultFindPrimaryCheckout(path: string): Promise<PrimaryCheckout
 }
 
 export async function startWorker(options: StartWorkerOptions, deps: StartWorkerDeps = {}): Promise<StartedWorker> {
-  if (options.chrome !== true) return launchWorker(options, deps);
-  return oneChromeStartAtATime(() => launchWorker({ ...options, readOnly: true }, deps));
+  const ledger = deps.ledger ?? ledgerLog;
+  const delegationId = options.delegationId !== undefined ? options.delegationId
+    : await openDelegation({ ...options, task: options.prompt }, ledger);
+  const start = (request: StartWorkerOptions) => launchWorker({ ...request, delegationId }, deps, ledger);
+  try {
+    return await (options.chrome === true ? oneChromeStartAtATime(() => start({ ...options, readOnly: true })) : start(options));
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    ledger.refuse(delegationId, typeof code === 'string' ? code : null, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
 }
 
-async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps): Promise<StartedWorker> {
+async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, ledger: NonNullable<StartWorkerDeps['ledger']>): Promise<StartedWorker> {
   const issueId = options.issueId.toUpperCase();
   if (!options.prompt.trim()) throw new Error('The worker brief is empty.');
   if (options.parentId !== null && !PARENT_ID_RE.test(options.parentId)) {
@@ -195,6 +216,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps):
   } else if (harness) {
     model = await (deps.resolveWorkerModel ?? resolveWorkerModel)({ issueId, harness, model });
   }
+  if (!options.chrome) await (deps.checkWorkerGateway ?? checkWorkerGateway)({ issueId, harness, model });
 
   const workerEffort = resolveEffort({
     explicit: options.effort,
@@ -224,6 +246,8 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps):
   let branch: string | null = null;
   try {
     await (deps.reserveBudget ?? defaultReserveBudget)({ id, issueId, model });
+    await options.confirm?.();
+    if (!ledger.admit(options.delegationId ?? null, id)) throw new DelegationCanceledError();
     // Before the launch: the launcher reads it.
     if (options.chrome) await writeFile(chromeHelperMarker(id), '');
     if (explicitCwd) cwd = explicitCwd;
@@ -232,7 +256,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps):
       branch = await (deps.worktreeBranch ?? worktreeBranch)(cwd);
     }
 
-    await (deps.spawnRun ?? defaultSpawnRun)(issueId, 'worker', {
+    const state = await (deps.spawnRun ?? defaultSpawnRun)(issueId, 'worker', {
       workspace: cwd,
       agentId: id,
       prompt: [options.prompt, ...(options.chrome ? [chromeHelperRules()] : []), reportFooter(id)].join('\n\n'),
@@ -246,6 +270,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps):
       effort: workerEffort.effort,
       effortSource: workerEffort.source,
     });
+    ledger.launched(options.delegationId ?? null, state.model, state.harness);
   } catch (error) {
     await (deps.releaseBudget ?? defaultReleaseBudget)(id);
     if (await exists(join(workerDir(id), 'state.json'))) {
@@ -259,6 +284,8 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps):
     throw Object.assign(error instanceof Error ? error : new Error(String(error)), { workerId: id });
   }
 
-  await writeFacts(facts(cwd, branch));
+  await writeFacts(facts(cwd, branch)).catch((error: unknown) => {
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { workerId: id });
+  });
   return { id, cwd, branch, paneReady: true };
 }

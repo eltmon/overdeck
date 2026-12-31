@@ -13,13 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../helpers/overdeck-test-db.js';
 
 const execFileAsync = promisify(execFile);
 
-type Project = { name: string; path: string; issue_prefix?: string; github_repo?: string; workspace?: { default_branch?: string } };
+type Project = { name: string; path: string; issue_prefix?: string; github_repo?: string; issues_repo?: string; workspace?: { default_branch?: string } };
 
 const state = vi.hoisted(() => ({
   projects: {} as Record<string, Project>,
@@ -63,7 +63,7 @@ vi.mock('../../../src/lib/overdeck/merge-sync.js', async (importOriginal) => ({
 
 const { adoptIssueMemberPrs, MemberAdoptError } = await import('../../../src/lib/workspace-manager/member-adopt.js');
 type AdoptablePrFacts = import('../../../src/lib/workspace-manager/member-adopt.js').AdoptablePrFacts;
-const { readIssueMembersSync, adoptedBranchWorkRefusal, isAdoptedBranch } = await import('../../../src/lib/workspace-manager/issue-members.js');
+const { issueMembersPath, readIssueMembersSync, adoptedBranchWorkRefusal, isAdoptedBranch } = await import('../../../src/lib/workspace-manager/issue-members.js');
 const { resolveProjectReposForIssue, resolveWorkspaceRepoRoots } = await import('../../../src/lib/project-repos.js');
 const { getMergeSet } = await import('../../../src/lib/merge-set.js');
 const { spanningMemberRepos } = await import('../../../src/lib/overdeck/spanning-issues.js');
@@ -74,6 +74,10 @@ const { cleanupClosedIssueWorkspaces } = await import('../../../src/lib/workspac
 const { resolveIssueHome, resolveIssueMembers } = await import('../../../src/lib/workspace-manager/issue-members.js');
 const { tickOutOfBandMerges, __resetOutOfBandMergeStateForTests } = await import('../../../src/lib/cloister/out-of-band-merge-sweep.js');
 const { runSpanningClosure } = await import('../../../src/lib/cloister/member-closure.js');
+const { PROJECTS_CONFIG_FILE, saveProjectsConfig } = await import('../../../src/lib/projects.js');
+type ProjectConfig = import('../../../src/lib/projects.js').ProjectConfig;
+const { issuesRepoStop } = await import('../../../src/lib/projects/issues-repo.js');
+const { readTicketsMark } = await import('../../../src/lib/projects/tickets-mark.js');
 const { getWorkspaceForIssue } = await import('../../../src/lib/workspaces/resolver.js');
 const { readPipelineJournal } = await import('../../../src/lib/cloister/pipeline-journal.js');
 
@@ -333,6 +337,50 @@ describe('adoptIssueMemberPrs (PAN-6983)', () => {
     const resumed = await adoptIssueMemberPrs('SVC-42', picks, { deps: deps({ git: flaky }) });
     expect(resumed.members.map((member) => [member.key, member.state])).toEqual([['service', 'adopted'], ['deploy', 'adopted']]);
     expect(readIssueMembersSync('SVC-42')!.members.map((entry) => entry.branch)).toEqual(['SVC-42-add-login', 'feature/SVC-42-deploy-login']);
+  });
+
+  describe('for a private ticket (PAN-8090)', () => {
+    const picks = [{ project: 'service', pr: 11 }, { project: 'deploy', pr: 22 }];
+    // The lookup of private projects reads projects.yaml of this Vitest worker's own home.
+    const split = (issuesRepo?: string) => {
+      const { issues_repo: _old, ...service } = state.projects.service!;
+      state.projects.service = issuesRepo ? { ...service, issues_repo: issuesRepo } : service;
+      mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+      saveProjectsConfig({ projects: state.projects as Record<string, ProjectConfig> });
+    };
+    beforeEach(() => split('acme/hidden-tickets'));
+    afterEach(() => rmSync(PROJECTS_CONFIG_FILE, { force: true }));
+    const writePlan = async (dir: string) => {
+      mkdirSync(join(dir, '.pan', 'specs'), { recursive: true });
+      writeFileSync(join(dir, '.pan', 'specs', 'plan.json'), '{}');
+      return git(dir, 'status', '--porcelain', '-uall');
+    };
+
+    it('marks the home it makes and hides plan files in every repository', async () => {
+      await adoptIssueMemberPrs('SVC-42', picks, { deps: deps() });
+      expect(readTicketsMark(homeWs())?.repository).toBe('acme/hidden-tickets');
+      expect(issuesRepoStop('SVC-42')).toBeNull();
+      expect(readTicketsMark(memberWs('deploy'))).toBeNull();
+      for (const dir of [homeWs(), memberWs('deploy')]) expect(await writePlan(dir)).toBe('');
+    });
+
+    it('marks a home that an earlier run added but did not record', async () => {
+      await git(join(root, 'service'), 'worktree', 'add', '-q', homeWs(), 'SVC-42-add-login');
+      expect(issuesRepoStop('SVC-42')).toContain('older than issues_repo');
+      await adoptIssueMemberPrs('SVC-42', picks, { deps: deps() });
+      expect(issuesRepoStop('SVC-42')).toBeNull();
+    });
+
+    it('gives no mark to a home workspace from before issues_repo', async () => {
+      split();
+      await adoptIssueMemberPrs('SVC-42', picks, { deps: deps() });
+      split('acme/hidden-tickets');
+      // Without its record the workspace looks like one that an adoption left part way, except for its row.
+      rmSync(issueMembersPath('SVC-42'));
+      await adoptIssueMemberPrs('SVC-42', picks, { deps: deps() });
+      expect(readTicketsMark(homeWs())).toBeNull();
+      expect(issuesRepoStop('SVC-42')).toContain('older than issues_repo');
+    });
   });
 
   it('the GET view, the derived member state and closed-issue cleanup read the adopted branch', async () => {

@@ -1,0 +1,1023 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T01:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8250: Connected chat space: an answer can bring files, for example a finished patch, after the operator allowed it",
+    "updated": "2026-12-31T01:24:13.567Z"
+  },
+  "plan": {
+    "id": "pan-8250",
+    "title": "Connected chat space: an answer can bring files, for example a finished patch, after the operator allowed it",
+    "status": "running",
+    "uid": "e3ed2044-57e7-4a61-8e0c-bda466d73696",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T01:20:00Z",
+    "updated": "2026-12-31T01:24:13.567Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8250",
+        "label": "PAN-8250",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "chat",
+      "google-chat",
+      "slack",
+      "to-approve",
+      "mcp",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "A conversation in a connected chat place can only answer with text, so a partner is told that patches are ready and never gets them.",
+      "Proposal": "The conversation names files with an MCP tool, Overdeck checks and copies them at once, and the answer waits in To approve until the owner sends the text and exactly these bytes.",
+      "NonGoals": "- No file leaves without the owner's Send, whatever PAN-8246 allows for chosen people\n- No guessing of files from the text of an answer\n- No files from thread conversations, issue agents, remote agents, Linear, Jira, GitHub or shared sessions\n- No other Google permission, no upload as the user, no Google Drive, and no download link hosted by overdeck.ai\n- No setting, flag or environment variable, and no check whether the app is listed in the Marketplace\n- No new kinds of files: no Office files, archives, sound or video\n- No choice of single files on the card: all kept files or none\n- No pan verb for attaching files\n- No storage of files, names or tickets on overdeck.ai\n- No Worker deploy, Slack app change, publication of the privacy words or live post before the operator's yes\n- No search for a key or token of the Google app by an agent\n- No files for a message that Google sent without a thread: the tool says that it cannot attach there\n- No multipart upload to Google in the Worker"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only connected places get files; thread conversations and issue agents do not",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Every answer with files waits, also the owner's own",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The bytes are copied when the tool is called",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Scratch folder means the folder of this session, not all of ~/.overdeck/tmp",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Files are posted before the text",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Google's own refusal decides; no setting and no check for a Marketplace listing",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "One Google Chat message for each file",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Resumable upload in pieces of 256 KiB, with tickets instead of storage",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Slack gets the right files:write, live check at the first installation",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "No pan verb; harnesses without the overdeck MCP server are told that they cannot attach",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The trial does not hold up the build: without an answer it is closed with the question and moves to the rollout",
+        "rationale": "PRD WI-4 CP-1"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "attach-files",
+          "expected": "A conversation in a connected Google Chat space or Slack channel attaches files to its answer by naming them",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It names the files explicitly"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "name-files",
+            "criterion": "name-files.ac1"
+          }
+        },
+        {
+          "id": "never-guess",
+          "expected": "A path in the text of an answer sends nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Overdeck never guesses files from paths in the text"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hold-and-send",
+            "criterion": "hold-and-send.ac1"
+          }
+        },
+        {
+          "id": "owner-allows",
+          "expected": "The answer with its files waits in To approve until the owner presses Send",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A file leaves the computer only when the operator allowed it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hold-and-send",
+            "criterion": "hold-and-send.ac1"
+          }
+        },
+        {
+          "id": "card-shows-files",
+          "expected": "The card shows the files as it shows incoming ones",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "shows the files as it does for incoming ones"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "card",
+            "criterion": "card.ac1"
+          }
+        },
+        {
+          "id": "only-own-files",
+          "expected": "Only files of the conversation's project or scratch folder go, and no link leads outside",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no links that lead outside"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "name-files",
+            "criterion": "name-files.ac2"
+          }
+        },
+        {
+          "id": "kinds-and-limits",
+          "expected": "Kinds and limits are those of incoming files, with .patch and .diff",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the same kinds and limits as for incoming files"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "name-files",
+            "criterion": "name-files.ac2"
+          }
+        },
+        {
+          "id": "secrets-refused",
+          "expected": "A file that looks like a secret is refused, and the card says why",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "are refused, and the card says why"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "name-files",
+            "criterion": "name-files.ac3"
+          }
+        },
+        {
+          "id": "same-bytes",
+          "expected": "The place gets the bytes that the owner saw",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "its bytes are kept when the answer is made"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hold-and-send",
+            "criterion": "hold-and-send.ac2"
+          }
+        },
+        {
+          "id": "honest-answer",
+          "expected": "When a file cannot be sent, the answer says so",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If a file cannot be sent, the answer says so honestly"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hold-and-send",
+            "criterion": "hold-and-send.ac4"
+          }
+        },
+        {
+          "id": "told-how",
+          "expected": "The conversation learns with each message whether it can attach files, and how",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "says whether it can attach files, and how"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "name-files",
+            "criterion": "name-files.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "One path with no useful half: naming files without the hold leaks them or loses them, and the hold without a service that posts them sends nothing. About half of the files are tests, docs, and the lists that every new route and tool has to join. Google Chat, Slack and the card are separate items that can be built at the same time.",
+      "integrationChecks": [
+        {
+          "interface": "upload ticket",
+          "owner": "google-send",
+          "check": "The test of postFile runs its frames through the real chatCallOf of the Worker: three pieces and one post are accepted, and a piece of another length is refused"
+        },
+        {
+          "interface": "answer file set",
+          "owner": "hold-and-send",
+          "check": "A test attaches two files through attachAnswerFiles, ends the turn, changes the files on disk, presses Send, and the door receives the first bytes"
+        },
+        {
+          "interface": "postFiles door",
+          "owner": "hold-and-send",
+          "check": "A door that reports one arrival and then throws leads to a second Send with only the other file; a door that throws AnswerFilesRefused for the place makes refusesFiles true"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8250-connected-chat-space-an-answer-can-bring-files-for-example-a-finished-patch-after-the-operator-allowed-it.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "worker-upload",
+        "title": "The connect Worker uploads a file to Google Chat and posts it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:20:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8250",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "google-send",
+            "google-trial"
+          ],
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "services/connect/src/protocol.ts",
+            "services/connect/src/integrations/google-chat-call.ts",
+            "services/connect/src/integrations/google-chat-files.ts",
+            "services/connect/src/integrations/google-chat-upload.ts",
+            "services/connect/src/integrations/google-chat-rest.ts",
+            "services/connect/src/integrations/google-chat-install.ts",
+            "scripts/anywhere/google-chat-live-check.ts",
+            "scripts/anywhere/google-chat-live-check-lib.ts",
+            "tests/unit/services/connect/google-chat-upload.test.ts",
+            "tests/unit/services/connect/google-chat-call.test.ts",
+            "tests/unit/services/connect/protocol-client.test.ts",
+            "tests/unit/services/connect/integration-google-chat-uploads.test.ts",
+            "tests/unit/services/connect/google-chat-harness.ts",
+            "tests/unit/scripts/google-chat-live-check.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/google-chat-upload.test.ts tests/unit/services/connect/google-chat-call.test.ts tests/unit/services/connect/protocol-client.test.ts tests/unit/services/connect/integration-google-chat-uploads.test.ts tests/unit/scripts/google-chat-live-check.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Touches the Worker, connect.ts and scripts only; no other first item does",
+          "interfaces": [
+            {
+              "name": "upload ticket",
+              "expects": "op upload takes pieces of 262144 bytes; the last answer has done true and the ticket for a post with kind file"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8250.md: add the upload call, the file message, the larger frame limit for them, and the live check command."
+        },
+        "items": [
+          {
+            "id": "worker-upload.ac1",
+            "title": "Given a file of 700 KiB, when the machine sends its three pieces and then a post with the returned ticket, then the Worker sends Google the same bytes in order and posts one message that contains the attachment and no text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-upload.ac2",
+            "title": "Given a session or attachment ticket of another connection, another space or the other purpose, when a machine sends it, then the Worker refuses it and makes no request to Google.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-upload.ac3",
+            "title": "When Google answers 400, 403, 404 or 413 to an upload or to a post with a file, the Worker returns files_refused and the space stays in the list of the connection.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-upload.ac4",
+            "title": "When a frame of more than 65,536 characters arrives that is not an upload of a machine, the Worker rejects it as bad_frame; an upload frame of up to 360,000 characters is accepted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-upload.ac5",
+            "title": "Given an upload that succeeds and one that fails, when the log lines and all tables of the account are read afterwards, then neither contains the file name, a ticket or a byte of the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "name-files",
+        "title": "A conversation names files for its answer, and Overdeck keeps their bytes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:20:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8250",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "hold-and-send",
+            "google-send",
+            "slack-send",
+            "card"
+          ],
+          "files_scope": [
+            "src/lib/read-inside.ts",
+            "src/lib/browser/agent-upload.ts",
+            "src/lib/access-files.ts",
+            "packages/contracts/src/chat-files.ts",
+            "src/dashboard/server/services/chat-answer-files.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/chat-tie-doors.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/routes/self-chat-files.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/lib/mcp/tools-chat.ts",
+            "src/lib/mcp/server.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "docs/DASHBOARD-AUTH.md",
+            "configuration/mcp.mdx",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/lib/__tests__/read-inside.test.ts",
+            "src/dashboard/server/services/__tests__/chat-answer-files.test.ts",
+            "src/dashboard/server/__tests__/self-chat-files.test.ts",
+            "tests/unit/lib/mcp/tools-chat.test.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/read-inside.test.ts src/lib/browser/__tests__/agent-upload.test.ts src/dashboard/server/services/__tests__/chat-answer-files.test.ts src/dashboard/server/__tests__/self-chat-files.test.ts tests/unit/lib/mcp/tools-chat.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-8",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Shares no file with worker-upload",
+          "interfaces": [
+            {
+              "name": "answer file set",
+              "expects": "answerFileKey names one ChatFiles set of kept and refused files with unique names; it is immutable after takeAnswerFiles"
+            }
+          ],
+          "owns": [
+            "remember which files a turn attached"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8250.md: add the tool, the route, the checks, the kept copy and the two paragraphs of the prompt."
+        },
+        "items": [
+          {
+            "id": "name-files.ac1",
+            "title": "Given a tied conversation that answers a chat message, when it calls attach_chat_files with a patch from its project and one from its scratch folder, then the tool returns both as kept, and a later change of the files on disk does not change the kept bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-files.ac2",
+            "title": "Given a path outside the two folders, a link or linked folder that leads outside, a missing file, an empty file, a folder, an eleventh file, a file above 5 MB, or a .js file for Google Chat, when it is named, then the tool returns it as refused with the reason of the PRD and keeps no byte of it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-files.ac3",
+            "title": "Given a .env file, a key file, a text with a private key or token, or a patch that changes a .env file, when it is named, then the tool refuses it with the reason that it may hold a key, a password or a sign-in.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-files.ac4",
+            "title": "When another conversation names the message, the route returns 404, and when the answer was already made or the place refused files in the last 7 days, it returns 409 with a sentence and keeps nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-files.ac5",
+            "title": "When a chat message reaches the conversation, its text contains how to attach files and the message id; where the harness has no overdeck server, the text says that no files can be sent; both texts contain that the operator must not be named as having a file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hold-and-send",
+        "title": "An answer with files waits in To approve, and Send posts files, then text",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:20:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8250",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "google-send",
+            "slack-send",
+            "card"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/routes/to-approve.ts",
+            "packages/contracts/src/to-approve.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/lib/overdeck/__tests__/foreign-message-records.test.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "src/dashboard/server/services/chat-answer-files.ts",
+            "src/dashboard/server/routes/self-chat-files.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/lib/overdeck/__tests__/foreign-message-records.test.ts src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its blocker name-files has landed before; the later items edit other files",
+          "interfaces": [
+            {
+              "name": "answer file set",
+              "expects": "answerFileKey names one ChatFiles set of kept and refused files with unique names; it is immutable after takeAnswerFiles"
+            },
+            {
+              "name": "postFiles door",
+              "expects": "postFiles calls arrived once for each file that the place has, and throws AnswerFilesRefused when the service does not allow files"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8250.md: hold every answer with a file set, send the kept bytes through the door, and say honestly what did not go."
+        },
+        "items": [
+          {
+            "id": "hold-and-send.ac1",
+            "title": "Given an answer with files to the owner's own message in a thread or opening one, to an approved message without \"Show me the answer first\", or at the end of a mixed turn, when the turn ends, then nothing is posted, one entry waits in To approve, and the place receives the line that it waits; an answer that only writes a path in its text sends no file and is posted as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-and-send.ac2",
+            "title": "When the owner presses Send, the door receives the kept bytes first and the text after them, also when the files on disk changed or the dashboard restarted; an agent token gets 403.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-and-send.ac3",
+            "title": "Given two files of which one arrived before an error, when the owner presses Send again, then only the other one is sent, and the entry shows what failed and what to press.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-and-send.ac4",
+            "title": "When the owner chooses to send without the files, an old page sends only the text, or a file was refused at the attach, the posted text contains a line that says which file did not come; for a secret or a file from outside, the line contains no name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-and-send.ac5",
+            "title": "When the entry is sent, declined or expires, or the turn or the tie ends without an answer, the kept bytes of that answer are deleted from the disk.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-trial",
+        "title": "Trial: does Google take a file from Overdeck in the test space?",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-8250",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx tsx scripts/anywhere/google-chat-live-check.ts upload --help"
+          ],
+          "expected_outputs": [
+            "ok, or Google's status, for each test space, or the pan ask without an answer"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow CP-1 in WI-4 of .pan/drafts/PAN-8250.md: ask the operator for the yes and the key file with pan ask, run the upload check in two test spaces, and record the statuses."
+        },
+        "items": [
+          {
+            "id": "google-trial.ac1",
+            "title": "When the operator said yes and named a key file, the evidence contains Google's status for the test space and for a test space with a person of another account; it contains no key, token, name or space id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-trial.ac2",
+            "title": "When docs-rollout is the only other open item and the operator did not answer, or when they said no, the evidence records the question and its time, no request was sent to Google, and the trial is named in the pull request as step 4 of the rollout.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-trial.ac3",
+            "title": "When only the multipart upload works, the evidence records both statuses, and a pan ask names the change that a new plan needs; the frame limit of worker-upload.ac4 stays as it is.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-send",
+        "title": "Send posts the files in the Google Chat space",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8250",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/google-chat-api.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "expected_outputs": [
+            "both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7",
+            "FR-10"
+          ],
+          "parallelSafeReason": "Edits only the Google Chat modules",
+          "interfaces": [
+            {
+              "name": "upload ticket",
+              "expects": "op upload takes pieces of 262144 bytes; the last answer has done true and the ticket for a post with kind file"
+            },
+            {
+              "name": "postFiles door",
+              "expects": "postFiles calls arrived once for each file that the place has, and throws AnswerFilesRefused when the service does not allow files"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8250.md: upload each kept file in pieces through the Worker and turn a refusal into one clear sentence."
+        },
+        "items": [
+          {
+            "id": "google-send.ac1",
+            "title": "Given an answer with a patch and a picture, when it is sent, then each file is uploaded in pieces of 262144 bytes and posted as a message of its own in the same thread or space as the text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-send.ac2",
+            "title": "When the Worker returns files_refused, the entry waits again and shows that Google Chat does not let Overdeck send files to this space, and the next message to a conversation there contains that no files can be sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-send.ac3",
+            "title": "When the Worker does not answer the first piece, the entry shows that overdeck.ai did not take the file and may not support files yet; when it answers try_later, the upload waits and goes on within the 120 seconds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-send.ac4",
+            "title": "Given a file that was posted but whose answer was lost, when Send is pressed again, then the same post id is sent, so Google shows the file once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-send",
+        "title": "Send posts the files in the Slack channel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8250",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/slack-api.ts",
+            "services/connect/src/integrations/slack-routes.ts",
+            "services/connect/slack-app-manifest.json",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "tests/unit/services/connect/integration-slack-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts tests/unit/services/connect/integration-slack-api.test.ts"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ],
+          "parallelSafeReason": "Edits only the Slack modules",
+          "interfaces": [
+            {
+              "name": "postFiles door",
+              "expects": "postFiles calls arrived once for each file that the place has, and throws AnswerFilesRefused when the service does not allow files"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8250.md: ask for the right files:write and upload the kept files directly to Slack."
+        },
+        "items": [
+          {
+            "id": "slack-send.ac1",
+            "title": "Given an answer with two files, when it is sent, then each is uploaded to its own address on files.slack.com without the token, and one completion call shares both in the thread of the question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-send.ac2",
+            "title": "When Slack answers missing_scope, the entry waits again and shows that Install Slack has to be pressed again; when Slack names an upload address on another host, no byte is sent there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-send.ac3",
+            "title": "When the completion call gets no answer, it is not repeated, and the entry shows that the owner has to look in the channel first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-send.ac4",
+            "title": "Given the Slack app manifest, when it is compared with the scopes of a new installation, then both contain files:write.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "title": "The card shows the files that go along and offers Send without the files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8250",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveFiles.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveList.tsx",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "src/dashboard/frontend/tests/pan-7881-to-approve.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7881-to-approve.spec.ts"
+          ],
+          "expected_outputs": [
+            "ToApproveCard.test.tsx passes",
+            "the Playwright spec passes and writes the pictures"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ],
+          "parallelSafeReason": "Edits only frontend files"
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8250.md: show kept and refused files on an answer, name the number on the button, and add the second button."
+        },
+        "items": [
+          {
+            "id": "card.ac1",
+            "title": "Given a held answer with a picture, a patch and a refused .env file, when the card opens, then it shows the picture, the text of the patch, and \"Not attached\" with the reason for the .env file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac2",
+            "title": "When files go along, the main button shows their number and a second button \"Send without the files\" sends the answer without them; when none was kept, the card shows only Send as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac3",
+            "title": "When Google refused the files, the card shows the sentence of the server and both buttons stay usable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac4",
+            "title": "Given an isolated browser of its own at 1440 and at 390 pixels, when the Playwright spec runs, then its pictures show the four states without cut or covered text, and the pull request contains them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-rollout",
+        "title": "Docs, privacy text and the order of the rollout",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8250",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "configuration/to-approve.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8250.md: say how files are sent, what Google allows, what passes through overdeck.ai, and who has to say yes before what."
+        },
+        "items": [
+          {
+            "id": "docs-rollout.ac1",
+            "title": "When a reader opens the Google Chat or Slack page, it shows that a conversation can attach files, the kinds and limits, the two folders, that the owner sees every file first, and for Google Chat that Google allows it only inside the app's own organization.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rollout.ac2",
+            "title": "When the owner reads the To approve page, it shows what the buttons Send with files and Send without the files do, and what a refused file means.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rollout.ac3",
+            "title": "Given the changed blocks P161, P164, P165 and P166 of the privacy policy, when the pull request is opened, then its text contains them word for word with the question for the operator's yes, and EVIDENCE.md contains their proof and that the yes is still missing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rollout.ac4",
+            "title": "When an agent reads the rollout section of CONNECT-SERVICE.md, it shows this order: yes to the privacy words and the deploy, Slack app setting, Worker deploy, pan reload, live checks in the test space, changelog; and it refuses a Worker deploy from main before the first step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rollout.ac5",
+            "title": "Given the trial evidence, when the live check page is read, then it shows the upload command and Google's answers, or that the trial is still open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "worker-upload",
+        "to": "google-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-upload",
+        "to": "google-send",
+        "type": "blocks"
+      },
+      {
+        "from": "name-files",
+        "to": "hold-and-send",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-and-send",
+        "to": "google-send",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-and-send",
+        "to": "slack-send",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-and-send",
+        "to": "card",
+        "type": "blocks"
+      },
+      {
+        "from": "google-trial",
+        "to": "docs-rollout",
+        "type": "blocks"
+      },
+      {
+        "from": "google-send",
+        "to": "docs-rollout",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-send",
+        "to": "docs-rollout",
+        "type": "blocks"
+      },
+      {
+        "from": "card",
+        "to": "docs-rollout",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

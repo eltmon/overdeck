@@ -6,8 +6,10 @@ import { useDashboardStore } from '../../../lib/store'
 import { useResumeRecovery } from '../../../lib/resumeRecovery'
 import { usePlanDialog } from '../../../lib/planDialogStore'
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock'
+import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { DialogProvider } from '../../DialogProvider'
+import { StartWaitDialogHost } from '../../StartWaitDialogHost'
 import { StartIssueDialog, type StartIssueDialogProps } from './StartIssueDialog'
 
 const mocks = vi.hoisted(() => ({
@@ -47,6 +49,8 @@ const FEATURES = [feature('WFX-1'), feature('WFX-2'), feature('WFX-3', {
 
 /** Each POST /api/agents takes the next queued response. */
 let agentResponses: Array<() => Response> = []
+/** What the server says about the issue that is started. */
+let pickupMarks: Record<string, unknown> = {}
 let fetchControl: ReturnType<typeof installStrictFetchMock>
 
 function postedBodies(): unknown[] {
@@ -63,7 +67,7 @@ function render(onClose = vi.fn(), props: Partial<StartIssueDialogProps> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   rtlRender(
     <QueryClientProvider client={client}>
-      <DialogProvider><StartIssueDialog project={PROJECT} features={FEATURES} onClose={onClose} {...props} /></DialogProvider>
+      <DialogProvider><StartIssueDialog project={PROJECT} features={FEATURES} onClose={onClose} {...props} /><StartWaitDialogHost /></DialogProvider>
     </QueryClientProvider>,
   )
   return onClose
@@ -71,10 +75,10 @@ function render(onClose = vi.fn(), props: Partial<StartIssueDialogProps> = {}) {
 
 beforeEach(() => {
   agentResponses = []
+  pickupMarks = {}
   fetchControl = installStrictFetchMock(({ method, url }) => {
     if (method === 'POST' && url === '/api/agents') return agentResponses.shift()?.()
-    // Nothing it waits for is known, so a start does not ask (PAN-8032).
-    if (url.startsWith('/api/backlog/issue-state')) return Response.json({}, { status: 500 })
+    if (url.startsWith('/api/backlog/issue-state')) return pickupStateAnswer({}, pickupMarks)
     if (method === 'GET' && url === '/api/projects/workflow/issue-tracker') return Response.json({ status: 'ready', tracker: 'github', issuesUrl: null })
     // The lists behind the word of each option (`useWordsOf`).
     if (method === 'GET' && ['/api/issues/resource-allocated?scan=1&kept=1', '/api/registered-projects', '/api/conversations'].includes(url)) return Response.json([])
@@ -293,6 +297,18 @@ describe('StartIssueDialog opened with a text (PAN-6899)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onFinished).not.toHaveBeenCalled()
+  })
+
+  it('asks once before it starts an issue that the server knows as parked, and Cancel starts and reports nothing (PAN-8078)', async () => {
+    pickupMarks = { parked: true }
+    const { onFinished } = openWith('WFX-2')
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    const question = await screen.findByRole('alertdialog', { name: 'Start WFX-2?' })
+    expect(question).toHaveTextContent('It was set aside, so nothing starts it by itself. It keeps that mark.')
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(postedBodies()).toEqual([])
     expect(onFinished).not.toHaveBeenCalled()
   })
 

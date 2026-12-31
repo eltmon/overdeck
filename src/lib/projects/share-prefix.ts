@@ -28,7 +28,7 @@ import {
 import { getIssuePrefix, loadProjectsConfigSync, updateProjectsConfigAsync, type ProjectConfig } from '../projects.js';
 import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 
-const TRACKER_NAME = { jira: 'Jira', linear: 'Linear', rally: 'Rally', github: 'GitHub', gitlab: 'GitLab' } as const;
+export const TRACKER_NAME = { jira: 'Jira', linear: 'Linear', rally: 'Rally', github: 'GitHub', gitlab: 'GitLab' } as const;
 
 export class SharePrefixRefusedError extends Error {
   constructor(message: string) {

@@ -38,6 +38,7 @@ function makeDeps(overrides: Partial<WorkerCliDeps> = {}) {
     isChromeHelper: () => false,
     stopThroughDashboard: vi.fn(async () => {}),
     registerExternal: vi.fn(async () => ({ id: 'ext-x-1', created: true })),
+    startAtDashboard: vi.fn(async () => ({ id: ID, message: 'sent to agents.example.com/a, waiting' })),
     cwd: () => '/home/op',
     readFile: vi.fn(async () => 'brief from file'),
     readStdin: vi.fn(async () => 'report from stdin'),
@@ -49,6 +50,55 @@ function makeDeps(overrides: Partial<WorkerCliDeps> = {}) {
   };
   return { deps, out, err };
 }
+
+describe('pan worker run --a2a (PAN-8205)', () => {
+  it('says at once that it waits, then prints the reply and exits 0', async () => {
+    const { deps, out, err } = makeDeps();
+    expect(await workerRunCommand({ issue: 'pan-9', prompt: 'Look it up.', a2a: 'agents.example.com/a', freshContext: true }, deps)).toBe(WORKER_EXIT.done);
+    expect(deps.startAtDashboard).toHaveBeenCalledWith({ a2a: 'agents.example.com/a', issueId: 'PAN-9', prompt: 'Look it up.', parentId: 'agent-pan-9-review', freshContext: true });
+    expect(err[0]).toBe(`worker ${ID}: sent to agents.example.com/a, waiting`);
+    expect(out).toEqual(['# Findings\nall good']);
+    expect(deps.startWorker).not.toHaveBeenCalled();
+  });
+
+  it('prints the id with --detach, and a refusal of the dashboard with exit 1', async () => {
+    const detached = makeDeps();
+    expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', a2a: 'a', detach: true }, detached.deps)).toBe(WORKER_EXIT.done);
+    expect(detached.out).toEqual([ID]);
+    const refused = makeDeps({ startAtDashboard: vi.fn(async () => { throw new Error('No key is stored'); }) });
+    expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', a2a: 'a' }, refused.deps)).toBe(WORKER_EXIT.usage);
+    expect(refused.err).toEqual(['Not sent: No key is stored']);
+  });
+
+  it('refuses options of a local worker, and --fresh-context alone', async () => {
+    const { deps, err } = makeDeps();
+    expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', a2a: 'a', model: 'opus', machine: 'auto' }, deps)).toBe(WORKER_EXIT.usage);
+    expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', freshContext: true }, deps)).toBe(WORKER_EXIT.usage);
+    expect(err).toEqual([expect.stringContaining('--model, --machine'), '--fresh-context goes with --a2a.']);
+    expect(deps.startAtDashboard).not.toHaveBeenCalled();
+  });
+});
+
+describe('pan worker run --capability (PAN-8208)', () => {
+  it('lets the dashboard choose, says who got it and why, and stops a worker here after its report', async () => {
+    const { deps, err } = makeDeps({ startAtDashboard: vi.fn(async () => ({ id: ID, message: 'started on this computer', target: { name: 'worker' }, reason: 'It has mobile-qa.' })) });
+    expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', capability: 'mobile-qa, screenshots,', taskType: 'review', stopAfterReport: true }, deps)).toBe(WORKER_EXIT.done);
+    expect(deps.startAtDashboard).toHaveBeenCalledWith(expect.objectContaining({ issueId: 'PAN-9', parentId: 'agent-pan-9-review', capabilities: ['mobile-qa', 'screenshots'], taskType: 'review' }));
+    expect(err[0]).toBe(`worker ${ID}: started on this computer. worker got it: It has mobile-qa.`);
+    expect(deps.startWorker).not.toHaveBeenCalled();
+    expect(deps.stopWorker).toHaveBeenCalledWith(ID);
+  });
+
+  it('refuses every other way to choose the place, and starts nothing', async () => {
+    const { deps, err } = makeDeps();
+    for (const extra of [{ machine: 'auto' }, { needs: 'gpu' }, { cwd: '/w' }, { chrome: true }]) {
+      expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', capability: 'mobile-qa', ...extra }, deps)).toBe(WORKER_EXIT.usage);
+    }
+    expect(err).toHaveLength(4);
+    expect(deps.startAtDashboard).not.toHaveBeenCalled();
+    expect(deps.startWorker).not.toHaveBeenCalled();
+  });
+});
 
 describe('pan worker run', () => {
   it('exits 0 on a done report: body on stdout, status on stderr', async () => {
@@ -320,11 +370,11 @@ describe('pan worker list under a hard budget (PAN-7866)', () => {
 });
 
 describe('registration', () => {
-  it('pan worker --help lists run, wait, report, list and register', () => {
+  it('pan worker --help lists run, wait, report, list, register and a2a', () => {
     const program = new Command();
     registerWorkerCommands(program, () => makeDeps().deps);
     const worker = program.commands.find((command) => command.name() === 'worker')!;
-    expect(worker.commands.map((command) => command.name())).toEqual(['run', 'wait', 'report', 'list', 'register']);
+    expect(worker.commands.map((command) => command.name())).toEqual(['run', 'wait', 'report', 'list', 'register', 'a2a']);
     expect(worker.helpInformation()).toContain('run');
   });
 

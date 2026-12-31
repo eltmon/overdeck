@@ -119,6 +119,26 @@ describe('BookIssueList', () => {
     expect(note()).not.toContain('(dependency)');
   });
 
+  it('says once how far a merged prereq is, and that it was taken back after the start (PAN-8314)', () => {
+    const note = (id: string) => (document.querySelector(`[data-issue="${id}"]`) as HTMLElement).textContent ?? '';
+    const dependency = buildPrereqReasoner({
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }], zones: [], effectiveZones: () => [],
+    });
+    const waiting = render(<BookIssueList book={{ ...book(), prerequisiteLandings: { 'PAN-1': { state: 'main-checking' } } }} prereqReasoner={dependency} />);
+    expect(note('PAN-2').split('PAN-1')).toHaveLength(2);
+    expect(note('PAN-2')).toContain('Waiting for PAN-1 (merged, main is being checked)');
+    waiting.unmount();
+
+    const takenBack = { ...book(), prerequisiteLandings: { 'PAN-1': { state: 'taken-back' as const } } };
+    const before = render(<BookIssueList book={takenBack} />);
+    expect(note('PAN-2')).toContain('Waiting for PAN-1 (taken back)');
+    before.unmount();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-2': { issueId: 'PAN-2', state: 'working' } as DerivedIssueState } } as never);
+    render(<BookIssueList book={takenBack} />);
+    expect(note('PAN-2')).toContain('PAN-1, which came before it, was taken back');
+    expect(note('PAN-2').split('PAN-1')).toHaveLength(2);
+  });
+
   it('keeps an issue closed without its work outside the landed group (PAN-7627)', () => {
     const value = book();
     const progress = value.progress.items!.map((entry) => (entry.issue === 'PAN-11' ? { ...entry, abandoned: true } : entry));
@@ -257,13 +277,13 @@ describe('BookIssueList', () => {
     it('opens the drawer from the title', () => {
       render(<BookIssueList book={book()} />);
       const row = document.querySelector('[data-issue="PAN-1"]') as HTMLElement;
-      const titleButton = within(row).getByRole('button', { name: longTitle });
-      fireEvent.click(titleButton);
+      const titleLink = within(row).getByRole('link', { name: longTitle });
+      fireEvent.click(titleLink);
       expect(openIssueMock).toHaveBeenCalledOnce();
       expect(openIssueMock).toHaveBeenCalledWith('PAN-1');
     });
 
-    it('keeps a modified or middle click on the ID for the tracker', () => {
+    it('leaves a modified or middle click on the ID to the browser, which opens the issue in Overdeck (PAN-8072)', () => {
       render(<BookIssueList book={book()} />);
       const row = document.querySelector('[data-issue="PAN-1"]') as HTMLElement;
       const link = within(row).getByRole('link', { name: 'PAN-1' });
@@ -273,8 +293,7 @@ describe('BookIssueList', () => {
       expect(fireEvent.click(link, { altKey: true })).toBe(true);
       expect(fireEvent(link, new MouseEvent('auxclick', { bubbles: true, button: 1 }))).toBe(true);
       expect(openIssueMock).not.toHaveBeenCalled();
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAttribute('href', 'https://github.com/eltmon/overdeck/issues/1');
+      expect(link).toHaveAttribute('href', '/issues/PAN-1');
     });
 
     it('row controls do not open the drawer', () => {
@@ -290,23 +309,24 @@ describe('BookIssueList', () => {
     it('opens the drawer in readOnly and from a landed row', () => {
       const readOnlyRender = render(<BookIssueList book={book()} readOnly />);
       const readOnlyRow = document.querySelector('[data-issue="PAN-3"]') as HTMLElement;
-      fireEvent.click(within(readOnlyRow).getByRole('button', { name: 'Serial issue' }));
+      fireEvent.click(within(readOnlyRow).getByRole('link', { name: 'Serial issue' }));
       expect(openIssueMock).toHaveBeenCalledWith('PAN-3');
       readOnlyRender.unmount();
 
       render(<BookIssueList book={book()} />);
       fireEvent.click(screen.getByRole('button', { name: '▸ Show 5 landed' }));
       const landedRow = document.querySelector('[data-issue="PAN-11"]') as HTMLElement;
-      fireEvent.click(within(landedRow).getByRole('link', { name: 'PAN-11' }));
+      fireEvent.click(within(landedRow).getAllByRole('link', { name: 'PAN-11' })[0]!);
       expect(openIssueMock).toHaveBeenCalledWith('PAN-11');
     });
 
-    it('an ID with no tracker URL is a button that opens the drawer', () => {
+    it('an ID with no tracker URL is a link that opens the drawer', () => {
       const bookWithoutTracker: OrderBookView = { ...book(), items: [...book().items, item('MIN-7', 'A', 99)] };
       render(<BookIssueList book={bookWithoutTracker} />);
       const row = document.querySelector('[data-issue="MIN-7"]') as HTMLElement;
-      expect(within(row).queryByRole('link', { name: 'MIN-7' })).toBeNull();
-      fireEvent.click(within(row).getAllByRole('button', { name: 'MIN-7' })[0]);
+      const link = within(row).getAllByRole('link', { name: 'MIN-7' })[0]!;
+      expect(link).toHaveAttribute('href', '/issues/MIN-7');
+      fireEvent.click(link);
       expect(openIssueMock).toHaveBeenCalledWith('MIN-7');
     });
   });

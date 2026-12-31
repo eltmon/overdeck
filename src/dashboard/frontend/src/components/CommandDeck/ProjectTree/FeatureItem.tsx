@@ -14,6 +14,7 @@ import {
   useIssueActions,
 } from '../../IssueActionMenu';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueAnchor, keepBrowserMenu } from '../../issue-link/IssueAnchor';
 import { useConvoDock } from '../../../lib/convoDock';
 import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedConversation';
 import { useDerivedIssueState } from '../../../lib/store';
@@ -31,6 +32,7 @@ import { listedState } from './featureRowMeta';
 import { listRowStanding } from '../pipeline-helpers';
 import { useIssueBuilder } from '../../../lib/issueBuilders';
 import { IssueRowDot } from './IssueRowDot';
+import { UnfoldedPart } from './UnfoldedPart';
 import styles from '../styles/command-deck.module.css';
 export type TreeSessionFilter = 'all' | 'alive' | 'failed';
 interface FeatureItemProps {
@@ -424,6 +426,11 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
   const otherBuilder = issueConversations.some((conv) => `/conv/${conversationRouteKey(conv)}` === builder?.href) ? undefined : builder;
   const hasConversations = issueConversations.length > 0 || otherBuilder !== undefined;
   const hasExpandableChildren = hasVisibleSessions || hasConversations;
+  // The rows that the unfolded part draws: reviewers stand under their review, which starts folded.
+  const agentRows = visibleSessions.filter((session) => session.type !== 'reviewer').length;
+  const conversationRows = issueConversations.length + (otherBuilder ? 1 : 0);
+  // A row whose agents the filter hides has nothing under it: it is not an issue without agents.
+  const onlyFilteredOut = Boolean(feature.sessions?.length) && agentRows === 0 && conversationRows === 0;
 
   const workSession = feature.sessions?.find((s) => s.type === 'work');
   const workSessionId = workSession?.sessionId ?? bestSessionId ?? null;
@@ -435,6 +442,7 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
   const isReady = resolvedState === 'ready';
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, feature.issueId));
   const standing = listRowStanding(feature, storeDerived, issue, builder, agentsPending || !buildersLoaded);
+  const statePending = useDashboardStore((state) => !state.bootstrapComplete) && storeDerived === undefined;
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
@@ -489,9 +497,10 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
           )}
           <OrderBookIssueChip issueId={feature.issueId} compact />
           <ContextMenuTrigger asChild>
-            <button
+            <IssueAnchor
+              issueId={feature.issueId}
               className={`${styles.featureItem} ${isSelected ? styles.featureItemSelected : ''}`}
-              onClick={onSelect}
+              onOpen={onSelect}
             >
           <span className={styles.featureTitleLine}>
             <IssueRowDot feature={feature} />
@@ -512,15 +521,16 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
           <FeatureMetaWords
             issueId={feature.issueId} state={listedState(feature)} opened={feature} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
             isRally={feature.isRally} childCount={feature.childCount} completedCount={feature.completedCount}
-            lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
+            reading={agentsPending || !buildersLoaded || statePending}
+            lead={<span className={styles.featureId_sidebar} title={activitySummary} onContextMenu={keepBrowserMenu}>{feature.issueId}</span>}
           />
-        </button>
+        </IssueAnchor>
       </ContextMenuTrigger>
       </div>
         </IssuePeek>
       </div>
-      {expanded && hasExpandableChildren && (
-        <div className={styles.sessionList}>
+      {expanded && !onlyFilteredOut && (
+        <UnfoldedPart issueId={feature.issueId} reading={agentsPending || !buildersLoaded} agents={agentRows} conversations={conversationRows}>
           {(() => {
             const reviewerChildren = visibleSessions.filter(s => s.type === 'reviewer');
             // Sort non-reviewer sessions by type priority so review always precedes legacy
@@ -595,11 +605,7 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
               </>
             );
           })()}
-        </div>
-      )}
-      {/* A session that the filter hides, or a list that is still loading, is not "none". */}
-      {expanded && !hasConversations && !feature.sessions?.length && !agentsPending && buildersLoaded && (
-        <p data-testid="feature-empty" className="py-[4px] pl-[28px] pr-[8px] text-[11px] text-muted-foreground">No agents or conversations yet.</p>
+        </UnfoldedPart>
       )}
     </IssueView>
     {menuOpened && <FeatureContextMenu

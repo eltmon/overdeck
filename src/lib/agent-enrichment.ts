@@ -615,9 +615,12 @@ function toPendingAskUserQuestion(q: PendingQuestion): PendingAskUserQuestionSna
   }
 }
 
-/** Get the pending questions for an agent by id: transcript questions, then its open operator decision. */
-export async function getAgentPendingQuestions(agentId: string): Promise<PendingQuestion[]> {
-  const jsonlPath = await getAgentJsonlPath(agentId)
+/**
+ * Get the pending questions for an agent by id: transcript questions, then its open operator decision.
+ * A caller that knows the transcript passes it: a conversation has no agent state that leads to it.
+ */
+export async function getAgentPendingQuestions(agentId: string, transcript?: string | null): Promise<PendingQuestion[]> {
+  const jsonlPath = transcript ?? await getAgentJsonlPath(agentId)
   const questions = jsonlPath ? [...(await getPendingQuestions(jsonlPath))] : []
   const menu = questions.length === 0 ? await deftMenuQuestion(agentId, jsonlPath).catch(() => null) : null
   if (menu) questions.push(menu)

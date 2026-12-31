@@ -373,7 +373,7 @@ Invoke-Step '3c' (Format-Pan $resumeArgs) {
   $script:ResumeOutput = $r.Output
   $m = [regex]::Match($r.Output, '(?m)^Materialized \d+ lines? to (.+?)\r?$')
   if ($m.Success) { $script:MaterializedPath = $m.Groups[1].Value.Trim() }
-  $c = [regex]::Match($r.Output, "claude --resume '?([0-9a-fA-F-]{36})")
+  $c = [regex]::Match($r.Output, "claude(?:\.exe`")? --resume '?([0-9a-fA-F-]{36})")
   if ($c.Success) { $script:NewSessionId = $c.Groups[1].Value }
   $ok = $r.ExitCode -eq 0 -and $m.Success -and $c.Success
   @{ status = $(if ($ok) { 'pass' } else { 'fail' }); exitCode = $r.ExitCode; evidence = $r.Output }
@@ -455,9 +455,13 @@ Invoke-Step '4d' 'CRLF counts of lf.txt and crlf.txt' {
   if ($null -eq $counts['lf.txt'] -or $null -eq $counts['crlf.txt']) {
     return @{ status = 'fail'; evidence = ($lines -join "`n"); note = 'lf.txt or crlf.txt is missing' }
   }
-  $ok = $counts['lf.txt'] -eq 0 -and $counts['crlf.txt'] -eq 2
+  # The snapshot follows the clone's core.autocrlf (PAN-8251); crlf.txt keeps its bytes either way.
+  $lfExpected = if ($Result.clone.'core.autocrlf' -eq 'true') { 3 } else { 0 }
+  $expected = "lf.txt $lfExpected CRLF, crlf.txt 2 CRLF"
+  $lines += "expected: $expected"
+  $ok = $counts['lf.txt'] -eq $lfExpected -and $counts['crlf.txt'] -eq 2
   @{ status = $(if ($ok) { 'pass' } else { 'partial' }); evidence = ($lines -join "`n")
-     note = $(if ($ok) { '' } else { 'line endings differ from the Linux working tree (lf.txt 0 CRLF, crlf.txt 2 CRLF)' }) }
+     note = $(if ($ok) { '' } else { "line endings do not fit the clone's core.autocrlf=$($Result.clone.'core.autocrlf') (expected $expected)" }) }
 }
 
 Invoke-Step '4e' 'git ls-files -s run.sh (staged into a scratch index)' {

@@ -69,7 +69,7 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
        FROM conversations c
        LEFT JOIN conversations s ON s.id = COALESCE(c.started_by_conversation_id, c.parent_conversation_id, c.critic_of_conversation_id)
        WHERE c.title IS NOT NULL AND c.title <> ''
-         AND c.name NOT LIKE 'agent-%' AND c.name NOT LIKE 'planning-%' AND c.name NOT LIKE 'specialist-%'
+         AND c.name NOT LIKE 'agent-%' AND c.name NOT LIKE 'planning-%' AND c.name NOT LIKE 'specialist-%' AND c.name NOT LIKE 'mbot-%'
          AND ${likeClauses}
        ORDER BY ${withoutTerms} GLOB '*[a-z0-9]*' ASC, COALESCE(c.last_attached_at, c.created_at) DESC
        LIMIT ${SQL_CANDIDATE_LIMIT}`,

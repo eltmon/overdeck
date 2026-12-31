@@ -1,16 +1,17 @@
 /**
  * One issue in an order-book lane (PAN-5597 WI-6): position, id, the full
  * title, one status tag, and only the notes that apply. Row actions show on
- * hover and on keyboard focus. A plain click on the ID or title opens the
- * issue drawer (PAN-6954); a modified or middle click on the ID opens the
- * tracker in a new tab.
+ * hover and on keyboard focus. Where a finger can touch, no action lies on the
+ * title and one button opens a menu with the same actions (PAN-8038). The ID
+ * and the title are links to the issue (PAN-6954, PAN-8072).
  */
-import { useState, type DragEvent, type MouseEvent } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import type { OrderBookItem } from '@overdeck/contracts';
-import { GripVertical } from 'lucide-react';
+import { GripVertical, MoreHorizontal } from 'lucide-react';
 
-import { trackerIssueUrl } from '../../lib/issueLinks';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
+import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
 import type { ItemStatus, ItemStatusTone } from './itemStatus';
 
 export const STATUS_TAG_CLASSES: Record<ItemStatusTone, string> = {
@@ -70,15 +71,10 @@ export function IssueRow({
   const [reVerify, setReVerify] = useState(false);
   const [planAtPickup, setPlanAtPickup] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const landed = status.kind === 'landed';
-  const url = trackerIssueUrl(item.issue);
   const open = () => onOpenIssue(item.issue);
-  const openFromLink = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.defaultPrevented || event.button !== 0
-      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    open();
-  };
 
   const openOptions = () => {
     setPrereqs(item.prereqs.join(', '));
@@ -99,6 +95,15 @@ export function IssueRow({
     setSaving(false);
   };
 
+  const laneAction = item.lane === 'A' ? 'Run one at a time' : 'Run in parallel';
+  const toggleOptions = () => (editing ? setEditing(false) : openOptions());
+  const hasActions = !readOnly && !landed;
+  /** Closes the menu of the touch button before the action it names. */
+  const pick = (action: () => void) => () => {
+    setMenuOpen(false);
+    action();
+  };
+
   const draggable = !readOnly && !editing;
   return (
     <div
@@ -113,31 +118,30 @@ export function IssueRow({
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2 text-xs @[640px]/book-issues:flex-nowrap">
         {!readOnly && <GripVertical className="hidden h-3.5 w-3.5 shrink-0 cursor-grab text-faint-foreground @[640px]/book-issues:block" aria-hidden="true" />}
         <span className="hidden w-7 shrink-0 font-mono text-[11px] text-faint-foreground @[640px]/book-issues:inline">{item.lane}{item.order}</span>
-        <IssuePeek issueId={item.issue}>{url
-          ? <a href={url} target="_blank" rel="noreferrer" onClick={openFromLink} className="w-[4.75rem] shrink-0 font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</a>
-          : <button type="button" onClick={open} className="w-[4.75rem] shrink-0 text-left font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</button>}
+        <IssuePeek issueId={item.issue}>
+          <IssueAnchor issueId={item.issue} onOpen={open} className="w-[4.75rem] shrink-0 font-mono text-[11px] text-foreground hover:text-primary hover:underline" />
         </IssuePeek>
         <IssuePeek issueId={item.issue} className="order-1 min-w-0 basis-full @[640px]/book-issues:order-none @[640px]/book-issues:flex-1">
-          <button type="button" onClick={open} className={`block max-w-full cursor-pointer truncate text-left hover:underline ${landed ? 'text-muted-foreground' : 'text-foreground'}`} title={title ?? item.issue}>{title ?? item.issue}</button>
+          <IssueAnchor issueId={item.issue} onOpen={open} className={`block w-fit max-w-full truncate hover:underline ${landed ? 'text-muted-foreground' : 'text-foreground'}`} title={title ?? item.issue}>{title ?? item.issue}</IssueAnchor>
           {!landed && notes.length > 0 && <div className="truncate text-[11px] text-muted-foreground">{notes.join(' · ')}</div>}
         </IssuePeek>
         {/* PAN-7060: the actions hang from the status tag and are drawn over the title, so they
             take no room and never cover the tag: left of it on a one-line row, under it on a
             two-line row. */}
         <div className="relative ml-auto flex max-w-[60%] shrink-0 @[640px]/book-issues:max-w-[210px] @[760px]/book-issues:max-w-[45%]">
-          {!readOnly && !landed && (
-            <div className="pointer-events-none absolute right-0 top-full z-[1] flex items-center gap-1 whitespace-nowrap bg-card py-0.5 pl-2 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 @[640px]/book-issues:right-full @[640px]/book-issues:top-1/2 @[640px]/book-issues:-translate-y-1/2 @[640px]/book-issues:pr-2">
+          {hasActions && (
+            <div className="[@media(any-pointer:coarse)]:hidden pointer-events-none absolute right-0 top-full z-[1] flex items-center gap-1 whitespace-nowrap bg-card py-0.5 pl-2 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 @[640px]/book-issues:right-full @[640px]/book-issues:top-1/2 @[640px]/book-issues:-translate-y-1/2 @[640px]/book-issues:pr-2">
               <button
                 type="button"
                 onClick={() => onSwapLane?.(item)}
                 className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-                aria-label={`${item.lane === 'A' ? 'Run one at a time' : 'Run in parallel'}: ${item.issue}`}
+                aria-label={`${laneAction}: ${item.issue}`}
               >
-                {item.lane === 'A' ? 'Run one at a time' : 'Run in parallel'}
+                {laneAction}
               </button>
               <button
                 type="button"
-                onClick={() => (editing ? setEditing(false) : openOptions())}
+                onClick={toggleOptions}
                 aria-expanded={editing}
                 className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
                 aria-label={`Options: ${item.issue}`}
@@ -156,6 +160,39 @@ export function IssueRow({
           )}
           <span title={status.label} className={`min-w-0 truncate whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] ${STATUS_TAG_CLASSES[status.tone]}`}>{status.label}</span>
         </div>
+        {/* PAN-8038: a tap sends the hover first, so the click of the same tap would hit a button drawn over the title. */}
+        {hasActions && (
+          <>
+            <button
+              ref={menuButton}
+              type="button"
+              aria-label={`More: ${item.issue}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((shown) => !shown)}
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-foreground [@media(any-pointer:coarse)]:flex"
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </button>
+            {menuOpen && (
+              <>
+                <MenuOverlay onClick={() => setMenuOpen(false)} />
+                <MenuSurface
+                  aria-label={`Actions for ${item.issue}`}
+                  onClose={() => setMenuOpen(false)}
+                  returnFocusRef={menuButton}
+                  anchorRef={menuButton}
+                  anchorSide="bottom-end"
+                  className="fixed z-[1000] w-[220px]"
+                >
+                  <MenuItemButton onClick={pick(() => onSwapLane?.(item))}>{laneAction}</MenuItemButton>
+                  <MenuItemButton onClick={pick(toggleOptions)}>Options</MenuItemButton>
+                  <MenuItemButton destructive onClick={pick(() => onRemove?.(item.issue))}>Remove</MenuItemButton>
+                </MenuSurface>
+              </>
+            )}
+          </>
+        )}
       </div>
       {editing && (
         <div className="list-meta grid gap-2.5 border-t border-border px-3 py-3 text-[11px]" aria-label={`Options for ${item.issue}`}>

@@ -7,7 +7,10 @@ import type { RuntimeName } from '../runtimes/types.js';
  * restart, fork — keeps them.
  */
 export interface ConversationLaunchContext {
-  /** Skip every Overdeck-injected layer: launch bundle, session briefing, memory hooks. */
+  /**
+   * Skip every Overdeck-injected layer: launch bundle, session briefing, memory hooks. The session of a managed bot is bare
+   * and still gets the instructions and notes of its bot (`managed-bot-context.ts`), because they come with its isolation.
+   */
   bareContext?: boolean;
   /** Claude Code only: skip native CLAUDE.md and auto-memory loading. */
   skipClaudeMd?: boolean;

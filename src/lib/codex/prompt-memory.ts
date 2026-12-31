@@ -9,8 +9,7 @@ import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
 import { dashboardAuthHeaders, isIsolatedAgentContext } from '../dashboard-client/agent-credential.js';
 import type { AppServerMessage } from './app-server-manager.js';
 import { wrapCodexTurnContext } from '../codex-rollout-message.js';
-
-export const CODEX_PROMPT_MEMORY_TIMEOUT_MS = 1500;
+import { CODEX_PROMPT_MEMORY_TIMEOUT_MS } from './thread-open-limits.js';
 
 export interface CodexPromptMemoryInput {
   prompt: string;

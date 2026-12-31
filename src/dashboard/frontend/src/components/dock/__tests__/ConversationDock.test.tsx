@@ -85,7 +85,7 @@ describe('the issue line of a panel (PAN-8027)', () => {
     render(<QueryClientProvider client={client}><ConversationDock /></QueryClientProvider>);
 
     for (const [issueId, name] of [['PAN-1', 'PAN-1 · Docked'], ['PAN-2', 'PAN-2 · Asked']] as const) {
-      fireEvent.click(screen.getByRole('button', { name }));
+      fireEvent.click(screen.getByRole('link', { name }));
       expect(useDashboardStore.getState().drawer.issueId).toBe(issueId);
     }
     act(() => useDashboardStore.getState().closeIssue());

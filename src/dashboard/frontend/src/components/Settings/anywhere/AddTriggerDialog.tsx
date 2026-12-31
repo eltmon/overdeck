@@ -9,7 +9,7 @@
  *
  * PAN-2356: when the overdeck.ai directory is connected on the Anywhere plan, the form offers to
  * hold events in a directory inbox while this machine is offline; the result then shows the inbox
- * URL, once, instead of the Funnel URL.
+ * URL, once, instead of the Funnel URL. On the free account it says why it cannot (PAN-8155).
  */
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -95,6 +95,7 @@ function AddTriggerDialogBody({ onClose }: { onClose: () => void }) {
   const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
   const { data: directory } = useQuery({ queryKey: DIRECTORY_QUERY_KEY, queryFn: loadDirectory, staleTime: 30000, retry: false });
   const canUseInbox = inboxAvailable(directory);
+  const inboxNeedsPlan = directory?.state === 'online' && directory.plan === 'free';
 
   const [name, setName] = useState('');
   const [targetKind, setTargetKind] = useState<'conversation' | 'project'>('conversation');
@@ -265,6 +266,9 @@ function AddTriggerDialogBody({ onClose }: { onClose: () => void }) {
             <input type="checkbox" checked={inbox} onChange={(e) => setInbox(e.target.checked)} />
             <span className={formStyles.choiceTitle}>Hold events while this machine is offline (overdeck.ai inbox, Anywhere plan)</span>
           </label>
+        )}
+        {inboxNeedsPlan && (
+          <p className={formStyles.hint}>Holding events while this machine is offline needs the Anywhere plan. Your overdeck.ai account page shows the plans.</p>
         )}
       </div>
     </DialogFrame>

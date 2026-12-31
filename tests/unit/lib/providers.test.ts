@@ -30,6 +30,7 @@ const EXPECTED_DEFAULT_HARNESSES: Record<ProviderName, RuntimeName> = {
   mistral: 'pi',
   quantumllama: 'claude-code',
   ollama: 'claude-code',
+  custom: 'pi',
 };
 
 describe('providers', () => {

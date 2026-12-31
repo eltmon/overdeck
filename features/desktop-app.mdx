@@ -17,13 +17,11 @@ Download the installer for your system from [GitHub Releases](https://github.com
 | macOS | `.dmg` | Apple silicon (arm64) |
 | Windows | `Setup` `.exe` | x64 |
 
-There is no build for Intel Macs, Linux on ARM or Windows on ARM. On an Intel Mac or Linux on ARM, install `@overdeck/core` and use the dashboard in a browser with `pan up`. On Windows on ARM, agents can't start either: open the dashboard of another computer that runs Overdeck, as described in [Remote access](/configuration/remote-access).
+There is no build for Intel Macs, Linux on ARM or Windows on ARM. On an Intel Mac or Linux on ARM, install `@overdeck/core` and use the dashboard in a browser with `pan up`. On Windows on ARM, agents can't start: open the dashboard of another computer that runs Overdeck, as described in [Remote access](/configuration/remote-access).
 
 ### What you need first
 
-Nothing, on macOS and on a normal Linux (one with glibc, such as Ubuntu, Debian or Fedora). At the first start the app looks for Node.js, Git, tmux and Herdr, and downloads the ones your computer does not have, about 150 MB if it has none of them. It uses no sudo and no Homebrew, and opens no terminal. A line at the top of the page shows the progress. After that, install a coding agent and sign in with the buttons on Home.
-
-On Windows, install [Git](https://git-scm.com/downloads/win) yourself; the app does not install tools there.
+Nothing, on Windows, on macOS and on a normal Linux (one with glibc, such as Ubuntu, Debian or Fedora). At the first start the app looks for Node.js, Git, Herdr and, except on Windows, tmux, and downloads the ones your computer does not have, about 150 MB if it has none of them. It uses no administrator rights, no sudo and no Homebrew, and opens no terminal. A line at the top of the page shows the progress. After that, install a coding agent and sign in with the buttons on Home.
 
 ### Linux
 
@@ -46,13 +44,12 @@ macOS blocks the first launch because the app is not notarized yet. Run `xattr -
 
 Run `Overdeck.Setup.<version>.exe`. Keep the default installation folder so `pan up` can find the app later.
 
-Overdeck can't start agents on Windows yet.
+Claude Code runs on Windows, with these limits:
 
-- **What works:** the app can show the dashboard of another computer that runs Overdeck on Linux or macOS. You work with that computer's agents from here.
-- **What doesn't work yet:** starting agents and conversations on the Windows computer.
-- **What stays out at first:** when agents can start on Windows, the sandbox for agents, Docker stacks and tmux are not included.
+- **What works:** conversations with Claude Code. Overdeck installs what they need. You can send your first message at once: it is kept, and sent when the setup is done and you are signed in.
+- **Not there yet:** other coding agents, the sandbox for agents, Docker stacks and tmux.
 
-The first start says this once, with a **Connect to a Machine…** button that opens the window to [pair with a machine](#pair-with-a-machine). **Continue** closes the message. You can connect later from the tray or the Overdeck menu.
+The first start says this once. The app can also show the dashboard of another computer that runs Overdeck: **Connect to a Machine…** in that message opens the window to [pair with a machine](#pair-with-a-machine), and **Continue** closes the message. You can connect later from the tray or the Overdeck menu.
 
 ## Run it from npm
 
@@ -82,6 +79,8 @@ If you already installed the app, `pan up` finds and launches it instead of star
 On Linux, `pan up` also accepts the AppImage, or a symlink to it, at `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck` or `/usr/local/bin/overdeck`. It ignores the `overdeck` command at those paths.
 
 ### What runs where
+
+The window opens when the embedded server answers. A first start can take a little longer on a slow computer: after 10 seconds the app shows a system notification that Overdeck is still starting. After 90 seconds at the latest the window opens, and it loads the dashboard as soon as the server answers.
 
 The app's embedded server listens on port `7825` (it is not the `pan up` dashboard's port); while it restarts after crashes, the port is `7825` plus the number of consecutive restarts since the last healthy start, at most `7833`. It listens only on `127.0.0.1`, so other devices cannot connect to it directly; to let another machine link to it over the LAN or a Tailscale IP, add `HOST=0.0.0.0` to `~/.overdeck.env` and restart the app. Tailscale Serve and overdeck.ai links keep working without it. `pan open` always talks to the `pan up` dashboard; see [The desktop app](/features/open-in-overdeck#the-desktop-app) for how it reaches the app's own window. `pan down` stops the `pan up` dashboard only; it does not quit the app, which you quit from its tray or menu.
 
@@ -135,7 +134,7 @@ Desktop settings, including this one, save to `desktop-settings.json` in the app
 
 The app checks GitHub Releases 5 seconds after launch and every 4 hours after that, but it never downloads an update on its own. Use **Help → Check for Updates...**, or click the version under **Help** at the bottom of the menu at the far left, to open the updater, download the update, and restart into it. Once a download finishes, **Install Update and Restart** appears in the Help menu too.
 
-When the app has found a newer version, the top bar says so where it shows the running version (in a window of 1360 px or more), and the Help menu entry shows it too. Click it to open the updater.
+When the app has found a newer version, the top bar says so where it shows the running version (in a window of 900 px or more), and **Help** at the bottom of the far-left menu, which has the version at every width, shows it too. Click it to open the updater.
 
 A canary build (a version containing `-canary`, such as `1.2.3-canary.1`) only offers canary releases; a stable build only offers stable releases.
 

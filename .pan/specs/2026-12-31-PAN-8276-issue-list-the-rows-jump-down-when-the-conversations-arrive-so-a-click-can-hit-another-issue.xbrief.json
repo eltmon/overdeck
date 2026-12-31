@@ -1,0 +1,419 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T06:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8276: Issue list: the rows jump down when the conversations arrive, so a click can hit another issue",
+    "updated": "2026-12-31T06:28:07.812Z"
+  },
+  "plan": {
+    "id": "pan-8276",
+    "title": "Issue list: the rows jump down when the conversations arrive, so a click can hit another issue",
+    "status": "running",
+    "uid": "3863eca5-b175-4fa8-b39e-e915f421fd3e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T06:25:00Z",
+    "updated": "2026-12-31T06:28:07.812Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8276",
+        "label": "PAN-8276",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-list",
+      "layout"
+    ],
+    "narratives": {
+      "Problem": "Rows of the Issues list move down by up to 665 px when agents, conversations and costs arrive after them, so a click can hit another issue and a preview card does not open.",
+      "Proposal": "An unfolded row has the room it had when it was last shown, at least one line, what needs more comes as one line to press, and the row's own line and cost never change its height.",
+      "NonGoals": "- The list does not wait until everything is loaded; its rows show at once.\n- Rows that are unfolded today stay unfolded; the approved design of the list does not change otherwise.\n- No repair of the rows of Home and Backlog that change their group when the agents are known; the pull request names it.\n- No hold for changes after everything is loaded: a new agent, another group, a filter or a chosen order may still move rows.\n- No change to notices or news lines above the list.\n- No change to the drawer, where nothing moved.\n- No change to IssuePeek or its 350 ms, and no edit of pan-7616-issue-times.spec.ts, which #8273 changes.\n- No server change, no new request, no flag and no setting.\n- No change to the phone screens.\n- Needs you, Working and the orders by time still choose and sort their rows by the data that arrives; the measures hold for the filter Open in project order."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Of the two solutions of the issue, the first: the row keeps its room from the start, with a memory of how much agents need.",
+        "rationale": "PRD D-1 and D-5: agents move the rows more than the line does, and waiting for the pointer still lets the rows jump in sight."
+      },
+      {
+        "summary": "What needs more room than there is comes as one line to press, not as rows.",
+        "rationale": "PRD D-2: on a first visit the room is not known, and the issue allows no move."
+      },
+      {
+        "summary": "The line of words and times keeps its number of lines only while data is read, in the left list and on Work.",
+        "rationale": "PRD D-3: without an end, later states of the issue would be cut for as long as the page is open."
+      },
+      {
+        "summary": "Home and Backlog are not repaired here.",
+        "rationale": "PRD D-6: their rows have a fixed height and change their group, which is other code."
+      },
+      {
+        "summary": "The comparison by the design conversation is a work item before pan done.",
+        "rationale": "PRD WI-3: pan done marks the pull request ready."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "rows-keep-place",
+          "expected": "A row on the screen keeps its place when conversations, agents, costs or times arrive.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A row that is on the screen keeps its place when conversations, agents, costs or times arrive."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "unfolded-room",
+            "criterion": "unfolded-room.ac1"
+          }
+        },
+        {
+          "id": "pointer-hits-its-row",
+          "expected": "A click hits the issue under the pointer and its preview card opens, also when data arrives in between.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A person who is about to click a row then hits another issue, and a preview card that was about to open does not come."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "unfolded-room",
+            "criterion": "unfolded-room.ac4"
+          }
+        },
+        {
+          "id": "rows-at-once",
+          "expected": "The rows show at once, before everything is loaded.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not hold back the whole list until everything is loaded."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "unfolded-room",
+            "criterion": "unfolded-room.ac5"
+          }
+        },
+        {
+          "id": "same-code-lists",
+          "expected": "The other lists of the epic that share the code keep their rows in place too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Look at the other lists of PAN-8024 (Work, Backlog, Home) and at the drawer for the same late move, and repair them in the same way if it is the same code."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "row-height",
+            "criterion": "row-height.ac4"
+          }
+        },
+        {
+          "id": "docs-say-it",
+          "expected": "The page of the docs that describes the list says what the line does now.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Update the page of the docs that describes the list, if it says something about this line."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "unfolded-room",
+            "criterion": "unfolded-room.ac5"
+          }
+        },
+        {
+          "id": "compared-first",
+          "expected": "The design conversation compares the change while the pull request is a draft.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the design conversation compares it before the merge: keep the pull request a draft until then."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "design-compare",
+            "criterion": "design-compare.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "browser test pan-8276",
+          "owner": "unfolded-room",
+          "check": "With both items built, each of the three answers comes last once on a first visit, and no row of the list moves by more than 0.5 px."
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8276-issue-list-the-rows-jump-down-when-the-conversations-arrive-so-a-click-can-hit-another-issue.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "row-height",
+        "title": "A row keeps its own height when words, times or a cost arrive",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T06:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8276",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/issue-times/useKeptLines.ts",
+            "src/dashboard/frontend/src/components/issue-times/useKeptLines.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueStateLine.tsx",
+            "src/dashboard/frontend/src/components/issue-times/issueTimes.module.css",
+            "src/dashboard/frontend/src/components/issue-times/useWordsOf.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureMetaWords.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/columns/ColumnContent.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/tests/pan-8276-rows-stay.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-8276.md",
+            "docs/screenshots/pan-8276/*.png"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-times/useKeptLines.test.tsx src/components/issue-times/IssueStateLine.test.tsx src/components/issue-times/useWordsOf.test.tsx src/components/issue-times/sameWords.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8276-rows-stay pan-7616-issue-times pan-7647-issue-times-old-list",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four Vitest files pass",
+            "The three Playwright specs pass",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "the height of the title line and of the line of words and times"
+          ],
+          "excludes": [
+            "the room under an unfolded row"
+          ],
+          "interfaces": [
+            {
+              "name": "browser test pan-8276",
+              "expects": "One seeded list in pan-8276-rows-stay.spec.ts whose answers for conversations, agents and costs each wait for their own promise"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8276.md: give the cost no height of its own, and let the line of words and times keep the number of lines it was first shown with."
+        },
+        "items": [
+          {
+            "id": "row-height.ac1",
+            "title": "Given the isolated dashboard in its own browser context and the list at its default width, when a cost, a longer text such as 'Waiting: <title of 60 characters>' or a time arrives while data is read, then each folded row keeps its height within 0.5 px, with and without a snapshot cache, and pan-8276-rows-stay.spec.ts measures it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-height.ac2",
+            "title": "Given a line first shown while data is read, a later text keeps the number of lines: with one line the words are cut with their full text in the hover text and both times stay whole. When the words change after everything was read, the hold ends and a text that does not fit puts its times on a second line; a line first shown when all is known has no hold.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-height.ac3",
+            "title": "Given a list 200 px wide, or a line whose width changed by more than 20 px, the times go to the next line when they do not fit, and pan-7616-issue-times.spec.ts and pan-7647-issue-times-old-list.spec.ts report no cut time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-height.ac4",
+            "title": "Given /work/list and /work/board with a conversation that builds an issue, when the conversations arrive last, then no row and no card moves by more than 0.5 px; the phone's list renders its lines without a hold.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-height.ac5",
+            "title": "docs/ISSUE-VIEW.md and features/mission-control.mdx say that a line keeps its number of lines while data is read, that words which come in that time may be cut, and when the hold ends.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unfolded-room",
+        "title": "An unfolded row has the room of its agents and conversations from the start",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T06:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8276",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/UnfoldedPart.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/UnfoldedPart.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.unfolded.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/tests/pan-8276-rows-stay.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-8276.md",
+            "docs/screenshots/pan-8276/*.png"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ProjectTree/UnfoldedPart.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.unfolded.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.linkedConversation.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.restingReads.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8276-rows-stay pan-7616-issue-times pan-7480-left-side pan-8031-small-panels",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four Vitest files pass",
+            "The four Playwright specs pass",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "the room under an unfolded row"
+          ],
+          "excludes": [
+            "the height of the title line and of the line of words and times"
+          ],
+          "interfaces": [
+            {
+              "name": "browser test pan-8276",
+              "expects": "One seeded list in pan-8276-rows-stay.spec.ts whose answers for conversations, agents and costs each wait for their own promise"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8276.md: add UnfoldedPart with the remembered room, the reading line and the one line for what needs more room."
+        },
+        "items": [
+          {
+            "id": "unfolded-room.ac1",
+            "title": "Given the isolated dashboard in its own browser context and a first visit with unfolded rows, filter Open in project order, when the conversations, the agents or the costs arrive last, then every row of the list keeps its top within 0.5 px, the row without any says 'No agents or conversations yet.', and the row with three agents and a conversation says '3 agents and 1 conversation'; the same test fails on a build of main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unfolded-room.ac2",
+            "title": "Given the same page loaded again, when the agents arrive last, then no row moves by more than 0.5 px and the row shows its three agents and its conversation without a press.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unfolded-room.ac3",
+            "title": "Given the line '3 agents and 1 conversation', a press on it shows the agent rows and the conversation row with their menus and links; given an agent that starts after the agents are shown, its row appears and the others stay shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unfolded-room.ac4",
+            "title": "Given the pointer on a row below when the conversations arrive within 350 ms, the preview card of that row opens and a click opens the drawer of that same issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unfolded-room.ac5",
+            "title": "Given answers that are still held back, the list shows every issue row with its title, ID and words, and an unfolded row says 'Reading agents and conversations'; docs/ISSUE-VIEW.md and features/mission-control.mdx describe this text, the remembered room and the one line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "design-compare",
+        "title": "The design conversation compares the list before the review starts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T06:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-8276",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "files_scope": [],
+          "verify_commands": [
+            "gh pr view --json isDraft,body"
+          ],
+          "expected_outputs": [
+            "isDraft is true before the answer, and the body has the pictures, the causes and the finding about Home and Backlog"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8276.md: open the pull request as a draft with the pictures, ask with pan ask, and run pan done only after the answer 'Fits'."
+        },
+        "items": [
+          {
+            "id": "design-compare.ac1",
+            "title": "The item is closed with a --result that quotes the answer 'Fits' of the design conversation and links the pull request, which was a draft until then and shows the pictures of docs/screenshots/pan-8276 for reading, first visit and loaded again, light and dark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-compare.ac2",
+            "title": "The pull request names the four causes with their sizes, says that the new browser test fails on main, and names the rows of Home and Backlog that change their group as a proposal for an issue of its own.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "row-height",
+        "to": "unfolded-room",
+        "type": "blocks"
+      },
+      {
+        "from": "unfolded-room",
+        "to": "design-compare",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

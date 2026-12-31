@@ -6,6 +6,7 @@ import type { Conversation } from '../../CommandDeck/ConversationList'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { navigateToIssue } from '../../AgentPillPopoverRow'
 import { IssuePeek } from '../../issue-detail/IssuePeek'
+import { IssueAnchor } from '../../issue-link/IssueAnchor'
 import { cn } from '../../../lib/utils'
 import { isBookkeepingCommit } from './bookkeepingCommits'
 import styles from './recentChanges.module.css'
@@ -172,7 +173,10 @@ export function RecentChanges(props: RecentChangesProps) {
           <span className={cn('truncate text-[13px]', bookkeeping ? 'text-muted-foreground' : 'text-foreground')} title={commit.subject}>{commit.subject}</span>
           <span className={cn(styles.author, 'min-w-0 items-center gap-1.5 text-[12px]', Icon ? 'text-body-foreground' : 'text-muted-foreground')}>
             {Icon && <Icon aria-hidden size={13} className="shrink-0 text-muted-foreground" />}
-            <span className="truncate">{who.label}</span>
+            {/* The row takes the focus, so the link is no tab stop. */}
+            {who.issueId
+              ? <IssueAnchor issueId={who.issueId} onOpen={who.open} tabIndex={-1} className="truncate" />
+              : <span className="truncate">{who.label}</span>}
           </span>
           <span className="text-right font-mono text-[11.5px] text-muted-foreground">{commitTime(commit.authoredAt, now)}</span>
         </div>

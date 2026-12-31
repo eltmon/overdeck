@@ -12,17 +12,14 @@
  */
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { ensureEnvironmentIdentity } from '../environment-identity.js';
+import { openOrInitBackend, type InitializedBackend } from './backend.js';
 import { readVaultConfig, vaultDir, writeVaultConfig } from './config.js';
 import { HEADER_REF_NAME, encryptRef, newVaultHeader, readVaultHeader, VaultAuthenticationError } from './format.js';
 import { createVaultKey, deriveSubkeys, keyToPhrase, loadVaultKey, saveVaultKey } from './identity.js';
 import { checkPassphraseStrength, generatePassphrase, wrapVaultKey } from './keywrap.js';
-import { DIR_BACKEND_PREFIX } from './open.js';
-import { DirVaultStore } from './store/dir.js';
-import { GitVaultStore, gitVaultCloneDir, initGitVault } from './store/git.js';
-import { KEYWRAP_OBJECT_NAME, VaultOfflineError, type VaultStore } from './store/types.js';
+import { isHostedBackend } from './store/hosted.js';
+import { KEYWRAP_OBJECT_NAME, VaultOfflineError, VaultRefusedError, type CasResult } from './store/types.js';
 import { syncOnce } from './sync.js';
 
 export const KEY_LOSS_WARNING =
@@ -61,27 +58,8 @@ export type SetupVaultResult =
   | { status: 'already-set-up'; backend: string }
   | { status: 'error'; code: SetupErrorCode; message: string };
 
-const execFileAsync = promisify(execFile);
-
 function setupError(code: SetupErrorCode, message: string): SetupVaultResult {
   return { status: 'error', code, message };
-}
-
-async function openOrInitStore(url: string): Promise<VaultStore> {
-  if (url.startsWith(DIR_BACKEND_PREFIX)) return DirVaultStore.open(url.slice(DIR_BACKEND_PREFIX.length));
-  const cloneDir = gitVaultCloneDir();
-  let existing: GitVaultStore | null = null;
-  try {
-    existing = await GitVaultStore.open(cloneDir);
-  } catch {
-    existing = null;
-  }
-  if (!existing) return initGitVault(url, cloneDir);
-  const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd: cloneDir, encoding: 'utf8' });
-  if (stdout.trim() !== url) {
-    throw new Error(`The vault clone at ${cloneDir} tracks ${stdout.trim()}, not ${url}. Remove it or run pan vault setup with that URL.`);
-  }
-  return existing;
 }
 
 export async function setupVault(input: SetupVaultInput): Promise<SetupVaultResult> {
@@ -101,17 +79,22 @@ export async function setupVault(input: SetupVaultInput): Promise<SetupVaultResu
     );
   }
   const existingKey = await loadVaultKey();
-  if (config.backend === url && existingKey) return { status: 'already-set-up', backend: url };
+  const alreadySetUp: SetupVaultResult = { status: 'already-set-up', backend: url };
+  const configured = config.backend === url && existingKey !== null;
+  // A vault on overdeck.ai can have been emptied since: then this creates it again.
+  if (configured && !isHostedBackend(url)) return alreadySetUp;
 
   const key = existingKey ?? createVaultKey();
   const keys = deriveSubkeys(key);
-  let store: VaultStore;
+  let opened: InitializedBackend;
   try {
-    store = await openOrInitStore(url);
+    opened = await openOrInitBackend(url, { sameAddress: true });
   } catch (error) {
     if (error instanceof VaultOfflineError) return setupError('unreachable', `Could not reach ${url}: ${error.message}`);
     return setupError('store-error', (error as Error).message);
   }
+
+  const { store, discard } = opened;
 
   // Save the key BEFORE the header reaches the remote: a crash in between must
   // never leave a vault locked by a key that was neither stored nor shown.
@@ -128,13 +111,28 @@ export async function setupVault(input: SetupVaultInput): Promise<SetupVaultResu
     } catch (error) {
       if (!(error instanceof VaultAuthenticationError) && !(error instanceof Error)) throw error;
       await forgetNewKey();
-      if (!existingKey && !url.startsWith(DIR_BACKEND_PREFIX)) await rm(gitVaultCloneDir(), { recursive: true, force: true });
+      await discard();
       return setupError('foreign-vault', `${url} is already a vault protected by another key. Run: pan vault join ${url}`);
     }
+    if (configured) return alreadySetUp;
   } else {
-    const outcome = await store.casRef(HEADER_REF_NAME, null, await encryptRef(HEADER_REF_NAME, newVaultHeader(), keys));
+    let outcome: CasResult;
+    try {
+      outcome = await store.casRef(HEADER_REF_NAME, null, await encryptRef(HEADER_REF_NAME, newVaultHeader(), keys));
+    } catch (error) {
+      if (error instanceof VaultRefusedError) {
+        await forgetNewKey();
+        await discard();
+        return setupError('store-error', error.message);
+      }
+      if (!(error instanceof VaultOfflineError)) throw error;
+      // The header may have arrived, so the key stays.
+      const phraseHint = existingKey ? '' : ' If that shows no recovery phrase, pan vault rotate-key makes a new one.';
+      return setupError('unreachable', `Could not reach ${url}: ${error.message}. Run pan vault setup ${url} again.${phraseHint}`);
+    }
     if (outcome !== 'ok') {
       await forgetNewKey();
+      await discard();
       return setupError('race-lost', `Another machine initialized ${url} first. Run: pan vault join ${url}`);
     }
   }
@@ -158,7 +156,7 @@ export async function setupVault(input: SetupVaultInput): Promise<SetupVaultResu
   try {
     await store.putSlot(KEYWRAP_OBJECT_NAME, await wrapVaultKey(key, value));
   } catch (error) {
-    if (!(error instanceof VaultOfflineError)) throw error;
+    if (!(error instanceof VaultOfflineError || error instanceof VaultRefusedError)) throw error;
     return { ...created, passphrase: { stored: false, error: error.message } };
   }
   return { ...created, passphrase: { stored: true, generated } };

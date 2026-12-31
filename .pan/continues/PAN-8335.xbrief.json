@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-8335",
+  "created": "2026-12-31T16:16:15.542Z",
+  "updated": "2026-12-31T16:52:26.939Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "windows-memory-reading": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8335",
+      "claimedAt": "2026-12-31T16:16:15.542Z",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "windows-memory-reading.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:01.825Z"
+    },
+    "one-line-failed-reading": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8335",
+      "claimedAt": "2026-12-31T16:18:05.338Z",
+      "doneAt": "2026-12-31T16:18:28.924Z"
+    },
+    "one-line-failed-reading.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:28.924Z"
+    },
+    "one-line-failed-reading.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:28.924Z"
+    },
+    "one-line-failed-reading.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:18:28.924Z"
+    },
+    "windows-trial-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8335",
+      "claimedAt": "2026-12-31T16:18:30.053Z",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    }
+  }
+}

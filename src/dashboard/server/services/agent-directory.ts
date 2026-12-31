@@ -16,7 +16,8 @@
  *                        agents another tool launched (`pan worker register`,
  *                        the Codex-plugin adapter); state from the recorded
  *                        pid and the transcript (D21), see
- *                        agent-directory-external.ts
+ *                        agent-directory-external.ts; and tasks at external
+ *                        A2A agents (PAN-8205), see agent-directory-a2a.ts
  *
  * Live scope (PAN-4197): `buildLiveAgentDirectory` keeps what is running or
  * waiting now instead of a time window — live entries, paused native agents of
@@ -53,12 +54,15 @@ import { latestWorkerReportAt as defaultLatestWorkerReportAt } from '../../../li
 import { readWorkerFacts } from '../../../lib/agents/worker/facts.js';
 import { workerFactsPath, workerNumber } from '../../../lib/agents/worker/ids.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from '../../../lib/concurrency.js';
+import { publishServe } from '../../../lib/fleet/serve-publish.js';
 import { getEnrichedConversationList } from '../../../lib/overdeck/conversation-list.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
 import { agentsWithRemoteState } from '../../../lib/remote/remote-agent-folders.js';
+import { withGatewayUsage, type ReadGatewayUsage } from './agent-directory-gateway-usage.js';
+import { listA2aCandidates } from './agent-directory-a2a.js';
 import { listExternalCandidates, type ExternalDirectoryCandidate } from './agent-directory-external.js';
 import { SUBAGENT_WORKING_MTIME_MS, listAgentSubagents, listTranscriptSubagents } from './agent-subagents.js';
 import { getBackendPanes } from './backend-inventory.js';
@@ -139,6 +143,10 @@ export interface AgentDirectoryDeps {
   readonly readWorkerName?: (agentId: string) => Promise<string | null>;
   /** Phase C: external registrations as candidates (default: agent-directory-external.ts). */
   readonly listExternalEntries?: (now: number) => Promise<readonly ExternalDirectoryCandidate[]>;
+  /** PAN-8204: ledger totals of agents on a custom gateway, by agent id or conversation session. */
+  readonly readGatewayUsage?: ReadGatewayUsage;
+  /** PAN-8206: which of these conversations belong to a bot that answers outside callers. */
+  readonly servedConversations?: (names: readonly string[]) => ReadonlySet<string>;
   readonly projectKeyForIssue?: (issueId: string) => string | null;
   /** Issue id (uppercase) → title, from the tracker cache the dashboard already holds. */
   readonly issueTitles?: () => ReadonlyMap<string, string> | Promise<ReadonlyMap<string, string>>;
@@ -451,6 +459,11 @@ function keepWithAncestors(all: readonly DirectoryEntry[], kept: Set<string>): D
     || a.id.localeCompare(b.id));
 }
 
+/** Agents another tool launched, and tasks at external A2A agents. One that cannot be read hides nothing of the other. */
+async function listOutsideCandidates(now: number): Promise<ExternalDirectoryCandidate[]> {
+  return (await Promise.all([listExternalCandidates(now).catch(() => []), listA2aCandidates().catch(() => [])])).flat();
+}
+
 /** Steps 1–6: every entry the directory can show, before any window or scope. */
 /** One fact for each of these agents, by agent id. */
 async function readEach<T>(states: readonly AgentState[], read: (state: AgentState) => Promise<T>): Promise<Map<string, T>> {
@@ -468,7 +481,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
     (deps.listConversations ?? (() => getEnrichedConversationList(DIRECTORY_CONVERSATION_LIMIT, 0)))()
       .catch(() => [] as readonly unknown[]),
     Promise.resolve((deps.issueTitles ?? defaultIssueTitles)()).catch(() => new Map<string, string>()),
-    (deps.listExternalEntries ?? listExternalCandidates)(now).catch(() => [] as readonly ExternalDirectoryCandidate[]),
+    (deps.listExternalEntries ?? listOutsideCandidates)(now).catch(() => [] as readonly ExternalDirectoryCandidate[]),
   ]);
 
   const candidates: Candidate[] = [];
@@ -566,6 +579,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
   // 3. Conversations.
   const conversationParents: Array<{ entry: DirectoryEntry; row: DirectoryConversationRow }> = [];
   const conversationIdBySession = new Map<string, string>();
+  const served = (deps.servedConversations ?? publishServe.servedConversations)(conversationRows.filter(isConversationRow).map(({ name }) => name));
   for (const row of conversationRows.filter(isConversationRow)) {
     conversationIdBySession.set(row.tmuxSession.toLowerCase(), `conv:${row.name}`);
     conversationIdBySession.set(row.name.toLowerCase(), `conv:${row.name}`);
@@ -610,6 +624,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
       ...(row.providerError
         ? { providerError: { message: row.providerError.message, at: row.providerError.at } }
         : {}),
+      ...(served.has(row.name) ? { servedOutside: true as const } : {}),
     };
     candidates.push({ entry, cwd: row.cwd || null, explicitProjectKey: row.projectKey });
     if (entry.state !== 'stopped') conversationParents.push({ entry, row });
@@ -657,7 +672,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
   // 6. Project keys (D5): issue → the row's own project → cwd → unassigned.
   //    A subagent inherits its parent's key (parents precede their subagents).
   const projectKeys = new Map<string, string>();
-  return candidates.map(({ entry, cwd, explicitProjectKey }) => {
+  return withGatewayUsage(candidates.map(({ entry, cwd, explicitProjectKey }) => {
     const inherited = entry.kind === 'subagent' && entry.parentId ? projectKeys.get(entry.parentId) : undefined;
     const projectKey = inherited
       ?? (entry.issueId ? projectKeyForIssue(entry.issueId) : null)
@@ -666,7 +681,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
       ?? UNASSIGNED_PROJECT;
     projectKeys.set(entry.id, projectKey);
     return { ...entry, projectKey, issueTitle: entry.issueId ? issueTitles.get(entry.issueId) ?? null : null };
-  });
+  }), deps.readGatewayUsage);
 }
 
 function subagentCandidates(
@@ -726,7 +741,10 @@ export function getLiveAgentDirectory(deps?: AgentDirectoryDeps): Promise<AgentD
   return liveMemo(0, () => buildLiveAgentDirectory(deps));
 }
 
-export function _resetAgentDirectoryForTests(): void {
+/** Forgets the kept answers, so the next read shows what just changed (PAN-8206). */
+export function forgetAgentDirectory(): void {
   memo = createSettledTtlPromiseCache<number, AgentDirectoryResponse>(DIRECTORY_MEMO_MS);
   liveMemo = createSettledTtlPromiseCache<number, AgentDirectoryResponse>(DIRECTORY_MEMO_MS);
 }
+
+export const _resetAgentDirectoryForTests = forgetAgentDirectory;

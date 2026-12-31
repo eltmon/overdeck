@@ -45,9 +45,17 @@ pan worker run --issue <id> (--prompt <text> | --brief <file>)
                [--parent <id>] [--name <label>]
                [--detach] [--timeout <seconds>] [--stop-after-report] [--chrome]
                [--machine <label|environment-id|auto>] [--needs <tag,…>] [--push-first | --ignore-unpushed]
+pan worker run --issue <id> --a2a <agent> (--prompt "<text>" | --brief <file>) [--fresh-context]
+               [--parent <id>] [--name <label>] [--detach] [--timeout <seconds>]
+pan worker run --issue <id> (--capability <tag,…> | --target <agent-id>) (--prompt "<text>" | --brief <file>)
+               [--task-type <kind>] [--model <m>] [--harness <h>] [--effort <level>] [--read-only]
+               [--parent <id>] [--name <label>] [--detach] [--timeout <seconds>]
 pan worker wait <worker-id> [--after <seq>] [--timeout <seconds>]
 pan worker report <worker-id> (--file <path> | --stdin) [--status done|blocked|failed]
 pan worker list [--issue <id>] [--parent <id>] [--json]
+pan worker a2a add <card-url> [--gateway <name>] [--private-host]
+pan worker a2a list [--json]
+pan worker a2a remove <agent>
 ```
 
 | Command | What it does |
@@ -142,7 +150,7 @@ one by load (`--needs docker,gpu` limits the choice to machines with those tags)
 machine needs a project for the same repository and a workspace for the issue. `--cwd` is refused when placement picks another machine (it works when `--machine auto` picks this one), and `--machine fly` is refused: a new Fly machine has no issue workspace.
 
 This machine keeps a **stand-in** under the local worker id it prints; `wait` takes
-that id. `pan worker list` shows the stand-in without its issue or parent, and its state reads this machine, where the worker has no pane, so it does not show whether the remote worker runs. `pan kill` does not reach the other machine: `--stop-after-report` stops the remote worker, and so does the end of its parent. The stand-in mirrors the remote worker's reports with the same
+that id. `pan worker list` shows the stand-in with its issue, its parent and what this machine last heard of it: `running`, `disconnected` or `stopped`. `pan kill` does not reach the other machine: `--stop-after-report` stops the remote worker, and so does the end of its parent. The stand-in mirrors the remote worker's reports with the same
 sequence numbers, so `wait --after <seq>` works unchanged. While the other machine is
 offline, the wait keeps waiting and the follower retries (1 s, doubling up to 5 minutes);
 it resumes after a dashboard restart. When the parent ends, this machine stops the remote
@@ -151,6 +159,52 @@ worker.
 The remote worker starts from the other machine's view of `origin`, so `run` refuses when
 your branch has unpushed commits. `--push-first` pushes them first; `--ignore-unpushed`
 starts anyway. See [Delegation](/configuration/linked-machines#delegation).
+
+## A specialist outside Overdeck
+
+`--a2a <agent>` (`a2a` on `delegate_task`) sends the brief to an external agent that speaks
+[Agent2Agent](https://a2a-protocol.org) (A2A) 1.0, instead of starting a worker here. The two
+computers are not linked. The reply comes back as the worker's report, under the same parent.
+
+Before the first run, the operator registers the agent once:
+
+1. If the agent needs a key, add the gateway that has it in Settings → Providers → Custom gateways.
+2. In your own terminal, register the address of the agent's card:
+
+```bash
+pan worker a2a add https://agents.example.com/research --gateway acme
+pan worker run --issue PAN-123 --a2a agents.example.com/research --prompt "Which month sold best? Send a chart."
+```
+
+`run` says `sent to agents.example.com/research, waiting` at once and then waits up to ten minutes.
+The exit codes are the same as for every worker.
+
+If the gateway does not allow the agent for your key, the run ends with exit 4:
+
+```text
+Not granted for agents.example.com/research with the key of the gateway acme (GATEWAY_ACME_KEY) (HTTP 403). Ask the person who runs the gateway for access; a new try will not help.
+```
+
+Once you have access, run the command again. Overdeck does not repeat a refused request. Every refusal, what the agent gets to see and how to stop a run are in
+[Send work to an external agent](/configuration/a2a-delegation).
+
+## Whoever has the capabilities
+
+`--capability mobile-qa,screenshots` (`capabilities` on `delegate_task` and `start_worker`) gives the brief to an agent that has all these tags: a worker
+on this computer or a registered external agent. The dashboard must run.
+
+```bash
+pan agents list --capability mobile-qa
+pan worker run --issue PAN-123 --capability mobile-qa,screenshots --prompt "Check the sign-in page on a phone."
+```
+
+`--target <id>` names the agent, by its id from `pan agents list`. With `--capability` it must have the tags too. `--task-type review` says what kind of work it is, for a
+preference that depends on it. There are no such preferences yet, so today it changes nothing. `--model`, `--harness`, `--effort` and `--read-only` are for a worker here, so with one of them no external agent is chosen.
+
+When nobody fits, `run` ends with exit 1, says what is missing, and starts nothing. What to do then, and how the operator allows one job, is in
+[Give work to whoever has the capabilities](/reference/agents-directory#give-work-to-whoever-has-the-capabilities).
+
+These options choose an agent, and `--needs` chooses a computer by its own tags. So they cannot be combined with `--machine`, `--needs`, `--cwd`, `--chrome`, `--push-first` or `--ignore-unpushed`.
 
 ## Exit codes
 
@@ -328,9 +382,14 @@ embedded worktree.
 | `~/.overdeck/agents/<id>/state.json` | The agent state: role `worker`, `parentId`, `startedBy: pan-worker`. |
 | `~/.overdeck/agents/<id>/worker.json` | Write-once launch facts: issue, parent, read-only, cwd, branch, name, start time. |
 | `~/.overdeck/agents/<id>/reports/<seq>.json` | The reports. |
+| `~/.overdeck/agents/<id>/remote.json` | For a worker on another machine or at an external agent, in the place of the first two: where it runs and how it stands. |
+| `~/.overdeck/agents/<id>/files/` | Files that an external agent sent with its reply. |
 | `~/.overdeck/agents/<id>/chrome-helper` | Empty; present only for a Chrome helper, so that a relaunch gets Chrome again. |
 
 ## Externally spawned agents
+
+This part is about agents that another tool started on this computer. To send work to an agent
+elsewhere, see [A specialist outside Overdeck](#a-specialist-outside-overdeck).
 
 An **external agent** is one another tool launched: Overdeck did not start it,
 has no pane for it, and cannot steer it. Overdeck can record it so the

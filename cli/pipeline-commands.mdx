@@ -236,6 +236,10 @@ agent waits on (`pan ask <issue>`, below). In a terminal it shows the waiting qu
 agents. `pan ask resolve <id>` closes a `q-` question that was answered in the chat; a waiting
 question (`od-`) is taken back with `pan ask <issue> --withdraw`. Only you can answer: an agent's request to answer a question is refused.
 
+`pan done` first prints the agent's open `q-` questions, so that it can close the settled ones.
+They cause no error, and `pan done` goes on. A question that stays open can still be answered after the agent
+has ended: the answer wakes the agent or becomes a comment on the issue.
+
 ### Ask and wait
 
 Run by a work agent to ask the operator a blocking decision. It records the question in the

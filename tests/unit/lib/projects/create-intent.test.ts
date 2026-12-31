@@ -51,6 +51,10 @@ vi.mock('../../../../src/lib/workspaces/resolver.js', () => ({
   getMainWorkspace: vi.fn().mockReturnValue(null),
 }));
 
+const github = vi.hoisted(() => ({ rest: vi.fn() }));
+vi.mock('../../../../src/lib/github-quota/github-rest.js', () => ({ githubRest: github.rest }));
+
+import { resetRepositoryChecksForTests } from '../../../../src/lib/projects/issues-repo-setup.js';
 import {
   resolveProjectCreateIntent,
   __resetRemoteProbeMemoForTests,
@@ -1127,5 +1131,61 @@ describe('resolveProjectCreateIntent', () => {
     expect(env.SSH_ASKPASS).toBe('true');
     expect(env.GCM_INTERACTIVE).toBe('never');
     expect(env.GIT_SSH_COMMAND).toBe('ssh -o BatchMode=yes');
+  });
+});
+
+describe('tickets repository (PAN-8091)', () => {
+  /** What GitHub says about each repository; a missing one is a 404. */
+  let repositories: Record<string, { private: boolean }>;
+  const clone = (extra: object = {}) => resolveProjectCreateIntent({ mode: 'clone', url: 'acme/web', issuesRepo: 'acme/tickets', homeBoundary: false, homeDir: TEST_HOME, ...extra });
+  const invalid = (message: string) => [{ field: 'issuesRepo', code: 'issues-repo-invalid', message }];
+
+  beforeEach(() => {
+    repositories = { 'acme/web': { private: false }, 'acme/tickets': { private: true } };
+    resetRepositoryChecksForTests();
+    github.rest.mockReset().mockImplementation(async ({ repo }: { repo: string }) =>
+      (repositories[repo] ? { status: 200, body: repositories[repo], nextPath: null } : { status: 404 }));
+    execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: (error: Error | null, out?: object) => void) => {
+      if (args[0] === 'ls-remote') cb(null, { stdout: 'ref: refs/heads/main\tHEAD\n', stderr: '' });
+      else cb(new Error('no git in this test'));
+    });
+  });
+
+  it('is in the intent after GitHub showed both repositories, and is read once per minute', async () => {
+    const intent = await clone();
+    expect(intent).toMatchObject({ issuesRepo: 'acme/tickets', findings: [], notices: [] });
+    await clone();
+    expect(github.rest.mock.calls.map(([request]) => request.repo).sort()).toEqual(['acme/tickets', 'acme/web']);
+    await clone({ refreshRemote: true });
+    expect(github.rest).toHaveBeenCalledTimes(4);
+  });
+
+  it('gives a notice for a public one, and a finding for one that GitHub does not show', async () => {
+    repositories['acme/tickets'] = { private: false };
+    expect(await clone()).toMatchObject({
+      issuesRepo: 'acme/tickets',
+      findings: [],
+      notices: [{ code: 'issues-repo-public', message: 'acme/tickets is public. Everyone can read the tickets in it.' }],
+    });
+    const missing = await clone({ issuesRepo: 'acme/typo' });
+    expect(missing.issuesRepo).toBeNull();
+    expect(missing.findings).toEqual([{ field: 'issuesRepo', code: 'issues-repo-unreachable', message: 'GitHub shows no repository acme/typo to this computer. Check the name and your access. Nothing was saved.' }]);
+  });
+
+  it('refuses GitLab code and several repositories without a GitHub read', async () => {
+    expect((await clone({ url: 'https://gitlab.com/acme/web' })).findings).toEqual(invalid('The tickets of web are in GitLab, so it cannot have a tickets repository on GitHub.'));
+    const suite = join(TEST_HOME, 'suite');
+    for (const name of ['api', 'ui']) mkdirSync(join(suite, name, '.git'), { recursive: true });
+    const several = await resolveProjectCreateIntent({ mode: 'existing', path: suite, repos: ['api', 'ui'], issuesRepo: 'acme/tickets', homeBoundary: false, homeDir: TEST_HOME });
+    expect(several.findings).toEqual(invalid('suite has several repositories, so it cannot have a tickets repository yet.'));
+    expect(github.rest).not.toHaveBeenCalled();
+  });
+
+  it('asks GitHub nothing while another field needs a correction, for Jira, and for the repository of the code', async () => {
+    expect((await clone({ issuePrefix: 'web1' })).findings.map(({ field }) => field)).toEqual(['issuePrefix']);
+    expect(await clone({ tracker: 'jira' })).toMatchObject({ issuesRepo: null, findings: [] });
+    expect(await clone({ issuesRepo: 'Acme/Web' })).toMatchObject({ issuesRepo: null, findings: [] });
+    expect((await clone({ issuesRepo: 'tickets' })).findings).toEqual(invalid('Write the tickets repository as owner/repo, for example acme/web-private.'));
+    expect(github.rest).not.toHaveBeenCalled();
   });
 });

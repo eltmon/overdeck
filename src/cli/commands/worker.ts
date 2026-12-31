@@ -1,5 +1,5 @@
 /**
- * `pan worker run | wait | report | list | register` (PAN-3920 W14, W19, FR-10, FR-11, FR-16, D17).
+ * `pan worker run | wait | report | list | register | a2a` (PAN-3920 W14, W19, FR-10, FR-11, FR-16, D17).
  *
  * `run` starts a registered worker (a native agent with role `worker`) for an
  * issue and blocks until it reports, dies, idles out, or hits the deadline.
@@ -10,6 +10,9 @@
  *   2  the worker exited, or sat idle, without a report
  *   3  timeout (the worker is still running)
  *   1  usage or spawn error
+ *
+ * With `--capability`, `--target` or `--task-type` (PAN-8208) the dashboard chooses who gets the brief, a worker here or an
+ * external agent, and starts it. `--a2a` names an external agent. Both go through `POST /api/workers`.
  *
  * `register` records an agent another tool launched (an external agent) in
  * the Agents Directory; Overdeck can show and read it, never tell or stop it.
@@ -46,6 +49,7 @@ import {
   type WorkerReportStatus,
 } from '../../lib/agents/worker/index.js';
 import { callDashboard, errorText } from './dashboard-call.js';
+import { registerA2aCommands } from './worker-a2a.js';
 import {
   defaultRemoteWorkerCliDeps,
   parseNeedsFlag,
@@ -64,8 +68,10 @@ import {
 export const WORKER_EXIT = { done: 0, usage: 1, noReport: 2, timeout: 3, blocked: 4 } as const;
 
 const DASHBOARD_STOP_TIMEOUT_MS = 30_000;
+/** A worker here can need a new worktree first. */
+const DASHBOARD_START_TIMEOUT_MS = 300_000;
 
-const HARNESSES: readonly RuntimeName[] = ['claude-code', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
+const HARNESSES: readonly RuntimeName[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 export interface WorkerCliDeps {
   startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;
@@ -78,6 +84,8 @@ export interface WorkerCliDeps {
   isChromeHelper: (id: string) => boolean;
   /** Asks the dashboard to stop the worker, so that a worker's own command does not end half-way. */
   stopThroughDashboard: (id: string) => Promise<void>;
+  /** PAN-8205, PAN-8208: the dashboard sends the brief to an external agent or starts a worker here (then without `a2a`); throws its refusal. */
+  startAtDashboard: (body: Record<string, unknown>) => Promise<{ id: string; message: string; a2a?: string; target?: { name: string }; reason?: string }>;
   registerExternal: (request: ExternalRegisterRequest) => Promise<{ id: string; created: boolean }>;
   cwd: () => string;
   readFile: (path: string) => Promise<string>;
@@ -117,6 +125,11 @@ export function defaultWorkerCliDeps(): WorkerCliDeps {
     stopThroughDashboard: async (id) => {
       const response = await callDashboard(`/api/workers/${encodeURIComponent(id)}/stop`, { method: 'POST', body: {}, signal: AbortSignal.timeout(DASHBOARD_STOP_TIMEOUT_MS) });
       if (!response.ok) throw new Error(await errorText(response));
+    },
+    startAtDashboard: async (body) => {
+      const response = await callDashboard('/api/workers', { method: 'POST', body, signal: AbortSignal.timeout(DASHBOARD_START_TIMEOUT_MS) });
+      if (!response.ok) throw new Error(await errorText(response));
+      return await response.json() as Awaited<ReturnType<WorkerCliDeps['startAtDashboard']>>;
     },
     registerExternal: (request) => performExternalRegistration(request),
     cwd: () => process.cwd(),
@@ -224,7 +237,26 @@ export interface WorkerRunOptions {
   ignoreUnpushed?: boolean;
   /** PAN-7838: a helper in the operator's own Chrome. */
   chrome?: boolean;
+  /** PAN-8205: a registered external agent. */
+  a2a?: string;
+  freshContext?: boolean;
+  /** PAN-8208: comma-separated tags that the target must have, all of them. */
+  capability?: string;
+  /** PAN-8208: the id of the target, as `pan agents list` shows it. */
+  target?: string;
+  taskType?: string;
 }
+
+/** What a choice by capability cannot be combined with: another way to choose where the work runs. */
+const NOT_MATCHED = [
+  ['machine', '--machine'], ['needs', '--needs'], ['cwd', '--cwd'], ['chrome', '--chrome'], ['pushFirst', '--push-first'], ['ignoreUnpushed', '--ignore-unpushed'],
+] as const;
+
+/** What `--a2a` cannot be combined with. */
+const LOCAL_ONLY = [
+  ['model', '--model'], ['harness', '--harness'], ['effort', '--effort'], ['readOnly', '--read-only'], ['cwd', '--cwd'], ['chrome', '--chrome'],
+  ['machine', '--machine'], ['needs', '--needs'], ['pushFirst', '--push-first'], ['ignoreUnpushed', '--ignore-unpushed'],
+] as const;
 
 export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCliDeps): Promise<number> {
   if (!options.issue) {
@@ -245,6 +277,21 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
   }
   if (options.chrome && (options.machine || options.needs || options.cwd)) {
     deps.stderr("--chrome cannot be combined with --machine, --needs or --cwd: the helper uses the operator's Chrome on this machine.");
+    return WORKER_EXIT.usage;
+  }
+  const matched = options.capability !== undefined || options.target !== undefined || options.taskType !== undefined;
+  if (options.freshContext && !options.a2a && !matched) {
+    deps.stderr('--fresh-context goes with --a2a.');
+    return WORKER_EXIT.usage;
+  }
+  const placed = matched ? NOT_MATCHED.filter(([field]) => options[field] !== undefined).map(([, flag]) => flag) : [];
+  if (placed.length > 0) {
+    deps.stderr(`--capability, --target and --task-type cannot be combined with ${placed.join(', ')}.`);
+    return WORKER_EXIT.usage;
+  }
+  const local = options.a2a ? LOCAL_ONLY.filter(([field]) => options[field] !== undefined).map(([, flag]) => flag) : [];
+  if (local.length > 0) {
+    deps.stderr(`--a2a cannot be combined with ${local.join(', ')}: the external agent chooses how it works.`);
     return WORKER_EXIT.usage;
   }
   const timeoutMs = parseSeconds(options.timeout, '--timeout', deps);
@@ -268,6 +315,32 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
       deps.stderr(`Cannot read --brief ${options.brief}: ${error instanceof Error ? error.message : String(error)}`);
       return WORKER_EXIT.usage;
     }
+  }
+
+  if (options.a2a || matched) {
+    let id: string;
+    let local = false;
+    try {
+      const { model, harness, effort, readOnly, target, taskType } = options;
+      const sent = await deps.startAtDashboard({
+        a2a: options.a2a, issueId: resolveIssueId(options.issue), prompt, parentId, freshContext: options.freshContext === true, ...(options.name ? { name: options.name } : {}),
+        ...(matched ? { capabilities: options.capability?.split(',').map((tag) => tag.trim()).filter(Boolean), target, taskType, model, harness, effort, readOnly } : {}),
+      });
+      id = sent.id;
+      local = sent.a2a === undefined;
+      deps.stderr(`worker ${id}: ${sent.message}${sent.target ? `. ${sent.target.name} got it: ${sent.reason}` : ''}`);
+    } catch (error) {
+      deps.stderr(`Not sent: ${error instanceof Error ? error.message : String(error)}`);
+      return WORKER_EXIT.usage;
+    }
+    if (options.detach) {
+      deps.stdout(id);
+      return WORKER_EXIT.done;
+    }
+    const outcome = await deps.waitForWorkerReport(id, { afterSeq: 0, timeoutMs });
+    const code = reportOutcome(id, outcome, deps);
+    if (local && options.stopAfterReport && outcome.kind === 'report') await stopAfterReport(id, deps);
+    return code;
   }
 
   if (options.machine) {
@@ -306,12 +379,14 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
   deps.stderr(`worker ${started.id} started (cwd ${started.cwd})`);
   const outcome = await deps.waitForWorkerReport(started.id, { afterSeq: 0, timeoutMs });
   const code = reportOutcome(started.id, outcome, deps);
-  if (options.stopAfterReport && outcome.kind === 'report') {
-    await deps.stopWorker(started.id).catch((error: unknown) => {
-      deps.stderr(`Could not stop ${started.id}: ${error instanceof Error ? error.message : String(error)}`);
-    });
-  }
+  if (options.stopAfterReport && outcome.kind === 'report') await stopAfterReport(started.id, deps);
   return code;
+}
+
+async function stopAfterReport(id: string, deps: WorkerCliDeps): Promise<void> {
+  await deps.stopWorker(id).catch((error: unknown) => {
+    deps.stderr(`Could not stop ${id}: ${error instanceof Error ? error.message : String(error)}`);
+  });
 }
 
 /**
@@ -451,6 +526,13 @@ export function livenessLabel(verdict: LivenessVerdict): string {
   return isConfirmedDead(verdict) ? 'stopped' : 'unknown';
 }
 
+/** A worker that runs elsewhere: what its receipt says. */
+function standInLabel({ state, a2a, unreachableSince }: NonNullable<WorkerListing['standIn']>): string {
+  if (state !== 'running') return 'stopped';
+  if (unreachableSince !== null) return 'disconnected';
+  return a2a ? `waiting for ${a2a.agentId}` : 'running';
+}
+
 export async function workerListCommand(
   options: { issue?: string; parent?: string; json?: boolean },
   deps: WorkerCliDeps,
@@ -466,11 +548,11 @@ export async function workerListCommand(
   }));
   const rows = await Promise.all(listings.map(async (listing) => ({
     id: listing.id,
-    issue: listing.facts?.issueId ?? null,
-    parent: listing.facts?.parentId ?? null,
-    name: listing.facts?.name ?? null,
+    issue: listing.facts?.issueId ?? listing.standIn?.issueId ?? null,
+    parent: listing.facts?.parentId ?? listing.standIn?.parentId ?? null,
+    name: listing.facts?.name ?? listing.standIn?.name ?? null,
     readOnly: listing.facts?.readOnly ?? null,
-    state: livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
+    state: listing.standIn ? standInLabel(listing.standIn) : livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
     approvalWait: waits?.get(listing.id) ?? null,
     latestReport: listing.latestReport ? { seq: listing.latestReport.seq, status: listing.latestReport.status, at: listing.latestReport.at } : null,
     ...(reservations.has(listing.id) ? { reservation: reservations.get(listing.id) } : {}),
@@ -568,7 +650,7 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--issue <id>', 'Issue the worker belongs to (required)')
     .option('--prompt <text>', 'The brief, inline')
     .option('--brief <file>', 'The brief, from a file')
-    .option('--model <model>', 'Model override (default: roles.worker.model; required when --harness cannot run that model)')
+    .option('--model <model>', 'Model override (default: roles.worker.model; required when --harness cannot run that model); custom:<gateway>/<model id> for a custom gateway')
     .option('--harness <harness>', "Harness override (default: routed from the model); it must be able to run the worker's model")
     .option('--effort <level>', 'Reasoning effort: low | medium | high | xhigh | max (defaults to roles.worker.effort)')
     .option('--read-only', 'Run in the issue workspace with git writes blocked')
@@ -583,6 +665,11 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--needs <tags>', 'Comma-separated capability tags the machine must have (docker, gpu, ios-sim, …)')
     .option('--push-first', 'With --machine: push unpushed commits before starting on the other machine')
     .option('--ignore-unpushed', 'With --machine: start even though local commits are not pushed')
+    .option('--a2a <agent>', 'Send the brief to this registered external agent (pan worker a2a list) and wait for its reply')
+    .option('--fresh-context', 'With --a2a: start a new conversation with the agent')
+    .option('--capability <tags>', 'Comma-separated capabilities that the agent must have, all of them (pan agents list shows them); refused when nobody has them')
+    .option('--target <id>', 'Give the brief to this agent, by its id from pan agents list')
+    .option('--task-type <kind>', 'The kind of work in a word or two, such as review; a preference of the operator can depend on it')
     .addHelpText('after', '\nCodex workers: in the Workspace and Auto-review permission modes, a writable worker can commit when its directory is a linked git worktree (the default) or inside one. In a standalone repository those modes keep .git read-only, so the commit needs an approval or fails. Full access has no such limits. If a Codex turn ends with an error, the worker records a failed report (exit 4) and stops.')
     .action(async (options: WorkerRunOptions) => exitCli(await workerRunCommand(options, deps())));
 
@@ -628,4 +715,6 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--session-id <id>', 'Its session or thread id')
     .option('--json', 'Print { id, created }')
     .action(async (options: WorkerRegisterOptions) => exitCli(await workerRegisterCommand(options, deps())));
+
+  registerA2aCommands(worker);
 }

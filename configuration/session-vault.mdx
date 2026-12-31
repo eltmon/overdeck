@@ -238,7 +238,8 @@ lists each blocked line and the command to allow it, for example
 conversation saved but its code snapshot did not (too large, or a credential in the code),
 the dialog says so and names the fix. When the vault is off or locked, the tab says why and
 links to Settings → Session Vault instead. Hand-off works for Claude Code and Codex
-conversations.
+conversations. The conversation of a [managed bot](/configuration/bots#managed-bots) cannot be handed off,
+because the other machine would go on with it without the limits of the bot.
 
 On the other machine, the conversation appears after its next sync. To check right away,
 open the ⋮ menu of any conversation marked "from `<machine>`" and choose **Check for new
@@ -315,16 +316,17 @@ dual-booting the same machine were not verified.
   the code snapshot arrives, and Claude Code finds the conversation and starts. (The test had no
   Claude credentials, so no reply was exchanged.) The tested checkout was in
   the Linux filesystem (`~/w/proj`); a checkout under `/mnt/c` was not tested.
-- **Native Windows is not supported yet.** `pan vault join` fails with `... is neither empty nor
-  a vault (no VAULT-FORMAT on main)` when git has `core.autocrlf=true`, which is the Git for
-  Windows default ([#4418](https://github.com/eltmon/overdeck/issues/4418)). With that setting
-  turned off in a test run, `pan vault resume` still could not start Claude Code
-  (`spawn claude ENOENT`, [#4419](https://github.com/eltmon/overdeck/issues/4419)).
-  `--no-launch` printed the `claude --resume <id>` command instead.
+- **Native Windows is supported.** Join, list and resume work in PowerShell and in Git Bash with
+  the default settings of Git for Windows, the code snapshot arrives, and `pan vault resume`
+  starts Claude Code. Checked on 2026-12-31 in
+  [run 52869103703](https://github.com/eltmon/overdeck/actions/runs/52869103703) with Git for
+  Windows 2.56.1, also without Claude credentials.
 - **Files in the code snapshot:** in WSL2, line endings, the executable bit and symlinks arrive
-  as saved. In the native Windows test run (with `core.autocrlf` off), line endings and the
-  symlink arrived as saved, but `run.sh` lost its executable bit (mode 100644; the clone's
-  `core.filemode` was `false`).
+  as saved. On native Windows your own Git settings count: with `core.autocrlf=true`, the default,
+  a text file of the snapshot arrives with CRLF, like the other text files of that checkout, and
+  Git turns it back into LF when you commit it. If a script or a test needs LF on every computer,
+  commit a `.gitattributes` with a line such as `*.sh text eol=lf`; the snapshot follows it.
+  Symlinks arrive as saved; the executable bit does not, because Windows has none.
 - **The dashboard on native Windows:** `npx @overdeck/core` starts, but every page returns 404
   ([#4420](https://github.com/eltmon/overdeck/issues/4420)). Starting a conversation fails
   because the Herdr terminal backend is not available; the error says to run `pan install` or

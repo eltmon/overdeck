@@ -2,6 +2,7 @@
 // The composer's / menu, the send paths on the server and the matching of sent
 // bubbles all read these pure helpers, so the three never disagree on the text.
 
+import { ATTACHMENT_LINE_SOURCE } from "./attachment-mentions"
 import type { HarnessSkillInvocation } from "./harness-capabilities"
 
 /**
@@ -19,12 +20,12 @@ export function skillInvocationText(name: string, form: HarnessSkillInvocation, 
 }
 
 // A blank line can stand where an image was taken out for a model that cannot read images.
-const UPLOAD_LINES = /^(?:(?:@\/[^\n]*)?\n)*/
+const UPLOAD_LINES = new RegExp(`^(?:(?:${ATTACHMENT_LINE_SOURCE})?\\n)*`)
 const SKILL_TOKEN = /^\/([a-z][a-z0-9._:-]*)(?=\s|$)/
 
 /**
  * The `/name` token a message starts with, after any uploaded files (one
- * `@/<path>` line each). Null for `/usr/bin`, for a `/name` later in the text
+ * `@<path>` line each). Null for `/usr/bin`, for a `/name` later in the text
  * and for the names the dashboard handles itself.
  */
 export function leadingSkillToken(message: string): { name: string; start: number; end: number } | null {

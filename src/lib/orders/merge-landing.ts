@@ -2,6 +2,9 @@
  * PAN-7353: whether a prerequisite's merged pull request releases its
  * dependents before the close-out closes the tracker issue.
  *
+ * PAN-8314: since then this alone is the rule only for GitLab ({@link releasesOnMerge}). A GitHub issue also needs a
+ * green main, which `blocker-landing.ts` judges.
+ *
  * An ordinary issue (no epic, one repository) releases them once a pull request
  * from its source branch is merged into the default branch and no other pull
  * request of the issue is open. A dependent's worktree is cut from
@@ -33,7 +36,7 @@ import type { OrderIssueState } from './types.js';
 const CLOSED_OUT_LABEL = 'closed-out';
 const MERGED_LABELS = ['merged', 'verifying-on-main'];
 /** The GitHub listing holds at most 100 open pull requests, so at 100 it may be incomplete. */
-const LISTED_OPEN_CAP = 100;
+export const LISTED_OPEN_CAP = 100;
 
 export type MergeLanding =
   | { state: 'merged'; number?: number }
@@ -90,6 +93,15 @@ export function mergeLandingTarget(issueId: string): MergeLandingTarget | null {
     defaultBranch: defaultBranchForRepo(project, repo.repoPath),
     ...(repository ? { repository } : {}),
   };
+}
+
+/** PAN-8314: Overdeck keeps no state of a GitLab main, so there the merge alone releases the dependents. */
+export function releasesOnMerge(issueId: string): boolean {
+  try {
+    return mergeLandingTarget(issueId)?.forge === 'gitlab';
+  } catch {
+    return false;
+  }
 }
 
 /** The verdict from the pull requests read. An open one of the issue always wins. */

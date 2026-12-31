@@ -29,7 +29,6 @@ const TYPED_CALLERS: ReadonlySet<string> = new Set([
   'planning user message',
   'deft-escalation-answer',
   'deft-menu-answer',
-  'plan-action-feedback',
 ]);
 
 /** Callers that pass on an agent's words, with the name to show for it. */

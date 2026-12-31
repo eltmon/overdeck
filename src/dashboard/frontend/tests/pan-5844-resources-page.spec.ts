@@ -243,8 +243,8 @@ test.describe('PAN-5844 Resources page defects', () => {
     expect(await page.getByText('Machine Room').count()).toBe(0);
     // PAN-5840: agents are listed once, under their issue row in Held by issue; no row is a pane id.
     const heldRegion = page.getByRole('region', { name: 'Held by issue' });
-    expect(await heldRegion.getByRole('button', { name: 'PAN-99401', exact: true }).count()).toBe(1);
-    expect(await heldRegion.getByRole('button', { name: 'PAN-99402', exact: true }).count()).toBe(1);
+    expect(await heldRegion.getByRole('link', { name: 'PAN-99401', exact: true }).count()).toBe(1);
+    expect(await heldRegion.getByRole('link', { name: 'PAN-99402', exact: true }).count()).toBe(1);
     expect(await page.getByText('w1:p1', { exact: true }).count()).toBe(0);
     expect(await page.getByText(/stopped stack/).count()).toBe(0);
 
@@ -252,9 +252,9 @@ test.describe('PAN-5844 Resources page defects', () => {
     const fontFamily = await heldHeader.evaluate((el) => getComputedStyle(el).fontFamily);
     expect(fontFamily.toLowerCase()).not.toContain('dm mono');
 
-    const issueButton = heldRegion.getByRole('button', { name: 'PAN-99401', exact: true });
-    const issueButtonFontFamily = await issueButton.evaluate((el) => getComputedStyle(el).fontFamily);
-    expect(issueButtonFontFamily.toLowerCase()).toContain('mono');
+    const issueLink = heldRegion.getByRole('link', { name: 'PAN-99401', exact: true });
+    const issueLinkFontFamily = await issueLink.evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(issueLinkFontFamily.toLowerCase()).toContain('mono');
 
     expect(await heldRegion.getByRole('button', { name: 'Pause', exact: true }).count()).toBe(0);
 
@@ -271,8 +271,8 @@ async function firstFontFamily(page: Page, locator: ReturnType<Page['getByRole']
 }
 
 const THEME_EXPECTATIONS = {
-  broadsheet: { heading: 'Geist Variable', spawnGate: 'Geist Variable', heldHeader: 'Geist Variable', issueButton: 'SFMono-Regular' },
-  ledger: { heading: 'Space Grotesk', spawnGate: 'Space Grotesk', heldHeader: 'DM Sans', issueButton: 'SF Mono' },
+  broadsheet: { heading: 'Geist Variable', spawnGate: 'Geist Variable', heldHeader: 'Geist Variable', issueLink: 'SFMono-Regular' },
+  ledger: { heading: 'Space Grotesk', spawnGate: 'Space Grotesk', heldHeader: 'DM Sans', issueLink: 'SF Mono' },
 } as const;
 
 test.describe('PAN-5929 Resources fonts follow the theme', () => {
@@ -297,8 +297,8 @@ test.describe('PAN-5929 Resources fonts follow the theme', () => {
       const heldHeader = heldRegion.getByRole('columnheader', { name: 'Issue' });
       expect(await firstFontFamily(page, heldHeader)).toBe(expected.heldHeader);
 
-      const issueButton = heldRegion.getByRole('button', { name: 'PAN-99401', exact: true });
-      expect(await firstFontFamily(page, issueButton)).toBe(expected.issueButton);
+      const issueLink = heldRegion.getByRole('link', { name: 'PAN-99401', exact: true });
+      expect(await firstFontFamily(page, issueLink)).toBe(expected.issueLink);
 
       const screenshotPath = THEME_SCREENSHOT_PATH(theme);
       mkdirSync(path.dirname(screenshotPath), { recursive: true });

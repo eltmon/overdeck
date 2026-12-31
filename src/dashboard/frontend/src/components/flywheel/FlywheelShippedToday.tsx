@@ -15,7 +15,7 @@ function EventText({ event }: { event: FlywheelShippedEvent }) {
   switch (event.kind) {
     case 'merge': {
       const { merge } = event;
-      const name = `PR #${merge.prNumber}`;
+      const name = merge.prNumber === null ? 'in a merge batch' : `PR #${merge.prNumber}`;
       return (
         <>
           merged{' '}

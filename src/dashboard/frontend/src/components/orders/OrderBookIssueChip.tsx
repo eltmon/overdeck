@@ -1,7 +1,7 @@
 import type { OrderBook } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 
-import { withProject } from './projectScope';
+import { orderBooksHref } from './projectScope';
 
 /** The server names the project of every book; an older server does not. */
 type ListedBook = OrderBook & { project?: string };
@@ -28,7 +28,7 @@ export function OrderBookIssueChip({ issueId, compact = false }: { issueId: stri
   if (!membership?.item) return null;
   return (
     <a
-      href={withProject(`/orders?book=${encodeURIComponent(membership.book.id)}`, membership.book.project)}
+      href={orderBooksHref({ project: membership.book.project, book: membership.book.id })}
       data-section="OrderBookIssueChip"
       onClick={(event) => event.stopPropagation()}
       className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground hover:text-primary"

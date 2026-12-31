@@ -257,6 +257,7 @@ describe('agents auth routing', () => {
         'unset DASHSCOPE_API_KEY',
         'unset XAI_API_KEY',
         'unset QUANTUMLLAMA_API_KEY',
+        'unset "${!GATEWAY_@}"',
         '',
       ].join('\n')
     );

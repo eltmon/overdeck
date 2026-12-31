@@ -82,6 +82,8 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       '/api/browser/dev-servers', '/api/browser/status',
       '/api/browser/agent/status', '/api/browser/agent/tabs', '/api/browser/agent/notes/t1', // its own browser
       '/api/self/workers', '/api/self/jobs/j1/wait', '/api/self/secret-requests/s1/wait', // its own namespace
+      '/api/agent-directory/targets',       // PAN-8207: who can be given work, without the bots
+      '/api/agent-directory/match',         // PAN-8208: which of them would get the work
       '/api/skills/packs/available',        // the skill-pack catalog (list_skill_packs)
       // PAN-6698: PR and CI state, and the waits on it.
       '/api/github/pull-requests/by-issue/PAN-1', '/api/github/pull-requests/eltmon/overdeck/42', '/api/github/pull-requests/eltmon/overdeck/42/wait',
@@ -122,7 +124,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     // The routes an isolated agent may read, written here by hand (not derived from the fence), so a
     // drift in either direction fails the test. Self routes and the agent's own browser are allowed
     // by prefix and are not target-sensitive; the exact paths return non-conversation metadata.
-    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/questions', '/api/skills/packs/available'];
+    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/questions', '/api/agent-directory/targets', '/api/agent-directory/match', '/api/skills/packs/available'];
     const EXPECT_ALLOWED = (path: string): boolean =>
       EXPECT_EXACT.includes(path) || path.startsWith('/api/self/') || path.startsWith('/api/browser/agent/')
       // The four order-book reads, spelled out — not a blanket /api/orders/ prefix (PAN-6231).
@@ -280,6 +282,30 @@ describe('isolatedTargetAllowed (PAN-5754)', () => {
   });
 });
 
+// AC effects.ac2
+describe('the session of a managed bot (PAN-8187)', () => {
+  const botDeps = (): IsolatedFenceDeps => ({ ...deps(false), botJob: (caller) => (caller.agentId === 'ops' || caller.agentId === 'agent-ops' ? 'mbj_1' : null) });
+  const bots = [token('ops', 'conversation', 'conversation'), token('agent-ops', 'agent', 'work')];
+
+  it('reaches its job and the broker only, also while isolation is off and with an operator role', () => {
+    for (const bot of bots) {
+      for (const [method, path] of [['GET', '/api/managed-bots/jobs/mbj_1'], ['POST', '/api/managed-bots/effects'], ['POST', '/api/managed-bots/mb_1/requests'], ['POST', '/api/managed-bots/jobs/mbj_2/stop'], ['GET', '/api/managed-bots/items'], ['GET', '/api/managed-bots/items/mbi_1'], ['POST', '/api/managed-bots/mb_1/items'], ['POST', '/api/managed-bots/items/mbi_1/change'], ['POST', '/api/managed-bots/items/mbi_1/state'], ['POST', '/api/hooks/turn-complete']] as const) {
+        expect(isolatedAgentFence(bot, method, path, botDeps()), path).toBeNull();
+      }
+      for (const [method, path] of [
+        ['POST', '/api/self/cli'], ['POST', '/api/self/workers'], ['GET', '/api/self/tasks'], ['GET', '/api/conversations'], ['POST', '/api/conversations/ops/message'], ['POST', '/api/agents/agent-ops/message'],
+        ['GET', '/ws/terminal'], ['POST', '/api/managed-bots/effects/mbe_1/decide'], ['POST', '/api/managed-bots/mb_1/grants'], ['GET', '/api/managed-bots/mb_1/memory'], ['POST', '/api/managed-bots/mb_1/memory'], ['GET', '/api/managed-bots/mb_1/context'], ['GET', '/api/managed-bots/mb_1/abilities'], ['POST', '/api/managed-bots/mb_1/tools'], ['POST', '/api/managed-bots/suggestions/mbs_1/decide'], ['GET', '/api/managed-bots/memory/mbn_1'], ['GET', '/api/managed-bots/authority'], ['POST', '/api/bot-tasks'], ['POST', '/api/memory/inject'], ['GET', '/api/plan-usage'],
+      ] as const) expect(isolatedAgentFence(bot, method, path, botDeps()), `${method} ${path}`).toBe(ISOLATED_FENCED);
+    }
+    expect(isolatedAgentFence(bots[1]!, 'POST', '/api/agents/agent-ops/heartbeat', botDeps())).toBeNull();
+    expect(isolatedAgentFence(bots[1]!, 'POST', '/api/agents/agent-pan-1/heartbeat', botDeps())).toBe(ISOLATED_FENCED);
+  });
+
+  it('leaves every other session as it was', () => {
+    expect(isolatedAgentFence(token('chat', 'conversation', 'conversation'), 'POST', '/api/conversations', botDeps())).toBeNull();
+  });
+});
+
 describe('isolatedLaunchRefusal (PAN-5754)', () => {
   const launchDeps = (enabled = true) => ({ harnessForModel: (model: string) => (model.startsWith('gpt') ? 'codex' : 'claude-code'), isolationEnabled: () => enabled });
 
@@ -343,6 +369,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/conversations/:name/switch-model': 'target',
   'POST /api/conversations/:name/compact': 'target',
   'POST /api/conversations/:name/compact-and-send': 'target',
+  'POST /api/conversations/:name/restart': 'target',
   'POST /api/conversations/:name/thinking-level': 'target',
   'POST /api/conversations/:name/resume': 'target',
   'POST /api/lanes/:name/stop': 'target',
@@ -351,6 +378,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/workers': 'fenced',
   'POST /api/lanes': 'fenced',
   'POST /api/machines/work/conversations': 'fenced',
+  'POST /api/machines/work/bot-turns': 'fenced',
+  'POST /api/machines/work/bot-turns/stop': 'fenced',
   'POST /api/machines/work/workers': 'fenced',
   'POST /api/machines/work/issues/:id/start': 'fenced',
   'POST /api/machines/work/projects': 'fenced',
@@ -384,6 +413,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/skills/packs': 'fenced',
   'PUT /api/skills/overrides': 'fenced',
   'POST /api/self/workers': 'handler',
+  'POST /api/agent-directory/log/:id/cancel': 'handler',
+  'POST /api/self/workers/:id/stop': 'handler',
   'POST /api/self/lanes': 'handler',
   'POST /api/self/skills': 'handler',
   'POST /api/self/lanes/report': 'handler',
@@ -399,6 +430,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/self/pull-request-watches': 'handler',
   'DELETE /api/self/pull-request-watches/:id': 'handler',
   'POST /api/self/pull-requests': 'handler',
+  'POST /api/self/chat-answer-files': 'handler',
+  'POST /api/self/chat-messages': 'handler',
   'POST /api/agents/:id/heartbeat': 'handler',
   'POST /api/agents/:id/work-complete': 'handler',
   'POST /api/agents/:id/stuck': 'handler',
@@ -450,6 +483,23 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   // PAN-6363: the bot side refuses every credential but a bot's OAuth token (403 not-a-bot).
   'POST /api/bot-tasks/:id/claim': 'handler',
   'POST /api/bot-tasks/:id/report': 'handler',
+  // PAN-8187: the service takes a request only from a caller with a grant, or from a session that runs a bot's job.
+  'POST /api/managed-bots/:id/requests': 'handler',
+  'POST /api/managed-bots/jobs/:id/stop': 'handler',
+  'POST /api/managed-bots/effects': 'handler',
+  'POST /api/managed-bots/:id/chats': 'handler',
+  'POST /api/managed-bots/chats/:id/messages': 'handler',
+  'POST /api/managed-bots/chats/:id/files': 'handler',
+  'POST /api/managed-bots/chats/:id/invite': 'handler',
+  'POST /api/managed-bots/chats/:id/remove': 'handler',
+  'POST /api/managed-bots/chats/:id/state': 'handler',
+  'POST /api/managed-bots/:id/memory': 'handler',
+  'POST /api/managed-bots/memory/:id/change': 'handler',
+  'POST /api/managed-bots/suggestions': 'handler',
+  'POST /api/managed-bots/suggestions/:id/decide': 'handler',
+  'POST /api/managed-bots/:id/items': 'handler',
+  'POST /api/managed-bots/items/:id/change': 'handler',
+  'POST /api/managed-bots/items/:id/state': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
   // PAN-7807: choosing the home of a ticket; the handler refuses agent tokens as well.
