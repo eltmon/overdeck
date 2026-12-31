@@ -39,7 +39,8 @@ export interface ManagedBotWorkTaskRecord extends ManagedBotWorkTask {
   readonly workId: string;
   /** The job whose step the operator approved. */
   readonly jobId: string;
-  readonly createdAtMs: number;
+  /** When its worker first lacked a capability. */
+  readonly lacksSinceMs: number | null;
   readonly launchedAtMs: number | null;
   /** When its worker was gone without a report and its session was opened again. That happens once. */
   readonly resumedAtMs: number | null;
@@ -88,7 +89,7 @@ interface TaskRow {
   name: string;
   job_id: string;
   spec: string;
-  created_at: number;
+  lacks_since: number | null;
   launched_at: number | null;
   resumed_at: number | null;
   retry_at: number | null;
@@ -101,7 +102,7 @@ interface TaskRow {
 const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `managed_bot_work` (`id` text PRIMARY KEY NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `host_local` integer NOT NULL, `owner_kind` text NOT NULL, `owner_id` text NOT NULL, `owner_label` text NOT NULL, `target_key` text NOT NULL, `target` text NOT NULL, `project_key` text NOT NULL, `issue_id` text, `mode` text NOT NULL, `route` text NOT NULL, `chat_id` text, `agent_id` text, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, `created_at` integer NOT NULL, `sent_at` integer, `workers` integer NOT NULL, `track` integer NOT NULL, `job_id` text, `started_at` integer, `stopped_at` integer, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_work_chat` ON `managed_bot_work` (`chat_id`) WHERE `chat_id` IS NOT NULL',
-  'CREATE TABLE IF NOT EXISTS `managed_bot_work_tasks` (`work_id` text NOT NULL, `name` text NOT NULL, `job_id` text NOT NULL, `spec` text NOT NULL, `created_at` integer NOT NULL, `launched_at` integer, `resumed_at` integer, `retry_at` integer, `worker_id` text, `code` text, `told_seq` integer NOT NULL DEFAULT 0, `over` integer NOT NULL DEFAULT 0, PRIMARY KEY (`work_id`, `name`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_work_tasks` (`work_id` text NOT NULL, `name` text NOT NULL, `job_id` text NOT NULL, `spec` text NOT NULL, `created_at` integer NOT NULL, `launched_at` integer, `resumed_at` integer, `lacks_since` integer, `retry_at` integer, `worker_id` text, `code` text, `told_seq` integer NOT NULL DEFAULT 0, `over` integer NOT NULL DEFAULT 0, PRIMARY KEY (`work_id`, `name`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_work_tasks_live` ON `managed_bot_work_tasks` (`work_id`) WHERE `over` = 0',
 ].join(';\n');
 
@@ -124,7 +125,7 @@ const workFromRow = (row: WorkRow): ManagedBotWorkRecord => ({
 });
 
 const taskFromRow = (row: TaskRow): ManagedBotWorkTaskRecord => ({
-  ...JSON.parse(row.spec) as ManagedBotWorkTask, name: row.name, workId: row.work_id, jobId: row.job_id, createdAtMs: row.created_at, launchedAtMs: row.launched_at, resumedAtMs: row.resumed_at, retryAtMs: row.retry_at,
+  ...JSON.parse(row.spec) as ManagedBotWorkTask, name: row.name, workId: row.work_id, jobId: row.job_id, lacksSinceMs: row.lacks_since, launchedAtMs: row.launched_at, resumedAtMs: row.resumed_at, retryAtMs: row.retry_at,
   workerId: row.worker_id, code: row.code, toldSeq: row.told_seq, isOver: row.over === 1,
 });
 
@@ -226,8 +227,8 @@ export function claimManagedBotWorkResume(workId: string, name: string, nowMs: n
 }
 
 /** Nothing was started, so it can be tried again from `retryAtMs` on. */
-export function releaseManagedBotWorkTask(workId: string, name: string, code: string, retryAtMs: number): void {
-  database().prepare('UPDATE managed_bot_work_tasks SET launched_at = NULL, retry_at = ?, code = ? WHERE work_id = ? AND name = ? AND worker_id IS NULL').run(retryAtMs, code, workId, name);
+export function releaseManagedBotWorkTask(workId: string, name: string, code: string, retryAtMs: number, lacksSinceMs: number | null = null): void {
+  database().prepare('UPDATE managed_bot_work_tasks SET launched_at = NULL, retry_at = ?, code = ?, lacks_since = COALESCE(lacks_since, ?) WHERE work_id = ? AND name = ? AND worker_id IS NULL').run(retryAtMs, code, lacksSinceMs, workId, name);
 }
 
 export function changeManagedBotWorkTask(workId: string, name: string, change: { readonly workerId?: string; readonly code?: string; readonly toldSeq?: number; readonly isOver?: true }): void {

@@ -491,15 +491,19 @@ describe('a task with capabilities', () => {
     expect(workers.get(workerOf('phone'))).toMatchObject({ parentId: 'agent-pan-12', work: { id: work.id }, body: { brief: 'Do phone.', capabilities: ['mobile-qa'] } });
   });
 
-  it('ends after a day', async () => {
-    startAnswers = [lacks, lacks];
+  it('ends a day after the first refusal, however long it waited before', async () => {
     const work = await sent();
-    await workersFor(work, [task('phone', { capabilities: ['mobile-qa'] })]);
+    await workersFor(work, [task('page'), task('phone', { after: ['page'], capabilities: ['mobile-qa'] })]);
+    now += 2 * MANAGED_BOT_WORK_CAPABILITY_MS;
+    startAnswers = [lacks, lacks];
+    reportOf('page');
+    await current.supervision.pass();
+    expect(await states(work)).toEqual({ page: 'done', phone: 'waiting capability-mismatch' });
     now += MANAGED_BOT_WORK_CAPABILITY_MS;
     await current.supervision.pass();
     await current.supervision.pass();
-    expect(await states(work)).toEqual({ phone: 'failed capability-mismatch' });
-    expect(started()).toEqual([]);
+    expect(await states(work)).toEqual({ page: 'done', phone: 'failed capability-mismatch' });
+    expect(started()).toEqual(['page']);
   });
 
   it('starts nothing when the work was stopped, or the access was lost, just before the launch', async () => {

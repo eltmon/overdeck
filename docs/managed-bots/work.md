@@ -105,7 +105,7 @@ What a person sees is on the [user page](../../configuration/bots.mdx#when-a-pie
 | `after` | A task named in `after` is not done. | Waits. |
 | `after-failed` | One of those failed or was stopped. | Ends the task. |
 | `budget-paused` | The start found no room. | Tries again after five minutes. |
-| `capability-mismatch` | The worker lacks a capability of the task. | Tells the bot once and tries again every five minutes, so that an exception of the operator counts. Ends the task after a day. |
+| `capability-mismatch` | The worker lacks a capability of the task. | Tells the bot once and tries again every five minutes, so that an exception of the operator counts. Ends the task a day after the first refusal. |
 | `start-failed` | The start was refused. The server log says why, without secrets. | Ends the task and tells the bot. |
 | `start-unknown` | Overdeck stopped during the start and no worker is there. | Ends the task. |
 | `interrupted` | The worker was gone without a final report. | Opens its session once. |

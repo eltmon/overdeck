@@ -454,7 +454,9 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
         const { code, error } = result.body as { code?: string; error?: unknown };
         const lacks = code === 'capability-mismatch';
         // The same request again: the word of the operator is for exactly this job (`fleet/match-guard.ts`).
-        if (code?.startsWith('budget-') || (lacks && deps.now() - task.createdAtMs < MANAGED_BOT_WORK_CAPABILITY_MS)) releaseManagedBotWorkTask(work.id, task.name, lacks ? code : 'budget-paused', deps.now() + MANAGED_BOT_WORK_RETRY_MS);
+        const now = deps.now();
+        if (code?.startsWith('budget-')) releaseManagedBotWorkTask(work.id, task.name, 'budget-paused', now + MANAGED_BOT_WORK_RETRY_MS);
+        else if (lacks && now - (task.lacksSinceMs ?? now) < MANAGED_BOT_WORK_CAPABILITY_MS) releaseManagedBotWorkTask(work.id, task.name, code, now + MANAGED_BOT_WORK_RETRY_MS, now);
         else {
           console.error(`[managed-bot-work] ${work.id} ${task.name} did not start: ${describe(error)}`);
           changeManagedBotWorkTask(work.id, task.name, { code: lacks ? code : 'start-failed' });
