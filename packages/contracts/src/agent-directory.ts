@@ -21,6 +21,7 @@ export const DirectoryEntrySource = Schema.Literals([
   "codex-subagent",
   "registered", // pan worker register / POST /api/workers/register (Phase C)
   "codex-plugin", // Codex-plugin job adapter (Phase C)
+  "a2a", // a task sent to a registered external agent (PAN-8205)
 ])
 export type DirectoryEntrySource = typeof DirectoryEntrySource.Type
 
@@ -70,6 +71,32 @@ export const DirectoryGatewayUsage = Schema.Struct({
 })
 export type DirectoryGatewayUsage = typeof DirectoryGatewayUsage.Type
 
+/** How a task at an external A2A agent ended (PAN-8205). */
+export const DelegationOutcome = Schema.Literals([
+  // The agent ended the task.
+  "completed", "failed", "rejected", "canceled",
+  // The agent waits for an answer, or for a sign-in that only the operator can do.
+  "needs-input", "needs-sign-in",
+  // The request did not reach the agent, or was refused.
+  "not-delivered",
+  // It may have reached the agent; no usable answer says so.
+  "unknown-delivery",
+  // The agent had the task, and Overdeck lost it or gave up.
+  "timed-out", "lost", "stopped",
+])
+export type DelegationOutcome = typeof DelegationOutcome.Type
+
+/** A task at a registered external agent (PAN-8205). What it cost is not known. */
+export const DirectoryDelegation = Schema.Struct({
+  agent: Schema.String,
+  /** Null while the agent has the task. */
+  outcome: Schema.NullOr(DelegationOutcome),
+  endedAt: Schema.NullOr(Schema.String),
+  /** Since when the agent does not answer; Overdeck keeps asking. */
+  unreachableSince: Schema.NullOr(Schema.String),
+})
+export type DirectoryDelegation = typeof DirectoryDelegation.Type
+
 export const DirectoryEntry = Schema.Struct({
   id: Schema.String,
   kind: DirectoryEntryKind,
@@ -100,6 +127,8 @@ export const DirectoryEntry = Schema.Struct({
   /** Entries whose model is behind a custom gateway only; `costUsd` then holds the same amount (PAN-8204). */
   gatewayUsage: Schema.optional(DirectoryGatewayUsage),
   source: DirectoryEntrySource,
+  /** Entries of source `a2a` only (PAN-8205); they have a report instead of a transcript. */
+  delegation: Schema.optional(DirectoryDelegation),
   transcript: Schema.NullOr(DirectoryTranscriptRef),
   /** The pause gate from state.json, native agents only (PAN-4197). */
   pause: Schema.optional(DirectoryPause),

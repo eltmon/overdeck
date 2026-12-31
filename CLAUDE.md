@@ -20,7 +20,7 @@
 - **Deep-wipe** (`POST /api/issues/:id/deep-wipe`) destroys workspace, branches, and tracker state irreversibly. Never call it — or any destructive HTTP request — speculatively.
 - **Issue tracker:** GitHub Issues (`PAN-<n>` = `eltmon/overdeck#<n>`), not Linear. Issue→project resolution reads `issue_prefix` in `projects.yaml`.
 - **`pan start <id>`** is the paved road: plans if unplanned (`--plan interactive|auto|skip|inline`; an `XS` issue defaults to `inline`, one session that plans and builds), then starts work. `pan plan` is plan-only. Verify flags with `pan <verb> --help`.
-- **Workspace creation UI:** the project switcher's New workspace item and the Workspaces section `+`, command-palette action, and per-project button navigate to `/workspaces/new`; project-scoped entry points preselect with `?project=<key>`. Project creation UI is the Add-project dialog: a modal from the project switcher's Add a project, command palette, workspace-page chips and HomePage button; `/projects/new?mode=clone|existing|new` renders the same dialog as a page; see [docs/WORKSPACES-AND-PROJECTS.md](docs/WORKSPACES-AND-PROJECTS.md) "Creating a project".
+- **Workspace creation UI:** the project switcher's New workspace item and the Workspaces section `+`, command-palette action, and per-project button navigate to `/workspaces/new`; project-scoped entry points preselect with `?project=<key>`. Project creation UI is the Add-project dialog: a modal from the project switcher's Add a project, command palette and workspace-page chips; `/projects/new?mode=clone|existing|new` renders the same dialog as a page; see [docs/WORKSPACES-AND-PROJECTS.md](docs/WORKSPACES-AND-PROJECTS.md) "Creating a project".
 - **Project creation is one core, two halves:** `src/lib/projects/create.ts` resolves (read-only, safe per keystroke) and `create-perform.ts` writes (clone/init, register, `finishProjectSetup`). CLI and dashboard both go through them — never a second registration path. Failures are typed (`create-errors.ts`); a partial registration is repaired with `pan project finish-setup <key>`, never by cloning again. Details: [docs/WORKSPACES-AND-PROJECTS.md](docs/WORKSPACES-AND-PROJECTS.md).
 
 ## Project Structure
@@ -60,6 +60,7 @@
 | --- | --- |
 | Harnesses (claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, antigravity; pi is the default for non-Anthropic, non-OpenAI providers except Google (Antigravity)), ToS gate | [configuration/harnesses.mdx](configuration/harnesses.mdx), [reference/harness-landscape.mdx](reference/harness-landscape.mdx) |
 | Custom OpenAI-compatible gateways (`custom:<name>/<model id>`): key store, launch resolver, cost basis | [docs/agent-fleets/gateway.md](docs/agent-fleets/gateway.md) |
+| External A2A agents as workers (`pan worker run --a2a`): registration, run, reply, who may ask | [docs/agent-fleets/client.md](docs/agent-fleets/client.md) |
 | Roles, sub-roles, agent taxonomy, review architecture | [docs/ROLES.md](docs/ROLES.md), [docs/REVIEW-AGENT-ARCHITECTURE.md](docs/REVIEW-AGENT-ARCHITECTURE.md) |
 | Dashboard server architecture, WS endpoints, terminal protocol | [docs/DASHBOARD-ARCHITECTURE.md](docs/DASHBOARD-ARCHITECTURE.md) |
 | Terminal backends (Herdr default, tmux supported) | [docs/TERMINAL-BACKENDS.md](docs/TERMINAL-BACKENDS.md) |

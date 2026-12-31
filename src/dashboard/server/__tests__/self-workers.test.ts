@@ -18,7 +18,8 @@ import { jsonResponse } from '../http-helpers.js';
 import type { SelfCallerDeps } from '../self-caller.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { type FleetCaller, type FleetWorkerDeps, handleFleetWorker } from '../routes/fleet-work.js';
-import { handleSelfWorkerGet, handleSelfWorkerList, handleSelfWorkerStart, handleSelfWorkerWait, NO_ISSUE, ownedWorker, UNKNOWN_WORKER, workerParentOf } from '../routes/self-workers.js';
+import { handleSelfWorkerGet, handleSelfWorkerList, handleSelfWorkerStart, handleSelfWorkerWait, NO_ISSUE, ownedWorker, UNKNOWN_WORKER } from '../routes/self-workers.js';
+import { workerParentOf } from '../self-caller.js';
 import { startWorkerFromBody } from '../routes/workers.js';
 
 const AGENT_TOKEN: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate', 'read:state'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' };

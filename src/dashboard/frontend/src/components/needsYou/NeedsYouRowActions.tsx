@@ -4,6 +4,7 @@
  *  - one button per question when several agents ask about one issue, so that nobody waits unseen.
  * Renders nothing for any other item.
  */
+import type { ReactNode } from 'react';
 import { rowNeedsAgentFor, severalWaiting, type FeedIssueRow, type PendingInputSubject } from '@overdeck/contracts';
 import { openPendingInputSubject } from '../../lib/navigateToDecision';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -11,20 +12,30 @@ import { FeedButton } from '../activityFeed/FeedRow';
 import { linkLabel } from '../activityFeed/feedText';
 import { RetryStartButton } from '../activityFeed/RetryStartButton';
 import { StartAgentButton } from '../activityFeed/StartAgentButton';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 
 interface ActionProps {
   /** Called by a button that goes elsewhere or opens a dialog, so that a panel around it closes. */
   onLeave?: () => void;
 }
 
-export function IssueRowActions({ row, onLeave }: { row: FeedIssueRow } & ActionProps) {
+export function IssueRowActions({ row, onLeave, only, fallback }: {
+  row: FeedIssueRow;
+  /** 'first' shows one button, the first that works now, or else `fallback` (PAN-8034). */
+  only?: 'first';
+  fallback?: ReactNode;
+} & ActionProps) {
   const needsAgent = rowNeedsAgentFor(row) !== null;
   const link = needsAgent ? row.link : null;
+  const openLink = link && <FeedButton primary onClick={() => { onLeave?.(); openPath(link); }}>{linkLabel(link)}</FeedButton>;
+  if (only === 'first') {
+    const next = openLink || (needsAgent ? <StartAgentButton row={row} onLeave={onLeave} fallback={fallback} /> : fallback);
+    return row.retry === 'agent-start' ? <RetryStartButton issueId={row.issueId} fallback={next} /> : <>{next}</>;
+  }
   return (
     <>
       {row.retry === 'agent-start' && <RetryStartButton issueId={row.issueId} />}
-      {link && <FeedButton primary onClick={() => { onLeave?.(); openPath(link); }}>{linkLabel(link)}</FeedButton>}
+      {openLink}
       {needsAgent && <StartAgentButton row={row} onLeave={onLeave} />}
     </>
   );

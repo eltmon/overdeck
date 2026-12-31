@@ -51,7 +51,6 @@ interface Place {
   /** Only in a wide window: the left column is an overlay in a narrow one, the Loop shows one column, and the table of finished agents has no room for its first column. */
   wide?: true;
   leftColumn?: true;
-  mode?: 'simple';
   /** The place has no hover card. */
   noCard?: true;
   /** Why the place has no link to `/issues/<ID>` that opens in a new tab (PAN-8072). */
@@ -83,8 +82,7 @@ const PLACES: Place[] = [
   { name: 'left-column-issues', path: '/command-deck/overdeck', issue: 'PAN-125', leftColumn: true, wide: true, target: (page) => page.getByTestId('left-issues').getByText('PAN-125', { exact: true }).first() },
   { name: 'left-column-workspaces', path: '/resources', issue: 'PAN-103', leftColumn: true, wide: true, short: true, target: (page) => page.getByTestId('sidebar-ticket-workspace-ws-pan-103') },
   { name: 'workspaces', path: '/workspaces', issue: 'PAN-120', before: filter('Filter by key, title or project', 'e'), target: (page) => page.locator('[data-testid="ticket-workspaces-row-ws-pan-120"] td:nth-child(2) a, [data-testid="ticket-workspaces-card-ws-pan-120"]').filter({ visible: true }) },
-  { name: 'home-simple', path: '/', issue: 'PAN-106', mode: 'simple', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
-  { name: 'home-advanced', path: '/', issue: 'PAN-106', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
+  { name: 'home', path: '/', issue: 'PAN-106', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
   {
     name: 'project-home-changes', path: '/command-deck/overdeck', issue: 'PAN-113',
     // A narrow list hides the number, so the row itself is pressed there.
@@ -204,7 +202,7 @@ async function settled(page: Page): Promise<void> {
   }, { intervals: [300] }).toBe(true);
 }
 
-async function open(page: Page, place: Pick<Place, 'path' | 'mode' | 'leftColumn'> & { liveTab?: boolean }, width: Width): Promise<void> {
+async function open(page: Page, place: Pick<Place, 'path' | 'leftColumn'> & { liveTab?: boolean }, width: Width): Promise<void> {
   await seedIssuePlaces(page, { ...place, backlog: place.path.startsWith('/backlog'), ...(place.path.includes('limits') ? { planUsage: usage.planUsage } : {}) });
   await page.setViewportSize(WINDOWS[width]);
   await page.goto(`${dashboard.baseUrl}${place.path}`, { waitUntil: 'domcontentloaded' });
@@ -387,7 +385,7 @@ test('the search window: after a Ctrl click the field keeps the focus, and Enter
 });
 
 /** Rows in which the number and the title are two links, or in which only a link of the row opens the issue. */
-const ROWS: { name: string; path: string; mode?: 'simple'; issue: string; row: (page: Page) => Locator; /** The number is a part of the title. */ oneLink?: true }[] = [
+const ROWS: { name: string; path: string; issue: string; row: (page: Page) => Locator; /** The number is a part of the title. */ oneLink?: true }[] = [
   { name: 'project home, Needs you', path: '/command-deck/overdeck', issue: 'PAN-105', row: (page) => page.getByTestId('project-home').getByTestId('needs-you-row') },
   { name: 'Loop, Queue', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-queue-row') },
   { name: 'Loop, Issues', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-issue-row') },
@@ -398,13 +396,12 @@ const ROWS: { name: string; path: string; mode?: 'simple'; issue: string; row: (
   { name: 'Board strip, waiting', path: '/work/board', issue: 'PAN-105', oneLink: true, row: (page) => page.getByTestId('needs-you-strip-row') },
   { name: 'Board strip, planned', path: '/work/board', issue: 'PAN-106', row: (page) => page.locator('[data-needs-you="PAN-106"]') },
   { name: 'Resources, held', path: '/resources', issue: 'PAN-112', row: (page) => page.locator('[data-row-id="issue:PAN-112"]') },
-  { name: 'Home, Simple', path: '/', mode: 'simple', issue: 'PAN-105', row: (page) => page.getByTestId('simple-needs-you-card') },
-  { name: 'Home, Advanced', path: '/', issue: 'PAN-105', row: (page) => page.getByTestId('advanced-needs-you-row') },
+  { name: 'Home', path: '/', issue: 'PAN-105', row: (page) => page.getByTestId('home-needs-you-row') },
 ];
-for (const { name, path: address, mode, issue, row, oneLink } of ROWS) {
+for (const { name, path: address, issue, row, oneLink } of ROWS) {
   test(`${name}: the number and the title open the drawer, and a new tab with Ctrl`, async ({ page }) => {
     await emptyIssuePages(page);
-    await open(page, { path: address, ...(mode ? { mode } : {}) }, 1440);
+    await open(page, { path: address }, 1440);
     if (issue === 'PAN-112') await page.getByPlaceholder('Filter resources').fill('pan-112', { timeout: 30_000 });
     const one = row(page).filter({ hasText: titleOf(issue) }).first();
     await expect(one).toBeVisible({ timeout: 30_000 });

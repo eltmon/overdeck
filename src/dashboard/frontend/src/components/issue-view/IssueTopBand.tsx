@@ -23,7 +23,7 @@ import { NOTHING_NEEDS_YOU } from '../../lib/issueStateWords';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { targetHostLabel } from '../../lib/needsYouTarget';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
-import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE } from '../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useBackendPanes, useDerivedIssueState } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -58,7 +58,7 @@ const STYLE_CLASS = {
 
 const AGENT_STEP_LABEL: Record<AgentStep['kind'], string> = {
   continue: 'Let agent continue',
-  recover: 'Recover agent',
+  recover: RECOVER_LABEL,
   conversation: 'Open conversation',
   fixFindings: FIX_FINDINGS_LABEL,
 };

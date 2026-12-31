@@ -1,13 +1,17 @@
 /**
  * PAN-6033 — one Home row: a 6 px state dot (or a lead icon), a kind line
  * (state word plus issue id), the title as a link or a button that opens the subject,
- * optional body, then at most one primary action plus a quiet Open. Below
- * 640 px of page width the actions wrap under the text. One colored signal per row.
+ * optional body, then at most one button (PAN-8034). Below 640 px of page width
+ * the button wraps under the text. `below` is a block under the row, from the
+ * title to the right edge. With `facts`, the agent and the cost stand in one
+ * line in all sections from 760 px, and under the title below that. One colored
+ * signal per row.
  */
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { IssueNameLink } from '../../issue-link/IssueOpener';
+import type { HomeRowFacts } from '../useHomeRowFacts';
 import { RowTitle } from './RowTitle';
 
 export type RowTone = 'needs-you' | 'live' | 'stuck' | 'waiting' | 'done' | 'none';
@@ -64,10 +68,14 @@ export interface HomeRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'titl
   linkIssueId?: string | null;
   body?: ReactNode;
   actions?: ReactNode;
+  /** Under the row, from the column of the title to the right edge: an answer field. */
+  below?: ReactNode;
+  /** The agent and the cost, while "Show agents and cost" is on. */
+  facts?: HomeRowFacts;
   compact?: boolean;
 }
 
-export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, linkIssueId = peekIssueId, body, actions, compact = false, children, className, ...rest }: HomeRowProps) {
+export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, linkIssueId = peekIssueId, body, actions, below, facts, compact = false, children, className, ...rest }: HomeRowProps) {
   const text = (
     <>
       {kind}
@@ -79,21 +87,38 @@ export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId,
     <div
       className={cn(
         'list-row grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 px-4 @[640px]/home:grid-cols-[14px_minmax(0,1fr)_auto]',
+        facts && '@[760px]/home:grid-cols-[14px_minmax(150px,1fr)_168px_64px_176px]',
         compact ? 'items-center py-2.5' : 'items-start py-3.5',
         className,
       )}
       {...rest}
     >
       <div className={cn('flex justify-center', !compact && 'pt-[7px]')}>{lead ?? <RowDot tone={tone} />}</div>
-      <div className="min-w-0">
+      <div data-testid="home-row-title" className="min-w-0">
         {peekIssueId ? <IssuePeek issueId={peekIssueId} className="block">{text}</IssuePeek> : text}
         {children}
       </div>
+      {facts && (
+        <div className="col-start-2 mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground @[760px]/home:contents">
+          <span data-testid="home-row-agent" className={cn('min-w-0 break-words @[760px]/home:col-start-3 @[760px]/home:row-start-1', !compact && '@[760px]/home:pt-1.5')}>
+            <span className="sr-only">Agent </span>{facts.agent}
+          </span>
+          <span data-testid="home-row-cost" className={cn('tabular-nums @[760px]/home:col-start-4 @[760px]/home:row-start-1 @[760px]/home:text-right', !compact && '@[760px]/home:pt-1.5')}>
+            <span className="sr-only">Cost </span>{facts.cost}
+          </span>
+        </div>
+      )}
       {actions && (
-        <div className="col-start-2 mt-2 flex flex-wrap items-center gap-1.5 @[640px]/home:col-start-3 @[640px]/home:mt-0 @[640px]/home:justify-end @[640px]/home:pt-0.5">
+        <div
+          className={cn(
+            'col-start-2 mt-2 flex flex-wrap items-center gap-1.5 @[640px]/home:col-start-3 @[640px]/home:row-start-1 @[640px]/home:mt-0 @[640px]/home:justify-end @[640px]/home:pt-0.5',
+            facts && '@[760px]/home:col-start-5',
+          )}
+        >
           {actions}
         </div>
       )}
+      {below && <div className="col-[2/-1] mt-2 min-w-0">{below}</div>}
     </div>
   );
 }

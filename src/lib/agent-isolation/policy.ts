@@ -162,6 +162,8 @@ export const OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT: readonly string[] = [
   join('conversations', 'embeddings.db*'),
   'archived-transcripts',
   'antigravity',
+  // The approved external agents, and the conversations with them (PAN-8205).
+  'a2a',
 ];
 
 /** Whether `path` is, or is inside, an entry of the two lists above. An entry ending in `*` matches names by prefix. */

@@ -88,57 +88,60 @@ it, turn off **Settings → Appearance → Token use in the top bar**.
 
 ## Home
 
-Home has two modes, **Simple** and **Advanced**, picked with a two-button switch in the Home header
-in either mode. A fresh browser profile opens in Simple; a browser that has used the dashboard before
-(it already has a last-viewed tab) opens in Advanced. The choice is stored per browser and is not a
-server setting.
-
-Both modes are one sheet. The heading "How can I help you?" sits above a status line of counts;
+Home is one page for everybody. The heading "How can I help you?" sits above a status line of counts;
 click a count to scroll to its section. The composer comes next, then one list ordered by what each
 item needs from you: what needs you first, then work waiting for your go-ahead, then what is running,
-then what finished. Each row has at most one action.
+then what finished. Each row has at most one button, and a click on its title opens the issue.
+
+**Show agents and cost**, at the top right, adds two things to each row: the agent that works on it
+(role, coding agent and model) and what the issue has cost so far. The status line then also shows
+today's cost. In a narrow window both stand under the title. The rows and their buttons stay the same.
+Your browser remembers the choice, and **Hide agents and cost** takes them away again.
+
+**One project.** With more than one project, a button beside it reads **All projects**. It opens the same
+list as the project switcher, with stars, search and owners
+([Find a project](/configuration/projects#find-a-project)). Pick a project, and Home shows only its rows.
+A line under **Needs you** says how many items wait outside it ("9 more wait outside overdeck."), with
+**Show all projects** to go back. The composer starts in that project too, unless you pick another one
+in it. The choice is in the address (`/?project=<key>`), so a reload or a bookmark keeps it.
 
 **Projects not checked lately.** Overdeck reads your projects from GitHub or your tracker in the
 background, so a count can rest on older data. The Needs-you line then says how many projects are
 more than 60 minutes overdue for a check ("93 projects not checked lately"), and apart from them it names
 those that could not be checked: up to three names, then "and 2 more". A click on a name opens the
 Home of that project, which says [why and what helps](/configuration/projects#how-current-a-project-is).
-On a phone the names are plain text. Advanced Home shows both counts in its status line; a click on
-"could not be checked" scrolls to the names. The project switcher shows "checked 5 hours ago" in
+On a phone the names are plain text. The project switcher shows "checked 5 hours ago" in
 place of "idle" for such a project, and its Home gives each zero its age.
 
-**Simple Home** has four sections: **Needs you** (every item the top bar counts, so the two numbers
-always agree), **Ready when you are** (subgroups Ready to merge, Plan is written and Just filed),
-**Working now** (work in motion, rows that hit a problem with a button to nudge them, and agents you
-paused, with **Resume**) and **Finished this week**. Long groups show two rows and a **Show more**
-button. A Needs-you row for a single permission request offers **Allow once**; other permission
-prompts open the conversation view to answer there. Simple Home never merges on its own; you click
-**Merge to main** yourself, and it asks before it merges. A task under Just filed has no plan yet: its
-**Plan and start…** asks [how to plan it](/features/planning#from-the-dashboard). Before any work exists, Simple Home shows an "Add your first project"
-card (when no project is registered), "Things to try" starters that fill in the composer, and a line
-that says where work will appear.
+Home has four sections:
 
-A click on a task opens the [issue drawer](#issue-drawer-and-full-issue-view) over Home, in Simple mode as
-in Advanced mode.
+- **Needs you:** every item the top bar counts, so the two numbers always agree. Each row says how long
+  it has waited, and a question, a plan or a sign-in is answered in the row itself. A single permission
+  request offers **Allow once**; other permission prompts open the conversation view to answer there.
+- **Ready when you are:** the subgroups Ready to merge, Plan is written and Just filed. Home never merges
+  on its own; you click **Merge to main** yourself, and it asks before it merges. A task under Just filed
+  has no plan yet: its **Plan and start…** asks [how to plan it](/features/planning#from-the-dashboard).
+- **Working now:** first the rows that hit a problem, with **Recover agent** or **Tell the agent to fix
+  them**, then the work in motion, then the agents you paused, with **Let agent continue**.
+- **Finished this week.**
 
-When something changed in your projects since you last looked at them, Simple Home shows **Since you
+Long groups show their first rows and a **Show more** button; Needs you is never cut short. Before any
+work exists, Home shows an "Add your first project" card (when no project is registered), "Things to
+try" starters that fill in the composer, and a line that says where work will appear.
+
+A click on a task opens the [issue drawer](#issue-drawer-and-full-issue-view) over Home. Its tabs lead to
+the changes, the conversation and the terminal of the issue.
+
+When something changed in your projects since you last looked at them, Home shows **Since you
 were there** above these sections: the pull requests to review, a failing `main` and new merges of
 each project, the most urgent project first. Each part is a link to GitHub, and the project's name
 opens its page. Without news the section is not there. See [What changed since you were
 there](/configuration/projects#what-changed-since-you-were-there).
 
-**Advanced Home** is the same sheet, made denser. Its status line also shows paused agents, today's
-cost and free memory. A memory-extraction failure shows as an alert at the top. Then come **Needs
-you** (a table with the agent and how long it has waited), **Ready for a go-ahead** (Ready to merge
-with **Diff** and **Merge**, Planned, not started, and Just filed), **Working now** (one row per
-running agent or conversation; expand a row to read its workspace's memory status and latest
-observations, or open its **Terminal**; then Paused, then the status of other workspaces) and
-**Finished this week**. **Projects** (starred, used lately, then the others by owner, the busiest
-first; a star on each tile, and below the name what changed there since you looked) and **Memory activity** (the latest actionable memory observations) sit
-side by side at the bottom. The summary tiles, the Activity Feed and the
-Workspaces cards are gone: their numbers are in the status line and the Working now heading, and
-their content is in Memory activity and Working now. The Feature registry moved to the
-[Knowledge](#knowledge) page; Memory activity shows its size and links there.
+When the extraction of memory fails, an alert at the top of Home says why and leads to the setting.
+
+Your projects are in the project switcher at the top of the left column. Conversations without an issue are
+in the agents menu of the top bar. Memory activity is on the [Knowledge](#knowledge) page.
 
 Home is the global landing page at `/`. It is not the same thing as **Project home**, which is one
 project's pane inside the Command Deck.
@@ -149,7 +152,7 @@ conversation, and typing anywhere on the page focuses it. Press **Enter** to sta
 **Ctrl+Shift+Enter** (⌘⇧↵) to ask Codex when Codex is installed. **Shift+Enter** adds a new line.
 The arrow beside the send button opens a **When you send** menu that lists every route with its
 shortcut, including **Talk it through first**, which discusses the task before filing anything. A
-hint line under the composer names what Enter does and where; Simple mode adds a **Not sure yet?
+hint line under the composer names what Enter does and where, beside a **Not sure yet?
 Talk it through first** link. The project chip picks where the work runs: pick a project from the
 list (the same rows and order as the project switcher: Starred, Used lately, then the rest by
 owner, each showing `<n> working`, else `<n> in review`, else `idle`), search it by name, issue
@@ -201,8 +204,8 @@ manual step, click **Re-check**.
 The card stays at the top of Home while a required check fails, including when your coding agent
 needs you to sign in. It also stays visible after an install during this visit so you can see the
 results. Having no coding agent shows the card with a note because you can still use Home,
-projects and plain terminals. The card warns when low memory may delay new agents. Advanced mode
-also offers remote access setup when no machine is linked and Tailscale isn't ready.
+projects and plain terminals. The card warns when low memory may delay new agents, and it
+offers remote access setup when no machine is linked and Tailscale isn't ready.
 
 Otherwise, a line at the bottom of Home offers **Re-check** and, when needed, **Set up Anywhere**.
 It names a missing tmux or Docker and tells you if your default model needs a different coding
@@ -941,8 +944,8 @@ and `clean-uv-cache`; they only preview until you add `--yes`.
 
 ## Issue drawer and full issue view
 
-A click on an issue opens the **issue drawer** over the page you are on, wherever the issue is shown and
-in Simple mode too: on Home, in the left column, on the Board, the List and the Loop, in Activity, Usage,
+A click on an issue opens the **issue drawer** over the page you are on, wherever the issue is shown:
+on Home, in the left column, on the Board, the List and the Loop, in Activity, Usage,
 Resources, Awaiting Merge, To approve and the Flywheel page, on an epic, in the search window and in a
 conversation. The page behind it stays as it was, with its scroll position and its filters. `Escape`, the
 close button, a click outside or your browser's Back button closes the drawer.
@@ -1077,10 +1080,10 @@ Below the viewer, in every state of the page, the **Memory facts** section lists
 told at launch. The evidence that a fact cites is a link to the file, issue, pull request, commit, web
 page or conversation. **May be out of date** means that a cited file is gone or its cited lines changed.
 
-After it, the **Feature registry** section lists feature
+After it, the **Memory activity** section shows the latest notes that Overdeck took from the work of the
+agents, newest first: what the agent was doing, the issue, and under **Details** the files. Then the **Feature registry** section lists feature
 ownership across issues, workspaces and agents (feature, issue, workspace, agent, status, last
-update and tags). Add an entry with `pan registry tag <issueId> <feature>`. It used to be the
-Knowledge Registry table on Advanced Home.
+update and tags). Add an entry with `pan registry tag <issueId> <feature>`.
 
 ## Context
 

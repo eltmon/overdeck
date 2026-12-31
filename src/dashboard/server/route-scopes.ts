@@ -271,6 +271,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/settings/resolved', scope: 'read:settings' },
   // PAN-4651 WI-5: a linked machine follows (and stops) a worker it delegated here.
   { method: 'GET', path: '/api/workers/:id/status', scope: 'read:state' },
+  { method: 'GET', path: '/api/workers/:id/files/:name', scope: 'read:state' },
   { method: 'POST', path: '/api/workers/:id/stop', scope: 'operate' },
   // PAN-4927 W-SELF1: self routes; the handler also requires an agent token (D-10).
   // PAN-6698: PR and CI state, and waits on it.
@@ -289,6 +290,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/self/workers/:id/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/self/workers', scope: 'read:state' },
   { method: 'GET', path: '/api/self/workers/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/self/workers/:id/stop', scope: 'operate' },
+  { method: 'GET', path: '/api/self/workers/:id/files/:name', scope: 'read:state' },
   { method: 'POST', path: '/api/self/lanes', scope: 'operate' },
   { method: 'POST', path: '/api/self/skills', scope: 'operate' },
   { method: 'POST', path: '/api/self/lanes/wait', scope: 'read:state' },

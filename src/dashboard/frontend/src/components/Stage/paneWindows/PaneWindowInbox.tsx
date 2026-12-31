@@ -21,7 +21,7 @@ import { restoreAdoptedViewState } from '../../explorer/code/view-state-registry
 import { openCodePane } from '../../explorer/openCodePane'
 import { setPendingPreviewScroll } from '../../explorer/code/preview-scroll'
 import { DeckNavigationContext, type DeckNavigation } from '../../frame/deck/deckNavigation'
-import { openPath } from '../../home/advanced/homeLinks'
+import { openPath } from '../../home/homeLinks'
 import { openConversationBeside, showConversation } from '../openConversationInDeck'
 import type { OpenBesideInput } from '../StageDeckContext'
 import type { StageApi } from '../types'

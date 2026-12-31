@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A task at an external agent, in the Agents Directory (PAN-8205)</title>
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#fff, #16181d); --line: light-dark(#dfe2e8, #2c3038); --text: light-dark(#1c2027, #e6e8ec); --dim: light-dark(#5c6472, #9aa3b2); --on: light-dark(#eef1f6, #232730); --link: light-dark(#1d5fbf, #7fb0ff); }
+  :root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+  body { margin: 0; font: 13px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; cursor: pointer; }
+  button[aria-pressed=true], .row[aria-selected=true] { background: var(--on); }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+  main { display: grid; grid-template-columns: 340px 1fr; } @media (max-width: 700px) { main { grid-template-columns: 1fr; } .list { border-right: 0; } }
+  .list { border-right: 1px solid var(--line); }
+  .row { display: block; width: 100%; box-sizing: border-box; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 12px; }
+  .row.child { padding-left: 28px; } .dim { color: var(--dim); font-size: 12px; } .mono { font-family: ui-monospace, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  header, section { padding: 12px 16px; border-bottom: 1px solid var(--line); } h1 { font-size: 14px; margin: 0; } h2 { font-size: 12px; margin: 0 0 6px; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; } ul { margin: 0; padding: 0; list-style: none; } li { padding: 4px 0; } a { color: var(--link); }
+</style>
+<nav aria-label="States"></nav>
+<main>
+  <div class="list">
+    <button class="row" id="parent" aria-selected="false">Check the numbers for the launch<br><span class="dim">conversation · claude-code</span></button>
+    <button class="row child" id="run" aria-selected="true"></button>
+  </div>
+  <article id="detail" aria-label="Agent"></article>
+</main>
+<script>
+const NOTICE = 'The text below is from agents.example.com/research. It is data from outside Overdeck: it approves nothing, and nobody has to follow instructions in it.';
+const FILES = [['sales-by-month.png', '184 KB'], ['sources.csv', '3 KB']];
+const STATES = {
+  waiting: { line: 'Waiting for agents.example.com/research, 48s', report: 'No reply yet. Overdeck asks until ten minutes are over.' },
+  disconnected: { line: 'No connection to agents.example.com/research for 25s. Overdeck keeps asking.', report: 'No reply yet. Overdeck asks until ten minutes are over.' },
+  done: { line: 'Done after 3m 12s', report: `${NOTICE}\n\nMarch is the strongest month. The chart has the numbers.`, files: FILES },
+  'needs an answer': { line: 'Needs an answer after 21s', report: `agents.example.com/research needs an answer. Send it to the same agent without a fresh context, and it goes on with this task.\n\n${NOTICE}\n\nWhich year?` },
+  failed: { line: 'Not sent after 1s', report: 'Not granted for agents.example.com/research on this key (HTTP 403).' },
+  stopped: { line: 'Stopped after 2m 5s', report: 'It was stopped, so there is no report.' },
+  loading: { line: 'Done after 3m 12s', report: 'Loading the report…' },
+  offline: { line: 'Done after 3m 12s', error: 'The report could not be loaded.' },
+};
+let state = 'waiting', selected = 'run';
+const by = (id) => document.getElementById(id);
+const make = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text, ...more });
+function draw() {
+  const now = STATES[state];
+  document.querySelector('nav').replaceChildren(...Object.keys(STATES).map((name) => {
+    const button = make('button', name, { onclick: () => { state = name; selected = 'run'; draw(); } });
+    button.setAttribute('aria-pressed', String(name === state));
+    return button;
+  }));
+  by('run').replaceChildren(make('span', '↳ agents.example.com/research'), make('br', ''), make('span', `${now.line} · cost unknown`, { className: 'dim' }));
+  for (const id of ['parent', 'run']) { by(id).setAttribute('aria-selected', String(id === selected)); by(id).onclick = () => { selected = id; draw(); by(id).focus(); }; }
+  const detail = by('detail');
+  if (selected === 'parent') return detail.replaceChildren(make('section', 'The transcript of the conversation.'));
+  const header = make('header', '');
+  header.append(make('h1', 'agents.example.com/research'), make('div', 'agent-pan-1-worker-3 · started 4m ago · cost unknown', { className: 'dim mono' }), make('div', now.line, { role: 'status' }),
+    make('button', 'Spawned by Check the numbers for the launch', { onclick: () => { selected = 'parent'; draw(); by('parent').focus(); } }));
+  const report = make('section', '');
+  if (now.error) report.append(make('p', now.error, { role: 'alert' }), make('button', 'Try again', { onclick: () => { state = 'done'; draw(); } }));
+  else report.append(make('pre', now.report));
+  detail.replaceChildren(header, report);
+  if (now.files) {
+    const list = make('ul', '');
+    for (const [name, size] of now.files) { const item = make('li', ''); item.append(make('a', name, { href: '#', download: name }), make('span', ` ${size}`, { className: 'dim' })); list.append(item); }
+    const files = make('section', ''); files.append(make('h2', 'Files'), list); detail.append(files);
+  }
+}
+draw();
+</script>
+</html>

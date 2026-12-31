@@ -4269,6 +4269,8 @@
    See docs/DASHBOARD-ARCHITECTURE.md "Home composer". */
 .homeComposerCard {
   container: home-composer / inline-size;
+  /* As wide as the sheet, which is wider with the agents and the cost. */
+  max-width: none;
 }
 
 .homeCollapsibleSlot {

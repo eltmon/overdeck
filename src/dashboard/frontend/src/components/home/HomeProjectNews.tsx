@@ -1,5 +1,5 @@
 /**
- * PAN-7685: Simple Home has no project list, so the projects with news get a section of their own: the most urgent
+ * PAN-7685: Home has no project list, so the projects with news get a section of their own: the most urgent
  * first, nothing about gaps alone, and no section without news.
  */
 import { projectDeckKey } from '@overdeck/contracts';
@@ -7,8 +7,9 @@ import { projectDeckKey } from '@overdeck/contracts';
 import { useListNews, type NewsPart } from '../../lib/projectNews';
 import { usePanesStore } from '../../lib/panesStore';
 import { ProjectNewsLinks } from '../frame/ProjectNewsLinks';
-import { SimpleShowMore } from '../simple/SimpleShowMore';
 import { HomeSection } from './sheet/HomeSection';
+import { ShowMore } from './sheet/ShowMore';
+import { HOME_GROUP_LIMIT } from './sheet/sheetLimits';
 
 interface NewsProject {
   key: string;
@@ -40,7 +41,8 @@ export function HomeProjectNews({ projects }: { projects: readonly NewsProject[]
   if (rows.length === 0) return null;
   return (
     <HomeSection id="home-project-news" title="Since you were there" count={rows.length}>
-      <SimpleShowMore
+      <ShowMore
+        limit={HOME_GROUP_LIMIT}
         rows={rows.map(({ project, parts }) => (
           <div key={project.key} data-testid={`home-news-${project.key}`} className="px-4 py-2.5">
             <button
