@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7695",
   "created": "2026-12-31T14:07:37.565Z",
-  "updated": "2026-12-31T14:15:04.136Z",
+  "updated": "2026-12-31T14:15:04.846Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "account-removals.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T14:15:04.136Z"
+    },
+    "privacy-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7695",
+      "claimedAt": "2026-12-31T14:15:04.846Z"
     }
   }
 }
