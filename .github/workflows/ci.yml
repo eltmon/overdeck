@@ -625,18 +625,18 @@ jobs:
         if: matrix.shard == 1
         run: VITEST_INCLUDE_BENCH=1 npx vitest run src/dashboard/server/services/resource-discovery.bench.ts
 
-  # PAN-7199: the frontend Playwright specs in four shards, each with its own
+  # PAN-7199: the frontend Playwright specs in shards, each with its own
   # dashboard server and data. run-playwright-ci.mjs balances the shards by the
   # measured durations in playwright-ci-durations.json.
   test-e2e-shard:
-    name: test-e2e-shard (${{ matrix.shard }}/4)
+    name: test-e2e-shard (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     needs: dist
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
 
     steps:
       - *checkout
@@ -687,7 +687,7 @@ jobs:
       - name: Run Command Deck Playwright spec
         env:
           DASHBOARD_URL: http://localhost:3011
-        run: cd src/dashboard/frontend && npm run test:playwright -- --shard ${{ matrix.shard }}/4
+        run: cd src/dashboard/frontend && npm run test:playwright -- --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Keep the page descriptions of failed specs
         if: failure()

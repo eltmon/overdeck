@@ -14,7 +14,7 @@ import { COLLECTOR_STEP, SETUP_FAILED_STEP } from '../../src/lib/cloister/ci-set
 
 const root = join(import.meta.dirname, '..', '..');
 interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
-interface Job { needs?: string | string[]; if?: string; outputs?: Record<string, string>; strategy?: { matrix?: { group?: string[] } }; steps: Step[] }
+interface Job { name?: string; needs?: string | string[]; if?: string; outputs?: Record<string, string>; strategy?: { matrix?: { group?: string[]; shard?: number[] } }; steps: Step[] }
 const jobs = (parse(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')) as { jobs: Record<string, Job> }).jobs;
 const needs = (job: Job): string[] => [job.needs ?? []].flat();
 const filters = parse(String(jobs.integrations!.steps.find((step) => step.id === 'f')!.with!.filters)) as Record<string, string[]>;
@@ -75,6 +75,17 @@ describe('the check `test` is a positive proof', () => {
 
   it('is red without any result', () => {
     expect(spawnSync('bash', ['-e', '-c', step.run!], { env: { ...process.env, RESULTS: '{}', EVENT: 'push' } }).status).not.toBe(0);
+  });
+});
+
+describe('the browser parts', () => {
+  it('take their number from the matrix', () => {
+    const { name, strategy, steps } = jobs['test-e2e-shard']!;
+    const parts = strategy!.matrix!.shard!;
+    expect(parts).toEqual(parts.map((_, index) => index + 1));
+    const count = '${{ matrix.shard }}/${{ strategy.job-total }}';
+    expect(name).toBe(`test-e2e-shard (${count})`);
+    expect(steps.find((step) => step.run?.includes('test:playwright'))!.run).toBe(`cd src/dashboard/frontend && npm run test:playwright -- --shard ${count}`);
   });
 });
 
