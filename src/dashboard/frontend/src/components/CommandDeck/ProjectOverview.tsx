@@ -15,6 +15,7 @@ import { PipelineSection } from './PipelineSection';
 import { keptWords, scanTime, SCAN_WORDS, type ProjectScanGap } from './projectScan';
 import { NextTry } from './NextTry';
 import { workLink } from '../../lib/work/workRoute';
+import { NOT_READY_ID } from '../work/merge/notReadyLink';
 import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
 import { MergeTrainLine } from '../merge-train/train/MergeTrainLine';
@@ -83,9 +84,9 @@ function openInWork(projectKey: string | null) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-/** PAN-6515 D-12: Loop's PR rows carry the acceptance summaries. */
+/** PAN-6515 D-12: the rows of Work, Merge carry the acceptance summaries; most open pull requests are not ready yet (PAN-8037). */
 function openAcceptanceInWork(projectKey: string) {
-  window.history.pushState({ tab: 'loop' }, '', workLink('loop', { project: projectKey }));
+  window.history.pushState({ tab: 'awaiting-merge' }, '', `${workLink('merge', { project: projectKey })}#${NOT_READY_ID}`);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 

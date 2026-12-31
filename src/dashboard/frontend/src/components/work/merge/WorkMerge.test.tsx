@@ -1,6 +1,6 @@
 /** PAN-8036: the page of Work, Merge: its parts and their order, the filters of Work, and a force from a row. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../lib/store';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
@@ -22,9 +22,17 @@ const ISSUES: Array<[id: string, title: string, state: string, pr?: object, trac
   ['PAN-8', 'Is merged', 'merged', pr(8, { merged: true })],
 ];
 
+/** PAN-2 has no results that can be read. */
+const accepted = (issueId: string) => (issueId === 'PAN-2' ? { issueId, status: 'unavailable', reason: 'no plan' } : {
+  issueId, status: 'ready', head: null, replays: [], counts: { passed: 0, failed: 0, absent: 1, stale: 0, unavailable: 0 },
+  criteria: [{ itemId: 'a', subItemId: 'a.ac1', title: `Criterion of ${issueId}`, scenarioId: 'one', status: 'absent', reason: null, receipt: null, receiptCount: 0 }],
+});
+
 let client: QueryClient;
 let server: ReturnType<typeof installStrictFetchMock>;
 let config: Record<string, unknown>;
+/** The project with acceptance results. */
+let accepts: string | null;
 const requests = (method: string) => server.fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method)
   .map(([url]) => String(url)).filter((url) => !url.endsWith('/api/dashboard/session'));
 
@@ -39,6 +47,7 @@ function setIssues(issues: typeof ISSUES) {
 beforeEach(() => {
   setIssues(ISSUES);
   config = { merge_train_enabled: true };
+  accepts = null;
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   server = installStrictFetchMock(({ method, url, init }) => {
     if (url.endsWith('/api/dashboard/session')) return Response.json({ csrfToken: 'test' });
@@ -49,6 +58,12 @@ beforeEach(() => {
     if (method === 'POST' && /^\/api\/issues\/PAN-5\/forge-(approve|merge)$/.test(url)) return Response.json({ success: true, results: [] });
     if (method !== 'GET') return undefined;
     if (url === '/api/registered-projects') return Response.json([{ key: 'overdeck', name: 'Overdeck', path: '/p/o', linearTeam: 'PAN' }, { key: 'myn', name: 'Mind Your Now', path: '/p/m', linearTeam: 'MIN' }]);
+    const acceptance = /^\/api\/projects\/([^/]+)\/acceptance\?issues=(.+)$/.exec(url);
+    if (acceptance) {
+      const [, key, ids] = acceptance;
+      const enabled = key === accepts;
+      return Response.json({ projectKey: key, enabled, issues: enabled ? Object.fromEntries(decodeURIComponent(ids!).split(',').map((id) => [id, accepted(id)])) : {} });
+    }
     if (url === '/api/merge-train/board') {
       return Response.json(board([
         project({ projectName: 'Overdeck', cars: [car({ issueId: 'PAN-2' })] }),
@@ -68,6 +83,7 @@ afterEach(async () => {
   cleanup();
   await client.cancelQueries();
   client.clear();
+  window.history.replaceState(null, '', '/');
   await server.assertNoUnexpectedRequests();
   vi.unstubAllGlobals();
 });
@@ -184,5 +200,54 @@ describe('WorkMerge, the merge train', () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(config).toEqual({ merge_train_enabled: false }));
     await waitFor(() => expect(toggle).toHaveTextContent('Off'));
+  });
+});
+
+describe('WorkMerge, the acceptance results (PAN-8037)', () => {
+  const reads = () => requests('GET').filter((url) => url.includes('/acceptance?')).map(decodeURIComponent);
+
+  it('shows them on every kind of row, and reads those of the folded part only when it opens', async () => {
+    accepts = 'overdeck';
+    show({ project: 'overdeck' });
+    for (const row of ['merge-row-PAN-3', 'merge-blocked-PAN-5']) expect(await within(await screen.findByTestId(row)).findByTestId('acceptance-toggle')).toBeInTheDocument();
+    expect(within(screen.getByTestId('merge-row-PAN-2')).queryByText(/^Acceptance/)).toBeNull();
+    expect(reads()).toEqual(['/api/projects/overdeck/acceptance?issues=PAN-2,PAN-3,PAN-5']);
+    openForce();
+    const toggle = await within(screen.getByTestId('merge-force-PAN-7')).findByTestId('acceptance-toggle');
+    expect(reads().slice(1)).toEqual(['/api/projects/overdeck/acceptance?issues=PAN-2,PAN-3,PAN-5,PAN-7']);
+    fireEvent.click(toggle);
+    expect(screen.getByText('Criterion of PAN-7')).toBeInTheDocument();
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+  });
+
+  it('asks once for 25 issues of a project', async () => {
+    accepts = 'overdeck';
+    setIssues(Array.from({ length: 26 }, (_, at) => [`PAN-${100 + at}`, `Issue ${at}`, 'in-review', pr(at, { checks: 'red' })]));
+    show();
+    await waitFor(() => expect(screen.getAllByTestId('acceptance-toggle')).toHaveLength(26));
+    expect(reads().map((url) => url.split(',').length)).toEqual([25, 1]);
+  });
+
+  it('shows nothing for a project without them', async () => {
+    show({ project: 'myn' });
+    await waitFor(() => expect(reads()).toEqual(['/api/projects/myn/acceptance?issues=MIN-1,MIN-6']));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByText(/^Acceptance/)).toBeNull();
+  });
+
+  it('opens the not ready part from its link and scrolls there once, also when the issues come later', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    accepts = 'overdeck';
+    window.history.replaceState(null, '', '/work/merge?project=overdeck#not-ready');
+    setIssues([]);
+    show({ project: 'overdeck' });
+    expect(scroll).not.toHaveBeenCalled();
+    act(() => setIssues([ISSUES[6]!]));
+    expect(await within(await screen.findByTestId('merge-force-PAN-7')).findByTestId('acceptance-toggle')).toBeInTheDocument();
+    expect(scroll.mock.contexts).toEqual([document.getElementById('not-ready')]);
+    act(() => setIssues([]));
+    act(() => setIssues([ISSUES[6]!]));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    scroll.mockRestore();
   });
 });

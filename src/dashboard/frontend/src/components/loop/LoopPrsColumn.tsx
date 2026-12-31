@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import type { LoopPrRow, LoopPrStage } from '../../lib/loop/groups';
 import { useMergeIssue } from '../../lib/issueMerge';
-import { AcceptanceSummary, useLoopAcceptance } from '../factory-results';
+import { AcceptanceSummary, useAcceptanceRows } from '../factory-results';
 import type { RowTone } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
 import { IssueNameLink } from '../issue-link/IssueOpener';
@@ -71,7 +71,7 @@ export interface LoopPrsColumnProps {
 export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }: LoopPrsColumnProps) {
   const [mergedLimit, setMergedLimit] = useState(MERGED_LIMIT);
   const total = STAGES.reduce((sum, { stage }) => sum + groups[stage].length, 0);
-  const acceptance = useLoopAcceptance(
+  const acceptance = useAcceptanceRows(
     STAGES.filter(({ stage }) => stage !== 'merged')
       .flatMap(({ stage }) => groups[stage])
       .map((row) => ({ issueId: row.derivation.issue.identifier, projectKey: row.projectKey ?? null })),
