@@ -19,6 +19,7 @@ on:
     paths:
       - .github/workflows/windows-smoke.yml
       - scripts/windows-smoke/**
+      - src/lib/vault/store/git.ts
 
 permissions:
   contents: read
