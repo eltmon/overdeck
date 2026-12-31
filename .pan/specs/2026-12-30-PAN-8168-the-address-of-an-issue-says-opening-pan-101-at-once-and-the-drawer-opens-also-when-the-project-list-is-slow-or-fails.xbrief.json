@@ -1,0 +1,443 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T23:37:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8168: The address of an issue says \"Opening PAN-101…\" at once, and the drawer opens also when the project list is slow or fails",
+    "updated": "2026-12-30T23:43:21.124Z"
+  },
+  "plan": {
+    "id": "pan-8168",
+    "title": "The address of an issue says \"Opening PAN-101…\" at once, and the drawer opens also when the project list is slow or fails",
+    "status": "running",
+    "uid": "2b982c9d-dd93-440f-bc50-1be48e703e77",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T23:37:46Z",
+    "updated": "2026-12-30T23:43:21.124Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8168",
+        "label": "PAN-8168",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "loading-state"
+    ],
+    "narratives": {
+      "Problem": "The address of an issue waits for the project list without a word. The page shows the Work list or the last page, and when the list keeps failing the issue never opens.",
+      "Proposal": "One hook, useIssueProject, says whether the project is known, missing, still being read, or its list failed. The address shows \"Opening <ID>…\" instead of the last page and opens the drawer after 5 seconds. The drawer names a failed list with Try again, and says \"no project\" or \"not found\" only once the list is read.",
+      "NonGoals": "- No change of the phone screens or the phone issue sheet (#7941)\n- No switch from the open drawer to the full page when the list arrives late\n- No change of /command-deck/<project>/<ID>, which has its own error state with Retry\n- No change of the retry policy of the project list, and no new polling\n- No links with modifier keys in lists (PAN-8072)\n- No new route, setting or flag"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The drawer stays open when the list arrives after the 5 seconds; Full page appears in it.",
+        "rationale": "The issue says the drawer \"loads the rest as it arrives\"; a switch to the full page would take away what the person reads."
+      },
+      {
+        "summary": "The list counts as failed from its first failed attempt.",
+        "rationale": "The final error comes after about 31 seconds and disappears at each new read, which is the reported endless wait."
+      },
+      {
+        "summary": "The address waits the full 5 seconds also after a failed attempt.",
+        "rationale": "The first retry comes after 1 second and often works, and then the full page opens as usual."
+      },
+      {
+        "summary": "A list that is only slow gets no sentence in the drawer.",
+        "rationale": "Only Full page is missing then, and a hung read counts as failed after 20 seconds."
+      },
+      {
+        "summary": "The last page is not rendered while the line shows.",
+        "rationale": "A covered page would take the focus and keyboard shortcuts and send its requests."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "opening-line",
+          "expected": "While the project list is not read, the address of an issue shows \"Opening PAN-101…\" in the place where the issue will appear",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At once: a line that says \"Opening PAN-101…\", in the place where the issue will appear"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "address-opening",
+            "criterion": "address-opening.ac1"
+          }
+        },
+        {
+          "id": "read-out",
+          "expected": "A screen reader reads that line",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "read out by a screen reader"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "address-opening",
+            "criterion": "address-opening.ac1"
+          }
+        },
+        {
+          "id": "drawer-after-limit",
+          "expected": "After about 5 seconds without the list the drawer opens with what is known, and the rest loads as it arrives",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After about 5 seconds without the list, the drawer opens anyway with what is known, and loads the rest as it arrives."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "address-opening",
+            "criterion": "address-opening.ac2"
+          }
+        },
+        {
+          "id": "failure-in-words",
+          "expected": "When the list fails, the drawer says so in plain words with Try again, without an error code or an endless spinner",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the list fails, the drawer says so in plain words, with **Try again**. No error code, no endless spinner."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "project-notice",
+            "criterion": "project-notice.ac1"
+          }
+        },
+        {
+          "id": "verdict-after-list",
+          "expected": "An issue that does not exist or belongs to no project says that once the list is there, not before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An issue that does not exist or belongs to no project says that, once the list is there; not before."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "project-notice",
+            "criterion": "project-notice.ac4"
+          }
+        },
+        {
+          "id": "other-ways",
+          "expected": "A new tab, a notification and the search window behave the same before the list is there",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for the other ways that lead to an issue before the list is there: a link in a new tab (PAN-8072), a notification, the search window."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-and-docs",
+            "criterion": "walk-and-docs.ac3"
+          }
+        },
+        {
+          "id": "walks-and-pictures",
+          "expected": "The 5 seconds are tested with fake timers, a slow and a failing list in a browser, and the result is compared with the mockup at both widths",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests with fake timers for the 5 seconds, and one browser test with a slow and one with a failing list. Compare with the mockup of PAN-8024 at 1440 and 390 px."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-and-docs",
+            "criterion": "walk-and-docs.ac4"
+          }
+        },
+        {
+          "id": "docs",
+          "expected": "docs/ISSUE-VIEW.md and a changelog entry describe the behavior",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs (`docs/ISSUE-VIEW.md`) and a changelog entry belong to it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-and-docs",
+            "criterion": "walk-and-docs.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8168-the-address-of-an-issue-says-opening-pan-101-at-once-and-the-drawer-opens-also-when-the-project-list-is-slow-or-fails.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "project-notice",
+        "title": "The drawer says what it knows about the project of the issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T23:37:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8168",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/readAgain.ts",
+            "src/dashboard/frontend/src/lib/issueHomes.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueProject.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueProject.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueProjectNotice.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.project.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tracker-fallback.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/useIssueProject.test.tsx src/components/issue-view/IssueTopBand.test.tsx src/components/issue-view/sameTop.test.tsx src/components/drawer/IssueDrawer.project.test.tsx src/components/drawer/IssueDrawer.tracker-fallback.test.tsx src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "expected_outputs": [
+            "All six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8168.md: add useIssueProject and IssueProjectNotice, and gate \"not found on tracker\" in the drawer header and the top band."
+        },
+        "items": [
+          {
+            "id": "project-notice.ac1",
+            "title": "Given one failed read of the project list and no data, when the drawer shows an issue, then it renders \"Overdeck could not read the list of your projects, so parts of this issue are missing.\" with a Try again button and no status code, and the sentence survives a new read until data arrives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-notice.ac2",
+            "title": "Given the failed list and a pause between retries, when Try again is pressed, then a new request leaves at once, the button renders \"Trying again…\" and keeps the focus, and an answered list removes the sentence and renders Full page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-notice.ac3",
+            "title": "Given a list that is read and an issue without a project, then the drawer renders \"<ID> belongs to no project in Overdeck.\"; while the list or the homes of a shared prefix are not read or failed, that sentence never renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-notice.ac4",
+            "title": "Given a 404 for the issue, then the header renders the title skeleton while the list is being read, \"title unavailable\" when it failed, and \"not found on tracker\" only once it is read; the top band says \"No tracker knows <ID>\" only in that last case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "address-opening",
+        "title": "The address says \"Opening…\" at once and opens the drawer after 5 seconds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T23:37:46Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8168",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/App/IssueAddressRoute.tsx",
+            "src/dashboard/frontend/src/App/IssueAddressRoute.test.tsx",
+            "src/dashboard/frontend/src/App/LazyHosts.tsx",
+            "src/dashboard/frontend/src/components/issue-link/OpeningIssue.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawerOpening.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawerOpening.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/IssueAddressRoute.test.tsx src/App.test.tsx src/components/drawer/IssueDrawerOpening.test.tsx"
+          ],
+          "expected_outputs": [
+            "IssueAddressRoute.test.tsx, App.test.tsx and IssueDrawerOpening.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8168.md: IssueAddressRoute wraps the routed page, shows the line while the list is not read, and opens the drawer after OPENING_LIMIT_MS."
+        },
+        "items": [
+          {
+            "id": "address-opening.ac1",
+            "title": "Given /issues/PAN-101 and a project list that has not answered, when the dashboard renders for the first time, then the main area renders only a role=\"status\" line \"Opening PAN-101…\", which has the focus, and the last surface is not mounted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address-opening.ac2",
+            "title": "Given fake timers and a list that is held or fails, when 4.9 s pass, then no drawer opens; at 5 s the drawer opens exactly once over the last surface, the address stays /issues/PAN-101, and the line does not return.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address-opening.ac3",
+            "title": "Given a list that answers after 3 s, then the full page opens with a replaced history entry and no drawer, and the page that was open last never mounts between the line and the full page; given one that answers after 6 s, then the drawer stays open and no page changes under it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address-opening.ac4",
+            "title": "Given the wait, when the person goes to another page by a link in the left column or by Back, then that page renders within 100 ms and no drawer opens later; given a list that is known, Back to an issue address never unmounts the routed page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address-opening.ac5",
+            "title": "Given that the code of the drawer is still loading, when an issue is opened, then the place of the drawer renders \"Opening <ID>…\", and a click on the scrim beside it closes it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "walk-and-docs",
+        "title": "Browser walk with a slow and a failing list, documents and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T23:37:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8168",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8168-issue-opening.spec.ts",
+            "docs/screenshots/pan-8168/*.png",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8168.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8168-issue-opening.spec.ts tests/pan-8033-issue-address.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both Playwright specs pass at 1440 and 390 px",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8168.md: the browser spec at 1440 and 390 px, the pictures, three documents and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "walk-and-docs.ac1",
+            "title": "Given a project list that is held, at 1440 and at 390 px, when /issues/PAN-1 is loaded in an isolated browser context, then the page shows the line and no Work list, then the drawer, and after the release the Full page button in the same open drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-and-docs.ac2",
+            "title": "Given a list that answers 500, at both widths, then the drawer shows the sentence and no status code, and Try again removes the sentence once the list answers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-and-docs.ac3",
+            "title": "Given the failing list, when an issue is opened from the search window, then its drawer renders the same sentence with Try again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-and-docs.ac4",
+            "title": "The folder docs/screenshots/pan-8168/ contains the line, the drawer and the failure at both widths in light and dark, and the text of the pull request contains the result of the comparison with proposal A of docs/design/pan-8024.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-and-docs.ac5",
+            "title": "When a reader opens docs/ISSUE-VIEW.md, it shows the four states of the project list and what the address does in each; docs/DASHBOARD-ARCHITECTURE.md and features/dashboard-views.mdx contain the line and the 5 seconds; npm run lint:docs accepts changelog.d/pan-8168.md.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "project-notice",
+        "to": "address-opening",
+        "type": "blocks"
+      },
+      {
+        "from": "address-opening",
+        "to": "walk-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
