@@ -348,11 +348,12 @@ No log line, error or telemetry event holds a file's name, ticket, address or by
 
 ### Files with an answer (PAN-8250)
 
-A conversation that is tied to a place can send files with its answer, **in Slack only**. Google takes files only from the app of a Workspace organization, and ours belongs to a personal account (see "Google Chat" below). The model names them, so the owner decides: such an answer always waits in "To approve", also for the owner's own question.
+A conversation that is tied to a place can send files with its answer: any kind that Overdeck passes on in Slack, and text files as messages in Google Chat. The model names them, so the owner decides: such an answer always waits in "To approve", also for the owner's own question.
 
 | File in `src/dashboard/server/services/` | What it does |
 | --- | --- |
 | `chat-answer-files.ts` | `AnswerFiles`: checks and copies the files that the tool `attach_chat_files` names, one set for each message |
+| `google-chat-file-text.ts` | A text file as one message in Google Chat, or the reason why no message can bring it |
 | `chat-file-lines.ts` | The names as they stand below an answer: not attached, not sent |
 | `approval-gate.ts` | Holds the answer (`keepAnswer`) until the owner decides. An answer never counts down, also not for a writer with [automatic approval](DASHBOARD-ARCHITECTURE.md) |
 | `approval-answer-files.ts` | Sends the files and then the text after Send, and remembers a place that refuses files |
@@ -361,12 +362,21 @@ A conversation that is tied to a place can send files with its answer, **in Slac
 
 **Sending.** An approval carries `withFiles: true` or `withoutFiles: true`. A yes with neither, as an older page sends it, gets 409 `files-not-shown`, as for a message. The door's `postFiles` sends the files and calls `arrived` for each one; only then does `postAnswer` send the text. When a file fails, the text is not posted, the entry waits again, and `lastError` says why and what arrived. A second yes sends only the rest. The door gets 120 seconds.
 
-- **Google Chat** (off, see below)**:** the call `upload` piece by piece, then `post` with the message `{ kind: "attachment", ticket }`, one post for each file. Its `postId` depends on the entry and the file, so a repeated post appears once.
+- **Google Chat:** one `post` with a text for each file (see below). Its `postId` depends on the entry and the file, so a repeated post appears once.
 - **Slack:** `files.getUploadURLExternal` and a `POST` of the bytes to `https://files.slack.com` for each file, then one `files.completeUploadExternal` for all, never repeated. It needs the scope `files:write`; `missing_scope` tells the owner to press Install Slack again. These bytes never pass through overdeck.ai.
 
-**Google Chat is off.** `GOOGLE_CHAT_TAKES_FILES` in `google-chat-api.ts` is false. So `AnswerFiles.refusal` says "Google Chat does not let Overdeck send files", the prompt tells the conversation to name the file and say where it is, `attach_chat_files` answers 409 `no-files-here`, and nothing is uploaded. No user sets this. The way through the Worker stays in the code and in the tests, for an app that belongs to an organization. To switch it on: use the key of such an app, run `google-chat-live-check.ts upload` ([GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md#files-of-an-answer-pan-8250)), make the constant true, and correct the user pages. The privacy policy then needs words about files that pass through overdeck.ai to Google, with the operator's yes.
+**Google Chat gets text files as messages.** Google takes attachments only from the app of a Workspace organization, and ours belongs to a personal account. So `googleChatFileText` makes one message of a text file: its name, then the whole content in one code block. `GoogleChatApi.postFile` sends that text as it is.
 
-**A place that refuses.** Also with such an app, Google allows files only in a space of the organization without people from outside, and no call tells that before. So after a refusal the gate remembers the place for 7 days, and the prompt and the tool say that files cannot be sent there. A file that arrives there ends that.
+- **Byte for byte.** The text does not go through `safeGoogleChatText`, `keepLineBreaks` or `splitMessage`. The fence is longer than every run of backticks in the file. A code block always ends its last line, so a file without a line break at its end says that beside its name.
+- **Refused instead of changed (`not_exact`).** The Worker drops control characters and turns `\r\n` into `\n`, and Google reads `<users/…>` and `<chat-…>` as mentions. A file with any of these, or with a byte order mark, is refused.
+- **Never cut (`too_long`).** `FILE_TEXT_MAX_BYTES` is 28,000 bytes, measured on the message as JSON, where a line break, a tab and a quote are two bytes each. The Worker (`messageBytes`) and Google end at 32,000 for everything together, and 31,000 bytes of text were seen to arrive in full.
+- **Other kinds (`service_kind`).** `chat-answer-files.ts` keeps no picture, PDF or other binary file for Google Chat. The prompt tells the conversation which files it can send, and that it names any other one with the place where it is.
+- **The Worker is the one from before.** It passes the text on as Markdown, so this needs only `pan reload`.
+- **Not proven with the real Google Chat:** a fence of more than three backticks, which only a file with a fence of its own needs, and that a tab stays a tab when somebody copies the block. Google documents three backticks and says that its Markdown is based on CommonMark.
+
+**Attachments are built and not used.** The calls `upload` and `post` with `{ kind: "file", ticket }` stay in the code and in the tests, for an app that belongs to an organization. To use them: take the key of such an app, run `google-chat-live-check.ts upload` ([GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md#files-of-an-answer-pan-8250)), let `loaderFor` in `chat-answer-files.ts` keep the other kinds, and correct the prompt, the card and the user pages. The privacy policy then needs words about files that pass through overdeck.ai to Google, with the operator's yes.
+
+**A place that refuses.** A service can refuse files in one place and take them in another; Google allows attachments only in a space of the app's organization without people from outside. No call tells that before. So after a refusal the gate remembers the place for 7 days, and the prompt and the tool say that files cannot be sent there. A file that arrives there ends that.
 
 **The Worker keeps nothing.** Google's address of a running upload and its token for the finished file go to the machine only as sealed tickets, bound to the connection and the space. The bytes pass through. No log line, error, telemetry event or storage row of the Worker carries a name, a path, a ticket or a byte.
 
@@ -1133,12 +1143,14 @@ To go back, `npx wrangler rollback`: the older Worker counts files, and the thre
 
 ### Files with an answer: rollout (PAN-8250)
 
-The Worker with PAN-8250 asks Slack for `files:write`. The published privacy policy does not say that yet. **A merge is not the operator's yes.** After the merge, every deploy of this Worker from `main` ships it, also one for another ticket. So until step 1 is done nobody deploys it from `main`. The Flywheel, or the conversation that merges, does this in order:
+Text files in Google Chat need only `pan reload` and no new Worker. The rest of this list is about Slack.
 
-1. **The operator's yes** to the privacy words that the pull request quotes (P164 and P165), and to the deploy at an exact commit. Then set the date at the top of `docs/legal/privacy.md` to the day of publication, and publish the page as [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md) says.
+The Worker with PAN-8250 asks Slack for `files:write`. The published privacy policy does not say that yet. **A merge is not the operator's yes to a deploy.** After the merge, every deploy of this Worker from `main` ships it, also one for another ticket. So until step 1 is done nobody deploys it from `main`. The Flywheel, or the conversation that merges, does this in order:
+
+1. **The operator's yes** to the deploy at an exact commit. The privacy words (P164 and P165) are approved since 2026-12-31 and go online with the release that has the feature. Then set the date at the top of `docs/legal/privacy.md` to the day of publication, and publish the page as [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md) says.
 2. **Slack app setting.** `files:write` stands in the bot scopes of the app `A0D0HGG72BD` since 2026-12-31. It comes before the Worker: when the Worker asks for a scope that the app does not have, every new install fails.
 3. **Deploy this Worker** (`npx wrangler deploy`), then `pan reload`. It needs no new secret.
-4. **Live check** in a Slack test channel, at the first installation ([PAN-7675](https://github.com/eltmon/overdeck/issues/7675)): a patch and a picture through To approve, and a `.env` that the card refuses. Google Chat needs none: a request for a file there brings no card with files.
+4. **Live check** in a Slack test channel, at the first installation ([PAN-7675](https://github.com/eltmon/overdeck/issues/7675)): a patch and a picture through To approve, and a `.env` that the card refuses. In Google Chat the first real patch is the check: the person who gets it compares it with the file, tabs and spaces at the end of a line included.
 
 To go back, `npx wrangler rollback`. The scope can stay in the Slack app.
 

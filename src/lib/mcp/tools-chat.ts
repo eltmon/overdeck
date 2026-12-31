@@ -8,7 +8,7 @@ const attachChatFiles: OverdeckTool = {
   name: 'attach_chat_files',
   title: 'Attach chat files',
   description:
-    'Send files with your answer to a message from a connected chat, for example a finished patch. The message says whether its answer can have files: Slack takes them, Google Chat does not take them from Overdeck now. Call it before your turn ends, with the id of the chat message and every file: each call replaces the files of the call before, and an empty list takes all back. The files are copied now. It answers which ones were kept, and why the others were not. Your operator looks at them before they are sent.',
+    'Send files with your answer to a message from a connected chat, for example a finished patch. The message says which files its answer can have: Slack takes pictures, PDF and text files; Google Chat takes only text files, such as a patch or source code, up to about 25 KB, and each one becomes a message with its whole content. Call it before your turn ends, with the id of the chat message and every file: each call replaces the files of the call before, and an empty list takes all back. The files are copied now. It answers which ones were kept, and why the others were not. Your operator looks at them before they are sent.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: {

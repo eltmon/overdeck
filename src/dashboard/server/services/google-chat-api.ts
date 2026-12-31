@@ -23,11 +23,12 @@
  */
 import { createHash } from 'node:crypto';
 
-import { CHAT_FILE_LIMITS, INTEGRATION_CHAT_LIMITS, type IntegrationChatAnswer, type IntegrationChatCall, type IntegrationChatCard, type IntegrationChatError, type IntegrationChatMessage } from '@overdeck/contracts';
+import { CHAT_FILE_LIMITS, INTEGRATION_CHAT_LIMITS, type IntegrationChatAnswer, type IntegrationChatCall, type IntegrationChatCard, type IntegrationChatError, type IntegrationChatFile, type IntegrationChatMessage } from '@overdeck/contracts';
 
 import { unlessAborted } from '../../../lib/time-limit.js';
 import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
+import { googleChatFileText } from './google-chat-file-text.js';
 import { splitMessage } from './google-chat-text.js';
 import { IntegrationRequestError, requestIntegration, type IntegrationDirectoryPort, type IntegrationRequestErrorCode } from './integration-requests.js';
 
@@ -38,14 +39,6 @@ export const POST_PATIENCE_MS = 30_000;
 
 /** How long one piece of a file may take. The Worker itself gives Google 20 seconds. */
 export const FILE_PIECE_TIMEOUT_MS = 30_000;
-
-/**
- * Whether Google takes files from Overdeck's app. It takes them only from the app of a Google Workspace organization,
- * and ours was made with a personal account: a trial on 2026-12-31 was refused (docs/GOOGLE-CHAT-LIVE-CHECK.md). While
- * this is false, no conversation is offered to attach files in Google Chat, and none is uploaded. With an app of an
- * organization, make it true; `google-chat-live-check.ts upload` shows first whether Google agrees.
- */
-export const GOOGLE_CHAT_TAKES_FILES: boolean = false;
 
 /** `upload_unanswered`: nobody answered the first piece of a file. A Worker from before PAN-8250 does that. */
 export type GoogleChatPostReason = IntegrationChatError | IntegrationRequestErrorCode | 'upload_unanswered' | 'unknown';
@@ -105,7 +98,12 @@ export interface GoogleChatApi {
   isOnline(): boolean;
   /** Resolves when every part is posted. */
   post(installationId: string, to: GoogleChatTarget, post: GoogleChatPost, options?: GoogleChatCallOptions): Promise<void>;
-  /** Resolves when the file stands in the space. */
+  /**
+   * Resolves when the file stands in the space: a text file as one message with its whole content, any other as an
+   * attachment. Google takes attachments only from the app of a Google Workspace organization, and ours was made with a
+   * personal account: a trial on 2026-12-31 was refused (docs/GOOGLE-CHAT-LIVE-CHECK.md). So `chat-answer-files.ts`
+   * lets only text files come here. `google-chat-live-check.ts upload` shows whether Google agrees to another app.
+   */
   postFile(installationId: string, to: GoogleChatTarget, file: GoogleChatFilePost, options: { readonly signal: AbortSignal }): Promise<void>;
   /** Resolves with the thread that the card is in, when Google named one. */
   postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<string | null>;
@@ -195,6 +193,13 @@ export function createGoogleChatApi({
       const size = bytes.length;
       // Only the signal ends the waiting.
       const call = <T>(run: () => Promise<T>): Promise<T> => patiently(Infinity, () => unlessAborted(run(), signal), (ms) => unlessAborted(sleep(ms), signal));
+      const post = (message: IntegrationChatMessage | IntegrationChatFile, timeoutMs?: number) =>
+        call(() => send<'post'>(installationId, { op: 'post', postId: postIdOf(key, what, 1), ...to, message }, timeoutMs));
+      const asText = googleChatFileText(name, bytes);
+      if ('text' in asText) {
+        await post({ kind: 'text', text: asText.text });
+        return;
+      }
       let ticket: string | null = null;
       for (let offset = 0; offset < size; offset += uploadPieceBytes) {
         const piece = { op: 'upload', space: to.space, name, size, offset, ticket, data: bytes.subarray(offset, offset + uploadPieceBytes).toString('base64') } as const;
@@ -205,8 +210,7 @@ export function createGoogleChatApi({
         ticket = answer.ticket;
       }
       if (ticket === null) throw new GoogleChatPostError('unknown');
-      const message = { kind: 'file', ticket } as const;
-      await call(() => send<'post'>(installationId, { op: 'post', postId: postIdOf(key, what, 1), ...to, message }, FILE_PIECE_TIMEOUT_MS));
+      await post({ kind: 'file', ticket }, FILE_PIECE_TIMEOUT_MS);
     },
     async postCard(installationId, to, { key, what, card }, { patienceMs = 0 } = {}) {
       const message = { kind: 'card', card } as const;

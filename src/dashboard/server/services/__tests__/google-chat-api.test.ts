@@ -298,10 +298,10 @@ describe('a file', () => {
   });
 });
 
-describe('a file of an answer (PAN-8250)', () => {
+describe('a file of an answer as an attachment (PAN-8250)', () => {
   const PIECE = INTEGRATION_CHAT_LIMITS.uploadPieceBytes;
   const bytes = Buffer.alloc(PIECE * 2 + 7, 'abc');
-  const FILE = { key: KEY, what: 'm1:file:1', name: 'fix.patch', bytes };
+  const FILE = { key: KEY, what: 'm1:file:1', name: 'shot.png', bytes };
   const uploaded = (ticket: string, done = false): Answer => ({ ok: true, answer: { op: 'upload', ticket, done } });
   const taken = (): Answer[] => [uploaded('t.1'), uploaded('t.2'), uploaded('t.3', true)];
   const postFile = (signal = new AbortController().signal, file = FILE): Promise<void> => api.postFile('42', TO, file, { signal });
@@ -314,7 +314,7 @@ describe('a file of an answer (PAN-8250)', () => {
     const calls = frames();
     expect(calls.map((call) => chatCallOf(JSON.parse(JSON.stringify(call))))).toEqual(calls);
     expect(calls.map((call) => (call.op === 'upload' ? [call.offset, call.size, call.ticket, call.name, call.space] : call.op))).toEqual([
-      [0, bytes.length, null, 'fix.patch', 'AAAA'], [PIECE, bytes.length, 't.1', 'fix.patch', 'AAAA'], [PIECE * 2, bytes.length, 't.2', 'fix.patch', 'AAAA'], 'post',
+      [0, bytes.length, null, 'shot.png', 'AAAA'], [PIECE, bytes.length, 't.1', 'shot.png', 'AAAA'], [PIECE * 2, bytes.length, 't.2', 'shot.png', 'AAAA'], 'post',
     ]);
     expect(Buffer.concat(calls.flatMap((call) => (call.op === 'upload' ? [Buffer.from(call.data, 'base64')] : []))).equals(bytes)).toBe(true);
     expect(calls[3]).toEqual({ op: 'post', postId: expect.stringMatching(/^[0-9a-f]{32}$/) as string, ...TO, message: { kind: 'file', ticket: 't.3' } });
@@ -375,5 +375,43 @@ describe('a file of an answer (PAN-8250)', () => {
     answers = [...given];
     expect(await settle(postFile())).toMatchObject({ reason });
     expect(sent).toHaveLength(given.length);
+  });
+});
+
+describe('a text file of an answer (PAN-8250)', () => {
+  const PATCH = Buffer.from('--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n \n-old  \n+\tnew\n ```\n');
+  const FILE = { key: KEY, what: 'm1:file:1', name: 'fix.patch', bytes: PATCH };
+  const postFile = (signal = new AbortController().signal): Promise<void> => api.postFile('42', TO, FILE, { signal });
+
+  it('is one message with the content as it is, and nothing is uploaded', async () => {
+    expect(await settle(postFile())).toBeNull();
+    expect(calls()).toEqual([{ op: 'post', postId: expect.stringMatching(/^[0-9a-f]{32}$/) as string, ...TO, message: { kind: 'text', text: `\`fix.patch\`\n\`\`\`\`\n${String(PATCH)}\`\`\`\`` } }]);
+  });
+
+  it('longer than a part of an answer is still one message', async () => {
+    const bytes = Buffer.from('+const total = 1;\n'.repeat(1_200));
+    expect(bytes.length).toBeGreaterThan(5 * PART_MAX_BYTES);
+    expect(await settle(api.postFile('42', TO, { ...FILE, bytes }, { signal: new AbortController().signal }))).toBeNull();
+    expect(calls().map(textOf)).toEqual([`\`fix.patch\`\n\`\`\`\n${String(bytes)}\`\`\``]);
+  });
+
+  it('is posted with the same id again when its answer was lost, and waits when it is told to', async () => {
+    answers = ['silent'];
+    expect(await settle(postFile())).toMatchObject({ reason: 'timeout' });
+    answers = [refused('try_later', 40)];
+    expect(await settle(postFile())).toBeNull();
+    expect(ids()).toHaveLength(3);
+    expect(new Set(ids()).size).toBe(1);
+  });
+
+  it('is not posted after the signal', async () => {
+    answers = [refused('try_later', 60)];
+    const stop = new AbortController();
+    const outcome = postFile(stop.signal).then(() => null, (error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10_000);
+    stop.abort(new Error('too long'));
+    expect(await outcome).toMatchObject({ message: 'too long' });
+    await vi.runAllTimersAsync();
+    expect(sent).toHaveLength(1);
   });
 });

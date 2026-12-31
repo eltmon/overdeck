@@ -42,7 +42,7 @@ it("chatFileFacts leaves out what a message does not have", () => {
 })
 
 it("chatFileWhyText has words for every reason", () => {
-  const reasons: ChatFileWhy[] = ["drive", "external", "kind", "too_big", "too_many", "not_loaded", "no_right", "no_images", "remote", "not_approved", "outside", "missing", "empty", "secret", "service_kind"]
+  const reasons: ChatFileWhy[] = ["drive", "external", "kind", "too_big", "too_many", "not_loaded", "no_right", "no_images", "remote", "not_approved", "outside", "missing", "empty", "secret", "service_kind", "too_long", "not_exact"]
   const texts = reasons.map(chatFileWhyText)
   expect(new Set(texts).size).toBe(reasons.length)
   expect(chatFileWhyText("too_big")).toContain(`${CHAT_FILE_LIMITS.fileBytes / 1024 / 1024} MB`)

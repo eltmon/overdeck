@@ -7,6 +7,7 @@
  *   kinds, the storage and the sweep are the existing ones. Each call replaces the whole set.
  * - A file must lie in the conversation's folder, its project or its scratch folder, and may not hold a key, a
  *   password or a sign-in. One that is refused stands in the set with its reason.
+ * - For Google Chat only a text file is kept that one message can bring unchanged (`google-chat-file-text.ts`).
  * - Calls for one message run one after the other. `take` ends them: the runner asks for the set when it has
  *   the answer, and a call after that gets 409.
  *
@@ -30,7 +31,7 @@ import { NO_CHAT_FILES, UNNAMED_FILE, type ChatFileLoader, type ChatFiles, type 
 import { lookCommand } from './chat-tie-look.js';
 import { answerFileKey, type ChatTie, type ChatTieProvider, type ChatTies, type TiedMessage } from './chat-ties.js';
 import { isInsidePath } from './file-roots.js';
-import { GOOGLE_CHAT_TAKES_FILES } from './google-chat-api.js';
+import { googleChatFileText, isTextName } from './google-chat-file-text.js';
 import { overdeckHomes } from './outside-files.js';
 
 /** Where the files of a conversation may lie. Relative paths start at `cwd`. */
@@ -43,14 +44,9 @@ export interface AnswerFilesDeps {
   readonly ties: Pick<ChatTies, 'messages' | 'change'>;
   readonly files: Pick<ChatFiles, 'load' | 'forget'>;
   folders(conversation: string): Promise<AnswerFolders>;
-  /** The provider lets Overdeck send files at all. */
-  takesFiles(provider: ChatTieProvider): boolean;
   /** The provider refused files in this place a short time ago (D-6). */
   placeRefuses(door: ChatTieProvider, placeKey: string): boolean;
 }
-
-/** `takesFiles` of the live deps. */
-export const providerTakesFiles = (provider: ChatTieProvider): boolean => provider !== 'google-chat' || GOOGLE_CHAT_TAKES_FILES;
 
 export type AttachResult =
   | { readonly ok: true; readonly set: ChatFileSet; readonly folders: readonly string[] }
@@ -71,9 +67,7 @@ export class AnswerFiles {
 
   /** Why the answer cannot have files; null when it can. */
   refusal(message: TiedMessage, tie: ChatTie): string | null {
-    const service = tie.provider === 'slack' ? 'Slack' : 'Google Chat';
-    if (!this.deps.takesFiles(tie.provider)) return `${service} does not let Overdeck send files, so this answer cannot have any.`;
-    if (this.deps.placeRefuses(tie.provider, tie.place)) return `${service} refused files in this place, so this answer cannot have any.`;
+    if (this.deps.placeRefuses(tie.provider, tie.place)) return `${tie.provider === 'slack' ? 'Slack' : 'Google Chat'} refused files in this place, so this answer cannot have any.`;
     // No door can answer the owner's message without a thread, so nothing could wait for a yes.
     return message.entryId === undefined && lookCommand(message, tie) === null ? 'This answer cannot have files.' : null;
   }
@@ -159,9 +153,6 @@ function refsOf(paths: readonly string[], cwd: string): readonly ChatFileRef[] {
   });
 }
 
-/** The kinds that are no text; the check of the kind reads their first bytes. */
-const NOT_TEXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf']);
-
 function loaderFor(provider: ChatTieProvider, folders: readonly string[]): ChatFileLoader {
   const homes = overdeckHomes();
   return async ({ name, ref }) => {
@@ -171,10 +162,9 @@ function loaderFor(provider: ChatTieProvider, folders: readonly string[]): ChatF
     const extension = extname(name!).toLowerCase();
     if (isAccessFile(location, { overdeckHomes: await homes })) return { why: 'secret' };
     if (bytes.length === 0) return { why: 'empty' };
-    if (!NOT_TEXT.has(extension) && holdsSecret(bytes.toString('utf8'), extension, await homes)) return { why: 'secret' };
-    // The one kind that Google Chat blocks and Overdeck passes on.
-    if (provider === 'google-chat' && extension === '.js') return { why: 'service_kind' };
-    return { bytes };
+    if (isTextName(name!) && holdsSecret(bytes.toString('utf8'), extension, await homes)) return { why: 'secret' };
+    const asText = provider === 'google-chat' ? googleChatFileText(name!, bytes) : null;
+    return asText !== null && 'why' in asText ? { why: asText.why } : { bytes };
   };
 }
 

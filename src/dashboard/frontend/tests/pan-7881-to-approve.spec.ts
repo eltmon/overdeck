@@ -153,14 +153,15 @@ const DIFF = { n: 3, name: 'login-fix.patch', type: 'text/plain', size: PATCH.le
 const ANSWER = { ...ENTRY, kind: 'answer', quoted: null, answerFirst: null, answers: 'Can you send me the patch?', text: 'The login page failed because the session expired. The patch is attached.' };
 const withFiles = (kept: readonly object[], left: readonly object[] = []) => ({ files: kept.length + left.length, attachments: { state: 'ready', kept, left } });
 const STATES = [
-  { name: 'picture', entry: withFiles([SHOT]), button: 'Send with 1 file' },
+  { name: 'picture', entry: { ...withFiles([SHOT]), service: 'slack' }, button: 'Send with 1 file' },
+  // The entry is one of Google Chat.
   { name: 'patch', entry: withFiles([DIFF]), button: 'Send with 1 file' },
-  { name: 'refused-env', entry: withFiles([], [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }]), button: 'Send' },
+  { name: 'refused', entry: withFiles([], [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }, { name: 'login-page.png', why: 'Google Chat takes only text files from Overdeck' }]), button: 'Send' },
   {
-    name: 'google-refused', button: 'Send with 2 files',
+    name: 'not-sent', button: 'Send with 2 files',
     entry: {
-      ...withFiles([SHOT, DIFF]),
-      lastError: "Not sent: Google Chat does not let Overdeck send files to this space. Google allows it only in spaces of the app's own organization, without people from outside. Press Send to try again, or Send without the files.",
+      ...withFiles([SHOT, DIFF]), service: 'slack',
+      lastError: 'Not sent: Overdeck may not send files in this Slack workspace yet. Press Install Slack again in Settings → Anywhere → Integrations. Press Send to try again, or Send without the files.',
     },
   },
 ];
@@ -175,7 +176,10 @@ for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, pho
       const card = page.getByTestId('to-approve-card');
       await expect(card.getByRole('button', { name: button, exact: true })).toBeVisible();
       await expect(card.getByText('Loading…')).toHaveCount(0);
-      if (name === 'patch') await expect(card.getByText('return renew(session)')).toBeVisible();
+      if (name === 'patch') {
+        await expect(card.getByText('return renew(session)')).toBeVisible();
+        await expect(card.getByText('This file goes out as text')).toBeVisible();
+      }
       if (name === 'picture') await expect.poll(() => card.getByRole('img').evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1200);
       // Nothing is cut at the side, and no button lies over another.
       expect(await fitsThePage(page)).toBe(true);
@@ -192,7 +196,7 @@ for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, pho
         for (let box = element.parentElement; box !== null && box !== document.body; box = box.parentElement) box.style.maxHeight = 'none';
       });
       await card.screenshot({ path: `${SHOT_DIR}/pan-8250-${name}-${width}.png` });
-      if (name === 'google-refused') {
+      if (name === 'not-sent') {
         await expect(card.getByRole('button', { name: button, exact: true })).toBeEnabled();
         await card.getByRole('button', { name: 'Send without the files' }).click();
         await expect.poll(() => sent).toEqual([{ revision: 1, withoutFiles: true }]);

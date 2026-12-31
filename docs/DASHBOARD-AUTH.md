@@ -570,7 +570,8 @@ answer to it. Only the token of a conversation may call it (**403**
 `{ kept: [{ name, size }], refused: [{ name, why }], folders, note }`; every call
 replaces the files of the one before, and an empty list takes all back. A file must
 lie in the conversation's folder, its project or its scratch folder, and may not
-hold a key, a password or a sign-in. A message of another conversation answers
+hold a key, a password or a sign-in. For Google Chat it must be a text file that one
+message brings unchanged. A message of another conversation answers
 **404** `unknown-message`; **409** is `answer-made`, `no-files-here` or
 `no-connected-chats`. The MCP tool is `attach_chat_files`. See
 `src/dashboard/server/services/chat-answer-files.ts`.

@@ -4,6 +4,7 @@ import type { IntegrationChatCall } from '../../../../packages/contracts/src/con
 import { INTEGRATION_CHAT_LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import { googleChatForwardBody } from '../../../../packages/contracts/src/google-chat.ts';
 import { INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
+import { FILE_TEXT_MAX_BYTES, googleChatFileText } from '../../../../src/dashboard/server/services/google-chat-file-text.js';
 import { ACCOUNT_A, ADA, chatServiceAccount, CY, ENV_1, googleChatApi, googleChatWorld, messageEvent, SPACE } from './google-chat-harness.ts';
 
 type Json = Record<string, unknown>;
@@ -53,6 +54,24 @@ const answerOf = ({ status, body }: Result): Json => {
   return body['answer'] as Json;
 };
 const no = (error: string, retryAfterSeconds: number | null = null) => ({ status: 200, body: { ok: false, error, retryAfterSeconds } });
+
+// The other end of `google-chat-file-text.ts`: what it lets through, the Worker must neither change nor refuse.
+describe('a text file as a message', () => {
+  const around = Buffer.byteLength(JSON.stringify((googleChatFileText('a.patch', Buffer.from('\n')) as { text: string }).text));
+  it.each([
+    ['blank context lines, tabs, backticks and spaces at the end', '--- a/x\n+++ b/x\n@@ -1,4 +1,4 @@\n \n-old  \t\n+\t`new`   \n ```sh\n ```\n\n'],
+    ['as long as allowed', `${'x'.repeat(FILE_TEXT_MAX_BYTES - around)}\n`],
+    ['as long as allowed, of quotes and tabs', `${'"\t'.repeat((FILE_TEXT_MAX_BYTES - around) / 4 - 1)}\n`],
+  ])('reaches Google unchanged: %s', async (_what, content) => {
+    const t = await connected();
+    const message = googleChatFileText('a.patch', Buffer.from(content)) as { text: string };
+    answerOf(await t.chat({ op: 'post', postId: 'f1', space: SPACE, thread: 't_1', viewer: null, message: { kind: 'text', text: message.text } }));
+    const [posted] = google.messages();
+    expect(posted!.body).toEqual({ text: message.text, markupSyntax: 'MARKUP_SYNTAX_MARKDOWN', thread: { name: `spaces/${SPACE}/threads/t_1` } });
+    expect(String(posted!.body['text'])).toContain(content);
+    expect(logs.join()).not.toContain('a.patch');
+  });
+});
 
 describe('the call `upload`', () => {
   it('sends 700 KiB in three pieces and posts one message with the file and no text (AC-1)', async () => {

@@ -272,11 +272,21 @@ describe('a card of To approve', () => {
     it('shows the picture, the text of the patch and why a file is not attached', async () => {
       vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
       vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
-      await show(feedOf(answer()), undefined, { '/api/to-approve/x/files/1': 'picture', '/api/to-approve/x/files/2': PATCH });
+      await show(feedOf(answer(KEPT, { service: 'slack' })), undefined, { '/api/to-approve/x/files/1': 'picture', '/api/to-approve/x/files/2': PATCH });
       expect(await screen.findByRole('img', { name: 'shot.png' })).toHaveAttribute('src', 'blob:shot');
       expect((await screen.findByText((shown) => shown.startsWith('--- a/login.ts'))).textContent).toBe(PATCH);
       expect(screen.getByRole('list', { name: 'Files that are not attached' })).toHaveTextContent('Not attached: .env (it may hold a key, a password or a sign-in)');
-      expect(screen.getByText('Everybody in the space can open these files. Look at each one before you send it.')).toBeInTheDocument();
+      expect(screen.getByText('Everybody in the channel can open these files. Look at each one before you send it.')).toBeInTheDocument();
+    });
+
+    it('says in Google Chat that a file goes out as text', async () => {
+      await show(feedOf(answer([KEPT[1]!], { service: 'google-chat' })), undefined, { '/api/to-approve/x/files/2': PATCH });
+      expect(screen.getByText('This file goes out as text: a message with its name and its whole content, which everybody in the space can read. Look at it before you send it.')).toBeInTheDocument();
+      expect(await screen.findByText((shown) => shown.startsWith('--- a/login.ts'))).toBeInTheDocument();
+      expect(buttons()[0]).toBe('Send with 1 file');
+      cleanup();
+      await show(feedOf(answer([KEPT[1]!, { ...KEPT[1]!, n: 3, name: 'notes.md' }], { service: 'google-chat' })));
+      expect(screen.getByText('These files go out as text: one message for each, with its name and its whole content, which everybody in the space can read. Look at each one before you send it.')).toBeInTheDocument();
     });
 
     it('names the number on the button and sends the files that are shown', async () => {
@@ -301,7 +311,7 @@ describe('a card of To approve', () => {
     it('is sent as before when no file was kept', async () => {
       const { sent } = await show(feedOf(answer([])));
       expect(buttons()).toEqual(['Send', 'Edit', 'Do not send']);
-      expect(screen.getByTestId('to-approve-card')).not.toHaveTextContent('Everybody in the');
+      expect(screen.getByTestId('to-approve-card')).not.toHaveTextContent(/everybody in the/i);
       click('Send');
       await waitFor(() => expect(sent[0]?.body).toEqual({ revision: 1, withFiles: true }));
     });

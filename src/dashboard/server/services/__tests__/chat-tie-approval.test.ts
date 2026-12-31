@@ -202,7 +202,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
     const status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), takesFiles: () => true, placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });

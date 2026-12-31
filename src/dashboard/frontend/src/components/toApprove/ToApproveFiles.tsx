@@ -2,7 +2,8 @@
  * The files of an entry of "To approve" (PAN-7891): a picture as a picture, the start of a text file, and
  * the rest by name, kind and size. The owner approves the bytes that are shown here.
  *
- * An answer of Overdeck can have files too (PAN-8250): the ones that its conversation named, which go to the place.
+ * An answer of Overdeck can have files too (PAN-8250): the ones that its conversation named, which go to the place. In
+ * Google Chat each one goes out as text, as a message with its whole content.
  *
  * Somebody else sent them or a model named them, so text is React text and never HTML, and nothing is opened in the page. A file
  * comes through `fetch`, because an `<img>` with the route's address does not pass the phone's secure channel.
@@ -102,7 +103,11 @@ export function ToApproveFiles({ entry: { id, kind, service, files, attachments 
   return (
     <div className="space-y-1.5">
       {answer && kept.length > 0 && (
-        <p className="text-xs text-foreground">{`Everybody in the ${service === 'slack' ? 'channel' : 'space'} can open ${kept.length === 1 ? 'this file. Look at it' : 'these files. Look at each one'} before you send it.`}</p>
+        <p className="text-xs text-foreground">
+          {service === 'google-chat'
+            ? `${kept.length === 1 ? 'This file goes out as text: a message with its name and its' : 'These files go out as text: one message for each, with its name and its'} whole content, which everybody in the space can read. Look at ${kept.length === 1 ? 'it' : 'each one'} before you send it.`
+            : `Everybody in the channel can open ${kept.length === 1 ? 'this file. Look at it' : 'these files. Look at each one'} before you send it.`}
+        </p>
       )}
       {kept.length > 0 && <ul aria-label="Files that go along" className="space-y-1.5">{kept.map((file) => <FileRow key={file.n} entryId={id} file={file} />)}</ul>}
       {left.length > 0 && (

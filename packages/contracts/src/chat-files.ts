@@ -24,7 +24,9 @@ export interface ChatFileRef {
 export type ChatFileWhy =
   | "drive" | "external" | "kind" | "too_big" | "too_many" | "not_loaded" | "no_right" | "no_images" | "remote" | "not_approved"
   // Only of a file that a conversation names for its answer (PAN-8250).
-  | "outside" | "missing" | "empty" | "secret" | "service_kind"
+  | "outside" | "missing" | "empty" | "secret"
+  // And only in Google Chat, where a file goes out as the text of a message.
+  | "service_kind" | "too_long" | "not_exact"
 
 const WHY_TEXT: Readonly<Record<ChatFileWhy, string>> = {
   drive: "it is in Google Drive",
@@ -42,7 +44,9 @@ const WHY_TEXT: Readonly<Record<ChatFileWhy, string>> = {
   missing: "there is no such file",
   empty: "it is empty",
   secret: "it may hold a key, a password or a sign-in",
-  service_kind: "Google Chat does not take this kind of file",
+  service_kind: "Google Chat takes only text files from Overdeck",
+  too_long: "it is too long for one message in Google Chat",
+  not_exact: "a message in Google Chat would change it, for example its Windows line breaks",
 }
 
 /** The reason as the thread and the card in "To approve" show it. */

@@ -79,7 +79,6 @@ let enabled: boolean;
 /** Its harness has the tool that names files, and the provider refused files in the place. */
 let canAttach: boolean;
 let placeRefuses: boolean;
-let takesFiles: boolean;
 let ties: ChatTies;
 let files: ChatFiles;
 let loads: MockInstance<ChatFiles['load']>;
@@ -172,7 +171,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), takesFiles: () => takesFiles, placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -243,7 +242,6 @@ beforeEach(async () => {
   enabled = true;
   canAttach = true;
   placeRefuses = false;
-  takesFiles = true;
   others = [];
   open();
   register();
@@ -304,8 +302,8 @@ describe('the round trip', () => {
 describe('files with the answer (PAN-8250)', () => {
   const HOW_TO_ATTACH = 'You can send files with this answer, for example a finished patch: before your turn ends, call the tool attach_chat_files with message "';
   const INSTEAD =
-    'If somebody needs one, say that you cannot send it here, name the file, and say where they find it: a link if it is online already, else its path inside the project on the computer of your operator, never a full path. Do not put a file online for this unless your operator agreed. You may put a short patch into the answer as a code block.';
-  const NO_CLAIM = 'Never say that your operator has a file for them, as if it had been delivered.';
+    'say that you cannot send it here, name the file, and say where they find it: a link if it is online already, else its path inside the project on the computer of your operator, never a full path. Do not put a file online for this unless your operator agreed.';
+  const NO_CLAIM = 'Never say that a file is ready, or that your operator has it for them, when you did not send it.';
 
   it('tells the conversation how to attach files, with the id of the message', async () => {
     await tie();
@@ -318,9 +316,21 @@ describe('files with the answer (PAN-8250)', () => {
     expect(message).not.toContain(INSTEAD);
   });
 
+  it('tells the conversation in Google Chat which files go out as text, and what to do with the others', async () => {
+    await tie('google-chat');
+    await say('may I have the patch?', 'google-chat');
+    await passes(1);
+    const { message } = delivered[0]!;
+    expect(message).toContain(
+      'You can send text files with this answer: a patch, a diff, txt, md, json, csv or source code, each up to about 25 KB and at most 10. ' +
+        `To send them, before your turn ends, call the tool attach_chat_files with message "${(await only()).id}" and the paths. ` +
+        'Each one goes out as a message of its own with its whole content in a code block, so do not repeat it in your answer. A path in your text sends nothing.',
+    );
+    expect(message).toContain(`Any other file, such as a picture or a PDF, and a longer text cannot go. If somebody needs one, or the tool refuses a file, ${INSTEAD} ${NO_CLAIM}`);
+  });
+
   it.each<[string, string, () => void, Partial<TieSaid>]>([
     ['its harness has no overdeck server', 'You cannot send files with this answer.', () => { canAttach = false; }, {}],
-    ['the provider takes none from Overdeck', 'Slack does not let Overdeck send files, so this answer cannot have any.', () => { takesFiles = false; }, {}],
     ['the provider refused files in the place', 'Slack refused files in this place, so this answer cannot have any.', () => { placeRefuses = true; }, {}],
     ["the owner's message has no thread", 'This answer cannot have files.', () => undefined, { thread: null }],
   ])('says why no files can be sent, and what to do instead, when %s', async (_when, why, arrange, more) => {
@@ -329,7 +339,7 @@ describe('files with the answer (PAN-8250)', () => {
     await say('may I have the patch?', 'slack', more);
     await passes(1);
     const { message } = delivered[0]!;
-    expect(message).toContain(`${why} ${INSTEAD} ${NO_CLAIM}`);
+    expect(message).toContain(`${why} If somebody needs one, ${INSTEAD} You may put a short patch into the answer as a code block. ${NO_CLAIM}`);
     expect(message).not.toContain('attach_chat_files');
   });
 });

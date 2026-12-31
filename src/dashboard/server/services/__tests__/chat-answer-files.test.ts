@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { getAgentTmpDir, shortScratchName } from '../../../../lib/agent-tmpdir.js';
 import { encodeClaudeProjectDir } from '../../../../lib/runtimes/storage/claude-code.js';
-import { AnswerFiles, answerFolders, providerTakesFiles, type AttachResult } from '../chat-answer-files.js';
+import { AnswerFiles, answerFolders, type AttachResult } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { answerFileKey, ChatTies, ChatTieStore, type ChatTie, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 
@@ -22,14 +22,13 @@ let files: ChatFiles;
 let ties: ChatTies;
 let answers: AnswerFiles;
 let refusing: string[];
-let takes: (provider: ChatTieProvider) => boolean;
 
 function open(): void {
   files = new ChatFiles({ root: () => join(dir, 'chat-files') });
   ties = new ChatTies({
     store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs: { get: async () => null }, files, queued: () => undefined, now: () => 1, newId: () => `id-${(next += 1)}`,
   });
-  answers = new AnswerFiles({ ties, files, folders: async () => ({ cwd: project, folders: [project, scratch] }), takesFiles: (provider) => takes(provider), placeRefuses: (door, place) => refusing.includes(`${door} ${place}`) });
+  answers = new AnswerFiles({ ties, files, folders: async () => ({ cwd: project, folders: [project, scratch] }), placeRefuses: (door, place) => refusing.includes(`${door} ${place}`) });
 }
 
 /** A message that otter answers now. */
@@ -60,7 +59,6 @@ beforeEach(async () => {
   await mkdir(scratch);
   next = 0;
   refusing = [];
-  takes = () => true;
   open();
 });
 afterEach(async () => {
@@ -113,22 +111,34 @@ describe('what is refused', () => {
     await symlink(outside, join(project, 'link.md'));
     await symlink(join(dir, 'elsewhere'), join(project, 'linked'));
     await put('empty.txt', '');
-    await put('app.js', 'let a = 1');
     await put('tool.exe', 'MZ');
     await put('folder/x.txt', 'x');
     const big = await put('big.txt', 'x');
     await truncate(big, 5_242_881);
-    const result = await answers.attach('otter', id, [outside, 'link.md', 'linked/plan.md', 'gone.md', 'empty.txt', 'folder', 'big.txt', 'app.js', 'tool.exe']);
+    const result = await answers.attach('otter', id, [outside, 'link.md', 'linked/plan.md', 'gone.md', 'empty.txt', 'folder', 'big.txt', 'tool.exe']);
     expect(kept(result)).toEqual([]);
     expect(left(result)).toEqual({
-      'plan.md': 'outside', 'link.md': 'outside', 'plan (2).md': 'outside', 'gone.md': 'missing', 'empty.txt': 'empty', folder: 'missing', 'big.txt': 'too_big', 'app.js': 'service_kind', 'tool.exe': 'kind',
+      'plan.md': 'outside', 'link.md': 'outside', 'plan (2).md': 'outside', 'gone.md': 'missing', 'empty.txt': 'empty', folder: 'missing', 'big.txt': 'too_big', 'tool.exe': 'kind',
     });
     // The answer still waits for the owner, who sees what was refused.
     expect((await messageOf(id)).attached).toBe(true);
-    for (let n = 1; n <= 9; n += 1) expect(await files.read(answerFileKey(tie, id), n)).toBeNull();
+    for (let n = 1; n <= 8; n += 1) expect(await files.read(answerFileKey(tie, id), n)).toBeNull();
   });
 
-  it('refuses the eleventh file, and takes a .js file for Slack', async () => {
+  it('keeps for Google Chat only text that one message brings unchanged, and for Slack the rest too', async () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(8)]);
+    await put('fix.patch');
+    await put('app.js', 'let a = 1');
+    await put('shot.png', png);
+    await put('windows.patch', PATCH.replaceAll('\n', '\r\n'));
+    await put('long.log', 'x'.repeat(28_000));
+    const names = ['fix.patch', 'app.js', 'shot.png', 'windows.patch', 'long.log'];
+    const inGoogle = await answers.attach('otter', (await asked()).id, names);
+    expect([kept(inGoogle), left(inGoogle)]).toEqual([['fix.patch', 'app.js'], { 'shot.png': 'service_kind', 'windows.patch': 'not_exact', 'long.log': 'too_long' }]);
+    expect(kept(await answers.attach('otter', (await asked('slack')).id, names))).toEqual(names);
+  });
+
+  it('refuses the eleventh file', async () => {
     const { id } = await asked('slack');
     const names = Array.from({ length: 11 }, (_, n) => `f${n}.js`);
     for (const name of names) await put(name, 'let a = 1');
@@ -214,14 +224,6 @@ describe('who may name files, and until when', () => {
     };
     expect(kept(await answers.attach('otter', id, ['fix.patch']))).toEqual(['fix.patch']);
     expect(await messageOf(id)).toMatchObject({ state: 'sent', attached: true });
-  });
-
-  it('answers 409 in Google Chat, which takes no files from the app of a personal account, and not in Slack', async () => {
-    takes = providerTakesFiles;
-    const { tie, id } = await asked();
-    expect(await answers.attach('otter', id, ['fix.patch'])).toEqual({ ok: false, status: 409, code: 'no-files-here', error: 'Google Chat does not let Overdeck send files, so this answer cannot have any.' });
-    expect(files.view(answerFileKey(tie, id))).toBeNull();
-    expect(kept(await answers.attach('otter', (await asked('slack')).id, ['fix.patch']))).toEqual(['fix.patch']);
   });
 
   it("answers 409 in a place that refused files, and for the owner's message without a thread, but not for one that was approved", async () => {
