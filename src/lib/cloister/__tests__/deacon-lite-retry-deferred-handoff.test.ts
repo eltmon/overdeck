@@ -565,6 +565,26 @@ describe('retryDeferredHandoffs', () => {
         expect(emitFinalRecovery).toHaveBeenCalledExactlyOnceWith({ operation: 'agent-start', issueId: ISSUE, message: expect.stringContaining(text) });
       });
 
+      it('stands down only once the row is out, and starts no agent in between', async () => {
+        await tick(2);
+        await tick(4);
+        getAgentState.mockImplementation((id: string) => (id === 'agent-pan-4155' ? { id, status: 'stopped', paused: true } : null));
+        emitFinalRecovery.mockResolvedValueOnce(false);
+        await tick(1);
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried' });
+        await tick(1);
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+        expect(emitFinalRecovery).toHaveBeenCalledTimes(2);
+        expect(spawn).toHaveBeenCalledTimes(2);
+      });
+
+      it('does not blame the containers for a give-up that something else caused', async () => {
+        spawn.mockResolvedValue(refused);
+        for (let minute = 0; minute < 125; minute += 1) await tick(1);
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'gave-up' } });
+        expect(emitFinalFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: expect.stringContaining('the work agent never started') }));
+      });
+
       it('writes no row for guardrail refusals', async () => {
         spawn.mockResolvedValue(refused);
         for (const minutes of [2, 4, 8, 16]) await tick(minutes);

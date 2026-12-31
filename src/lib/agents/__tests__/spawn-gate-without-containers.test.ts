@@ -86,4 +86,19 @@ describe('a work start whose containers cannot be started (PAN-8174)', () => {
     expect(mocks.rebuild).not.toHaveBeenCalled();
     expect(fallbacks()).toEqual([]);
   });
+
+  it('is refused on a low disk also on cooldown and after three attempts', async () => {
+    const refused = async () => {
+      mocks.diskHold = 'Disk low: only 2.0 GiB free';
+      await expect(start('PAN-81744')).rejects.toThrow('Disk low');
+      mocks.diskHold = null;
+    };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await start('PAN-81744');
+      await refused(); // on cooldown, then with the attempts spent
+      await vi.advanceTimersByTimeAsync(16 * 60_000);
+    }
+    await refused();
+    expect(mocks.rebuild).toHaveBeenCalledTimes(3);
+  });
 });

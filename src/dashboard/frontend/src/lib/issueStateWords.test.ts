@@ -212,6 +212,12 @@ describe('issueStateWords (PAN-7616)', () => {
       expect(says({ state: 'planned', workStart: waits({ held: true }) }).sentence).toBe(sentence);
     });
 
+    it('takes the place of a stalled standing, which names no reason', () => {
+      const standing = { kind: 'stalled', text: 'Stalled: no agent since Dec 26', title: 't', sinceMs: 5 } as const;
+      expect(says({ state: 'working', workStart: waits() }, { standing })).toEqual(WORDS);
+      expect(says({ state: 'working', workStart: waits() }, { standing, agentLive: true }).text).toBe(standing.text);
+    });
+
     it('gives way to an agent, a standing and every other refusal', () => {
       expect(says({ state: 'working', workStart: waits() }, { agentLive: true }).text).toBe('Building');
       expect(says({ state: 'working', workStart: waits() }, { standing: { kind: 'building', text: 'Building: Fix login', title: 't' } }).text).toBe('Building: Fix login');

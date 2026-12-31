@@ -313,23 +313,25 @@ function formatGib(bytes: number): string {
   return (bytes / 1024 ** 3).toFixed(1);
 }
 
+/** What became of the stopped stack's Docker network. `failed`: a release was tried, so the containers may be gone. */
+type NetworkRelease = 'kept' | 'released' | 'failed';
+
 function reclaimActivityDetails(
   issueId: string,
   names: readonly string[],
   memoryBytes: number,
   head: QualityGateQueueEntry,
   failed: readonly string[],
-  networkReleased: boolean,
+  network: NetworkRelease,
 ): string {
   const forIssue = head.issueId ? ` for ${head.issueId}` : '';
   const failedText = failed.length > 0 ? ` docker stop failed for ${failed.join(', ')}.` : '';
-  // A stack whose network was given back has no containers left to `docker start`.
-  const byHand = networkReleased
-    ? `pan workspace up ${issueId}. Its Docker network was given back.`
-    : `docker start ${names.join(' ')}.`;
+  // After a release there may be no containers left to `docker start`.
+  const byHand = network === 'kept' ? `docker start ${names.join(' ')}.` : `pan workspace up ${issueId}.`;
+  const networkText = network === 'released' ? ' Its Docker network was given back.' : '';
   return `Stopped ${names.join(', ')} (${formatGib(memoryBytes)} GiB) to free memory for the starved gate queue `
     + `(${head.gateName}${forIssue} is waiting). They start again when ${issueId} next needs them; `
-    + `to start them by hand: ${byHand}${failedText}`;
+    + `to start them by hand: ${byHand}${networkText}${failedText}`;
 }
 
 /** The reclaim poll, steps 1–9 of WI-12. */
@@ -391,7 +393,7 @@ export async function runStackReclaimPoll(
 
   // 8–9: re-check, journal, read back and stop, all under the stack lock.
   let entered = false;
-  let outcome: { kind: 'idle'; reason: string } | { kind: 'stopped'; stopped: string[]; failed: string[]; networkReleased: boolean; head: QualityGateQueueEntry };
+  let outcome: { kind: 'idle'; reason: string } | { kind: 'stopped'; stopped: string[]; failed: string[]; network: NetworkRelease; head: QualityGateQueueEntry };
   try {
     outcome = await deps.withLock(stackLockPath(chosen.workspacePath), async () => {
       entered = true;
@@ -431,15 +433,16 @@ export async function runStackReclaimPoll(
           console.warn(`[stack-reclaim] docker stop ${container.name} (${container.id}) failed: ${result.error}`);
         }
       }
-      let networkReleased = false;
+      let network: NetworkRelease = 'kept';
       if (failed.length === 0) {
         try {
-          networkReleased = (await deps.releaseNetworks(chosen.composeProject)).length > 0;
+          if ((await deps.releaseNetworks(chosen.composeProject)).length > 0) network = 'released';
         } catch (error) {
+          network = 'failed';
           console.warn(`[stack-reclaim] ${chosen.issueId}: the Docker network of ${chosen.composeProject} was not given back:`, error instanceof Error ? error.message : String(error));
         }
       }
-      return { kind: 'stopped' as const, stopped, failed, networkReleased, head: checked.head };
+      return { kind: 'stopped' as const, stopped, failed, network, head: checked.head };
     });
   } catch (error) {
     if (!entered) return idle('lock-busy');
@@ -453,7 +456,7 @@ export async function runStackReclaimPoll(
     audience: 'timeline',
     issueId: chosen.issueId,
     message: `stack-reclaimed: ${chosen.issueId}`,
-    details: reclaimActivityDetails(chosen.issueId, chosen.containers.map((c) => c.name), chosen.memoryBytes, outcome.head, outcome.failed, outcome.networkReleased),
+    details: reclaimActivityDetails(chosen.issueId, chosen.containers.map((c) => c.name), chosen.memoryBytes, outcome.head, outcome.failed, outcome.network),
   });
   state.restoreIndex.set(chosen.issueId, chosen.workspacePath);
   return { kind: 'reclaimed', issueId: chosen.issueId, stopped: outcome.stopped, failed: outcome.failed };

@@ -120,7 +120,9 @@ export function stackSpawnRefusalDetail(err: unknown): string | undefined {
 /** The line of a failed `docker compose` run that says why, e.g. the daemon's refusal. */
 function summarizeRebuildError(error: string): string {
   const lines = error.split('\n').map((line) => line.trim()).filter(Boolean);
-  return lines.findLast((line) => /error|failed/i.test(line) && !line.startsWith('Command failed:'))
+  // A failed eviction adds its own line after Docker's; the full pool is the reason (PAN-8174).
+  return lines.findLast((line) => isBridgePoolExhaustedError(line))
+    ?? lines.findLast((line) => /error|failed/i.test(line) && !line.startsWith('Command failed:'))
     ?? lines[0]
     ?? error;
 }
@@ -290,6 +292,12 @@ export async function assertWorkspaceStackHealthyForSpawn(
     throw new Error(thrown, cause ? { cause } : undefined);
   };
 
+  // The hold protects the disk, not the containers, so no project setting passes it (PAN-8174).
+  if (role === 'work' && hostFallbackEligible) {
+    const hold = await resolveIssueStackDiskHold(issueId);
+    if (hold) throw new Error(hold);
+  }
+
   if (record.attempts >= SPAWN_STACK_REBUILD_MAX_ATTEMPTS) {
     if (hostFallbackEligible) {
       fallbackToHost(`rebuild exhausted after ${record.attempts} attempts`);
@@ -338,7 +346,6 @@ export async function assertWorkspaceStackHealthyForSpawn(
   // PAN-4961: a rebuild that would breach the disk floor is held; it counts no attempt.
   const diskHold = await resolveIssueStackDiskHold(issueId);
   if (diskHold) {
-    // The hold protects the disk, not the containers, so no project setting passes it (PAN-8174).
     if (role !== 'work') { fallbackToHost(diskHold); return; }
     throw new Error(diskHold);
   }

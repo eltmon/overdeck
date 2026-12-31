@@ -89,6 +89,14 @@ describe('assertWorkspaceStackHealthyForSpawn on a stack with no containers (PAN
     expect((err as Error).message).toContain('all predefined address pools have been fully subnetted');
   });
 
+  it('keeps the full pool as the reason when the eviction failed too (PAN-8174)', async () => {
+    mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({
+      success: false,
+      error: `${COMPOSE_FAILURE}\nNo stopped workspace stack could be brought down to free a network (down-failed: Resource is still in use).`,
+    }));
+    expect(stackSpawnRefusalDetail(await refusal('PAN-67489'))).toContain('all predefined address pools have been fully subnetted');
+  });
+
   it('a pool-exhausted rebuild spends no attempt and no cooldown, so the call after a network frees rebuilds', async () => {
     mocks.rebuildWorkspaceStack
       .mockReturnValueOnce(Effect.succeed({ success: false, error: COMPOSE_FAILURE }))

@@ -300,6 +300,10 @@ describe('deriveBlocker (D11)', () => {
     const waits = { status: 'not-started', at, error: 'fully subnetted', waitsFor: 'docker-network' } as const;
     expect(deriveBlocker(facts({ attention: 'work-not-started', workStart: { ...waits, nextRetryAt: at } }))?.text).toBe('waits for room in Docker, retrying at 13:05');
     expect(deriveBlocker(facts({ attention: 'work-not-started', workStart: waits }))?.text).toBe('waits for room in Docker');
+    // The first refusal raises no attention yet, and the start only waits.
+    const first = { ...waits, status: 'retrying', nextRetryAt: at } as const;
+    expect(deriveBlocker(facts({ workStart: first }))).toEqual({ kind: 'start-failed', severity: 'waiting', text: 'waits for room in Docker, retrying at 13:05', action: 'start-issue' });
+    expect(deriveBlocker(facts({ workStart: first, panes: liveWork }))?.text).not.toBe('waits for room in Docker, retrying at 13:05');
   });
 
   it('rule 5: pr-outside-pipeline shows the first sentence of the fix', () => {

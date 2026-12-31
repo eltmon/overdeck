@@ -474,7 +474,10 @@ describe('stack reclaim timer (PAN-5623 WI-12)', () => {
 
     const failedRelease = world({ releaseNetworks: vi.fn(async () => { throw new Error('network remains'); }) });
     await expect(runStackReclaimPoll(failedRelease.deps, createStackReclaimState())).resolves.toMatchObject({ kind: 'reclaimed', failed: [] });
-    expect(failedRelease.deps.emitActivity.mock.calls[0]![0].details).toContain('docker start');
+    // The release may have removed the containers already, so `docker start` could find none.
+    const details = failedRelease.deps.emitActivity.mock.calls[0]![0].details as string;
+    expect(details).toContain('to start them by hand: pan workspace up MIN-1144.');
+    expect(details).not.toMatch(/docker start|given back/);
   });
 
   it('stops one issue per poll', async () => {

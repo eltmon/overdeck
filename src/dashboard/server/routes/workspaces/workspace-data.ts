@@ -380,7 +380,7 @@ export async function readWorkspaceStackHealth(issueIds: readonly string[]): Pro
     request.kind === 'local' && Boolean(request.projectConfig.workspace?.docker?.compose_template)
   )
     ? await Effect.runPromise(
-        collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
+        collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => null)),
       )
     : undefined;
 
@@ -392,8 +392,9 @@ export async function readWorkspaceStackHealth(issueIds: readonly string[]): Pro
     const stackHealth = await Effect.runPromise(getWorkspaceStackHealth(request.normalizedIssueId, {
       projectConfig: { ...request.projectConfig, path: request.projectPath },
       workspacePath: request.workspacePath,
-      containers,
-      reclaimAware: true,
+      containers: containers === null ? [] : containers,
+      // A failed listing says nothing about a stack that was removed on purpose.
+      reclaimAware: containers !== null,
     }));
 
     return [request.normalizedIssueId, {

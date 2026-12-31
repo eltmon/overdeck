@@ -162,6 +162,9 @@ function waitsForDockerWords(workStart: NonNullable<DerivedIssueState['workStart
 /** Before the review: who works on it, or why nobody does. */
 function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInput): IssueStateWords {
   const agentBuilds = agentBuildsWords(issue);
+  // The commits of the plan can make the state `working` or the issue stalled before any work started.
+  const dockerWait = derived?.workStart?.waitsFor && !(agentLive ?? derived.agentLive) ? waitsForDockerWords(derived.workStart) : null;
+  if (dockerWait && standing?.kind === 'stalled') return dockerWait;
   if (standing) {
     const says = standing.kind === 'planning' ? PLANNING
       : agentLive ? agentBuilds
@@ -171,8 +174,7 @@ function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInpu
   }
   // A live planner makes the state `working`.
   if (derived?.plan === 'planning' && (derived.state === 'working' || derived.state === 'planned')) return PLANNING;
-  // The commits of the plan can make the state `working` before any work started.
-  if (derived?.workStart?.waitsFor && !(agentLive ?? derived.agentLive)) return waitsForDockerWords(derived.workStart);
+  if (dockerWait) return dockerWait;
   if (derived?.state === 'working') {
     return {
       text: ISSUE_WORDS.building,

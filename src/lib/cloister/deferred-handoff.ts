@@ -382,8 +382,7 @@ async function retryOne(input: {
   const latest = lastPipelineEntry(workspacePath, 'handoff.');
   if (latest?.at !== input.lastEntry.at || latest?.type !== input.lastEntry.type) return null;
   if (standDown) {
-    await standDownHandoff(workspacePath, issueId, schedule, standDown, deps);
-    return `stood down: ${standDown}`;
+    return await standDownHandoff(workspacePath, issueId, schedule, standDown, standDown, deps);
   }
 
   // PAN-7396: the time a low-data start holds the hand-off does not count against its window.
@@ -402,8 +401,9 @@ async function retryOne(input: {
         : schedule.reason === 'start-blocked'
           ? 'a live pane for the work agent still blocked the start'
           : 'spawn guardrails still refused the work agent');
-    const byContainers = consentHold === null && (schedule.lastSkipReason ?? schedule.reason) === 'stack-unhealthy';
-    await giveUpHandoff(workspacePath, issueId, schedule, byContainers ? 'stack-unhealthy' : schedule.reason, message, deps);
+    // What refused the last retry, which can differ from what deferred the hand-off.
+    const refusedBy = consentHold !== null ? 'consent' : schedule.lastSkipReason ?? schedule.reason;
+    await giveUpHandoff(workspacePath, issueId, schedule, refusedBy, message, deps);
     return `gave up after ${schedule.attempt} retries`;
   }
   if (consentHold) {
@@ -447,8 +447,7 @@ async function retryOne(input: {
   const skipReason = result.skippedReason ?? 'spawn-failed';
   const error = result.error ?? `Work agent startup failed: ${skipReason}`;
   if (STAND_DOWN_SKIP_REASONS.has(skipReason)) {
-    await standDownHandoff(workspacePath, issueId, schedule, `the spawn was refused as ${skipReason}: ${error}`, deps);
-    return `stood down: ${skipReason}`;
+    return await standDownHandoff(workspacePath, issueId, schedule, `the spawn was refused as ${skipReason}: ${error}`, skipReason, deps);
   }
   if (GIVE_UP_SKIP_REASONS.has(skipReason)) {
     await giveUpHandoff(workspacePath, issueId, { ...schedule, attempt }, skipReason, error, deps);
@@ -503,21 +502,25 @@ async function standDownHandoff(
   issueId: string,
   schedule: DeferredHandoffSchedule,
   reason: string,
+  label: string,
   deps: RetryDeferredHandoffsDeps,
-): Promise<void> {
+): Promise<string> {
+  const message = `${issueId} deferred work-agent start no longer retried: ${reason}`;
+  if (schedule.announced) {
+    // Nothing else takes the row out of Needs you: a pause, for one, clears no row. So the hand-off
+    // stays open until the row is out, and the next pass tries again.
+    const cleared = await (deps.emitFinalRecovery ?? emitFinalRecovery)({ operation: 'agent-start', issueId, message });
+    if (!cleared) return `stand-down waits: its Needs you row could not be taken out (${label})`;
+  } else {
+    (deps.emitActivity ?? emitActivityEntry)({ source: 'plan', level: 'info', audience: 'timeline', message, issueId });
+  }
   appendPipelineEntry(workspacePath, {
     type: 'handoff.abandoned',
     issueId,
     source: 'deacon-lite',
     data: { deferredAt: schedule.deferredAt, attempt: schedule.attempt, outcome: 'stood-down', reason },
   });
-  const message = `${issueId} deferred work-agent start no longer retried: ${reason}`;
-  if (schedule.announced) {
-    // Nothing else takes the row out of Needs you: a pause, for one, clears no row.
-    await (deps.emitFinalRecovery ?? emitFinalRecovery)({ operation: 'agent-start', issueId, message });
-    return;
-  }
-  (deps.emitActivity ?? emitActivityEntry)({ source: 'plan', level: 'info', audience: 'timeline', message, issueId });
+  return `stood down: ${label}`;
 }
 
 async function giveUpHandoff(

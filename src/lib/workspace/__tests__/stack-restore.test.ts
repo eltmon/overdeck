@@ -273,10 +273,29 @@ describe('restore of a stack whose containers were removed (PAN-8174)', () => {
     expect(restored()).toHaveLength(0);
   });
 
-  it('starts what is there when one container of the project is left', async () => {
+  it('creates the missing ones again when one container of the project is left, and starts that one', async () => {
     reclaim([API, FE]);
     const w = world([container(API, 'exited')], { findComposeFile: () => COMPOSE });
-    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [API], missing: [FE] });
+    w.recreateStack.mockImplementation(async () => {
+      w.listContainers.mockResolvedValue([container(API, 'exited'), container(FE, 'running')]);
+      return { ok: true };
+    });
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [FE, API], missing: [] });
+    expect(w.startContainer).toHaveBeenCalledExactlyOnceWith(API);
+  });
+
+  it('closes the entry when a container of the ui profile is still missing afterwards', async () => {
+    reclaim([API, FE]);
+    const w = world([container(API, 'running')], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockResolvedValue({ ok: true });
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [], alreadyRunning: [API], missing: [FE] });
+    expect(restored()).toHaveLength(1);
+  });
+
+  it('does not create a stack again whose containers are all there', async () => {
+    reclaim([API, FE]);
+    const w = world([container(API, 'exited'), container(FE, 'exited')], { findComposeFile: () => COMPOSE });
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [API, FE] });
     expect(w.recreateStack).not.toHaveBeenCalled();
   });
 });
