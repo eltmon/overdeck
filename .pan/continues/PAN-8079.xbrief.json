@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8079",
   "created": "2026-12-31T21:44:39.782Z",
-  "updated": "2026-12-31T21:47:07.999Z",
+  "updated": "2026-12-31T21:47:08.686Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "issue-folder-view.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T21:47:07.999Z"
+    },
+    "window-timelapse": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8079",
+      "claimedAt": "2026-12-31T21:47:08.685Z"
     }
   }
 }
