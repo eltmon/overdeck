@@ -247,6 +247,8 @@ export const WRITER_TEXT = {
   waits: (owner: string) => `Your message waits for ${owner}'s approval. No model has read it.`,
   approved: (owner: string) => `${sentence(owner)} approved your message. Overdeck works on it now.`,
   declined: (owner: string, reason: string | null) => `${sentence(owner)} declined your message.${reason === null ? '' : ` They wrote: "${reason}"`}`,
+  /** A countdown ended, and the owner decided nothing about this message. */
+  mayNotWrite: (owner: string) => `Your message was not passed on, because you may not write to ${owner}'s Overdeck any more.`,
   tooMany: (owner: string) => `You have ${WAITING_PER_WRITER} messages waiting for ${owner}. Wait until they have answered one.`,
   listFull: (owner: string) => `Too many messages wait for ${owner}, so yours was not kept. Send it again later.`,
   expired: (owner: string) => `${sentence(owner)} did not answer within 7 days, so nothing ran. Send it again if you still need it.`,
@@ -723,7 +725,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       endForeignMessage(id, revision, 'sending', { status: 'declined', nowMs: deps.now() });
       forgetFiles(record);
       log(id, 'writer_removed');
-      tell(id, record.door, payload, WRITER_TEXT.declined(owner, null));
+      tell(id, record.door, payload, as.automatic ? WRITER_TEXT.mayNotWrite(owner) : WRITER_TEXT.declined(owner, null));
       return refuse(409, 'writer-removed', `${writer} is not on your list any more, so nothing was sent.`);
     }
     const now = await door.current(payload).catch(() => 'unknown' as const);

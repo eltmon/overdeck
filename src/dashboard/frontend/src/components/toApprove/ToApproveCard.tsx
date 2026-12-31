@@ -257,7 +257,8 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
             disabled={locked}
             onChange={(event) => {
               const { checked } = event.target;
-              if (counting) void adjust(() => storeAnswerFirst(entry, checked), forgetChoice);
+              // A countdown can start without a press on this card, so the machine must have the choice before.
+              if (entry.automatic) void adjust(() => storeAnswerFirst(entry, checked), forgetChoice);
               else change(entry.id, { answerFirst: checked });
             }}
             className="h-4 w-4 accent-primary"

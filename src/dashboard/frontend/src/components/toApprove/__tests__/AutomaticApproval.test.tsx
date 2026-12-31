@@ -80,9 +80,10 @@ describe('the switch for a writer', () => {
   it('removes the rule when the tick is taken away, and keeps the choice for the answer', async () => {
     const { sent } = await show(feedOf(entry({ automatic: { rule: RULE, countdown: null, stopped: 'owner' } })));
     fireEvent.click(answerBox());
+    await settle();
     fireEvent.click(box());
     await settle();
-    expect(sent).toEqual([{ path: '/api/to-approve/people', body: { id: 'p-1', remove: true } }]);
+    expect(sent.slice(1)).toEqual([{ path: '/api/to-approve/people', body: { id: 'p-1', remove: true } }]);
     expect(box()).not.toBeChecked();
     expect(answerBox()).toBeChecked();
   });
@@ -158,13 +159,15 @@ describe('the countdown on the card', () => {
 });
 
 describe('Show me the answer first', () => {
-  it('goes with the switch, and the choice of the machine counts from then on', async () => {
+  it('is stored at the press, also before anything counts', async () => {
     const { sent } = await show(feedOf(entry({ automatic: NO_RULE })));
     fireEvent.click(answerBox());
-    expect(sent).toEqual([]);
+    await settle();
+    expect(sent).toEqual([{ path: '/api/to-approve/m-1/answer-first', body: { revision: 1, answerFirst: true } }]);
+    expect(answerBox()).toBeChecked();
     fireEvent.click(box());
     await settle();
-    expect(sent).toEqual([{ path: '/api/to-approve/m-1/automatic', body: { seconds: 30, answerFirst: true } }]);
+    expect(sent.at(-1)).toEqual({ path: '/api/to-approve/m-1/automatic', body: { seconds: 30 } });
     expect(answerBox()).toBeChecked();
     fireEvent.click(answerBox());
     await settle();
@@ -172,6 +175,32 @@ describe('Show me the answer first', () => {
     expect(answerBox()).not.toBeChecked();
     await click('Approve');
     expect(sent.at(-1)).toEqual({ path: '/api/to-approve/m-1/approve', body: { revision: 1 } });
+  });
+
+  // The countdown starts without a press on the card: the files arrive, the writer is switched on at another message, or Resume.
+  it.each([
+    ['its files arrive', entry({ files: 1, attachments: { state: 'loading' }, automatic: { rule: RULE, countdown: null, stopped: null } }), false],
+    ['the writer is switched on at another message', entry({ automatic: NO_RULE }), false],
+    ['automatic approval goes on after a pause', entry({ automatic: { rule: RULE, countdown: null, stopped: null } }), true],
+  ])('is kept when a countdown starts because %s', async (_why, before, paused) => {
+    const { sent, state, again } = await show({ ...feedOf(before), paused });
+    fireEvent.click(answerBox());
+    await settle();
+    expect(sent.map(({ path, body }) => [path, body['answerFirst']])).toEqual([['/api/to-approve/m-1/answer-first', true]]);
+    // The list as the machine has it now.
+    const { answerFirst } = state.feed.entries[0]!;
+    await again(feedOf(counting(30, { answerFirst })));
+    expect(screen.getByTestId('to-approve-countdown')).toBeInTheDocument();
+    expect(answerBox()).toBeChecked();
+  });
+
+  it('stays a draft with a machine that has no countdown', async () => {
+    const { sent } = await show(feedOf(entry()));
+    fireEvent.click(answerBox());
+    await settle();
+    expect(sent).toEqual([]);
+    await click('Approve');
+    expect(sent).toEqual([{ path: '/api/to-approve/m-1/approve', body: { revision: 1, answerFirst: true } }]);
   });
 
   it('is stored before the card shows it as set while the message counts', async () => {

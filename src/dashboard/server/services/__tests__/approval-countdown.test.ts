@@ -251,6 +251,15 @@ describe('at zero', () => {
     expect(gate.setAnswerFirst(OWNER, issue, { revision: 1 })).toMatchObject({ status: 400 });
   });
 
+  it('keeps the answer for the owner when the box was ticked before a countdown started at another message', async () => {
+    const [first, second] = [await waits({ target: TALK }), await waits({ target: TALK })];
+    expect(gate.setAnswerFirst(OWNER, second, { revision: 1, answerFirst: true }).status).toBe(200);
+    switchOn(first);
+    await pass(60);
+    expect(gate.holdAnswer([second], 'turn:2', 'the answer')).toBe(true);
+    expect(gate.holdAnswer([first], 'turn:1', 'the answer')).toBe(false);
+  });
+
   it('tells the reason of a message that started nothing', async () => {
     switchOn(await waits());
     door.run.mockResolvedValueOnce({ ok: true, nothingStarted: 'PAN-1 is closed, so nothing started.' });
@@ -416,6 +425,8 @@ describe('what needs a decision waits', () => {
     const { decided } = await feed();
     expect(decided.map(({ status }) => status)).toEqual(['declined', 'withdrawn']);
     for (const one of decided) expect(one).not.toHaveProperty('automaticAfter');
+    // The owner declined nothing.
+    expect(told().at(-1)).toBe("Your message was not passed on, because you may not write to Ed's Overdeck any more.");
   });
 });
 
