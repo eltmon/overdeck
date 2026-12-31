@@ -451,15 +451,12 @@ describe('checkAgySignIn (PAN-6434 D6)', () => {
   });
 
   it('shares one run between concurrent callers', async () => {
-    let finish: ExecFileCallback | undefined;
-    execFileMock.mockImplementation((_bin: string, _args: string[], _opts: unknown, callback: ExecFileCallback) => {
-      finish = callback;
-    });
+    const { promise: started, resolve: start } = Promise.withResolvers<ExecFileCallback>();
+    execFileMock.mockImplementation((_bin: string, _args: string[], _opts: unknown, callback: ExecFileCallback) => start(callback));
     const first = checkAgySignIn({ binaryPath: AGY });
     const second = checkAgySignIn({ binaryPath: AGY });
     // The locked call runs execFile later (PAN-6468 D13), after it made the home of agy.
-    await vi.waitFor(() => expect(finish).toBeDefined());
-    finish!(null, '', '');
+    (await started)(null, '', '');
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
     expect(execFileMock).toHaveBeenCalledTimes(1);
   });
