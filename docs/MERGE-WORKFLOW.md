@@ -348,6 +348,16 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    depends on hinges on it, the PR facts carry an `error` instead of reading
    the marker as untrusted, so the merge gate and the ready set hold on an
    unknown verdict rather than read it as "not approved" (PAN-6710).
+
+   **A cancelled check of an optional workflow does not block** (PAN-8242).
+   "Checks green" leaves out a `CANCELLED` or `STALE` check whose workflow run
+   holds no CI test job, such as a cancelled Windows trial: GitHub keeps that
+   check on the head, and what Overdeck requires is the run with the test job.
+   `pan pr wait`, the scheduler's listing and the merge gate share this rule
+   (`withoutAbandonedRuns` in `src/lib/ci/checks-rule.ts`). These still block:
+   a cancelled job of the run that holds the test job, a check that failed or
+   still runs in any workflow, and a cancelled check when the head has no test
+   job or the row does not name its run.
 4. **Human clicks the dashboard Merge button** (or `gh pr merge`), or the
    auto-merge executor merges a scheduled entry. Both go through
    `triggerMerge`, which re-reads readiness from the merge gate alone and

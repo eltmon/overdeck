@@ -12,6 +12,7 @@
  * - A cancelled run is no verdict, and it leaves its `if: always()` aggregate
  *   jobs (`test`, `lint`) as FAILURE, not CANCELLED.
  */
+import { isCiTestRollupCheck } from '../cloister/verification-tests-mode.js';
 import { MAIN_CI_WORKFLOW_FILE } from './project-ci-github.js';
 
 export type ChecksState = 'green' | 'red' | 'pending';
@@ -26,6 +27,10 @@ export interface CheckRow {
   /** Of a commit status. */
   targetUrl?: string;
   startedAt?: string | null;
+  /** The check suite of a check run, one for each workflow run. */
+  suiteId?: number | null;
+  /** The link of a check run, which names its workflow run. */
+  detailsUrl?: string;
 }
 
 /** One workflow run of a commit. A run id or a check suite id: both grow with time. */
@@ -85,6 +90,28 @@ export function failsOnlyOnUncountedChildren<T extends { name: string; conclusio
     || failsOnlyOnUncountedChildren(child, failures));
 }
 
+/** The workflow run that a row came from; null for a row that names none, as a commit status. */
+function runOf(row: CheckRow): string | null {
+  if (row.suiteId != null) return `suite ${row.suiteId}`;
+  const id = /\/actions\/runs\/(\d+)\//.exec(row.detailsUrl ?? '')?.[1];
+  return id ? `run ${id}` : null;
+}
+
+/**
+ * PAN-8242: a cancelled check of an optional workflow holds no merge. GitHub keeps the check of a cancelled job
+ * on the head for ever, and `main` has no branch protection that says what is required: what Overdeck requires
+ * is the run with the CI test job. A CANCELLED or STALE row of another run is left out. Without a known run
+ * with a test job every row stays.
+ */
+export function withoutAbandonedRuns<T extends CheckRow>(rows: readonly T[]): T[] {
+  const required = new Set(rows.flatMap((row) => (isCiTestRollupCheck(row) ? runOf(row) ?? [] : [])));
+  if (required.size === 0) return [...rows];
+  return rows.filter((row) => {
+    const run = runOf(row);
+    return run === null || required.has(run) || !NO_VERDICT.has(upper(row.conclusion));
+  });
+}
+
 /** GitHub's and Go's zero times are not a start. */
 function startedMs(row: CheckRow): number | null {
   const ms = Date.parse(row.startedAt ?? '');
@@ -104,7 +131,8 @@ function passedLater(row: CheckRow, rows: readonly CheckRow[]): boolean {
  * for a board or a candidate list that another gate judges again, never for
  * telling an agent that checks passed.
  */
-export function checksState(rows: readonly CheckRow[], head?: HeadRuns): ChecksState {
+export function checksState(all: readonly CheckRow[], head?: HeadRuns): ChecksState {
+  const rows = withoutAbandonedRuns(all);
   if (rows.length === 0) return 'pending';
 
   const failures = rows.flatMap((row) => {
@@ -119,8 +147,11 @@ export function checksState(rows: readonly CheckRow[], head?: HeadRuns): ChecksS
   if (failures.some(({ row }) => !head || !passedLater(row, rows))) return 'pending';
   if (!head) return 'green';
 
-  if (head.runs.length > 0) {
-    const runs = workflowRunsState(head.runs);
+  // Where CI is what is waited for, a cancelled run of another workflow is waited for by nobody (PAN-8242).
+  const judged = head.expects !== 'ci' ? head.runs : head.runs.filter((run) => isCiWorkflow(run.workflow)
+    || !(run.status === 'completed' && NO_VERDICT.has(upper(run.conclusion))));
+  if (judged.length > 0) {
+    const runs = workflowRunsState(judged);
     if (runs !== 'green') return runs === 'red' ? 'red' : 'pending';
   }
   const started = head.expects === 'none' || head.runs.some((run) => head.expects === 'any' || isCiWorkflow(run.workflow));

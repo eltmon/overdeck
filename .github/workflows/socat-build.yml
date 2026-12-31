@@ -21,10 +21,10 @@ name: socat-build
 #
 # It runs only when a `socat-v<version>` tag is pushed, and the tag must name
 # SOCAT_VERSION. The release is a prerelease and never Latest. release.yml
-# fires only on `v*` tags. computer-use-windows.yml and windows-smoke.yml have
-# a push trigger with paths but no branch or tag filter, and GitHub ignores
-# path filters for tag pushes, so this tag also starts those two read-only
-# smoke workflows at the tagged commit; they publish nothing. Update checks
+# fires only on `v*` tags. computer-use-windows.yml has a push trigger with
+# paths but no branch or tag filter, and GitHub ignores path filters for tag
+# pushes, so this tag also starts that read-only smoke workflow at the tagged
+# commit; it publishes nothing. Update checks
 # pick releases by tag shape (v<semver>, v<semver>-canary.N), so neither the
 # CLI nor the desktop updater can offer a socat release.
 # socat is GPLv2: the exact upstream source tarball is attached to the release.
