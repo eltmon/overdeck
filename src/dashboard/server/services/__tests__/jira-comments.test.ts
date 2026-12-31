@@ -17,6 +17,8 @@ import {
   renderStatus,
 } from '../jira-comments.js';
 import type { JiraDelegationRecord, JiraNote, JiraRunState } from '../jira-delegations.js';
+import { markdownToAdf, markdownToWiki } from '../../../../lib/tracker/jira-text.js';
+import { ADDRESS, HEADING_AND_TEXT } from './fixtures/line-break-answers.js';
 
 const NOW = 1_765_800_000_000;
 const LINK = 'https://box.tail1234.ts.net/issues/ACME-12';
@@ -164,6 +166,15 @@ describe('Jira comment templates (PAN-6508 WI-5)', () => {
     expect(text).toContain('Answer with a comment that starts with `/overdeck`, for example `/overdeck 1`.');
     expect(text.trimEnd().split('\n').at(-1)).toBe('`Overdeck question toolu_9`');
     expect(text).not.toContain(secret);
+  });
+
+  it.each([HEADING_AND_TEXT, ADDRESS])('keeps each line of a question that starts with "%s" for both Jira formats (PAN-8221)', (...lines) => {
+    const text = renderQuestion(run(), question('toolu_9', [lines.join('\n')]), LINK);
+
+    expect(text).toContain(`\n${lines.map((line) => `> ${line}`).join('\n')}\n`);
+    const quote = markdownToAdf(text).content.find((node) => node.type === 'blockquote');
+    expect(JSON.stringify(quote).match(/"hardBreak"/g)).toHaveLength(lines.length - 1);
+    expect(markdownToWiki(text)).toContain(`\n${lines.map((line) => `bq. ${line}`).join('\n')}\n`);
   });
 
   it('cuts a long question to 1,500 characters', () => {
