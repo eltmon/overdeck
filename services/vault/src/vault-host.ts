@@ -16,8 +16,8 @@ import { VaultMeta } from './meta.ts';
 import type { CommitResult, ReserveResult } from './objects.ts';
 import { ObjectStore } from './objects.ts';
 import type { RefBatchPart, RefBatchResult, RefsPage } from './refs.ts';
-import { RefStore } from './refs.ts';
-import { BLOCK_UNITS, REQUEST_UNITS, UPLOAD_DEPOSIT_UNITS, WRITE_UNITS, budgetBase, dataUnits, takeUnits } from './request-budget.ts';
+import { RefStore, refAllowance } from './refs.ts';
+import { BLOCK_UNITS, REQUEST_UNITS, UPLOAD_DEPOSIT_UNITS, WRITE_UNITS, budgetBase, dataUnits, maxRefs, takeUnits } from './request-budget.ts';
 import { VAULT_SCHEMA } from './schema.ts';
 import { CLOSED_MARK_MS, wipeObjects } from './wipe.ts';
 
@@ -108,7 +108,8 @@ export class VaultHost {
       this.refs.drop(part.batchId);
       return refusal;
     }
-    const result = await this.refs.batch(part, caller.entitlement.storageBytesCap);
+    const { storageBytesCap, vaultMaxMachines } = caller.entitlement;
+    const result = await this.refs.batch(part, { bytes: refAllowance(storageBytesCap), refs: maxRefs(vaultMaxMachines) });
     if (result.status === 'staged') await this.armAlarm();
     return result;
   }
@@ -301,7 +302,7 @@ export class VaultHost {
       const block = Math.max(BLOCK_UNITS, units - this.prepaid);
       const base = budgetBase(caller.entitlement.vaultMaxMachines);
       const state = { spent: meta.budget_spent, at: meta.budget_at, base: meta.budget_base || base };
-      const taken = takeUnits(state, base, meta.objects, this.deps.now(), block);
+      const taken = takeUnits(state, base, meta.objects, meta.refs, this.deps.now(), block);
       if (!taken.ok) return { status: 'request_budget', retryAfterS: taken.retryAfterS };
       this.meta.saveBudget(taken.state);
       this.prepaid += block;

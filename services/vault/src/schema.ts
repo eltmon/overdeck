@@ -4,6 +4,7 @@
  */
 export const VAULT_SCHEMA = [
   // One row, made at the first request. The counts are kept here so that no request adds up a table.
+  // `refs` leaves out the notes that a key rotation leaves (refs.ts).
   // `vault_id` is null until the first write. The budget columns are a BudgetState (request-budget.ts).
   // `closing` is set while the vault is being deleted ('account' or 'lapse'), `emptied_at` when an
   // account's vault is gone, and `check_at` is the next lapse check of a vault above the free cap.
@@ -11,6 +12,7 @@ export const VAULT_SCHEMA = [
     id INTEGER PRIMARY KEY CHECK (id = 1),
     user_id TEXT NOT NULL,
     vault_id TEXT,
+    refs INTEGER NOT NULL DEFAULT 0,
     ref_bytes INTEGER NOT NULL DEFAULT 0,
     objects INTEGER NOT NULL DEFAULT 0,
     object_bytes INTEGER NOT NULL DEFAULT 0,

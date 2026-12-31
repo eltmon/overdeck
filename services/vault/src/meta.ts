@@ -5,6 +5,8 @@ import type { VaultStorage } from './vault-host.ts';
 export interface MetaRow {
   user_id: string;
   vault_id: string | null;
+  /** The live refs: those that a key rotation moves, and the header. */
+  refs: number;
   ref_bytes: number;
   objects: number;
   object_bytes: number;
@@ -18,7 +20,7 @@ export interface MetaRow {
   [column: string]: SqlStorageValue;
 }
 
-type Count = 'ref_bytes' | 'objects' | 'object_bytes' | 'reserved_bytes';
+type Count = 'refs' | 'ref_bytes' | 'objects' | 'object_bytes' | 'reserved_bytes';
 
 export class VaultMeta {
   constructor(
