@@ -4,17 +4,17 @@
     "created": "2026-12-31T14:22:07.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8092: Start work at the top of an issue changes into Recover agent when the list of its sessions arrives",
-    "updated": "2026-12-31T14:25:27.206Z"
+    "updated": "2026-12-31T14:26:00.449Z"
   },
   "plan": {
     "id": "pan-8092",
     "title": "Start work at the top of an issue changes into Recover agent when the list of its sessions arrives",
-    "status": "proposed",
+    "status": "running",
     "uid": "b7e28e86-a404-4944-a7e1-ebbe95557098",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T14:22:07.000Z",
-    "updated": "2026-12-31T14:25:27.206Z",
+    "updated": "2026-12-31T14:26:00.449Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8092",
@@ -178,5 +178,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
