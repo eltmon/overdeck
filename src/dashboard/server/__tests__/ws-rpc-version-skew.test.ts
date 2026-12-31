@@ -24,6 +24,7 @@ import { PanOpen } from '../services/open.js';
 import { TerminalService } from '../services/terminal-service.js';
 import { publishUiCommand, uiCommandSubscriberCount } from '../services/ui-commands.js';
 import { websocketRpcRouteLayer } from '../ws-rpc.js';
+import { _resetRpcHandlerMemoForTests } from '../ws-rpc-auth.js';
 import { eventually } from '../../../../tests/helpers/eventually.js';
 
 type Frame = Record<string, unknown> & { readonly _tag: string };
@@ -99,6 +100,7 @@ beforeEach(async () => {
   _resetDashboardSessionTokenForTests();
   _resetTrustedOriginsForTests();
   _resetAccessTokensForTests();
+  _resetRpcHandlerMemoForTests(); // each test has a server of its own
   port = await bootServer();
 });
 

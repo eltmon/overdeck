@@ -1806,6 +1806,84 @@ Agent conversations and the Flywheel's own are never settled this way.
 Not yet shipped (tracked in [#3822](https://github.com/eltmon/overdeck/issues/3822)):
 GitLab merge request status, the Pull requests page, and search by PR number.
 
+## Chats with a managed bot
+
+A [managed bot](/configuration/bots#managed-bots) has one private Home for you and any number of side chats, one for
+each task. They are separate: each has its own history and its own session, so nothing you say in one shows up in another.
+A chat keeps its history when Overdeck restarts and when you choose another agent for the bot.
+
+**Before you start:** you have a managed bot that uses Claude Code, and Claude Code works on the computer the bot is
+on. The bot is not paused. For a bot on another computer, that computer is [linked](/anywhere) and runs the same version of
+Overdeck.
+
+### Example: a Home and a side chat
+
+You have a bot `Release Echo` that may work on the project `overdeck`.
+
+1. Open **Bots**, and click **Chat with Release Echo**. Or click the bot in the left column, above your conversations.
+   Its **Home** opens. Only you see it.
+2. Write "We write release notes in plain sentences." and send it. Now the bot starts. Opening a chat starts nothing.
+3. Click **New chat**, choose the project `overdeck`, and write "Draft the notes for the last release." The chat appears
+   under **Side chats** with your first words as its name. This chat does not know what you said in Home.
+4. Go to another chat while the bot works. A dot marks the chat when the answer is there.
+
+You can drop files into a chat: up to 5 for one message, 5 MB each and 20 MB together. The bot gets a copy of them.
+
+A chat without a project works in an empty folder and sees no project files. You choose the project before the first
+message and cannot change it later. What you have written and not sent stays while you look at other pages, until you
+reload the page.
+
+Move through the list with the arrow keys and open a chat with `Enter`. When you switch to another bot and back, the chat you
+had open comes back. Search looks at the names of chats, not at what was said.
+
+### While the bot works
+
+A message you send now waits until the bot has answered, and shows as **Queued**.
+
+- **Send now** gives a waiting message to the bot in the middle of its turn. It then shows **Added to the current turn**.
+- **Cancel** takes back a message that waits. The bot never gets it, unless Overdeck had given it to the bot before; then
+  the message says so.
+- **Stop** ends the turn. The next message goes on with the same session.
+
+**Close chat** puts a side chat under **Closed** and keeps everything in it. **Open again** brings it back. A Home cannot be
+renamed or closed.
+
+### From another conversation
+
+- ⋯ → **Ask a bot…** sends a bot what you write in the dialog, and nothing else from the conversation. The answers come in a
+  side chat for that conversation. A name such as `@release-echo` in a message calls no bot and gives no access.
+- ⋯ → **Save as bot…** makes a bot of the conversation. You check the bot, save it, and then see what taking the
+  conversation over means: the folder, the project, and that the bot can read all of it. Click **Make it the Home** to go on
+  there. The transcript stays where it is. If you cancel, the bot stays with an empty Home.
+
+### When something goes wrong
+
+Say `Release Echo` is on the computer `Laptop`, and Laptop is off. Your message shows:
+
+```
+Waiting for Laptop. It is offline. The message goes out once it is back.
+```
+
+Leave it, and it is delivered once when Laptop is back. Or click **Cancel**, and it never runs.
+
+| You see | What to do |
+| --- | --- |
+| `The account is at its usage limit. It goes on by itself.` | Nothing. The message goes out when the limit resets. |
+| `Release Echo is paused. It goes on when the bot does.` | Click **Resume** for the bot under **Manage bots**, or cancel the message. |
+| **Failed**, with a reason | Fix the reason, then click **Send again**. |
+| `Overdeck cannot run a bot with this harness yet.` | Choose Claude Code for the bot. A side chat keeps the agent it was made with, so start a new one. |
+| **Not sure** | Overdeck cannot tell whether the bot got the message, for example after a crash. Read what the bot did last. **Send again** may make it do the work twice; **Cancel** leaves it. |
+| `This chat is closed. Open it again first.` | Click **Open again**. |
+| `The bot cannot go on with this conversation.` | The bot must use Claude Code, may work on the conversation's project, and be on this computer. The conversation cannot already be a chat of a bot. The new bot stays, with an empty Home. |
+| `This chat may be old.` | Overdeck does not answer. What you wrote stays. Start Overdeck with `pan up` and send it again; it is stored once. |
+
+### What a bot may do
+
+A bot in a chat can read the files in the folder of its project and the files you send it, and answer you. It cannot read
+your conversations or its other chats. It cannot change files, run commands or use the
+network. Without a project it works in an empty folder. Who may ask a bot, and who approves its steps, is a separate choice:
+see [Who may ask it, and who approves](/configuration/bots#who-may-ask-it-and-who-approves).
+
 ## Conversations from your other machines
 
 Needs Session Vault set up on this machine
