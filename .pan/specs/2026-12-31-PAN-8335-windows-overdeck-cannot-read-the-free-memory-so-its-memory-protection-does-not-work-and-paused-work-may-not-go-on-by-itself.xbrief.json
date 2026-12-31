@@ -1,0 +1,407 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T16:11:21Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8335: Windows: Overdeck cannot read the free memory, so its memory protection does not work and paused work may not go on by itself",
+    "updated": "2026-12-31T16:15:24.599Z"
+  },
+  "plan": {
+    "id": "pan-8335",
+    "title": "Windows: Overdeck cannot read the free memory, so its memory protection does not work and paused work may not go on by itself",
+    "status": "proposed",
+    "uid": "c99ce47a-bfc1-4bd4-8b26-a43dcb1d694d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T16:11:21Z",
+    "updated": "2026-12-31T16:15:24.599Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8335",
+        "label": "PAN-8335",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "memory-governor",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "On native Windows every memory reading throws, so the patrol logs a stack trace every 15 s, never warns, and work paused by a crash, a usage limit or a restart waits forever.",
+      "Proposal": "Read total and free memory from node:os on Windows, treat what Windows does not tell as unknown, log a failed reading in one line, and let the Windows trial prove it.",
+      "NonGoals": "- No automatic pausing or stopping of agents when memory runs out: no system has it wired today\n- No reading of the page file, and no new process for a memory reading\n- No own reserve table for Windows\n- No change to the host health collector, the Resources page or the 503 at the start of an issue agent on Windows: #8133 and #8135 own them\n- No change to cpu-pressure.ts, CPU limits or priorities on Windows: #8135\n- readProcMemory on Linux keeps throwing when /proc/meminfo cannot be read, and the quality gates keep their rule for that case\n- No change to the lines that usage-limit-hold.ts and backend-restart-recovery.ts write while they wait; no edits to those two files or to crashed-work-resume.ts\n- No repair of other code that expects Unix on Windows, such as ps -eo or the sockets"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Windows gets the same warnings and held resumes as Linux, not automatic pausing",
+        "rationale": "PRD 'Cause, checked': shed() has no production caller on any system."
+      },
+      {
+        "summary": "The page file is not read; its fields are null",
+        "rationale": "PRD D-3; the issue allows it only if it is cheap."
+      },
+      {
+        "summary": "Windows uses the reserve table of Linux",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "The patrol catches a failed reading, readProcMemory on Linux keeps throwing",
+        "rationale": "PRD D-6."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "windows-memory-read",
+          "expected": "On Windows, Overdeck knows the total and the free memory, without a new process",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On Windows, the total and the free memory come from the system"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-memory-reading",
+            "criterion": "windows-memory-reading.ac1"
+          }
+        },
+        {
+          "id": "windows-memory-protection",
+          "expected": "When memory runs out on Windows, Overdeck reacts as it does on Linux",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the memory patrol: on Windows nothing is paused or stopped when memory runs out"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-memory-reading",
+            "criterion": "windows-memory-reading.ac3"
+          }
+        },
+        {
+          "id": "windows-work-goes-on",
+          "expected": "On Windows, work goes on by itself after a crash, a usage limit and a restart",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "for each of the three automatic restarts with a Windows reading"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-memory-reading",
+            "criterion": "windows-memory-reading.ac4"
+          }
+        },
+        {
+          "id": "unknown-stays-unknown",
+          "expected": "What Windows does not tell counts as unknown, never as zero",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is unknown (`null`), and the callers treat it as unknown"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-memory-reading",
+            "criterion": "windows-memory-reading.ac2"
+          }
+        },
+        {
+          "id": "one-line-log",
+          "expected": "A failed reading writes one line to the log",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A failed reading writes one line, not a stack trace on every patrol."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-line-failed-reading",
+            "criterion": "one-line-failed-reading.ac1"
+          }
+        },
+        {
+          "id": "windows-trial-check",
+          "expected": "The trial on a fresh Windows fails when the log names /proc/",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The trial on a fresh Windows checks that the log does not name `/proc/`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-trial-check",
+            "criterion": "windows-trial-check.ac2"
+          }
+        },
+        {
+          "id": "windows-docs",
+          "expected": "The Windows page and the changelog tell the new state",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/WINDOWS.md` and a changelog entry."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-memory-reading",
+            "criterion": "windows-memory-reading.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "About 310 changed lines in 16 files, of which three are product code. The count of subsystems comes from where the tests of the three automatic restarts, the Windows trial and the docs live. A split would put the reading into another issue than the tests and the trial that prove it.",
+      "canonicalFilename": "2026-12-31-PAN-8335-windows-overdeck-cannot-read-the-free-memory-so-its-memory-protection-does-not-work-and-paused-work-may-not-go-on-by-itself.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "windows-memory-reading",
+        "title": "Read the memory of Windows, so that paused work goes on",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T16:11:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8335",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/proc-memory.ts",
+            "src/lib/cloister/memory-governor.ts",
+            "tests/unit/dashboard/server/services/system-health-service-psi.test.ts",
+            "tests/unit/lib/cloister/memory-governor.test.ts",
+            "tests/unit/lib/cloister/crashed-work-resume.test.ts",
+            "src/dashboard/server/services/__tests__/usage-limit-hold.test.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "configuration/memory-governor.mdx",
+            "docs/WINDOWS.md",
+            "changelog.d/pan-8335.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/system-health-service-psi.test.ts tests/unit/lib/cloister/memory-governor.test.ts tests/unit/lib/cloister/crashed-work-resume.test.ts src/dashboard/server/services/__tests__/usage-limit-hold.test.ts src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All five test files pass",
+            "The type-check completes without errors",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8335.md: read total and free memory from node:os on Windows, let the governor accept unknown page file and load values, and prove the three automatic restarts."
+        },
+        "items": [
+          {
+            "id": "windows-memory-reading.ac1",
+            "title": "Given platform win32 with 16 GiB total and 8 GiB free, when readProcMemory runs, then it returns memTotal 16 GiB and memAvailable 8 GiB, starts no process and reads no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-memory-reading.ac2",
+            "title": "Given platform win32, when readProcMemory runs, then it returns null for both PSI values, the pressure level, the page file and the commit figures; given os.freemem() is 0, it returns memAvailable null, and automaticResumeBand returns 'unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-memory-reading.ac3",
+            "title": "Given a Windows reading, when assessMemoryPressure runs, then it returns band ok above the reserves, soft below the soft reserve and hard below the hard reserve; the unknown page file never causes a hold, and loadPerCore is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-memory-reading.ac4",
+            "title": "Given a Windows reading that runs through the default memory dependency and the real governor, the crashed work agent, the work held by a usage limit and Resume all after a restart each wait with half of the hard reserve free and resume with more than the recovery reserve free; each of the three test files has this test, and takes both values from readGovernorReserves()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-memory-reading.ac5",
+            "title": "configuration/memory-governor.mdx names the Windows source, the page file that is not read and the reserve at which a hold ends; docs/WINDOWS.md no longer names the memory patrol under 'What is missing'; changelog.d/pan-8335.md produces a Fixed entry that npm run lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-line-failed-reading",
+        "title": "A failed memory reading writes one line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T16:11:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8335",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/memory-pressure-patrol.ts",
+            "tests/unit/lib/cloister/memory-pressure-patrol.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/memory-pressure-patrol.test.ts"
+          ],
+          "expected_outputs": [
+            "memory-pressure-patrol.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8335.md: catch a failed assessment in the patrol and write one line, at most every 5 minutes."
+        },
+        "items": [
+          {
+            "id": "one-line-failed-reading.ac1",
+            "title": "Given an assessment that throws, when patrolMemoryPressure runs, then it resolves with an empty list and emits exactly one deacon log line with the error message and without a stack trace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-line-failed-reading.ac2",
+            "title": "Given the assessment keeps failing, a second patrol within 5 minutes emits no further line, and a patrol after 5 minutes emits one again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-line-failed-reading.ac3",
+            "title": "Given a reading whose available memory is null, the log line it emits says that the system gave no usable reading and does not name vm_stat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-trial-check",
+        "title": "The trial on a fresh Windows checks the log for /proc/",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T16:11:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8335",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/windows/log-check.mjs",
+            "scripts/windows/first-conversation.mjs",
+            ".github/workflows/windows-conversation.yml",
+            "tests/unit/scripts/windows-log-check.test.ts",
+            "docs/WINDOWS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/windows-log-check.test.ts tests/unit/ci-workflow.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "windows-log-check.test.ts and ci-workflow.test.ts pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8335.md: make the step that reads the logs fail on a /proc path with either separator, or when the dashboard has no memory reading, and run the trial on the branch."
+        },
+        "items": [
+          {
+            "id": "windows-trial-check.ac1",
+            "title": "procLines returns the line with C:\\proc\\meminfo, its escaped form and a line with /proc/stat, and rejects a line that only names proc-memory-98284d06.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial-check.ac2",
+            "title": "The step 'no page and no log says that something is missing' exits with a failure that names the file and the line when procLines returns a line of any log, and also fails when GET /api/backend-restart-recovery returns no pressure.availableBytes above 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial-check.ac3",
+            "title": "A run of windows-conversation on a commit of the branch that has all three items passes that step for both users, and the step returns the free memory of the runner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial-check.ac4",
+            "title": "A change of scripts/windows/log-check.mjs or src/dashboard/server/services/proc-memory.ts starts the workflow windows-conversation: both paths stand in its path list, and ci-workflow.test.ts accepts them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial-check.ac5",
+            "title": "docs/WINDOWS.md, step 7 of the packed app, shows that no log names a /proc path and that the dashboard knows the free memory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "windows-memory-reading",
+        "to": "windows-trial-check",
+        "type": "blocks"
+      },
+      {
+        "from": "one-line-failed-reading",
+        "to": "windows-trial-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
