@@ -248,13 +248,14 @@ describe('HomeComposer', () => {
     expect(body.effort).toBe('low');
   });
 
-  it('shows a hint instead of silently no-opping when no model resolves', () => {
+  it('shows a hint instead of silently no-opping when no model resolves, but not before the models are read', async () => {
     applyDefaultConversationModel('');
     renderWithProviders(<HomeComposer />);
     typeText('hello there');
     pressEnter();
 
-    expect(screen.getByText('Choose a model to start the conversation.')).toBeVisible();
+    expect(screen.queryByText('Choose a model to start the conversation.')).toBeNull();
+    expect(await screen.findByText('Choose a model to start the conversation.')).toBeVisible();
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === '/api/conversations')).toBe(false);
   });
 
