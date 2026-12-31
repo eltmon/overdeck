@@ -193,7 +193,7 @@ function messageOf(value: unknown): TiedMessage | null {
   if (!isText(id) || !isText(tieId) || !isText(eventId) || !isTextOrNull(thread) || !isText(writerId) || typeof name !== 'string' || typeof owner !== 'boolean') return null;
   if (!(entryId === undefined || isText(entryId)) || !(asked === undefined || typeof asked === 'string')) return null;
   if (typeof text !== 'string' || typeof quote !== 'boolean' || !isNumber(files) || !isOneOf(STATES, state) || !isNumber(at)) return null;
-  if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !told.every(isTieLine) || !isNumber(attempts)) return null;
+  if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !isNumber(attempts)) return null;
   if (!isTextOrNull(answer) || !(closing === null || isTieLine(closing))) return null;
   const fileRefs = refsOf(value['fileRefs']);
   const left = leftOf(value['left']);
@@ -203,7 +203,7 @@ function messageOf(value: unknown): TiedMessage | null {
   // Nothing could be done with it: no conversation to read, or nothing to post.
   if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
   if (state === 'answered' && answer === null && closing === null) return null;
-  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told, attempts, answer, closing };
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isTieLine), attempts, answer, closing };
 }
 
 /** The parsed file, or null when it is not a version-1 file. */

@@ -13,7 +13,6 @@ export const TIE_TEXT = {
   intro: (place: string) =>
     `This ${place} is connected to one conversation in Overdeck. Overdeck reads only messages that mention it, and the answers come from that conversation. Messages of anybody but its owner wait for the owner's approval.`,
   quote: 'The message you quoted was not passed on. Write what matters in your own message.',
-  busy: 'The conversation is busy. Your message waits for its turn.',
   needsOperator: 'The conversation waits for its operator. Your message is not lost.',
   mixed: 'Something else was written in the conversation during this turn, so the answer is not posted here. Mention Overdeck again if you need it.',
   /** The owner has the answer in "To approve" (PAN-8023 D-8). */

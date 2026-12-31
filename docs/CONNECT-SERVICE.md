@@ -379,7 +379,7 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 **Worked example.** The channel `#web` (`C1`) is tied to the conversation `otter`, and Ada installed the app.
 
 1. Bo, who is on the allowlist, writes `@Overdeck is the deploy safe?`. The gate keeps it, and the thread gets "Your message waits for Ada's approval. No model has read it." Ada declines it, so `otter` never sees it. An approval would make it a `waiting` message, as in step 2.
-2. Ada writes `@Overdeck why is CI red?` with a picture. `enqueue` stores a message in `waiting`. `otter` works on something else, so the thread gets the introduction and "The conversation is busy. Your message waits for its turn."
+2. Ada writes `@Overdeck why is CI red?` with a picture. `enqueue` stores a message in `waiting`. `otter` works on something else, so the message waits. The thread gets the introduction, because it is the first message of the tie, and nothing about the waiting (PAN-8249).
 3. The turn of `otter` ends. The runner writes `sending`, delivers the text with the message's id, writes `sent`. The picture went along, so the thread hears nothing of it.
 4. The turn ends with "A test is flaky." The runner stores that as `answered`, posts it in the thread and removes the message.
 
@@ -390,7 +390,7 @@ Google Chat folds the replies of a thread away, so an answer there is easy to mi
 - **An opening question** is a mention in a space that is no reply. Every message of a space has a thread, so the thread does not tell. The decoder reads Google's `threadReply` and sets `opensThread: true` in `replyTo`. The Google handler then passes the writer's words as `asked`, and `enqueue` keeps the first 80 characters without markup.
 - **With `asked`, the end is posted with `thread: null`**, as a new message of the space. The end is the answer, or the closing line when there is none. It begins with `Bo asked: "why is CI red?"`. When the message quoted another one, it begins with that one instead: `Bo quoted: "When does the export run?"`, or `Bo quoted Mia: …` when the writer is known. A long answer is up to 5 messages, in order.
 - **Without `asked`, everything stays in the thread.** That holds for a question inside a thread, for Slack, and for messages stored before the update.
-- **The lines before the end always stay in the thread:** the introduction, busy, still working, files and approval.
+- **The lines before the end always stay in the thread:** the introduction, still working, files and approval. A message that waits for its turn gets no line (PAN-8249).
 - **A quote that could not be passed on is said in the end itself** (PAN-8023), between the first line and the answer or closing line, also in a thread, in Slack and in a held answer. It stands above the answer, because Slack cuts a long text at its end. A message that never reached the conversation gets no such line.
 - **A held answer** already contains the line, so the owner reads what will be posted. The line shows the writer's own words, never the owner's edit. `postAnswer` in `factory-google-chat.ts` posts it in the space when `asked` is there, the space still has a tie, and the thread has no work of its own. Otherwise it goes into the thread.
 
