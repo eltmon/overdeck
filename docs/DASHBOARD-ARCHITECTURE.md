@@ -392,7 +392,7 @@ sidebar and the board strip use the same helpers. `GET /api/command-deck/project
 issue states.
 
 **Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
-mounted on both Simple and Advanced Home. It is the conversation composer's
+mounted on Home. It is the conversation composer's
 card (`styles.composerBox`) adapted for Home: a `ComposerPromptEditor` with
 draft key `home-composer` (so the draft survives a reload) and
 `excludeConversationOnlyCommands` (the `/` menu without `/handoff`,
@@ -549,27 +549,36 @@ every value visible, sweeps 760 down to 360px, and checks the overflow menu,
 long values, a long catalog model name and the NFR-5 trigger-menu
 regression.
 
-**Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
-order — heading and status line, composer, Get set up while a required check
+**Home sheet** (PAN-6033, PAN-8034): Home is one page, `pages/HomePage.tsx`, with
+one order — heading and status line, composer, Get set up while a required check
 fails or no coding agent is installed (`useGetSetUpReport().showCard`, PAN-6202),
-then Needs you, the work waiting for a go-ahead, Working now and Finished
-this week, and the quiet `components/home/SetupStrip.tsx` once setup passes. The
-shared primitives live in `components/home/sheet/` (`HomeSheetHeader`,
-`StatusLine` — counts that scroll to their section without touching the URL —
-`HomeSection`, `HomeRow`, `TableRow`, `HomeSubgroup`, `ShowMore`, `NeedsYouRow`
-and the group limits in `sheetLimits.ts`). Simple's sections are
-`components/simple/Simple{NeedsYou,Ready,Working,Finished}Section.tsx` and
-`SimpleFreshInstall.tsx`; Advanced's are in `components/home/advanced/`
-(Needs you table, Ready, Working now with the workspace rollups in
-`workspaceRollups.ts`, Finished, `MemoryFailureAlert`, `MemoryActivity`,
-`ProjectsGrid`). Both pages take their rows from one hook,
-`lib/simple/useHomeDerivations.ts`, so the Simple cards and the Advanced table
-are the same list in two densities, and their paused rows from
-`selectActivePauses` (`lib/selectors/activePauses.ts`). Section components are
-presentational: they take rows through props and never read the store; the two
-pages (`SimpleHomePage.tsx`, `pages/HomePage.tsx`) own all data wiring. The
-Feature registry table moved to the Knowledge page
-(`components/knowledge/FeatureRegistrySection.tsx`).
+`MemoryFailureAlert`, what changed in the projects, then Needs you, Ready when you
+are, Working now and Finished this week, and the quiet
+`components/home/SetupStrip.tsx` once setup passes. The page owns the data wiring;
+the four sections and `HomeFreshInstall.tsx` in `components/home/sections/` take
+their rows through props. The shared primitives live in `components/home/sheet/`
+(`HomeSheetHeader`, `StatusLine` — counts that scroll to their section without
+touching the URL — `HomeSection`, `HomeRow`, `HomeSubgroup`, `ShowMore`,
+`NeedsYouRow` and the group limits in `sheetLimits.ts`).
+
+- **Rows:** `useHomeDerivations` (`lib/simple/`) derives all issues, and the pure
+  `homeRows` (`lib/simple/homeRows.ts`) makes the rows of every section from it,
+  for all projects or for one. The status line counts the same rows. Paused rows
+  come from `selectActivePauses` (`lib/selectors/activePauses.ts`).
+- **Show agents and cost:** `useHomeColumns` (`lib/homeColumns.ts`) holds the
+  choice in `localStorage` (`overdeck:home-agents-and-cost`, `'1'` or absent) and
+  removes the old key `overdeck:ui-mode`. `useHomeRowFacts` gives each row its
+  `facts`, which `HomeRow` shows as two cells; while the choice is off, it asks
+  nothing from the server. The columns add cells, never rows or buttons.
+- **One project:** `ProjectChoiceButton` (`components/frame/`, shared with Order
+  books) writes `?project=` with `setWorkFilter`, the parameter that Work reads
+  too. The line under Needs you counts what waits outside it, so a choice never
+  hides that something needs the person. Until the projects are read, Home says
+  so in place of the sections.
+
+Memory activity and the Feature registry are on the Knowledge page
+(`components/knowledge/MemoryActivitySection.tsx`, `FeatureRegistrySection.tsx`).
+`tests/pan-8034-one-home.spec.ts` checks the page in a browser.
 
 `POST /api/terminals` also accepts an optional `command` (a single line, at
 most 2000 characters): once the tmux session exists, it is typed in with
@@ -598,7 +607,7 @@ argument: that helper resolves a WebSocket RPC URL internally, so passing it a
 relative REST path would throw in `new URL(...)`.
 
 Every browser-side mutation follows the same contract, not only this button.
-The simple-mode actions (`src/dashboard/frontend/src/lib/simple/useSimpleActions.ts`,
+The actions of Home (`src/dashboard/frontend/src/lib/simple/useSimpleActions.ts`,
 helper `postJson`) send `credentials: 'include'` and
 `await dashboardMutationJsonHeaders()`; a raw `fetch` with only `Content-Type`
 gets `403 Invalid CSRF token` (PAN-4670).
@@ -2041,7 +2050,7 @@ dashboard opens the drawer without it (see "A click on an issue" in
 [ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
 `phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
 short screen side under 600 px). Else `App/IssueAddressRoute.tsx`, which stands around the routed page, opens the full
-page, in both Home modes (PAN-8033), with `openInDeck` and `withDeckHistoryMode('replace', …)` once the project of the
+page (PAN-8033), with `openInDeck` and `withDeckHistoryMode('replace', …)` once the project of the
 issue is known. Without a project it opens the drawer over the last surface. While the project list is not read, it
 shows "Opening `<ID>`…" instead of the page, from the first render, and after 5 seconds it opens the drawer
 (PAN-8168; the four states are in [ISSUE-VIEW.md](ISSUE-VIEW.md)). An address that also has `?issue=` is a page with
@@ -4538,11 +4547,11 @@ After the version, left to right, the bar holds:
    number has as many digits. The menu groups items by project (items without one
    under "Other"); a row calls its item's `open()`, and a row with an external
    target also shows an external-link icon. **Open Activity** goes
-   to `/activity`. Simple Home (`components/simple/SimpleHomePage.tsx`) uses the
-   same selector for its headline and its Needs-you cards (`lib/simple/needsYouCards.ts`
-   picks each card); the Simple reasons the selector does not count (`start-work`,
-   `stuck`, `problems`) render in its **Planned, not started** and **Having trouble**
-   sections, outside the count (PAN-5371). The Kanban board's Needs-you strip
+   to `/activity`. Home (`pages/HomePage.tsx`) uses the
+   same selector for its status line and its Needs-you rows (`lib/simple/needsYouCards.ts`
+   picks each card); the reasons the selector does not count (`start-work`,
+   `stuck`, `problems`) render in **Ready when you are** and at the top of **Working
+   now**, outside the count (PAN-5371). The Kanban board's Needs-you strip
    (`components/KanbanBoard/NeedsYouStrip.tsx`) uses the same selector and the
    same `needsYouCards.ts` helpers: its number is `useNeedsYouItems().length`,
    and the displaced reasons render in its **Planned, not started** and **Having
@@ -5253,7 +5262,7 @@ for this alone.
 
 | Container | Breakpoints |
 | --- | --- |
-| `home` (Simple and Advanced Home) | 640, 760 px |
+| `home` (Home) | 640, 760 px |
 | `home-composer` (the Home composer card; `command-deck.module.css` and `@[570px]/home-composer:`) | 570, 740 px of card width |
 | `orders` (Order books page) | 600, 900, 1280 px |
 | `book-issues` (an order book's issue list, also in the Flywheel rail) | 640, 760 px |
@@ -6944,7 +6953,7 @@ the Board instead of opening the app-wide modal.
 | `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
-| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar and both Home modes render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
+| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar and Home render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
 | `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
 | `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |
@@ -6976,7 +6985,7 @@ popup keep the choice and the text and show the reason.
 **Review changes, and why it needs no client head pin.** A ready-to-merge card's `IssueActionMenu` pins a
 `review-changes` button next to the registry's existing `merge` and `viewPr` actions
 (`components/KanbanBoard/cards/KanbanCards.tsx`); it only calls `useDashboardStore.getState().openIssue(id,
-'files')`, the same destination Advanced Home's Diff button uses. It does not itself check the PR's head
+'files')`, the tab Changes of the drawer. It does not itself check the PR's head
 commit, because `merge`'s own endpoint (`POST /api/issues/:id/merge`) already enforces that for a normal
 PR: it refuses a stale or unapproved head server-side ("Cannot merge: PR is not approved at PR HEAD …").
 A Deft issue is the one exception (`evaluateIssueMergeGate`, `src/lib/cloister/merge-gate.ts`) — a normal

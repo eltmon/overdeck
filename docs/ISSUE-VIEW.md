@@ -215,7 +215,7 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | `/workspace/<id>` of an issue's workspace | `/issues/<ID>?tab=repositories`. `WorkspaceRoute` replaces the entry once the registry has named the issue |
 | `/workspace/<id>?view=tools` of an issue's workspace | `/issues/<ID>?tab=folder`, in the same way (PAN-8030) |
 | `/workspace/<id>` of any other workspace | the workspace view |
-| `/issues/<ID>` | the full page at `/command-deck/<project>/<ID>`, whatever Home mode the browser remembers (PAN-8033); on a phone the issue sheet, `/m/pipeline`. Without a project: the drawer over the page that was open last. Until the project is known: see below the table (PAN-8168) |
+| `/issues/<ID>` | the full page at `/command-deck/<project>/<ID>` (PAN-8033); on a phone the issue sheet, `/m/pipeline`. Without a project: the drawer over the page that was open last. Until the project is known: see below the table (PAN-8168) |
 | `/issues/<ID>?tab=repositories`, `?tab=gather` or `?tab=folder` | the full page at `/command-deck/<project>/<ID>?tab=…`. Without a known project: the drawer over the page that was open last, which is All workspaces after a `/workspace/…` address |
 
 **While the project list is not read (PAN-8168).** The address needs the project of the issue. `useIssueProject(issueId)` (`components/issue-view/useIssueProject.ts`) says what is known about it, and the address, the drawer and the top band read it:
@@ -261,7 +261,7 @@ The header has no next step of its own: the band has it. The **Actions** menu li
 
 ### A click on an issue (PAN-8027)
 
-Every click on an issue opens the drawer over the current page, in both modes. No view does it on its own; all use one door, `openIssueFromClick(issueId, { tab, agentId, trackerUrl })` in `lib/openIssue.ts`:
+Every click on an issue opens the drawer over the current page. No view does it on its own; all use one door, `openIssueFromClick(issueId, { tab, agentId, trackerUrl })` in `lib/openIssue.ts`:
 
 | Use | For |
 | --- | --- |
@@ -750,7 +750,7 @@ The server honors `clearGates` only for a trusted operator-origin request. It cl
 
 ## What Home says about an issue
 
-`deriveSimpleIssue` (`src/dashboard/frontend/src/lib/simple/derive.ts`) turns the read model into a pipeline state, and `userFacingDisplay` (`lib/simple/userFacingState.ts`) turns that into a title, one sentence and at most one main button. Both Home modes, the Board's Needs-you strip and the Loop read it. The issue itself does not: its top band has its own sentence and button ([The top band](#the-top-band-pan-8026)).
+`deriveSimpleIssue` (`src/dashboard/frontend/src/lib/simple/derive.ts`) turns the read model into a pipeline state, and `userFacingDisplay` (`lib/simple/userFacingState.ts`) turns that into a title, one sentence and at most one main button. Home (`pages/HomePage.tsx`, one page for everybody since PAN-8034), the Board's Needs-you strip and the Loop read it. The issue itself does not: its top band has its own sentence and button ([The top band](#the-top-band-pan-8026)).
 
 The title is the word of `issueStateWords`, except for a start, which answers a press of the button. The first match wins: a question, a start that is open or failed, a stuck agent, a reason to hold the issue back, then the pipeline state.
 
@@ -763,7 +763,7 @@ The title is the word of `issueStateWords`, except for a start, which answers a 
 | Planned | Planned, not started | Start work |
 | Working, with or without an agent | Building | none |
 | Question or permission prompt | the word of its state, or Needs you | Answer |
-| Stuck | the word of its state | Get it unstuck |
+| Stuck | the word of its state | Recover agent |
 | Checking | In review; Approved, 2 tests left | none |
 | Changes requested | Changes requested | Tell the agent to fix them |
 | Ready to merge | Approved, waits for the merge | Merge to main |
@@ -771,8 +771,10 @@ The title is the word of `issueStateWords`, except for a start, which answers a 
 | Parked | Parked | Start anyway; Plan and start… without a plan (each asks once) |
 | Vetoed, epic | Not started; Planned, not started when it has a plan; Parked | none; the sentence says why |
 
-- A button that needs an agent (Get it unstuck, Tell the agent to fix them) is absent when there is none; the sentence then says that no agent is there.
+- A button that needs an agent (Recover agent, Tell the agent to fix them) is absent when there is none; the sentence then says that no agent is there.
 - Not ready, not released, an objection and a busy zone limit only automatic pickup, so Start stays.
+- The buttons have one name everywhere: "Recover agent" and "Tell the agent to fix them" come from `RECOVER_LABEL` and `FIX_FINDINGS_LABEL` in `lib/simple/strings.ts`, on Home, in the strip and at the top of the drawer.
+- "Show agents and cost" adds two cells to the rows of Home and changes no row, word or button.
 
 Change the table and `lib/__tests__/simple-derive.test.ts` together. `tests/pan-8033-issue-address.spec.ts` walks the functions of an issue from its address, and `tests/pan-8025-start-and-merge.spec.ts` checks the outcomes of a start and a merge in every place.
 
