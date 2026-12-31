@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8215",
   "created": "2026-12-31T10:16:18.290Z",
-  "updated": "2026-12-31T10:21:06.403Z",
+  "updated": "2026-12-31T10:21:07.004Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "mirror-switch.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T10:21:06.403Z"
+    },
+    "ref-limits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8215",
+      "claimedAt": "2026-12-31T10:21:07.004Z"
     }
   }
 }
