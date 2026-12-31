@@ -21,6 +21,7 @@ const running = { block: null, job: { state: 'running', trigger: 'button', start
 let program: Record<string, unknown>;
 let targets: Record<string, unknown>;
 let answers: Record<string, () => Response>;
+let defaultHarness: string | null;
 const onBack = vi.fn();
 
 const sent = (method: string) => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === method).map(([url]) => String(url));
@@ -41,9 +42,10 @@ beforeEach(() => {
   program = { harness: 'claude-code', prerequisiteId: 'claude', installed: true, signIn: 'missing', signInCommands: ['claude'] };
   targets = { tools: idle, herdr: idle, tmux: idle, claude: idle };
   answers = {};
+  defaultHarness = null;
   const prerequisites = () => Response.json({
     platform: 'linux', allRequiredFound: true, checks: [], backend: { available: true },
-    codingAgents: { state: 'needs-sign-in', defaultModel: null, defaultHarness: null, signInHarness: null, agents: [program] },
+    codingAgents: { state: 'needs-sign-in', defaultModel: null, defaultHarness, signInHarness: null, agents: [program] },
   });
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -66,20 +68,20 @@ describe('HelpAnswer', () => {
     expect(screen.getByText('Can you help me set you up?')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Yes. I am already doing it.' })).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Show everything' })).toBeNull();
-    await button('Choose your account');
+    await button('Sign in to Claude');
   });
 
   it('opens the sign-in window of the program that the first message goes to', async () => {
     answers['POST /api/prereqs/terminals/claude'] = () => Response.json({ sessionName: 'auth-1' });
     show();
-    fireEvent.click(await button('Choose your account'));
-    await waitFor(() => expect(popout).toHaveBeenCalledWith('auth-1', 'Sign in to your account'));
+    fireEvent.click(await button('Sign in to Claude'));
+    await waitFor(() => expect(popout).toHaveBeenCalledWith('auth-1', 'Sign in to Claude'));
   });
 
   it('says plainly that the window did not open', async () => {
     answers['POST /api/prereqs/terminals/claude'] = () => Response.json({ error: RAW }, { status: 500 });
     show();
-    fireEvent.click(await button('Choose your account'));
+    fireEvent.click(await button('Sign in to Claude'));
     expect(await screen.findByText('That did not work. Try again.')).toBeVisible();
     expect(popout).not.toHaveBeenCalled();
   });
@@ -89,17 +91,17 @@ describe('HelpAnswer', () => {
     answers['POST /api/prereqs/installs/claude'] = () => { targets = { ...targets, claude: running }; return Response.json(running); };
     answers['POST /api/prereqs/terminals/claude'] = () => Response.json({ sessionName: 'auth-1' });
     const client = show();
-    fireEvent.click(await button('Choose your account'));
+    fireEvent.click(await button('Sign in to Claude'));
     expect(await screen.findByText('Overdeck gets what your account needs. This takes a minute.')).toBeVisible();
-    expect(await button('Choose your account')).toBeDisabled();
+    expect(await button('Sign in to Claude')).toBeDisabled();
 
     targets = { ...targets, claude: idle };
     program = { ...program, installed: true, signIn: 'missing', signInCommands: ['claude'] };
     await act(() => client.invalidateQueries({ queryKey: ['setup-installs'] }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose your account' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in to Claude' })).toBeEnabled());
     await waitFor(() => expect(client.getQueryData<{ codingAgents: { agents: { installed: boolean }[] } }>(['prerequisites'])!.codingAgents.agents[0]!.installed).toBe(true));
     expect(popout).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose your account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in to Claude' }));
     await waitFor(() => expect(popout).toHaveBeenCalledTimes(1));
   });
 
@@ -109,7 +111,7 @@ describe('HelpAnswer', () => {
     answers['POST /api/prereqs/installs/claude'] = () => Response.json({}, { status: 500 });
     show();
     expect(await screen.findByText('That did not work. Try again.')).toBeVisible();
-    fireEvent.click(await button('Choose your account'));
+    fireEvent.click(await button('Sign in to Claude'));
     await waitFor(() => expect(sent('POST')).toEqual(['/api/prereqs/installs/claude']));
   });
 
@@ -129,6 +131,25 @@ describe('HelpAnswer', () => {
     expect(sent('PUT')).toEqual(['/api/home-view']);
   });
 
+  it('goes back without a sign-in, and has no second way back when the blue button leads there', async () => {
+    show();
+    fireEvent.click(await button('Go back'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    targets = { ...targets, tools: running };
+    show();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Say what you want to make' })).toHaveLength(1));
+    expect(screen.getAllByRole('button', { name: 'Go back' })).toHaveLength(1);
+  });
+
+  it.each([['codex', 'codex', 'Sign in to ChatGPT'], ['antigravity', 'agy', 'Sign in to Google'], ['pi', 'pi', 'Sign in']])(
+    'names the account of %s, which it opens', async (harness, prerequisiteId, label) => {
+      program = { ...program, harness, prerequisiteId };
+      defaultHarness = harness;
+      show();
+      await button(label);
+    },
+  );
+
   it('goes back to the box when the account is there', async () => {
     program = { ...program, signIn: 'ok', signInCommands: [] };
     show();
@@ -137,11 +158,21 @@ describe('HelpAnswer', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the button of a lost connection, which no step has', async () => {
+    useConnectionState.setState({ serverReachable: false });
+    show();
+    expect(within(screen.getByRole('status')).getByRole('button', { name: 'Try again' })).toBeVisible();
+    await button('Sign in to Claude');
+  });
+
   it('changes a step without a reload, and gets a failed part again', async () => {
     targets = { ...targets, tools: failed };
     answers['POST /api/prereqs/installs/tools'] = () => { targets = { ...targets, tools: idle }; return Response.json(running); };
     show();
     await waitFor(() => expect(step('Overdeck has its parts').getByText('Did not work')).toBeVisible());
+    // The line below says it too, but the button stands only in the step.
+    expect(screen.getByRole('status')).toHaveTextContent(/^One part of Overdeck did not arrive\. It is not your fault\.$/);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
     fireEvent.click(step('Overdeck has its parts').getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(step('Overdeck has its parts').getByText('Done')).toBeVisible());
     expect(step('Sign in to your account').getByText('Next')).toBeVisible();

@@ -3,11 +3,10 @@
  *
  * `App` holds back the frame around it, so this is all that a person sees: one question, one box,
  * three examples, one line about the account, and the way to the full Overdeck. A call for help is
- * answered here by `HelpAnswer`. The words never
- * include agent, repository, project, Git, terminal, API key or a command.
+ * answered here by `HelpAnswer`. The words never include
+ * agent, repository, project, Git, terminal, API key or a command.
  * Mockup: `docs/design/pan-8158/index.html`.
  */
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { HOME_VIEW_FAILED, useSetHomeView } from '../../../lib/homeView';
 import { OverdeckMark } from '../../OverdeckMark';
@@ -19,6 +18,7 @@ import { HelpAnswer } from './HelpAnswer';
 import { accountLine } from './simpleAccount';
 import { SIMPLE_BUTTON, SIMPLE_LINK } from './simpleButtons';
 import { SimpleTrouble } from './SimpleTrouble';
+import { useHelpAnswer } from './useHelpAnswer';
 
 const QUESTION = 'What would you like to make?';
 
@@ -31,8 +31,7 @@ const EXAMPLES = [
 ];
 
 export function SimpleHome() {
-  /** The call for help that is answered now. */
-  const [asked, setAsked] = useState<string | null>(null);
+  const { asked, ask, goBack } = useHelpAnswer();
   const showEverything = useSetHomeView();
   const seedBox = useHomeComposerSeed((state) => state.request);
   // The same key and options as `useGetSetUpReport`, whose install jobs this line does not need.
@@ -49,7 +48,7 @@ export function SimpleHome() {
 
   const answerHelp = (text: string): boolean => {
     if (!isCallForHelp(text)) return false;
-    setAsked(text.trim());
+    ask(text.trim());
     return true;
   };
 
@@ -64,7 +63,7 @@ export function SimpleHome() {
         </div>
       )}
       <div className="mx-auto flex min-h-full w-full max-w-[688px] flex-col justify-center gap-[22px] px-6 pb-12 pt-[72px] max-[820px]:justify-start max-[820px]:px-[18px] max-[820px]:pb-8 max-[820px]:pt-[76px]">
-        {asked !== null ? <HelpAnswer asked={asked} onBack={() => setAsked(null)} /> : (
+        {asked !== null ? <HelpAnswer asked={asked} onBack={goBack} /> : (
           <>
             <OverdeckMark className="h-[30px] w-[30px] text-primary" />
             <h1 className="display-lg text-balance max-[820px]:!text-[32px]">{QUESTION}</h1>
@@ -74,7 +73,7 @@ export function SimpleHome() {
               {EXAMPLES.map(({ label, text }) => (
                 <button key={label} type="button" className={SIMPLE_BUTTON} onClick={() => seedBox(text)}>{label}</button>
               ))}
-              <button type="button" className={SIMPLE_BUTTON} onClick={() => setAsked(HELP)}>{HELP}</button>
+              <button type="button" className={SIMPLE_BUTTON} onClick={() => ask(HELP)}>{HELP}</button>
             </div>
             {/* Nothing is claimed before the check has answered; the line keeps its room. */}
             <p className="min-h-6 text-muted-foreground">{report.isPending ? '' : accountLine(report.data)}</p>

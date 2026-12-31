@@ -8,7 +8,8 @@ import { useSetupInstalls } from '../useSetupInstalls';
 import { SIMPLE_BUTTON } from './simpleButtons';
 import { failedParts, simpleTrouble } from './troubleLine';
 
-export function SimpleTrouble() {
+/** `stepsShown`: the help answer is on, and its step for the parts has the button that gets them again. */
+export function SimpleTrouble({ stepsShown = false }: { stepsShown?: boolean }) {
   const queryClient = useQueryClient();
   const shutdown = useDashboardStore((state) => state.shutdown ?? null);
   const connection = useConnectionStatus({})?.phase ?? null;
@@ -22,7 +23,8 @@ export function SimpleTrouble() {
   const trouble = simpleTrouble({ shutdown, connection, disk: disk?.level, targets });
   if (!trouble) return null;
 
-  const { line, button } = trouble;
+  const { line } = trouble;
+  const button = stepsShown && trouble.button?.does === 'install' ? undefined : trouble.button;
   const act = () => {
     if (button?.does === 'reconnect') retryConnection(queryClient);
     else if (button?.does === 'reload') window.location.reload();

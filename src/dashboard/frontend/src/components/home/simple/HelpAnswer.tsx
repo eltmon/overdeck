@@ -9,7 +9,7 @@ import { useSetupInstalls, type SetupInstallTarget } from '../useSetupInstalls';
 import { useSetupTerminals, type SetupTerminal } from '../useSetupTerminals';
 import { HOME_VIEW_FAILED, useSetHomeView } from '../../../lib/homeView';
 import { helpSteps, JOB_WAITS, partsToGet } from './helpSteps';
-import { firstProgram } from './simpleAccount';
+import { firstProgram, signInLabel } from './simpleAccount';
 import { SIMPLE_BUTTON, SIMPLE_PRIMARY_BUTTON } from './simpleButtons';
 import { SimpleTrouble } from './SimpleTrouble';
 
@@ -38,7 +38,7 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
 
   const accountButton = (program: CodingAgentStatus | undefined): AccountButton => {
     const id = program?.prerequisiteId ?? '';
-    const label = 'Choose your account';
+    const label = signInLabel(program);
     if (!program || !WINDOWS.includes(id)) return everything;
     if (program.installed) {
       const terminal = id as SetupTerminal;
@@ -47,7 +47,7 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
       return {
         label,
         message: terminals.errors[terminal] && HOME_VIEW_FAILED,
-        onClick: () => terminals.open(terminal, 'Sign in to your account'),
+        onClick: () => terminals.open(terminal, label),
       };
     }
     const target = id as SetupInstallTarget;
@@ -89,9 +89,10 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
           </li>
         ))}
       </ul>
-      <SimpleTrouble />
+      <SimpleTrouble stepsShown />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="button" className={SIMPLE_PRIMARY_BUTTON} disabled={button.busy} onClick={button.onClick}>{button.label}</button>
+        {next === 'account' && <button type="button" className={SIMPLE_BUTTON} onClick={onBack}>Go back</button>}
         {message && <p role="status">{message}</p>}
       </div>
     </>

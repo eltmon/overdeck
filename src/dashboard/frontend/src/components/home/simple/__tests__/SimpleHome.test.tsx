@@ -77,6 +77,7 @@ beforeEach(() => {
   editor.focus.mockClear();
   assign.mockClear();
   localStorage.clear();
+  window.history.replaceState(null, '');
   finePointer = true;
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: fine)' && finePointer, addEventListener() {}, removeEventListener() {} }));
   Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, assign } });
@@ -105,7 +106,7 @@ afterEach(() => {
 describe('SimpleHome', () => {
   it('shows one question, one box, three examples, one line and the way to everything', async () => {
     show();
-    expect(await screen.findByText('You need a Claude, ChatGPT or Google account. We ask for it next.')).toBeVisible();
+    expect(await screen.findByText('You need a Claude account. We ask for it next.')).toBeVisible();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('What would you like to make?');
     expect(box()).toHaveAttribute('placeholder', 'Say it in your own words');
     expect(screen.getAllByRole('button').map((button) => button.textContent))
@@ -119,6 +120,15 @@ describe('SimpleHome', () => {
     ['pi', 'pi', 'You are signed in.'],
   ])('names the account of %s', async (harness, prerequisiteId, line) => {
     answers['/api/prerequisites'] = report([{ harness, prerequisiteId, signIn: 'ok' }], harness);
+    show();
+    expect(await screen.findByText(line)).toBeVisible();
+  });
+
+  it.each([
+    ['codex', 'codex', 'You need a ChatGPT account. We ask for it next.'],
+    ['pi', 'pi', 'You need an account. We ask for it next.'],
+  ])('asks only for the account that %s needs', async (harness, prerequisiteId, line) => {
+    answers['/api/prerequisites'] = report([{ harness, prerequisiteId, signIn: 'missing' }], harness);
     show();
     expect(await screen.findByText(line)).toBeVisible();
   });
@@ -223,10 +233,26 @@ describe('the plain box', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Yes. I am already doing it.');
     expect(screen.getByText(how === 'typed' ? 'Can you help me set you up?' : 'I need help')).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();
+    expect(window.history.state).toMatchObject({ helpAsked: expect.any(String) });
+    // happy-dom has no history to go back in; the browser spec presses the real button.
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.history.replaceState(null, '');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
     fireEvent.click(await screen.findByRole('button', { name: 'Say what you want to make' }));
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
     expect(box()).toBeVisible();
     expect(editor.text).toBe('');
     expect(posts()).toEqual([]);
+  });
+
+  it('asks its question again after the full view, not the last answer', () => {
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><SimpleHome /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'I need help' }));
+    unmount();
+    show();
+    expect(box()).toBeVisible();
   });
 
   it('does not send what `onText` takes, and empties the box and its draft', async () => {

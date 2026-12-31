@@ -7,7 +7,7 @@ import { isAtWork, type SetupInstallTargets } from '../useSetupInstalls';
 import { firstProgram } from './simpleAccount';
 import { PARTS } from './troubleLine';
 
-export const JOB_WAITS = { offline: 'Waits for the network', 'low-data': 'Waits, this connection is metered' } as const;
+export const JOB_WAITS = { offline: 'Waits for the network', 'low-data': 'Waits, because this connection may cost money' } as const;
 
 export interface HelpStep {
   label: string;
@@ -39,7 +39,7 @@ function partsStep({ report, targets, starting }: HelpFacts): Omit<HelpStep, 'la
   if (waitsFor('low-data')) return { state: JOB_WAITS['low-data'], button: { label: 'Get them now', does: 'install' } };
   // Each start also runs jobs that find everything there. Those count only while something is missing.
   if (starting || !report || parts.some((part) => isAtWork(part) || (incomplete && part.job.state === 'running'))) return { state: 'On the way' };
-  if (incomplete) return { state: 'Something is missing', button: { label: 'Show everything', does: 'everything' } };
+  if (incomplete) return { state: 'Something is missing', button: { label: 'Show what is missing', does: 'everything' } };
   return { state: 'Done' };
 }
 
@@ -55,7 +55,8 @@ export function helpSteps(facts: HelpFacts): HelpSteps {
       { label: 'Overdeck is on this computer', state: 'Done' },
       { label: 'Overdeck has its parts', ...parts },
       { label: 'Sign in to your account', state: account },
-      { label: 'Say what you want to make', state: signedIn || unknown ? 'Next' : 'After that' },
+      // Before the parts are there, the button below already leads to the box: an early message is kept.
+      { label: 'Say what you want to make', state: signedIn || unknown ? 'Next' : account === 'Next' ? 'After that' : 'You can do this now' },
     ],
     next: account === 'Next' ? 'account' : 'make',
   };
