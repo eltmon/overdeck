@@ -31,7 +31,7 @@ function confirmedSinceArg(args: Record<string, unknown>): ArgResult<{ confirmed
   return { ok: true, value: value.value === undefined ? {} : { confirmedSince: value.value } };
 }
 
-/** The four plan actions `deliverPlanActionToSession` accepts (conversation-delivery.ts:58-62, 87). Copied: src/lib/mcp imports no server code. */
+/** The four plan actions `deliverPlanActionToSession` accepts (`PlanAction`, src/lib/agents/plan-menu.ts). Copied: src/lib/mcp imports no server code. */
 export const PLAN_ACTIONS = ['approve-auto', 'approve-manual', 'reject-ultraplan', 'reject-feedback'] as const;
 
 /** A required integer argument within `[min, max]`. */

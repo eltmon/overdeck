@@ -64,6 +64,7 @@ vi.mock('../../tmux.js', () => ({
 const paneIoMocks = vi.hoisted(() => ({
   sendKey: vi.fn(async () => {}),
   read: vi.fn(async () => ''),
+  pasteText: vi.fn(async (_text: string) => {}),
 }));
 let paneIoBackend: 'herdr' | 'tmux' = 'tmux';
 vi.mock('../../terminal-backends/agent-pane-io.js', () => ({
@@ -71,6 +72,7 @@ vi.mock('../../terminal-backends/agent-pane-io.js', () => ({
     backend: paneIoBackend,
     read: paneIoMocks.read,
     sendKey: paneIoMocks.sendKey,
+    pasteText: paneIoMocks.pasteText,
     pressSendNow: async () => {},
   })),
 }));
@@ -419,32 +421,108 @@ describe('conversation codex approvals', () => {
   });
 });
 
-describe('plan actions (PAN-7970)', () => {
+describe('plan actions (PAN-7970, PAN-8345)', () => {
+  const PLAN_SCREEN = [
+    '   Would you like to proceed?',
+    '',
+    '   ❯ 1. Yes, and use auto mode',
+    '     2. Yes, manually approve edits',
+    '     3. Tell Claude what to change',
+    '        shift+tab to approve with this feedback',
+  ].join('\n');
+  const UNSENT = 'The plan answer may not have reached the agent. Look in the Terminal tab before you answer again.';
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers();
+    paneIoMocks.read.mockResolvedValue(PLAN_SCREEN);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    paneIoMocks.read.mockResolvedValue('');
+    paneIoMocks.sendKey.mockResolvedValue(undefined);
+    paneIoBackend = 'tmux';
+  });
+
+  async function answer(action: string, feedback = ''): Promise<string | null> {
+    const result = deliverPlanActionToSession('conv-test', action, feedback);
+    await vi.runAllTimersAsync();
+    return result;
+  }
+
+  const pressed = () => paneIoMocks.sendKey.mock.calls;
+
+  describe.each(['herdr', 'tmux'] as const)('in a %s pane', (backend) => {
+    beforeEach(() => {
+      paneIoBackend = backend;
+    });
+
+    it('approves the first row with Enter alone', async () => {
+      await expect(answer('approve-auto')).resolves.toBeNull();
+      expect(pressed()).toEqual([['Enter', 'plan-action-approve-auto']]);
+      expect(paneIoMocks.read).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves to the manual row and presses Enter', async () => {
+      await expect(answer('approve-manual')).resolves.toBeNull();
+      expect(pressed()).toEqual([['Down', 'plan-action-approve-manual'], ['Enter', 'plan-action-approve-manual']]);
+      expect(paneIoMocks.pasteText).not.toHaveBeenCalled();
+    });
+
+    it('pastes the feedback into its row and presses Enter after the text', async () => {
+      await expect(answer('reject-feedback', 'use the other file')).resolves.toBeNull();
+      expect(pressed().map(([key]) => key)).toEqual(['Down', 'Down', 'Enter']);
+      expect(paneIoMocks.pasteText).toHaveBeenCalledWith('use the other file');
+      const [paste] = paneIoMocks.pasteText.mock.invocationCallOrder;
+      const [, secondDown, enter] = paneIoMocks.sendKey.mock.invocationCallOrder;
+      expect(secondDown).toBeLessThan(paste!);
+      expect(paste).toBeLessThan(enter!);
+    });
+
+    it('names the offered rows when the wanted one is not there', async () => {
+      await expect(answer('reject-ultraplan')).resolves.toBe(
+        "The agent's question does not offer this answer. It offers: Yes, and use auto mode; Yes, manually approve edits; Tell Claude what to change.",
+      );
+      expect(pressed()).toEqual([]);
+    });
+  });
+
+  it('says that no plan question is on the screen, also without any pane', async () => {
+    paneIoMocks.read.mockResolvedValue('');
+    await expect(answer('approve-manual')).resolves.toBe(
+      "No plan question is on the agent's screen. It may be answered already; look in the Terminal tab.",
+    );
+    expect(pressed()).toEqual([]);
   });
 
   it('refuses while a permission prompt is on screen and presses nothing', async () => {
-    paneIoMocks.read.mockResolvedValueOnce(
+    paneIoMocks.read.mockResolvedValue(
       `${'─'.repeat(40)}\n Bash command\n\n   ls\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n`,
     );
-
-    await expect(deliverPlanActionToSession('conv-test', 'approve-manual', '')).resolves.toBe(
+    await expect(answer('approve-manual')).resolves.toBe(
       'The agent is waiting for a permission answer, not a plan answer. Answer the permission prompt first.',
     );
-    expect(sendRawKeystroke).not.toHaveBeenCalled();
+    expect(pressed()).toEqual([]);
   });
 
-  it('presses 2 for approve-manual', async () => {
-    await expect(deliverPlanActionToSession('conv-test', 'approve-manual', '')).resolves.toBeNull();
-    expect(sendRawKeystroke).toHaveBeenCalledTimes(1);
-    expect(sendRawKeystroke).toHaveBeenCalledWith('conv-test', '2', 'plan-action-approve-manual');
+  it.each(['key', 'paste', 'read'] as const)('says the answer may not have arrived when the pane %s throws', async (part) => {
+    const failure = new Error('pane gone');
+    if (part === 'key') paneIoMocks.sendKey.mockRejectedValue(failure);
+    if (part === 'paste') paneIoMocks.pasteText.mockRejectedValueOnce(failure);
+    if (part === 'read') paneIoMocks.read.mockRejectedValue(failure);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(answer('reject-feedback', 'no')).resolves.toBe(UNSENT);
+    log.mockRestore();
   });
 
-  it('refuses an unknown action and presses nothing', async () => {
-    await expect(deliverPlanActionToSession('conv-test', 'approve-everything', '')).resolves.toBe(
-      'Invalid action: approve-everything',
-    );
-    expect(sendRawKeystroke).not.toHaveBeenCalled();
+  it.each([
+    ['approve-everything', '', 'Invalid action: approve-everything'],
+    ['reject-feedback', '', 'Write what to change first.'],
+  ])('refuses %s with feedback "%s" without reading the pane', async (action, feedback, text) => {
+    await expect(answer(action, feedback)).resolves.toBe(text);
+    expect(paneIoMocks.read).not.toHaveBeenCalled();
+    expect(pressed()).toEqual([]);
   });
 });
