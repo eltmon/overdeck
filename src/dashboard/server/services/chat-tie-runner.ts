@@ -34,6 +34,8 @@
  *    names the question: Google Chat folds the replies of a thread away (PAN-7990). Every line before the end
  *    stays in the thread. When the message quoted another one, the line names that one. The end of a message
  *    whose quote was not passed on says so above the answer (PAN-8023).
+ *    An answer whose conversation named files (PAN-8250) waits for the owner too, whoever asked, and the gate posts
+ *    the files with it. Every other end of the message deletes them.
  *    When something else spoke in the turn, nobody can say whose answer it is, so it is never posted by itself: the
  *    gate keeps it for the owner, and the message ends with a line that says so.
  *    An answer in a Google Chat space ends with how to answer (PAN-8019): until every other person who may write
@@ -53,8 +55,11 @@ import type { ChatFileRef } from '@overdeck/contracts';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { knownNotTyped } from '../../../lib/overdeck/door-answer.js';
+import type { KeptAnswer } from './approval-answer-files.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
+import { AnswerFiles, foldersOfConversation } from './chat-answer-files.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
+import { withNotAttached, withNotSent } from './chat-file-lines.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
 import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
@@ -62,7 +67,7 @@ import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie
 import { lookCommand } from './chat-tie-look.js';
 import { chatStatusLines, type ChatStatusLines, type ChatStatusPost } from './chat-status-line.js';
 import { questionLine, tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
-import { ChatTies, ChatTieStore, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
+import { ChatTies, ChatTieStore, answerFileKey, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
 import type { ChatRelayPost } from './chat-thread-relay.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 
@@ -76,6 +81,8 @@ export const TIE_STILL_WORKING_MS = 30 * 60_000;
 export const TIE_GIVE_UP_MS = 24 * 3_600_000;
 /** How many passes in a row must see a turn that is over. */
 const QUIET_PASSES = 2;
+/** The text of an answer that has only files. */
+const ONLY_FILES = 'Here are the files.';
 
 export interface ChatTieTarget {
   readonly installationId: string;
@@ -110,14 +117,15 @@ export interface ChatTieRunnerDeps {
   readonly doors: TieDoors;
   readonly files: Pick<ChatFiles, 'load' | 'view' | 'read'>;
   readonly fileDoors: Pick<ChatFileDoors, 'toConversation'>;
+  readonly answerFiles: AnswerFiles;
   /** The one status line of a question; the approval gate writes to the same one. */
   readonly status: Pick<ChatStatusLines, 'show' | 'shown'>;
   now(): number;
   log(line: string): void;
   /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
   readonly holdAnswer: ApprovalGate['holdAnswer'];
-  /** Keeps the answer of a turn in which something else spoke. False: nobody can send it later. */
-  readonly holdMixed: ApprovalGate['holdMixed'];
+  /** Keeps the answer of a turn in which something else spoke, or one with files. False: nobody can send it later. */
+  readonly keepAnswer: ApprovalGate['keepAnswer'];
   /** A post that the provider refused; `conversationId` is where its answer can be read. */
   refused(provider: ChatTieProvider, conversation: string | null): void;
 }
@@ -145,6 +153,13 @@ function leftLineOf({ files, left, fileRefs }: TiedMessage): string | null {
   return left === undefined && fileRefs === undefined ? tieText('files', '') : leftOutLine(left ?? []);
 }
 
+/** What the gate keeps with an answer whose conversation named files. */
+function filesToKeep(tie: ChatTie, { id }: TiedMessage, files: ChatFileSet | null): KeptAnswer {
+  if (files === null) return {};
+  const kept = files.kept.map(({ name }) => name);
+  return { files: { key: answerFileKey(tie, id), names: [...kept, ...files.left.map(({ name }) => name)], kept } };
+}
+
 function lineText(message: TiedMessage, line: TieLine, place: string): string {
   return (line === 'files' ? leftLineOf(message) : null) ?? tieText(line, place);
 }
@@ -170,6 +185,11 @@ export class ChatTieRunner {
 
   get ties(): ChatTies {
     return this.deps.ties;
+  }
+
+  /** The files that a conversation names for its answers. */
+  get answerFiles(): AnswerFiles {
+    return this.deps.answerFiles;
   }
 
   /** Returns the function that takes the provider out again. */
@@ -336,7 +356,8 @@ export class ChatTieRunner {
       }
     }
     const copies = await this.deps.fileDoors.toConversation(this.deps.files, fileKeyOf(tie, message), files, conversation.name);
-    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name) }) + copies.below;
+    const noFiles = this.deps.answerFiles.refusal(message, tie) ?? ((await doors.canAttach(conversation)) ? null : 'You cannot send files with this answer.');
+    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), noFiles }) + copies.below;
     const answer = await doors.deliver(conversation.name, text).catch(() => null);
     const status = answer?.status ?? 0;
     if (status >= 200 && status < 300) {
@@ -489,12 +510,13 @@ export class ChatTieRunner {
       }
       case 'mixed':
         // Kept first: after a restart in between, the gate knows it by the message's id and keeps it once.
-        await this.close(job, answer.text !== undefined && (await this.holdMixed(job, answer.text)) ? 'mixedHeld' : 'mixed');
+        await this.close(job, (await this.holdMixed(job, answer.text)) ? 'mixedHeld' : 'mixed');
         return true;
       case 'interrupted':
         await this.close(job, 'interrupted');
         return true;
       case 'none':
+        if ((await this.deps.answerFiles.take(job.tie, job.message)) !== null) return this.end(job, { kind: 'answer', text: ONLY_FILES }, turn);
         await this.close(job, 'noAnswer');
         return true;
       case 'unseen':
@@ -508,28 +530,31 @@ export class ChatTieRunner {
   }
 
   /** Offers the owner the whole post, as it would stand in the place. */
-  private async holdMixed({ message, tie }: Job, answer: string): Promise<boolean> {
+  private async holdMixed({ message, tie }: Job, said: string | undefined): Promise<boolean> {
     const port = this.ports.get(tie.provider);
     if (port === undefined) return false;
+    const files = await this.deps.answerFiles.take(tie, message);
+    const answer = said ?? (files === null ? undefined : ONLY_FILES);
+    if (answer === undefined) return false;
     const hint = await this.hintFor(port, tie.id);
-    const isHeld = this.offerMixed({ message, tie }, this.endText(port, message, answer) + hint);
+    const isHeld = this.keep({ message, tie }, this.endText(port, message, withNotAttached(answer, files?.left ?? [])) + hint, { mixed: true, ...filesToKeep(tie, message, files) });
     if (isHeld && hint !== '') await this.deps.ties.hinted(tie.id);
     return isHeld;
   }
 
-  private offerMixed({ message, tie }: Job, text: string): boolean {
-    if (message.entryId !== undefined) return this.deps.holdMixed({ entryId: message.entryId }, message.id, text);
+  private keep({ message, tie }: Job, text: string, why: KeptAnswer): boolean {
+    if (message.entryId !== undefined) return this.deps.keepAnswer({ entryId: message.entryId }, message.id, text, why);
     const payload = lookCommand(message, tie);
     if (payload === null) return false;
     const { id, name } = message.writer;
-    return this.deps.holdMixed({
+    return this.deps.keepAnswer({
       door: tie.provider,
       payload,
       writer: { id, name: name === id ? null : name },
       place: { key: tie.place, label: tie.placeLabel },
       threadKey: `${tie.installationId}|${tie.place}|${message.thread}`,
       conversation: message.conversation!,
-    }, message.id, text);
+    }, message.id, text, why);
   }
 
   // ---- 5: posts ----
@@ -537,6 +562,8 @@ export class ChatTieRunner {
   /** The message ends with this line and holds up nothing any more. */
   private async close({ tie, message }: Job, line: TieLine, more: { readonly left?: readonly LeftChatFile[] } = {}): Promise<false> {
     this.log(message, line.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`));
+    // The gate has the files of an answer that it keeps.
+    if (line !== 'mixedHeld') await this.deps.answerFiles.drop(tie, message);
     const closed = await this.deps.ties.change(message, { state: 'answered', text: '', closing: line, ...more });
     if (closed !== null) await this.finish({ tie, message: closed });
     return false;
@@ -549,14 +576,18 @@ export class ChatTieRunner {
     if (message.answer !== null && !(await this.notes(job))) return;
     if (!(await this.introduce(job))) return;
     const { answer, asked } = message;
+    const files = answer === null ? null : await this.deps.answerFiles.take(tie, message);
     const hint = answer === null ? '' : await this.hintFor(port, tie.id);
+    const markdown = (end: string): string => this.endText(port, message, withNotAttached(end, files?.left ?? [])) + hint;
+    const isKept = answer !== null && files !== null && this.keep(job, markdown(answer), filesToKeep(tie, message, files));
     const post: ChatRelayPost =
-      answer !== null ? { what: 'answer', markdown: this.endText(port, message, answer) + hint } : { what: message.closing!, text: this.endText(port, message, lineText(message, message.closing!, port.name.place)) };
+      answer !== null ? { what: 'answer', markdown: markdown(withNotSent(answer, isKept ? [] : (files?.kept ?? []).map(({ name }) => name))) } : { what: message.closing!, text: this.endText(port, message, lineText(message, message.closing!, port.name.place)) };
     // The gate knows the answer by the message's id, so a second look keeps it once.
-    const isHeld = 'markdown' in post && message.entryId !== undefined && this.deps.holdAnswer([message.entryId], message.id, post.markdown);
+    const isHeld = isKept || ('markdown' in post && message.entryId !== undefined && this.deps.holdAnswer([message.entryId], message.id, post.markdown));
     const over = isHeld || (await this.post(job, post, asked === undefined ? message.thread : null));
     if (!over) return;
     if (hint !== '' && over !== 'refused') await this.deps.ties.hinted(tie.id);
+    if (files !== null && !isKept) await this.deps.answerFiles.drop(tie, message);
     await this.deps.ties.remove(message.id);
     this.log(message, isHeld ? 'answer_waits' : 'finished');
   }
@@ -683,11 +714,12 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     doors,
     files: chatFiles,
     fileDoors: chatFileDoors(),
+    answerFiles: new AnswerFiles({ ties, files: chatFiles, folders: foldersOfConversation, placeRefuses: approvalGate.refusesFiles }),
     status: chatStatusLines,
     now: Date.now,
     log: (line) => console.info(line),
     holdAnswer: approvalGate.holdAnswer,
-    holdMixed: approvalGate.holdMixed,
+    keepAnswer: approvalGate.keepAnswer,
     refused(provider, name) {
       const conversation = name === null ? null : doors.conversation(name);
       emitActivityEntry({

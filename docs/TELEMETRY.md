@@ -692,6 +692,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/registered-projects/refresh`
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
+- `/api/self/chat-answer-files`
 - `/api/self/cli`
 - `/api/self/done`
 - `/api/self/handoff`
@@ -987,6 +988,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `answer_question`
 - `archive_conversation`
 - `ask_operator`
+- `attach_chat_files`
 - `browser_act`
 - `browser_annotations`
 - `browser_capture`

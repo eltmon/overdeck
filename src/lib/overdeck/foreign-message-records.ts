@@ -17,7 +17,8 @@
  *
  * `passed_on` (PAN-7966) names the files of an approved message that were passed on and those that were not. The
  * files themselves are deleted when an entry ends, so "Decided" needs a record of its own. The gate writes it at
- * the yes and the delivery writes it again when it knows more; the last write wins.
+ * the yes and the delivery writes it again when it knows more; the last write wins. For an answer with files
+ * (PAN-8250) it is written after each file that arrived, so the next try sends only the others.
  *
  * `foreign_message_comments` (PAN-7937) names the tracker comments the messages came from, so a prompt can
  * leave out the words that were not approved. A refused comment has no entry. The row outlives its entry,
@@ -50,7 +51,15 @@ export interface ForeignMessageContext {
   readonly mixed?: true;
   readonly thread: ToApproveThread | null;
   readonly files: number;
+  /**
+   * For an answer that has files of its own (PAN-8250): the key of their set in `chat-files.ts`, every name of it, and
+   * the names of the files that were kept for the answer.
+   */
+  readonly answerFiles?: { readonly key: string; readonly names: readonly string[]; readonly kept: readonly string[] };
 }
+
+/** The event of an answer that waits with its files; `messageId` is the chat message it answers. */
+export const answerWithFilesKey = (messageId: string): string => `answer:files:${messageId}`;
 
 export interface ForeignMessageFiles {
   readonly kept: readonly string[];

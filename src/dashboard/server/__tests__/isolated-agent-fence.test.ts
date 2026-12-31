@@ -427,6 +427,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/self/pull-request-watches': 'handler',
   'DELETE /api/self/pull-request-watches/:id': 'handler',
   'POST /api/self/pull-requests': 'handler',
+  'POST /api/self/chat-answer-files': 'handler',
   'POST /api/agents/:id/heartbeat': 'handler',
   'POST /api/agents/:id/work-complete': 'handler',
   'POST /api/agents/:id/stuck': 'handler',

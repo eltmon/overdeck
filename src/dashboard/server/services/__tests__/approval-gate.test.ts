@@ -13,7 +13,8 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { claimForeignMessage, endForeignMessage, foreignCommentStates, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, type MixedAnswerSource, TEXT_ONLY_YES_MS, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
+import { AnswerFilesRefused, type AnswerSource, FILES_REFUSED_MS, FILES_SEND_MS } from '../approval-answer-files.js';
+import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, TEXT_ONLY_YES_MS, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
 import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
 import { chatFileKey, chatFileRefs, ChatFiles } from '../chat-files.js';
 
@@ -353,11 +354,11 @@ describe('a decision', () => {
   });
 
   describe('the answer of a turn in which something else spoke (PAN-8023)', () => {
-    const OWN: MixedAnswerSource = { door: 'slack', payload: { event: 'own' }, writer: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#dev' }, threadKey: 'T1|C1|1', conversation: 'otter' };
+    const OWN: AnswerSource = { door: 'slack', payload: { event: 'own' }, writer: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#dev' }, threadKey: 'T1|C1|1', conversation: 'otter' };
 
     it('waits once for the owner, also without a wish for it, and is posted only when they send it', async () => {
-      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
-      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
+      expect(gate.keepAnswer(OWN, 'id-1', 'On Friday.', { mixed: true })).toBe(true);
+      expect(gate.keepAnswer(OWN, 'id-1', 'On Friday.', { mixed: true })).toBe(true);
       const { entries } = await feed();
       expect(entries).toHaveLength(1);
       expect(entries[0]).toMatchObject({ kind: 'answer', mixed: true, text: 'On Friday.', writerName: 'Ed', placeLabel: '#dev', answers: null, answerFirst: null, target: { conversation: 'otter', projects: [] } });
@@ -366,13 +367,13 @@ describe('a decision', () => {
       expect(door.postAnswer).not.toHaveBeenCalled();
       expect((await gate.approve(OWNER, entries[0]!.id, { revision: 1 })).status).toBe(200);
       expect(door.postAnswer.mock.calls).toEqual([[{ event: 'own' }, 'On Friday.']]);
-      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
+      expect(gate.keepAnswer(OWN, 'id-1', 'On Friday.', { mixed: true })).toBe(true);
       expect((await feed()).entries).toEqual([]);
       expect(lines.join('\n')).not.toContain('Friday');
     });
 
     it('is posted nowhere when they do not send it', async () => {
-      gate.holdMixed(OWN, 'id-1', 'On Friday.');
+      gate.keepAnswer(OWN, 'id-1', 'On Friday.', { mixed: true });
       const [entry] = (await feed()).entries;
       expect(gate.decline(OWNER, entry!.id, { revision: 1 }).status).toBe(200);
       expect(await told()).toEqual(['Ed does not share an answer.']);
@@ -382,14 +383,14 @@ describe('a decision', () => {
     it('to an approved message names that message, whether or not the answer was wanted first', async () => {
       const parent = await waits({ target: TALK, text: 'when is it ready?' });
       await gate.approve(OWNER, parent, { revision: 1, answerFirst: false });
-      expect(gate.holdMixed({ entryId: parent }, 'id-1', 'On Friday.')).toBe(true);
+      expect(gate.keepAnswer({ entryId: parent }, 'id-1', 'On Friday.', { mixed: true })).toBe(true);
       expect((await feed()).entries).toEqual([expect.objectContaining({ kind: 'answer', mixed: true, answers: 'when is it ready?', writerName: 'Mia' })]);
     });
 
     it('is not kept when nobody could send it, or when there is none', async () => {
-      expect(gate.holdMixed({ entryId: 'm-lost' }, 'id-1', 'On Friday.')).toBe(false);
-      expect(gate.holdMixed({ ...OWN, door: 'jira' }, 'id-1', 'On Friday.')).toBe(false);
-      expect(gate.holdMixed(OWN, 'id-1', ' \n')).toBe(false);
+      expect(gate.keepAnswer({ entryId: 'm-lost' }, 'id-1', 'On Friday.', { mixed: true })).toBe(false);
+      expect(gate.keepAnswer({ ...OWN, door: 'jira' }, 'id-1', 'On Friday.', { mixed: true })).toBe(false);
+      expect(gate.keepAnswer(OWN, 'id-1', ' \n', { mixed: true })).toBe(false);
       expect((await feed()).entries).toEqual([]);
     });
   });
@@ -786,6 +787,223 @@ describe('the files of a message (PAN-7891)', () => {
     expect(await gate.file(OWNER, id, 1)).toEqual({ file: { name: 'shot.png', type: 'image/png', bytes: PNG } });
     for (const n of [0, 2, 9]) expect(await gate.file(OWNER, id, n)).toMatchObject({ status: 404 });
     expect(await gate.file(OWNER, 'm-none', 1)).toMatchObject({ status: 404 });
+  });
+});
+
+describe('an answer with files of its own (PAN-8250)', () => {
+  const OWN: AnswerSource = { door: 'slack', payload: { event: 'own' }, writer: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#dev' }, threadKey: 'T1|C1|1', conversation: 'otter' };
+  const KEY = chatFileKey('slack', 'T1', 'answer:id-1');
+  const TWO: Record<string, string> = { 'fix.patch': 'the patch', 'notes.md': 'the notes' };
+  /** What the place shows, in order. */
+  let place: string[];
+  let postFiles: ReturnType<typeof vi.fn<NonNullable<GateDoor<object>['postFiles']>>>;
+  let id: string;
+
+  /** The process starts again: nothing but the disk and the database is left. */
+  const restart = (): void => {
+    gate = makeGate();
+    gate.register({ ...door, postFiles });
+  };
+  const hold = async (contents = TWO, refused: Record<string, 'secret' | 'missing'> = {}, more: { readonly mixed?: true } = {}): Promise<void> => {
+    const refs = [...Object.keys(contents), ...Object.keys(refused)].map((name) => ({ name, type: null, size: null, ref: name }));
+    const set = await new ChatFiles().load(KEY, refs, async ({ ref }) => (ref! in refused ? { why: refused[ref!]! } : { bytes: Buffer.from(contents[ref!]!) }));
+    const kept = set.kept.map(({ name }) => name);
+    expect(gate.keepAnswer(OWN, 'id-1', 'Here it is.', { ...more, files: { key: KEY, names: refs.map(({ name }) => name), kept } })).toBe(true);
+    await gate.idle();
+    id = (await feed()).entries[0]!.id;
+  };
+  const send = (body: object = { withFiles: true }) => gate.approve(OWNER, id, { revision: 1, ...body });
+  const onDisk = (): string[] => readdirSync(join(home, 'chat-files'));
+  const lastError = async () => (await feed()).entries[0]?.lastError;
+
+  beforeEach(() => {
+    place = [];
+    door.postAnswer.mockImplementation(async (_payload, text) => void place.push(text));
+    postFiles = vi.fn<NonNullable<GateDoor<object>['postFiles']>>(async (_payload, files, { arrived }) => {
+      for (const { name, bytes } of files) {
+        place.push(`${name}: ${String(bytes)}`);
+        arrived(name);
+      }
+    });
+    gate.register({ ...door, postFiles });
+  });
+
+  it('waits once, says so in the thread, and shows its files to the owner', async () => {
+    await hold(TWO, { '.env': 'secret' });
+    expect(gate.keepAnswer(OWN, 'id-1', 'Here it is.', { files: { key: KEY, names: ['fix.patch'], kept: ['fix.patch'] } })).toBe(true);
+    const { entries } = await feed();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      kind: 'answer', text: 'Here it is.', files: 3, answers: null,
+      attachments: { state: 'ready', kept: [{ n: 1, name: 'fix.patch', size: 9 }, { n: 2, name: 'notes.md', size: 9 }], left: [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }] },
+    });
+    expect(entries[0]).not.toHaveProperty('mixed');
+    expect(await told()).toEqual(['The answer has files, so it waits for Ed.']);
+    expect(await gate.file(OWNER, id, 2)).toMatchObject({ file: { name: 'notes.md', bytes: Buffer.from('the notes') } });
+    expect(lines.join()).not.toMatch(/patch|env|notes/);
+    expect(place).toEqual([]);
+  });
+
+  it('of a mixed turn leaves the line in the thread to the caller', async () => {
+    await hold(TWO, {}, { mixed: true });
+    expect((await feed()).entries[0]).toMatchObject({ mixed: true, files: 2 });
+    expect(await told()).toEqual([]);
+  });
+
+  it('sends the files first and the text after them, also after a restart, and then deletes them', async () => {
+    await hold();
+    restart();
+    // Nobody has read the set in this process, so the first yes only loads it.
+    expect(await send()).toMatchObject({ status: 409, body: { code: 'files-loading' } });
+    await gate.idle();
+    expect((await send()).status).toBe(200);
+    expect(place).toEqual(['fix.patch: the patch', 'notes.md: the notes', 'Here it is.']);
+    expect((await feed()).decided[0]).toMatchObject({ status: 'sent', files: { passedOn: ['fix.patch', 'notes.md'], left: [] } });
+    await eventually(() => expect(onDisk()).toEqual([]));
+  });
+
+  it('is sent by nobody but the owner', async () => {
+    await hold();
+    for (const credential of [null, { kind: 'internal-token' }, { kind: 'token', tokenId: 't', scopes: ['approve'], agentId: 'otter', agentKind: 'conversation' }] as (DashboardCredential | null)[]) {
+      expect(await gate.approve(credential, id, { revision: 1, withFiles: true })).toMatchObject({ status: 403 });
+      expect(await gate.approve(credential, id, { revision: 1, withoutFiles: true })).toMatchObject({ status: 403 });
+    }
+    expect(place).toEqual([]);
+  });
+
+  it('sends only the file that did not arrive when Send is pressed again, also after a restart', async () => {
+    await hold();
+    postFiles.mockImplementationOnce(async (_payload, [first], { arrived }) => {
+      place.push(first!.name);
+      arrived(first!.name);
+      throw new Error('the service is busy');
+    });
+    expect((await send()).status).toBe(502);
+    expect(await lastError()).toBe('Not sent: the service is busy. This file arrived: fix.patch. Try again, or press Send without the files.');
+    expect(place).toEqual(['fix.patch']);
+    restart();
+    gate.sweep();
+    await gate.idle();
+    expect((await feed()).entries[0]!.attachments).toMatchObject({ kept: [{ n: 2, name: 'notes.md' }], left: [] });
+    expect((await send()).status).toBe(200);
+    expect(place).toEqual(['fix.patch', 'notes.md: the notes', 'Here it is.']);
+    expect((await feed()).decided[0]!.files).toEqual({ passedOn: ['fix.patch', 'notes.md'], left: [] });
+  });
+
+  it('sends only the text when the files arrived and the text did not', async () => {
+    await hold();
+    door.postAnswer.mockRejectedValueOnce(new Error('offline'));
+    expect((await send()).status).toBe(502);
+    expect(await lastError()).toBe('The files arrived, but the text did not. Press Send to send the text.');
+    expect((await send()).status).toBe(200);
+    expect(postFiles).toHaveBeenCalledTimes(1);
+    expect(place.at(-1)).toBe('Here it is.');
+  });
+
+  it('names the files that do not go, in the edited text too', async () => {
+    await hold(TWO, { 'gone.md': 'missing' });
+    expect((await send({ withoutFiles: true, text: 'Sorry.' })).status).toBe(200);
+    expect(place).toEqual(['Sorry.\n\nNot sent with this answer: fix.patch, notes.md.']);
+    expect((await feed()).decided[0]!.files).toEqual({
+      passedOn: [], left: [{ name: 'gone.md', why: 'there is no such file' }, { name: 'fix.patch', why: 'only the text was approved' }, { name: 'notes.md', why: 'only the text was approved' }],
+    });
+    await eventually(() => expect(onDisk()).toEqual([]));
+  });
+
+  it('names only the file that did not arrive when the rest goes without it', async () => {
+    await hold();
+    postFiles.mockImplementationOnce(async (_payload, _files, { arrived }) => {
+      arrived('notes.md');
+      throw new Error('no');
+    });
+    await send();
+    expect((await send({ withoutFiles: true })).status).toBe(200);
+    expect(place).toEqual(['Here it is.\n\nNot sent with this answer: fix.patch.']);
+  });
+
+  it('a page that does not know the files is refused once, and then sends the text with the line', async () => {
+    await hold();
+    expect(await send({})).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
+    expect((await send({})).status).toBe(200);
+    expect(place).toEqual(['Here it is.\n\nNot sent with this answer: fix.patch, notes.md.']);
+  });
+
+  it('goes with one yes and without a new line when all files were refused', async () => {
+    await hold({}, { '.env': 'secret' });
+    expect((await send({})).status).toBe(200);
+    expect(place).toEqual(['Here it is.']);
+    expect(postFiles).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing when the bytes of a file are gone, and names no refused file when the whole set is gone', async () => {
+    await hold(TWO, { '.env': 'secret' });
+    rmSync(join(home, 'chat-files', KEY, '2'));
+    expect((await send()).status).toBe(502);
+    expect(await lastError()).toBe('Not sent: notes.md is not on this computer any more. Try again, or press Send without the files.');
+    expect(place).toEqual([]);
+    rmSync(join(home, 'chat-files', KEY), { recursive: true });
+    restart();
+    gate.sweep();
+    await gate.idle();
+    expect((await feed()).entries[0]!.attachments).toMatchObject({ kept: [], left: [{ name: 'fix.patch' }, { name: 'notes.md' }, { name: '.env' }] });
+    expect((await send()).status).toBe(200);
+    expect(place).toEqual(['Here it is.\n\nNot sent with this answer: fix.patch, notes.md.']);
+  });
+
+  it('stops after 2 minutes, before another dashboard may think that the send was cut off', async () => {
+    await hold();
+    postFiles.mockImplementationOnce((_payload, _files, { signal }) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }));
+    const sending = send();
+    // The bytes are read from the disk first.
+    await eventually(() => expect(postFiles).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(FILES_SEND_MS);
+    expect((await sending).status).toBe(502);
+    expect(await lastError()).toBe('Not sent: the files took longer than 2 minutes. Try again, or press Send without the files.');
+    expect(FILES_SEND_MS + 30_000).toBeLessThan(DELIVERY_OVERDUE_MS);
+  });
+
+  it('remembers for 7 days that a place takes no files, until one arrives there', async () => {
+    await hold();
+    expect(gate.refusesFiles('slack', 'C1')).toBe(false);
+    postFiles.mockRejectedValueOnce(new AnswerFilesRefused('No files in this space.', true));
+    expect((await send()).status).toBe(502);
+    expect(await lastError()).toBe('Not sent: No files in this space. Try again, or press Send without the files.');
+    restart();
+    expect([gate.refusesFiles('slack', 'C1'), gate.refusesFiles('slack', 'C2'), gate.refusesFiles('google-chat', 'C1')]).toEqual([true, false, false]);
+    vi.setSystemTime(T0 + FILES_REFUSED_MS);
+    expect(gate.refusesFiles('slack', 'C1')).toBe(false);
+    vi.setSystemTime(T0 + 1);
+    gate.sweep();
+    await gate.idle();
+    expect((await send()).status).toBe(200);
+    expect(gate.refusesFiles('slack', 'C1')).toBe(false);
+  });
+
+  it('does not remember a refusal that is not about the place', async () => {
+    await hold();
+    postFiles.mockRejectedValueOnce(new AnswerFilesRefused('Press Install Slack again.', false));
+    await send();
+    expect(gate.refusesFiles('slack', 'C1')).toBe(false);
+  });
+
+  it.each(['declined', 'expired'])('deletes the files when the answer is %s', async (end) => {
+    await hold();
+    if (end === 'declined') gate.decline(OWNER, id, { revision: 1 });
+    else {
+      vi.setSystemTime(T0 + EXPIRES_AFTER_MS);
+      gate.sweep();
+    }
+    expect((await feed()).decided[0]!.status).toBe(end);
+    await eventually(() => expect(onDisk()).toEqual([]));
+    expect(place).toEqual([]);
+  });
+
+  it('refuses a decision that says both, and one about a message', async () => {
+    await hold();
+    expect(await send({ withFiles: true, withoutFiles: true })).toMatchObject({ status: 400 });
+    expect(await send({ withoutFiles: 'yes' })).toMatchObject({ status: 400 });
+    const message = await waits();
+    expect(await gate.approve(OWNER, message, { revision: 1, withoutFiles: true })).toMatchObject({ status: 400 });
   });
 });
 

@@ -31,7 +31,7 @@ import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
-import { ChatFiles } from '../chat-files.js';
+import { chatFileKey, ChatFiles } from '../chat-files.js';
 import { SlackAskStore } from '../slack-ask-store.js';
 import { SlackAsks } from '../slack-asks.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
@@ -121,6 +121,12 @@ class FakeSlack implements SlackWebApi {
   async post(_team: string, message: SlackPost): Promise<void> {
     if (this.postFailure) throw this.postFailure;
     ('text' in message && BEGAN.test(message.text) ? this.begun : this.posts).push(message);
+  }
+  readonly filePosts: Array<{ readonly to: { channel: string; threadTs: string }; readonly names: readonly string[] }> = [];
+  filesFailure: Error | null = null;
+  async postFiles(_team: string, to: { channel: string; threadTs: string }, given: readonly { name: string }[]): Promise<void> {
+    if (this.filesFailure) throw this.filesFailure;
+    this.filePosts.push({ to, names: given.map(({ name }) => name) });
   }
   async postEphemeral(_team: string, message: { channel: string; threadTs: string | null; user: string; text: string }): Promise<void> {
     if (this.postFailure) throw this.postFailure;
@@ -1309,6 +1315,45 @@ describe('through the intake', () => {
       expect(slack.texts()).toEqual([APPROVED, 'The answer waits for Alice.']);
       expect((await approve({ text: 'The **build** fails since Monday.' })).status).toBe(200);
       expect(slack.posts.at(-1)).toMatchObject({ channel: 'C1', threadTs: ROOT, markdown: 'The **build** fails since Monday.' });
+    });
+
+    describe('a held answer with files (PAN-8250)', () => {
+      const lastError = async () => (await approval.entries())[0]?.lastError;
+
+      beforeEach(async () => {
+        await fromBob({ text: 'the patch?' });
+        slack.message = '<@U0BOT> the patch?';
+        await approve();
+        const key = chatFileKey('slack', TEAM, 'answer:1');
+        const names = ['fix.patch', 'notes.md'];
+        await files.load(key, names.map((name) => ({ name, type: null, size: null, ref: name })), async ({ ref }) => ({ bytes: Buffer.from(ref!) }));
+        expect(approval.gate.keepAnswer({ entryId: 'm-1' }, '1', 'Here it is.', { files: { key, names, kept: names } })).toBe(true);
+        await approval.gate.idle();
+      });
+
+      it('goes into the thread of the question, all files at once and then the text', async () => {
+        expect((await approve({ withFiles: true })).status).toBe(200);
+        expect(slack.filePosts).toEqual([{ to: { channel: 'C1', threadTs: ROOT }, names: ['fix.patch', 'notes.md'] }]);
+        expect(slack.posts.at(-1)).toMatchObject({ channel: 'C1', threadTs: ROOT, markdown: 'Here it is.' });
+        expect((await approval.decided()).find(({ kind }) => kind === 'answer')!.files).toEqual({ passedOn: ['fix.patch', 'notes.md'], left: [] });
+      });
+
+      it('says what to press when the workspace has not given the right', async () => {
+        slack.filesFailure = new SlackApiError('missing_scope', 'no');
+        expect((await approve({ withFiles: true })).status).toBe(502);
+        expect(await lastError()).toBe('Not sent: Overdeck may not send files in this Slack workspace yet. Press Install Slack again in Settings → Anywhere → Integrations. Try again, or press Send without the files.');
+        expect(approval.gate.refusesFiles('slack', 'C1')).toBe(false);
+        slack.filesFailure = null;
+        expect((await approve({ withFiles: true })).status).toBe(200);
+        expect(slack.filePosts).toHaveLength(1);
+      });
+
+      it('sends the owner to the channel when Slack did not confirm the files', async () => {
+        slack.filesFailure = new SlackApiError('unconfirmed', 'no');
+        expect((await approve({ withFiles: true })).status).toBe(502);
+        expect(await lastError()).toContain('Slack did not confirm the files. Look in the channel before you press Send again.');
+        expect(slack.texts()).not.toContain('Here it is.');
+      });
     });
 
     it('an approved start has the thread as it was and the text of the owner', async () => {
