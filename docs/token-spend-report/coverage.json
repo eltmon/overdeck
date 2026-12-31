@@ -384,7 +384,7 @@
           "latestEventTs": "2026-12-31T00:09:02.424Z"
         }
       },
-      "note": "The preview and write each reported one Claude Code error. Unpriced calls contribute usage and no dollars."
+      "note": "The preview and write each reported one Claude Code error. A follow-up dry run confirmed a transcript symlink pointed to a missing file (ENOENT). The scan skipped that transcript. Unpriced calls contribute usage and no dollars."
     }
   ],
   "notes": [
