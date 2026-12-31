@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8343",
   "created": "2026-12-31T18:15:03.620Z",
-  "updated": "2026-12-31T18:15:03.620Z",
+  "updated": "2026-12-31T18:27:21.341Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "read-only-poll": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8343",
-      "claimedAt": "2026-12-31T18:15:03.620Z"
+      "claimedAt": "2026-12-31T18:15:03.620Z",
+      "doneAt": "2026-12-31T18:27:21.341Z"
+    },
+    "read-only-poll.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:27:21.341Z"
+    },
+    "read-only-poll.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:27:21.341Z"
     }
   }
 }
