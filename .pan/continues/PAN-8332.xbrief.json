@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8332",
   "created": "2026-12-31T18:09:55.209Z",
-  "updated": "2026-12-31T18:11:40.255Z",
+  "updated": "2026-12-31T18:11:45.260Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "health-menu-rows.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T18:11:40.255Z"
+    },
+    "bar-gives-way": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8332",
+      "claimedAt": "2026-12-31T18:11:45.260Z"
     }
   }
 }
