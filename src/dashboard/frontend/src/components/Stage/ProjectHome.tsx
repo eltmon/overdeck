@@ -46,7 +46,7 @@ import { ArchitectureHomeCard } from '../arch-map/ArchitectureHomeCard'
 import { archMapPaneSpec } from '../arch-map/archMapPaneSpec'
 import { openWikiPane } from '../wiki/openWikiPane'
 import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
-import { openTimelapsePane } from '../timelapse/openTimelapsePane'
+import { timelapsePaneSpec } from '../timelapse/openTimelapsePane'
 import { openStartIssueDialog } from './HomePane/startIssueDialogStore'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
 import type { ProjectScanGap } from '../CommandDeck/projectScan'
@@ -440,7 +440,7 @@ export function ProjectHome({
                   onOpenMap={(mapName) => api.openPane(archMapPaneSpec({ projectKey, mapName }))}
                 />
                 <TimelapseHomeCard
-                  onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
+                  onOpen={() => api.openPane(timelapsePaneSpec({ kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse'))}
                 />
               </ExploreSection>
             </div>
