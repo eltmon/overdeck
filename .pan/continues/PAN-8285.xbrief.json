@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8285",
   "created": "2026-12-31T10:00:59.020Z",
-  "updated": "2026-12-31T10:02:11.499Z",
+  "updated": "2026-12-31T10:02:12.484Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "list-places.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T10:02:11.498Z"
+    },
+    "backlog-hold": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8285",
+      "claimedAt": "2026-12-31T10:02:12.484Z"
     }
   }
 }
