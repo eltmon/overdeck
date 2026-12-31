@@ -4,17 +4,17 @@
     "created": "2026-12-31T14:55:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8321: First hour: a Google account works with one button, because Overdeck gets the program for it",
-    "updated": "2026-12-31T14:53:38.356Z"
+    "updated": "2026-12-31T14:54:10.867Z"
   },
   "plan": {
     "id": "pan-8321",
     "title": "First hour: a Google account works with one button, because Overdeck gets the program for it",
-    "status": "proposed",
+    "status": "running",
     "uid": "4c5df8f3-f74b-46c3-a559-9717117b26ee",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T14:55:00.000Z",
-    "updated": "2026-12-31T14:53:38.356Z",
+    "updated": "2026-12-31T14:54:10.867Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8321",
@@ -787,5 +787,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
