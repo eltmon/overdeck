@@ -237,6 +237,7 @@ CREATE TABLE `conversations` (
 	`skip_claude_md` integer NOT NULL DEFAULT 0,
 	`skill_overrides` text,
 	`held_kickoff` text,
+	`awaiting_start` text,
 	`parent_conversation_id` text,
 	`original_parent_conversation_id` text,
 	`original_parent_label` text,

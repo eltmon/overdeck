@@ -36,6 +36,8 @@ const { closeOverdeckDatabase } = await import('../infra.js');
 const { createConversation, getConversationByName, markConversationEnded, setClearedToConvId, archiveConversation } = await import('../conversations.js');
 const { handleConversationResume, handleConversationStop } = await import('../conversation-runtime.js');
 const { conversationStoppedSince } = await import('../conversation-stop-marks.js');
+const { createKeptConversation } = await import('../kept-start.js');
+const { cleanupUnreferencedConversationAttachments } = await import('../../../dashboard/server/services/conversation-attachments.js');
 const { closeOverdeckDatabase: reopenDatabase } = await import('../infra.js');
 
 const CWD = join(TEST_HOME, 'projects', 'fixture');
@@ -131,5 +133,15 @@ describe('handleConversationStop records a deliberate stop (PAN-5091)', () => {
     conversationHarnessAlive.mockResolvedValueOnce(true);
     await handleConversationResume(conv.name, {}, { resolveSessionFile: async () => null });
     expect(conversationStoppedSince(conv.name, 0)).toBe(false);
+  });
+});
+
+describe('the files of a stopped conversation', () => {
+  it('stay while its message waits for the first start (PAN-8169)', async () => {
+    const waiting = createKeptConversation({ name: 'stop-waiting', tmuxSession: 'conv-stop-waiting', cwd: CWD, harness: 'claude-code' }, '@shot.png');
+    const started = createConversation({ name: 'stop-started', tmuxSession: 'conv-stop-started', cwd: CWD, harness: 'claude-code' });
+    for (const { name } of [waiting, started]) await handleConversationStop(name, {});
+    await vi.advanceTimersByTimeAsync(500);
+    expect(vi.mocked(cleanupUnreferencedConversationAttachments).mock.calls).toEqual([[{ name: started.name, sessionFile: null }]]);
   });
 });

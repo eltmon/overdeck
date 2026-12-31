@@ -39,6 +39,7 @@ interface SessionStartFields {
   createdAt: string;
   spawnError?: string | null;
   forkStatus?: string | null;
+  startWait?: unknown;
 }
 
 /** The runtime fields the signal reads (`agentRuntimeById[tmuxSession]`). */
@@ -70,12 +71,12 @@ export const CONVERSATION_LIST_POLL_MS = 10_000;
 /**
  * The conversation list's poll interval. A row inside its spawn window polls at
  * 1 s, so the row leaves "Starting…" soon after the server sees its session; a
- * pending fork polls at 2 s; otherwise 10 s. Older rows with no session and no
+ * pending fork and a conversation that waits for its start poll at 2 s; otherwise 10 s. Older rows with no session and no
  * `endedAt` (interrupted rows) never speed the poll up (PAN-5805).
  */
 export function conversationListPollMs(rows: readonly SessionStartFields[], nowMs = Date.now()): number {
-  const spawning = rows.some((c) => !c.sessionAlive && !c.endedAt && !c.spawnError && !c.forkStatus && isWithinSpawnWindow(c.createdAt, nowMs));
+  const spawning = rows.some((c) => !c.startWait && !c.sessionAlive && !c.endedAt && !c.spawnError && !c.forkStatus && isWithinSpawnWindow(c.createdAt, nowMs));
   if (spawning) return 1000;
-  const forking = rows.some((c) => c.forkStatus && c.forkStatus !== 'failed');
-  return forking ? 2000 : CONVERSATION_LIST_POLL_MS;
+  const changing = rows.some((c) => c.startWait || (c.forkStatus && c.forkStatus !== 'failed'));
+  return changing ? 2000 : CONVERSATION_LIST_POLL_MS;
 }
