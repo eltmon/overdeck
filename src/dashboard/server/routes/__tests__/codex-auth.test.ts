@@ -20,8 +20,6 @@ vi.mock('os', async (importOriginal) => ({
 vi.mock('../../../../lib/cliproxy.js', async () => {
   const { Effect } = await import('effect');
   return {
-    // The dashboard terminals import the memory providers, which read it when they load.
-    CLIPROXY_BASE_URL: 'http://127.0.0.1:8317',
     bridgeCodexAuthToCliproxy: () => mockCliproxy.bridge(),
     decodeJwtPayload: (token: string): Record<string, unknown> | null => {
       const payload = token.split('.')[1];
