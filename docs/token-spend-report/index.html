@@ -144,8 +144,8 @@ footer { margin-top: 42px; border-top: 1px solid var(--line); padding: 22px 0 32
   <h2>Codebase explorer</h2>
   <p>Drag the timeline to jump to a date. Select a folder to focus on it.</p>
   <div id="live-timelapse">
-    <button type="button" id="live-timelapse-load">Explore the codebase</button>
-    <div id="live-timelapse-stage" hidden></div>
+    <button type="button" id="live-timelapse-load" hidden>Could not load the explorer. Try again.</button>
+    <div id="live-timelapse-stage"></div>
     <p id="live-timelapse-help" hidden>Ctrl or ⌘ + scroll to zoom. Click the timelapse to zoom with the wheel alone.</p>
     <div id="live-timelapse-tooltip" role="status" hidden></div>
   </div>
@@ -260,7 +260,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <script>
-// A separate script element, so it still runs when the chart script above fails (for example, a blocked CDN).
+// Wait for the explorer to enter the viewport before fetching the history.
+// The player honors reduced motion and won't restart after a manual pause.
 (() => {
   const box = document.getElementById('live-timelapse');
   const button = document.getElementById('live-timelapse-load');
@@ -295,32 +296,37 @@ document.addEventListener('DOMContentLoaded', () => {
           };
           document.head.appendChild(script);
         });
-  button.addEventListener('click', async () => {
-    button.disabled = true;
-    button.textContent = 'Loading…';
+  async function load() {
+    button.hidden = true;
+    stage.hidden = false;
     try {
       await loadPlayer();
       const response = await fetch('timelapse/data.json');
       if (!response.ok) throw new Error('timelapse/data.json: HTTP ' + response.status);
       const data = await response.json();
-      button.hidden = true;
-      stage.hidden = false;
       window.OverdeckTimelapse.mount(stage, data, {
         theme: { fontFamily: "'Inter', sans-serif", monoFontFamily: "'JetBrains Mono', monospace", accent: '#6366f1', background: '#0e1628' },
         onSelectFile: showTooltip,
         debug: new URLSearchParams(location.search).get('debug') === '1',
       });
       stage.addEventListener('pointerdown', hideTooltip);
+      if (navigator.maxTouchPoints > 0) help.textContent = 'Pinch to zoom. Tap the explorer, then drag to pan.';
       help.hidden = false;
     } catch (error) {
       console.error(error);
       stage.hidden = true;
       help.hidden = true;
       button.hidden = false;
-      button.disabled = false;
-      button.textContent = 'Could not load the live view. Try again.';
     }
+  }
+
+  button.addEventListener('click', load);
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    observer.disconnect();
+    load();
   });
+  observer.observe(stage);
 })();
 </script>
 </body>
