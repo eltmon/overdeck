@@ -1,6 +1,6 @@
 /**
  * PAN-5684 — Simple Home renders a Flywheel needs-you item as the generic
- * item card and opens it through item.open().
+ * item card, whose title opens it through item.open().
  *
  * Kept out of simple-pages.test.tsx (PRD D11): two pre-existing, unrelated
  * failures in that file (also reproduced on origin/main) would otherwise keep
@@ -90,7 +90,7 @@ describe('SimpleHomePage — Flywheel needs-you item (PAN-5684)', () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders a Flywheel item as a generic card, and Open calls the item's open()", () => {
+  it("renders a Flywheel item as a generic card, and its title calls the item's open()", () => {
     const openMock = vi.fn();
     needsYouItemsOverride = [
       { key: 'flywheel:decide-x', kind: 'flywheel', title: 'PAN-1', ask: 'decide X', open: openMock, issueId: 'PAN-1', target: 'https://example.com/x' },
@@ -100,7 +100,7 @@ describe('SimpleHomePage — Flywheel needs-you item (PAN-5684)', () => {
 
     const [card] = screen.getAllByTestId('simple-needs-you-card');
     expect(within(card!).getByText('decide X')).toBeInTheDocument();
-    fireEvent.click(within(card!).getByRole('button', { name: 'Open' }));
+    fireEvent.click(within(card!).getByRole('button', { name: 'PAN-1' }));
     expect(openMock).toHaveBeenCalledTimes(1);
   });
 });

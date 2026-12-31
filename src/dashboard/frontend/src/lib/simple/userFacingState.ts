@@ -14,6 +14,7 @@
 import type { PipelineState } from '../issuePipelineState';
 import { attentionWords, PLAN_AND_START, type IssueStateWords } from '../issueStateWords';
 import type { StartProblem } from './startProblem';
+import { FIX_FINDINGS_LABEL, RECOVER_LABEL } from './strings';
 
 export const USER_FACING_STATES = ['not-started', 'working', 'needs-you', 'ready', 'done'] as const;
 export type UserFacingState = (typeof USER_FACING_STATES)[number];
@@ -76,7 +77,7 @@ const BASE_BY_PIPELINE_STATE: Record<PipelineState, BaseDisplay> = {
   in_progress_work_running:   { state: 'working', primaryAction: null },
   in_progress_work_idle:      { state: 'working', primaryAction: null },
   in_review_reviewers_running:{ state: 'working', primaryAction: null },
-  in_review_changes_requested:{ state: 'needs-you', primaryAction: 'Tell the agent to fix them', needsYouReason: 'problems' },
+  in_review_changes_requested:{ state: 'needs-you', primaryAction: FIX_FINDINGS_LABEL, needsYouReason: 'problems' },
   in_review_approved:         { state: 'working', primaryAction: null },
   ready_to_merge:             { state: 'ready', primaryAction: 'Merge to main' },
   merged:                     { state: 'done', primaryAction: 'See what changed' },
@@ -118,7 +119,7 @@ const PREPARING: Record<'plan' | 'work', string> = {
 /** Why nothing starts it. The word stays the state of the issue (PAN-8028). */
 function holdDisplay(hold: StartHold): Pick<UserFacingDisplay, 'sentence' | 'primaryAction'> {
   if (hold === 'parked') return { sentence: 'This was set aside on purpose, so nothing starts it by itself.', primaryAction: 'Start anyway' };
-  if (hold === 'vetoed') return { sentence: 'It was decided not to build this. You can change that in Advanced.', primaryAction: null };
+  if (hold === 'vetoed') return { sentence: 'It was decided not to build this.', primaryAction: null };
   return { sentence: 'This is a group of tasks. Start the tasks in it instead.', primaryAction: null };
 }
 
@@ -156,7 +157,7 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
       ...words,
       state: 'needs-you',
       sentence: input.noAgent ? 'The work got stuck, and no agent is there to go on with it.' : attentionWords(input.stuck === 'api-error' ? 'api-error' : 'stuck').sentence,
-      primaryAction: input.noAgent ? null : 'Get it unstuck',
+      primaryAction: input.noAgent ? null : RECOVER_LABEL,
       needsYouReason: 'stuck',
     };
   }

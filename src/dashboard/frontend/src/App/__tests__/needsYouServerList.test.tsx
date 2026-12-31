@@ -146,6 +146,19 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     expect(within(screen.getByTestId('needs-you-panel')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
   });
 
+  it('Home has one button for a row, and the menu of the top bar has them all (PAN-8034)', async () => {
+    show(<><NeedsYouIndicator /><SimpleHomePage /></>);
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
+    const row = screen.getAllByTestId('simple-needs-you-card').find((card) => card.getAttribute('data-needs-you-key') === 'issue:PAN-2')!;
+    expect(within(row).getAllByRole('button').map((button) => button.textContent)).toEqual(['Open conversation']);
+    expect(row).toHaveTextContent(/\d+d ago/);
+
+    fireEvent.click(topBar());
+    const panel = screen.getByTestId('needs-you-panel');
+    expect(within(panel).getByRole('button', { name: 'Open conversation' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Start agent' })).toBeInTheDocument();
+  });
+
   it('takes an answered question away at once, and shows the second one', async () => {
     show(<><NeedsYouIndicator /><ActivityFeed selectedProjectKey={null} /></>);
     await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));

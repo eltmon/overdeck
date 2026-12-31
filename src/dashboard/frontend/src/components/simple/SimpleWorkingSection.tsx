@@ -7,7 +7,7 @@
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import type { SimpleSecondarySections } from '../../lib/simple/needsYouCards';
-import { FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
@@ -70,11 +70,11 @@ export function SimpleWorkingSection({
             peekIssueId={d.issue.identifier}
             actions={kind === 'stuck' ? (
               <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
-                Get it unstuck
+                {RECOVER_LABEL}
               </RowButton>
             ) : (
               <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE }); }}>
-                {S.fixThem}
+                {FIX_FINDINGS_LABEL}
               </RowButton>
             )}
           >

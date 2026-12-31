@@ -50,14 +50,7 @@ function MergeRow({ d, onOpenIssue }: RowProps) {
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       peekIssueId={d.issue.identifier}
-      actions={(
-        <>
-          {d.prUrl && (
-            <RowButton onClick={() => window.open(d.prUrl ?? undefined, '_blank', 'noopener')}>See the changes</RowButton>
-          )}
-          <RowButton disabled={pending} onClick={() => void merge()}>{mergeLabel}</RowButton>
-        </>
-      )}
+      actions={<RowButton disabled={pending} onClick={() => void merge()}>{mergeLabel}</RowButton>}
     >
       <RowMeta><IssueId id={d.issue.identifier} /> · {S.subReadyToMergeSub}</RowMeta>
     </HomeRow>

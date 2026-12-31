@@ -288,7 +288,7 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     expect(keys).not.toContain('issue:PAN-1');
   });
 
-  it('an active pause renders one paused row with Resume and no working row', () => {
+  it('an active pause renders one paused row with one button and no working row', () => {
     seedMany(
       [makeIssue({ title: 'Held issue' })],
       { 'agent-pan-1': makeAgent({ status: 'stopped', paused: true, pausedReason: 'operator hold' }) },
@@ -298,7 +298,7 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     renderWithProviders(<SimpleHomePage />);
     const rows = screen.getAllByTestId('simple-paused-row');
     expect(rows).toHaveLength(1);
-    expect(within(rows[0]).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(within(rows[0]).getByRole('button', { name: 'Let agent continue' })).toBeInTheDocument();
     expect(screen.getAllByText('Held issue')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Watch' })).not.toBeInTheDocument();
   });

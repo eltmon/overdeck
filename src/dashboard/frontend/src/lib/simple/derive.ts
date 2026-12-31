@@ -23,7 +23,7 @@ export interface SimpleIssueDerivation {
   display: UserFacingDisplay;
   /** The agent the UI talks to (running work > plan > review > test > ship, else newest). */
   primaryAgent: AgentSnapshot | undefined;
-  /** An agent is in a problem status — "Get it unstuck" recovers the agent. */
+  /** An agent is in a problem status — "Recover agent" recovers the agent. */
   agentStuck: boolean;
   /** The derived issue state raised an attention signal (stuck / api-error). */
   reviewStuck: boolean;

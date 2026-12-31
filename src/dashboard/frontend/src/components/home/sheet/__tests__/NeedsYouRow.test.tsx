@@ -1,9 +1,9 @@
-/** PAN-6033 WI-5 — NeedsYouRow keeps one action per row in both densities. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+/** PAN-6033, PAN-8034 — a Needs-you row has at most one button, and its answer field stands below it. */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
-import { agentRequestDecisions, INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { agentRequestDecisions, INITIAL_READ_MODEL_STATE, type FeedIssueRow } from '@overdeck/contracts';
 import { DialogProvider } from '../../../DialogProvider';
 import { useDashboardStore, type PendingInputSubject } from '../../../../lib/store';
 import { simpleNeedsYouCards, type SimpleNeedsYouCard } from '../../../../lib/simple/needsYouCards';
@@ -57,6 +57,16 @@ function renderRow(ui: ReactElement) {
     </QueryClientProvider>,
   );
 }
+
+/** Every button of the row but its title. */
+const buttons = () => screen.getAllByRole('button').filter((button) => !button.className.includes('hover:underline'));
+
+const ROW: FeedIssueRow = {
+  kind: 'issue', key: 'issue:PAN-1', issueId: 'PAN-1', projectKey: 'overdeck', title: null, stage: 'needs-you', summary: 'The review reached no agent.', at: '2026-12-24T01:00:00Z',
+  trail: [], needsYou: true, prNumber: null, retry: null, link: null, alertId: 'feedback-undelivered:PAN-1',
+};
+/** An issue row of the Activity feed, as Home gets it: the text and the buttons are its own. */
+const activityCard = (over: Partial<FeedIssueRow>) => card({ derivation: undefined, item: item({ kind: 'issue', row: { ...ROW, ...over } }) });
 
 const fetchMock = vi.fn(async (..._args: unknown[]) => Response.json({ ok: true }));
 
@@ -119,7 +129,7 @@ describe('NeedsYouRow', () => {
     renderRow(<NeedsYouRow card={card({ item: item({ subject: subject() }) })} variant="simple" onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await waitFor(() => expect(api.respondToChannelPermission).toHaveBeenCalledWith('agent-pan-1', 'req-1', 'allow'));
-    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(buttons()).toHaveLength(1);
   });
 
   it('offers no Allow once for a terminal prompt or for two requests', () => {
@@ -134,7 +144,7 @@ describe('NeedsYouRow', () => {
 
   it('the stuck row recovers the primary agent', async () => {
     renderRow(<NeedsYouRow card={card({ card: 'stuck' })} variant="simple" onOpenIssue={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Get it unstuck' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Recover agent' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-pan-1/recover', expect.anything()));
   });
 
@@ -152,7 +162,7 @@ describe('NeedsYouRow', () => {
       message: 'Operator answered your needs-you item:\n\nItem: Which name?\nAnswer: Overdeck',
       clientMessageId: expect.stringMatching(/^nya-\d+-[a-z0-9]+-0$/),
     });
-    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
     unmount();
 
     // Answered on another surface: the next read brings the answer.
@@ -190,7 +200,7 @@ describe('NeedsYouRow', () => {
     expect(screen.queryByRole('link', { name: 'Merge PAN-1' })).toBeNull();
   });
 
-  it('a Flywheel item with a target shows it as a secondary link beside Open', () => {
+  it('a Flywheel item with a target has the link in place of Open, and its title opens it', () => {
     const open = vi.fn();
     const c = card({ derivation: undefined, item: item({ key: 'flywheel:abc', kind: 'flywheel', issueId: undefined, open, target: 'https://linear.app/x/issue/MIN-1' }), title: 'Connect the docs' });
     renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
@@ -198,7 +208,8 @@ describe('NeedsYouRow', () => {
     expect(link).toHaveAttribute('href', 'https://linear.app/x/issue/MIN-1');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveTextContent('Open linear.app');
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect the docs' }));
     expect(open).toHaveBeenCalledTimes(1);
   });
 
@@ -234,10 +245,84 @@ describe('NeedsYouRow', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agent-requests/request-1/sign-in', expect.objectContaining({ body: '{"outcome":"declined"}' })));
   });
 
+  it.each([
+    ['stuck', 'stuck', 'Recover agent', '/api/agents/agent-pan-1/recover'],
+    ['changes requested', 'problems', 'Tell the agent to fix them', '/api/agents/agent-pan-1/tell'],
+  ] as const)('%s: one button, and a press sends one request (PAN-8034)', async (_name, kind, label, url) => {
+    renderRow(<NeedsYouRow card={card({ card: kind })} variant="simple" onOpenIssue={vi.fn()} />);
+    expect(buttons().map((button) => button.textContent)).toEqual([label]);
+    fireEvent.click(buttons()[0]!);
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([called]) => called === url)).toHaveLength(1));
+  });
+
+  it('a planned issue has only Start work (PAN-8034)', () => {
+    renderRow(<NeedsYouRow card={card({ card: 'start-work' })} variant="simple" onOpenIssue={vi.fn()} />);
+    expect(buttons().map((button) => button.textContent)).toEqual(['Start work']);
+  });
+
+  it('a decision to look at has only Open, which opens it (PAN-8034)', () => {
+    const open = vi.fn();
+    renderRow(<NeedsYouRow card={card({ derivation: undefined, item: item({ kind: 'decision', open }) })} variant="simple" onOpenIssue={vi.fn()} />);
+    expect(buttons().map((button) => button.textContent)).toEqual(['Open']);
+    fireEvent.click(buttons()[0]!);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a row of the Activity feed has the first button that works (PAN-8034)', () => {
+    const startable = { identifier: 'PAN-1', id: 'PAN-1', title: 'Wire up analytics', hasPlan: true, hasTasks: true, status: 'Todo', state: 'todo', project: { id: 'p1' } };
+    const seed = (issue: object) => useDashboardStore.setState({ agentsById: {}, issuesRaw: [issue], derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } } } as never);
+    const failedStart = { retry: 'agent-start', alertId: 'final-failure:agent-start:PAN-1' } as const;
+
+    it.each([
+      ['a start that failed', { ...failedStart }, 'Retry start'],
+      ['a conversation to open', { link: '/conv/chat' }, 'Open conversation'],
+      ['feedback without an agent', {}, 'Start agent'],
+      ['a failed start before a conversation', { retry: 'agent-start', link: '/conv/chat' }, 'Retry start'],
+      ['nothing of its own', { alertId: 'other:PAN-1' }, 'Open'],
+    ] as Array<[string, Partial<FeedIssueRow>, string]>)('%s', (_name, over, label) => {
+      seed(startable);
+      renderRow(<NeedsYouRow card={activityCard(over)} variant="simple" onOpenIssue={vi.fn()} />);
+      expect(buttons().map((button) => button.textContent)).toEqual([label]);
+    });
+
+    it('a start that cannot be tried again leaves Open', () => {
+      useDashboardStore.setState({ agentsById: {}, issuesRaw: [], derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'merged' } } } as never);
+      renderRow(<NeedsYouRow card={activityCard(failedStart)} variant="simple" onOpenIssue={vi.fn()} />);
+      expect(buttons().map((button) => button.textContent)).toEqual(['Open']);
+    });
+
+    it('opens the conversation of the link', () => {
+      seed(startable);
+      renderRow(<NeedsYouRow card={activityCard({ link: '/conv/chat' })} variant="simple" onOpenIssue={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }));
+      expect(window.location.pathname).toBe('/conv/chat');
+      window.history.pushState({}, '', '/');
+    });
+  });
+
+  it('two agents that ask are answered in the one card, without a button for each (PAN-8034)', () => {
+    const asks = (agentId: string) => subject({ agentId, source: 'conversation', kinds: ['askUserQuestion'], permissionRequestIds: [], pendingAskUserQuestion: { toolUseId: agentId, askedAt: '', questions: [{ question: `${agentId} asks?`, options: [] }] } });
+    renderRow(<NeedsYouRow card={card({ item: item({ subject: asks('a'), subjects: [asks('a'), asks('b')] }) })} variant="simple" onOpenIssue={vi.fn()} />);
+    expect(within(screen.getByTestId('question-card')).getByText('b asks?')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Question 1' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+  });
+
+  it('the answer field stands below the row, from the title to the right edge (PAN-8034)', () => {
+    const c = card({ derivation: undefined, item: item({ key: 'flywheel:which name?', kind: 'flywheel', issueId: undefined, flywheel: FLYWHEEL_REQUEST }) });
+    renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
+    const below = screen.getByTestId('simple-needs-you-card').lastElementChild!;
+    expect(below).toHaveClass('col-[2/-1]');
+    expect(within(below as HTMLElement).getByLabelText('Your answer to the Flywheel')).toBeInTheDocument();
+  });
+
   it('carries the item key and the test id of each variant', () => {
     const { unmount } = renderRow(<NeedsYouRow card={card()} variant="simple" onOpenIssue={vi.fn()} />);
     expect(screen.getByTestId('simple-needs-you-card')).toHaveAttribute('data-needs-you-key', 'issue:PAN-1');
     unmount();
+    const waits = renderRow(<NeedsYouRow card={card()} variant="simple" onOpenIssue={vi.fn()} waiting="8m ago" />);
+    expect(screen.getByTestId('simple-needs-you-card')).toHaveTextContent('8m ago');
+    waits.unmount();
     renderRow(<NeedsYouRow card={card()} variant="advanced" onOpenIssue={vi.fn()} agentLabel="work · claude-code" waiting="8m" />);
     const row = screen.getByTestId('advanced-needs-you-row');
     expect(row).toHaveAttribute('data-needs-you-key', 'issue:PAN-1');

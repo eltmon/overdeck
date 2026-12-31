@@ -1,22 +1,23 @@
 /**
  * PAN-6033 — one Needs-you row, shared by Simple (a HomeRow) and Advanced (a
  * TableRow). One row per `SimpleNeedsYouCard`, so Home lists exactly what the
- * top bar counts (PAN-5371). Each row keeps one action:
+ * top bar counts (PAN-5371). Each row has at most one button, with the label that
+ * the top of the drawer has; an answer field stands below the row (PAN-8034):
  *  - a question, or a plan to approve, answers in the shared `QuestionCard` (PAN-8026);
  *  - one structured Channels permission request offers Allow once (D-1), ahead
  *    of the question branch unless an AskUserQuestion payload is pending;
- *  - start-work, stuck and problems keep today's nudge buttons;
+ *  - start-work, stuck and problems have their button;
+ *  - a row that needs an agent has the first of Retry start, its link and Start agent;
  *  - an agent that waits for a sign-in gets the button that opens the page, in the
  *    row itself (PAN-7797, PAN-7838);
  *  - a Flywheel row shows the paragraph that asks and a line to answer it (PAN-7710);
- *  - anything else (a decision, a pane-detected prompt) is Open only.
- * Open on a Flywheel row lands on its card on the Flywheel page; the row's
- * external target, when it has one, is a secondary link beside it.
+ *  - anything else (a decision, a pane-detected prompt) has Open, unless it has an outside link.
+ * A click on the title opens the subject; for a Flywheel row that is its card on the Flywheel page.
  */
 import type { ReactNode } from 'react';
 import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
 import { allowOnceTarget } from '../../../lib/simple/needsYouCards';
-import { FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL, SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../../lib/simple/useStartIssue';
 import { issueOpenedBy } from '../../../lib/selectors/needsYou';
@@ -24,7 +25,7 @@ import { targetHostLabel } from '../../../lib/needsYouTarget';
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest';
 import { AgentQuestionCard } from '../../needsYou/AgentQuestionCard';
 import { queueItemKind, type LoopQueueItemKind } from '../../needsYou/DecisionAnswer';
-import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions';
+import { IssueRowActions } from '../../needsYou/NeedsYouRowActions';
 import { QuestionCard } from '../../needsYou/QuestionCard';
 import { SignInRequest } from '../../signIn/SignInRequest';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
@@ -83,7 +84,7 @@ export function NeedsYouRow({
   let body: string | undefined = item.ask === title ? undefined : item.ask;
   let primary: ReactNode = null;
   let answer: ReactNode = null;
-  let cardShown = false;
+  let startNote: ReactNode = null;
 
   const several = (item.subjects?.length ?? 0) > 1;
   const asksHere = subject !== undefined && (several || card.card === 'question' || queueItemKind(item) !== 'open');
@@ -96,9 +97,9 @@ export function NeedsYouRow({
     kind = 'Sign-in';
     // Each site and its reason stand in the request itself.
     body = undefined;
-    answer = <div className="mt-2 max-w-[560px]"><SignInRequest group={signIns} /></div>;
+    answer = <SignInRequest group={signIns} />;
   } else if (item.flywheel) {
-    answer = <div className="mt-2 max-w-[560px]"><FlywheelRequest row={item.flywheel} /></div>;
+    answer = <FlywheelRequest row={item.flywheel} />;
   } else if (allow && !subject?.pendingAskUserQuestion && !several) {
     kind = 'Permission';
     primary = (
@@ -109,14 +110,13 @@ export function NeedsYouRow({
   } else if (asksHere) {
     kind = ANSWER_KIND[queueItemKind(item)];
     // The card itself quotes what is asked.
-    cardShown = true;
     body = undefined;
-    answer = <QuestionCard item={item} className="mt-2 max-w-[560px]" />;
+    answer = <QuestionCard item={item} />;
   } else if (derivation && card.card === 'start-work') {
     if (startProblem) word = undefined;
     body = startProblem ? undefined : derivation.display.sentence;
     if (startProblem) tone = 'stuck';
-    answer = <StartProblemLine problem={startProblem} />;
+    startNote = <StartProblemLine problem={startProblem} />;
     primary = (
       <RowButton disabled={starting} onClick={start}>
         {starting ? S.starting : startProblem ? S.startAgain : derivation.display.primaryAction ?? 'Start work'}
@@ -127,14 +127,14 @@ export function NeedsYouRow({
     body = derivation.display.sentence;
     primary = (
       <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
-        {variant === 'advanced' ? 'Recover' : 'Get it unstuck'}
+        {RECOVER_LABEL}
       </RowButton>
     );
   } else if (derivation && card.card === 'problems') {
     body = derivation.display.sentence;
     primary = (
       <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE }); }}>
-        {S.fixThem}
+        {FIX_FINDINGS_LABEL}
       </RowButton>
     );
   }
@@ -142,11 +142,13 @@ export function NeedsYouRow({
   const lead = word ?? kind;
   const second = word && kind;
 
-  const rowActions = (
+  // The title opens the subject too, so Open is only for a row that would have nothing to press.
+  const openButton = answer || item.target ? null : <RowButton variant="quiet" onClick={open}>Open</RowButton>;
+  // The card of a question has the row's own actions itself.
+  const button = primary ?? (item.row && !answer ? <IssueRowActions row={item.row} only="first" fallback={openButton} /> : openButton);
+  const rowActions = (button || item.target) && (
     <>
-      {primary}
-      {/* The card has these itself. */}
-      {!cardShown && <NeedsYouRowActions item={item} />}
+      {button}
       {item.target && (
         <a
           href={item.target}
@@ -158,7 +160,6 @@ export function NeedsYouRow({
           {targetHostLabel(item.target)}
         </a>
       )}
-      <RowButton variant="quiet" onClick={open}>Open</RowButton>
     </>
   );
 
@@ -185,7 +186,8 @@ export function NeedsYouRow({
         when={waiting}
         actions={rowActions}
       >
-        {answer}
+        {startNote}
+        {answer && <div className="mt-2">{answer}</div>}
       </TableRow>
     );
   }
@@ -195,15 +197,16 @@ export function NeedsYouRow({
       data-testid="simple-needs-you-card"
       data-needs-you-key={item.key}
       tone={tone}
-      kind={<RowKind word={lead} wordTone={tone} id={issueId} extra={second && <span>{second}</span>} />}
+      kind={<RowKind word={lead} wordTone={tone} id={issueId} extra={<>{second && <span>{second}</span>}{waiting && <span className="tabular-nums">{waiting}</span>}</>} />}
       title={title}
       onOpen={open}
       peekIssueId={issueId}
       linkIssueId={linkIssueId}
       body={body}
       actions={rowActions}
+      below={answer}
     >
-      {answer}
+      {startNote}
     </HomeRow>
   );
 }

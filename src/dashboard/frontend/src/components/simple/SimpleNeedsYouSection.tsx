@@ -7,6 +7,8 @@ import { countNeedsYou } from '@overdeck/contracts';
 import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
 import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { useSharedTick } from '../../lib/useSharedTick';
+import { relativeTime } from '../AgentPillPopoverRow';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { NeedsYouRow } from '../home/sheet/NeedsYouRow';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
@@ -16,6 +18,7 @@ const S = SIMPLE_STRINGS.home;
 
 export function SimpleNeedsYouSection({ cards, onOpenIssue }: { cards: SimpleNeedsYouCard[]; onOpenIssue: (issueId: string) => void }) {
   const gaps = useNeedsYouGaps();
+  const now = useSharedTick().getTime();
   const gapLine = needsYouGapLine(gaps);
   return (
     <HomeSection
@@ -30,7 +33,15 @@ export function SimpleNeedsYouSection({ cards, onOpenIssue }: { cards: SimpleNee
       ) : (
         <>
           <AcceptRecommendations className="m-3" questions={cards.flatMap(({ item }) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []))} />
-          {cards.map((card) => <NeedsYouRow key={card.item.key} card={card} variant="simple" onOpenIssue={onOpenIssue} />)}
+          {cards.map((card) => (
+            <NeedsYouRow
+              key={card.item.key}
+              card={card}
+              variant="simple"
+              onOpenIssue={onOpenIssue}
+              waiting={card.item.since ? relativeTime(card.item.since, now) : undefined}
+            />
+          ))}
         </>
       )}
     </HomeSection>

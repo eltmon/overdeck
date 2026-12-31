@@ -8,6 +8,9 @@
  */
 import { PLANNED_NOT_STARTED } from '../issueStateWords';
 
+/** The button of an issue whose agent got stuck, the same in the drawer, on Home and on the Board. */
+export const RECOVER_LABEL = 'Recover agent';
+
 /** The button of an issue whose review found problems, and the message that it sends to the agent. */
 export const FIX_FINDINGS_LABEL = 'Tell the agent to fix them';
 export const FIX_FINDINGS_MESSAGE = 'Please address the review findings and get this back to green.';
@@ -82,13 +85,12 @@ export const SIMPLE_STRINGS = {
     workingSheetSub: 'Nothing for you to answer. A row that hit a problem has a button to nudge it.',
     hitAProblem: 'Hit a problem',
     pausedByYou: 'Paused by you',
-    resume: 'Resume',
+    resume: 'Let agent continue',
     finishedThisWeekTitle: 'Finished this week',
     /** `{n}` is replaced by the number of hidden rows. */
     showMore: 'Show {n} more',
     showFewer: 'Show fewer',
     allowOnce: 'Allow once',
-    fixThem: 'Tell it to fix them',
     welcome: 'Welcome to Overdeck.',
     firstProjectTitle: 'Add your first project',
     firstProjectBody: 'A project is a code folder or a GitHub repo. Agents work inside it, on their own branch, so your checkout stays untouched.',

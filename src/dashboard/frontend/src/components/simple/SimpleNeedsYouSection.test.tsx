@@ -12,9 +12,9 @@ vi.mock('../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => ma
 
 afterEach(cleanup);
 
-function card(key: string): SimpleNeedsYouCard {
+function card(key: string, since?: string): SimpleNeedsYouCard {
   return {
-    item: { key, kind: 'decision', title: `Decision ${key}`, ask: 'Pick one', open: vi.fn() },
+    item: { key, kind: 'decision', title: `Decision ${key}`, ask: 'Pick one', open: vi.fn(), since },
     derivation: undefined,
     card: 'item',
     title: `Decision ${key}`,
@@ -46,6 +46,11 @@ describe('SimpleNeedsYouSection', () => {
     expect(keys).toEqual(['decision:a', 'decision:b', 'decision:c']);
     expect(screen.queryByRole('button', { name: /Show/ })).not.toBeInTheDocument();
     expect(document.getElementById('home-needs')).not.toBeNull();
+  });
+
+  it('says how long an item waits (PAN-8034)', () => {
+    render(<SimpleNeedsYouSection cards={[card('decision:a', new Date(Date.now() - 8 * 60_000).toISOString())]} onOpenIssue={vi.fn()} />);
+    expect(screen.getByTestId('simple-needs-you-card')).toHaveTextContent('8m ago');
   });
 
   it('shows the empty state when nothing needs you', () => {

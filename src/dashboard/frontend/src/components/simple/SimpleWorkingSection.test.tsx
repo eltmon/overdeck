@@ -15,25 +15,25 @@ describe('SimpleWorkingSection', () => {
     render(<SimpleWorkingSection working={[]} trouble={[{ derivation: d('PAN-1'), kind: 'stuck' }]} paused={[]} onOpenIssue={vi.fn()} />);
     const row = screen.getByTestId('simple-trouble-row');
     expect(row).toHaveTextContent('Building · Hit a problem · 3 of 6 tasks are done.');
-    fireEvent.click(within(row).getByRole('button', { name: 'Get it unstuck' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Recover agent' }));
     expect(actions.current.recover.mutate).toHaveBeenCalledWith({ agentId: 'agent-pan-1' });
   });
 
   it('a problems row tells the agent to fix them', () => {
     actions.current = makeActions();
     render(<SimpleWorkingSection working={[]} trouble={[{ derivation: d('PAN-1'), kind: 'problems' }]} paused={[]} onOpenIssue={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Tell it to fix them' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tell the agent to fix them' }));
     expect(actions.current.tell.mutate).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-pan-1' }));
   });
 
-  it('a paused agent renders one row whose Resume unpauses it', () => {
+  it('a paused agent renders one row whose button unpauses it', () => {
     actions.current = makeActions();
     const agent = { id: 'agent-pan-7', issueId: 'PAN-7', status: 'stopped', role: 'work', paused: true } as const;
     render(<SimpleWorkingSection working={[]} trouble={[]} paused={[{ agent, derivation: d('PAN-7') }]} onOpenIssue={vi.fn()} />);
     const rows = screen.getAllByTestId('simple-paused-row');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent('Building · Paused by you');
-    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Resume' }));
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Let agent continue' }));
     expect(actions.current.unpause.mutate).toHaveBeenCalledWith({ agentId: 'agent-pan-7' });
   });
 

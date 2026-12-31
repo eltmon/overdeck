@@ -1,4 +1,4 @@
-/** PAN-6033 WI-10b — Ready when you are: three subgroups, one action each, Show more. */
+/** PAN-6033 WI-10b — Ready when you are: three subgroups, one button each, Show more. */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +40,7 @@ describe('SimpleReadySection', () => {
     expect(within(plans).getByText('Plan is written')).toBeInTheDocument();
     expect(within(plans).getAllByRole('button', { name: 'Start work' })).toHaveLength(2);
     expect(within(plans).getByRole('button', { name: 'Show 1 more' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'See the changes' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'See the changes' })).toBeNull();
     expect(screen.getByText(/filed 1m ago/)).toBeInTheDocument();
   });
 

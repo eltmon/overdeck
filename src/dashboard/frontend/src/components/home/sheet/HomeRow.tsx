@@ -1,8 +1,9 @@
 /**
  * PAN-6033 — one Home row: a 6 px state dot (or a lead icon), a kind line
  * (state word plus issue id), the title as a link or a button that opens the subject,
- * optional body, then at most one primary action plus a quiet Open. Below
- * 640 px of page width the actions wrap under the text. One colored signal per row.
+ * optional body, then at most one button (PAN-8034). Below 640 px of page width
+ * the button wraps under the text. `below` is a block under the row, from the
+ * title to the right edge. One colored signal per row.
  */
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
@@ -64,10 +65,12 @@ export interface HomeRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'titl
   linkIssueId?: string | null;
   body?: ReactNode;
   actions?: ReactNode;
+  /** Under the row, from the column of the title to the right edge: an answer field. */
+  below?: ReactNode;
   compact?: boolean;
 }
 
-export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, linkIssueId = peekIssueId, body, actions, compact = false, children, className, ...rest }: HomeRowProps) {
+export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, linkIssueId = peekIssueId, body, actions, below, compact = false, children, className, ...rest }: HomeRowProps) {
   const text = (
     <>
       {kind}
@@ -94,6 +97,7 @@ export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId,
           {actions}
         </div>
       )}
+      {below && <div className="col-[2/-1] mt-2 min-w-0">{below}</div>}
     </div>
   );
 }
