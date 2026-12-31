@@ -96,6 +96,7 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     const policy = buildIsolationPolicy(input({ overdeckSecretPaths: [] }));
     expect(policy.denyRead).toContain(`${OD}/chat-files`);
     expect(policy.denyRead).toContain(`${OD}/managed-bot-files`);
+    expect(policy.denyRead).toContain(`${OD}/managed-bot-memory`);
     expect(writable(policy, `${OD}/chat-files/key/set.json`)).toBe(false);
     // The copies for an agent are its to read.
     expect(policy.denyRead.some((path) => under(`${OD}/chat-files-sent/x/1.png`, path))).toBe(false);

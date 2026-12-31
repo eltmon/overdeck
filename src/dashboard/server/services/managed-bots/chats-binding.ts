@@ -176,7 +176,7 @@ export interface ManagedBotChatAccess {
 }
 
 /** The project rule for one person at one bot. The operator may use every project of the bot. */
-function mayUseProject(caller: ManagedBotCaller, bot: Pick<ManagedBotProfile, 'id' | 'projects'>, projectKey: string | null, nowMs: number): boolean {
+export function mayUseManagedBotProject(caller: ManagedBotCaller, bot: Pick<ManagedBotProfile, 'id' | 'projects'>, projectKey: string | null, nowMs: number): boolean {
   if (projectKey === null) return true;
   if (!bot.projects.includes(projectKey)) return false;
   if (caller.own !== null) return true;
@@ -197,7 +197,7 @@ export async function managedBotChatFor(
 function accessOf(admission: Pick<ManagedBotAdmission, 'rightsAt'>, caller: ManagedBotCaller, chat: ManagedBotChatRecord | null, right: ManagedBotRight, nowMs: number): ManagedBotChatAccess | null {
   const seen = chat && managedBotChatMembership(chat.id, caller.principal);
   const bot = chat && getManagedBot(chat.botId);
-  if (!chat || !seen || !bot || !admission.rightsAt(caller, chat.botId).includes(right) || !mayUseProject(caller, bot, chat.projectKey, nowMs)) return null;
+  if (!chat || !seen || !bot || !admission.rightsAt(caller, chat.botId).includes(right) || !mayUseManagedBotProject(caller, bot, chat.projectKey, nowMs)) return null;
   return { caller, chat, seen };
 }
 
@@ -303,7 +303,7 @@ export function bindingManagedBotChats(
       if (thread !== null && (typeof thread !== 'string' || thread === '' || thread.length > THREAD_MAX)) return refusals.badRequest(`thread must be 1 to ${THREAD_MAX} characters`);
       if (kind === 'home' && (thread !== null || title !== null)) return refusals.badRequest('a Home has no thread and no title');
       if (kind === 'side' && thread === null && (typeof operationId !== 'string' || !OPERATION_ID.test(operationId))) return refusals.badRequest('a side chat needs a thread, or an operationId of 8 to 100 letters, digits, hyphens or underscores');
-      const usable = bot.projects.filter((key) => mayUseProject(caller, bot, key, deps.now()));
+      const usable = bot.projects.filter((key) => mayUseManagedBotProject(caller, bot, key, deps.now()));
       // A Home at a bot with one project works on it; with more, the person says which.
       const { project = kind === 'home' && usable.length === 1 ? usable[0]! : null } = input;
       if (project !== null && (typeof project !== 'string' || !usable.includes(project))) return refusals.blocked('project-not-allowed');

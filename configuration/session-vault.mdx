@@ -238,7 +238,8 @@ lists each blocked line and the command to allow it, for example
 conversation saved but its code snapshot did not (too large, or a credential in the code),
 the dialog says so and names the fix. When the vault is off or locked, the tab says why and
 links to Settings → Session Vault instead. Hand-off works for Claude Code and Codex
-conversations.
+conversations. The conversation of a [managed bot](/configuration/bots#managed-bots) cannot be handed off,
+because the other machine would go on with it without the limits of the bot.
 
 On the other machine, the conversation appears after its next sync. To check right away,
 open the ⋮ menu of any conversation marked "from `<machine>`" and choose **Check for new

@@ -8,7 +8,8 @@ import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { backlogSequencePath, listOrderBookIds, listOrderBookIdsAsync, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
 import { isListedAsParked } from '../backlog/parked-list.js';
-import { orderIssueStateOf, peekMergeLanding } from './merge-landing.js';
+import { readBlockerLandings, type BlockerLandingSource } from './blocker-landing-source.js';
+import { orderIssueStateOf, peekMergeLanding, releasesOnMerge } from './merge-landing.js';
 import type { OrderBookItemProgress, OrderBookProgress, OrderIssueLookup, OrderIssueState, SpanningLandings } from './types.js';
 
 const COMPLETE_STATUS = 'complete';
@@ -390,8 +391,12 @@ export function releasesDependents(landing: Pick<OrderIssueLanding, 'terminal' |
 export interface SpanningLandingDeps {
   /** The merge proof; defaults to `verifyEveryMemberPr` (`cloister/merge-completeness.ts`). */
   verifyMerged?: (issueId: string) => Promise<{ merged: boolean }>;
-  /** PAN-7353: the merge verdict of an open prerequisite from the last settled PR listing; defaults to `peekMergeLanding`. */
+  /** PAN-7353: the merge verdict of an open GitLab prerequisite from the last settled listing; defaults to `peekMergeLanding`. */
   peekMerge?: typeof peekMergeLanding;
+  /** PAN-8314: whether the merge alone releases the dependents of an issue; defaults to `releasesOnMerge`. */
+  releasesOnMerge?: (issueId: string) => boolean;
+  /** PAN-8314: the landings of the other open prerequisites; defaults to `readBlockerLandings`. */
+  blockerLandings?: BlockerLandingSource;
   /**
    * PAN-7396: how long to wait for the proofs, for a reader that must answer
    * from local state. A proof that takes longer reads as unmerged now, goes
@@ -471,16 +476,16 @@ export async function readSpanningLandings(
 }
 
 /**
- * PAN-7353: the open ordinary prerequisites of every unfinished book whose
- * merged pull request releases their dependents. Epics, parked issues and
- * issues reopened after their close-out keep the tracker rule. It reads only
- * settled PR listings, so it never waits for the forge.
+ * PAN-7353, PAN-8314: the open ordinary prerequisites of every unfinished book
+ * that release their dependents: merged, with a green main that has the merge.
+ * On GitLab the merge is enough. Epics, parked issues and issues reopened after
+ * their close-out keep the tracker rule. It never waits for the forge.
  */
-function peekPrerequisiteLandings(
+async function peekPrerequisiteLandings(
   books: readonly OrderBook[],
   issueLookup: OrderIssueLookup,
-  peek: typeof peekMergeLanding,
-): Array<readonly [string, true]> {
+  deps: SpanningLandingDeps,
+): Promise<Array<readonly [string, true]>> {
   const ids = [...new Set(books
     .filter((book) => book.status !== COMPLETE_STATUS)
     .flatMap((book) => book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase()))))];
@@ -491,30 +496,31 @@ function peekPrerequisiteLandings(
   } catch {
     return [];
   }
-  return ids
-    .filter((id) => {
-      const row = state.get(id);
-      if (!row || !row.open || row.parked || row.epic || row.closedOut) return false;
-      return peek(id)?.state === 'merged';
-    })
+  const open = ids.filter((id) => {
+    const row = state.get(id);
+    return row !== undefined && row.open && !row.parked && !row.epic && !row.closedOut;
+  });
+  const onMerge = new Set(open.filter(deps.releasesOnMerge ?? releasesOnMerge));
+  const landings = await (deps.blockerLandings ?? readBlockerLandings)(open.filter((id) => !onMerge.has(id)));
+  return open
+    .filter((id) => (onMerge.has(id) ? (deps.peekMerge ?? peekMergeLanding)(id)?.state === 'merged' : landings.get(id)?.state === 'landed'))
     .map((id) => [id, true] as const);
 }
 
 /**
  * {@link readSpanningLandings} for every item and prerequisite of `books`, plus
- * the merged, open ordinary prerequisites (PAN-7353).
+ * the landed, open ordinary prerequisites (PAN-7353, PAN-8314).
  */
 export async function readBookSpanningLandings(
   books: readonly OrderBook[],
   issueLookup: OrderIssueLookup = liveOrderIssueLookup,
   deps: SpanningLandingDeps = {},
 ): Promise<SpanningLandings> {
-  const spanning = await readSpanningLandings(
-    books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])),
-    issueLookup,
-    deps,
-  );
-  return new Map([...spanning, ...peekPrerequisiteLandings(books, issueLookup, deps.peekMerge ?? peekMergeLanding)]);
+  const [spanning, prerequisites] = await Promise.all([
+    readSpanningLandings(books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])), issueLookup, deps),
+    peekPrerequisiteLandings(books, issueLookup, deps),
+  ]);
+  return new Map([...spanning, ...prerequisites]);
 }
 
 /**

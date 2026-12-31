@@ -8,7 +8,8 @@
  *
  * The stamp covers HEAD, the refs directly under `refs/heads` and `refs/remotes/origin`, and those under
  * `feature/`, `bypass/` and `strike/` in both, at any depth (`feature/a/b`), and the tags directly under
- * `refs/tags`. A question about any other ref must not be kept here.
+ * `refs/tags`. A question about any other ref must not be kept here, except with `everyOriginBranch`, which
+ * covers all of `refs/remotes/origin`, at any depth (PAN-8314).
  */
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -55,13 +56,13 @@ async function stampFolderTree(path: string): Promise<Array<Stamp | null>> {
 }
 
 /** The state of the ref store of the checkout at `repoPath`, or null when it has no readable `.git`. */
-async function readRefStoreStamp(repoPath: string): Promise<Stamp | null> {
+async function readRefStoreStamp(repoPath: string, folders: readonly string[]): Promise<Stamp | null> {
   const dirs = await readGitDirs(repoPath);
   if (!dirs) return null;
   const stamps = (await Promise.all([
     stampOf(join(dirs.gitDir, 'HEAD')).then((stamp) => [stamp]),
     ...STAMPED.map(async (entry) => [await stampOf(join(dirs.commonDir, entry))]),
-    ...ISSUE_BRANCH_FOLDERS.map((folder) => stampFolderTree(join(dirs.commonDir, folder))),
+    ...folders.map((folder) => stampFolderTree(join(dirs.commonDir, folder))),
   ])).flat();
   return {
     text: stamps.map((stamp) => stamp?.text ?? '-').join(' '),
@@ -76,11 +77,12 @@ export interface RefStoreMemo<T> {
 }
 
 /** `keep` says which answers may be kept (default: all). A rejected load is never kept. */
-export function createRefStoreMemo<T>({ keep = () => true }: { keep?: (value: T) => boolean } = {}): RefStoreMemo<T> {
+export function createRefStoreMemo<T>({ keep = () => true, everyOriginBranch = false }: { keep?: (value: T) => boolean; everyOriginBranch?: boolean } = {}): RefStoreMemo<T> {
+  const folders = everyOriginBranch ? [...ISSUE_BRANCH_FOLDERS.filter((folder) => folder.startsWith('refs/heads/')), 'refs/remotes/origin'] : ISSUE_BRANCH_FOLDERS;
   const answers = new Map<string, { stamp: string; at: number; value: T }>();
   const memo = async (repoPath: string, question: string, load: () => Promise<T>): Promise<T> => {
     // Taken before the load: a change during it gives the next caller another stamp.
-    const stamp = await readRefStoreStamp(repoPath);
+    const stamp = await readRefStoreStamp(repoPath, folders);
     if (!stamp) return load();
     const key = `${repoPath}\0${question}`;
     const at = Date.now();

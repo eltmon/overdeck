@@ -189,6 +189,12 @@ export function managedBotChatOfConversation(conversation: string): ManagedBotCh
   return row ? chatFromRow(row) : null;
 }
 
+/** The chat this job works for; null for a job without one. */
+export function managedBotChatOfJob(jobId: string): ManagedBotChatRecord | null {
+  const row = database().prepare('SELECT * FROM managed_bot_chats WHERE job_id = ?').get<ChatRow>(jobId);
+  return row ? chatFromRow(row) : null;
+}
+
 /** The chat with this key, made now when there is none. Its owner is its first member. */
 export function openManagedBotChat(chat: NewManagedBotChat, nowMs: number): { chat: ManagedBotChatRecord; created: boolean } {
   const db = database();

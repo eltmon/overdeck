@@ -134,6 +134,15 @@ async function fits(box: Locator): Promise<void> {
   expect(problems).toEqual([]);
 }
 
+/**
+ * Waits for exactly these requests, in this order, and then removes them from the list. A look reads a copy: a look that
+ * takes entries away loses the first of two requests when it falls between them (PAN-8343).
+ */
+async function sends(sent: string[], ...expected: unknown[]): Promise<void> {
+  await expect.poll(() => [...sent]).toEqual(expected);
+  sent.splice(0, expected.length);
+}
+
 /** Presses, reads the question, cancels it, and presses again: only the confirmation sends something. */
 async function asks(page: Page, sent: string[], press: () => Promise<void>, name: string, yes: string, expected: string, look?: () => Promise<void>): Promise<void> {
   const before = sent.length;
@@ -178,10 +187,10 @@ for (const width of WIDTHS) {
     const row = page.getByTestId(`merge-row-${READY}`);
     await expect(page.getByTestId(`merge-pr-link-${READY}`)).toHaveAttribute('href', pull('overdeck', 903));
     await row.getByRole('button', { name: 'Rebuild to UAT' }).click();
-    await expect.poll(() => sent.splice(0)).toEqual([`POST /api/workspaces/${READY}/rebuild-stack`]);
+    await sends(sent, `POST /api/workspaces/${READY}/rebuild-stack`);
     await expect(row.getByRole('button', { name: /Auto/ })).toHaveAttribute('aria-pressed', 'true');
     await row.getByRole('button', { name: /Hold/ }).click();
-    await expect.poll(() => sent.splice(0)).toEqual([`POST /api/merge-train/policy/${READY} {"policy":"hold"}`]);
+    await sends(sent, `POST /api/merge-train/policy/${READY} {"policy":"hold"}`);
     await expect(row.getByRole('button', { name: /Hold/ })).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId(`merge-uat-toggle-${READY}`).click();
     await expect(row.getByText('The list is sorted by name')).toBeVisible();
@@ -221,9 +230,7 @@ for (const width of WIDTHS) {
 
     await page.getByTestId('car-cancel-PAN-111').click();
     await page.getByTestId('auto-merge-reschedule-PAN-113').click();
-    // Two requests: a look between them must not take the first one away.
-    await expect.poll(() => [...sent]).toEqual(['DELETE /api/merge-train/auto-merge/PAN-111', 'POST /api/merge-train/auto-merge/schedule {"issueId":"PAN-113","kind":"feature"}']);
-    sent.splice(0);
+    await sends(sent, 'DELETE /api/merge-train/auto-merge/PAN-111', 'POST /api/merge-train/auto-merge/schedule {"issueId":"PAN-113","kind":"feature"}');
 
     await page.getByTestId('batch-merge-overdeck-otter-1').click();
     await expect(page.getByTestId('batch-merge-confirm-overdeck-otter-1')).toContainText('PAN-102, PAN-114');
@@ -232,7 +239,7 @@ for (const width of WIDTHS) {
     await page.getByTestId('batch-merge-confirm-overdeck-otter-1').scrollIntoViewIfNeeded();
     await picture(page, 'merge-train', width);
     await page.getByTestId('batch-merge-confirm-submit-overdeck-otter-1').click();
-    await expect.poll(() => sent.splice(0)).toEqual(['POST /api/merge-train/generations/overdeck-otter-1/promote']);
+    await sends(sent, 'POST /api/merge-train/generations/overdeck-otter-1/promote');
 
     const web = page.getByTestId('merge-train-project-web');
     await web.getByRole('button', { name: 'Ship version' }).click();
@@ -241,9 +248,9 @@ for (const width of WIDTHS) {
     sent.splice(0);
 
     await page.getByTestId('merge-train-switch-web').click();
-    await expect.poll(() => sent.splice(0)).toHaveLength(1);
+    await sends(sent, expect.any(String));
     await work(page).getByRole('switch', { name: 'Merge train', exact: true }).click();
-    await expect.poll(() => sent.splice(0)).toEqual(['POST /api/merge-train/config {"merge_train_enabled":false}']);
+    await sends(sent, 'POST /api/merge-train/config {"merge_train_enabled":false}');
     await expect(work(page).getByRole('switch', { name: 'Merge train', exact: true })).toHaveAttribute('aria-checked', 'false');
   });
 
@@ -305,7 +312,7 @@ for (const width of WIDTHS) {
       await expect(page.locator('[data-component="issue-peek"]')).toHaveCount(0);
     }
     await row.getByRole('button', { name: /Hold/ }).click();
-    await expect.poll(() => sent.splice(0)).toEqual([`POST /api/merge-train/policy/${RED} {"policy":"hold"}`]);
+    await sends(sent, `POST /api/merge-train/policy/${RED} {"policy":"hold"}`);
 
     await row.getByRole('link', { name: RED, exact: true }).click();
     await expect(drawer(page)).toHaveAccessibleName(`Issue ${RED}`);
@@ -315,7 +322,7 @@ for (const width of WIDTHS) {
     await expect(rule.getByRole('button', { name: /Hold/ })).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'drawer-when-it-merges', width);
     await rule.getByRole('button', { name: /Auto/ }).click();
-    await expect.poll(() => sent.splice(0)).toEqual([`POST /api/merge-train/policy/${RED} {"policy":"auto"}`]);
+    await sends(sent, `POST /api/merge-train/policy/${RED} {"policy":"auto"}`);
     await expect(rule.getByRole('button', { name: /Auto/ })).toHaveAttribute('aria-pressed', 'true');
 
     // The drawer closes, and the row that opened it is where it was.
