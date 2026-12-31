@@ -4,17 +4,17 @@
     "created": "2026-12-31T07:10:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8034: One Home; \"Show agents and cost\" replaces Simple and Advanced",
-    "updated": "2026-12-31T07:10:09.512Z"
+    "updated": "2026-12-31T07:10:45.345Z"
   },
   "plan": {
     "id": "pan-8034",
     "title": "One Home; \"Show agents and cost\" replaces Simple and Advanced",
-    "status": "proposed",
+    "status": "running",
     "uid": "6f560299-051b-45ab-bb63-3f9910ee3590",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T07:10:08Z",
-    "updated": "2026-12-31T07:10:09.512Z",
+    "updated": "2026-12-31T07:10:45.345Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8034",
@@ -926,5 +926,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
