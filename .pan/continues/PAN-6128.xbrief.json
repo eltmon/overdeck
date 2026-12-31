@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6128",
   "created": "2026-12-31T18:38:01.196Z",
-  "updated": "2026-12-31T18:42:34.433Z",
+  "updated": "2026-12-31T18:44:06.390Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-31T18:42:32.481Z"
     },
     "retry-slow-history-read": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6128",
-      "claimedAt": "2026-12-31T18:42:34.433Z"
+      "claimedAt": "2026-12-31T18:42:34.433Z",
+      "doneAt": "2026-12-31T18:44:06.389Z"
+    },
+    "retry-slow-history-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:44:06.389Z"
+    },
+    "retry-slow-history-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:44:06.389Z"
+    },
+    "retry-slow-history-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:44:06.389Z"
+    },
+    "retry-slow-history-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:44:06.389Z"
+    },
+    "retry-slow-history-read.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:44:06.389Z"
     }
   }
 }
