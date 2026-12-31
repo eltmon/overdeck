@@ -767,7 +767,7 @@ export function createConversation(opts: {
 
 export function markConversationEnded(name: string, endedAtMs: number = Date.now()): void {
   overdeckDb()
-    .prepare(`UPDATE conversations SET ended_at = ?, status = 'ended' WHERE name = ?`)
+    .prepare(`UPDATE conversations SET ended_at = ?, status = 'ended', setup_wait = NULL WHERE name = ?`)
     .run(endedAtMs, name);
 }
 
@@ -840,7 +840,7 @@ export function updateConversationTitle(name: string, title: string, titleSource
 
 export function archiveConversation(name: string): void {
   const db = overdeckDb();
-  db.prepare(`UPDATE conversations SET archived_at = ? WHERE name = ?`).run(toMillis(), name);
+  db.prepare(`UPDATE conversations SET archived_at = ?, setup_wait = NULL WHERE name = ?`).run(toMillis(), name);
   db.prepare(`DELETE FROM favorites WHERE type = 'conversation' AND item_id = ?`).run(name);
 }
 

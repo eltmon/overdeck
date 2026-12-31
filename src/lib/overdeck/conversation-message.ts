@@ -64,6 +64,7 @@ import { isRewinding } from '../conversations/rewind-lock.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
 import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
 import { draftAttachmentDirName, isValidDraftId } from './conversation-drafts.js';
+import { appendSetupMessage, readSetupWait } from './conversation-setup-store.js';
 import { rewriteTypedSkill } from './typed-skill-invocation.js';
 import {
   isImageAttachmentPath,
@@ -615,6 +616,16 @@ async function deliverConversationMessage(
       { error: `${conv.model ?? 'This model'} can't read images. Switch to a vision-capable model to send images.` },
       { status: 422 },
     );
+  }
+
+  // PAN-8132: the conversation has not started yet; this message goes out together with the first one.
+  if ((!deps.sender || isOperatorSender(deps.sender)) && readSetupWait(conv.name)) {
+    const kept = (deps.transformMessageForHarness ?? transformMessageForHarness)(
+      await (deps.rewriteTypedSkill ?? rewriteTypedSkill)(outboundMessage, harness, { conversationName: conv.name }), harness, effectiveAttachmentPaths);
+    if (!gate.commit()) return cancelledBeforeDeliveryResponse();
+    if (appendSetupMessage(conv.name, kept)) return jsonResponse({ kept: true }, { status: 202 });
+    gate.notDelivered?.();
+    return jsonResponse({ error: 'The conversation is starting. Send the message again when it is up.', code: 'not-delivered', deliveryUnknown: false, retryable: true }, { status: 409 });
   }
 
   // PAN-5852: the "before this message" snapshot for Edit from here → Revert files too.

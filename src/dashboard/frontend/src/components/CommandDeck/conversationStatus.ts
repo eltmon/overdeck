@@ -29,6 +29,7 @@ export type ConversationStatusKind =
 /** Which glyph draws the status; one per row of the priority table. */
 export type ConversationStatusVariant =
   | 'forking'
+  | 'setup'
   | 'spawn-failed'
   | 'fork-failed'
   | 'permission'
@@ -48,6 +49,8 @@ export interface ConversationStatusInput {
   /** The reason a fork failed, for the activity word's tooltip (PAN-7110). */
   forkError?: string | null;
   spawnError?: string | null;
+  /** PAN-8132: the first message is kept until setup is done. */
+  setupWait?: { blocker: string } | null;
   stalledSince?: string | null;
   isWorking?: boolean | null;
   currentTool?: string | null;
@@ -98,6 +101,7 @@ const ACTIVITY_WORD: Partial<Record<ConversationStatusKind, string>> = {
 
 /** PAN-7110: these variants name themselves on the meta line instead of the kind's word. */
 const VARIANT_ACTIVITY_WORD: Partial<Record<ConversationStatusVariant, string>> = {
+  setup: 'Waiting for setup',
   stalled: 'Stalled',
   'spawn-failed': 'Spawn failed',
   'fork-failed': 'Fork failed',
@@ -131,6 +135,11 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
   // and the row's fork badge use.
   if (input.forkStatus && input.forkStatus !== 'failed') {
     return { ...status('live', 'forking', 'Forking', false, `Fork: ${input.forkStatus}`), activityWord: forkProgressWord(input.forkStatus) };
+  }
+  if (input.setupWait) {
+    // Overdeck gets the tools by itself; an install or a sign-in needs a click.
+    const alone = input.setupWait.blocker === 'tools';
+    return status(alone ? 'live' : 'needs-you', 'setup', 'Waiting for setup', !alone);
   }
   if (input.spawnError) return status('error', 'spawn-failed', 'Spawn failed', false, input.spawnError);
   if (input.forkStatus === 'failed') return status('error', 'fork-failed', 'Fork failed', false, input.forkError || 'Fork failed');

@@ -7,11 +7,16 @@
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { isNativeShell } from '../../lib/nativeShell';
+import type { SetupWait } from '../CommandDeck/conversation-types';
 import { SettingsPathText } from '../settings-path/SettingsPathText';
+import { SetupWaitNotice } from './SetupWaitNotice';
 
 const LINK_BUTTON_CLASS = 'ml-[6px] underline text-muted-foreground hover:text-foreground disabled:opacity-60';
 
 export interface FirstMessageNoticeProps {
+  conversationName: string;
+  /** PAN-8132: the message is kept until this is out of the way. */
+  setupWait?: SetupWait;
   spawnError: string | null;
   starting: boolean;
   historyError: string | null;
@@ -23,9 +28,11 @@ export interface FirstMessageNoticeProps {
   archivePending?: boolean;
 }
 
-export function FirstMessageNotice({ spawnError, starting, historyError, fetchFailed, ended, transcriptMissing, onRetry, onArchive, archivePending = false }: FirstMessageNoticeProps) {
+export function FirstMessageNotice({ conversationName, setupWait, spawnError, starting, historyError, fetchFailed, ended, transcriptMissing, onRetry, onArchive, archivePending = false }: FirstMessageNoticeProps) {
   let content: ReactNode = null;
-  if (spawnError) {
+  if (setupWait) {
+    content = <SetupWaitNotice wait={setupWait} conversationName={conversationName} />;
+  } else if (spawnError) {
     content = (
       <>
         <span>Failed to start: <SettingsPathText text={spawnError} /></span>

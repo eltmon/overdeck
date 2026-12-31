@@ -88,7 +88,9 @@ import { getEventStore } from '../../dashboard/server/event-store.js';
 import { markRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
 import { cleanupConversationAttachments, cleanupUnreferencedConversationAttachments } from '../../dashboard/server/services/conversation-attachments.js';
 import { prepareFirstMessage } from './conversation-first-message.js';
-import { noteFirstMessageDelivery, type recordFirstMessageDelivery } from './conversation-first-message-delivery.js';
+import { noteFirstMessageDelivery } from './conversation-first-message-delivery.js';
+import { setupRefusal, startWhenReady } from './conversation-setup-wait.js';
+import type { StartConversationRuntimeDeps, StartConversationRuntimeInput } from './conversation-start-types.js';
 import { readLauncherPinnedSessionId, resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
 import { closeCompanionTerminalForOwner } from './companion-terminal/index.js';
 import { sendConversationControlCommand, isPiControlChannelHarness, resolveConversationDeliveryMethod } from './conversation-delivery.js';
@@ -981,28 +983,7 @@ export async function spawnConversationSession(
 }
 export { resolveRegisteredProject, resolveProjectCwd, type ResolvedRegisteredProject } from './conversation-create-input.js';
 export interface ConversationCreateRequestBody { [key: string]: unknown }
-export interface StartConversationRuntimeInput {
-  conv: Conversation;
-  tmuxSession: string;
-  cwd: string;
-  claudeSessionId: string;
-  model?: string;
-  effort?: string;
-  issueId?: string;
-  harness: RuntimeName;
-  launchContext: ConversationLaunchContext;
-  /** Initial prompt; empty sends nothing (kimi-code context rule unchanged). */
-  message: string;
-}
-/** Test seam only: production callers use the module defaults (PAN-4223 WI-2). */
-export interface StartConversationRuntimeDeps {
-  spawn?: typeof spawnConversationSession;
-  waitReady?: typeof waitForConversationRuntimeReady;
-  deliver?: typeof deliverAgentMessage;
-  stop?: typeof stopConversationRuntime;
-  captureTurnBegin?: (conv: { tmuxSession: string; cwd: string }) => Promise<unknown>;
-  recordFirstMessage?: typeof recordFirstMessageDelivery;
-}
+export type { StartConversationRuntimeDeps, StartConversationRuntimeInput };
 /** Who wrote a conversation's first message, by who started the conversation. */
 const FIRST_MESSAGE_ORIGIN = { operator: 'typed', agent: 'agent', pipeline: 'system', unknown: 'system' } as const;
 /**
@@ -1092,7 +1073,7 @@ export async function handleConversationCreate(
     const title = titleText ? titleText.slice(0, MAX_TITLE_LEN) + (titleText.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
     const conv = createConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) });
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
-    void (deps.startRuntime ?? startConversationRuntime)({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message: first.message });
+    void startWhenReady({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message: first.message }, deps.startRuntime ?? startConversationRuntime); // PAN-8132
     if (titleText) {
       void deps.generateAiTitle(name, titleText).catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
@@ -1179,6 +1160,7 @@ export async function handleConversationResume(
     const refusedCwd = await cwdRefusal(conv.cwd);
     if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
     if (model && modelChanged && !SAFE_MODEL_PATTERN.test(model)) return jsonResponse({ error: 'Invalid model' }, { status: 400 });
+    const setup = await setupRefusal(conv, body['withoutSignIn'] === true); if (setup) return setup; // PAN-8132: after every refusal that no setup removes
     if (chosen && modelChanged) setConversationModel(name, chosen);
     const bodyEffort = typeof body['effort'] === 'string' && body['effort'].trim() ? body['effort'].trim() : undefined;
     if (bodyEffort && !isValidConversationEffort(bodyEffort, harness)) return jsonResponse({ error: 'Invalid effort' }, { status: 400 });

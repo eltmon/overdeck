@@ -56,7 +56,7 @@ export interface HeaderStatus {
  * for human-action states: a tool call that waits for approval (PAN-7057). The non-live machine states are neutral and hollow.
  */
 export function conversationHeaderStatus(
-  conv: MachineInput & Pick<Conversation, 'sessionAlive' | 'approvalWaitingSince'>,
+  conv: MachineInput & Pick<Conversation, 'sessionAlive' | 'approvalWaitingSince' | 'setupWait'>,
   flags: { forking: boolean; spawning: boolean; failed: boolean },
   nowMs: number = Date.now(),
 ): HeaderStatus {
@@ -64,6 +64,7 @@ export function conversationHeaderStatus(
   if (state === 'released') return { color: 'var(--muted-foreground)', label: 'released', hollow: true };
   if (state === 'offline-saved' || state === 'offline-none') return { color: 'var(--muted-foreground)', label: 'offline', hollow: true };
   if (flags.forking) return { color: 'var(--info)', label: 'forking', hollow: false };
+  if (conv.setupWait) return { color: conv.setupWait.blocker === 'tools' ? 'var(--info)' : 'var(--state-needs-you)', label: 'waiting for setup', hollow: false };
   if (flags.spawning) return { color: 'var(--info)', label: 'starting', hollow: false };
   if (flags.failed) return { color: 'var(--destructive)', label: 'failed', hollow: false };
   if (conv.sessionAlive && conv.approvalWaitingSince) {

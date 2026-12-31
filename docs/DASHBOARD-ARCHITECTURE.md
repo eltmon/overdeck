@@ -2815,6 +2815,46 @@ One silent path remains by design: Herdr reports `agent_prompt_stalled`/`timeout
 its contract says never to re-send. The frontend's 4-minute "Not found in transcript" timer is
 the only cover for that case.
 
+## A message sent before setup is done (PAN-8132)
+
+A person can send the first message while Overdeck still installs its tools, before Claude Code is
+installed, or before they signed in. The conversation is created all the same (201), its row says
+**Waiting for setup**, and the message goes out by itself when the way is clear.
+
+**What it waits for.** `findSetupBlocker` (`src/lib/overdeck/conversation-setup-blocker.ts`) knows
+three blockers, asked in this order: `tools` (Herdr cannot serve, Windows has no Git Bash, or the
+hooks of Claude Code have no Node.js, and this dashboard installs tools by itself), `coding-agent` (the program is missing and Get set up has a
+button for it here) and `sign-in` (Claude Code with an Anthropic model, no stored sign-in, and
+`claude auth status` prints `"loggedIn": false`). Every other failure is a spawn error, as before.
+A check that breaks or takes more than 10 seconds is no blocker: the start then names the fault.
+The command runs in the folder of the conversation with the environment of its launch, so a project
+that signs Claude Code in by itself counts (`src/lib/claude-code/sign-in-status.ts`). Conversations in
+one folder share its answer for 15 seconds. A sign-in that only the user's shell file sets stays
+unseen; **Start anyway** is for that. It sends `withoutSignIn: true` to
+`POST /api/conversations/:name/resume`, and the wait then goes on without the sign-in check.
+
+**Who waits.** Only a conversation with `startedBy: operator`, because only a person sees the button.
+Triggers, delegation, agents, linked machines and lanes get `spawnError` at once.
+
+**The kept message.** `conversations.setup_wait` holds `{ blocker, agent, messages, since }`
+(`conversation-setup-store.ts`). `startWhenReady` (`conversation-setup-wait.ts`) looks again every
+3 seconds without a limit, reads and clears the column in one transaction, and starts the
+conversation with the messages joined by an empty line, so each one is sent once. While it waits:
+
+- `POST /api/conversations/:name/message` answers 202 with `{ kept: true }` and adds the message.
+- The session is marked as mid-respawn, so no sweep ends the row for having no session.
+- Ending or archiving the row clears the column in the same statement, and no agent starts.
+- A dashboard restart goes on with the wait (`resumeSetupWaits` in `main.ts`, not in a peer dashboard).
+
+**What the page gets.** The list row carries `setupWait: { blocker, agent, since }`, never the text.
+After the wait it carries `startingAfterSetup: true` until the start has ended, because the row can
+be older than the ten minutes in which a row without a session counts as starting. `SetupWaitNotice`
+shows the text and the buttons (Try again, Install, Sign in with Start anyway).
+
+**Resume** keeps no message. While `tools` blocks, `POST /api/conversations/:name/resume` waits up to
+60 seconds, because Herdr starts again after a restart of the computer, and then answers 409 with
+`code: 'setup-needed'`. A missing coding agent answers 409 at once.
+
 ## Scheduled messages: send when limits reset (PAN-4641)
 
 When a Claude Code conversation stops on a usage limit, the operator can queue a message on the

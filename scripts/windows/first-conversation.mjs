@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * PAN-531: a conversation in the packed Windows app, with a stand-in for Claude Code.
+ * PAN-531: a conversation in the packed Windows app.
  * PAN-8131: the app gets Git, Node.js and Herdr by itself, and changes nothing else.
+ * PAN-8132: with the real Claude Code, from the first message of a new user to a resume. Only the
+ * API behind it is a stand-in (`stand-in-api.mjs`).
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
  * The workflow bundles this file with `bun build`; `visible-windows.ps1` must lie beside
- * it. The stand-in must be `%USERPROFILE%\.local\bin\claude.exe`, and PATH must hold no
- * Git, Node.js or Herdr. The script writes a project into `~/.overdeck`, so it
- * refuses to run where Overdeck is already set up. It starts the app as a user
- * does and then talks to it only through the routes that the window uses. A step
+ * it. The computer must have no Git, Node.js, Herdr or Claude Code. The script changes
+ * the settings of Claude Code, so it refuses to run where Overdeck is already set up.
+ * It starts the app as a user does and then talks to it only through the routes that
+ * the window uses. A step
  * that fails ends the script with exit code 1. The output folder then holds the
  * app's own output, the logs, the launcher and the text of every pane.
  */
@@ -30,6 +32,7 @@ if (['config.yaml', 'projects.yaml', 'internal-token'].some((name) => existsSync
 }
 mkdirSync(out, { recursive: true });
 
+const { QUESTION, startStandInApi } = await import('./stand-in-api.mjs');
 const { HerdrApiClient } = await import('../../src/lib/terminal-backends/herdr-api.ts');
 const { readHerdrPaneText } = await import('../../src/lib/terminal-backends/herdr.ts');
 const { herdrSessionName } = await import('../../src/lib/terminal-backends/select.ts');
@@ -83,13 +86,14 @@ const registry = () => Object.fromEntries([
 ].map((key) => [key, spawnSync('reg.exe', ['query', key, '/s'], { encoding: 'utf8' }).stdout.trim()]));
 
 const visibleWindows = () => (existsSync(windowsLog) ? readFileSync(windowsLog, 'utf8') : '')
-  .split(/\r?\n/).slice(0, -1).map((line) => JSON.parse(line.replace(/^\uFEFF/, '')));
+  .split(/\r?\n/).slice(0, -1).map((line) => JSON.parse(line));
 
 async function request(method, path, body, ms = 120_000) {
   const response = await fetch(`${ORIGIN}${path}`, {
     method,
     headers: {
-      origin: ORIGIN, 'content-type': 'application/json',
+      // The window sends both. Without the second one the start counts as one by a script, and does not wait.
+      origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json',
       'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -103,14 +107,28 @@ async function request(method, path, body, ms = 120_000) {
 let name = '';
 const conversation = (action) => `/api/conversations/${encodeURIComponent(name)}/${action}`;
 const messages = () => request('GET', conversation('messages'));
-/** Wait until the message route returns the answer of the stand-in to `message`. */
-const answerTo = (message) => until(`the answer to "${message}"`, 90_000, async () => (await messages()).includes(`fake-reply:${message}`));
-const transcripts = () => globSync('*/*.jsonl', { cwd: join(homedir(), '.claude', 'projects') });
+/** Wait until the message route returns this answer of the stand-in API. */
+const reply = (words, ms = 90_000) => until(`the answer "mock-reply:${words}"`, ms, async () => (await messages()).includes(`mock-reply:${words}`));
+const say = (message) => request('POST', conversation('message'), { message });
+const row = async () => JSON.parse(await request('GET', '/api/conversations')).find((conv) => conv.name === name);
+/** Wait until the row says that its message is kept until `blocker` is gone. */
+const waitsFor = (blocker, ms) => until(`the row that waits for ${blocker}`, ms, async () => {
+  const conv = await row();
+  if (conv.spawnError) throw new Error(conv.spawnError);
+  return conv.setupWait?.blocker === blocker && `waits for ${blocker}${conv.setupWait.agent ? ` of ${conv.setupWait.agent}` : ''}`;
+});
+const claudeHome = join(homedir(), '.claude');
+const claudeSettings = join(claudeHome, 'settings.json');
+/** The transcripts that hold the first answer. Background calls, such as the one for the title, have their own. */
+const transcripts = () => globSync('projects/*/*.jsonl', { cwd: claudeHome })
+  .filter((file) => readFileSync(join(claudeHome, file), 'utf8').includes('mock-reply:first message'));
+/** Every log of Overdeck, and the output of the app. */
+const logs = () => [appLog, ...globSync('logs/**/*.log', { cwd: home }).map((file) => join(home, file))].filter((file) => existsSync(file));
 
 /** Print what explains a failure, and keep it in the output folder. */
 async function keepEvidence() {
-  for (const path of [herdrLog, join(home, 'herdr', 'config.toml'), join(homedir(), '.claude', 'settings.json'), ...globSync('conversations/*/launcher.sh', { cwd: home }).map((file) => join(home, file))]) {
-    if (existsSync(path)) copyFileSync(path, join(out, basename(path)));
+  for (const path of [herdrLog, join(home, 'herdr', 'config.toml'), claudeSettings, join(homedir(), '.claude.json'), ...transcripts().map((file) => join(claudeHome, file)), ...logs(), ...globSync('conversations/*/launcher.sh', { cwd: home }).map((file) => join(home, file))]) {
+    if (existsSync(path) && path !== appLog) copyFileSync(path, join(out, basename(path)));
   }
   let panes = '';
   try {
@@ -129,19 +147,19 @@ async function keepEvidence() {
 }
 
 const before = registry();
+const api = await startStandInApi();
 let windowWatch;
+let signInPane;
 try {
   const project = join(homedir(), 'first project');
-  await step('a new user with one project, and without Git, Node.js and Herdr', async () => {
-    for (const command of ['git', 'node', 'herdr']) {
+  await step('a new user, without Git, Node.js, Herdr and Claude Code', async () => {
+    for (const command of ['git', 'node', 'herdr', 'claude']) {
       const { status, stdout } = spawnSync('where.exe', [command], { encoding: 'utf8' });
       if (status === 0) throw new Error(`${command} is already on this computer: ${stdout}`);
     }
     if (existsSync(join(process.env.ProgramFiles, 'Git'))) throw new Error('Git for Windows is already on this computer');
     mkdirSync(project);
     writeFileSync(join(project, 'README.md'), 'first project\n');
-    mkdirSync(home, { recursive: true });
-    writeFileSync(join(home, 'projects.yaml'), `projects:\n  first:\n    name: first\n    path: ${JSON.stringify(project)}\n`);
   });
 
   await step('every visible window is recorded', async () => {
@@ -157,6 +175,13 @@ try {
     const log = openSync(appLog, 'a');
     spawn(app, [], { env, stdio: ['ignore', log, log] }).on('error', (error) => console.log(`the app: ${text(error)}`));
     await until('the health route', 240_000, async () => (await fetch(`${ORIGIN}/api/health`, { signal: AbortSignal.timeout(5_000) })).ok);
+  });
+
+  await step('a message sent at once, without a project, is kept until the tools are there', async () => {
+    const created = JSON.parse(await request('POST', '/api/conversations', { message: 'first message' }));
+    name = created.name;
+    if (!name) throw new Error(`no name in ${JSON.stringify(created).slice(0, 500)}`);
+    return `${name} ${await waitsFor('tools', 20_000)}`;
   });
 
   await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', async () => {
@@ -177,15 +202,6 @@ try {
     const { version } = await herdr.call('ping', {});
     return `Herdr ${version}`;
   }));
-
-  await step('no tool opened a window', async () => {
-    windowWatch.kill();
-    const opened = visibleWindows().filter((window) => window.before === false);
-    const isTool = ({ path, name }) => path?.toLowerCase().startsWith(tools.toLowerCase()) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '');
-    if (opened.some(isTool)) throw new Error(JSON.stringify(opened.filter(isTool)));
-    if (!opened.some(({ name }) => name === basename(app, '.exe'))) throw new Error(`the window of the app itself was not seen, so this proves nothing: ${JSON.stringify(opened)}`);
-    return `opened: ${opened.map(({ name, title }) => `${name} '${title}'`).join(', ')}`;
-  });
 
   await step('the tools are complete, and Windows does not call Herdr a file from the internet', async () => {
     for (const file of [['git', 'cmd', 'git.exe'], ['git', 'bin', 'bash.exe'], ['git', 'LICENSE.txt'], ['git', 'SOURCE.txt'], ['node', 'node.exe'], ['node', 'npm.cmd'], ['herdr', 'herdr.exe']]) {
@@ -212,12 +228,50 @@ try {
     }
   });
 
-  await step('a new conversation answers its first message', async () => {
-    const created = JSON.parse(await request('POST', '/api/conversations', { message: 'first message', cwd: project, projectKey: 'first' }));
-    name = created.name;
-    if (!name) throw new Error(`no name in ${JSON.stringify(created).slice(0, 500)}`);
-    await answerTo('first message');
-    return name;
+  await step('then the message waits for Claude Code, and one button installs it', async () => {
+    const first = await waitsFor('coding-agent', 60_000);
+    await request('POST', '/api/prereqs/installs/claude');
+    await until('the end of the install', 6 * 60_000, async () => {
+      const { job } = JSON.parse(await request('GET', '/api/prereqs/installs')).targets.claude;
+      return ['succeeded', 'failed'].includes(job.state) && job;
+    }).then((job) => { if (job.state !== 'succeeded') throw new Error(JSON.stringify(job)); });
+    return `${first}, then ${await waitsFor('sign-in', 60_000)}`;
+  });
+
+  await step('the sign-in button opens the login of Claude Code in a terminal', async () => {
+    const { sessionName } = JSON.parse(await request('POST', '/api/prereqs/terminals/claude'));
+    return until('the login in a pane', 60_000, async () => {
+      const { snapshot } = await herdr.call('session.snapshot', {});
+      signInPane = snapshot.panes.find(({ tokens }) => tokens?.dashboardTerminal === sessionName)?.pane_id;
+      if (!signInPane) throw new Error(`no pane belongs to ${sessionName}`);
+      const shown = (await readHerdrPaneText(signInPane, 200, 'recent', herdr)).replace(/\s+/g, '');
+      const address = /https:\/\/claude\.(ai|com)\/[\w/]*oauth\/authorize/.exec(shown)?.[0];
+      if (!address) throw new Error(`the pane shows ${JSON.stringify(shown.slice(-500))}`);
+      return address;
+    });
+  });
+
+  await step('after the sign-in the kept message is sent and answered', async () => {
+    // Nobody can sign in here. A gateway token is a sign-in too, and it sends Claude Code to the stand-in API.
+    const settings = JSON.parse(readFileSync(claudeSettings, 'utf8'));
+    settings.env = { ...settings.env, ANTHROPIC_BASE_URL: api.url, ANTHROPIC_AUTH_TOKEN: 'stand-in', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
+    writeFileSync(claudeSettings, `${JSON.stringify(settings, null, 2)}\n`);
+    await herdr.call('pane.close', { pane_id: signInPane });
+    await reply('first message', 150_000);
+    const { setupWait, spawnError } = await row();
+    if (setupWait || spawnError) throw new Error(`the row still says ${JSON.stringify({ setupWait, spawnError })}`);
+    const sent = readFileSync(join(claudeHome, transcripts()[0]), 'utf8').split('\n')
+      .filter((line) => line.includes('mock-reply:first message') && JSON.parse(line).type === 'assistant').length;
+    if (sent !== 1) throw new Error(`the message was answered ${sent} times`);
+  });
+
+  await step('no tool opened a window', async () => {
+    windowWatch.kill();
+    const opened = visibleWindows().filter((window) => window.before === false);
+    const isTool = ({ path, name }) => [tools, join(homedir(), '.local')].some((folder) => path?.toLowerCase().startsWith(folder.toLowerCase())) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '');
+    if (opened.some(isTool)) throw new Error(JSON.stringify(opened.filter(isTool)));
+    if (!opened.some(({ name }) => name === basename(app, '.exe'))) throw new Error(`the window of the app itself was not seen, so this proves nothing: ${JSON.stringify(opened)}`);
+    return `opened: ${opened.map(({ name, title }) => `${name} '${title}'`).join(', ')}`;
   });
 
   await step('its pane runs the Git Bash that the app got', async () => {
@@ -227,8 +281,49 @@ try {
   });
 
   await step('it answers a second message', async () => {
-    await request('POST', conversation('message'), { message: 'second message' });
-    await answerTo('second message');
+    await say('second message');
+    await reply('second message');
+  });
+
+  await step('a command runs without a prompt, because the hook allows it', async () => {
+    await say('run a command please');
+    await reply('done mock-output');
+    const log = join(home, 'logs', 'auto-approve.log');
+    if (!readFileSync(log, 'utf8').includes(`AGENT=conv-${name} tool=Bash`)) throw new Error(`${log} does not name the command`);
+  });
+
+  /** The agent asks, `pending` finds the id of the question, `answer` answers it, and the agent replies. */
+  const question = async (pending, answer) => {
+    const asText = `I would like to know: ${QUESTION}`;
+    const replied = 'mock-reply:answered';
+    const times = async (words) => (await messages()).split(words).length - 1;
+    const before = { [asText]: await times(asText), [replied]: await times(replied) };
+    const again = async (words) => await times(words) > before[words];
+    await say('ask me something');
+    const toolUseId = await until('the pending question', 60_000, pending);
+    await until('the question as text', 60_000, () => again(asText));
+    await answer(toolUseId);
+    await until('the reply to the answer', 90_000, () => again(replied));
+    await until('no pending question', 30_000, async () => !await pending());
+  };
+
+  await step('the page shows a question of the agent, and the answer given there arrives', () => question(async () => {
+    const waiting = JSON.parse(await request('GET', '/api/conversations/pending-input')).find((conv) => conv.name === name)?.pendingAskUserQuestion;
+    return waiting?.questions.some((asked) => asked.question === QUESTION) && waiting.toolUseId;
+  }, (toolUseId) => request('POST', conversation('message'), {
+    // As `buildPendingAnswerRequest` of the page writes it.
+    message: `Operator answered the pending question:\n\nQ: ${QUESTION}\nA: Blue`, answersToolUseId: toolUseId,
+  })));
+
+  await step('a question is also pending on the agent route, and an answer sent there arrives', () => {
+    const agent = `/api/agents/${encodeURIComponent(`conv-${name}`)}`;
+    return question(async () => {
+      const { questions } = JSON.parse(await request('GET', `${agent}/pending-questions`));
+      return questions.find((set) => set.questions.some((asked) => asked.question === QUESTION))?.toolId;
+    }, async (toolUseId) => {
+      const { deliveryOk, failure } = JSON.parse(await request('POST', `${agent}/answer-question`, { answers: ['Blue'], toolUseId }));
+      if (!deliveryOk) throw new Error(`the answer was not delivered: ${failure}`);
+    });
   });
 
   await step('stop ends the agent', async () => {
@@ -238,19 +333,18 @@ try {
   });
 
   await step('resume continues the same session', async () => {
-    // Resume waits up to 30 s for the signal of a hook, which the stand-in never gives.
     await request('POST', conversation('resume'), {}, 90_000);
     // The route leaves the row `ended`. The list, or the pass every 10 s, sees the agent and sets it `active`.
-    await until('the active conversation in the list', 30_000, async () =>
-      JSON.parse(await request('GET', '/api/conversations')).some((row) => row.name === name && row.status === 'active'));
-    await request('POST', conversation('message'), { message: 'third message' });
-    await answerTo('third message');
-    const all = await messages();
-    for (const earlier of ['first message', 'second message']) {
-      if (!all.includes(`fake-reply:${earlier}`)) throw new Error(`the answer to "${earlier}" is gone`);
+    await until('the active conversation in the list', 30_000, async () => (await row()).status === 'active');
+    await say('third message');
+    await reply('third message');
+    const found = transcripts();
+    if (found.length !== 1) throw new Error(`the conversation has ${found.length} transcripts: ${found.join(', ')}`);
+    const all = [await messages(), readFileSync(join(claudeHome, found[0]), 'utf8')];
+    for (const words of ['first message', 'second message', 'done mock-output', 'answered', 'third message']) {
+      if (!all.every((where) => where.includes(`mock-reply:${words}`))) throw new Error(`the answer "${words}" is gone`);
     }
-    if (transcripts().length !== 1) throw new Error(`the conversation has ${transcripts().length} transcripts: ${transcripts().join(', ')}`);
-    return `one transcript, ${transcripts()[0]}`;
+    return `one transcript, ${found[0]}`;
   });
 
   await step('CLIProxy, which no model needed, is not on the disk, and the settings of Windows are as before', async () => {
@@ -259,6 +353,17 @@ try {
     const after = registry();
     for (const [key, value] of Object.entries(before)) if (after[key] !== value) throw new Error(`${key} was:\n${value}\nand is:\n${after[key]}`);
     if (after['HKCU\\Software\\GitForWindows']) throw new Error('there is a key of Git for Windows');
+  });
+
+  await step('no page and no log says that something is missing', async () => {
+    const { needed } = JSON.parse(await request('GET', '/api/cliproxy/status'));
+    if (needed !== false) throw new Error(`the page says that CLIProxy is down (needed: ${needed})`);
+    const places = [['/api/prerequisites', await request('GET', '/api/prerequisites?refresh=1')], ...logs().map((file) => [file, readFileSync(file, 'utf8')])];
+    for (const complaint of ['missing required tools', 'auto-approve hook is not registered']) {
+      const found = places.filter(([, content]) => content.toLowerCase().includes(complaint)).map(([place]) => place);
+      if (found.length > 0) throw new Error(`"${complaint}" stands in ${found.join(', ')}`);
+    }
+    return `${places.length} places read`;
   });
 
   await step('Herdr and the agent live on after the app ends', async () => {

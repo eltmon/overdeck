@@ -100,6 +100,19 @@ describe('claudeSkillSettingsJson', () => {
     expect(json).not.toContain('\n');
     expect(JSON.parse(json)).toEqual({ env: { OX_HOST_MANAGED: '1' }, permissions: { deny: ['Bash(deft:*)'] } });
   });
+
+  it('always switches the argument rewriting on again on Windows (PAN-8132)', () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    try {
+      expect(JSON.parse(claudeSkillSettingsJson([]))).toEqual({ env: { MSYS2_ARG_CONV_EXCL: '' } });
+      expect(JSON.parse(claudeSkillSettingsJson(['grilling'], { env: { OX_HOST_MANAGED: '1' } }))).toEqual({
+        skillOverrides: { grilling: 'off' },
+        env: { OX_HOST_MANAGED: '1', MSYS2_ARG_CONV_EXCL: '' },
+      });
+    } finally {
+      platform.mockRestore();
+    }
+  });
 });
 
 describe('writeCodexSkillOverrides', () => {
@@ -292,8 +305,8 @@ describe('launcherSkillOverrideLines', () => {
     }
   });
 
-  const runStep = (panBody: string): string => {
-    const lines = launcherSkillOverrideLines({ harness: 'claude-code', workingDir: '/w' });
+  const runStep = (panBody: string, platform?: NodeJS.Platform): string => {
+    const lines = launcherSkillOverrideLines({ harness: 'claude-code', workingDir: '/w', platform });
     const script = `pan() { ${panBody} }\n${lines.join('\n')}\nprintf '[%s]' "$PAN_SKILL_SETTINGS"`;
     return execFileSync('bash', ['-c', script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   };
@@ -310,6 +323,14 @@ describe('launcherSkillOverrideLines', () => {
   it('keeps empty output and a JSON object', () => {
     expect(runStep('return 0;')).toBe('[]');
     expect(runStep(`echo '{"skillOverrides":{"grilling":"off"}}';`)).toBe('[{"skillOverrides":{"grilling":"off"}}]');
+  });
+
+  it('never leaves the settings empty on Windows, so the own Bash of the agent rewrites arguments (PAN-8132)', () => {
+    const fallback = '[{"env":{"MSYS2_ARG_CONV_EXCL":""}}]';
+    expect(runStep('echo partial; return 3;', 'win32')).toBe(fallback);
+    expect(runStep(`echo 'update available'; echo '{"a":1}';`, 'win32')).toBe(fallback);
+    expect(runStep('return 0;', 'win32')).toBe(fallback);
+    expect(runStep(`echo '{"a":1}';`, 'win32')).toBe('[{"a":1}]');
   });
 
   it('empties the available-skills file, then adds the plugin link step for Claude (PAN-4334, PAN-6211)', () => {

@@ -119,12 +119,26 @@ const defaultRunCommand: ExecutableCommandRunner = async (command, args) => {
 
 const pathsOf = (platform: NodeJS.Platform = process.platform) => (platform === 'win32' ? win32 : posix);
 
+/** npm packages that bring an `.exe`: where it is below the npm prefix. */
+const NPM_PROGRAMS: Readonly<Record<string, readonly string[]>> = {
+  claude: ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'],
+};
+
+/** The program behind the `<name>.cmd` that npm writes into `prefix` on Windows, or null for a package without an `.exe`. */
+export function npmProgramPath(prefix: string, name: string): string | null {
+  const parts = NPM_PROGRAMS[name];
+  return parts ? win32.join(prefix, ...parts) : null;
+}
+
 /**
- * Where `binary` would be in `directory`. On Windows only `<name>.exe` counts:
- * Node starts a `.cmd` of npm only through a shell (PAN-531).
+ * Where `binary` would be in `directory`. On Windows only an `.exe` counts: a
+ * `.cmd` of npm starts only through cmd.exe, which breaks quoting, so its
+ * program is taken instead (PAN-531, PAN-8132).
  */
-function candidateIn(directory: string, binary: string, platform: NodeJS.Platform = process.platform): string {
-  return pathsOf(platform).join(directory, platform === 'win32' ? `${binary}.exe` : binary);
+function candidatesIn(directory: string, binary: string, platform: NodeJS.Platform = process.platform): string[] {
+  if (platform !== 'win32') return [posix.join(directory, binary)];
+  const npmProgram = npmProgramPath(directory, binary);
+  return [win32.join(directory, `${binary}.exe`), ...(npmProgram ? [npmProgram] : [])];
 }
 
 async function firstExecutable(
@@ -134,9 +148,7 @@ async function firstExecutable(
   accessExecutable: (path: string) => Promise<void>,
 ): Promise<string | null> {
   const seen = new Set<string>();
-  for (const directory of directories) {
-    if (!directory) continue;
-    const candidate = candidateIn(directory, binary, platform);
+  for (const candidate of directories.filter(Boolean).flatMap((directory) => candidatesIn(directory, binary, platform))) {
     if (seen.has(candidate)) continue;
     seen.add(candidate);
     try {
@@ -180,7 +192,7 @@ function pathDirectories(options: ExecutableResolutionOptions, cwd: string): str
  * ~/.kimi-code/bin while only exporting it from the interactive section of
  * the user's shell rc — so a non-interactive login shell can't see it either.
  */
-function wellKnownDirectories(binary: string, home: string, platform?: NodeJS.Platform): string[] {
+function wellKnownDirectories(binary: string, home: string, platform: NodeJS.Platform = process.platform): string[] {
   const { join } = pathsOf(platform);
   return [
     join(home, '.local', 'bin'),
@@ -189,12 +201,15 @@ function wellKnownDirectories(binary: string, home: string, platform?: NodeJS.Pl
     ...(binary === 'opencode' ? [join(home, '.opencode', 'bin')] : []),
     ...(binary === 'grok' ? [join(home, '.grok', 'bin')] : []),
     join(home, '.npm-global', 'bin'),
+    // On Windows npm writes into its prefix itself; Overdeck installs into this one.
+    ...(platform === 'win32' ? [join(home, '.local')] : []),
   ];
 }
 
-/** `<npm prefix -g>/bin`, or null: npm is optional. */
-async function npmGlobalBinDirectory(runCommand: ExecutableCommandRunner, cwd: string, platform?: NodeJS.Platform): Promise<string | null> {
+/** `<npm prefix -g>/bin`, or null: npm is optional. On Windows `npm` is a `.cmd`, so its usual folder is taken. */
+async function npmGlobalBinDirectory(runCommand: ExecutableCommandRunner, cwd: string, platform: NodeJS.Platform = process.platform): Promise<string | null> {
   const { join, resolve } = pathsOf(platform);
+  if (platform === 'win32') return process.env.APPDATA ? join(process.env.APPDATA, 'npm') : null;
   try {
     const npmPrefix = (await runCommand('npm', ['prefix', '-g'])).trim().split('\n')[0]?.trim();
     return npmPrefix ? join(resolve(cwd, npmPrefix), 'bin') : null;
@@ -343,8 +358,7 @@ export async function listHarnessInstalls(
   ];
 
   const installs = new Map<string, string>();
-  for (const directory of directories) {
-    const candidate = candidateIn(directory, binary, platform);
+  for (const candidate of directories.flatMap((directory) => candidatesIn(directory, binary, platform))) {
     try {
       await accessExecutable(candidate);
     } catch {
