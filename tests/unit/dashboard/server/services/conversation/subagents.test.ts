@@ -2,6 +2,7 @@ import { appendFile, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../../../helpers/eventually.js';
 import {
   BACKGROUND_SUBAGENT_IDLE_MS,
   createSubagentHumanInputScanner,
@@ -100,7 +101,7 @@ describe('conversation subagent discovery', () => {
     let listed = false;
     const listing = listSubagentMetas(sessionFile).finally(() => { listed = true; });
     try {
-      await vi.waitFor(() => expect(waiting).toHaveLength(SUBAGENT_READ_CONCURRENCY));
+      await eventually(() => expect(waiting).toHaveLength(SUBAGENT_READ_CONCURRENCY));
       // Release the newest first, so the reads end out of file-name order.
       while (!listed) {
         waiting.splice(0).reverse().forEach((release) => release());

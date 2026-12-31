@@ -12,6 +12,8 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
+
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-4558-messages-window-'));
 process.env.OVERDECK_HOME = TEST_HOME;
 
@@ -139,7 +141,7 @@ describe('the subagent listing of a history read (PAN-6128)', () => {
     listSubagentMetasSpy.mockClear();
     // The transcript read ends only after the listing began.
     parseConversationMessagesMock.mockImplementation(async () => {
-      await vi.waitFor(() => expect(listSubagentMetasSpy).toHaveBeenCalledWith(sessionFile));
+      await eventually(() => expect(listSubagentMetasSpy).toHaveBeenCalledWith(sessionFile));
       return parseResult(400);
     });
     const first = (await getConversationMessagesRead(name, deps)).body as WindowBody & { subagents?: unknown[] };
