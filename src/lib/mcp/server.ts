@@ -16,7 +16,7 @@
  *
  * `tools/list` also carries each tool's `title` (top-level and in
  * `annotations.title`) and the `readOnlyHint`/`destructiveHint` annotations
- * derived from its scope (`toolHints`, PAN-6237 D-1): `read:` scopes are
+ * derived from its scope (`listedTool` in `tool-list.ts`, PAN-6237 D-1): `read:` scopes are
  * read-only, every other scope may modify or delete data. Catalogs such as
  * Claude's directory require both. Every tool also carries an explicit
  * `openWorldHint`: `true` for the `browser_*` tools, which reach arbitrary web
@@ -34,7 +34,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 
 import { scopeSatisfies } from '../access-tokens.js';
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../telemetry/mcp.js';
-import { errorResult, toolHints, type McpToolContext, type OverdeckTool } from './tool.js';
+import { errorResult, type McpToolContext, type OverdeckTool } from './tool.js';
+import { listedTool } from './tool-list.js';
 import { APPROVE_TOOLS } from './tools-approve.js';
 import { BROWSER_TOOLS } from './tools-browser.js';
 import { BROWSER_OBSERVE_TOOLS } from './tools-browser-observe.js';
@@ -91,13 +92,7 @@ export function createOverdeckMcpServer(
   const byName = new Map(visible.map((tool) => [tool.name, tool]));
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: visible.map(({ name, title, description, inputSchema, scope, openWorld }) => ({
-      name,
-      ...(title ? { title } : {}),
-      description,
-      inputSchema,
-      annotations: { ...(title ? { title } : {}), ...toolHints(scope), openWorldHint: openWorld === true },
-    })),
+    tools: visible.map(listedTool),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {

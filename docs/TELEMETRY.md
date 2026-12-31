@@ -714,6 +714,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/self/lanes/wait`
 - `/api/self/machine-link-requests`
 - `/api/self/machine-link-requests/:id/wait`
+- `/api/self/mcp-tools`
 - `/api/self/memory/facts`
 - `/api/self/memory/search`
 - `/api/self/pull-request-watches`

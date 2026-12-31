@@ -435,6 +435,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/pull-requests', scope: 'tell' },
   // PAN-8250: the handler takes only a conversation's own token.
   { method: 'POST', path: '/api/self/chat-answer-files', scope: 'tell' },
+  // PAN-8349: the handler takes only an agent token.
+  { method: 'POST', path: '/api/self/mcp-tools', scope: 'read:state' },
   // PAN-4650 WI-9: the owner's half of Pull here (a linked machine's operator only, checked by the routes).
   { method: 'POST', path: '/api/conversations/:name/release', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/release/transfer/:transferId', scope: 'operate' },
