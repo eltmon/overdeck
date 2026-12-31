@@ -12,7 +12,7 @@ export function withNotAttached(text: string, left: readonly LeftChatFile[]): st
   return lines.length === 0 ? text : `${text}\n\n${lines.join('\n')}`;
 }
 
-/** The answer with a line that names the files that were kept for it and do not come. */
-export function withNotSent(text: string, names: readonly string[]): string {
-  return names.length === 0 ? text : `${text}\n\n${notSentLine(names)}`;
+/** The answer, or the prepared message, with a line that names the files that were kept for it and do not come. */
+export function withNotSent(text: string, names: readonly string[], what: 'answer' | 'message' = 'answer'): string {
+  return names.length === 0 ? text : `${text}\n\n${notSentLine(names, what)}`;
 }
