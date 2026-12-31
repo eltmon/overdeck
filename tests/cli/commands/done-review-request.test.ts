@@ -102,6 +102,7 @@ vi.mock('../../../src/lib/overdeck/plan-artifact-commit.js', async (importOrigin
   ...(await importOriginal<typeof import('../../../src/lib/overdeck/plan-artifact-commit.js')>()),
   commitPendingIssueArtifacts: async () => undefined,
 }));
+vi.mock('../../../src/cli/commands/done-open-questions.js', () => ({ openQuestionNotice: async () => null })); // PAN-8361: no test asks a real dashboard.
 vi.mock('../../../src/cli/exit.js', () => ({
   exitCli: exitCliMock,
 }));
