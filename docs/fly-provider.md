@@ -437,8 +437,8 @@ are recorded by the standard heartbeat hook regardless of where the agent runs.
 
 Every Claude API call made by a remote agent appends an event to
 `~/.overdeck/costs/events.jsonl` on the **local** machine (the hook runs locally and
-receives usage via the agent's output stream). The pre-computed cache at
-`~/.overdeck/costs/by-issue.json` is updated in real time.
+receives usage via the agent's output stream). The dashboard reads issue costs from
+`cost_events` in `~/.overdeck/overdeck.db`.
 
 ### Compute cost (PAN-5841)
 
