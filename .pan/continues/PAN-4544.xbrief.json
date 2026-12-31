@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4544",
   "created": "2026-12-31T20:11:14.202Z",
-  "updated": "2026-12-31T20:16:33.534Z",
+  "updated": "2026-12-31T20:16:39.334Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "stream-reads-database.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T20:16:33.533Z"
+    },
+    "issue-cost-from-rollup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4544",
+      "claimedAt": "2026-12-31T20:16:39.334Z"
     }
   }
 }
