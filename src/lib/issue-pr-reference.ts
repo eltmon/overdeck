@@ -40,6 +40,36 @@ export function isPlanPullRequestBody(body: string, issueId: string): boolean {
   return body.split(/\r?\n/).some((text) => text.trim() === line);
 }
 
+const CLOSING_WORD = '(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)';
+/** A line that can refer to a ticket. "Part 1" may have its "of #n" on the next line. */
+const REFERENCE_LINE = new RegExp(`\\b${CLOSING_WORD}\\b|\\bpart(?:\\s+\\w+)?(?:\\s+of\\b|\\s*$)|\\*\\*Issue:\\*\\*`, 'i');
+/** More than this is a text that talks about tickets, not one that names its own. */
+const MAX_REFERENCE_LINES = 2_000;
+
+/**
+ * The lines of a pull request's body that can name its ticket, each with the line after it, because a reference can wrap.
+ * '' when there is none; null when they are too long to keep, so that nobody judges by a part of them.
+ */
+export function referenceLinesOf(body: string): string | null {
+  const lines = body.split(/\r?\n/);
+  const refers = lines.map((line) => REFERENCE_LINE.test(line));
+  const kept = lines.filter((_, index) => refers[index] || refers[index - 1]).join('\n');
+  return kept.length > MAX_REFERENCE_LINES ? null : kept;
+}
+
+/** Whether the text closes the issue as GitHub reads it: "Closes #n", "fixes: owner/repo#n", or the issue's URL. GitHub ignores a reference in code or in a comment. */
+export function closesIssue(text: string, issueId: string): boolean {
+  const number = extractNumber(issueId);
+  if (number === null || staysWhole(issueId)) return false;
+  const reference = new RegExp(`\\b${CLOSING_WORD}(?:\\s*:\\s*|\\s+)(?:(?:[\\w.-]+/[\\w.-]+)?#|https?://[^\\s/]+/[\\w.-]+/[\\w.-]+/issues/)${number}(?!\\d)`, 'i');
+  return reference.test(text.replace(/<!--.*?-->|`[^`\n]*`/gs, ' '));
+}
+
+/** Whether a merged pull request with this text finishes the issue: the rule of `partialHold` in `lifecycle/close-out-holds.ts`. */
+export function finishesIssue(text: string, issueId: string): boolean {
+  return closesIssue(text, issueId) || (isPlanPullRequestBody(text, issueId) && !saysPartOfIssue(text, issueId));
+}
+
 /** Whether a branch name carries the issue's id: `feature/pan-7199`, `pan-7199-next`, `fix/pan-7199-x`. */
 export function branchNamesIssue(branch: string, issueId: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${issueId.toLowerCase()}(?!\\d)`).test(branch.toLowerCase());
