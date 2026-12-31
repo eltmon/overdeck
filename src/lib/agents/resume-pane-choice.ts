@@ -1,5 +1,4 @@
 import type { Role } from './role.js';
-import type { deliverAgentMessage } from './delivery.js';
 import { parsePermissionPrompt } from './permission-prompt.js';
 import { MessageDeliveryFailed } from '../errors.js';
 import {
@@ -182,10 +181,14 @@ function resumeBlockedError(reason: string): Error {
  * again. A PTY supervisor error can follow its Enter, so it passes through like
  * every other error.
  */
-export function deliverPastResumeQuestion(
-  deliver: typeof deliverAgentMessage,
+export function deliverPastResumeQuestion<
+  // Generic, so that the delivery door is not imported: that would close an import cycle.
+  Args extends unknown[],
+  Result extends { ok: boolean; failure?: string },
+>(
+  deliver: (...args: Args) => Promise<Result>,
   { agentId, role, ...deps }: { agentId: string; role: Role } & Omit<AgentResumePaneDeps, 'settle'>,
-): typeof deliverAgentMessage {
+): (...args: Args) => Promise<Result> {
   let answered = false;
   const answerNow = async (): Promise<boolean> => {
     if (answered) return false;
@@ -195,7 +198,7 @@ export function deliverPastResumeQuestion(
     return answered;
   };
   return async (...args) => {
-    let result: Awaited<ReturnType<typeof deliverAgentMessage>>;
+    let result: Result;
     try {
       result = await deliver(...args);
     } catch (error) {
