@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8215",
   "created": "2026-12-31T10:16:18.290Z",
-  "updated": "2026-12-31T10:22:06.346Z",
+  "updated": "2026-12-31T10:22:06.959Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "ref-limits.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T10:22:06.346Z"
+    },
+    "stable-fork-id": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8215",
+      "claimedAt": "2026-12-31T10:22:06.959Z"
     }
   }
 }
