@@ -5,15 +5,20 @@
  * Words that need more than a whole line are cut, a time never is. A time that
  * nobody knows is left out (PAN-7647).
  *
+ * While data is read (`reading`), the line keeps the number of lines it was
+ * first shown with (PAN-8276): with one line, words that come later are cut, and
+ * the full words are in the hover text. See `useKeptLines`.
+ *
  * It reads the clock itself, so that a tick renders this line and not the row.
  */
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { IssueState } from '@overdeck/contracts';
 import type { IssueStateWordsInput } from '../../lib/issueStateWords';
 import type { Opened } from '../../lib/issueTimes';
 import styles from './issueTimes.module.css';
 import { StateTimeText } from './StateTimeText';
 import { useIssueTimes } from './useIssueTimes';
+import { useKeptLines } from './useKeptLines';
 
 export interface IssueStateLineProps {
   issueId: string;
@@ -28,15 +33,19 @@ export interface IssueStateLineProps {
   /** What stands before the words, such as the issue ID. */
   lead?: ReactNode;
   className?: string;
+  /** True while data that can change the words is read. Absent: the line is never held. */
+  reading?: boolean;
 }
 
-export function IssueStateLine({ issueId, standing, state, opened, extra = [], lead, className = '' }: IssueStateLineProps) {
+export function IssueStateLine({ issueId, standing, state, opened, extra = [], lead, className = '', reading = false }: IssueStateLineProps) {
   const { words, time, open } = useIssueTimes(issueId, standing, null, state, opened);
+  const ref = useRef<HTMLSpanElement>(null);
+  useKeptLines(ref, reading, words.text);
   return (
-    <span data-component="issue-state-line" className={`block min-w-0 text-muted-foreground ${className}`}>
+    <span ref={ref} data-component="issue-state-line" className={`block min-w-0 text-muted-foreground ${className}`}>
       <span className={styles.clip}>
         <span className={styles.line}>
-          <span className={`${styles.group} flex min-w-0 max-w-full items-baseline gap-x-1.5`}>
+          <span className={`${styles.group} ${styles.first} flex min-w-0 max-w-full items-baseline gap-x-1.5`}>
             {lead}
             <span data-testid="issue-state-words" className="min-w-0 truncate">
               <span className={words.needsYou ? 'text-state-needs-you' : undefined} title={words.title ?? words.text}>

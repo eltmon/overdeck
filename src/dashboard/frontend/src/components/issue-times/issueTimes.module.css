@@ -16,6 +16,12 @@
 
 .group { padding-left: 8px; }
 
+/*
+ * PAN-8276: a line that is held to one line (useKeptLines) cuts the words and keeps the times. Under 96 px for the ID and
+ * the words, the times still go to the next line. The large grow factor gives the words their room before the extra words.
+ */
+[data-lines='one'] .first { flex: 999 1 96px; max-width: max-content; }
+
 .dotted { position: relative; }
 
 .dotted::before {

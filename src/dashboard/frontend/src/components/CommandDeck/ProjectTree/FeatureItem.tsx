@@ -436,6 +436,7 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
   const isReady = resolvedState === 'ready';
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, feature.issueId));
   const standing = listRowStanding(feature, storeDerived, issue, builder, agentsPending || !buildersLoaded);
+  const statePending = useDashboardStore((state) => !state.bootstrapComplete) && storeDerived === undefined;
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
@@ -514,6 +515,7 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
           <FeatureMetaWords
             issueId={feature.issueId} state={listedState(feature)} opened={feature} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
             isRally={feature.isRally} childCount={feature.childCount} completedCount={feature.completedCount}
+            reading={agentsPending || !buildersLoaded || statePending}
             lead={<span className={styles.featureId_sidebar} title={activitySummary} onContextMenu={keepBrowserMenu}>{feature.issueId}</span>}
           />
         </IssueAnchor>
