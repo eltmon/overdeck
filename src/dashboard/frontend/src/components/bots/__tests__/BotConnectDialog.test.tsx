@@ -80,6 +80,15 @@ describe('BotConnectDialog', () => {
     expect(turnOnAndConnect).toHaveBeenCalledWith('chatgpt', machine);
   });
 
+  it('consent: names the smaller way, to publish one bot, and goes there without turning anything on (PAN-8206)', async () => {
+    const { turnOnAndConnect } = open('chatgpt', 'consent');
+    await userEvent.click(screen.getByRole('button', { name: 'publish that bot' }));
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/agents?view=capabilities#served-agents');
+    expect(useBotsFlowStore.getState().dialog).toBeNull();
+    expect(turnOnAndConnect).not.toHaveBeenCalled();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('consent: marks a step that is already on', () => {
     open('grok-bot', 'consent', facts({ publicMcp: { enabled: true, funnelCommands: [], funnelOffCommands: [], mcpUrl: null } }));
     expect(screen.getByText('Turn on Public MCP').textContent).toBe('Turn on Public MCP (already on)');

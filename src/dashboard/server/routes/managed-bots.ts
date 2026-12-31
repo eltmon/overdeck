@@ -86,6 +86,7 @@ import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDire
 import { commitmentsManagedBotItems, type ManagedBotCommitments } from '../services/managed-bots/items-commitments.js';
 import { defaultManagedBotItemResumeDeps, type ManagedBotItemResume, resumeManagedBotItems } from '../services/managed-bots/items-resume.js';
 import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../services/managed-bots/memory-storage.js';
+import { servedManagedBotDoor } from '../services/managed-bots/served-door.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -221,6 +222,8 @@ const effectsDeps = defaultManagedBotEffectsDeps();
 const effects = effectsManagedBotAuthority(admission, { ...effectsDeps, executors: { ...effectsDeps.executors, [MANAGED_BOT_TOOL_CALL]: managedBotToolExecutor() } });
 /** `main.ts` starts it on the one server that may talk to agents. */
 export const managedBotChatResume = resumeManagedBotChats(admission, effects);
+/** For callers of a published bot (`agent-serving.ts`). */
+export const managedBotServedDoor = servedManagedBotDoor(admission, managedBotChatResume);
 
 const items = commitmentsManagedBotItems(admission);
 /** Started in the same place. */

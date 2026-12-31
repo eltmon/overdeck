@@ -36,7 +36,7 @@ import { parsePushPolicy } from '../../../../lib/projects/push-policy.js';
 import { findSecretMatches } from '../../../../lib/secret-redaction.js';
 import { credentialKey } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission } from './authority-admission.js';
+import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission, OUTSIDE_CALLER } from './authority-admission.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 
 export interface ManagedBotEffectExecutor {
@@ -84,6 +84,9 @@ const NEVER: ReadonlySet<string> = new Set(['shell', 'credential.read', 'network
 /** What `push_policy` keeps for the operator. */
 const PUSHES: ReadonlySet<string> = new Set(['git.push', 'pull-request.open', 'pull-request.merge', 'release', 'deploy']);
 
+/** All that a job for a caller over A2A may do. A new executor is closed to it until it is named here. */
+const FOR_OUTSIDE: ReadonlySet<string> = new Set(['reply', 'finish']);
+
 /** What the bot can do about a refusal. */
 const REASONS: Readonly<Record<string, string>> = {
   'never-for-a-bot': 'No bot can do this, and nobody can allow it.',
@@ -92,6 +95,7 @@ const REASONS: Readonly<Record<string, string>> = {
   'holds-a-secret': 'This holds something that looks like a password, a token or a key. Leave it out.',
   'tool-not-allowed': 'You may not use this tool here, or not any more. list_bot_abilities shows what you can use. Only the person who runs you can allow more, on the Bots page.',
   'account-missing': 'The account of this tool was removed or has another sign-in now. The person who runs you can connect it again on the Bots page.',
+  'outside-caller': OUTSIDE_CALLER,
   'job-full': 'You have used all your steps for now. Answer with what you have; you can go on at the next message.',
 };
 
@@ -232,7 +236,11 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         serverRun,
         ({ job: live, rights }) => {
           if (live.mode !== 'brokered') return { status: 'refused', code: 'no-boundary' };
-          return blocked ?? { status: executorOf(action)?.standing?.(rights, draft) ? 'running' : 'waiting' };
+          if (blocked) return blocked;
+          // A caller from outside gets words (PAN-8206). What the operator allowed the bot once and for all was allowed for their own
+          // use of it, not for a stranger, and nothing a stranger asked for ever waits for a yes: one click could then do what they wrote.
+          if (job.principal.kind === 'a2a' && !FOR_OUTSIDE.has(action)) return { status: 'refused', code: 'outside-caller' };
+          return { status: executorOf(action)?.standing?.(rights, draft) ? 'running' : 'waiting' };
         },
         now(),
       );

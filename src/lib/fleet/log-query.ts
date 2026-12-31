@@ -21,6 +21,7 @@ import {
 import { latestWorkerReport } from '../agents/worker/report.js';
 import { endWithoutReport, WAIT_STARTUP_GRACE_MS } from '../agents/worker/wait.js';
 import { delegationDatabase, delegationWhere, type DelegationFilter, ledgerLog, LIST_MAX } from './log-ledger.js';
+import { settleServed } from './serve-receive.js';
 
 /** Everything, or only what one agent, conversation or linked machine asked for. */
 export type DelegationAccess = 'all' | { readonly callerId: string };
@@ -53,6 +54,7 @@ async function upToDate(): Promise<void> {
     // Its last report may have come between the two looks.
     return { report: end === null ? report : await latestWorkerReport(workerId), end };
   }, WAIT_STARTUP_GRACE_MS);
+  settleServed();
 }
 
 /** Whether the filter has a row after `last`. */

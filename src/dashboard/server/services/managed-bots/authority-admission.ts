@@ -41,6 +41,7 @@ import {
 
 import { type AccessTokenScope, scopeSatisfies } from '../../../../lib/access-tokens.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
+import { type ServedCallerRecord, servedPrincipal } from '../../../../lib/fleet/serve-publish.js';
 import {
   getManagedBotJob,
   insertManagedBotGrant,
@@ -70,7 +71,9 @@ import type { ManagedBotAnswer } from './identity-directory.js';
 export type ManagedBotIngress =
   | { readonly via: 'credential'; readonly credential: DashboardCredential | null }
   /** An entry of To approve, by its id. */
-  | { readonly via: 'message'; readonly messageId: string };
+  | { readonly via: 'message'; readonly messageId: string }
+  /** A caller of a bot that is published over A2A, as its credential named it (PAN-8206). */
+  | { readonly via: 'a2a'; readonly caller: Pick<ServedCallerRecord, 'id' | 'label'> };
 
 export interface ManagedBotCaller {
   readonly principal: ManagedBotPrincipal;
@@ -118,6 +121,8 @@ const answer = (status: number, code: string, error: string): ManagedBotAnswer =
 const UNKNOWN_SOURCE = answer(403, 'unknown-source', 'Overdeck does not know who asks, so nothing started.');
 const NOT_ALLOWED = answer(403, 'not-allowed', 'You may not do this. Ask the person who runs this Overdeck.');
 const OPERATOR_IN_PERSON = answer(403, 'operator-in-person', 'Only the operator can do this, from their own sign-in.');
+/** Why the work for an outside caller ends at reading and answering. The bot reads it and can repeat it to the caller. */
+export const OUTSIDE_CALLER = 'You work for a caller from outside this Overdeck, so you can only read and answer. Nobody is asked about this step. Tell the caller that only the person who runs you can do it, in their own chat with you.';
 const UNKNOWN_JOB = answer(404, 'unknown-job', 'There is no such job.');
 const badRequest = (error: string): ManagedBotAnswer => answer(400, 'invalid-request', error);
 
@@ -137,6 +142,8 @@ function blocked(code: ManagedBotJobBlock): ManagedBotAnswer {
 export const managedBotRefusals = {
   notAllowed: NOT_ALLOWED,
   operatorInPerson: OPERATOR_IN_PERSON,
+  /** For the session of a bot that works for a caller from outside (PAN-8206). */
+  outsideCaller: answer(403, 'outside-caller', OUTSIDE_CALLER),
   operationReused: answer(409, 'operation-reused', 'This operation id was used for another request.'),
   badRequest,
   blocked,
@@ -189,6 +196,7 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
 
   async function identify(ingress: ManagedBotIngress): Promise<ManagedBotCaller | null> {
     if (ingress.via === 'credential') return ingress.credential === null ? null : callerOfCredential(ingress.credential);
+    if (ingress.via === 'a2a') return { principal: servedPrincipal(ingress.caller), installation: ingress.caller.id, source: 'a2a', own: null, parentJobId: null };
     const origin = deps.messageOrigin(ingress.messageId);
     if (origin === null) return null;
     return {
@@ -253,6 +261,7 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
       const caller = await identify(ingress);
       if (caller === null) return UNKNOWN_SOURCE;
       if (unconfirmed(caller)) return NOT_ALLOWED;
+      if (caller.parentJobId !== null && caller.principal.kind === 'a2a') return managedBotRefusals.outsideCaller;
       const bot = getManagedBot(botId);
       if (!rightsAt(caller, botId).includes('request')) {
         if (bot) noteManagedBotDenial(botId, caller.principal, 'no-grant', deps.now());
