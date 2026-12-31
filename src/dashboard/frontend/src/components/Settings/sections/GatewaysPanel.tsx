@@ -11,10 +11,12 @@ import { useConfirm } from '../../DialogProvider';
 import { invalidateAvailableModelsCache } from '../../shared/ModelPicker';
 import { settingsPlaceProps } from '../settingsPlace';
 import { GATEWAY_BUTTON, GatewayForm } from './GatewayForm';
-import { fetchGateways, GATEWAYS_QUERY_KEY, saveGateway, type Gateway, type GatewayInput } from './gatewaysApi';
+import { fetchGateways, GATEWAYS_QUERY_KEY, saveGateway, type Gateway, type GatewayInput, type GatewaysAnswer } from './gatewaysApi';
 
-/** The open form: an existing gateway's name, or a new one. */
-type Open = { name: string } | 'new' | null;
+/** The open form: an existing gateway's name, or null for a new one. The object is the identity of the form. */
+type Open = { name: string | null } | null;
+/** `gateway: null` removes it. `form` is the open form that sends it. */
+type SaveInput = { name: string; gateway: GatewayInput | null; form: Open };
 
 function statusOf(gateway: Gateway): { text: string; good: boolean } {
   const { modelCount, error } = gateway.status;
@@ -27,6 +29,10 @@ export function GatewaysPanel() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [open, setOpen] = useState<Open>(null);
+  /** `open`, for a save that ends after a later render. */
+  const shown = useRef<Open>(null);
+  /** How many saves have ended. An answer from before the end of another save can be older than it. */
+  const saves = useRef(0);
   const panel = useRef<HTMLDivElement>(null);
   /** The gateway whose form closes, '' for none: its Edit button, or Add gateway, gets the focus of the form. */
   const closing = useRef<string | null>(null);
@@ -38,21 +44,34 @@ export function GatewaysPanel() {
     void queryClient.invalidateQueries({ queryKey: ['available-models'] });
     void queryClient.invalidateQueries({ queryKey: ['settings'] });
   };
+  const showForm = (next: Open) => {
+    shown.current = next;
+    setOpen(next);
+  };
+  const showAnswer = async (answer: GatewaysAnswer, isNewest: () => boolean) => {
+    refreshPickers();
+    // Also ends an ordinary read from before. Not awaited, its revert would remove the new data.
+    await queryClient.cancelQueries({ queryKey: GATEWAYS_QUERY_KEY });
+    if (isNewest()) queryClient.setQueryData(GATEWAYS_QUERY_KEY, answer);
+    else void queryClient.invalidateQueries({ queryKey: GATEWAYS_QUERY_KEY });
+  };
   const save = useMutation({
-    mutationFn: saveGateway,
-    onSuccess: (answer, { name, gateway }) => {
-      queryClient.setQueryData(GATEWAYS_QUERY_KEY, answer);
-      closing.current = gateway === null ? '' : name;
-      setOpen(null);
-      refreshPickers();
+    // Counted here and not in `onSettled`, which runs too late for two saves that end together.
+    // A refused save counts too, because the server may have written.
+    mutationFn: ({ name, gateway }: SaveInput) => saveGateway({ name, gateway }).finally(() => { saves.current += 1; }),
+    onMutate: () => saves.current,
+    onSuccess: (answer, { name, gateway, form }, before) => {
+      if (shown.current === form) {
+        closing.current = gateway === null ? '' : name;
+        showForm(null);
+      }
+      return showAnswer(answer, () => saves.current === before + 1);
     },
   });
   const check = useMutation({
     mutationFn: () => fetchGateways(true),
-    onSuccess: (answer) => {
-      queryClient.setQueryData(GATEWAYS_QUERY_KEY, answer);
-      refreshPickers();
-    },
+    onMutate: () => saves.current,
+    onSuccess: (answer, _input, before) => showAnswer(answer, () => saves.current === before),
   });
 
   // Without this the focus falls back to the page, which scrolls away from the panel on a phone.
@@ -65,11 +84,12 @@ export function GatewaysPanel() {
   }, [open, data]);
 
   const show = (next: Open) => {
-    if (next === null) closing.current = open === null || open === 'new' ? '' : open.name;
+    if (next === null) closing.current = open?.name ?? '';
     save.reset();
     setTakenName(null);
-    setOpen(next);
+    showForm(next);
   };
+  const isNew = open !== null && open.name === null;
   const remove = async (name: string) => {
     const agreed = await confirm({
       title: `Remove ${name}?`,
@@ -77,13 +97,13 @@ export function GatewaysPanel() {
       confirmLabel: 'Remove',
       variant: 'destructive',
     });
-    if (agreed) save.mutate({ name, gateway: null });
+    if (agreed) save.mutate({ name, gateway: null, form: open });
   };
   const submit = (name: string, gateway: GatewayInput) => {
     // A save with a known name would replace that gateway.
-    const isTaken = open === 'new' && data?.gateways.some((known) => known.name === name) === true;
+    const isTaken = isNew && data?.gateways.some((known) => known.name === name) === true;
     setTakenName(isTaken ? name : null);
-    if (!isTaken) save.mutate({ name, gateway });
+    if (!isTaken) save.mutate({ name, gateway, form: open });
   };
   const formProps = {
     allowedHeaders: data?.allowedHeaders ?? [],
@@ -104,7 +124,7 @@ export function GatewaysPanel() {
       {data?.gateways.length === 0 && open === null && <p className="mt-3 text-xs text-muted-foreground">No gateways yet.</p>}
       <ul className="mt-2 space-y-2">
         {data?.gateways.map((gateway) => {
-          const editing = open !== null && open !== 'new' && open.name === gateway.name;
+          const editing = open?.name === gateway.name;
           const status = statusOf(gateway);
           return (
             <li key={gateway.name} data-gateway={gateway.name} className="rounded-lg border border-border">
@@ -127,11 +147,11 @@ export function GatewaysPanel() {
             The entry {problem.name} in config.yaml did not load: {problem.reason}.
           </li>
         ))}
-        {open === 'new' && <li className="rounded-lg border border-border pt-2"><GatewayForm {...formProps} /></li>}
+        {isNew && <li className="rounded-lg border border-border pt-2"><GatewayForm {...formProps} /></li>}
       </ul>
       {failed && <p role="alert" className="mt-2 text-xs text-destructive">The gateways could not be read: {failed.message}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        {open !== 'new' && data && <button type="button" data-add-gateway="" onClick={() => show('new')} className={GATEWAY_BUTTON}>Add gateway</button>}
+        {!isNew && data && <button type="button" data-add-gateway="" onClick={() => show({ name: null })} className={GATEWAY_BUTTON}>Add gateway</button>}
         {(failed || (data && data.gateways.length > 0)) && (
           <button type="button" disabled={check.isPending} onClick={() => check.mutate()} className={GATEWAY_BUTTON}>{check.isPending ? 'Checking…' : 'Check again'}</button>
         )}
