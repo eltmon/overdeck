@@ -23,7 +23,10 @@
  * would outlive a killed parent.
  *
  * On Windows the panes run Git Bash, so without Git for Windows no server is
- * started, and the config is Overdeck's own file (`ensureOwnHerdrConfig`).
+ * started, and the config is Overdeck's own file (`ensureOwnHerdrConfig`). Herdr's
+ * own updater and its manifest are not used there: a managed copy older than the
+ * pin is replaced by the pinned one, only while its server is stopped, and the
+ * user's own Herdr is left alone (PAN-8131).
  *
  * Nothing here stops or restarts a running session server: that closes every
  * agent pane, so it is always the operator's call.
@@ -39,15 +42,17 @@ import {
   type TerminalBackendConfig,
   type TerminalBackendSelection,
 } from '../terminal-backends/select.js';
+import { MANAGED_TOOLS } from '../managed-tools/pins.js';
 import { findGitBash, GIT_BASH_MISSING } from '../windows/git-bash.js';
 import {
-  compareSemver,
   ensureStableChannel,
   fetchLatestStableVersion,
   installHerdrBinary,
+  isManagedHerdr,
   readHerdrVersion,
   updateHerdrBinary,
 } from './binary.js';
+import { compareSemver } from '../semver-text.js';
 import {
   ensureHerdrConfig,
   ensureOwnHerdrConfig,
@@ -80,6 +85,8 @@ export interface EnsureHerdrDeps {
   readonly probe?: () => Promise<HerdrAvailability>;
   readonly fetchLatest?: () => Promise<string | null>;
   readonly installBinary?: () => Promise<{ binary: string }>;
+  /** Windows: whether Overdeck unpacked this binary. */
+  readonly isManagedBinary?: (binary: string) => Promise<boolean>;
   readonly updateBinary?: (binary: string) => Promise<void>;
   readonly readVersion?: (binary: string) => Promise<string | null>;
   readonly readStatus?: (binary: string, session: string) => Promise<HerdrStatus | null>;
@@ -234,7 +241,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   let channel: EnsureHerdrRunReport['channel'] = 'unchecked';
   if (mode !== 'up') {
     try {
-      channel = await (deps.ensureChannel ?? ((b: string, s: HerdrStatus | null) => ensureStableChannel(b, s, exec, home)))(
+      channel = windows ? 'unmanaged' : await (deps.ensureChannel ?? ((b: string, s: HerdrStatus | null) => ensureStableChannel(b, s, exec, home)))(
         binary,
         status,
       );
@@ -245,8 +252,10 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
 
   // ── binary update ─────────────────────────────────────────────────────────
   const light = mode === 'sync' && env.OVERDECK_HERDR_SYNC_LIGHT === '1';
-  if (action === 'present' && mode !== 'up' && !light) {
-    latest = await (deps.fetchLatest ?? (() => fetchLatestStableVersion()))();
+  const updatable = action === 'present' && mode !== 'up' && !light
+    && (!windows || await (deps.isManagedBinary ?? isManagedHerdr)(binary));
+  if (updatable) {
+    latest = windows ? MANAGED_TOOLS.herdr.version : await (deps.fetchLatest ?? (() => fetchLatestStableVersion()))();
     if (latest === null) {
       warnings.push('Could not read https://herdr.dev/latest.json; skipped the Herdr update check.');
     } else if (version && compareSemver(latest, version) > 0) {
@@ -258,9 +267,10 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
           `herdr ${latest} is available; this Overdeck home (session '${session}') leaves the shared herdr binary `
           + 'alone — update it from the default home (`pan sync` with OVERDECK_HOME unset)',
         );
-      } else if (mode === 'install' || serverRunning === false) {
+      } else if ((mode === 'install' && !windows) || serverRunning === false) {
+        const update = windows ? async () => { await installHerdrBinary(home); } : (b: string) => updateHerdrBinary(b, exec);
         try {
-          await (deps.updateBinary ?? ((b: string) => updateHerdrBinary(b, exec)))(binary);
+          await (deps.updateBinary ?? update)(binary);
           action = 'updated';
           version = (await readVersion(binary)) ?? latest;
           status = await readStatus(binary, session);
@@ -269,10 +279,10 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
         }
       } else {
         action = 'update-available';
-        warnings.push(
-          `herdr ${latest} is available; run \`herdr update\` and then \`systemctl --user restart ${unit}\` `
-          + 'at a quiet moment — restarting closes every agent pane',
-        );
+        warnings.push(windows
+          ? `herdr ${latest} is available; \`pan sync\` gets it when the Herdr server is stopped — stopping it closes every agent pane`
+          : `herdr ${latest} is available; run \`herdr update\` and then \`systemctl --user restart ${unit}\` `
+            + 'at a quiet moment — restarting closes every agent pane');
       }
     }
   }

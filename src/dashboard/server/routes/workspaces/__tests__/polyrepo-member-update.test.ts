@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { polyrepoMergeStart } from '../merge-target.js';
+import { dirtyTreeRefusal, polyrepoMergeStart } from '../merge-target.js';
+import { setNotesAside } from '../workspace-notes.js';
 import {
   bringMembersUpToDate,
   DOOR_GIT_ENV,
@@ -569,12 +570,48 @@ describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => 
     expect(repo.git('rev-parse', `${bookkeeping}^`)).toBe(doorHead);
   });
 
-  it('accepts a workspace ahead of its pushed branch by a pre-sync commit and pushes it, never dropping it', async () => {
+  it('starts from the pushed branch when only notes are ahead (PAN-8279)', async () => {
     const repo = makeRepo('api');
     const presync = commitFiles(repo, repo.work, 'chore: pre-sync commit before sync with main (PAN-1)', continueFile());
 
-    const start = await startCheck(repo);
-    expect(start).toEqual({ head: presync, reviewedHead: repo.reviewedHead, workspace: presync, unpushed: true });
+    await expect(startCheck(repo)).resolves.toEqual({ head: repo.reviewedHead, reviewedHead: repo.reviewedHead, workspace: presync, notes: true });
+  });
+
+  it('merges both pushed heads when one of two repositories holds notes, and the notes are commits again afterwards (PAN-8279)', async () => {
+    const [api, web] = [makeRepo('api'), makeRepo('web')];
+    const notes = commitFiles(api, api.work, 'chore: notes', continueFile());
+    const start = await startCheck(api);
+    if ('refusal' in start) throw new Error(start.refusal);
+    const putBack = await setNotesAside({ issueId: 'PAN-1', dir: api.work, env: process.env, branch: BRANCH, targetBranch: 'main', prHead: start.head, repoKey: 'api' });
+    const dirty = (key: string) => dirtyTreeRefusal((key === 'api' ? api : web).run, `${key}'s workspace`);
+
+    const update = await bringMembersUpToDate([member(api, start.head, start.head), member(web)], key => (key === 'api' ? api : web).run, dirty);
+
+    expect(update).toEqual({ heads: new Map([['api', api.reviewedHead], ['web', web.reviewedHead]]), merged: [] });
+    await putBack!();
+    expect(api.git('rev-parse', 'HEAD')).toBe(notes);
+    expect(api.originHead()).toBe(api.reviewedHead);
+  });
+
+  it('commits the notes on top of the merge of main that the door pushed (PAN-8279)', async () => {
+    const repo = makeRepo('api');
+    commitFiles(repo, repo.work, 'chore: notes', continueFile());
+    repo.advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    const putBack = await setNotesAside({ issueId: 'PAN-1', dir: repo.work, env: process.env, branch: BRANCH, targetBranch: 'main', prHead: repo.reviewedHead, repoKey: 'api' });
+
+    const update = await bring([repo]);
+    const head = (update as { heads: Map<string, string> }).heads.get('api')!;
+    await putBack!();
+
+    expect(repo.originHead()).toBe(head);
+    expect(repo.git('rev-parse', 'HEAD^')).toBe(head);
+    expect(repo.git('diff', '--name-only', 'HEAD^', 'HEAD')).toBe(Object.keys(continueFile())[0]);
+  });
+
+  it('pushes an unpushed head the start check accepted, never dropping it', async () => {
+    const repo = makeRepo('api');
+    const presync = commitFiles(repo, repo.work, 'chore: pre-sync commit before sync with main (PAN-1)', continueFile());
+
     const update = await bring([repo], [{ ...member(repo, presync, presync), unpushed: true }]);
 
     expect(update).toEqual({ heads: new Map([['api', presync]]), merged: [] });

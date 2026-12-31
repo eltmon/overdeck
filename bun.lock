@@ -28,7 +28,7 @@
         "drizzle-orm": "^0.45.4",
         "fflate": "0.8.4",
         "inquirer": "^14.3.2",
-        "js-yaml": "^4.3.2",
+        "js-yaml": "^4.3.3",
         "jsonc-parser": "^3.3.1",
         "mustache": "^4.2.0",
         "noise-handshake": "4.2.1",
@@ -93,7 +93,7 @@
     },
     "apps/desktop": {
       "name": "@overdeck/desktop",
-      "version": "0.103.0",
+      "version": "0.104.0",
       "bin": {
         "overdeck-desktop": "./bin/overdeck.mjs",
       },
@@ -170,7 +170,7 @@
     },
     "packages/contracts": {
       "name": "@overdeck/contracts",
-      "version": "0.103.0",
+      "version": "0.104.0",
       "dependencies": {
         "effect": "4.2.2",
       },
@@ -211,7 +211,7 @@
     },
     "packages/okf": {
       "name": "@overdeck/okf",
-      "version": "0.103.0",
+      "version": "0.104.0",
       "bin": {
         "overdeck-okf": "./bin/overdeck-okf.mjs",
       },
@@ -242,7 +242,7 @@
     },
     "packages/timelapse": {
       "name": "@overdeck/timelapse",
-      "version": "0.103.0",
+      "version": "0.104.0",
       "bin": {
         "overdeck-timelapse": "./bin/overdeck-timelapse.mjs",
       },
@@ -254,7 +254,7 @@
     },
     "packages/xbrief": {
       "name": "@overdeck/xbrief",
-      "version": "0.103.0",
+      "version": "0.104.0",
       "bin": {
         "xbrief": "bin/xbrief.mjs",
       },
@@ -309,6 +309,15 @@
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261217.1",
         "esbuild": "0.28.2",
+        "miniflare": "5.20261217.1",
+        "wrangler": "4.176.2",
+      },
+    },
+    "services/vault": {
+      "name": "@overdeck/vault-service",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@cloudflare/workers-types": "5.20261217.1",
         "miniflare": "5.20261217.1",
         "wrangler": "4.176.2",
       },
@@ -1122,6 +1131,8 @@
     "@overdeck/share-service": ["@overdeck/share-service@workspace:services/share"],
 
     "@overdeck/timelapse": ["@overdeck/timelapse@workspace:packages/timelapse"],
+
+    "@overdeck/vault-service": ["@overdeck/vault-service@workspace:services/vault"],
 
     "@overdeck/xbrief": ["@overdeck/xbrief@workspace:packages/xbrief"],
 
@@ -2625,7 +2636,7 @@
 
     "js-tokens": ["js-tokens@10.0.3", "", {}, "sha512-hnxC4JqFGFv1VxK/R5b7j+0IrrwQlaGkMk/QDe6Ft3J58/5EPrsIMuvjwoxGwtemG98IKH0XtgE1nBOxfImggA=="],
 
-    "js-yaml": ["js-yaml@4.3.2", "", { "dependencies": { "argparse": "^2.0.1" }, "bin": { "js-yaml": "bin/js-yaml.js" } }, "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA=="],
+    "js-yaml": ["js-yaml@4.3.3", "", { "dependencies": { "argparse": "^2.0.1" }, "bin": { "js-yaml": "bin/js-yaml.js" } }, "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ=="],
 
     "jsdom": ["jsdom@27.4.0", "", { "dependencies": { "@acemir/cssom": "^0.9.28", "@asamuzakjp/dom-selector": "^6.7.6", "@exodus/bytes": "^1.6.0", "cssstyle": "^5.3.4", "data-urls": "^6.0.0", "decimal.js": "^10.6.0", "html-encoding-sniffer": "^6.0.0", "http-proxy-agent": "^7.0.2", "https-proxy-agent": "^7.0.6", "is-potential-custom-element-name": "^1.0.1", "parse5": "^8.0.0", "saxes": "^6.0.0", "symbol-tree": "^3.2.4", "tough-cookie": "^6.0.0", "w3c-xmlserializer": "^5.0.0", "webidl-conversions": "^8.0.0", "whatwg-mimetype": "^4.0.0", "whatwg-url": "^15.1.0", "ws": "^8.18.3", "xml-name-validator": "^5.0.0" }, "peerDependencies": { "canvas": "^3.0.0" }, "optionalPeers": ["canvas"] }, "sha512-mjzqwWRD9Y1J1KUi7W97Gja1bwOOM5Ug0EZ6UDK3xS7j7mndrkwozHtSblfomlzyB4NepioNt+B2sOSzczVgtQ=="],
 
@@ -4232,8 +4243,6 @@
     "miniflare/@types/ws": ["@types/ws@8.5.10", "", { "dependencies": { "@types/node": "*" } }, "sha512-vmQSUcfalpIq0R9q7uTo2lXs6eGIpt9wtnLdMv9LVpIjCA/+ufZRozlVoVelIYixx1ugCBKDhn89vnsEGOCx9A=="],
 
     "miniflare/undici": ["undici@8.13.1", "", {}, "sha512-Kt7EaPjh0s93lJH/PmW3d5rhkcpUa6fS3jqZ7+YGxNd9L7Xy/i827xe4C2uhhq+pJebM4tQOl5AgHmW11G5Skg=="],
-
-    "miniflare/ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
 
     "miniflare/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 

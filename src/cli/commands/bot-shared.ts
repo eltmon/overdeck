@@ -8,6 +8,8 @@
  * `await import(...)`, so nothing here imports `bot.ts`.
  */
 
+import type { BotDirectoryCandidate } from '@overdeck/contracts';
+
 export interface BotCliDeps {
   callDashboard(path: string, init: { method: string; body?: unknown }): Promise<Response>;
   stdout(line: string): void;
@@ -63,7 +65,13 @@ export async function printRefusal(deps: BotCliDeps, response: Response): Promis
   const body = await response.json().catch(() => null) as RefusalBody;
   const error = typeof body?.error === 'string' ? body.error : `HTTP ${response.status}`;
   deps.stderr(`${error}${typeof body?.code === 'string' ? ` (${body.code})` : ''}`);
-  if (Array.isArray(body?.candidates)) {
+  if (body?.code === 'ambiguous-bot' && Array.isArray(body.candidates) && (body.candidates as { kind?: unknown }[])[0]?.kind !== undefined) {
+    // PAN-8186: the answer of /api/managed-bots/find, whose candidates are managed and connected bots.
+    for (const { id, kind, name, handle, host, status } of body.candidates as BotDirectoryCandidate[]) {
+      deps.stderr(`  ${id}  ${name}${handle === null ? '' : ` (@${handle})`}  ${kind}${host === null ? '' : ` on ${host}`}${status === null ? '' : `, ${status}`}`);
+    }
+    deps.stderr('Pass an id as <bot> to pick one.');
+  } else if (Array.isArray(body?.candidates)) {
     const candidates = body.candidates as BotCandidate[];
     if (candidates.length === 0) {
       deps.stderr('No bot is signed in to this machine. Connect one first (see configuration/mcp.mdx).');

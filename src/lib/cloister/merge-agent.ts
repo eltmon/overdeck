@@ -28,6 +28,7 @@ import {
   SyncGitCommandAbortError,
   SyncGitCommandTimeoutError,
 } from './sync-main-git.js';
+import { ticketTextRefusal } from '../work/ticket-text-check.js';
 import { syncMainAcrossWorkspaceRepos, type SyncMainRepoResult, type SyncMainResult } from './sync-main-workspace.js';
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
 import { preSyncPathspec, reviewedRepoDirs } from './pre-sync-bookkeeping.js';
@@ -196,7 +197,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 import type { StateLabel } from '../lifecycle/issue-state-write.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
-import { writeMergedTicket, writesLabelsAtOnce } from './merged-ticket-write.js';
+import { reopenAfterMerge, writeMergedTicket, writesLabelsAtOnce } from './merged-ticket-write.js';
 import { hasEpicLabel } from '../backlog/pickup.js';
 
 import { cleanupStaleLocks } from '../git-utils.js';
@@ -575,7 +576,7 @@ export async function transitionIssueToVerifyingOnMain(issueId: string, projectP
       catch: () => new IssueNotFound({ id: String(number) }),
     }),
     closeIssue: (owner: string, repo: string, number: number) => Effect.promise(() => gh(['issue', 'close', String(number), '--repo', `${owner}/${repo}`]).then(() => undefined)),
-    reopenIssue: (owner: string, repo: string, number: number) => Effect.promise(() => gh(['issue', 'reopen', String(number), '--repo', `${owner}/${repo}`]).then(() => undefined, () => undefined)),
+    reopenIssue: (owner: string, repo: string, number: number) => Effect.promise(() => reopenAfterMerge({ issueId, owner, repo, number })),
     addLabel: (owner: string, repo: string, number: number, label: string) => Effect.promise(async () => {
       await gh(['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', label]);
     }),
@@ -881,6 +882,8 @@ async function syncMainIntoRepo(
     }
     const workspace = { dir: repoDir, env: gitEnv };
     const head = await readHead(workspace);
+    const ticketText = await ticketTextRefusal(issueId, repoDir, gitEnv, head); // PAN-8090: with a merge on top the agent could not write them again.
+    if (ticketText) return { success: false, reason: ticketText };
     return await withPrivateWorktree(workspace, head, (tree) => mergeTargetIntoRepo(workspace, head, tree, issueId, targetBranch, signal));
   } catch (error) {
     if (!isSyncGitTermination(error)) throw error;

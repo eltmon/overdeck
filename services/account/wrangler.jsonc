@@ -30,11 +30,45 @@
     // PAN-6242: the mcp.overdeck.ai gateway. MCP_GATEWAY_SECRET (Worker secret) turns the gateway sign-in on; docs/ACCOUNT-SERVICE.md "Deploy".
     "MCP_GATEWAY_BASE_URL": "https://mcp.overdeck.ai",
     // PAN-6957: the connect Worker origin. Its /i/<provider>/owner URLs are the only owner-check redirects (GET /auth/connect-install).
-    "CONNECT_BASE_URL": "https://connect.overdeck.ai"
+    "CONNECT_BASE_URL": "https://connect.overdeck.ai",
+    // Sign-up is open (PAN-8155): any GitHub account gets a free account. To close it again, remove this line and deploy
+    // (docs/ACCOUNT-SERVICE.md "Sign-up is open"). A var set only in the Cloudflare dashboard is lost at the next deploy.
+    "SIGNUP_MODE": "open"
+  },
+  // The test deployment for billing cases in Creem's test mode (PAN-8156; docs/ACCOUNT-SERVICE.md "Test deployment").
+  // Wrangler inherits `routes`, `triggers` and `observability` but no var and no binding, so `routes` must stand here:
+  // without it `--env test` would take account.overdeck.ai from the live Worker. test-environment.test.ts guards it.
+  "env": {
+    "test": {
+      "name": "overdeck-account-test",
+      "routes": [{ "pattern": "account-test.overdeck.ai", "custom_domain": true }],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "overdeck-account-test",
+          "database_id": "a7d79596-e8ab-4e09-9d93-51e84527a93e",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "DIRECTORY", "class_name": "AccountDirectory", "script_name": "overdeck-connect-test" }]
+      },
+      "vars": {
+        "PUBLIC_BASE_URL": "https://account-test.overdeck.ai",
+        "CONNECT_BASE_URL": "https://connect-test.overdeck.ai",
+        "CREEM_API_BASE": "https://test-api.creem.io",
+        // Test products of the Creem store "Overdeck", printed by scripts/anywhere/creem-setup.ts --mode test.
+        "CREEM_PRODUCTS": "{\"anywhere_monthly\":\"prod_6cFANZraDl7SbmM1YNIqP6\",\"anywhere_monthly_relay\":\"prod_3yupOPlIXtuajyRm28aAIs\",\"anywhere_annual\":\"prod_5uPU3owr4Mjf5uF9OQNuc1\",\"anywhere_annual_relay\":\"prod_5Z0CKe7vxkh8BcWsnKgJlt\",\"founding_annual\":\"prod_gvnQshl9t9b7wyw9IQCln\",\"founding_annual_relay\":\"prod_41J8O4yikapxjnBIzM0VQa\"}",
+        // As it will be live; otherwise no account here could be Free.
+        "SIGNUP_MODE": "open",
+        // Nobody signs in with GitHub here: scripts/anywhere/billing-live-check.ts writes the accounts and sessions.
+        "GITHUB_CLIENT_ID": "unused-in-test",
+        "GITHUB_CLIENT_SECRET": "unused-in-test",
+        // The seeded admin (ADMIN_GITHUB_ID in billing-live-check-lib.ts), not a person.
+        "OWNER_GITHUB_ID": "8156000"
+      }
+    }
   }
-  // SIGNUP_MODE (PAN-5455): unset or "invite" keeps sign-up invite-only; "open" opens it. The operator adds "SIGNUP_MODE": "open"
-  // to vars at launch, after PAN-5828 ships (docs/ACCOUNT-SERVICE.md "Opening sign-up"). A var set only in the Cloudflare
-  // dashboard is lost at the next deploy.
   // GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, OWNER_GITHUB_ID: Worker secrets set by the operator (docs/ACCOUNT-SERVICE.md "Deploy").
   // Billing (PAN-4294): CREEM_API_KEY and CREEM_WEBHOOK_SECRET are Worker secrets; the operator adds the CREEM_PRODUCTS var
   // (JSON, each of the six product keys -> its Creem product id) and optionally FOUNDING_ENDS_AT (ISO 8601) once the

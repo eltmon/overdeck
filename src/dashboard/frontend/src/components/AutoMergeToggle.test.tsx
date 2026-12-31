@@ -9,7 +9,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { AutoMergeToggle, nextPolicyWrite, type AutoMergeToggleProps } from './AutoMergeToggle';
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
 interface PolicyResponse { status: number; body: unknown }
 
@@ -63,7 +66,7 @@ describe('AutoMergeToggle read-only tooltip', () => {
   const cases = [
     { label: 'auto', issues: [{ issueId: 'PAN-3932', autoMerge: true }], lead: 'Auto-merge' },
     { label: 'hold', issues: [{ issueId: 'PAN-3932', autoMerge: false }], lead: 'Hold for UAT' },
-    { label: 'not routed', issues: [], lead: 'Not routed yet' },
+    { label: 'not known', issues: [], lead: 'Overdeck does not know yet' },
   ] as const;
 
   for (const variant of ['segmented', 'badge'] as const) {
@@ -88,7 +91,9 @@ describe('AutoMergeToggle read-only tooltip', () => {
 describe('AutoMergeToggle editable', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.mocked(toast.error).mockClear();
   });
+  const saidWhy = (description: string) => expect(vi.mocked(toast.error).mock.calls).toEqual([['The merge rule of PAN-3932 was not changed', { description }]]);
 
   // PAN-5321: the WI-8 policy route shipped, so every render site is editable unless it opts out.
   it('is editable by default', async () => {
@@ -109,6 +114,7 @@ describe('AutoMergeToggle editable', () => {
     fireEvent.click(hold);
     await waitFor(() => expect(policyPosts(fetchImpl)).toEqual([{ policy: 'hold' }]));
     await waitFor(() => expect(screen.getByRole('button', { name: /Hold/ }).getAttribute('aria-pressed')).toBe('true'));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('clicking the pressed button that is the label value clears it to default', async () => {
@@ -132,6 +138,13 @@ describe('AutoMergeToggle editable', () => {
     // Reverted: Auto is still the pressed value.
     const auto = Array.from(indicator('segmented').querySelectorAll('[aria-pressed]')).find((el) => el.textContent?.includes('Auto'));
     expect(auto?.getAttribute('aria-pressed')).toBe('true');
+    saidWhy('not supported');
+  });
+
+  it('says what to do when a refusal gives no reason (PAN-8036)', async () => {
+    renderToggle([{ issueId: 'PAN-3932', autoMerge: true }], { policy: null }, { status: 501, body: {} });
+    fireEvent.click(await screen.findByRole('button', { name: /Hold/ }));
+    await waitFor(() => saidWhy('Set the auto-merge / hold-for-uat label in the tracker'));
   });
 
   it('any other error reverts and shows the server message', async () => {
@@ -140,6 +153,7 @@ describe('AutoMergeToggle editable', () => {
     fireEvent.click(screen.getByRole('button', { name: /Hold/ }));
     await waitFor(() => expect(indicator('segmented').getAttribute('title')).toContain('GitHub refused the label write'));
     expect(screen.getByRole('button', { name: /Auto/ }).getAttribute('aria-pressed')).toBe('true');
+    saidWhy('GitHub refused the label write');
   });
 
   it('the badge variant flips Auto to Hold', async () => {
@@ -188,5 +202,10 @@ describe('nextPolicyWrite', () => {
     expect(nextPolicyWrite({ clicked: 'hold', label: 'auto', pressed: false })).toBe('hold');
     expect(nextPolicyWrite({ clicked: 'hold', label: undefined, pressed: true })).toBe('default');
     expect(nextPolicyWrite({ clicked: 'hold', label: undefined, pressed: false })).toBe('hold');
+  });
+
+  it('never clears a value that is not shown as pressed', () => {
+    expect(nextPolicyWrite({ clicked: 'hold', label: 'hold', pressed: false })).toBe('hold');
+    expect(nextPolicyWrite({ clicked: 'auto', label: 'auto', pressed: false })).toBe('auto');
   });
 });

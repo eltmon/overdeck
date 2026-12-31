@@ -63,13 +63,40 @@ export function normalizeBoard(raw: unknown): MergeTrainBoard {
   };
 }
 
-export function useMergeTrainBoard({ projectKey, active }: { projectKey?: string; active: boolean }) {
+export function useMergeTrainBoard({ projectKey, active, enabled = true }: { projectKey?: string; active: boolean; enabled?: boolean }) {
   const opening = useOpening(projectKey);
   return useQuery({
     queryKey: boardQueryKey(projectKey),
     queryFn: async () => normalizeBoard(await fetchJson<unknown>(boardUrl(projectKey), opening())),
     refetchInterval: active ? 15_000 : false,
+    enabled,
   });
+}
+
+const IN_PLAY = new Set(['assembling', 'ready', 'superseded']);
+
+/** Cars, strikes, a batch in play, an error or a notice: anything worth a line. */
+export function hasSomethingToMerge(project: BoardProject): boolean {
+  return project.cars.length > 0
+    || project.strikes.length > 0
+    || project.batches.some((b) => IN_PLAY.has(b.status))
+    || !!project.error
+    || (project.notices ?? []).length > 0;
+}
+
+/** What `MergeTrainLine` says of a project: that the read failed, the project with something to merge, or nothing. */
+export function whatToMerge(board: MergeTrainBoard | undefined, isError: boolean, projectKey: string): { failed: boolean; project?: BoardProject } {
+  return { failed: isError && !board, project: board?.projects.find((p) => p.projectKey === projectKey && hasSomethingToMerge(p)) };
+}
+
+/** The place of `MergeTrainLine` in `useHeldLanes`, which measures the element with this as its `data-place`. */
+export const TRAIN_PLACE = 'train';
+
+/** PAN-8285: whether `MergeTrainLine` shows, for the page that keeps its place. `answered`: also after an error. It never polls. */
+export function useMergeTrainShown(projectKey: string | undefined): { answered: boolean; shown: boolean } {
+  const { data, isError, isFetched } = useMergeTrainBoard({ projectKey, active: false, enabled: projectKey !== undefined });
+  const { failed, project } = whatToMerge(data, isError, projectKey ?? '');
+  return { answered: isFetched, shown: failed || project !== undefined };
 }
 
 /** A DELETE with the dashboard's CSRF headers; throws the server's error text. */

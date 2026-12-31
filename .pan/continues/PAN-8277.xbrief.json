@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-8277",
+  "created": "2026-12-31T06:27:00.680Z",
+  "updated": "2026-12-31T06:30:16.870Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "one-commit-database": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8277",
+      "claimedAt": "2026-12-31T06:27:00.680Z",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "up-waits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8277",
+      "claimedAt": "2026-12-31T06:27:49.207Z",
+      "doneAt": "2026-12-31T06:29:28.587Z"
+    },
+    "up-waits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:29:28.587Z"
+    },
+    "up-waits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:29:28.587Z"
+    },
+    "up-waits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:29:28.587Z"
+    },
+    "up-waits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:29:28.587Z"
+    },
+    "up-waits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:29:28.587Z"
+    },
+    "desktop-waits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8277",
+      "claimedAt": "2026-12-31T06:29:29.243Z",
+      "doneAt": "2026-12-31T06:30:16.870Z"
+    },
+    "desktop-waits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:30:16.870Z"
+    },
+    "desktop-waits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:30:16.870Z"
+    },
+    "desktop-waits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:30:16.870Z"
+    },
+    "desktop-waits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:30:16.870Z"
+    }
+  }
+}

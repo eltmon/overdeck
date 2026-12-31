@@ -30,9 +30,9 @@ export interface DesktopSettings {
     nagCount: number;
     nagDismissed: boolean;
   };
-  /** PAN-8129: the dialog of the first start on Windows was shown. */
+  /** The newest dialog of the first start on Windows that was shown. Files from before PAN-8132 also hold `seen`, which nothing reads. */
   windowsNotice: {
-    seen: boolean;
+    revision: number;
   };
 }
 
@@ -59,7 +59,7 @@ const DEFAULTS: DesktopSettings = {
     nagDismissed: false,
   },
   windowsNotice: {
-    seen: false,
+    revision: 0,
   },
 };
 

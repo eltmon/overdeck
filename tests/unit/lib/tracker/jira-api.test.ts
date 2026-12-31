@@ -77,7 +77,8 @@ describe('JiraRestApi.request', () => {
 
     const error = await failureOf(api.api('GET', '/myself'));
     expect(error).toBeInstanceOf(TrackerAuthError);
-    expect((error as TrackerAuthError).message).toContain('JIRA_API_TOKEN');
+    expect((error as TrackerAuthError).message).toContain('Settings → Tracker Keys → Connect Jira');
+    expect((error as TrackerAuthError).message).not.toContain('JIRA_');
     expect((error as TrackerAuthError).message).not.toContain(fakeToken);
   });
 
@@ -256,12 +257,12 @@ describe('a site connected with OAuth (PAN-6924)', () => {
     const forbidden = await failureOf(api.api('GET', '/myself'));
     expect(forbidden).toBeInstanceOf(TrackerAuthError);
     expect(forbidden.message).toContain('no permission');
-    expect(forbidden.message).not.toMatch(/reconnect|JIRA_API_TOKEN/i);
+    expect(forbidden.message).not.toMatch(/reconnect|API token|JIRA_/i);
     for (const answer of [reply(401), new JiraOAuthError('reconnect_required', 'x')]) {
       transport(answer);
       const dead = await failureOf(api.api('GET', '/myself'));
       expect(dead).toBeInstanceOf(TrackerAuthError);
-      expect(dead.message).toContain('Reconnect Jira under Settings → Tracker Keys');
+      expect(dead.message).toContain('Reconnect Jira, or save an API token, under Settings → Tracker Keys → Connect Jira.');
     }
   });
 

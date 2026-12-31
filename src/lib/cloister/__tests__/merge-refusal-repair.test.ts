@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { edgeNotificationFromEvent } from '../../push/classify.js';
-import { buildWorkflowMergePrompt, type MergeRefusalRepairDeps, noteMergeRefusal, resetMergeRefusalsForTests, tickMergeRefusals } from '../merge-refusal-repair.js';
-import { openMergeRefusal } from '../merge-refusal.js';
+import { buildUnreviewedWorkspacePrompt, buildWorkflowMergePrompt, type MergeRefusalRepairDeps, noteMergeRefusal, resetMergeRefusalsForTests, tickMergeRefusals } from '../merge-refusal-repair.js';
+import { openMergeRefusal, refusalData } from '../merge-refusal.js';
 import type { PipelineJournalEntry } from '../pipeline-journal.js';
 import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
@@ -149,6 +149,65 @@ describe('refused merges that nobody was told about yet (PAN-7580)', () => {
     expect(deliver).not.toHaveBeenCalled();
   });
 
+  describe('a workspace that is not at the reviewed head (PAN-8279)', () => {
+    const REASON = 'Cannot merge: the workspace HEAD cccccccccccc is not the PR head aaaaaaaaaaaa, so the merge would push or verify commits nobody reviewed.';
+    const ahead = (head = 'aaaaaaaa') => journal('merge.failed', refusalData(REASON, { head, prUrl: PR }));
+
+    it('asks the agent once per head about commits nobody reviewed', async () => {
+      ahead();
+      await tick();
+      await tick();
+      later(5);
+      journal('merge.attempted');
+      ahead();
+      noteMergeRefusal('PAN-1', PATH);
+      await tick();
+      expect(deliver).toHaveBeenCalledExactlyOnceWith('agent-pan-1', expect.stringContaining(`The reason: ${REASON}`), 'merge-refusal:pan-1:aaaaaaaa', 'merge-refusal');
+      expect(written()).toEqual([['merge.repair-requested', { agentId: 'agent-pan-1', head: 'aaaaaaaa' }]]);
+
+      journal('review.requested');
+      await tick();
+      ahead('bbbbbbbb');
+      noteMergeRefusal('PAN-1', PATH);
+      await tick();
+      expect(deliver).toHaveBeenCalledTimes(2);
+    });
+
+    it('tells a person after 45 minutes', async () => {
+      ahead();
+      await tick();
+      later(44);
+      await tick();
+      expect(written()).toHaveLength(1);
+      later(1);
+      await tick();
+      await tick();
+      expect(written().slice(1)).toEqual([['merge.refusal-escalated', { reason: 'the agent was asked, and there is no new head', head: 'aaaaaaaa' }]]);
+    });
+
+    it('tells a person at once when no agent can be reached', async () => {
+      resolveTarget.mockResolvedValue({ needsYou: true, reason: 'gone' });
+      ahead();
+      await tick();
+      expect(written()).toEqual([['merge.refusal-escalated', { reason: 'no agent can be reached', head: 'aaaaaaaa' }]]);
+      expect(deliver).not.toHaveBeenCalled();
+    });
+
+    it('says what to do ahead, behind and with push policy operator', () => {
+      ahead();
+      const prompt = () => buildUnreviewedWorkspacePrompt('PAN-1', openMergeRefusal(journals.get(PATH)!)!);
+      expect(prompt()).toContain('PR #7 of PAN-1 (head aaaaaaaa) is approved, but it was not merged.');
+      expect(prompt()).toContain('never git stash');
+      expect(prompt()).toMatch(/Ahead: .*git revert.*Push the branch, then run `pan review request PAN-1`/);
+      expect(prompt()).toContain('git merge --ff-only origin/$(git branch --show-current)');
+      expect(prompt()).toContain('pan ask PAN-1 "PR #7 is approved, and its workspace is at its head again. Please press Merge on the issue page." --option "I have merged it" --option "Leave it open"');
+      expect(prompt()).not.toMatch(/pan merge|gh pr merge/);
+      pushPolicy.mockReturnValue('operator');
+      expect(prompt()).toContain('run `pan done PAN-1`; the operator pushes the new head');
+      expect(prompt()).not.toContain('pan review request');
+    });
+  });
+
   it('leaves a paused issue and any other refusal alone', async () => {
     refused('aaaaaaaa');
     deps.isPaused = () => true;
@@ -187,7 +246,7 @@ describe('refused merges that nobody was told about yet (PAN-7580)', () => {
     const push = (type: string, data: Record<string, unknown> = {}) => edgeNotificationFromEvent({ type: 'pipeline.journal', sequence: 1, timestamp: '2026-12-27T10:00:00Z', payload: { issueId: 'PAN-1', entry: { type, at: '2026-12-27T10:00:00Z', issueId: 'PAN-1', data } } } as never, {} as never);
     expect(push('merge.failed', { reason: 'Workspace does not exist' })).toMatchObject({ kind: 'failed', body: 'Merge failed.' });
     expect(push('merge.refusal-escalated', { reason: 'x' })).toMatchObject({ kind: 'failed', body: 'A merge is stuck and needs you.' });
-    expect(push('merge.failed', { refusal: 'workflow-files' })).toBeNull();
+    for (const refusal of ['workflow-files', 'unreviewed-workspace']) expect(push('merge.failed', { refusal })).toBeNull();
     for (const quiet of ['merge.retrying', 'merge.repair-requested']) expect(push(quiet)).toBeNull();
   });
 });

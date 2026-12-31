@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import type { KeyTarget } from '../answerKeys/keyTargets';
 
 interface DialogChoiceProps {
   label: string;
@@ -9,14 +10,17 @@ interface DialogChoiceProps {
   sending?: boolean;
   disabled?: boolean;
   onClick: () => void;
+  /** The key that presses it on Home and in the drawer (PAN-8037). */
+  keyTarget?: KeyTarget;
 }
 
 /** A recommendation is a hint. Only the user's selection gets a check mark. */
-export function DialogChoice({ label, effect, recommended, selected, sending, disabled, onClick }: DialogChoiceProps) {
+export function DialogChoice({ label, effect, recommended, selected, sending, disabled, onClick, keyTarget }: DialogChoiceProps) {
   return (
     <button
       type="button"
       data-testid="agent-question-choice"
+      data-key={keyTarget}
       aria-pressed={selected}
       disabled={disabled}
       onClick={onClick}

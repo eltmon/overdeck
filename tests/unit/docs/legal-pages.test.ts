@@ -29,6 +29,7 @@ import { TURN_MINT_WINDOW_MS } from '../../../services/connect/src/turn-mints.ts
 import { FLOW_TTL_MS } from '../../../services/mcp-relay/src/gateway/flows.ts';
 import { HOST_RECONNECT_WINDOW_MS } from '../../../services/share/src/room-state.ts';
 import { ENV_MAX_AGE_S, SESSION_MAX_AGE_S } from '../../../services/share/src/web-auth.ts';
+import { VAULT_SCHEMA } from '../../../services/vault/src/schema.ts';
 
 const root = join(__dirname, '../../..');
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
@@ -71,7 +72,7 @@ describe('docs/legal', () => {
 
   it('every stored table has a proof row', () => {
     const migrations = readdirSync(join(root, 'services/account/migrations')).filter((name) => name.endsWith('.sql')).map((name) => read(`services/account/migrations/${name}`));
-    const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA, ...GOOGLE_CHAT_SCHEMA, GOOGLE_CHAT_ROUTE_SCHEMA].join('\n');
+    const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA, ...GOOGLE_CHAT_SCHEMA, GOOGLE_CHAT_ROUTE_SCHEMA, ...VAULT_SCHEMA].join('\n');
     const tables = [...new Set([...sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]!))].filter((name) => !name.endsWith('_new'));
     expect(tables.length).toBeGreaterThan(40);
     expect(tables.filter((name) => !tableRows.has(name)), 'tables without a row in docs/legal/EVIDENCE.md').toEqual([]);

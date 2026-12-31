@@ -77,6 +77,22 @@ describe('pan status — reclaimed stacks without an agent (PAN-5648 status-recl
     expect(out).toContain('stopped to free memory')
   })
 
+  it('excuses no missing stack when the containers cannot be listed (PAN-8174)', async () => {
+    const agent = { id: 'agent-pan-9001', issueId: 'PAN-9001', workspace: '/tmp/nonexistent', status: 'running' }
+    ;(listRunningAgentsSync as unknown as ReturnType<typeof vi.fn>).mockReturnValue([agent])
+    const listing = collectDockerContainerLifecycleSnapshot as unknown as ReturnType<typeof vi.fn>
+    listing.mockReturnValue(Effect.fail(new Error('docker is down')))
+    await statusCommand({} as any)
+    listing.mockReturnValue(Effect.succeed([]))
+    await statusCommand({} as any)
+
+    const health = (getWorkspaceStackHealth as unknown as ReturnType<typeof vi.fn>).mock.calls.slice(-2)
+    expect(health).toEqual([
+      ['PAN-9001', { containers: [], reclaimAware: false }],
+      ['PAN-9001', { containers: [], reclaimAware: true }],
+    ])
+  })
+
   it('does not fall back to the empty-status message or the broken-stack section (ac2)', async () => {
     await statusCommand({} as any)
 

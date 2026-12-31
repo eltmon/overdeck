@@ -112,6 +112,7 @@ export async function runMcpServe(deps: McpServeDeps): Promise<number> {
     { mcpUsageTelemetry, observeMcpTransport },
     { mcpAuthForToken },
     { agentIsolationEnabled, isIsolatedAgentCredential },
+    { OVERDECK_MANAGED_BOT },
   ] = await Promise.all([
     import('@modelcontextprotocol/sdk/server/stdio.js'),
     import('../../lib/config.js'),
@@ -120,6 +121,7 @@ export async function runMcpServe(deps: McpServeDeps): Promise<number> {
     import('../../lib/telemetry/mcp.js'),
     import('../../lib/telemetry/mcp-classify.js'),
     import('../../lib/agent-isolation/config.js'),
+    import('../../lib/mcp/overdeck-mcp-args.js'),
   ]);
   const usage = deps.usage ?? mcpUsageTelemetry;
   const label = { surface: 'stdio', auth: mcpAuthForToken(record), callerKey: 'stdio' } as const;
@@ -130,6 +132,7 @@ export async function runMcpServe(deps: McpServeDeps): Promise<number> {
     scopes: record.scopes,
     isAgent: hasAgentId(record),
     isolated,
+    isManagedBot: process.env[OVERDECK_MANAGED_BOT] === '1',
   }, undefined, { label, telemetry: usage });
   const closed = new Promise<void>((resolve) => {
     deps.stdin.once('end', resolve);

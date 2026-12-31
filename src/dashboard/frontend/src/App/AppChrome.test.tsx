@@ -219,15 +219,18 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('compacts the brand and search box before the crumb gives way (PAN-5585, PAN-6977)', () => {
+  it('lets the search box give way in one size container with the crumb (PAN-5585, PAN-6977, PAN-8327)', () => {
     renderChrome();
     expect(screen.getByTestId('topbar')).toBeInTheDocument();
     const brand = screen.getByTestId('topbar-brand');
     expect(within(brand).getByText('Overdeck')).toHaveClass('max-lg:hidden');
     const search = screen.getByTestId('topbar-search');
-    expect(search).toHaveClass('flex-1', 'basis-0');
-    expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('max-[899px]:hidden');
-    expect(within(search).getByText(paletteKeycap())).toHaveClass('max-lg:hidden');
+    expect(search).toHaveClass('flex-1', 'basis-0', '@container/search', 'min-[900px]:min-w-[42px]');
+    expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('hidden', 'min-[900px]:@[60px]/search:block');
+    expect(within(search).getByText(paletteKeycap())).toHaveClass('hidden', 'min-[900px]:@[170px]/search:block');
+    const middle = search.parentElement!;
+    expect(middle).toHaveClass('@container/middle', 'min-w-[10px]', 'min-[900px]:min-w-[54px]');
+    expect(screen.getByTestId('mock-crumb').parentElement).toBe(middle);
   });
 
   it('reads the header tokens on the bar and its controls, and never on an element that holds a menu (PAN-7134 D-3)', () => {

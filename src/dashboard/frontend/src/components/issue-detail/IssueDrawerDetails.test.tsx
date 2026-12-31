@@ -542,6 +542,15 @@ describe('IssueDrawerDetails', () => {
     expect(workspace.compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('says when it merges between Verification and Workspace (PAN-8036)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review', attention: [] } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const rail = document.querySelector('[data-section="Awareness rail"]') as HTMLElement;
+    expect([...rail.querySelectorAll('h3')].map((heading) => heading.textContent)).toEqual(['Verification', 'When it merges', 'Workspace']);
+  });
+
   it('says why it waits after the issue and before the latest, with the stage of the issue (PAN-8032)', () => {
     useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();

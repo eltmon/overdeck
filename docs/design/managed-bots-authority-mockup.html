@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- PAN-8187 WI-3: clickable mockup of "Requests and approvals" on the Bots page: the exact step a bot
+     asks for, who asked, who may ask, and the record. Broadsheet light tokens copied from
+     src/dashboard/frontend/src/index.css. All data is made up. ?state=empty | error | offline. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot approvals mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--warning:#92400e;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:0}h2{font-size:14px;font-weight:500;margin:0}
+p{margin:4px 0 0}.muted{color:var(--muted-foreground)}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.choice{text-align:left;padding:14px 16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);font:inherit;color:inherit;cursor:pointer}
+.choice b{display:block;font-weight:500;font-size:14px}section{margin-top:24px}.box{border:1px solid var(--border);border-radius:var(--radius);margin-top:8px;padding:0;list-style:none}
+li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;border-top:1px solid var(--border)}li:first-child{border-top:0}li>div{flex:1 1 260px;min-width:0}
+button.b,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+form{padding:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}label,fieldset{display:flex;flex-direction:column;gap:6px;border:0;padding:0;margin:0;min-width:0}.wide{grid-column:1/-1}
+.badge{border:1px solid var(--border);border-radius:4px;padding:0 6px;font-size:12px}.badge.paused{color:var(--warning);border-color:var(--warning)}.err{color:var(--destructive)}
+dl{display:grid;grid-template-columns:90px 1fr;gap:4px 12px;margin:8px 0 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+@media(max-width:560px){main{padding:20px 16px}.choices,.grid{grid-template-columns:1fr}button.b{min-height:44px}}
+
+h3{font-size:13px;font-weight:500;margin:16px 0 0}pre{margin:4px 0 0;padding:8px 10px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font:12px/1.5 ui-monospace,monospace}
+.step{display:block}.step .actions{justify-content:flex-start}
+</style></head><body><main>
+<h1>Bots</h1>
+<section aria-labelledby="h"><h2 id="h" tabindex="-1">Requests and approvals</h2><p class="muted">Letting somebody ask a bot does not let them approve what it does. You approve each sensitive step here.</p>
+<p id="error" role="alert" class="err"></p><div id="live" role="status"></div><div id="body"></div></section></main>
+<script>
+const state=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s);const empty=state==='empty';
+let steps=empty?[]:[{id:1,bot:'Release Echo',who:'Ada',via:'team',chain:'Ada → Release Echo → Docs',action:'pull-request.merge',to:'example/site#7',rev:'4f1c2ab',args:'method: squash',until:'14:20'}];
+let refused=empty?[]:[{who:'Bo',bot:'Docs'}],grants=empty?[]:[{who:'Ada',bot:'Release Echo',text:'may ask · the bot may answer Ada by itself · all its projects'}],log=empty?[]:['Bo asked Docs and was refused.','Ada asked Release Echo.'];
+const btn=(t,label,fn,c='b')=>{const b=document.createElement('button');b.className=c;b.textContent=t;b.setAttribute('aria-label',label);b.onclick=fn;return b};
+const say=(t)=>{$('#live').textContent=t;$('#h').focus()};
+const list=(title,rows)=>{if(!rows.length)return;const h=document.createElement('h3');h.textContent=title;const u=document.createElement('ul');u.className='box';u.setAttribute('aria-label',title);u.append(...rows);$('#body').append(h,u)};
+const li=(html,...bs)=>{const l=document.createElement('li');l.innerHTML=`<div>${html}</div>`;l.append(...bs);return l};
+function revoke(who,bot){if(!confirm(`Take away ${who}'s access to ${bot}? Open jobs stop.`))return;grants=grants.filter((g)=>g.who!==who);steps=steps.filter((s)=>s.who!==who);log.unshift(`You took away ${who}'s access to ${bot}.`);draw();say(`${who} cannot ask ${bot} any more.`)}
+function draw(){$('#body').replaceChildren();$('#error').textContent=state==='error'?'Could not load the requests. Overdeck does not answer.':state==='offline'?'This list may be old. Overdeck does not answer.':'';if(state==='error')return;
+ list('Waiting for you',steps.map((s)=>{const l=li(`<b style="font-weight:500">${s.bot}</b> asks to do one step<dl><dt>Step</dt><dd>${s.action}</dd><dt>On</dt><dd>${s.to}</dd><dt>Version</dt><dd>${s.rev}</dd><dt>Asked by</dt><dd>${s.who}, through ${s.via}</dd><dt>Path</dt><dd>${s.chain}</dd><dt>Access</dt><dd>You let ${s.who} ask on Dec 30</dd><dt>Open until</dt><dd>${s.until}</dd></dl><pre tabindex="0" role="region" aria-label="Details of the step">${s.args}</pre>`);l.className='step';const a=document.createElement('div');a.className='actions';
+  const end=(t)=>{steps=steps.filter((x)=>x!==s);log.unshift(t);draw();say(t)};a.append(btn('Approve once',`Approve once: ${s.action} for ${s.bot}`,()=>end(`You approved ${s.action}. It is done.`),'b p'),btn('Deny',`Deny ${s.action} for ${s.bot}`,()=>end(`You denied ${s.action}. ${s.who} sees only that a step was not allowed.`)),btn('Take away access',`Take away ${s.who}'s access to ${s.bot}`,()=>revoke(s.who,s.bot)));l.append(a);return l}));
+ if(!steps.length){const p=document.createElement('p');p.className='muted';p.textContent='Nothing waits for you.';$('#body').append(p)}
+ list('Asked without access',refused.map((r)=>li(`${r.who} asked ${r.bot} and was refused.`,btn('Let them ask',`Let ${r.who} ask ${r.bot}`,()=>form(r)))));
+ list('Who may ask',grants.map((g)=>li(`${g.who} · ${g.bot}<br><span class="muted">${g.text}</span>`,btn('Take away',`Take away ${g.who}'s access to ${g.bot}`,()=>revoke(g.who,g.bot)))));
+ if(log.length){const d=document.createElement('details');d.innerHTML='<summary>Record</summary>';const o=document.createElement('ol');o.append(...log.map((t)=>{const l=document.createElement('p');l.textContent=t;return l}));d.append(o);$('#body').append(d)}}
+function form(r){const f=document.createElement('form');f.className='box';f.setAttribute('aria-label',`Let ${r.who} ask ${r.bot}`);f.innerHTML=`<p>${r.who} can ask ${r.bot} for work. They cannot approve a step or see your other jobs.</p><label style="flex-direction:row;margin-top:12px"><input type="checkbox" checked style="min-height:0"> ${r.bot} may answer ${r.who} without asking you</label><label style="margin-top:12px">For how long<select><option>Until I take it away</option><option>1 day</option><option>30 days</option></select></label><div class="actions"><button type="button" class="b">Cancel</button><button class="b p">Let them ask</button></div>`;
+ $('#body').prepend(f);f.querySelector('input').focus();f.querySelector('[type=button]').onclick=()=>{draw();$('#h').focus()};f.onkeydown=(e)=>{if(e.key==='Escape'){draw();$('#h').focus()}};f.onsubmit=(e)=>{e.preventDefault();refused=refused.filter((x)=>x!==r);grants.push({who:r.who,bot:r.bot,text:'may ask'});log.unshift(`You let ${r.who} ask ${r.bot}.`);draw();say(`${r.who} can ask ${r.bot} now.`)}}
+draw();
+</script></body></html>

@@ -289,6 +289,9 @@ export const DEFAULT_PRICING: ModelPricing[] = [
 
 // ============== Cost Calculation ==============
 
+/** Above this many input tokens in one call, `calculateCost` takes other prices for these models. */
+export const LONG_CONTEXT_ABOVE: Readonly<Record<string, number>> = { 'claude-sonnet-4': 200_000, 'claude-haiku-5-5': 100_000, 'muse-ember-1.0': 200_000 };
+
 /**
  * Calculate cost for token usage
  */
@@ -306,16 +309,15 @@ export function calculateCost(usage: TokenUsage, pricing: ModelPricing): number 
     + (usage.cacheWriteTokens || 0);
 
   // Retired Sonnet 4 (>200K): input and output only; cache rates are unchanged.
-  if (pricing.model === 'claude-sonnet-4'
-      && totalInputTokens > 200000) {
+  const long = totalInputTokens > (LONG_CONTEXT_ABOVE[pricing.model] ?? Infinity);
+  if (pricing.model === 'claude-sonnet-4' && long) {
     inputMultiplier = 2;    // $6/MTok vs $3/MTok
     outputMultiplier = 1.5; // $22.50/MTok vs $15/MTok
   }
 
   // Haiku 5.5 (>100K): every component, cache reads and writes included, costs
   // 5x the <=100K row ($0.50/$2.50 in/out, $0.05 read, $0.625/$1 write per MTok).
-  if (pricing.model === 'claude-haiku-5-5'
-      && totalInputTokens > 100000) {
+  if (pricing.model === 'claude-haiku-5-5' && long) {
     inputMultiplier = 5;
     outputMultiplier = 5;
     cacheMultiplier = 5;
@@ -323,8 +325,7 @@ export function calculateCost(usage: TokenUsage, pricing: ModelPricing): number 
 
   // Muse Ember (>200K): Meta bills the whole request at 3x every component
   // ($0.30/$1.50 in/out, $0.012 cached per MTok against $0.10/$0.50/$0.004).
-  if (pricing.model === 'muse-ember-1.0'
-      && totalInputTokens > 200000) {
+  if (pricing.model === 'muse-ember-1.0' && long) {
     inputMultiplier = 3;
     outputMultiplier = 3;
     cacheMultiplier = 3;

@@ -12,6 +12,7 @@ import { ChevronRight } from 'lucide-react';
 import { FEED_STAGE_META, type FeedSignal, type FeedStage } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { feedTime, timelineTime } from './feedText';
 
 const BADGE_CLASS: Record<FeedSignal, string> = {
@@ -67,10 +68,12 @@ export interface FeedRowProps {
   actions?: ReactNode;
   children?: ReactNode;
   onOpen?: () => void;
+  /** False when `onOpen` leads elsewhere than to the issue `id`: then the row is no link to it. */
+  opensIssue?: boolean;
   testId?: string;
 }
 
-export function FeedRow({ id, icon, title, badge, at, now, summary, note, actions, children, onOpen, testId }: FeedRowProps) {
+export function FeedRow({ id, icon, title, badge, at, now, summary, note, actions, children, onOpen, opensIssue = true, testId }: FeedRowProps) {
   const [open, setOpen] = useState(false);
   const detailId = useId();
   const toggle = { 'aria-expanded': open, 'aria-controls': open ? detailId : undefined, onClick: () => setOpen((value) => !value) };
@@ -81,12 +84,9 @@ export function FeedRow({ id, icon, title, badge, at, now, summary, note, action
       className={cn('h-3.5 w-3.5 shrink-0 text-faint-foreground transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-90')}
     />
   );
-  const main = (
-    <button
-      type="button"
-      {...(onOpen ? { onClick: onOpen } : toggle)}
-      className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @[560px]:px-3"
-    >
+  const mainClass = 'grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @[560px]:px-3';
+  const content = (
+    <>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 @[560px]:flex-nowrap @[560px]:gap-x-2">
         {icon}
         {id && <span className="shrink-0 font-mono-ui text-[12px] text-muted-foreground">{id}</span>}
@@ -117,8 +117,11 @@ export function FeedRow({ id, icon, title, badge, at, now, summary, note, action
           {note}
         </span>
       )}
-    </button>
+    </>
   );
+  const main = id && onOpen && opensIssue
+    ? <IssueAnchor issueId={id} onOpen={onOpen} className={mainClass}>{content}</IssueAnchor>
+    : <button type="button" {...(onOpen ? { onClick: onOpen } : toggle)} className={mainClass}>{content}</button>;
   return (
     <div data-testid={testId ?? 'feed-row'}>
       <div className="flex">
@@ -144,8 +147,9 @@ export function FeedRow({ id, icon, title, badge, at, now, summary, note, action
   );
 }
 
-/** A dated line of an expanded row. `onClick` makes its text a link. */
-export function TimelineLine({ at, now, quiet = false, onClick, children }: { at: string; now: Date; quiet?: boolean; onClick?: () => void; children: ReactNode }) {
+/** A dated line of an expanded row. `issueId` makes its text a link to that issue, `onClick` a button. */
+export function TimelineLine({ at, now, quiet = false, issueId, onClick, children }: { at: string; now: Date; quiet?: boolean; issueId?: string; onClick?: () => void; children: ReactNode }) {
+  const clickable = 'underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
   const text = cn('min-w-0 text-left [overflow-wrap:anywhere]', quiet ? 'text-muted-foreground' : 'text-body-foreground');
   return (
     <li className="grid grid-cols-[56px_10px_minmax(0,1fr)] items-baseline gap-2 py-0.5 @[560px]:grid-cols-[64px_12px_minmax(0,1fr)]" data-quiet={quiet || undefined}>
@@ -153,9 +157,11 @@ export function TimelineLine({ at, now, quiet = false, onClick, children }: { at
         {timelineTime(at, now)}
       </time>
       <span aria-hidden="true" className="h-1.5 w-1.5 -translate-y-px rounded-full bg-state-waiting" />
-      {onClick
-        ? <button type="button" onClick={onClick} className={cn(text, 'underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{children}</button>
-        : <span className={text}>{children}</span>}
+      {issueId
+        ? <IssueAnchor issueId={issueId} className={cn(text, clickable)}>{children}</IssueAnchor>
+        : onClick
+          ? <button type="button" onClick={onClick} className={cn(text, clickable)}>{children}</button>
+          : <span className={text}>{children}</span>}
     </li>
   );
 }

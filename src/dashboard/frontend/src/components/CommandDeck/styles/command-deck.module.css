@@ -1000,6 +1000,7 @@
   font-size: 12px;
   color: var(--muted-foreground);
   font-family: var(--font-mono), "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  line-height: 1; /* PAN-8276: a title line with a cost is as high as one without. */
 }
 
 .emptyProject {
@@ -4268,6 +4269,8 @@
    See docs/DASHBOARD-ARCHITECTURE.md "Home composer". */
 .homeComposerCard {
   container: home-composer / inline-size;
+  /* As wide as the sheet, which is wider with the agents and the cost. */
+  max-width: none;
 }
 
 .homeCollapsibleSlot {

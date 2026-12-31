@@ -27,6 +27,10 @@
  * - on `PATCH /api/conversations/<name>/issue` (PAN-6985) for every target, the caller itself
  *   included, because linking widens an isolated conversation's own-issue reach.
  *
+ * PAN-8187: a session that works on a job of a managed bot counts as isolated whatever its role is, and
+ * also while isolation is off. It reaches the routes of `managedBotMayCall` and nothing else: no
+ * conversation, no agent, no worker, no forwarded verb and no socket (`ws-auth.ts`).
+ *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
  * lanes it started, and any agent of its own issue (the work agent, its specialists and its
@@ -48,6 +52,7 @@ import { getAgentState } from '../../lib/agents/agent-state-read.js';
 import { normalizeAgentId } from '../../lib/agents/identity.js';
 import { loadConfigSync } from '../../lib/config-yaml.js';
 import { getConversationByName } from '../../lib/overdeck/conversations.js';
+import { managedBotJobOfSession } from '../../lib/overdeck/managed-bot-runner.js';
 import { getBuiltInDefaultHarness, getProviderForModel } from '../../lib/providers.js';
 import type { RuntimeName } from '../../lib/runtimes/types.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
@@ -72,6 +77,8 @@ export interface IsolatedFenceDeps {
   agent(id: string): FenceAgentFacts | null;
   conversation(name: string): FenceConversationFacts | null;
   isolationEnabled(): boolean;
+  /** The managed bot job a session works on, or null (PAN-8187). The stored binding when absent. */
+  botJob?(caller: IsolatedCaller): string | null;
 }
 
 const defaultDeps: IsolatedFenceDeps = {
@@ -94,11 +101,30 @@ export interface IsolatedCaller {
 }
 
 /** The isolated agent a credential speaks for, or null when it is not an isolated agent token (or isolation is off). */
-export function isolatedCallerOf(credential: DashboardCredential | null, deps: Pick<IsolatedFenceDeps, 'isolationEnabled'> = defaultDeps): IsolatedCaller | null {
+export function isolatedCallerOf(credential: DashboardCredential | null, deps: Pick<IsolatedFenceDeps, 'isolationEnabled' | 'botJob'> = defaultDeps): IsolatedCaller | null {
+  const bot = managedBotCallerOf(credential, deps);
+  if (bot !== null) return bot;
   if (!credential || !isIsolatedAgentCredential(credential)) return null;
   if (!deps.isolationEnabled()) return null;
   const token = credential as { agentId: string; agentKind: 'agent' | 'conversation' };
   return { agentId: token.agentId, agentKind: token.agentKind };
+}
+
+/** The session of a managed bot this credential speaks for, or an agent below one; else null. No setting turns it off. */
+export function managedBotCallerOf(credential: DashboardCredential | null, deps: Pick<IsolatedFenceDeps, 'botJob'> = defaultDeps): IsolatedCaller | null {
+  if (credential?.kind !== 'token' || !credential.agentId || !credential.agentKind) return null;
+  const caller: IsolatedCaller = { agentId: credential.agentId, agentKind: credential.agentKind };
+  const job = deps.botJob ? deps.botJob(caller) : managedBotJobOfSession(caller.agentKind, caller.agentId);
+  return job === null ? null : caller;
+}
+
+/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), and what its harness reports about its own turns. */
+const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|[^/]+\/requests)|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
+
+function managedBotMayCall(caller: IsolatedCaller, method: string, lower: string): boolean {
+  if (MANAGED_BOT_CALLS.test(`${method} ${lower}`)) return true;
+  const session = caller.agentKind === 'agent' ? caller.agentId : `conv-${caller.agentId}`;
+  return `${method} ${lower}` === `POST /api/agents/${encodeURIComponent(session).toLowerCase()}/heartbeat`;
 }
 
 /**
@@ -206,9 +232,8 @@ export function defaultHarnessForModel(model: string): string {
   return loadConfigSync().config.providerHarnesses?.[provider] ?? getBuiltInDefaultHarness(provider) ?? 'claude-code';
 }
 
-export interface LaunchChoiceDeps {
+export interface LaunchChoiceDeps extends Pick<IsolatedFenceDeps, 'isolationEnabled' | 'botJob'> {
   harnessForModel(model: string): string;
-  isolationEnabled(): boolean;
 }
 
 const defaultLaunchDeps: LaunchChoiceDeps = { harnessForModel: defaultHarnessForModel, isolationEnabled: agentIsolationEnabled };
@@ -366,6 +391,7 @@ export function isolatedAgentFence(
   const caller = isolatedCallerOf(credential, deps);
   if (caller === null) return null;
   const lower = pathname.toLowerCase();
+  if (managedBotCallerOf(credential, deps) !== null) return managedBotMayCall(caller, method, lower) ? null : ISOLATED_FENCED;
   // A trailing slash routes to the same handler, so an exact-match feed is fenced either spelling.
   const lowerNoSlash = lower.length > 1 && lower.endsWith('/') ? lower.slice(0, -1) : lower;
   if (FENCED_SOCKETS.has(lower)) return ISOLATED_FENCED;

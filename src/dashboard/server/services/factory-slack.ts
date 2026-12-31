@@ -24,8 +24,13 @@
  * PAN-7891: a file is loaded by its id with the workspace's token. A workspace that was connected before
  * Overdeck asked for `files:read` gets the text through, and the thread says what to press.
  *
+ * PAN-8250: the files of an answer that the owner let through go into the thread of its text, all at once. A workspace
+ * from before Overdeck asked for `files:write` gives the owner a sentence that says what to press.
+ *
  * PAN-7895: the owner's first mention in a channel offers it to them, so that they can allow its people.
  * A group message is not offered, because Slack gives Overdeck neither its name nor its people.
+ *
+ * PAN-8249: "waits for approval" and "approved" are one line of the thread (`chat-status-line.ts`).
  *
  * How the work is claimed, started and followed is `chat-delegation.ts`, which every chat provider
  * shares. This file is its Slack side: what a record names, what a post is, and who may answer an ask.
@@ -39,10 +44,13 @@ import { chatFileFacts, chatQuote, type ChatQuoteFacts, type DelegationCommand, 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
+import { AnswerFilesRefused } from './approval-answer-files.js';
 import { type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
+import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
+import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
@@ -55,7 +63,7 @@ import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
 import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, shownSlackText, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, slackSyntax, type SlackRequest, type SlackStart } from './slack-request.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
-import { slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
+import { slackStatusPost, slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
 import { createSlackWebApi, isSlackTransient, loadSlackFile, SlackApiError, type SlackWebApi } from './slack-web-api.js';
 
@@ -67,6 +75,8 @@ export interface SlackHandlerDeps extends ChatDelegationDeps<SlackThreadRecord> 
   readonly api: SlackWebApi;
   /** The answers to questions and permission requests in direct messages (PAN-6602). */
   readonly asks: Pick<SlackAsks, 'click' | 'reply' | 'idle'>;
+  /** The one status line of a question (PAN-8249). */
+  readonly status: Pick<ChatStatusLines, 'show'>;
   config(): Promise<NormalizedIntegrationsConfig['slack']>;
   readonly github: GitHubProjectLookups;
 }
@@ -77,6 +87,16 @@ export type SlackHandler = IntegrationHandler & {
   /** Resolves once everything started so far has settled (tests). */
   idle(): Promise<void>;
 };
+
+const NO_RIGHT_FOR_FILES = 'Overdeck may not send files in this Slack workspace yet. Press Install Slack again in Settings → Anywhere → Integrations.';
+const FILES_UNCONFIRMED = 'Slack did not confirm the files. Look in the channel before you press Send again.';
+
+/** What the owner reads when the files did not arrive. */
+function fileTrouble(error: unknown): unknown {
+  if (!(error instanceof SlackApiError)) return error;
+  if (error.code === 'missing_scope') return new AnswerFilesRefused(NO_RIGHT_FOR_FILES, false);
+  return error.code === 'unconfirmed' ? new Error(FILES_UNCONFIRMED) : error;
+}
 
 /** One message or click from Slack and the thread it belongs to. */
 interface Ask extends ChatAsk {
@@ -157,6 +177,7 @@ function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
 function defaultDeps(): Omit<SlackHandlerDeps, 'store' | 'api' | 'asks'> {
   return {
     ...defaultChatDeps(),
+    status: chatStatusLines,
     config: async () => (await loadConfigNoMigration()).config.integrations.slack,
     github: githubProjectLookups,
   };
@@ -248,6 +269,10 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
         const ask = askOf(command, null);
         if (ask !== null) await chat.tellWriter(ask, text);
       },
+      async status(command, status, text) {
+        const ask = askOf(command, null);
+        if (ask !== null) await deps.status.show({ provider: 'slack', ...ask }, status, text, slackStatusPost(deps.api, ask));
+      },
       async current(command) {
         const ask = askOf(command, null);
         if (ask === null) return 'unknown';
@@ -267,6 +292,14 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
         const ask = askOf(command, null);
         if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
         await deps.api.post(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs, markdown });
+      },
+      async postFiles(command, files, { arrived, signal }) {
+        const ask = askOf(command, null);
+        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
+        await deps.api.postFiles(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs }, files, signal).catch((error: unknown) => {
+          throw fileTrouble(error);
+        });
+        for (const { name } of files) arrived(name);
       },
     },
     /** A reply gets no notice: it would repeat the one of the start. */
@@ -297,7 +330,7 @@ export function startSlackDelegation({ tokens, handlers, installs, chatTies }: {
   const api = createSlackWebApi({ tokens });
   const shared = { store: new SlackAskStore(), api, installs, sources: createSlackAskSources(), now: Date.now, log: (line: string) => console.info(line) };
   const asks = new SlackAsks(shared);
-  const handler = createSlackHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace } });
+  const handler = createSlackHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace, everybodyAllowed } });
   const unregister = handlers.register(handler);
   const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
   const untie = chatTies?.register('slack', slackTiePort(api));

@@ -372,7 +372,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
       try {
         const target = await resolveTerminalAttachTarget(sessionName, RESPAWN_WAIT_MS, {
           resolveHerdr: resolveHerdrTerminalId,
-          listTmuxSessions: () => Effect.runPromise(listSessionNames()),
+          listTmuxSessions: async () => (process.platform === 'win32' ? [] : Effect.runPromise(listSessionNames())),
           tmuxSessionExists: (name) => Effect.runPromise(sessionExists(name)).catch(() => false),
           isRespawnPending,
           waitForRespawn: waitForSessionRespawn,

@@ -1,0 +1,198 @@
+{
+  "version": "1",
+  "issueId": "PAN-8090",
+  "created": "2026-12-30T19:07:16.307Z",
+  "updated": "2026-12-30T22:06:08.830Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T21:44:40.399Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T21:54Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T21:54:35.292Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T22:06Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-30T22:06:08.829Z"
+    }
+  ],
+  "items": {
+    "plan-stays-local": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:07:16.307Z",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "workspace-mark": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:20:38.145Z",
+      "doneAt": "2026-12-30T19:23:58.152Z"
+    },
+    "workspace-mark.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:58.152Z"
+    },
+    "workspace-mark.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:58.152Z"
+    },
+    "workspace-mark.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:58.152Z"
+    },
+    "workspace-mark.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:58.152Z"
+    },
+    "ticket-text-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:24:03.730Z",
+      "doneAt": "2026-12-30T19:36:32.531Z"
+    },
+    "ticket-text-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:36:32.531Z"
+    },
+    "ticket-text-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:36:32.531Z"
+    },
+    "ticket-text-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:36:32.531Z"
+    },
+    "ticket-text-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:36:32.531Z"
+    },
+    "ticket-text-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:36:32.531Z"
+    },
+    "pull-request-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:36:33.175Z",
+      "doneAt": "2026-12-30T19:49:50.616Z"
+    },
+    "pull-request-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:49:50.616Z"
+    },
+    "pull-request-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:49:50.616Z"
+    },
+    "pull-request-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:49:50.616Z"
+    },
+    "pull-request-text.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:49:50.616Z"
+    },
+    "pull-request-text.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:49:50.616Z"
+    },
+    "short-reviews": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:49:52.089Z",
+      "doneAt": "2026-12-30T19:57:23.636Z"
+    },
+    "short-reviews.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:57:23.636Z"
+    },
+    "short-reviews.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:57:23.636Z"
+    },
+    "short-reviews.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:57:23.636Z"
+    },
+    "short-reviews.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:57:23.636Z"
+    },
+    "short-reviews.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:57:23.636Z"
+    },
+    "private-tickets-open": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:57:24.205Z",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    }
+  },
+  "agentModel": "claude-opus-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T21:54:35Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8090\n\nPull request: https://github.com/eltmon/overdeck/pull/8218 (head `8fc71219`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163585103726/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52843725726/job/163585103726  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/__tests__/launcher-generator.test.ts\u001b[2m > \u001b[22mgenerateLauncherScript\u001b[2m > \u001b[22mplanning agent spawn\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: Snapshot `generateLauncherScript > planning agent spawn 1` mismatched\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -464,18 +464,10 @@\u001b[39m\n\u001b[2m      esac\u001b[22m\n\u001b[2m    fi\u001b[22m\n\u001b[2m    if [ -n \"\\$_overdeck_gh_cmd\" ]; then _overdeck_gh_sub=\"\\$_ogs_arg\"; break; fi\u001b[22m\n\u001b[2m    _overdeck_gh_cmd=\"\\$_ogs_arg\"\u001b[22m\n\u001b[2m  done\u001b[22m\n\u001b[32m- _OVERDECK_REAL_GIT=\"$_OVERDECK_REAL_GIT\"\u001b[39m\n\u001b[32m- _OVERDECK_PUSH_OFF=\"$_OVERDECK_PUSH_OFF\"\u001b[39m\n\u001b[32m- if [ \"\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub\" = \"pr:create\" ] && [ -n \"\\$_OVERDECK_PUSH_OFF\" ]; then\u001b[39m\n\u001b[32m-   _op_pr_common=\"\\$(_op_c=\"\\$(\"\\$_OVERDECK_REAL_GIT\" rev-parse --git-common-dir 2>/dev/null)\" && [ -n \"\\$_op_c\" ] && cd \"\\$_op_c\" 2>/dev/null && pwd -P)\"\u001b[39m\n\u001b[32m-   case \"\\$_OVERDECK_PUSH_OFF\" in\u001b[39m\n\u001b[32m-     all|*\":\\$_op_pr_common:\"*) echo \"Overdeck refused gh pr create: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>.\" >&2; exit 1 ;;\u001b[39m\n\u001b[32m-   esac\u001b[39m\n\u001b[32m- fi\u001b[39m\n\u001b[2m  _overdeck_gh_api_method() {\u001b[22m\n\u001b[2m    _ogm_method=\"\"; _ogm_fields=0; _ogm_next=\"\"\u001b[22m\n\u001b[2m    for _ogm_arg in \"\\$@\"; do\u001b[22m\n\u001b[2m      case \"\\$_ogm_next\" in\u001b[22m\n\u001b[2m        method) _ogm_next=\"\"; _ogm_method=\"\\$_ogm_arg\"; continue ;;\u001b[22m\n\u001b[33m@@ -544,10 +536,18 @@\u001b[39m\n\u001b[2m        *) printf '%s\\n' \"\\${_ogq_arg%%=*}\" ;;\u001b[22m\n\u001b[2m      esac\u001b[22m\n\u001b[2m    done\u001b[22m\n\u001b[2m    _overdeck_gh_api_files \"\\$@\"\u001b[22m\n\u001b[2m  }\u001b[22m\n\u001b[31m+ _OVERDECK_REAL_GIT=\"$_OVERDECK_REAL_GIT\"\u001b[39m\n\u001b[31m+ _OVERDECK_PUSH_OFF=\"$_OVERDECK_PUSH_OFF\"\u001b[39m\n\u001b[31m+ if [ \"\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub\" = \"pr:create\" ] && [ -n \"\\$_OVERDECK_PUSH_OFF\"\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1280 passed\u001b[39m\u001b[22m\u001b[90m (1281)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T22:06:08Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8090\n\n# Review — PAN-8090\n\n## Verdict: CHANGES REQUESTED — `pan task push` is refused by the agent's own git shim, so unisolated agents of private tickets cannot publish\n\n## Context\n- Run ID: agent-pan-8090-review-8fc71219\n- Manifest: `.pan/review/agent-pan-8090-review-8fc71219/context.json`\n- Branch / workspace: `feature/pan-8090`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8090` (PR #8218)\n- HEAD reviewed: 8fc7121917f5978fb58fedfe1d1b763c10a5707d\n- Base / prior cycle SHA: c76552ccd388da4ee881001754350f6a77044db0 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] `pan task push` is refused by the agent's own git shim — `src/lib/work/branch-push.ts:193`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-6, FR-8, the strike criterion)\n- Trigger and changed-code connection: an agent that is not isolated (`agents.isolation.enabled: false`, as on this machine) runs `pan task push ABC-12` in its shell. The guard folder is first on PATH and `OVERDECK_ISSUE_ID=ABC-12`. `runTaskPush` → `pushAndOpen` → `pushIssueBranches` → `pushOne` runs `git --git-dir <dir> push origin …` with the environment of `pinnedGitEnv` (`src/lib/git/host-git-dir.ts`). That environment keeps PATH and does not set `OVERDECK_PAN_GIT_OP`. The new lines of `privateTicketShimLines` (`src/lib/launcher-git-guard-private-tickets.ts`) skip `--git-dir <dir>`, see `push` and refuse.\n- Expected: `pan task push` is the one way to publish and gets through.\n- Observed: exit 1, `Overdeck refused git push: this ticket is private, and its commits are checked for its text first. Run: pan task push ABC-12`. Nothing is published, and the message names the command that just failed.\n- Impact: work agents cannot publish an item before `pan done`. A strike and an issue on Deft's pipeline have no `pan done`, so they can neither publish nor get a pull request.\n- Evidence: reproduced twice with the real shim from `buildGitGuardLines` and a bare origin: `pushIssueBranches` in process, and `runTaskPush` in a process of its own with the agent's PATH. Without the shim the same push succeeds, so an isolated agent, whose verb runs on the server, is not affected. Limit: I ran the command function through tsx, not the built `pan` binary. `pan done` was probed too: its push (`pushBranches`) passes the shim, because `src/lib/git/private-worktree.ts:96` sets the switch.\n- Fix: set `OVERDECK_PAN_GIT_OP: '1'` in the environment of the push in `pushOne`. It pushes a fixed ref, never forces, and has asked `ticketTextRefusal` by then. Add a test that runs `pushIssueBranches` or `runTaskPush` with the real shim first on PATH. The present shim test sets the switch by hand, and the whole-way test has no shim, so neither can see this.\n\n### [correctness] Adopting pull requests makes a home workspace without the tickets mark, which stops the ticket — `src/lib/workspace-manager/member-adopt.ts:514`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-4 \"Every workspace that Overdeck makes for a split ticket holds a mark\"; FR-10)\n- Trigger and changed-code connection: the operator adopts existing pull requests for a ticket whose home project is split (`intent: 'adopt'` in `src/dashboard/server/routes/issue-members.ts`). `writeAdoption` adds the home worktree with `git worktree add` and never calls `prepareTicketsWorkspace`. `issuesRepoStop` now decides by that mark.\n- Expected: the adopted ticket has the mark and goes on to review and close-out.\n- Observed: the adoption reports success, `.overdeck/tickets-repository` does not exist, and `issuesRepoStop('SVC-42')` then says that the workspace is older than `issues_repo`. `issueResponsibility` answers `ours: false`.\n- Impact: every door that asks `issueResponsibility` or `requireStartableIssue` (review, merge, close-out, start) refuses the ticket. The advice is to remove a workspace that Overdeck made a moment ago; adopting again gives the same result.\n- Evidence: reproduced with `adoptIssueMemberPrs`, two real repositories with bare origins, and a fixture for the forge read. Before the adoption `issuesRepoStop` was null. With `issues_repo` removed it is null again.\n- Fix: call `prepareTicketsWorkspace(issueId, homeWs)` right after the home worktree is added, and on the path that reuses one an earlier adoption left part way. Check that a new member worktree gets its plan files hidden as well. Add a case for a split home to `tests/unit/lib/member-adopt.test.ts`.\n\n### [tests] The launcher snapshot was not updated, so the required CI test job is red — `src/lib/launcher-git-guard.ts:908`\n- Severity: !\n- Classification / requirement scope: validation gap; in_pr_scope\n- Trigger and changed-code connection: `ghApiMethodShimLines()` moved in front of the refusal lines, which changes the text of every generated `gh` shim, also with one repository.\n- Expected / observed / impact: `src/lib/__tests__/launcher-generator.test.ts` (\"planning agent spawn\") should match. On this head it fails on the first run and on the retry: 1 file failed, 1280 passed. The pull request cannot merge.\n- Evidence: job log of `test-shard (4/4)`, head 8fc71219. The diff is that move of lines. From reading, the move only defines functions earlier and changes no behaviour.\n- Fix: check the difference and update the inline snapshots in `src/lib/__tests__/launcher-generator.test.ts`. The part of the log I read names \"planning agent spawn\"; run the whole file, because it has more inline launcher snapshots.\n\n## Non-blocking Findings\n\n- **~ [security] A push that never asks the check** — `src/dashboard/server/routes/workspaces/merge-ops.ts:1506`. `POST /api/issues/:issueId/approve` runs `git push origin feature/<id>` without `ticketTextRefusal`, so unpublished commits with ticket text would be published (FR-5). It is advisory because I found no caller in the frontend or the CLI; only a direct request reaches it. Fix: use `pushLocalReviewBranches`, which asks. From reading, not run.\n- **~ [security] The earlier-title check is skipped when there are new changes** — `src/dashboard/server/services/explorer/edit-workspace-pipeline.ts:107`. The check runs only when `!committed`. If a direct pull request failed after its commit \"T\", the person edits more and then sends \"T\" through the pipeline, `committed` is true and the old commit \"T\" is pushed to the feature branch while \"T\" becomes the private ticket's title. `pushHead` asks no check either. Fix: drop `!committed` from the condition. From reading, not run.\n- **? [security] Files with a `-diff` attribute** — `src/lib/work/ticket-text-check.ts:52`. `git diff-tree -p` prints no added lines for them, so they are not compared. `--text` would settle it. No case was tried.\n- **? [spec]** Titles and bodies in scripts without spaces match weakly, because words are split at characters that are not letters or digits. This follows D-4 as written, so it is a limit of the specification, not of the implementation.\n\n## Coverage\n\nFour dimensions:\n- **Correctness:** traced each push door, the pull request text, the mark, the plan store, the strike, the close-out and the verdict text to their callers. Two defects above.\n- **Security:** the asset is the ticket's text. Looked at commits, branch names, pull request text, reviews, comments, checks, follow-up issues (they go to the tickets repository) and the shims. Two advisories above. Refusals name neither text nor repository.\n- **Performance:** one ticket read per push, kept for a minute; no read with one repository (tests assert it). Nothing blocking.\n- **Requirements and UX:** matrix below. The refusal of the first blocker sends the agent in a circle.\n\nAcceptance criteria:\n\n| Criterion | Result | Evidence |\n|---|---|---|\n| Plan in the local store, nothing in git; also `pan start --auto` | met | `plan-place.test.ts`, `local-plan-prepare.test.ts` |\n| `commit_project_artifacts: true` stays uncommitted with the reason | met | `project-artifact-policy.test.ts` |\n| Remote, swarm, inline and migrate refuse in one sentence | met | `plan-place.test.ts`; `start.ts:785` stops an explicit inline request |\n| Finalize accepts only `wi-<number>` | met | `quality-lint.test.ts`; `plan-finalize-prd-text.test.ts` read, not run |\n| One repository: plan commit and project files as before | met | `plan-place.test.ts`, `project-artifact-policy.test.ts` |\n| Mark and hidden plan files in each listed kind of workspace | met | `create-real-git.test.ts`, `workspace-create-sync-exclude.test.ts`, `strike.test.ts`; adoption is not in this list but in FR-4, see the second blocker |\n| No mark or another repository: refusal, and doctor lists it | met | `issues-repo.test.ts`; `doctor-project-config.test.ts` read, not run |\n| Matching mark: null, and not listed | met | same |\n| Journal-only folder passes, old plan is refused | met | `issues-repo.test.ts` |\n| `pan task push` refuses ticket text with the reset command | met | `ticket-text-check.test.ts` |\n| `pan done` and `pan sync-main` refuse before the merge | met | `ticket-text-doors.test.ts` |\n| Plan files and the repository name refused, curated memory passes | met | `ticket-text-check.test.ts` |\n| Unreadable ticket refuses; one repository reads nothing | met | `ticket-text-check.test.ts` |\n| Agent's `git push` refused, prints `pan task push`; operator passes | met as worded | `launcher-git-guard-private-tickets.test.ts`; the printed command fails, see the first blocker |\n| Pull request has only the ID and the subjects | met | `pull-request-text.test.ts`, `private-pull-requests.test.ts` |\n| One repository: same title and text | met | same |\n| Strike: `pan task push` opens the pull request once | **unmet** in an unisolated agent's shell | first blocker; `task-push.test.ts` passes without the shim |\n| Merged strike closes the ticket, not the code issue | met | `close-out-split.test.ts`, `private-tickets-whole-way.test.ts` |\n| Work prompt has the rules; unchanged with one repository | met | `work-agent-prompt-private.test.ts` |\n| Blocked review: headings outside, whole report for the agent | met | `review-verdict-feedback.test.ts` |\n| Private heading, unreadable ticket and private notes replaced | met | `public-review-text.test.ts` |\n| Verdict and UAT markers stay readable | met | `specialists-done-private.test.ts` |\n| `gh` writes refused, tickets repository and own calls pass | met | `launcher-git-guard-private-tickets.test.ts` |\n| One repository: same review text | met | `specialists-done-private.test.ts`, `review-verdict-feedback.test.ts` |\n| Whole way: no private text in objects, refs and requests | met for the paths of that test | `private-tickets-whole-way.test.ts`; it has no shim and no adoption |\n| The refusal and the recorded texts in that test are not empty | met | same |\n| Doors answer as with one repository; old workspace refused | met | `private-ticket-doors.test.ts` |\n| A person's pull request gets the same review | met for a single one | `private-ticket-doors.test.ts`; adoption as members fails, second blocker |\n| Documentation | met | `configuration/issue-trackers.mdx` read |\n\nChanged files. Sources, documentation and plan files, read as diffs (the two plan JSON files only for their items and status):\n\n- `.pan/continues/PAN-8090.xbrief.json`\n- `.pan/drafts/PAN-8090.md`\n- `.pan/specs/2026-12-30-PAN-8090-private-tickets-part-2-of-3-agents-work-on-them-and-no-text-of-a-ticket-reaches-the-code-repository.xbrief.json`\n- `changelog.d/pan-8020.md`\n- `changelog.d/pan-8090.md`\n- `configuration/issue-trackers.mdx`\n- `configuration/projects.mdx`\n- `docs/WORKSPACES-AND-PROJECTS.md`\n- `docs/XBRIEF.md`\n- `roles/review.md`\n- `roles/strike.md`\n- `roles/work.md`\n- `src/cli/commands/doctor-project-config.ts`\n- `src/cli/commands/done.ts`\n- `src/cli/commands/plan-finalize.ts`\n- `src/cli/commands/specialists/done.ts`\n- `src/cli/commands/start-remote.ts`\n- `src/cli/commands/start.ts`\n- `src/cli/commands/strike.ts`\n- `src/cli/commands/swarm-push-policy.ts`\n- `src/cli/commands/task-push.ts`\n- `src/cli/commands/workspace-create.ts`\n- `src/cli/commands/workspace-migrate.ts`\n- `src/dashboard/server/routes/agents/lifecycle-restart.ts`\n- `src/dashboard/server/routes/agents/spawn-helpers.ts`\n- `src/dashboard/server/routes/remote-work-agents.ts`\n- `src/dashboard/server/routes/specialists/legacy-routes.ts`\n- `src/dashboard/server/routes/workspaces/ensure-pr.ts`\n- `src/dashboard/server/routes/workspaces/merge-ops.ts`\n- `src/dashboard/server/routes/workspaces/review-pipeline.ts`\n- `src/dashboard/server/services/explorer/edit-workspace-pipeline.ts`\n- `src/dashboard/server/services/explorer/edit-workspace.ts`\n- `src/lib/agents/spawn-admission.ts`\n- `src/lib/agents/workspace-stack-spawn-gate.ts`\n- `src/lib/cloister/coderabbit-feedback.ts`\n- `src/lib/cloister/merge-agent.ts`\n- `src/lib/cloister/merge-rebase.ts`\n- `src/lib/cloister/prompts/planning.md`\n- `src/lib/cloister/prompts/work-deft.md`\n- `src/lib/cloister/prompts/work.md`\n- `src/lib/cloister/public-review-text.ts`\n- `src/lib/cloister/review-branch-push.ts`\n- `src/lib/cloister/review-verdict-feedback.ts`\n- `src/lib/cloister/work-agent-prompt-members.ts`\n- `src/lib/cloister/work-agent-prompt.ts`\n- `src/lib/deft/archive.ts`\n- `src/lib/deft/kickoff.ts`\n- `src/lib/issue-home.ts`\n- `src/lib/launcher-git-guard-private-tickets.ts`\n- `src/lib/launcher-git-guard.ts`\n- `src/lib/lifecycle/archive-planning.ts`\n- `src/lib/lifecycle/close-out-holds.ts`\n- `src/lib/lifecycle/dod-gate.ts`\n- `src/lib/overdeck/feature-branch-push.ts`\n- `src/lib/overdeck/local-plan-prepare.ts`\n- `src/lib/overdeck/plan-artifact-commit.ts`\n- `src/lib/overdeck/planning-promotion.ts`\n- `src/lib/overdeck/planning-sessions.ts`\n- `src/lib/overdeck/planning-workspace-git.ts`\n- `src/lib/overdeck/project-artifact-policy.ts`\n- `src/lib/planning/inline-plan.ts`\n- `src/lib/planning/spawn-planning-session.ts`\n- `src/lib/projects/issues-repo.ts`\n- `src/lib/projects/plan-place.ts`\n- `src/lib/projects/separate-tickets-hold.ts`\n- `src/lib/projects/ticket-text.ts`\n- `src/lib/projects/tickets-mark.ts`\n- `src/lib/pull-request-text.ts`\n- `src/lib/rebase-helper.ts`\n- `src/lib/remote-workspace.ts`\n- `src/lib/review-artifacts.ts`\n- `src/lib/webhook-handlers.ts`\n- `src/lib/work/branch-push.ts`\n- `src/lib/work/ticket-text-check.ts`\n- `src/lib/workspace-manager/create.ts`\n- `src/lib/workspace-manager/tickets-workspace.ts`\n- `src/lib/xbrief/approved-plan.ts`\n- `src/lib/xbrief/quality-lint.ts`\n- `sync-sources/skills/pan-task/SKILL.md`\n\nTests and test helpers, read as diffs:\n\n- `src/cli/commands/__tests__/specialists-done-private.test.ts`\n- `src/cli/commands/__tests__/strike.test.ts`\n- `src/cli/commands/__tests__/task-push.test.ts`\n- `src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts`\n- `src/dashboard/server/routes/workspaces/__tests__/review-pipeline-stale-approval.test.ts`\n- `src/dashboard/server/services/explorer/__tests__/edit-workspace-pipeline.test.ts`\n- `src/dashboard/server/services/explorer/__tests__/edit-workspace.test.ts`\n- `src/lib/__tests__/launcher-git-guard-private-tickets.test.ts`\n- `src/lib/__tests__/private-pull-requests.test.ts`\n- `src/lib/__tests__/pull-request-text.test.ts`\n- `src/lib/__tests__/remote-workspace-compute-owner.test.ts`\n- `src/lib/__tests__/remote-workspace-push.test.ts`\n- `src/lib/cloister/__tests__/public-review-text.test.ts`\n- `src/lib/cloister/__tests__/review-verdict-feedback.test.ts`\n- `src/lib/cloister/__tests__/work-agent-prompt-private.test.ts`\n- `src/lib/deft/__tests__/archive.test.ts`\n- `src/lib/overdeck/__tests__/local-plan-prepare.test.ts`\n- `src/lib/planning/__tests__/spawn-planning-session.test.ts`\n- `src/lib/projects/__tests__/issues-repo.test.ts`\n- `src/lib/projects/__tests__/plan-place.test.ts`\n- `src/lib/projects/__tests__/private-ticket-doors.test.ts`\n- `src/lib/projects/__tests__/responsible.test.ts`\n- `src/lib/projects/__tests__/separate-tickets-hold.test.ts`\n- `src/lib/projects/__tests__/ticket-text.test.ts`\n- `src/lib/work/__tests__/ticket-text-check.test.ts`\n- `src/lib/work/__tests__/ticket-text-doors.test.ts`\n- `src/lib/xbrief/__tests__/quality-lint.test.ts`\n- `tests/cli/commands/done-review-request.test.ts`\n- `tests/helpers/private-ticket-repo.ts`\n- `tests/integration/close-out-split.test.ts`\n- `tests/integration/operator-push-squash.test.ts`\n- `tests/integration/private-tickets-whole-way.test.ts`\n- `tests/lib/remote-workspace.test.ts`\n- `tests/unit/cli/doctor-project-config.test.ts`\n- `tests/unit/cli/plan-finalize-prd-text.test.ts`\n- `tests/unit/cli/workspace-create-sync-exclude.test.ts`\n- `tests/unit/cli/workspace-member-project.test.ts`\n- `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`\n- `tests/unit/lib/cloister/coderabbit-feedback.test.ts`\n- `tests/unit/lib/lifecycle/archive-planning.test.ts`\n- `tests/unit/lib/overdeck/planning-operator-push.test.ts`\n- `tests/unit/lib/overdeck/project-artifact-policy.test.ts`\n- `tests/unit/lib/webhook-handlers.test.ts`\n- `tests/unit/lib/workspace-manager/create-real-git.test.ts`\n\n## Verification\n\n- 27 named test files run locally in three groups: 561 tests passed, none failed (204 + 108 + 249).\n- Four scratch probes with a throwaway home, outside the repository: the task push twice, the pushes of `pan done` and of planning, and the adoption. The planning push (`pushFeatureBranch`) is refused under the shim too, but the finalize route runs it on the server, so I do not count it as a defect.\n- Type-check: passed in the verification of this head (`.overdeck/verification-latest.json`).\n- Effect diagnostics: CI job `lint-group (effect)` succeeded on this exact head. My local run reached its time limit without a result, and I stopped the second one as unnecessary.\n- CI: `test-shard (4/4)` failed (third blocker). When I listed the checks, other test shards, `lint-group (core)`, frontend, browser, end-to-end, build and macOS jobs were still pending. They are unverified, not green.\n- CodeRabbit and Semgrep: no findings in the manifest. No author replies.\n- Not run: the full suite, the built `pan` binary, a live dashboard.\n\n## Scope Note\n\nNone.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8090/.pan/review/agent-pan-8090-review-8fc71219/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8090 -m \"Fixed review issues\"`"
+    }
+  ]
+}

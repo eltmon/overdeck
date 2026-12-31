@@ -60,6 +60,11 @@ const execFileAsync = promisify(execFile);
 export const GIT_VAULT_BRANCH = 'main';
 const CAS_ATTEMPTS = 3;
 const GIT_ENV = { GIT_TERMINAL_PROMPT: '0' };
+/**
+ * Git for Windows checks text out with CRLF by default. The marker and every ref version
+ * are compared byte for byte, so the clone keeps the bytes of the remote (#4418).
+ */
+const KEEP_BYTES = ['-c', 'core.autocrlf=false'];
 const COMMIT_IDENTITY = ['-c', 'user.name=overdeck-vault', '-c', 'user.email=vault@overdeck.local'];
 
 export function gitVaultCloneDir(): string {
@@ -96,7 +101,7 @@ function isNonFastForward(error: GitCommandError): boolean {
 
 async function git(cwd: string, args: string[]): Promise<string> {
   try {
-    const run = () => execFileAsync('git', args, {
+    const run = () => execFileAsync('git', [...KEEP_BYTES, ...args], {
       cwd,
       env: { ...process.env, ...GIT_ENV },
       encoding: 'utf8',

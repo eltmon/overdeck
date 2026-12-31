@@ -284,7 +284,7 @@ export type ScheduledHeadNowResult = 'sent' | 'not-claimed' | 'failed' | 'unknow
 export async function deliverScheduledHeadNow(name: string, deps: ScheduledDeliveryDeps = {}): Promise<ScheduledHeadNowResult> {
   const conv = getConversationByName(name);
   const head = headScheduledMessage(name);
-  if (!conv || !head || head.status !== 'pending') return 'not-claimed';
+  if (!conv || conv.awaitingStart || !head || head.status !== 'pending') return 'not-claimed'; // PAN-8169: a waiting conversation has nothing to paste into
   const now = (deps.now ?? Date.now)();
   if (!claimScheduledMessage(head.id, now)) return 'not-claimed';
   const ctx: TickContext = { now, deps, emit: deps.emit ?? emitActivityEntry, actions: [] };

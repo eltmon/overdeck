@@ -225,7 +225,7 @@ describe('JiraInstallHost install and uninstall (PAN-6924 WI-3)', () => {
     delete t.env['JIRA_CLIENT_SECRET'];
     expect((await post(t, INSTALL_PATHS.status, {}, ACCOUNT_A)).status).toBe(200);
     expect((await post(t, INSTALL_PATHS.install, grant())).status).toBe(503);
-    expect(await post(t, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true } });
+    expect(await post(t, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true, installedAt: NOW } });
     expect(row(t)).toBeUndefined();
     expect(meta(t)).toEqual({ cloud_id: null, revision: 2 });
     t.h = t.open();
@@ -308,7 +308,7 @@ describe('JiraInstallHost tokens (PAN-6924 WI-3, D-4)', () => {
     const send = held(t);
     const pending = token(t, true);
     await eventually(() => expect(t.refreshes).toHaveLength(1));
-    expect((await post(t, INSTALL_PATHS.uninstall, { environmentId: ENV_1, revoke: true }, ACCOUNT_A)).body).toEqual({ ok: true, removed: true });
+    expect((await post(t, INSTALL_PATHS.uninstall, { environmentId: ENV_1, revoke: true }, ACCOUNT_A)).body).toEqual({ ok: true, removed: true, installedAt: NOW });
     send(pair(2));
     expect(await pending).toEqual({ status: 404, body: { error: 'unknown_install' } });
     expect(row(t)).toBeUndefined();

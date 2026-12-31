@@ -376,13 +376,14 @@ export async function readWorkspaceStackHealth(issueIds: readonly string[]): Pro
     };
   });
 
-  const containers = workspaceRequests.some((request) =>
+  const listedContainers = workspaceRequests.some((request) =>
     request.kind === 'local' && Boolean(request.projectConfig.workspace?.docker?.compose_template)
   )
     ? await Effect.runPromise(
-        collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
+        collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => null)),
       )
     : undefined;
+  const containers: DockerContainerLifecycle[] | undefined = listedContainers === null ? [] : listedContainers;
 
   const entries = await Promise.all(workspaceRequests.map(async (request) => {
     if (request.kind === 'response') {
@@ -393,7 +394,8 @@ export async function readWorkspaceStackHealth(issueIds: readonly string[]): Pro
       projectConfig: { ...request.projectConfig, path: request.projectPath },
       workspacePath: request.workspacePath,
       containers,
-      reclaimAware: true,
+      // A failed listing says nothing about a stack that was removed on purpose.
+      reclaimAware: listedContainers !== null,
     }));
 
     return [request.normalizedIssueId, {

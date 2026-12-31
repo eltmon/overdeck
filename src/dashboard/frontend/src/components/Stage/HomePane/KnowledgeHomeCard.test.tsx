@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ wikiRoots: vi.fn(), openPath: vi.fn() }))
 
 vi.mock('../../wiki/wiki-rpc', () => ({ wikiRoots: mocks.wikiRoots, wikiIndex: vi.fn() }))
-vi.mock('../../home/advanced/homeLinks', () => ({ openPath: mocks.openPath }))
+vi.mock('../../home/homeLinks', () => ({ openPath: mocks.openPath }))
 
 const { KnowledgeHomeCard } = await import('./KnowledgeHomeCard')
 

@@ -1,7 +1,8 @@
 /**
  * How the approval gate reaches the thread of the owner's own message (PAN-8023 WI-3). Such a message has no entry in
  * "To approve", so nothing kept its command. When its answer waits for the owner, the gate needs a command to post
- * that answer and to tell the thread. This builds the least one that `postAnswer` and `tell` of the two chat doors read.
+ * that answer and to tell the thread. This builds the least one that `postAnswer`, `postFiles` and `tell` of the two
+ * chat doors read.
  */
 import type { DelegationCommand } from '@overdeck/contracts';
 

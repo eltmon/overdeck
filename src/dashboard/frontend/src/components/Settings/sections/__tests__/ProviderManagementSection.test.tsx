@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DialogProvider } from '../../../DialogProvider';
 import { ProviderManagementSection } from '../ProviderManagementSection';
 import type { SettingsConfig } from '../../types';
 
@@ -18,6 +20,15 @@ const formData = {
   experimental: {},
 } as unknown as SettingsConfig;
 
+/** The Custom gateways panel reads with react-query and confirms with the page's dialog (PAN-8204). */
+function renderInPage(section: ReactElement) {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <DialogProvider>{section}</DialogProvider>
+    </QueryClientProvider>,
+  );
+}
+
 describe('ProviderManagementSection Grok Build row (PAN-5078)', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
@@ -29,7 +40,7 @@ describe('ProviderManagementSection Grok Build row (PAN-5078)', () => {
 
   it('shows the Grok sign-in badge and the grok login help', async () => {
     const user = userEvent.setup();
-    render(
+    renderInPage(
       <ProviderManagementSection
         claudeAuth={null}
         codexAuth={undefined}
@@ -70,7 +81,7 @@ describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
     } as unknown as SettingsConfig;
     // The expanded Google row hosts the Antigravity panel, which reads its status with react-query (PAN-6434).
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DialogProvider>
         <ProviderManagementSection
           claudeAuth={null}
           codexAuth={undefined}
@@ -79,7 +90,7 @@ describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
           onOpenRouterApiKeySaved={vi.fn()}
           onSettingsChange={vi.fn()}
         />
-      </QueryClientProvider>,
+      </DialogProvider></QueryClientProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'Expand Google details' }));
     return { user, select: within(document.getElementById('provider-google')!).getByLabelText<HTMLSelectElement>(/^Default harness/) };
@@ -117,7 +128,7 @@ describe('ProviderManagementSection xAI API row (PAN-6367)', () => {
   });
 
   function renderSection(onSettingsChange = vi.fn()) {
-    render(
+    renderInPage(
       <ProviderManagementSection
         claudeAuth={null}
         codexAuth={undefined}

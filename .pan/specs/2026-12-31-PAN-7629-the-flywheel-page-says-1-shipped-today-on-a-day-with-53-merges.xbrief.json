@@ -1,0 +1,475 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T14:05:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7629: The Flywheel page says 1 shipped today, on a day with 53 merges",
+    "updated": "2026-12-31T14:03:29.112Z"
+  },
+  "plan": {
+    "id": "pan-7629",
+    "title": "The Flywheel page says 1 shipped today, on a day with 53 merges",
+    "status": "running",
+    "uid": "622ec9e1-d4b5-4772-aa03-213f386a7b33",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T14:05:00Z",
+    "updated": "2026-12-31T14:03:29.112Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7629",
+        "label": "PAN-7629",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flywheel",
+      "dashboard",
+      "git",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The Flywheel page and \"Landed this week\" read only the first-parent line of the default branch, and a pushed merge of origin/main into another branch hides every pull request before it.",
+      "Proposal": "One shared walk lists the commits that really landed; the Flywheel counts the different issues of their pull requests, and the project page reads the same list.",
+      "NonGoals": "- Do not change the other first-parent readers: mergeCommitsSince and changesBetween (cloister/factory-release-git.ts), and red-main.ts. They have the same weakness and need their own issue. The timelapse and arch-map follow the first parent on purpose.\n- Do not change how the Flywheel or an operator pushes merges to main.\n- Do not change the main scope of the conversation Changes tab; it stays first-parent on HEAD.\n- Do not recognize pull requests that landed with a rebase merge or in GitLab: their commit subjects carry no pull request number, and they are not counted today either.\n- Do not remove duplicate cards or timeline lines: two pull requests of one issue stay two cards.\n- Do not raise the 500-commit cap of the changes route, and do not leave the merge commits themselves out of \"Landed this week\".\n- Do not add a setting, a stored counter, a database read or a GitHub request."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The number counts different issues; a pull request without an issue counts as one of its own.",
+        "rationale": "PRD D-5: otherwise a project without ids in its titles shows 0 above a full list."
+      },
+      {
+        "summary": "A back-merge is recognized by its commit subject.",
+        "rationale": "PRD D-3: an unknown wording can undercount but never overcount."
+      },
+      {
+        "summary": "Merge-button merges and merge-train batches count too.",
+        "rationale": "PRD D-4: the issue asks for merges by Overdeck and by a person."
+      },
+      {
+        "summary": "The words on the page stay as they are.",
+        "rationale": "PRD D-6: with the corrected number they are true."
+      },
+      {
+        "summary": "\"Landed this week\" keeps counting commits, so a batch of three issues is one landed commit there.",
+        "rationale": "Its label and docs speak of commits; both numbers still come from the same list."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "shipped-today-issues",
+          "expected": "\"N shipped today\" is the number of issues whose pull request was merged since local midnight; a pull request without an issue counts as one.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the number of issues of the Flywheel's projects whose pull request was merged since midnight, local time"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "landed-week",
+            "criterion": "landed-week.ac1"
+          }
+        },
+        {
+          "id": "any-merger",
+          "expected": "A merge counts no matter who made it: Overdeck, the Flywheel or a person.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "also when Overdeck or a person merged them"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "flywheel-count",
+            "criterion": "flywheel-count.ac1"
+          }
+        },
+        {
+          "id": "one-issue-once",
+          "expected": "An issue with two pull requests merged today counts once.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "two pull requests of one issue"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "flywheel-count",
+            "criterion": "flywheel-count.ac2"
+          }
+        },
+        {
+          "id": "agrees-with-landed",
+          "expected": "The Flywheel's number and \"Landed this week\" on the project page never contradict each other.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same source as \"landed this week\" on the project page, so that the two never contradict each other"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "landed-week",
+            "criterion": "landed-week.ac1"
+          }
+        },
+        {
+          "id": "no-github",
+          "expected": "The number costs no request to GitHub.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No request to GitHub"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "flywheel-count",
+            "criterion": "flywheel-count.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "landed commits",
+          "owner": "landed-week",
+          "check": "One real repository whose tip is a back-merge, read by deriveFlywheelHealth and getProjectChanges: every shipped merge is in the project's commits"
+        },
+        {
+          "interface": "landed pull requests",
+          "owner": "landed-week",
+          "check": "In the same repository, the squash, merge-button and before-midnight pull requests give the exact issue count"
+        }
+      ],
+      "sizeJustification": "About 450 changed lines. 14 of the 27 files are tests and docs, most of the others change by a few lines. The issue asks that the Flywheel's number and \"Landed this week\" never contradict each other, so both readers must move to the shared walk together; sibling issues would ship that contradiction in between.",
+      "canonicalFilename": "2026-12-31-PAN-7629-the-flywheel-page-says-1-shipped-today-on-a-day-with-53-merges.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "landed-walk",
+        "title": "List the commits and pull requests that landed on a branch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7629",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/git/landed-commits.ts",
+            "packages/contracts/src/landed-pull-requests.ts",
+            "packages/contracts/src/index.ts",
+            "tests/unit/lib/git/landed-commits.test.ts",
+            "tests/unit/contracts/landed-pull-requests.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/git/landed-commits.test.ts tests/unit/contracts/landed-pull-requests.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "landed-commits.test.ts and landed-pull-requests.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "flywheel-count",
+            "landed-week"
+          ],
+          "owns": [
+            "decide which commits landed on a branch",
+            "read pull requests and issues from a commit subject"
+          ],
+          "interfaces": [
+            {
+              "name": "landed commits",
+              "expects": "landedCommits(log, branch) returns, newest first, every commit that landed on the branch in the log of landedLogArgs(ref, sinceIso), also those behind a merge of the default branch into another branch, and never the inner commits of a pull request merged with a merge commit"
+            },
+            {
+              "name": "landed pull requests",
+              "expects": "pullRequestsLandedBy(subject) returns one entry for each pull request the commit landed, with prNumber null only for a merge-train batch and issueId null when the subject names no issue"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7629.md: add the pure walk over the git log and the parser for the commits that land pull requests."
+        },
+        "items": [
+          {
+            "id": "landed-walk.ac1",
+            "title": "Given a real repository whose tip merged origin/main into another branch, when the log is walked, then landedCommits returns the pull requests behind that merge, also behind two such merges in a row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landed-walk.ac2",
+            "title": "Given a feature branch merged with a merge commit, when the log is walked, then landedCommits returns the merge commit and rejects the inner commits of the branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landed-walk.ac3",
+            "title": "Given a commit from before the start time that a merge of today brought in, when the log is walked, then landedCommits returns no entry for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landed-walk.ac4",
+            "title": "Given each back-merge wording of PRD D-3, the walk follows all parents; given \"Merge branch 'main-menu'\", it follows the first parent only and returns no inner commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landed-walk.ac5",
+            "title": "Given a squash, a merge-button, a merge-train batch and a plain subject, pullRequestsLandedBy returns the number and issue of each pull request, one entry for each issue of the batch, and an empty list for the plain subject",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flywheel-count",
+        "title": "The Flywheel page counts the issues shipped today",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7629",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/flywheel/health.ts",
+            "packages/contracts/src/flywheel-derived.ts",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelStatusPane.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelShippedToday.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelLaneBoard.tsx",
+            "src/dashboard/frontend/src/components/work/FlywheelSteps.tsx",
+            "tests/unit/lib/flywheel/health.test.ts",
+            "tests/unit/contracts/flywheel-derived-board.test.ts",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelShippedToday.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx",
+            "docs/FLYWHEEL.md",
+            "features/flywheel.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/flywheel/health.test.ts tests/unit/contracts/flywheel-derived-board.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/flywheel/__tests__/FlywheelShippedToday.test.tsx src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx src/components/flywheel/__tests__/FlywheelStatusPane.test.tsx src/pages/__tests__/FlywheelPage.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the two root test files and the four frontend test files pass",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "owns": [
+            "count the issues shipped today",
+            "show a merge that has no pull request number"
+          ],
+          "interfaces": [
+            {
+              "name": "landed commits",
+              "expects": "landedCommits(log, branch) returns, newest first, every commit that landed on the branch in the log of landedLogArgs(ref, sinceIso), also those behind a merge of the default branch into another branch, and never the inner commits of a pull request merged with a merge commit"
+            },
+            {
+              "name": "landed pull requests",
+              "expects": "pullRequestsLandedBy(subject) returns one entry for each pull request the commit landed, with prNumber null only for a merge-train batch and issueId null when the subject names no issue"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7629.md: read the landed commits in health.ts, count different issues, and show a batch without a pull request number."
+        },
+        "items": [
+          {
+            "id": "flywheel-count.ac1",
+            "title": "Given today's log with a squash, a merge-button merge and a merge-train batch of two issues, when the status is derived, then shipped.merges returns one entry for each pull request with its issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-count.ac2",
+            "title": "Given two pull requests of one issue, shippedIssueCount returns 1 and the Flywheel header renders \"1 shipped today\"; given one more pull request without an issue, it returns 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-count.ac3",
+            "title": "Given a merge from a batch, the timeline renders \"in a merge batch\" and the step card renders \"merge batch\", and no text \"PR #null\" appears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-count.ac4",
+            "title": "Given a repository without origin/<branch>, the deriver falls back to the local branch and returns its merges, and in no case is runGh called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-count.ac5",
+            "title": "docs/FLYWHEEL.md and features/flywheel.mdx state that the number counts issues whose pull request landed since local midnight, whoever merged it, and that a pull request without an issue counts as one; npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "landed-week",
+        "title": "Landed this week reads the same landed commits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7629",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/project-changes.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/bookkeepingCommits.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/useHomeData.ts",
+            "tests/unit/lib/flywheel/shipped-and-landed.test.ts",
+            "tests/unit/lib/overdeck/project-changes.test.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "features/mission-control.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7629.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/flywheel/shipped-and-landed.test.ts tests/unit/lib/overdeck/project-changes.test.ts tests/unit/lib/overdeck/conversation-changes.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/HomePane/HomeFacts.test.tsx src/components/Stage/HomePane/bookkeepingCommits.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three root test files and the two frontend test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "owns": [
+            "list the landed commits on the project page",
+            "prove that both numbers agree"
+          ],
+          "interfaces": [
+            {
+              "name": "landed commits",
+              "expects": "landedCommits(log, branch) returns, newest first, every commit that landed on the branch in the log of landedLogArgs(ref, sinceIso), also those behind a merge of the default branch into another branch, and never the inner commits of a pull request merged with a merge commit"
+            },
+            {
+              "name": "landed pull requests",
+              "expects": "pullRequestsLandedBy(subject) returns one entry for each pull request the commit landed, with prNumber null only for a merge-train batch and issueId null when the subject names no issue"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7629.md: let getProjectChanges list the landed commits, and prove on one real repository that both numbers agree."
+        },
+        "items": [
+          {
+            "id": "landed-week.ac1",
+            "title": "Given one real repository with a squash by a bot, a squash by a person, a merge-button merge, two pull requests of one issue, a pull request from before midnight and a back-merge as the tip, the Flywheel returns the exact number of issues merged since midnight, and every sha it ships appears in getProjectChanges",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landed-week.ac2",
+            "title": "Given pull requests behind a back-merge, getProjectChanges returns them with the conversation or agent that made them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landed-week.ac3",
+            "title": "Given 501 landed commits, getProjectChanges returns the newest 500; given none in the window, it returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landed-week.ac4",
+            "title": "The conversation Changes tab preserves its first-parent list: the main-scope cases of conversation-changes.test.ts pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landed-week.ac5",
+            "title": "Given a merge-button merge among the week's commits, the Landed this week fact renders it in the \"via PRs\" number; features/mission-control.mdx, docs/DASHBOARD-ARCHITECTURE.md and changelog.d/pan-7629.md state that merges of the default branch into another branch no longer hide commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "landed-walk",
+        "to": "flywheel-count",
+        "type": "blocks"
+      },
+      {
+        "from": "landed-walk",
+        "to": "landed-week",
+        "type": "blocks"
+      },
+      {
+        "from": "flywheel-count",
+        "to": "landed-week",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

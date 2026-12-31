@@ -72,9 +72,6 @@ const KNOWN_CALL_SITES = new Set([
   // PAN-6352: the account-switch move resumes a stopped stranded agent with no message (FR-9).
   'dashboard/server/services/claude-account-sessions.ts|resumeAgent: async (agentId) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId),',
   'dashboard/server/services/claude-account-sessions.ts|const resumed = await deps.resumeAgent(row.key);',
-  // PAN-6360 D-3: the continue note to a conversation moved after a refusal; a failed
-  // delivery is logged, and the refused turn's message is already in the resumed history.
-  'dashboard/server/services/claude-account-sessions.ts|const delivery = await deliverAgentMessage(conv.tmuxSession, message, \'claude-account-refusal-redrive\', resolveConversationDeliveryMethod(conv));',
   // PAN-5856: the continue message after the usage-limit menu is answered; success only
   // when delivered, and only a refusal before typing is retried (never a possible duplicate).
   // PAN-7651: the same call continues an agent whose connection to Claude broke, once for each break and keyed by it.
@@ -166,6 +163,8 @@ const KNOWN_CALL_SITES = new Set([
  * - `system`: Overdeck itself, with a text of its own.
  * - `gated`: other people too, and their words wait at the approval gate first.
  * - `not-held`: other people too, and it does not wait on purpose. A webhook runs what its owner set up (PAN-7881 D-6).
+ *   A chat with a managed bot takes the words of a person whom the operator let ask it. The bot can only read its folder
+ *   and answer, and every other step waits for the operator (PAN-8188, docs/managed-bots/authority.md).
  * - `open: <issue>`: other people, machines or apps too, and nothing waits yet. The issue closes it.
  *
  * For a new line, follow its callers. If a guest, a member, a machine or an app can reach it, it is open.
@@ -180,7 +179,7 @@ const DOORS = new Map<string, string>([
   ['lib/council/run.ts|import { startWorker as startRegisteredWorker } from \'../agents/worker/start.js\';', 'owner'],
   ['lib/council/run.ts|startWorker?: typeof startRegisteredWorker;', 'owner'],
   ['lib/overdeck/conversation-compact-send.ts|await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {}, origin: \'typed\' }),', 'owner'],
-  ['dashboard/server/routes/self-workers.ts|const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true });', 'system'],
+  ['dashboard/server/routes/self-workers.ts|const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId });', 'system'],
   ['dashboard/server/services/pull-request-watch-notifier.ts|const response = await handleConversationMessage(', 'system'],
   ['dashboard/server/services/usage-limit-hold.ts|await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),', 'system'],
   ['lib/cloister/merged-docker-cleanup-worker.ts|if (nextEligibleEntry()) startWorker();', 'system'],
@@ -207,6 +206,8 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/services/rally-delegation-service.ts|launch: launchIssueCommand,', 'gated'],
   ['dashboard/server/routes/trigger-hooks.ts|await handleConversationMessage(conversationName, { message }, {', 'not-held'],
   ['dashboard/server/routes/trigger-hooks.ts|startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),', 'not-held'],
+  ['dashboard/server/services/managed-bots/chats-resume.ts|const [{ resolveSessionFile, decodeDoorResponse }, { handleConversationMessage }] = await Promise.all([doors(), import(\'../../../../lib/overdeck/conversation-message.js\')]);', 'not-held'],
+  ['dashboard/server/services/managed-bots/chats-resume.ts|return decodeDoorResponse(await handleConversationMessage(name, { message, ...(steer ? { deliverAs: \'steer\' } : {}) }, { resolveSessionFile, generateAiTitle: async () => {} }));', 'not-held'],
   ['dashboard/server/routes/team-member.ts|spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;', 'open: PAN-7885'],
   ['dashboard/server/routes/team-member.ts|spawn: (input) => spawnIssueAgentForRoute(input),', 'open: PAN-7885'],
   ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'open: PAN-7885'],
@@ -219,6 +220,7 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/routes/machines-work.ts|create: async (body) => readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|spawn: spawnIssueAgentForRoute,', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|start: startWorker,', 'open: PAN-7886'],
+  ['dashboard/server/routes/workers.ts|const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential));', 'open: PAN-7886'],
   ['dashboard/server/routes/workers.ts|start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }> = startWorker,', 'open: PAN-7886'],
   ['dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);', 'open: PAN-7886'],
   ['dashboard/server/services/conversation-message-door.ts|handleConversationMessage(name, body, {', 'open: PAN-7886'],
@@ -303,7 +305,7 @@ const COMMENT_READERS = new Map<string, string>([
   ['dashboard/server/services/linear-client.ts|const commentsConn = await issue.comments();', 'adapter'],
   ['dashboard/server/services/linear-client.ts|getComments: (...args) => getLinearClient().getComments(...args),', 'adapter'],
   ['lib/cloister/author-replies.ts|deps.gh([\'api\', \'--paginate\', \'--slurp\', `repos/${pr.repo}/issues/${pr.number}/comments?per_page=100&since=${encodeURIComponent(since)}`], commentLines),', 'pull-request'],
-  ['lib/cloister/coderabbit-feedback.ts|const reply = `   \\`gh api repos/${event.repo}/pulls/${event.prNumber}/comments/<thread id>/replies -f body="<reason>"\\``;', 'pull-request'],
+  ['lib/cloister/coderabbit-feedback.ts|: `   \\`gh api repos/${event.repo}/pulls/${event.prNumber}/comments/<thread id>/replies -f body="<reason>"\\``;', 'pull-request'],
   ['lib/cloister/coderabbit-ingestion.ts|[\'api\', `repos/${owner}/${repo}/pulls/${prNumber}/comments?per_page=100`],', 'pull-request'],
   ['lib/cloister/coderabbit-ingestion.ts|\'api\', \'--paginate\', \'--slurp\', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,', 'pull-request'],
   ['lib/cloister/coderabbit-ingestion.ts|\'api\', \'--paginate\', \'--slurp\', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`, #2', 'pull-request'],
@@ -323,6 +325,9 @@ const COMMENT_READERS = new Map<string, string>([
   ['lib/github-issue-comments.ts|githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody(\'PATCH\', body)),', 'no-text'],
   ['lib/github-issue-comments.ts|const comment = await readNow<{ body?: string | null }>(\'comment read\', `${repoPath(owner, repo)}/issues/comments/${commentId}`);', 'no-text'],
   ['lib/github-issue-comments.ts|`${repoPath(owner, repo)}/issues/${number}/comments`,', 'no-text'],
+  // PAN-8090: compares commits and pull request texts with the ticket. The refusal names the place, never the text.
+  ['lib/projects/ticket-text.ts|[\'issue\', \'view\', String(found.number), \'--repo\', `${found.owner}/${found.repo}`, \'--json\', \'title,body,comments\'],', 'no-text'],
+  ['lib/launcher-git-guard-private-tickets.ts|\'        */pulls/*|*/issues/*|*/comments/*|*/contents/*|*/git/*)\',', 'no-text'],
   ['lib/launcher-gh-review-reads.ts|\'        */comments/*|*/reviews/*|*/timeline/*|*/discussions/*) _overdeck_gh_refuse_text ;;\',', 'no-text'],
   ['lib/lifecycle/close-out-write.ts|const { data } = await ask(\'query($id:ID!){node(id:$id){...on Issue{state labels(first:100){nodes{id}} comments(last:100){nodes{body}}}}}\', { id: write.issueNodeId });', 'no-text'],
   ['lib/tracker/jira-request.ts|call(\'GET\', `/issue/${KEY}/comment`, { orderBy: /^-?created$/, maxResults: PAGE }),', 'no-text'],

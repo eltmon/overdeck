@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-8272",
+  "created": "2026-12-31T05:50:08.196Z",
+  "updated": "2026-12-31T05:55:37.505Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "rosewood-corners": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8272",
+      "claimedAt": "2026-12-31T05:50:08.196Z",
+      "doneAt": "2026-12-31T05:55:37.505Z"
+    },
+    "rosewood-corners.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T05:55:37.505Z"
+    },
+    "rosewood-corners.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T05:55:37.505Z"
+    },
+    "rosewood-corners.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T05:55:37.505Z"
+    },
+    "rosewood-corners.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T05:55:37.505Z"
+    },
+    "rosewood-corners.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T05:55:37.505Z"
+    }
+  }
+}

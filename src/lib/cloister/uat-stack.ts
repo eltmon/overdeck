@@ -27,6 +27,7 @@ import {
 } from '../overdeck/merge-sync.js';
 import { findProjectByPath } from '../projects.js';
 import { workspaceComposeArgs } from '../workspace-manager/docker.js';
+import { prepareStackNetworks } from '../workspace/stack-subnets.js';
 
 /**
  * The `-f`, `-p` and `--profile ui` prefix every UAT stack docker call
@@ -104,6 +105,7 @@ function defaultDeps(): UatStackDeps {
         : { ok: false, error: result.step.error ?? 'devcontainer render failed' };
     },
     composeUp: async (composeFile, projectName) => {
+      await prepareStackNetworks({ composeFile, projectName });
       await compose([...uatComposeArgs(composeFile, projectName), 'up', '-d', '--build'], dirname(composeFile));
     },
     composeDown: async (composeFile, projectName) => {

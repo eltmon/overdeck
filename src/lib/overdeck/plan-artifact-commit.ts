@@ -28,6 +28,7 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { gitEnvForWorkspaceDir } from '../git/trusted-git-env.js';
 import { throughGitDoor } from '../network/git-network.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
+import { planStaysOutOfGit } from '../projects/plan-place.js';
 import { execFileOnce, execFileRead } from '../spawn-helper/client.js';
 import type { Side } from './combine-values.js';
 import { combineOrderIndex, combinePlanFile, ORDERS_DIR, ORDERS_INDEX_PATH } from './plan-files-combine.js';
@@ -112,12 +113,14 @@ export async function commitPlanArtifacts(
  * (no git runs there, and no update or push touches it), and any other plan home
  * inside the workspace that is no root is refused. The approve route's rebase
  * passes its workspace root (PAN-6735).
+ * An issue whose plan stays out of git (PAN-8090) has nothing to commit here.
  */
 export async function commitPendingIssueArtifacts(
   workspacePath: string,
   issueId: string,
   gitRoots?: ReadonlyArray<{ readonly dir: string; readonly gitEnv: NodeJS.ProcessEnv }>,
 ): Promise<void> {
+  if (planStaysOutOfGit(issueId)) return;
   const planHome = resolvePlanHome(workspacePath);
   const paths = [join('.pan', 'continues'), join('.pan', 'specs')].filter((p) => existsSync(join(planHome, p)));
   if (paths.length === 0) return;

@@ -1,4 +1,4 @@
-import { countNeedsYou } from '@overdeck/contracts'
+import { countNeedsYou, pullRequestsLandedBy } from '@overdeck/contracts'
 import { keptWords, SCAN_WORDS, type ProjectScanGap } from '../../CommandDeck/projectScan'
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
@@ -8,7 +8,7 @@ import { useMoneyFormat } from '../../../lib/displayCurrency'
 import type { AgentsWorking, WorkingRole } from '../../../lib/selectors/agentsWorking'
 import type { ProjectNeedsYou } from '../../../lib/selectors/needsYou'
 import { Money } from '../../shared/Money'
-import { isBookkeepingCommit, VIA_PR } from './bookkeepingCommits'
+import { isBookkeepingCommit } from './bookkeepingCommits'
 import styles from './home.module.css'
 
 /** The API returns at most this many commits (MAX_PROJECT_COMMITS). */
@@ -18,7 +18,7 @@ export function landedSummary(commits: readonly ProjectCommit[]): { count: numbe
   const work = commits.filter((commit) => !isBookkeepingCommit(commit))
   return {
     count: work.length,
-    viaPrs: work.filter((commit) => VIA_PR.test(commit.subject)).length,
+    viaPrs: work.filter((commit) => pullRequestsLandedBy(commit.subject).length > 0).length,
     // The read stops at the cap, so the filtered count is then a lower bound (D-2).
     capped: commits.length >= COMMIT_CAP,
   }
@@ -51,8 +51,8 @@ export interface HomeFactsProps {
   needsYouGap?: ProjectNeedsYouGap
   /** PAN-7795: a source of the list is missing, and it can hide items of any project, also when `needsYouGap` names the project's own gap. */
   sourceMissing?: boolean
-  /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
-  inReview: { count: number; prNumbers: number[]; scan?: ProjectScanGap; keptAt?: string }
+  /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. "–" (PAN-8285): the lane has only blank places. */
+  inReview: { count: number | '–'; prNumbers: number[]; scan?: ProjectScanGap; keptAt?: string }
   /** PAN-7680: the project was not checked lately, so no zero from its data may stand without this age. */
   gap?: GapAge | null
   changes: { data?: ProjectChanges; isLoading: boolean; isError: boolean }
@@ -161,7 +161,7 @@ function landedFact({ data, isError }: HomeFactsProps['changes'], isOld: boolean
  * and the band must not switch layout when it arrives (D-6).
  */
 function isQuiet({ agents, needsYou, inReview, changes }: Pick<HomeFactsProps, 'agents' | 'needsYou' | 'inReview' | 'changes'>): boolean {
-  if (agents.count > 0 || needsYou.here.length > 0 || inReview.count > 0 || inReview.scan) return false
+  if (agents.count > 0 || needsYou.here.length > 0 || inReview.count !== 0 || inReview.scan) return false
   if (changes.isError || !changes.data) return false
   const { count, capped } = landedSummary(changes.data.commits)
   return count === 0 && !capped
@@ -250,7 +250,7 @@ export function HomeFacts({
         value={inReview.count === 0 && inReview.scan && !inReview.keptAt ? '–' : inReview.count}
         word="in review"
         caption={inReview.scan && inReview.keptAt ? keptWords(inReview.scan, inReview.keptAt) : inReview.count === 0 && inReview.scan ? SCAN_WORDS[inReview.scan].short : inReview.count === 0 && age ? age : inReviewSub(inReview.prNumbers)}
-        color={zeroMuted(inReview.count)}
+        color={zeroMuted(inReview.count === '–' ? 0 : inReview.count)}
         onClick={onInReview}
       />
       <Fact label="Landed this week" {...landedFact(changes, Boolean(gap))} onClick={onLanded} />

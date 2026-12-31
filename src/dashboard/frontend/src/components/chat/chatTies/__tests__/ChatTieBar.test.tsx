@@ -54,6 +54,35 @@ describe('ChatTieBar', () => {
     ]);
   });
 
+  describe('the messages that wait (PAN-8249)', () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
+    const BOB = { at: ago(4), writer: 'Bob', words: 'why is CI red?' };
+    const MIA = { at: ago(2), writer: 'Mia', words: '' };
+
+    it('are counted with the age of the oldest, and listed when they are opened', async () => {
+      ties = [{ ...DESIGN, waiting: 2, queue: [BOB, MIA] }];
+      await show();
+      const summary = await screen.findByText('2 messages wait for their turn, the oldest for 4 min');
+      expect(summary.closest('details')!.open).toBe(false);
+      const rows = summary.closest('details')!.querySelectorAll('li');
+      expect([...rows].map((row) => row.textContent)).toEqual(['Bob: "why is CI red?" · 4 min', 'Mia: a message without text · 2 min']);
+    });
+
+    it('one message alone', async () => {
+      ties = [{ ...DESIGN, waiting: 1, queue: [BOB] }];
+      await show();
+      expect(await screen.findByText('1 message waits for its turn, for 4 min')).not.toBeNull();
+    });
+
+    it.each([['an empty queue', { queue: [] }], ['an older server', { waiting: 2 }]])('nothing for %s', async (_name, more) => {
+      ties = [{ ...DESIGN, ...more }];
+      await show();
+      await waitFor(() => expect(bar()).not.toBeNull());
+      expect(bar()!.querySelector('details')).toBeNull();
+      expect(bar()!.textContent).not.toContain('turn');
+    });
+  });
+
   it('offers it for a Google Chat space, not for Slack', async () => {
     await show();
     const button = await screen.findByRole('button', { name: /Send an answer again/ });
