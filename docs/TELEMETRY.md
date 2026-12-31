@@ -323,6 +323,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agent-directory/log/:id/cancel`
 - `/api/agent-directory/log/export.jsonl`
 - `/api/agent-directory/log/summary`
+- `/api/agent-directory/match`
 - `/api/agent-directory/targets`
 - `/api/agent-isolation/settings`
 - `/api/agent-requests`
@@ -1074,6 +1075,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `list_scheduled`
 - `list_skill_packs`
 - `list_workers`
+- `match_capability`
 - `memory_add`
 - `memory_search`
 - `prepare_chat_message`

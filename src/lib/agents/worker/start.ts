@@ -19,6 +19,7 @@
  *
  * Every start has a row in the delegation log (PAN-8211, `fleet/log-ledger.ts`), a refused one too.
  * The row is asked once more just before the worktree: a delegation canceled by then starts nothing.
+ * So is the match of a request with required capabilities (PAN-8208, `confirm`).
  *
  * `chrome` starts a Chrome helper (PAN-7838, `./chrome.ts`): always read-only, so no worktree.
  */
@@ -65,6 +66,8 @@ export interface StartWorkerOptions {
   delegationId?: string | null;
   /** PAN-8191: set by `work-supervise.ts` only. Without it a worker has that of the worker that started it. */
   work?: WorkerWork;
+  /** PAN-8208: asked just before the launch. It throws when the worker may not take this work any more (`fleet/match-guard.ts`). */
+  confirm?: () => Promise<void>;
 }
 
 export interface StartedWorker {
@@ -273,6 +276,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, 
   let branch: string | null = null;
   try {
     await (deps.reserveBudget ?? defaultReserveBudget)({ id, issueId, model });
+    await options.confirm?.();
     if (!ledger.admit(options.delegationId ?? null, id)) throw new DelegationCanceledError();
     // Before the launch: the launcher reads it.
     if (options.chrome) await writeFile(chromeHelperMarker(id), '');

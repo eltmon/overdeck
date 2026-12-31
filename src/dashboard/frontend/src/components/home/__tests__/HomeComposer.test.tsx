@@ -800,3 +800,30 @@ describe('HomeComposer on a default model that is no longer offered (PAN-8044)',
     expect(JSON.parse(String(post![1]!.body)).model).toBe('gpt-6.2-sol');
   });
 });
+
+/** PAN-8267: the stored model of a gateway that answers slowly. */
+it('keeps a stored gateway model from the first list to the late one', async () => {
+  const MODEL = 'custom:acme/late';
+  localStorage.setItem('conv-composer-model', MODEL);
+  const others = globalThis.fetch;
+  let answerWait!: (response: Response) => void;
+  let isAnswered = false;
+  const complete = { custom: [{ id: MODEL, name: 'Late row', baseName: 'Late row', costPer1MTokens: null }] };
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === '/api/settings/available-models?wait=gateways') return new Promise<Response>((resolve) => { answerWait = resolve; });
+    if (url !== '/api/settings/available-models') return others(input, init);
+    return Promise.resolve(isAnswered ? Response.json(complete) : Response.json({ anthropic: [{ id: 'claude-opus-4-6', name: 'Claude Opus 4.6', costPer1MTokens: 15 }] }, { headers: { 'x-overdeck-gateways-pending': '1' } }));
+  }));
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  renderWithProviders(<HomeComposer />);
+  expect(await screen.findByRole('button', { name: new RegExp(MODEL) })).toBeInTheDocument();
+  isAnswered = true;
+  answerWait(Response.json(complete));
+  expect(await screen.findByRole('button', { name: /Late row/ })).toBeInTheDocument();
+  await settle();
+  typeText('hello');
+  pressEnter();
+  await waitFor(() => expect(conversationPosts()).toHaveLength(1));
+  expect(JSON.parse(String(conversationPosts()[0]![1]!.body))).toMatchObject({ model: MODEL });
+});

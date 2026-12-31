@@ -196,6 +196,8 @@ function defaultConversationResponse(method: string, url: string): Response | un
   if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   // PAN-7880: the bar above the composer reads the connected chat spaces.
   if (method === 'GET' && url === '/api/anywhere/chat-ties') return Response.json({ ties: [] });
+  // PAN-8208: the line about the newest delegation of the conversation.
+  if (method === 'GET' && url.startsWith('/api/agent-directory/log?callerId=')) return Response.json({ records: [], nextCursor: null });
   return undefined;
 }
 

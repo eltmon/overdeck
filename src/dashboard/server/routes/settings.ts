@@ -1,4 +1,3 @@
-import { getAvailableModelsWithOpenCodeApi } from '../../../lib/settings-model-catalog.js';
 import { jsonResponse } from "../http-helpers.js";
 /**
  * Settings route module — Effect HttpRouter.Layer (PAN-428 B15)
@@ -51,7 +50,7 @@ import { getConversationSearchStatus } from '../services/conversation-search-sta
 import { servedPageAnswer } from '../services/page-status-wake.js';
 import { conversationSearchReindexRouteLayer } from './conversation-search-reindex.js';
 import { a2aAgentsRouteLayer } from './a2a-agents.js';
-import { settingsGatewayRouteLayer } from './settings-gateways.js';
+import { answerAvailableModels, settingsGatewayRouteLayer } from './settings-gateways.js';
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
 
@@ -139,10 +138,10 @@ const getSettingsRoute = HttpRouter.add(
 const getAvailableModelsRoute = HttpRouter.add(
   'GET',
   '/api/settings/available-models',
-  httpHandler(Effect.tryPromise({
-    try: async () => jsonResponse(await getAvailableModelsWithOpenCodeApi()),
+  httpHandler(Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => Effect.tryPromise({
+    try: () => answerAvailableModels(request.url),
     catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-  })),
+  }))),
 );
 
 // ─── Route: GET /api/settings/optimal-defaults ───────────────────────────────
