@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8191",
   "created": "2026-12-31T21:42:57.377Z",
-  "updated": "2026-12-31T22:10:59.948Z",
+  "updated": "2026-12-31T22:11:06.733Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "supervise.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T22:10:59.948Z"
+    },
+    "send": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8191",
+      "claimedAt": "2026-12-31T22:11:06.733Z"
     }
   }
 }
