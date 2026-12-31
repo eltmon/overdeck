@@ -140,7 +140,7 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('renders the TTS control in the top bar between the health dot and the theme toggle, at every width (PAN-6650)', () => {
+  it('renders the TTS control in the top bar between the health dot and the theme toggle, outside the exception chips (PAN-6650)', () => {
     renderChrome();
     const topbar = screen.getByTestId('topbar');
     expect(within(topbar).getByTestId('mock-tts-control')).toBeInTheDocument();

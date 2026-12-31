@@ -152,8 +152,10 @@ export function AppChrome({
         {/* PAN-8327: a size container decides whether the crumb or the search box gives way. It has no
             width of its own, so its minimum widths keep both clear of the signs on the right: the search
             box's icon (42 px) and the gap before it (54 = 42 + 12, 38 = 26 + 12). Below 640 px it is the
-            search box's padding and border (10 px), or the agents button covers the icon. */}
-        <div className="@container/middle flex min-w-[10px] flex-1 items-center gap-2 sm:min-w-[26px] sm:gap-3 md:min-w-[38px] min-[900px]:min-w-[54px]">
+            search box's padding and border (10 px), or the agents button covers the icon.
+            PAN-8332: a bar that gives way (`data-out`) makes real room: the search box keeps 26 px (from
+            900 px 42 px), and from 768 px the crumb keeps 80 px (118 = 26 + 12 + 80, 134 = 42 + 12 + 80). */}
+        <div className="@container/middle flex min-w-[10px] flex-1 items-center gap-2 sm:min-w-[26px] sm:gap-3 md:min-w-[38px] min-[900px]:min-w-[54px] group-[[data-out]]/topbar:min-w-[26px] md:group-[[data-out]]/topbar:min-w-[118px] min-[900px]:group-[[data-out]]/topbar:min-w-[134px]">
           <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
 
           <button
@@ -170,13 +172,13 @@ export function AppChrome({
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 group-data-[out~=padding]/topbar:gap-1">
           <AgentsMenu />
           <NeedsYouIndicator />
           <ToApproveIndicator />
           <ResumeOfferButton />
           {/* Exception chips: each renders only while its condition is true (E-D9). */}
-          <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden">
+          <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden group-data-[out~=chips]/topbar:hidden">
             <DeaconFrozenChip />
             <StoppedAgentsBanner variant="pill" />
             {/* PAN-6362: sessions blocked on the old Claude account after a /login (PAN-6352). */}
@@ -203,10 +205,13 @@ export function AppChrome({
               <ShutdownSystemControl />
             </HealthSection>
           </TopBarHealth>
-          {/* PAN-6650: always-visible TTS mute, volume and settings. */}
-          <TtsControl />
-          <ThemeToggleButton />
-          <ActivityFeedButton open={isSessionFeedSidebarOpen} onToggle={onToggleSessionFeedSidebar} />
+          {/* PAN-6650: TTS mute, volume and settings, in the bar while it has room (PAN-8332). The class
+              stands on this wrapper: on a control it would hide the health menu's copy too. */}
+          <div data-testid="topbar-quiet-controls" className="flex items-center gap-1.5 group-data-[out~=quiet]/topbar:hidden">
+            <TtsControl />
+            <ThemeToggleButton />
+          </div>
+          <ActivityFeedButton open={isSessionFeedSidebarOpen} onToggle={onToggleSessionFeedSidebar} className="group-data-[out~=feed]/topbar:hidden" />
         </div>
       </div>
     </>

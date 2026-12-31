@@ -53,7 +53,7 @@ export function LowCostModePill({ onOpenSettings, variant = 'pill' }: {
       <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
       {/* PAN-6977: low-cost mode is on by default, so below 1280 px the pill keeps only its icons and the top bar crumb keeps its room.
           PAN-8327: beside the network notice it does so below 1760 px, so that the version keeps its place. */}
-      <span className={variant === 'pill' ? 'max-xl:hidden group-has-[[data-testid=network-status-chip]]/topbar:max-[1759px]:hidden' : undefined}>Low-cost mode</span>
+      <span className={variant === 'pill' ? 'max-xl:hidden group-has-[[data-testid=network-status-chip]]/topbar:max-[1759px]:hidden group-data-[out~=chip-words]/topbar:hidden' : undefined}>Low-cost mode</span>
       <AlertCircle className="h-3.5 w-3.5 text-muted-foreground/70" aria-hidden="true" />
     </button>
   );
