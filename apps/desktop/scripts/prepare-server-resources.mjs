@@ -36,6 +36,11 @@
  * server/node_modules, so its size counts toward the npm tarball — see the
  * packaging guards).
  *
+ * After each install, the files that the app never reads are removed
+ * (prune-packages.mjs, PAN-8227) and every package is loaded once. With
+ * --all-platforms, which the npm package uses, server/ keeps the native binaries
+ * of every platform.
+ *
  * Prerequisite: `npm run build` at the repo root.
  */
 
@@ -59,6 +64,7 @@ import { fileURLToPath } from "node:url";
 import { scanImportClosure } from "./import-closure.mjs";
 import { HOOK_BUNDLES } from "../../../scripts/package-files.mjs";
 import { findForbiddenPackages, SERVER_SKIP_PACKAGES, withRequiredServerPackages } from "./package-policy.mjs";
+import { pruneUnreadPackageFiles } from "./prune-packages.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const desktopDir = join(__dirname, "..");
@@ -67,6 +73,9 @@ const distDashboard = join(repoRoot, "dist/dashboard");
 const serverDir = join(desktopDir, "server");
 const distRoot = join(repoRoot, "dist");
 const cliDir = join(desktopDir, "cli");
+const hostTarget = { platform: process.platform, arch: process.arch };
+// The npm package is built once, on Linux, and runs on macOS and Windows too.
+const serverTarget = process.argv.includes("--all-platforms") ? null : hostTarget;
 
 // ─── Preflight ────────────────────────────────────────────────────────────────
 
@@ -160,6 +169,31 @@ const removeSourceMaps = (dir) => {
     if (entry.isDirectory()) removeSourceMaps(entryPath);
     else if (entry.isFile() && entry.name.endsWith(".map")) rmSync(entryPath);
   }
+};
+
+const pruneNodeModules = (runtimeDir, label, target) => {
+  const { files, bytes } = pruneUnreadPackageFiles(join(runtimeDir, "node_modules"), target);
+  console.log(`[prepare-server] Removed ${files} unread files (${(bytes / 1e6).toFixed(1)} MB) from ${label}/node_modules`);
+};
+
+const checkPackagesLoad = (runtimeDir, label) => {
+  const script = join(runtimeDir, "check-packages-load.mjs");
+  cpSync(join(__dirname, "check-packages-load.mjs"), script);
+  try {
+    execFileSync(createRequire(join(desktopDir, "package.json"))("electron"), [script], {
+      cwd: runtimeDir,
+      stdio: "inherit",
+      timeout: 120_000,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    });
+    console.log(`[prepare-server] Verified: every package in ${label}/node_modules loads under Electron`);
+  } catch (error) {
+    console.error(`[prepare-server] the load check of ${label}/node_modules failed under Electron: ${error?.message ?? error}`);
+    process.exitCode = 1;
+  } finally {
+    rmSync(script, { force: true });
+  }
+  if (process.exitCode) process.exit(process.exitCode);
 };
 
 // ─── Stage the PTY supervisor (PAN-2592) ──────────────────────────────────────
@@ -331,6 +365,7 @@ if (forbiddenServerPackages.length > 0) {
   process.exit(1);
 }
 console.log("[prepare-server] Verified: server/node_modules has no onnxruntime / @huggingface/transformers");
+pruneNodeModules(serverDir, "server", serverTarget);
 
 const desktopRequire = Module.createRequire(join(desktopDir, "package.json"));
 
@@ -420,6 +455,8 @@ try {
   process.exit(1);
 }
 
+checkPackagesLoad(serverDir, "server");
+
 // ─── Stage the pan CLI runtime (PAN-2768) ────────────────────────────────────
 
 const distCli = join(distRoot, "cli");
@@ -478,6 +515,8 @@ console.log(
 console.log("[prepare-server] Installing CLI externalized deps...");
 installDependencies(cliDir);
 removeSourceMaps(cliDir);
+pruneNodeModules(cliDir, "cli", hostTarget);
+checkPackagesLoad(cliDir, "cli");
 
 {
   const smokeRoot = mkdtempSync(join(OS.tmpdir(), "overdeck-cli-smoke-"));
