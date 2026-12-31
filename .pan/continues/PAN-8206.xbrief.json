@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8206",
   "created": "2026-12-31T20:26:02.610Z",
-  "updated": "2026-12-31T20:48:33.351Z",
+  "updated": "2026-12-31T20:48:34.347Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "receive.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T20:48:33.350Z"
+    },
+    "grants": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8206",
+      "claimedAt": "2026-12-31T20:48:34.347Z"
     }
   }
 }
