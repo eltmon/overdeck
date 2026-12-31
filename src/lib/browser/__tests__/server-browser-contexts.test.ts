@@ -21,6 +21,7 @@ import {
 } from "../server-browser-contexts.js";
 
 const launches = vi.hoisted(() => ({
+  dropPushSubscriptions: vi.fn<(directory: string) => Promise<void>>().mockResolvedValue(undefined),
   launch: vi.fn<BrowserType["launch"]>(),
   persistent: vi.fn<BrowserType["launchPersistentContext"]>(),
   mkdir: vi.fn().mockResolvedValue(undefined),
@@ -31,6 +32,7 @@ const launches = vi.hoisted(() => ({
 vi.spyOn(chromium, "launch").mockImplementation(launches.launch);
 vi.spyOn(chromium, "launchPersistentContext").mockImplementation(launches.persistent);
 vi.mock("node:fs/promises", () => ({ mkdir: launches.mkdir, chmod: launches.chmod, rm: launches.rm, readdir: launches.readdir }));
+vi.mock("../network/profile-preferences.js", () => ({ dropPushSubscriptions: launches.dropPushSubscriptions }));
 
 const makeContext = () => {
   const events = new NodeEvents.EventEmitter();
@@ -91,6 +93,7 @@ beforeEach(() => {
   launches.persistent.mockReset();
   launches.mkdir.mockClear();
   launches.rm.mockClear();
+  launches.dropPushSubscriptions.mockReset().mockResolvedValue(undefined);
 });
 
 describe("ServerBrowserContexts", () => {
@@ -198,6 +201,51 @@ describe("ServerBrowserContexts", () => {
     }
   });
 
+  // PAN-8201 D-1: no web push, and only one blink-features switch.
+  it("launches every browser without the Push API and without naming Safe Browsing", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    launches.launch.mockImplementation(async () => makeBrowser() as unknown as Browser);
+    const pool = new ServerBrowserContexts({ ...options(), linkedProxy: async () => 1080, prepareLinkedPartition: async () => {} });
+    await pool.contextFor("default");
+    await pool.contextFor("agents");
+    await pool.contextFor("default", undefined, { kind: "linked", environmentId: "env-fly" });
+    await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+    const launched = [...launches.persistent.mock.calls.map(([, launch]) => launch), ...launches.launch.mock.calls.map(([launch]) => launch)];
+    expect(launched).toHaveLength(4);
+    for (const launch of launched) {
+      const args = launch?.args ?? [];
+      expect(args.filter((arg) => arg.startsWith("--disable-blink-features="))).toEqual([
+        "--disable-blink-features=AutomationControlled,PushMessaging",
+      ]);
+      expect(args.filter((arg) => /safe.?browsing/i.test(arg))).toEqual([]);
+    }
+    await pool.close();
+  });
+
+  // PAN-8201 D-2: stored subscriptions go before Chromium starts.
+  it("removes stored push subscriptions before a local or linked partition launches, and opens it when that fails", async () => {
+    const order: string[] = [];
+    launches.dropPushSubscriptions.mockImplementation(async (directory) => {
+      order.push(`drop ${directory}`);
+      throw new Error("EACCES");
+    });
+    launches.persistent.mockImplementation(async (directory) => {
+      order.push(`launch ${directory}`);
+      return makeContext() as unknown as BrowserContext;
+    });
+    const pool = new ServerBrowserContexts({ ...options(), linkedProxy: async () => 1080, prepareLinkedPartition: async () => {} });
+    await pool.contextFor("default");
+    await pool.contextFor("default", undefined, { kind: "linked", environmentId: "env-fly" });
+    const linked = `/test/profiles/default@${environmentHash("env-fly")}`;
+    expect(order).toEqual([
+      "drop /test/profiles/default",
+      "launch /test/profiles/default",
+      `drop ${linked}`,
+      `launch ${linked}`,
+    ]);
+    await pool.close();
+  });
+
   // PAN-6048 D-2, D-5: extension launch flags only for eligible persistent partitions.
   it("launches eligible partitions extension-capable and Incognito, Agents and the shared browser without it", async () => {
     launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
@@ -293,6 +341,39 @@ describe("ServerBrowserContexts", () => {
     await expect(pool.contextFor("default", "agent")).rejects.toBe(diagnosed);
     expect(diagnose).toHaveBeenCalledExactlyOnceWith("/test/chromium", expect.any(Error));
     expect(launches.launch).not.toHaveBeenCalled();
+  });
+
+  // PAN-8201: a failed launch leaves its output in the engine log, and diagnose still reads all of it.
+  it("gives a failed launch to the engine log before diagnosing the same cause", async () => {
+    const cause = new Error("launch failed\nBrowser logs:\nsandboxing failed");
+    launches.persistent.mockRejectedValue(cause);
+    const order: unknown[] = [];
+    const engineLog = {
+      attach: vi.fn(() => true),
+      launchFailed: vi.fn((failure: unknown, name: string) => void order.push(["log", failure, name])),
+    };
+    const diagnose = vi.fn(async (_executable: string, failure: unknown) => {
+      order.push(["diagnose", failure]);
+      return undefined;
+    });
+    const pool = new ServerBrowserContexts({ ...options(), engineLog, diagnose });
+    await expect(pool.contextFor("p-1")).rejects.toBe(cause);
+    expect(order).toEqual([["log", cause, "p-1"], ["diagnose", cause]]);
+    expect(engineLog.attach).not.toHaveBeenCalled();
+    await pool.close();
+  });
+
+  it("attaches each process to the engine log under its profile, or as shared", async () => {
+    const human = makeContext();
+    const browser = makeBrowser();
+    launches.persistent.mockResolvedValue(human as unknown as BrowserContext);
+    launches.launch.mockResolvedValue(browser as unknown as Browser);
+    const engineLog = { attach: vi.fn(() => false), launchFailed: vi.fn() };
+    const pool = new ServerBrowserContexts({ ...options(), engineLog });
+    await expect(pool.contextFor("default")).resolves.toBe(human);
+    await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+    expect(engineLog.attach.mock.calls).toEqual([[human, "default"], [browser, "shared"]]);
+    await pool.close();
   });
 
   it("creates no launcher for a profile whose storage cannot be created", async () => {
