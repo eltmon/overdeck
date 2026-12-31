@@ -56,6 +56,7 @@ import {
   revokeManagedBotGrant,
   stopManagedBotJobs,
 } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import { MANAGED_BOT_TOOL_CALL, managedBotToolOfGrant } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import { listManagedBotNotes, listWaitingManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { getManagedBot, listManagedBots } from '../../../../lib/overdeck/managed-bot-records.js';
 import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-runner.js';
@@ -221,6 +222,11 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
     return null;
   }
 
+  function toolOf({ action, resource }: ManagedBotEffect): ManagedBotWaitingEffect['tool'] {
+    const tool = action === MANAGED_BOT_TOOL_CALL ? managedBotToolOfGrant(resource) : null;
+    return tool && { vendor: tool.vendor, operation: tool.operation, account: tool.accountId };
+  }
+
   function waitingView(effect: ManagedBotEffect): ManagedBotWaitingEffect[] {
     const chain = managedBotJobChain(effect.jobId);
     const [root] = chain;
@@ -230,6 +236,7 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
       effect, principal: root.principal, source: root.source, projectKey: own.projectKey,
       hostLabel: getManagedBot(effect.botId)?.hostLabel ?? effect.hostId,
       chain: chain.map(({ jobId, botId }) => ({ jobId, botId, botName: getManagedBot(botId)?.name ?? botId })),
+      tool: toolOf(effect),
       grant: root.principal.kind === 'operator' ? null : liveManagedBotGrant(root.botId, root.principal, deps.now()),
     }];
   }

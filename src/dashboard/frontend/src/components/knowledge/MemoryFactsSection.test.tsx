@@ -13,8 +13,8 @@ function fact(id: string, citations: MemoryFactView['citations'] = []): MemoryFa
   return { id, type: 'project', description: `About ${id}.`, citations };
 }
 
-function renderSection(stores: MemoryFactsResponse['stores'], projectKey: string | null = 'over deck') {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ stores })));
+function renderSection(stores: MemoryFactsResponse['stores'], projectKey: string | null = 'over deck', botFacts?: MemoryFactsResponse['botFacts']) {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ stores, botFacts })));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><MemoryFactsSection projectKey={projectKey} /></QueryClientProvider>);
 }
@@ -50,6 +50,14 @@ describe('MemoryFactsSection', () => {
     const operator = screen.getByRole('group', { name: 'Operator' });
     expect(within(operator).getByText('About mine.')).toBeInTheDocument();
     expect(within(operator).queryByRole('list', { name: /Evidence/ })).not.toBeInTheDocument();
+  });
+
+  it('shows what bots share about the project, also when that is all there is (PAN-8189)', async () => {
+    renderSection([{ scope: 'project', facts: [] }], 'overdeck', [{ id: 'mbn_1', botId: 'mb_1', botName: 'Ops', text: 'Releases go out on Friday' }]);
+    const group = await screen.findByRole('group', { name: 'Shared by bots' });
+    expect(within(group).getByText('Releases go out on Friday')).toBeInTheDocument();
+    expect(within(group).getByText(/^Ops tells this/)).toBeInTheDocument();
+    expect(screen.queryByText('No memory facts yet.')).not.toBeInTheDocument();
   });
 
   it.each(['changed', 'gone'] as const)('says that a fact with %s evidence may be out of date', async (state) => {

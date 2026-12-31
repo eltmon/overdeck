@@ -51,7 +51,7 @@ import { createOverdeckMcpServer, hasAgentId } from '../../../lib/mcp/server.js'
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../../../lib/telemetry/mcp.js';
 import { mcpAuthForToken } from '../../../lib/telemetry/mcp-classify.js';
 import { jsonResponse } from '../http-helpers.js';
-import { isolatedCallerOf } from '../isolated-agent-fence.js';
+import { isolatedCallerOf, managedBotCallerOf } from '../isolated-agent-fence.js';
 import { noteMcpRefusal, type McpRefusalNote } from '../mcp-refusal-note.js';
 import { publicIngressOf } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
@@ -94,6 +94,7 @@ async function serveMcpRequest(
   isAgent: boolean,
   isolated: boolean,
   isBot: boolean,
+  isManagedBot: boolean,
   headers: Headers,
   body: string,
   label: McpUsageLabel,
@@ -108,7 +109,7 @@ async function serveMcpRequest(
     // An unparsable body is the transport's to refuse; telemetry skips it.
   }
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  const server = createOverdeckMcpServer({ api: deps.makeApi(token), scopes, isAgent, isolated, isBot }, undefined, { label, telemetry: usage });
+  const server = createOverdeckMcpServer({ api: deps.makeApi(token), scopes, isAgent, isolated, isBot, isManagedBot }, undefined, { label, telemetry: usage });
   // Set before connect, so the server's own handler wraps it rather than replacing it.
   let sdkError: string | undefined;
   transport.onerror = (error) => {
@@ -192,7 +193,7 @@ export function makeMcpRouteLayer(deps: McpRouteDeps) {
       const body = yield* request.text;
       const origin: McpRequestOrigin = { ingress: ingress ?? 'local', clientId: credential.oauthClientId ?? null };
       const isolated = isolatedCallerOf(credential) !== null;
-      return yield* Effect.promise(() => serveMcpRequest(deps, token, credential.scopes, hasAgentId(credential), isolated, Boolean(credential.oauthClientId), headersOf(request), body, label, origin, (note) => noteMcpRefusal(request, note)));
+      return yield* Effect.promise(() => serveMcpRequest(deps, token, credential.scopes, hasAgentId(credential), isolated, Boolean(credential.oauthClientId), managedBotCallerOf(credential) !== null, headersOf(request), body, label, origin, (note) => noteMcpRefusal(request, note)));
     })),
   );
 
