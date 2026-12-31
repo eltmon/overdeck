@@ -33,7 +33,7 @@ The machine you install from receives the workspace's events. Other machines of 
 
 The person who installed the app (the installer) can always delegate. Anyone else must be on the installation's allowlist.
 
-The installer's requests start work at once. What anyone else writes in Linear waits in [To approve](/configuration/to-approve) until the installer approves it, and no model reads it before that. The session says "Your message waits for Ed's approval. No model has read it.", and later what was decided. This is so for a delegation, a reply and a mention. **Stop** never waits.
+The installer's requests start work at once. What anyone else writes in Linear waits in [To approve](/configuration/to-approve) until the installer approves it, and no model reads it before that. The installer can also let the messages of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless they stop them. The session says "Your message waits for Ed's approval. No model has read it.", and later what was decided. This is so for a delegation, a reply and a mention. **Stop** never waits.
 
 - **Add people:** in the panel, open **Add people** on the installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
