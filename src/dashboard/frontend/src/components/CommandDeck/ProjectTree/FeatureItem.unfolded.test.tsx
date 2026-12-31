@@ -40,6 +40,7 @@ function renderRow(props: Partial<ComponentProps<typeof FeatureItem>> = {}, conv
 
 const row = () => document.querySelector<HTMLElement>('[data-component="feature-item"]')!;
 const EMPTY = 'No agents or conversations yet.';
+const READING = 'Reading agents and conversations';
 
 describe('the unfolded issue row (PAN-8031)', () => {
   beforeEach(() => {
@@ -102,9 +103,11 @@ describe('the unfolded issue row (PAN-8031)', () => {
   it('does not say so while a list still loads, or when the filter hides the agent', () => {
     renderRow({ agentsPending: true });
     expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.getByText(READING)).toBeInTheDocument();
     cleanup();
     renderRow({}, null);
     expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.getByText(READING)).toBeInTheDocument();
     cleanup();
     renderRow({ feature: makeFeature({ sessions: [makeSession()] }), filter: 'failed' });
     expect(row().querySelector('[data-section="SessionNode"]')).toBeNull();

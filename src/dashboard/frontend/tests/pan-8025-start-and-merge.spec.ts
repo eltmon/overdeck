@@ -135,6 +135,8 @@ const PLACES: Place[] = [
     name: 'board', mode: 'advanced', url: () => '/work/board',
     start: (page) => page.getByTestId('issue-card-PAN-1').getByRole('button', { name: /Start/ }).click(),
     plan: async (page) => {
+      // The menu of a card stands inside its column, which clips it under a low card.
+      await page.getByTestId('issue-card-PAN-2').evaluate((card) => card.scrollIntoView({ block: 'start' }));
       await page.getByTestId('issue-card-PAN-2').click({ button: 'right' });
       await page.getByRole('menuitem', { name: /Plan and start…/ }).click();
     },
