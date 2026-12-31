@@ -323,11 +323,12 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
     }
   });
 
-  it('strip-routing.ac6: the more button reads "+N more in Loop" and navigates to /work/loop', () => {
+  it('strip-routing.ac6: the more button reads "+N more on Home" and opens Home for the project of Work (PAN-8037)', () => {
     const items: NeedsYouItem[] = Array.from({ length: 8 }, (_, i) => ({
       key: `agent:agent-${i}`,
       kind: 'pending-input',
       title: `Item ${i}`,
+      projectKey: 'overdeck',
       ask: 'Waiting',
       open: vi.fn(),
     }));
@@ -336,15 +337,15 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <NeedsYouStrip onOpenIssue={vi.fn()} />
+        <NeedsYouStrip onOpenIssue={vi.fn()} project="overdeck" />
       </QueryClientProvider>,
     );
 
     const moreButton = screen.getByTestId('needs-you-strip-more');
-    expect(moreButton).toHaveTextContent('+2 more in Loop');
+    expect(moreButton).toHaveTextContent('+2 more on Home');
 
     fireEvent.click(moreButton);
-    expect(window.location.pathname).toBe('/work/loop');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/?project=overdeck');
   });
 });
 

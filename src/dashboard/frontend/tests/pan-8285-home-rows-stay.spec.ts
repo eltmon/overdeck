@@ -24,7 +24,7 @@ const PROJECT = 'overdeck';
 const SOON = { timeout: 15_000 };
 
 const pr = (number: number, reviewState = 'approved') => ({ url: `https://github.test/pull/${number}`, number, state: 'open', reviewState, checks: 'green', mergeable: true });
-interface Seed { id: string; title: string; issue?: object; derived: object; agent?: object }
+interface Seed { id: string; title: string; issue?: object; derived: object; agent?: object; permission?: object }
 const SORTED: Seed = { id: 'PAN-13', title: 'Sort the project list by name', issue: { state: 'in_review' }, derived: { state: 'ready', pr: pr(13) } };
 const ISSUES: Seed[] = [
   { id: 'PAN-12', title: 'Show the size of a download before it starts', issue: { state: 'in_review' }, derived: { state: 'ready', pr: pr(12) } },
@@ -43,6 +43,7 @@ function snapshotOf(issues: readonly Seed[]) {
   }] : []));
   return {
     sequence: 1, timestamp: ago(0), specialists: [], agents,
+    channelPermissionRequests: issues.flatMap(({ permission }) => permission ?? []),
     backendPanes: agents.filter(({ status }: { status?: string }) => status === 'running').map(({ id, issueId }) => ({ id: `pane-${id}`, issue: issueId, role: 'work', harness: 'claude-code', model: 'claude-opus-5-5', state: 'working' })),
     derivedIssueStates: issues.map(({ id, derived }) => ({ issueId: id, ...derived })),
     issues: issues.map(({ id, title, issue }) => ({
@@ -324,6 +325,176 @@ test('an answer that is being typed stays through the last answer and the step',
   await field.blur();
   await settled(page);
   await expect(field).toHaveValue('By area, please');
+});
+
+/** A conversation waits for its plan: the one row here that "A" answers. */
+const PLAN = {
+  key: 'issue:PAN-15', kind: 'pending-input', title: 'PAN-15', ask: 'The plan is ready', issueId: 'PAN-15', since: ago(12),
+  subjects: [{
+    agentId: '20261231-0042', source: 'conversation', conversationTitle: 'Merge queue', issueId: 'PAN-15', kinds: ['exitPlanMode'], permissionRequestIds: [], since: ago(12),
+    pendingProposedPlan: { toolUseId: 'tu-15', askedAt: ago(12), plan: '1. Retry the shard once.' },
+  }],
+};
+/** The oldest stands first, so the true place of this one is above the others. */
+const OLDEST = { ...ASKS, since: ago(60), subjects: ASKS.subjects.map((subject) => ({ ...subject, since: ago(60) })) };
+const LATER = { ...DECISION, key: 'decision:@env/y', title: 'Move the release to Monday', since: ago(1), decision: { ...DECISION.decision, id: '@env/y', label: 'Move the release to Monday', since: ago(1) } };
+
+for (const width of [1440, 700]) {
+  test(`a new question moves no row under the keys, and A answers the marked row only, at ${width} px (PAN-8037)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1700 });
+    const sent: string[] = [];
+    const held = await open(page);
+    page.on('request', (request) => { if (request.method() === 'POST' && /\/plan-action|\/respond|\/answer|\/message|start-planning/.test(request.url())) sent.push(new URL(request.url()).pathname); });
+    await page.route('**/api/conversations/20261231-0042/plan-action', (route) => route.fulfill({ json: { ok: true, success: true } }));
+    const marked = page.locator('[data-component="home-page"] [data-selected]');
+    const box = page.locator('[data-component="home-page"] [contenteditable="true"]').first();
+    const keysTop = () => page.getByTestId('home-keys-line').evaluate((line) => line.getBoundingClientRect().top);
+    const isMarked = async (text: string) => {
+      await expect(marked).toHaveCount(1);
+      await expect(marked).toContainText(text);
+      await expect.poll(() => marked.evaluate((row) => row.contains(document.activeElement))).toBe(true);
+      await expect(box).toHaveText('');
+    };
+
+    held.say('feeds', needsYou(PLAN, DECISION));
+    await held.load(address(), []);
+    await settled(page);
+    const keys = await keysTop();
+    await held.load(address(), ['feeds']);
+    await cached(page);
+    // The place of the plan has the row of its issue, and nothing to answer yet.
+    await page.keyboard.press('ArrowDown');
+    await isMarked(titleOf('PAN-15'));
+    await page.keyboard.press('a');
+    await isMarked(titleOf('PAN-15'));
+    const before = await tops(page);
+    expect(await keysTop()).toBe(keys);
+
+    held.say('feeds', needsYou(OLDEST, PLAN, DECISION));
+    await held.release('feeds');
+    await expect(waiting(page)).toHaveText('1 more question waits for you · Show');
+    await isMarked(titleOf('PAN-15'));
+    await expect(marked.getByRole('button', { name: /^Approve/ })).toBeVisible();
+    // Everything is read, and one more comes: the row with the focus still holds the list.
+    held.say('feeds', { ...needsYou(OLDEST, PLAN, DECISION, LATER), revision: 2 });
+    await held.news('needs_you.changed', { revision: 2 });
+    await expect(waiting(page)).toHaveText('2 more questions wait for you · Show');
+    await isMarked(titleOf('PAN-15'));
+    expectStill(before, await tops(page), `/, a row marked with the keys, two new questions, ${width} px`);
+    expect(await keysTop()).toBe(keys);
+
+    await page.screenshot({ path: path.join(PICTURES, '..', 'pan-8037', `home-held-selected-${width}.png`), animations: 'disabled', clip: { x: 0, y: 0, width, height: 1000 } });
+
+    await page.keyboard.press('a');
+    await isMarked(DECISION.title);
+    await expect.poll(() => sent).toEqual(['/api/conversations/20261231-0042/plan-action']);
+    // The answered row keeps its place, and the next one stays marked.
+    held.say('feeds', { ...needsYou(OLDEST, DECISION, LATER), revision: 3 });
+    await held.news('needs_you.changed', { revision: 3 });
+    await expect(count(page, 'needs-you')).toHaveText('3');
+    await isMarked(DECISION.title);
+    expectStill(before, await tops(page), `/, the marked row answered, ${width} px`);
+    expect(await keysTop()).toBe(keys);
+
+    // The question without a place is reached with "Show", and then with ↓.
+    for (let step = 0; step < 12 && !(await waiting(page).evaluate((line) => line === document.activeElement)); step += 1) await page.keyboard.press('Shift+Tab');
+    await expect(waiting(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(waiting(page)).toHaveCount(0);
+    await expect(changes(page)).toHaveCount(0);
+    await expect(marked).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    await isMarked(titleOf('PAN-16'));
+    expect(sent).toHaveLength(1);
+  });
+}
+
+/** What the agent of PAN-16 asks since the last visit: in its own state, and in the list of "Needs you". */
+const NEW_ASKS: Record<string, { agent?: object; permission?: object; subject: object; shows: string }> = {
+  permission: {
+    permission: { requestId: 'perm-16', agentId: 'agent-pan-16', issueId: 'PAN-16', toolName: 'Bash', description: 'Push the branch', inputPreview: 'git push origin feature/pan-16', createdAt: ago(8) },
+    subject: { permissionRequestIds: ['perm-16'], permissionSummary: 'Push the branch' }, shows: 'git push origin feature/pan-16',
+  },
+  question: {
+    agent: { pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: { toolUseId: 'tu-new', askedAt: ago(8), questions: [{ question: QUESTION, options: [{ label: 'By area' }] }] } },
+    subject: { kinds: ['askUserQuestion'], pendingAskUserQuestion: { toolUseId: 'tu-new', askedAt: ago(8), questions: [{ question: QUESTION, options: [{ label: 'By area' }] }] } }, shows: QUESTION,
+  },
+  plan: {
+    agent: { pendingInputCount: 1, pendingInputKinds: ['exitPlanMode'], pendingProposedPlan: { toolUseId: 'tu-new', askedAt: ago(8), plan: '1. Group them.' } },
+    subject: { kinds: ['exitPlanMode'], pendingProposedPlan: { toolUseId: 'tu-new', askedAt: ago(8), plan: '1. Group them.' } }, shows: 'Plan ready',
+  },
+};
+const newItem = (subject: object) => ({
+  key: 'issue:PAN-16', kind: 'pending-input', title: 'PAN-16', ask: 'It waits', issueId: 'PAN-16', since: ago(8),
+  subjects: [{ agentId: 'agent-pan-16', source: 'agent', issueId: 'PAN-16', kinds: [], permissionRequestIds: [], since: ago(8), ...subject }],
+});
+/** Every window that was on the page from its first frame on, also for a moment only. */
+const recordWindows = (page: Page) => page.addInitScript(() => {
+  const windows: string[] = [];
+  Object.assign(window, { windowsSeen: windows });
+  new MutationObserver((changed) => {
+    for (const { addedNodes } of changed) for (const node of addedNodes) {
+      if (!(node instanceof Element)) continue;
+      const dialog = node.closest('[role="dialog"], [role="alertdialog"]') ?? node.querySelector('[role="dialog"], [role="alertdialog"]');
+      if (dialog) windows.push(dialog.textContent ?? '');
+    }
+  }).observe(document, { childList: true, subtree: true });
+});
+const windowsSeen = (page: Page) => page.evaluate(() => (window as unknown as { windowsSeen: string[] }).windowsSeen);
+for (const [kind, { agent, permission, subject, shows }] of Object.entries(NEW_ASKS)) {
+  // Without the feeds nobody knows what needs the person; without the news it is known, and has no place yet.
+  for (const last of ['feeds', 'news'] as const) {
+    test(`a new ${kind} opens no window over Home while the ${last} are still read (PAN-8037)`, async ({ page }) => {
+      const held = await open(page);
+      const marked = page.locator('[data-component="home-page"] [data-selected]');
+      const focusOnRow = () => marked.evaluate((row) => row === document.activeElement);
+      held.say('feeds', needsYou(DECISION));
+      await held.load(address(), []);
+      await settled(page, { needs: 1, working: 2 });
+      await recordWindows(page);
+      held.say('snapshot', snapshotOf(ISSUES.map((issue) => (issue.id === 'PAN-16' ? { ...issue, agent: { ...issue.agent, ...agent }, permission } : issue))));
+      held.say('feeds', needsYou(DECISION, newItem(subject)));
+      await held.load(address(), ['snapshot', last]);
+      await cached(page);
+      // Without the feeds, the row of the decision is not known yet, and PAN-12 is the first one.
+      await page.keyboard.press('ArrowDown');
+      await expect(marked).toHaveCount(1);
+      const text = await marked.textContent();
+      await held.release('snapshot');
+      if (last === 'news') await expect(waiting(page)).toHaveText('1 more question waits for you · Show'.replace('question', kind === 'question' ? 'question' : 'item'));
+      await page.waitForTimeout(500);
+      expect(await focusOnRow()).toBe(true);
+      expect(await marked.textContent()).toBe(text);
+
+      await held.release(last);
+      await expect(waiting(page)).toBeVisible();
+      expect(await focusOnRow()).toBe(true);
+      await waiting(page).click();
+      const row = page.getByTestId('home-needs-you-row').filter({ hasText: titleOf('PAN-16') });
+      await expect(row).toContainText(shows);
+      expect(await windowsSeen(page)).toEqual([]);
+    });
+  }
+}
+
+test('a permission that comes while Home is open opens no window, also before the list has it (PAN-8037)', async ({ page }) => {
+  const held = await open(page);
+  const marked = page.locator('[data-component="home-page"] [data-selected]');
+  await recordWindows(page);
+  held.say('feeds', needsYou(DECISION));
+  await held.load(address(), []);
+  await settled(page, { needs: 1, working: 2 });
+  await page.keyboard.press('ArrowDown');
+  await expect(marked).toContainText(DECISION.title);
+  await held.news('agent.permission_requested', NEW_ASKS.permission!.permission!);
+  await page.waitForTimeout(500);
+  held.say('feeds', { ...needsYou(DECISION, newItem(NEW_ASKS.permission!.subject)), revision: 2 });
+  await held.news('needs_you.changed', { revision: 2 });
+  const row = page.getByTestId('home-needs-you-row').filter({ hasText: titleOf('PAN-16') });
+  await expect(row).toContainText(NEW_ASKS.permission!.shows);
+  expect(await windowsSeen(page)).toEqual([]);
+  await expect(marked).toContainText(DECISION.title);
+  expect(await marked.evaluate((element) => element === document.activeElement)).toBe(true);
 });
 
 for (const theme of ['light', 'dark'] as const) {

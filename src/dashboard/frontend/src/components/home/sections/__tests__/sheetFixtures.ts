@@ -14,7 +14,6 @@ export function makeActions() {
     answer: mutation(),
     recover: mutation(),
     unpause: mutation(),
-    allowOnce: mutation(),
   };
 }
 

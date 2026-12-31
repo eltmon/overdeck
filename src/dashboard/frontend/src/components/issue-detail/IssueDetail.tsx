@@ -386,7 +386,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </IssuePipelineStrip>
         </div>
       </div>
-      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => selectTab('overview')} />
+      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => selectTab('overview')} keyHints={density === 'drawer'} />
       {showTabs && (
         <div data-section="Detail Tabs" className="contents">
           <div data-section="DrawerTabs" className="whole-scroll:sticky whole-scroll:top-0 whole-scroll:z-40">

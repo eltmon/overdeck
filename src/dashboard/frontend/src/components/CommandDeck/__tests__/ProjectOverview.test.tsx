@@ -689,7 +689,7 @@ describe('ProjectOverview', () => {
     }
   });
 
-  it('PAN-6515: Acceptance in Work opens Loop for an opted-in project', async () => {
+  it('PAN-6515: Acceptance in Work opens Work, Merge with the part of the open pull requests (PAN-8037)', async () => {
     acceptanceEnabled = true;
     window.history.replaceState(null, '', '/command-deck/overdeck');
     const onPopState = vi.fn();
@@ -699,8 +699,8 @@ describe('ProjectOverview', () => {
         <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
       );
       fireEvent.click(await screen.findByTestId('project-overview-acceptance'));
-      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/loop?project=overdeck');
-      expect(window.history.state).toEqual({ tab: 'loop' });
+      expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe('/work/merge?project=overdeck#not-ready');
+      expect(window.history.state).toEqual({ tab: 'awaiting-merge' });
       expect(onPopState).toHaveBeenCalledTimes(1);
     } finally {
       window.removeEventListener('popstate', onPopState);

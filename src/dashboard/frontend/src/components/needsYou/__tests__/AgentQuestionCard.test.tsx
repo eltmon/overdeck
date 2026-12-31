@@ -139,6 +139,39 @@ describe('AgentQuestionCard', () => {
   });
 });
 
+describe('the mark of an answered question (PAN-8037)', () => {
+  const block = () => document.querySelector('[data-key-block]')!;
+
+  it('stands from the send on, and goes when the send fails, with the typed text kept', async () => {
+    let reply = (_response: Response): void => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { reply = resolve; })));
+    wrap(<AgentQuestionCard question={question()} />);
+    await openCard();
+    expect(block()).not.toHaveAttribute('data-answered');
+    await userEvent.type(screen.getByLabelText('Your answer'), 'On Friday{Enter}');
+    expect(block()).toHaveAttribute('data-answered');
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    reply(Response.json({ error: 'the terminal refused the message' }, { status: 502 }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not sent: the terminal refused the message');
+    await waitFor(() => expect(block()).not.toHaveAttribute('data-answered'));
+    expect(screen.getByLabelText('Your answer')).toHaveValue('On Friday');
+  });
+
+  it('is on the closed card and then on its open answer, but not when the conversation has ended', async () => {
+    const { unmount } = wrap(<AgentQuestionCard question={question({ status: 'sent', answer: 'Wait' })} />);
+    const card = screen.getByTestId('agent-question-card');
+    expect(card).toHaveAttribute('data-answered');
+    await openCard();
+    expect(card).not.toHaveAttribute('data-answered');
+    expect(block()).toHaveAttribute('data-answered');
+    unmount();
+    wrap(<AgentQuestionCard question={question({ status: 'sent', answer: 'Wait', askerEnded: true })} />);
+    expect(screen.getByTestId('agent-question-card')).not.toHaveAttribute('data-answered');
+    await openCard();
+    expect(block()).not.toHaveAttribute('data-answered');
+  });
+});
+
 describe('Accept all recommendations', () => {
   const second = question({ id: 'q-00000002', title: 'Close PAN-13?', recommended: 0 });
   const careful = question({ id: 'q-00000003', title: 'Delete the old branch?', careful: true });

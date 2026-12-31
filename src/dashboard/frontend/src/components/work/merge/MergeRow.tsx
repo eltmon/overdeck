@@ -8,6 +8,8 @@ export interface MergeRowIssue {
   issueId: string;
   title: string;
   trackerUrl?: string;
+  /** The acceptance results of its pull request, when its project has them (PAN-8037). */
+  acceptance?: ReactNode;
 }
 
 export interface MergeRowProps extends MergeRowIssue {
@@ -22,7 +24,7 @@ export interface MergeRowProps extends MergeRowIssue {
 }
 
 /** The number and the title open the drawer; the tracker has a button of its own (PAN-8027). */
-export function MergeRow({ issueId, title, trackerUrl, testId, aside, facts, actions, children }: MergeRowProps) {
+export function MergeRow({ issueId, title, trackerUrl, acceptance, testId, aside, facts, actions, children }: MergeRowProps) {
   return (
     // `data-issue-id`: the focus returns here when the drawer closes.
     <li data-issue-id={issueId} data-testid={testId} className="rounded-lg border border-border bg-card p-4">
@@ -37,6 +39,7 @@ export function MergeRow({ issueId, title, trackerUrl, testId, aside, facts, act
             {title}
           </IssueOpener>
           {facts}
+          {acceptance ? <div className="mt-1">{acceptance}</div> : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div> : null}
       </div>

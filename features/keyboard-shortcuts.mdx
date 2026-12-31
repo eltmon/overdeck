@@ -18,7 +18,7 @@ Press `?` anywhere outside a text field to open the **Keyboard shortcuts** sheet
 | Find a conversation | `⌘J` | `Ctrl+J` |
 | Command palette outside text fields | `/` | `/` |
 | Go to Work (its last view; Board the first time) | `G` then `W` | `G` then `W` |
-| Go to Work: Loop | `G` then `L` | `G` then `L` |
+| Go to Home | `G` then `L` | `G` then `L` |
 | Go to Work: List | `G` then `P` | `G` then `P` |
 | Go to Work: Board | `G` then `B` | `G` then `B` |
 | Go to Agents (experimental; opens Home while Experimental features is off) | `G` then `A` | `G` then `A` |
@@ -62,21 +62,30 @@ These keys work only where named, and the `?` sheet does not list them.
 | God View help, fullscreen | `H` or `?`, `F` | `H` or `?`, `F` | God View (experimental) |
 | Show cost, tokens or limits | `C`, `T`, `L` | `C`, `T`, `L` | the [Usage page](/features/usage#the-usage-page), when you are not typing; `G` then `C` still opens Command Deck |
 
-## Loop page
+## Home and the issue drawer
 
-These keys work on the [Loop page](/features/dashboard-views#loop) when you are not typing and no
-dialog is open. None uses Ctrl or Alt, and none merges.
+These keys answer what waits for you, on [Home](/features/dashboard-views#home) and in the
+[issue drawer](/features/dashboard-views#issue-drawer-and-full-issue-view). They work when you are not
+typing and no window is open above. None uses Ctrl or Alt, and none merges.
 
-| Action | Key |
-| --- | --- |
-| Previous or next column | `←` / `→`, or `H` / `L` |
-| Next or previous row | `↓` / `↑`, or `J` / `K` |
-| Open the selected row; in the Queue, send a complete answer | `↵` |
-| Start the selected Todo or Backlog issue | `S` |
-| Pick an answer to the selected question | `1` to `9` |
-| Type a reply to the selected question or plan | `R` |
-| Approve a plan, or allow a permission request once | `A` |
-| Leave a Loop text box | `Esc` |
+| Action | Key | Where |
+| --- | --- | --- |
+| Next or previous row | `↓` / `↑`, or `J` / `K` once a row is selected | Home |
+| Pick an answer | `1` to `9` | both |
+| Send a complete answer | `↵` | both |
+| Open the row, when there is no answer to send | `↵` | Home |
+| Approve a plan, allow a permission request once, or confirm a careful answer | `A` | both |
+| Type a reply | `R` | both |
+| Start the issue; without a plan it asks how to plan it | `S` | both |
+| Leave the text box of an answer | `Esc` | both |
+| End the selection, so that typing goes to the message box again | `Esc` | Home |
+
+On Home, `↓` selects the first row, also from the empty message box. While no row is selected, letters go
+to the message box, so `J`, `K`, `A`, `R`, `S` and `?` are typed there. A click with the mouse selects
+nothing. After an answer the next row is selected at once.
+
+In the drawer a key acts on the question that has the focus, else on the first one without an answer, and
+the arrows scroll. While the drawer is open, the keys of the page behind it are off.
 
 ## Command palette
 

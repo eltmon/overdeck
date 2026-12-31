@@ -7,7 +7,7 @@
  *
  * See docs/ISSUE-VIEW.md "Work, Merge".
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
@@ -16,10 +16,12 @@ import { selectAwaitingMerge, selectBlockedFromMerge, selectOpenMergeRequests, u
 import { matchesWorkQuery } from '../../../lib/work/workRoute';
 import type { DerivedIssueState } from '../../../types';
 import { fetchWorkspace } from '../../awaitingMergeApi';
+import { AcceptanceSummary, useAcceptanceRows } from '../../factory-results';
 import { MergePolicySection } from '../../merge-train/MergePolicySection';
 import { MergeTrainSection } from '../../merge-train/MergeTrainSection';
 import { BlockedRow } from './BlockedRow';
 import { ForceRow } from './ForceRow';
+import { NOT_READY_ID } from './notReadyLink';
 import { ReadyRow } from './ReadyRow';
 
 export interface WorkMergeProps {
@@ -50,20 +52,42 @@ export function WorkMerge({ project, query, onOpenProject }: WorkMergeProps) {
   const blockedAll = useDashboardStore(selectBlockedFromMerge);
   const openAll = useDashboardStore(selectOpenMergeRequests);
   const resolver = useProjectResolver();
-  const [forceOpen, setForceOpen] = useState(false);
+  // "Acceptance in Work" of a project links to this part (PAN-8037).
+  const [linked] = useState(() => window.location.hash === `#${NOT_READY_ID}`);
+  const [forceOpen, setForceOpen] = useState(linked);
+  const notReadyRef = useRef<HTMLElement>(null);
 
   const issueOf = (issueId: string) => issueByIdentifier(issuesRaw, issueId);
   const shown = ({ issueId }: DerivedIssueState) =>
     (!project || resolver.issue(issueId) === project) && matchesWorkQuery([issueId, issueOf(issueId)?.title], query);
-  const rowOf = ({ issueId }: DerivedIssueState) => {
-    const issue = issueOf(issueId);
-    return { issueId, title: issue?.title ?? issueId, trackerUrl: issue?.url };
-  };
-
   // The tracker owns the cancellation: a canceled issue never merges.
   const ready = awaiting.filter((derived) => shown(derived) && issueOf(derived.issueId)?.state !== 'canceled').sort(byProjectAndNumber);
   const blocked = blockedAll.filter(shown);
   const notReady = openAll.filter(shown);
+  const acceptance = useAcceptanceRows(
+    [...ready, ...blocked, ...(forceOpen ? notReady : [])].map(({ issueId }) => ({ issueId, projectKey: resolver.issue(issueId) })),
+  );
+
+  const rowOf = ({ issueId }: DerivedIssueState) => {
+    const issue = issueOf(issueId);
+    const projectKey = resolver.issue(issueId);
+    const view = acceptance.get(issueId.toUpperCase());
+    return {
+      issueId,
+      title: issue?.title ?? issueId,
+      trackerUrl: issue?.url,
+      acceptance: projectKey && view?.status === 'ready' ? <AcceptanceSummary view={view} projectKey={projectKey} variant="row" /> : undefined,
+    };
+  };
+
+  // On a cold load the part comes later than the page. It is scrolled to once, not again after each change of the filter.
+  const goToNotReady = useRef(linked);
+  const hasNotReady = notReady.length > 0;
+  useEffect(() => {
+    if (!hasNotReady || !goToNotReady.current) return;
+    goToNotReady.current = false;
+    notReadyRef.current?.scrollIntoView({ block: 'start' });
+  }, [hasNotReady]);
 
   const workspaces = useQueries({
     queries: ready.map(({ issueId }) => ({ queryKey: ['workspace', issueId], queryFn: () => fetchWorkspace(issueId), staleTime: 30_000 })),
@@ -117,8 +141,8 @@ export function WorkMerge({ project, query, onOpenProject }: WorkMergeProps) {
 
         <MergePolicySection project={project} query={query} />
 
-        {notReady.length > 0 ? (
-          <section aria-label="Not ready, merge anyway">
+        {hasNotReady ? (
+          <section ref={notReadyRef} id={NOT_READY_ID} aria-label="Not ready, merge anyway">
             <h2 className={HEADING}>
               <button type="button" aria-expanded={forceOpen} onClick={() => setForceOpen((was) => !was)} className="flex w-full items-center gap-2 text-left">
                 {forceOpen ? <ChevronDown aria-hidden className="h-4 w-4 text-muted-foreground" /> : <ChevronRight aria-hidden className="h-4 w-4 text-muted-foreground" />}

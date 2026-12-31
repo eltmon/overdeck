@@ -219,8 +219,8 @@ Docs: [MCP server](https://docs.overdeck.ai/configuration/mcp) · [Connect a bot
 ### See what needs you
 
 - **Needs you.** Every question, plan to approve and permission prompt waits in one counted list, and you answer in place.
-- **Loop.** Issues, everything waiting on you and every pull request in three columns, driven from the keyboard.
-- **Home and project home.** What needs you, what is working and what finished, then one project's conversations, pipeline and recent commits.
+- **Home.** What needs you, what is ready for you, what is working and what finished. Go through it with the keyboard: answer, approve, start, next.
+- **Project home.** One project's conversations, pipeline and recent commits.
 - **Pipeline and Board.** Every issue by phase across projects, or as a kanban board.
 - **Command palette.** `Ctrl+K` finds actions, files, issues, conversations and memory.
 - **Voice.** Dictate into the composer, and hear agent activity spoken aloud if you turn it on.
@@ -230,8 +230,8 @@ Docs: [Dashboard views](https://docs.overdeck.ai/features/dashboard-views) · [K
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/loop-dark.webp">
-  <img src="docs/readme/loop-light.webp" alt="The Loop page: issues with an agent on each, the queue of questions waiting on you, and the pull requests merged this week, with the keyboard shortcuts along the bottom." width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/home-dark.webp">
+  <img src="docs/readme/home-light.webp" alt="Home: the message box, and below it what needs you, with a question and its answers selected, a plan to approve, and the keys that answer them." width="900">
 </picture>
 
 </div>

@@ -146,14 +146,6 @@ for (const width of [390, 1440]) {
       await check(page, row, [SEEDS[0]!], `work-${width}-not-started`);
     });
 
-    test('Loop', async ({ page }) => {
-      await open(page, '/work/loop');
-      const row = (id: string) => page.locator(`[data-testid="loop-issue-row"][data-issue="${id}"]`);
-      if (width === 390) await page.getByRole('tab', { name: /^Issues/ }).click();
-      for (const { id, reason } of STOPPED) await expect(row(id)).toContainText(reason!);
-      await check(page, row, STOPPED, `loop-${width}`);
-    });
-
     test('Board, and a hover card', async ({ page }) => {
       await open(page, '/work/board');
       const card = (id: string) => page.getByTestId(`issue-card-${id}`);

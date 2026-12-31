@@ -387,7 +387,7 @@ no event of its own, because an open page of an older build cannot decode a new 
 once (PAN-7795, see "One list, one set of rules"), the pages always show the
 number that is known, as "3+" while a project is missing ("–" when nothing is known), and name the project in the tooltip and beside the list
 (`needsYouCount`, `needsYouGapLine`): one project that cannot be reached never hides the number of the others. A
-project whose own read gives no answer for 60 s (`ISSUE_STATES_WAIT_MS`) counts as failed. The Loop page's Queue, the
+project whose own read gives no answer for 60 s (`ISSUE_STATES_WAIT_MS`) counts as failed. Home, the
 sidebar and the board strip use the same helpers. `GET /api/command-deck/projects?scan=1` answers `{ projects, scan }`. The phone page lists only questions and approvals, which do not depend on
 issue states.
 
@@ -4137,28 +4137,27 @@ maps a conversation to an explorer root id. The first matching rule wins:
 name exists), `<ID> · <title cut to 40 chars>` for an issue, the workspace row
 name or `Edit workspace`, and `null` for a `null` root.
 
-### Loop page (PAN-6143)
+### Answer keys (PAN-8037)
 
-The Loop page (`/loop`, `components/loop/`) shows issues, the Needs-you queue
-and pull requests across every project in three columns. It holds no stored
-state and adds no server route (NFR-1): `LoopPage` reads `useHomeDerivations()`,
-`derivedIssueStateByIssueId`, `useNeedsYouItems()` (through the Home
-derivations) and `useDecisions()`, and groups them with the pure functions in
-`lib/loop/groups.ts` (`groupLoopIssues`, `groupLoopPrs`). Start goes through
-`lib/loop/useLoopStart.ts`, which calls the one Start of `lib/issueStart.ts` (see
-"Start" in `docs/ISSUE-VIEW.md`). The Queue
-answers questions with `components/needsYou/PendingQuestionForm.tsx`, the same
-form the phone's Needs-you list uses, plans with `lib/planAction.ts`
-(`postPlanAction`, shared with the plan approval dialog), and single permission
-requests with `respondToChannelPermission`. `lib/loop/loopPopupHold.ts` is an
-in-memory flag that keeps the AskUserQuestion, plan approval and channel
-permission popups closed while the Loop page is in view: `LoopPage` sets it
-while mounted with no issue drawer open (`drawer.issueId` null), so an issue
-opened over the page releases it and closing the drawer re-arms it. The card in
-that drawer then holds the popups of what it answers itself (see "Board
-decisions"). A reopen
-request from a toast or notification while the hold is active first opens
-its subject (`usePendingInputDialogs`).
+Home and the issue drawer take the same keys: `1`–`9`, Enter, `A`, `R` and `S`, and on Home also the arrows, `J`,
+`K` and Escape. A key holds no logic of its own. It presses the real button of the row or card, so a mouse and
+a key do the same, and a button that is off is off for both. The keys came from the page Loop, which ended with
+this change.
+
+| File (under `src/dashboard/frontend/src/`) | Role |
+| --- | --- |
+| `components/answerKeys/keyTargets.ts` | Finds the control: `data-key` on it says which key presses it (`approve`, `reply`, `send`, `pick`, `choice`, `start`, `open`). It looks in the `data-key-block` that has the focus, else in the first block without `data-answered`, and skips what is disabled or busy. |
+| `components/answerKeys/answerShortcuts.ts` | `answerShortcutDefs(place, handlers)`: the entries `home.*` and `drawer.*` of the shortcut registry. A held key does nothing again, except moving. |
+| `components/home/useHomeKeys.ts` | The selected row of Home: `data-selected` and the focus, set on the element itself. |
+| `components/drawer/useDrawerKeys.ts` | The keys of the drawer. While it is open, the keys of Home, the Board and the List are off. |
+
+Two rules are easy to break. `data-answered` has to be on a block from the start of its send, and has to go when
+the send fails; otherwise Enter answers twice, or a refused answer cannot be sent again. And the next row is found
+from the key of the selected row, in a `MutationObserver`, never from a lost focus: a letter typed in between would
+land in the message box. How the next row is chosen: [ISSUE-VIEW.md](ISSUE-VIEW.md#the-keys-of-home-and-the-drawer-pan-8037).
+
+A card that shows a permission reads the request from the store and shows its tool and its whole input, because it
+holds the window closed that would show them.
 
 ### Needs-you and agents-working selectors
 
@@ -4298,7 +4297,8 @@ that is not `hidden` and is bound on the current platform.
 | `app.palette-conversations` | `⌘J` | `Ctrl+J` | global | `App/hooks/useAppShortcuts.ts` |
 | `app.search` | `/` | `/` | not-editing | `App/hooks/useAppShortcuts.ts` |
 | `app.lens-*` | `G L`, `G P`, `G B`, `G A`, `G C` | same | not-editing | `App/hooks/useAppShortcuts.ts` |
-| `loop.*` | arrows, `H J K L`, Enter, `S`, `A`, `R`, `1`–`9` | same | not-editing, Loop page only | `components/loop/loopShortcuts.ts` |
+| `home.*` | `↓ ↑ J K`, Enter, `S`, `A`, `R`, `1`–`9` | same | not-editing, Home only; all but `↓ ↑` need a selected row | `components/answerKeys/answerShortcuts.ts` |
+| `drawer.*` | Enter, `S`, `A`, `R`, `1`–`9` | same | not-editing, while the issue drawer is open | `components/answerKeys/answerShortcuts.ts` |
 | `app.shortcuts-sheet` | `?` | `?` | not-editing (not on God View) | `App/hooks/useAppShortcuts.ts` |
 | `stage.focus-tab-1`…`-9` | `⌘1`…`⌘9` | `Ctrl+Alt+1`…`9` | not-editing | `Stage/useStageShortcuts.ts` |
 | `stage.close-tab` | `⌘W` | `Ctrl+Alt+W` | not-editing | `Stage/useStageShortcuts.ts` |
@@ -5295,10 +5295,9 @@ later is right too:
 - A name that shares a line with controls keeps its longest word: do not give
   it `min-w-0`, or the column's `overflow-wrap: break-word` splits the word.
 
-Two places measure in JavaScript instead, with `useHostWidth()` from
+One place measures in JavaScript instead, with `useHostWidth()` from
 `components/frame/sidePanelFit.ts`, because CSS cannot decide there (PAN-7112).
-Work Loop mounts three columns from 960 px of page width and one column with tabs
-below it. The session list on Conversations gives its virtualizer a row height:
+The session list on Conversations gives its virtualizer a row height:
 one line of 36 px from 900 px of list width, two lines of 54 px below it. The
 virtualizer caches heights, so `SessionTable` calls `measure()` when the list
 crosses that width; without it the rows overlap. The hook returns 0 until it has
@@ -5314,7 +5313,7 @@ and `launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }`, because
 headless Chromium hides scrollbars otherwise, which would shift every
 breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
 `tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`,
-`tests/pan-7060-health-width.spec.ts`, `tests/pan-7112-loop-width.spec.ts`,
+`tests/pan-7060-health-width.spec.ts`,
 `tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`,
 `tests/pan-7112-backlog-width.spec.ts`,
 `tests/pan-7606-settings-width.spec.ts` and
@@ -6892,7 +6891,7 @@ the text after the last `/`:
 
 ## Work destination routes (PAN-6510)
 
-Board, List, Merge, Loop and Analytics are the tabs of one **Work** page. They keep their `Tab` ids (`kanban`, `pipeline`, `awaiting-merge`, `loop`, `metrics`), so last-tab storage, `IssueAddressRoute`, the desktop bridge and the `dashboard_tab` telemetry enum need no change. `AppRoutes` renders `WorkView` (`App/factory-work.tsx`) for any of them.
+Board, List, Merge and Analytics are the tabs of one **Work** page. They keep their `Tab` ids (`kanban`, `pipeline`, `awaiting-merge`, `metrics`), so last-tab storage, `IssueAddressRoute`, the desktop bridge and the `dashboard_tab` telemetry enum need no change. `AppRoutes` renders `WorkView` (`App/factory-work.tsx`) for any of them.
 
 | File (under `src/dashboard/frontend/src/`) | Role |
 | --- | --- |
@@ -6901,15 +6900,17 @@ Board, List, Merge, Loop and Analytics are the tabs of one **Work** page. They k
 | `components/work/WorkIssues.tsx` | Board and List (PAN-8035): the filter bar and one selection of issues, drawn by the layout. It stays mounted while the layout changes. See [ISSUE-VIEW.md](ISSUE-VIEW.md) "Work: one selection, two layouts". |
 | `components/work/merge/WorkMerge.tsx` | Merge (PAN-8036): ready issues, the merge train, blocked issues, the merge policy and the force rows. See [ISSUE-VIEW.md](ISSUE-VIEW.md) "Work, Merge". |
 | `lib/work/workFilters.ts` | The filters of Board and List in the address: `readWorkFilters`, `writeWorkFilters` and `WORK_FILTER_PARAMS`. |
-| `App/routes.ts` | `TAB_PATHS` sends the tabs to `/work/board`, `/work/list`, `/work/merge`, `/work/loop` and `/work/analytics`; `getTabFromPath()` still resolves the legacy paths, and `normalizeCurrentRoute()` rewrites them in place. |
+| `App/routes.ts` | `TAB_PATHS` sends the tabs to `/work/board`, `/work/list`, `/work/merge` and `/work/analytics`; `getTabFromPath()` still resolves the legacy paths, and `normalizeCurrentRoute()` rewrites them in place. |
 
-**Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`, and so are the filters of Board and List (`WORK_FILTER_PARAMS`: `show`, `phase`, `blocked`, `noPr`, `ready`, `closedOut`, `done`, `sort`, `group`), so every change of the tab carries them (PAN-8035). Merge, Loop, Analytics and Feedback read none of the filters. Every other query key belongs to one view, for example `spend` of Analytics. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project`, `q` or `filters` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
+**Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`, and so are the filters of Board and List (`WORK_FILTER_PARAMS`: `show`, `phase`, `blocked`, `noPr`, `ready`, `closedOut`, `done`, `sort`, `group`), so every change of the tab carries them (PAN-8035). Merge, Analytics and Feedback read none of the filters. Every other query key belongs to one view, for example `spend` of Analytics. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project`, `q` or `filters` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
 
 **Analytics (PAN-7871).** `spend` (`CONVERSATIONS`, `FLYWHEEL` or `UNATTRIBUTED`) belongs to Analytics and shows the list behind one row of spend without an issue. Links on the page come from `workHrefWith(useWorkSearch(), patch)`, which keeps `project`, `q` and `spend`, so closing the drawer returns to the same view; `AppLink` (`components/analytics/AppLink.tsx`) follows a plain click without a page load. `GET /api/metrics/costs` (`?bucket=` for one list) and the costs of `GET /api/metrics/summary` come from `src/dashboard/server/services/today-spend.ts`: usage-ledger rows since local midnight, so the total is the summary route's today. Issue titles come from the store (`issueTitlesByIdentifier()`), never from a request per issue. A link that names an ended agent of the issue opens its session in the drawer although no list has it (`IssueDetail.tsx`).
 
-**Legacy paths.** `LEGACY_WORK_PATHS` maps `/work` and `/board` to Board, `/pipeline` to List, `/awaiting-merge` to Merge (PAN-8036), `/loop` to Loop and `/metrics` to Analytics. `normalizeLegacyWorkUrl()` keeps the query and hash; a legacy `?projects=` with one value becomes `project=`, and with several it is dropped (All projects), so a redirect never hides work behind a filter.
+**Legacy paths.** `LEGACY_WORK_PATHS` maps `/work` and `/board` to Board, `/pipeline` to List, `/awaiting-merge` to Merge (PAN-8036) and `/metrics` to Analytics. `normalizeLegacyWorkUrl()` keeps the query and hash; a legacy `?projects=` with one value becomes `project=`, and with several it is dropped (All projects), so a redirect never hides work behind a filter.
 
-**Carry rule.** `App.tsx` `setActiveTab()` pushes `workUrlForTab(tab)` when the tab is a work tab and its path differs from the current one. On a Work URL that carries the current shared parameters; from elsewhere it restores only `project` and `q` of the last Work URL, kept in `sessionStorage` under `overdeck:last-work-url` (written by `WorkView` and `setWorkFilter`), never `issue`, `tab` or `agent`. The left nav's Work entry and `G W` open `lastWorkTab()`; `G B`, `G P` and `G L` open their view with the same carry.
+**Loop ended (PAN-8037).** `/loop` and `/work/loop` lead to Home (`loopRedirect` in `lib/homeRoute.ts`), with their project and an open issue. Home reads the project from `project`, like Work; a stored last tab `loop` opens the Board. `loop` stays in the `dashboard_tab` telemetry enum, because older versions still send it.
+
+**Carry rule.** `App.tsx` `setActiveTab()` pushes `workUrlForTab(tab)` when the tab is a work tab and its path differs from the current one. On a Work URL that carries the current shared parameters; from elsewhere it restores only `project` and `q` of the last Work URL, kept in `sessionStorage` under `overdeck:last-work-url` (written by `WorkView` and `setWorkFilter`), never `issue`, `tab` or `agent`. The left nav's Work entry and `G W` open `lastWorkTab()`; `G B` and `G P` open their view with the same carry. `G L` opens Home (PAN-8037).
 
 **Analytics unavailable panel.** Analytics stays experimental, but `bouncesWhenExperimentalOff()` exempts work tabs from App's bounce to Home. With Experimental features off, or when the setting cannot be read, the Analytics tab is hidden and `/work/analytics` renders `work-analytics-unavailable` with **Open Settings**; while the setting loads it renders `work-analytics-loading`.
 
@@ -6956,14 +6957,13 @@ the Board instead of opening the app-wide modal.
 
 | File (under `src/dashboard/frontend/src/`) | Role |
 | --- | --- |
-| `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
+| `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component), which `QuestionCard` and the Board render; `keyHints` (default `true`) drops the keyboard hints for a caller without the [answer keys](#answer-keys-pan-8037). |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
 | `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar and Home render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
 | `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
-| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
+| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |
-| `components/loop/LoopQueueColumn.tsx` | Re-exports `queueItemKind` and `LoopQueueItemKind` from `DecisionAnswer.tsx`, so `LoopPage.tsx` and existing tests need no import change. |
 
 **The board hold.** While `NeedsYouStrip` is mounted and the issue drawer is closed
 (`useDashboardStore((s) => s.drawer.issueId) == null`), it sets `useLoopPopupHold.getState().board = true`;
@@ -6972,9 +6972,8 @@ opening the drawer, or unmounting the strip, sets it back to `false`. `usePendin
 `visibleChannelPermissionRequests`, `visiblePlanApprovalSubjects`, `visibleAskUserQuestionSubjects`:
 while the hold is on, a channel permission request drops only when its agent has exactly one
 outstanding request (an agent with several still needs the modal queue), and every plan approval and
-every AskUserQuestion drops. The Loop's own hold, `.active`, is not read in these filters — it gates
-`isOpen` at the dialog render site instead (`App/AppLiveStoreHost.tsx`). A reopen request (a toast or
-notification click) still routes to the subject first when either hold is on — the issue drawer for an
+every AskUserQuestion drops. A reopen request (a toast or
+notification click) still routes to the subject first when the hold is on — the issue drawer for an
 agent, the conversation for a conversation — which closes the hold so the dialog can open there instead.
 
 **The subject hold (PAN-8026).** A mounted `QuestionCard` calls `useHoldPopups(ids)` with the agents and
@@ -7001,7 +7000,7 @@ for looking at the diff before merging, not a second gate to keep in sync with t
 
 Tests: `src/lib/loop/__tests__/loopPopupHold.test.ts`, `src/App/hooks/usePendingInputDialogs.board-hold.test.tsx`,
 `src/components/needsYou/__tests__/answerDrafts.test.tsx`, `src/components/needsYou/__tests__/PendingQuestionForm.test.tsx`,
-`src/components/loop/__tests__/LoopQueueColumn.test.tsx`, `src/components/KanbanBoard/__tests__/factory-answers.test.tsx`,
+`src/components/needsYou/__tests__/DecisionAnswer.test.tsx`, `src/components/KanbanBoard/__tests__/factory-answers.test.tsx`,
 `src/components/KanbanBoard/__tests__/board-review.test.tsx`, `src/components/KanbanBoard/NeedsYouStrip.test.tsx`,
 `src/components/KanbanBoard.test.tsx`, `src/__tests__/fr7-conversation-pending-input.test.tsx` and the browser check
 `src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts`.
@@ -7017,11 +7016,11 @@ model names each criterion's status; the frontend renders the word and never com
 | `src/lib/cloister/factory-results.ts` | The read model: `assessCriterion` (the join rule below), `resolveAcceptanceHead`, `buildIssueAcceptanceView`, `buildProjectAcceptanceView` (at most 25 issues per read, 4 at a time; a disabled project is answered without reading the plan, git or the receipt store). Every dependency is injectable. It does not import PAN-6514's `factory-proof.ts`. |
 | `src/lib/cloister/acceptance-follow-up.ts` | The owner of a failed result, the message to it, the send and the answer (PAN-7865). It imports the read model, which reads only its store, `acceptance-follow-up-store.ts`. |
 | `src/dashboard/server/routes/factory-results.ts` | The five routes, the in-memory replay job registry and the evidence file reader. |
-| `src/dashboard/frontend/src/components/factory-results.tsx` | `fetchAcceptance`, `useAcceptanceProject`, `useAcceptanceIssues`, `useLoopAcceptance`, `AcceptanceSummary` (`details`, `full`, `row`) and `AcceptancePanel`. |
+| `src/dashboard/frontend/src/components/factory-results.tsx` | `fetchAcceptance`, `useAcceptanceProject`, `useAcceptanceIssues`, `useAcceptanceRows`, `AcceptanceSummary` (`details`, `full`, `row`) and `AcceptancePanel`. |
 | `src/dashboard/frontend/src/components/acceptance-follow-up.tsx` | `FollowUpList` on every row with follow-ups, and `SendBackControl` with the inline preview on a `failed` row. |
 | `components/issue-detail/IssueDrawerDetails.tsx`, `IssueDetailTabBodies.tsx`, `issueTabs.ts` | Overview → Acceptance (`details`) and Changes → Acceptance (`full`, tab value `acceptance`). |
-| `components/loop/LoopPrsColumn.tsx` | The `row` summary on non-merged PR rows; one read per project per 25 rows. |
-| `components/CommandDeck/ProjectOverview.tsx`, `components/chat/header/ConversationHeaderMenu.tsx`, `lib/work/workRoute.ts` | **Acceptance in Work** (opens Loop), **Acceptance results** (opens `/work/board?project=<key>&issue=<ID>&tab=acceptance`), and `workLink`'s `tab` parameter. |
+| `components/work/merge/WorkMerge.tsx`, `MergeRow.tsx` | The `row` summary on the rows of an open pull request; one read per project per 25 rows. The rows of **Not ready, merge anyway** are read once that part is open. |
+| `components/CommandDeck/ProjectOverview.tsx`, `components/chat/header/ConversationHeaderMenu.tsx`, `lib/work/workRoute.ts` | **Acceptance in Work** (opens Work, Merge at `#not-ready`), **Acceptance results** (opens `/work/board?project=<key>&issue=<ID>&tab=acceptance`), and `workLink`'s `tab` parameter. |
 
 **Routes.** Each handler also runs the per-route dashboard guard before any read, because the remote
 request gate lets loopback peers through without a credential.
@@ -7036,7 +7035,7 @@ request gate lets loopback peers through without a credential.
 
 **Follow-ups (PAN-7865).** Each criterion of the read carries `followUps`: number, target, commit, failed
 values, delivery and answer status. It has no message or answer text, because the read needs only
-`read:state`, and it makes no liveness probe, because Loop reads 25 issues at once. A store that cannot be
+`read:state`, and it makes no liveness probe, because Work, Merge reads 25 issues at once. A store that cannot be
 read gives an empty list. The sender of a POST comes from the request's credential, never from the body. The
 isolated-agent fence lets a `tell` token reach this route, so the sender rule in the library is the limit.
 States, refusals and the store: [Independent acceptance checks](PIPELINE-GATES.md#independent-acceptance-checks-pan-6513).
@@ -7065,7 +7064,7 @@ Tests: `src/lib/cloister/__tests__/factory-results.test.ts`,
 `src/dashboard/server/__tests__/factory-results-route.test.ts`,
 `src/dashboard/frontend/src/components/__tests__/factory-results.test.tsx`,
 `components/issue-detail/IssueDrawerDetails.test.tsx`, `IssueDetailTabBodies.test.tsx`, `issueTabs.test.ts`,
-`components/loop/__tests__/LoopPrsColumn.test.tsx`, `components/CommandDeck/__tests__/ProjectOverview.test.tsx`,
+`components/work/merge/WorkMerge.test.tsx`, `components/CommandDeck/__tests__/ProjectOverview.test.tsx`,
 `components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx`, `lib/work/workRoute.test.ts`
 and the browser check `src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts` (stubbed routes; it
 proves rendering, not a live evaluation).

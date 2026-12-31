@@ -581,7 +581,7 @@ function DesktopApp() {
             onTabChange={setActiveTab}
             onOpenIssue={openIssue}
             onSelectAgent={setSelectedAgent}
-            keyboardShortcutsDisabled={isPaletteOpen}
+            keyboardShortcutsDisabled={isPaletteOpen || drawerOpen}
           />
           </ConversationLinkOpenerProvider>
           </IssueAddressRoute>

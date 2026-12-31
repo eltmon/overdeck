@@ -118,14 +118,6 @@ interface Place {
 }
 
 const home = (page: Page) => page.locator('[data-component="home-page"]');
-async function pressLoop(page: Page, issue: string, name: RegExp): Promise<void> {
-  const issues = page.getByRole('tab', { name: 'Issues' });
-  if (await issues.isVisible()) await issues.click();
-  const row = page.locator(`[data-testid="loop-issue-row"][data-issue="${issue}"]`);
-  await row.hover();
-  await row.getByRole('button', { name }).click();
-}
-
 const PLACES: Place[] = [
   {
     name: 'home', mode: 'simple', url: () => '/',
@@ -150,11 +142,6 @@ const PLACES: Place[] = [
       await page.getByTestId('issue-card-PAN-2').click({ button: 'right' });
       await page.getByRole('menuitem', { name: /Plan and start…/ }).click();
     },
-  },
-  {
-    name: 'loop', mode: 'advanced', url: () => '/work/loop',
-    start: (page) => pressLoop(page, 'PAN-1', /^Start/),
-    plan: (page) => pressLoop(page, 'PAN-2', /^Plan and start…/),
   },
 ];
 

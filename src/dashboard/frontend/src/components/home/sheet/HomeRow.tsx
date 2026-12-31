@@ -13,6 +13,7 @@ import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { IssueNameLink } from '../../issue-link/IssueOpener';
 import type { HomeRowFacts } from '../useHomeRowFacts';
 import { RowTitle } from './RowTitle';
+import { SELECTED_ROW } from './selectedRow';
 
 export type RowTone = 'needs-you' | 'live' | 'stuck' | 'waiting' | 'done' | 'none';
 
@@ -56,6 +57,8 @@ export function RowMeta({ children }: { children: ReactNode }) {
 }
 
 export interface HomeRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
+  /** Names the row on the page, so that keys can select it (PAN-8037). */
+  rowKey?: string;
   tone?: RowTone;
   /** Replaces the dot (for example a done check). */
   lead?: ReactNode;
@@ -75,7 +78,7 @@ export interface HomeRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'titl
   compact?: boolean;
 }
 
-export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, linkIssueId = peekIssueId, body, actions, below, facts, compact = false, children, className, ...rest }: HomeRowProps) {
+export function HomeRow({ rowKey, tone = 'none', lead, kind, title, onOpen, peekIssueId, linkIssueId = peekIssueId, body, actions, below, facts, compact = false, children, className, ...rest }: HomeRowProps) {
   const text = (
     <>
       {kind}
@@ -85,7 +88,9 @@ export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId,
   );
   return (
     <div
+      data-key-row={rowKey}
       className={cn(
+        SELECTED_ROW,
         'list-row grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 px-4 @[640px]/home:grid-cols-[14px_minmax(0,1fr)_auto]',
         facts && '@[760px]/home:grid-cols-[14px_minmax(150px,1fr)_168px_64px_176px]',
         compact ? 'items-center py-2.5' : 'items-start py-3.5',

@@ -3,8 +3,8 @@
  *
  * One component, `AcceptanceSummary`, in three variants (PRD D-10): `details`
  * on the issue drawer's Overview tab, `full` on Changes → Acceptance, and `row`
- * on Loop's PR rows. `AcceptancePanel` fetches one issue for the drawer;
- * `useLoopAcceptance` fetches Loop's rows once per project per 25 IDs (D-1,
+ * on the rows of Work, Merge (PAN-8037). `AcceptancePanel` fetches one issue for
+ * the drawer; `useAcceptanceRows` fetches the rows once per project per 25 IDs (D-1,
  * NFR-3).
  *
  * The server names each criterion's status (D-2); this module only renders the
@@ -15,7 +15,7 @@
  *
  * Every receipt, observation, title and evidence string renders as React text
  * (NFR-4). Buttons stop `mousedown` and `click` propagation, because the `row`
- * variant sits inside a Loop row whose `mousedown` selects it. Rows are keyed by
+ * variant sits inside a row that can act on them itself. Rows are keyed by
  * criterion so a refetch keeps focus (D-14); queries poll only while a replay
  * job runs (D-13).
  *
@@ -194,9 +194,9 @@ export function useAcceptanceIssues(
   return { status: loadStatus(data), enabled, issues: enabled && data?.status === 'ok' ? data.view.issues : {} };
 }
 
-/** Loop's PR rows: one read per project per 25 IDs, never one per row. Keys are upper-case issue IDs. */
-export function useLoopAcceptance(
-  rows: ReadonlyArray<{ issueId: string; projectKey: string | null }>,
+/** The rows of a list: one read per project per 25 IDs, never one per row. Keys are upper-case issue IDs. */
+export function useAcceptanceRows(
+  rows: ReadonlyArray<{ issueId: string; projectKey: string | null | undefined }>,
 ): Map<string, AcceptanceIssueView> {
   const byProject = new Map<string, string[]>();
   for (const row of rows) {
