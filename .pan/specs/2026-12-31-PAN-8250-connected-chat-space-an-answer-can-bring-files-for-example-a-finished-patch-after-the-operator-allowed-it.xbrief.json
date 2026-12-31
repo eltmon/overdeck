@@ -4,17 +4,17 @@
     "created": "2026-12-31T01:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8250: Connected chat space: an answer can bring files, for example a finished patch, after the operator allowed it",
-    "updated": "2026-12-31T01:23:22.875Z"
+    "updated": "2026-12-31T01:24:13.567Z"
   },
   "plan": {
     "id": "pan-8250",
     "title": "Connected chat space: an answer can bring files, for example a finished patch, after the operator allowed it",
-    "status": "proposed",
+    "status": "running",
     "uid": "e3ed2044-57e7-4a61-8e0c-bda466d73696",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T01:20:00Z",
-    "updated": "2026-12-31T01:23:22.875Z",
+    "updated": "2026-12-31T01:24:13.567Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8250",
@@ -1019,5 +1019,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
