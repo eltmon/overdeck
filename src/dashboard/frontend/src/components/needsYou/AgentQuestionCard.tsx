@@ -23,6 +23,7 @@ import { cn } from '../../lib/utils';
 import form from '../shared/ModalForm.module.css';
 import { DialogChoice } from '../shared/DialogChoice';
 import { RowButton } from '../home/sheet/RowButton';
+import { SELECTED_ROW } from '../home/sheet/selectedRow';
 
 /** `RowButton` is 28 px high; a finger needs `touch`. */
 const TOUCH_BUTTONS = 'max-sm:[&_button]:min-h-touch';
@@ -140,7 +141,13 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
   );
 }
 
-export function AgentQuestionCard({ question, className, startOpen = false }: { question: AgentQuestion; className?: string; startOpen?: boolean }) {
+export function AgentQuestionCard({ question, className, startOpen = false, rowKey }: {
+  question: AgentQuestion;
+  className?: string;
+  startOpen?: boolean;
+  /** Names the card as a row of Home, so that keys can select it (PAN-8037). */
+  rowKey?: string;
+}) {
   const [open, setOpen] = useState(startOpen);
   const now = useNow(60_000);
   const state = question.askerEnded ? 'Conversation ended' : question.status === 'open' ? null : question.status === 'sent' ? 'Sent' : 'Sending…';
@@ -150,14 +157,16 @@ export function AgentQuestionCard({ question, className, startOpen = false }: { 
     <div
       data-testid="agent-question-card"
       data-question-id={question.id}
+      data-key-row={rowKey}
       // The open card's answer says it itself (PAN-8037).
       data-answered={!open && question.status !== 'open' && !question.askerEnded ? '' : undefined}
       // The board's and the Flywheel page's own click and key handlers must not act on this card.
       onClick={(event) => event.stopPropagation()}
-      className={cn('min-w-0 rounded-md border border-border bg-card px-3 py-2', className)}
+      className={cn('min-w-0 rounded-md border border-border bg-card px-3 py-2', rowKey && SELECTED_ROW, className)}
     >
       <button
         type="button"
+        data-key={open ? undefined : 'open'}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={cn('flex w-full items-start gap-2 rounded-sm text-left max-sm:min-h-touch', FOCUS_RING)}

@@ -18,6 +18,7 @@ export function HomeFinishedSection({ finished, factsOf, onOpenIssue }: {
   const rows = finished.map((d) => (
     <HomeRow
       key={d.issue.identifier}
+      rowKey={`finished:${d.issue.identifier}`}
       compact
       lead={<Check className="h-3.5 w-3.5 text-state-done" aria-hidden />}
       title={d.issue.title}

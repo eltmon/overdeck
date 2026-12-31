@@ -48,6 +48,7 @@ function MergeRow({ d, factsOf, onOpenIssue }: RowProps) {
   const mergeLabel = useBusyText(pending, 'Merge to main');
   return (
     <HomeRow
+      rowKey={`ready:${d.issue.identifier}`}
       compact
       lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
       title={d.issue.title}
@@ -66,6 +67,7 @@ function PlanRow({ d, factsOf, onOpenIssue }: RowProps) {
   const { start, pending, problem } = useStartIssue(d.issue.identifier);
   return (
     <HomeRow
+      rowKey={`ready:${d.issue.identifier}`}
       compact
       tone={problem ? 'stuck' : 'waiting'}
       title={d.issue.title}
@@ -73,7 +75,7 @@ function PlanRow({ d, factsOf, onOpenIssue }: RowProps) {
       peekIssueId={d.issue.identifier}
       facts={factsOf?.(d.issue.identifier, d.primaryAgent)}
       actions={(
-        <RowButton disabled={pending} onClick={start}>
+        <RowButton keyTarget="start" disabled={pending} onClick={start}>
           {pending ? S.starting : problem ? S.startAgain : 'Start work'}
         </RowButton>
       )}
@@ -92,13 +94,14 @@ function FiledRow({ d, factsOf, onOpenIssue }: RowProps) {
   const age = formatAge(d.issue.createdAt);
   return (
     <HomeRow
+      rowKey={`ready:${d.issue.identifier}`}
       compact
       tone={problem ? 'stuck' : 'waiting'}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       peekIssueId={d.issue.identifier}
       facts={factsOf?.(d.issue.identifier, d.primaryAgent)}
-      actions={isEpicIssue(d.issue.title, d.issue.labels) ? null : <RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
+      actions={isEpicIssue(d.issue.title, d.issue.labels) ? null : <RowButton keyTarget="start" disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
     >
       <RowMeta>
         <IssueId id={d.issue.identifier} />

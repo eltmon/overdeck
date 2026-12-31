@@ -42,6 +42,10 @@ describe('HomeReadySection', () => {
     expect(within(plans).getByRole('button', { name: 'Show 1 more' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'See the changes' })).toBeNull();
     expect(screen.getByText(/filed 1m ago/)).toBeInTheDocument();
+    // PAN-8037: S presses these; no key merges.
+    const keys = Array.from(document.querySelectorAll('button[data-key="start"]'), (button) => button.textContent);
+    expect(keys).toEqual(['Start work', 'Start work', 'Start work', 'Plan and start…']);
+    expect(screen.getByRole('button', { name: 'Merge to main' })).not.toHaveAttribute('data-key');
   });
 
   it('Merge asks first and sends one request after the confirmation (PAN-8025)', async () => {

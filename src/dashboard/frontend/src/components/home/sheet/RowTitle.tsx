@@ -4,7 +4,10 @@ import { IssueAnchor } from '../../issue-link/IssueAnchor';
 
 const CLICKABLE = 'block w-fit max-w-full text-left hover:underline hover:underline-offset-[3px]';
 
-/** The title of a row: a link when a click opens the issue, a button when it opens something else (PAN-8072). */
+/**
+ * The title of a row: a link when a click opens the issue, a button when it opens something else (PAN-8072).
+ * Enter on a selected row of Home presses it (PAN-8037).
+ */
 export function RowTitle({ issueId, onOpen, className, children }: {
   issueId?: string | null;
   onOpen?: () => void;
@@ -12,6 +15,6 @@ export function RowTitle({ issueId, onOpen, className, children }: {
   children: ReactNode;
 }) {
   if (!onOpen) return <div className={className}>{children}</div>;
-  if (!issueId) return <button type="button" onClick={onOpen} className={cn(CLICKABLE, className)}>{children}</button>;
-  return <IssueAnchor issueId={issueId} onOpen={onOpen} className={cn(CLICKABLE, className)}>{children}</IssueAnchor>;
+  if (!issueId) return <button type="button" data-key="open" onClick={onOpen} className={cn(CLICKABLE, className)}>{children}</button>;
+  return <IssueAnchor data-key="open" issueId={issueId} onOpen={onOpen} className={cn(CLICKABLE, className)}>{children}</IssueAnchor>;
 }

@@ -66,7 +66,7 @@ export function NeedsYouRow({
   const busy = actions.tell.isPending || actions.recover.isPending;
 
   if (item.decision?.agentQuestion) {
-    return <AgentQuestionCard question={item.decision.agentQuestion} className="rounded-none border-0 border-b px-4 last:border-b-0" />;
+    return <AgentQuestionCard rowKey={item.key} question={item.decision.agentQuestion} className="rounded-none border-0 border-b px-4 last:border-b-0" />;
   }
 
   // The word of the issue, then what kind of answer the row asks for.
@@ -100,7 +100,7 @@ export function NeedsYouRow({
     if (startProblem) tone = 'stuck';
     startNote = <StartProblemLine problem={startProblem} />;
     primary = (
-      <RowButton disabled={starting} onClick={start}>
+      <RowButton keyTarget="start" disabled={starting} onClick={start}>
         {starting ? S.starting : startProblem ? S.startAgain : derivation.display.primaryAction ?? 'Start work'}
       </RowButton>
     );
@@ -149,6 +149,7 @@ export function NeedsYouRow({
     <HomeRow
       data-testid="home-needs-you-row"
       data-needs-you-key={item.key}
+      rowKey={item.key}
       tone={tone}
       kind={<RowKind word={lead} wordTone={tone} id={issueId} extra={<>{second && <span>{second}</span>}{waiting && <span className="tabular-nums">{waiting}</span>}</>} />}
       title={title}

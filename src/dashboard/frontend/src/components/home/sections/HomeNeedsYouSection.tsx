@@ -18,6 +18,7 @@ import { NeedsYouRow } from '../sheet/NeedsYouRow';
 import type { HomeRowFactsOf } from '../useHomeRowFacts';
 import { AcceptRecommendations } from '../../needsYou/AgentQuestionCard';
 import { GapLine } from '../../needsYou/GapLine';
+import { Kc } from '../../shared/Kc';
 
 const S = SIMPLE_STRINGS.home;
 
@@ -39,6 +40,21 @@ function OutsideLine({ project }: { project: ChosenProject }) {
       {project.outside > 0 && <span>{text.replace('{n}', String(count)).replace('{project}', project.name)}</span>}
       <RowButton variant="quiet" onClick={() => setWorkFilter({ project: null })}>{S.showAllProjects}</RowButton>
     </div>
+  );
+}
+
+const KEYS: ReadonlyArray<readonly [keys: readonly string[], does: string]> = [
+  [['↓', '↑'], 'choose'], [['1–9'], 'pick'], [['↵'], 'send or open'], [['A'], 'approve'], [['R'], 'reply'], [['S'], 'start'], [['Esc'], 'back to typing'],
+];
+
+/** PAN-8037: the keys that `useHomeKeys` gives the rows. A narrow page has no room and mostly no keyboard. */
+function KeysLine() {
+  return (
+    <span data-testid="home-keys-line" className="mt-1 hidden flex-wrap gap-x-3 gap-y-1 text-xs @[640px]/home:flex">
+      {KEYS.map(([keys, does]) => (
+        <span key={does} className="whitespace-nowrap [&>.keycap]:ml-0 [&>.keycap]:mr-1">{keys.map((key) => <Kc key={key}>{key}</Kc>)}{does}</span>
+      ))}
+    </span>
   );
 }
 
@@ -65,7 +81,7 @@ export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onO
       id="home-needs"
       title={S.needsYouTitle}
       count={cards.length > 0 ? needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps) : undefined}
-      subtitle={cards.length > 0 ? S.needsYouSub : undefined}
+      subtitle={cards.length > 0 ? <>{S.needsYouSub}<KeysLine /></> : undefined}
     >
       {gapLine && <div className="px-4 py-2.5 text-xs text-muted-foreground" data-testid="needs-you-gap"><GapLine gaps={gaps} /></div>}
       {cards.length === 0 ? (

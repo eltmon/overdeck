@@ -20,7 +20,7 @@ import { allowOnceTarget } from '../../lib/simple/needsYouCards';
 import type { PendingInputSubject } from '../../lib/store';
 import type { Decision } from '../../lib/useDecisions';
 import { RowButton } from '../home/sheet/RowButton';
-import { Kc } from '../loop/LoopColumn';
+import { Kc } from '../shared/Kc';
 import { AgentQuestionAnswer } from './AgentQuestionCard';
 import { NeedsYouRowActions } from './NeedsYouRowActions';
 import { PendingQuestionForm } from './PendingQuestionForm';

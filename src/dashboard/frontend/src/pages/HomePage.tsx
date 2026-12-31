@@ -13,9 +13,11 @@
  * operator's holds (D-6); homeRows for the rows of all projects or of the one in
  * the address. "Show agents and cost" adds cells to the rows, never rows. At
  * most one button for each row; a click on the title opens the issue.
+ * useHomeKeys answers, approves and starts with the keyboard (PAN-8037).
  */
 import { countNeedsYou } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { useMoneyFormat } from '../lib/displayCurrency';
 import { useHomeColumns } from '../lib/homeColumns';
 import { selectLatestMemoryFailure, useDashboardStore } from '../lib/store';
@@ -37,6 +39,7 @@ import { GetSetUpCard, useGetSetUpReport } from '../components/home/GetSetUpCard
 import { SetupStrip } from '../components/home/SetupStrip';
 import { HomeColumnsButton, HomeSheetHeader } from '../components/home/sheet/HomeSheetHeader';
 import { StatusLine } from '../components/home/sheet/StatusLine';
+import { useHomeKeys } from '../components/home/useHomeKeys';
 import { useHomeRowFacts } from '../components/home/useHomeRowFacts';
 import { HomeNeedsYouSection } from '../components/home/sections/HomeNeedsYouSection';
 import { HomeReadySection } from '../components/home/sections/HomeReadySection';
@@ -58,6 +61,8 @@ interface HomePageProps {
 }
 
 export function HomePage({ onOpenSettings }: HomePageProps) {
+  const pageRef = useRef<HTMLDivElement>(null);
+  const onKeyDown = useHomeKeys(pageRef);
   const agentsById = useDashboardStore((s) => s.agentsById);
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const memoryFailure = useDashboardStore(selectLatestMemoryFailure);
@@ -95,7 +100,7 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
   const noProjects = projectsQuery.isSuccess && projectsQuery.data.length === 0;
 
   return (
-    <div data-component="home-page" className="@container/home h-full w-full overflow-y-auto bg-background">
+    <div ref={pageRef} onKeyDown={onKeyDown} data-component="home-page" className="@container/home h-full w-full overflow-y-auto bg-background">
       {/* One width with and without the agents and the cost, so that their button stays under the mouse. */}
       <div className="mx-auto w-full max-w-[920px] px-4 pb-24 pt-6 @[640px]/home:px-6 @[640px]/home:pt-10">
         <HomeSheetHeader title={S.sheetTitle} tools={(

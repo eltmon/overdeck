@@ -64,11 +64,6 @@ export function LoopGroupBar({ label, count, sub }: { label: string; count: numb
   );
 }
 
-/** A small keycap inside a button or hint ("S", "→"). */
-export function Kc({ children }: { children: ReactNode }) {
-  return <span className="keycap ml-1 !px-1 !text-[10.5px] leading-4 text-muted-foreground">{children}</span>;
-}
-
 export interface LoopRowProps {
   testId: string;
   rowKey: string;

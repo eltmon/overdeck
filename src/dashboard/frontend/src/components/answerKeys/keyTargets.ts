@@ -33,3 +33,23 @@ export function keyTarget(surface: Element, name: KeyTarget, index?: number): HT
   const control = controls[index];
   return control && isEnabled(control) ? control : null;
 }
+
+/** True when the row, or every question in it, is answered. A row without a question is not. */
+export function isAnswered(row: Element): boolean {
+  if (row.hasAttribute('data-answered')) return true;
+  const blocks = Array.from(row.querySelectorAll(BLOCK));
+  return blocks.length > 0 && blocks.every((block) => block.hasAttribute('data-answered'));
+}
+
+/** The question that `element` belongs to. */
+export function blockAround(element: Element | null): HTMLElement | null {
+  return element?.closest<HTMLElement>(BLOCK) ?? null;
+}
+
+/** Gives the focus to an element that has none of its own, for as long as it keeps it: a later click there must not focus it. */
+export function focusForKeys(element: HTMLElement): void {
+  element.setAttribute('tabindex', '-1');
+  element.classList.add('outline-none');
+  element.addEventListener('blur', () => element.removeAttribute('tabindex'), { once: true });
+  element.focus();
+}
