@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8211",
   "created": "2026-12-31T10:47:40.348Z",
-  "updated": "2026-12-31T11:11:03.231Z",
+  "updated": "2026-12-31T11:12:07.756Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,9 +52,18 @@
       "doneAt": "2026-12-31T11:11:02.252Z"
     },
     "guide": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8211",
-      "claimedAt": "2026-12-31T11:11:03.230Z"
+      "claimedAt": "2026-12-31T11:11:03.230Z",
+      "doneAt": "2026-12-31T11:12:07.755Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:12:07.755Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:12:07.755Z"
     }
   }
 }
