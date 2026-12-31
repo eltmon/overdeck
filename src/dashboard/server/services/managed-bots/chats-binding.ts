@@ -1,5 +1,5 @@
 /**
- * PAN-8188 WI-1: who has which chat with a managed bot, and what stands behind it.
+ * PAN-8188 WI-1: who has which chat with a managed bot, and what stands behind it. See docs/managed-bots/chats.md.
  *
  * Each person has one private Home at a bot and any number of side chats, one per task or outside
  * thread. Opening a chat starts nothing. The first message (`chats-resume.ts`) starts one Overdeck conversation, and that

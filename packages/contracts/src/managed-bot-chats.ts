@@ -3,7 +3,7 @@
  * chats: one per job, per thread of a channel, or started by hand.
  *
  * A chat keeps its own history. The Overdeck conversation behind it can be replaced (another agent, a
- * lost session) without a change to what the people in the chat read.
+ * lost session) without a change to what the people in the chat read. See docs/managed-bots/chats.md.
  */
 import type { ManagedBotPrincipal } from "./managed-bot-authority"
 import type { ManagedBotRuntime } from "./managed-bots"

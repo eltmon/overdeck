@@ -11,17 +11,17 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
 
 ## What exists and what does not
 
-- Nothing starts a job yet. `startManagedBotJob` has no caller outside tests, and a bot has no tool that
-  reaches the broker. Both come with the runtime
-  ([PAN-8188](https://github.com/eltmon/overdeck/issues/8188)), which must launch through
-  `checkIsolatedLaunch` and `finishIsolatedLaunch`.
+- A chat starts jobs ([Managed bot chats](chats.md)): one job for the session behind it, filed for the owner of
+  the chat. A job filed at `POST /api/managed-bots/:id/requests` is kept, and nothing starts it.
+- A bot in a chat has no tool that reaches the broker. The driver of the chats passes the last words of each turn
+  to it as one `reply`.
 - Only `reply` and `finish` have executors. Every other action is refused with `no-executor` until an
   issue registers one in `ManagedBotEffectsDeps.executors`.
 - Paired rooms and the A2A boundary (PAN-8205, PAN-8206) must call `admission.request`, and must not keep
   a second rule.
-- A bot has three built-in tools, `Read`, `Glob` and `Grep`, and the `overdeck` MCP server. They can still read
-  other files that the user account can read, apart from Overdeck's secrets and other sessions' transcripts. PAN-8188
-  should decide whether that is acceptable, because a teammate can be the requester.
+- A bot has three built-in tools, `Read`, `Glob` and `Grep`. The settings of its launch let them read its working
+  directory, its own session files and its own attachment folder, and nothing else (`src/lib/agent-isolation/claude-settings.ts`), because a teammate
+  can be the requester. The tests check the generated settings. No test ran them in a live Claude Code.
 - A connected bot (OAuth client) keeps its sign-in, tokens and tasks. Being connected gives no right to
   ask a managed bot.
 
