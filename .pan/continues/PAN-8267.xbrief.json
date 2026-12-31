@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8267",
   "created": "2026-12-31T21:48:13.691Z",
-  "updated": "2026-12-31T21:55:55.800Z",
+  "updated": "2026-12-31T21:55:56.564Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "gateway-cost-sweep.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T21:55:55.800Z"
+    },
+    "ready-lists": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8267",
+      "claimedAt": "2026-12-31T21:55:56.564Z"
     }
   }
 }
