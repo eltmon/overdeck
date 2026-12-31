@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CLIENT_LIMIT_MESSAGE, FREE_MACHINE_LIMIT_MESSAGE } from '../../../../packages/contracts/src/connect.ts';
+import { CLIENT_LIMIT_MESSAGE } from '../../../../packages/contracts/src/connect.ts';
 import { openSealed } from '../../../../src/lib/anywhere/sealed-box.ts';
 
 const execFileAsync = promisify(execFile);
@@ -376,7 +376,7 @@ describe('connect service on real workerd (PAN-2356 WI-3)', () => {
     const fourth = await openSocket(freeToken(4));
     fourth.send(hello(4));
     const error = await fourth.waitFor(isType('error'));
-    expect(error).toEqual({ type: 'error', code: 'machine_limit', message: FREE_MACHINE_LIMIT_MESSAGE });
+    expect(error).toEqual({ type: 'error', code: 'machine_limit', message: 'The free account includes 3 machines' });
     expect((await fourth.waitClose()).code).toBe(4009);
 
     // A second socket for machine 1 replaces the first with 4011.

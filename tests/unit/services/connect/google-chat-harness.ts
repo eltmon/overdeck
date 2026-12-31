@@ -85,13 +85,15 @@ export function googleChatApi() {
     const path = url.host === 'chat.googleapis.com' ? url.pathname.replace(/^\/(?:v1\/)?/, '') : url.host;
     requests.push(`${method} ${path}`);
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: CHAT_TOKEN, expires_in: 3600 });
-    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage|media\/.+|(?:resumable\/)?upload\/v1\/spaces\/[\w-]+\/attachments:upload)$/.exec(path);
+    const chat = /^(?:spaces\/[\w-]+|spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage|media\/.+|(?:resumable\/)?upload\/v1\/spaces\/[\w-]+\/attachments:upload)$/.exec(path);
     if (chat === null || new Headers(init.headers).get('authorization') !== `Bearer ${CHAT_TOKEN}`) {
       unexpected.push(`${method} ${input}`);
       throw new Error(`unexpected request to ${input}`);
     }
     const intercepted = await intercept.answer?.(method, path, url);
     if (intercepted) return intercepted;
+    // TRIAL ONLY: the question about the space.
+    if (/^spaces\/[\w-]+$/.test(path)) return Response.json({ spaceType: 'SPACE' });
     if (path.endsWith('/attachments:upload')) return uploadAnswer(uploads, method, url, init);
     if (path.startsWith('media/')) return mediaAnswer(media.file, new Headers(init.headers).get('range'));
     const [, space = '', kind, id] = chat;

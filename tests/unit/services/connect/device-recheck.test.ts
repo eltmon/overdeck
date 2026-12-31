@@ -54,32 +54,6 @@ describe('recheckDevice (connect)', () => {
     expect(await recheckDevice({ ...due, deviceStatus: async () => ({ active: true }), expectedTokenHash: 'old-hash' })).toMatchObject({ outcome: 'active' });
   });
 
-  describe('the plan of the socket (PAN-8156)', () => {
-    const due = { deviceId: 'd1', state: { verifiedAt: NOW - DEVICE_RECHECK_MS, nextCheckAt: NOW }, now: NOW } as const;
-    const plan = (entitlement?: { plan: string; relay?: boolean; maxDevices?: number | null }) => async () => ({ active: true, entitlement });
-
-    it.each([
-      ['bought a plan', 'free', { plan: 'anywhere', relay: false, maxDevices: null }],
-      ['added the relay', 'anywhere', { plan: 'anywhere', relay: true, maxDevices: null }],
-      ['lost the plan', 'anywhere_relay', { plan: 'free', relay: false, maxDevices: 3 }],
-    ] as const)('reports a change when the account %s', async (_name, expectedPlan, entitlement) => {
-      expect(await recheckDevice({ ...due, deviceStatus: plan(entitlement), expectedPlan })).toEqual({ outcome: 'plan-changed' });
-    });
-
-    it.each([
-      ['the same plan', 'anywhere_relay', { plan: 'anywhere', relay: true, maxDevices: null }],
-      ['no plan (an expired grant, or an older account Worker)', 'free', undefined],
-      ['a plan this Worker does not know', 'free', { plan: 'platinum' }],
-    ] as const)('keeps the socket on %s', async (_name, expectedPlan, entitlement) => {
-      expect(await recheckDevice({ ...due, deviceStatus: plan(entitlement), expectedPlan })).toMatchObject({ outcome: 'active' });
-    });
-
-    it('a revoked device is revoked, whatever its plan', async () => {
-      const revoked = async () => ({ active: false, entitlement: { plan: 'anywhere' } });
-      expect(await recheckDevice({ ...due, deviceStatus: revoked, expectedPlan: 'free' })).toEqual({ outcome: 'revoked' });
-    });
-  });
-
   it('treats a hung deviceStatus as a failed check, so it retries instead of stalling (PAN-6231)', async () => {
     vi.useFakeTimers();
     try {

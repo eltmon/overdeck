@@ -16,16 +16,6 @@ export type AccountVerifyResult =
   }
   | { ok: false; error: 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted' };
 
-/**
- * `deviceStatus` (PAN-5701). `entitlement` is the account's plan now (PAN-8156); an older account Worker, or an
- * account that may not sign in any more, reports none.
- */
-export interface AccountDeviceStatus {
-  active: boolean;
-  tokenHash?: string;
-  entitlement?: { plan: string; relay?: boolean; maxDevices?: number | null };
-}
-
 export interface AccountBinding {
   verifyDevice(token: string): Promise<AccountVerifyResult>;
   /**
@@ -33,7 +23,7 @@ export interface AccountBinding {
    * still resolves to a callable that throws, so an older account Worker shows up as an RPC error
    * (retried, and after a day the socket reconnects and re-verifies).
    */
-  deviceStatus?(deviceId: string): Promise<AccountDeviceStatus>;
+  deviceStatus?(deviceId: string): Promise<{ active: boolean; tokenHash?: string }>;
   /** PAN-6957: redeems an owner-check code from account.overdeck.ai; an older account Worker makes the call throw. */
   redeemConnectCode?(input: { code: string; codeVerifier: string; redirectUri: string; state: string }): Promise<
     { ok: true; userId: string; githubLogin: string } | { ok: false; error: 'invalid_request' | 'invalid_grant' | 'access_denied' }

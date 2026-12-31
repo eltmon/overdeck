@@ -1,6 +1,5 @@
 /**
  * PAN-7699: `/revoke-device` deletes the client rows of a revoked device, with a socket or without.
- * PAN-8156: the re-check closes a socket whose account changed its plan.
  * DirectoryHost runs against a fake Durable Object context (node:sqlite storage).
  */
 import { DatabaseSync } from 'node:sqlite';
@@ -8,8 +7,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DirectoryHost } from '../../../../services/connect/src/directory.ts';
 import { SCHEMA } from '../../../../services/connect/src/directory-store.ts';
 import { HDR_IDENTITY, INTERNAL } from '../../../../services/connect/src/env.ts';
-import type { AccountDeviceStatus } from '../../../../services/connect/src/account-types.ts';
-import { DEVICE_RECHECK_MS } from '../../../../services/connect/src/device-recheck.ts';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 
 const NOW = Date.UTC(2026, 11, 28, 12);
@@ -30,14 +27,13 @@ function sqlShim(db: DatabaseSync): SqlStorage {
   } as unknown as SqlStorage;
 }
 
-function identityOf(deviceId: string, plan = 'tester') {
-  return { userId: 'u', githubId: 1, deviceId, environmentId: null, plan, maxDevices: null };
+function identityOf(deviceId: string) {
+  return { userId: 'u', githubId: 1, deviceId, environmentId: null, plan: 'tester', maxDevices: null };
 }
 
 interface FakeSocket {
   readyState: number;
   closed: { code: number; reason: string } | null;
-  sent: Array<Record<string, unknown>>;
   attachment: { clientId?: string | null } & Record<string, unknown>;
   send(data: string): void;
   close(code: number, reason: string): void;
@@ -46,7 +42,7 @@ interface FakeSocket {
 }
 
 /** An account with one machine and three clients (a phone, a connector, another phone), each with a row in every client table. */
-function setup(deviceStatus: () => Promise<AccountDeviceStatus> = async () => ({ active: true })) {
+function setup() {
   const db = new DatabaseSync(':memory:');
   const sql = sqlShim(db);
   for (const statement of SCHEMA) sql.exec(statement);
@@ -69,7 +65,6 @@ function setup(deviceStatus: () => Promise<AccountDeviceStatus> = async () => ({
 
   const sockets: FakeSocket[] = [];
   const ctx = {
-    id: { toString: () => 'account-object' },
     storage: { sql, getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} },
     getWebSockets: () => sockets,
     setWebSocketAutoResponse: () => {},
@@ -78,7 +73,7 @@ function setup(deviceStatus: () => Promise<AccountDeviceStatus> = async () => ({
   } as unknown as DurableObjectState;
   const env = {
     PUBLIC_BASE_URL: 'https://c.test',
-    ACCOUNT: { deviceStatus },
+    ACCOUNT: { deviceStatus: async () => ({ ok: true }) },
   } as unknown as Env;
   const deps: Deps = { now: () => NOW, fetch: async () => new Response(null, { status: 500 }), randomBytes: (n) => new Uint8Array(n) };
   const newHost = () => new DirectoryHost(ctx, env, deps);
@@ -87,13 +82,12 @@ function setup(deviceStatus: () => Promise<AccountDeviceStatus> = async () => ({
     newHost,
     host: newHost(),
     /** An open socket of `deviceId`; with `clientId` it has already said hello-client. */
-    socket(deviceId: string, clientId: string | null, opened: { plan?: string; verifiedAt?: number } = {}): FakeSocket {
+    socket(deviceId: string, clientId: string | null): FakeSocket {
       const ws: FakeSocket = {
         readyState: 1,
         closed: null,
-        sent: [],
-        attachment: { identity: identityOf(deviceId, opened.plan), environmentId: null, clientId, verifiedAt: opened.verifiedAt ?? NOW },
-        send(data) { this.sent.push(JSON.parse(data) as Record<string, unknown>); },
+        attachment: { identity: identityOf(deviceId), environmentId: null, clientId, verifiedAt: NOW },
+        send() {},
         close(code, reason) {
           if (this.readyState !== 1) return;
           this.readyState = 3;
@@ -130,10 +124,6 @@ function upgrade(deviceId: string): Request {
 
 const helloClient = (clientId: string) => JSON.stringify({
   type: 'hello-client', protocol: 1, clientId, label: 'again', publicKeyHex: '33'.repeat(32), appVersion: '1.0.0', platform: 'ios',
-});
-
-const helloMachine = JSON.stringify({
-  type: 'hello', protocol: 1, environmentId: MACHINE_ENV, label: 'm1', publicKeyHex: '11'.repeat(32), endpoints: [], serverVersion: '0.92.0', linkProtocol: 1,
 });
 
 beforeAll(() => {
@@ -195,42 +185,5 @@ describe('directory /revoke-device deletes client records (PAN-7699)', () => {
     const { host } = setup();
     await revoke(host, deviceId);
     expect((await host.fetch(upgrade('d-phone'))).status).toBe(401);
-  });
-});
-
-describe('directory re-check closes a socket of another plan (PAN-8156)', () => {
-  const DUE = NOW - DEVICE_RECHECK_MS;
-  const FREE = { plan: 'free', relay: false, maxDevices: 3 };
-  const ANYWHERE = { plan: 'anywhere', relay: false, maxDevices: null };
-  const ANYWHERE_RELAY = { plan: 'anywhere', relay: true, maxDevices: null };
-
-  it.each([
-    ['bought', 'free', ANYWHERE, 'anywhere'],
-    ['changed', 'anywhere', ANYWHERE_RELAY, 'anywhere_relay'],
-    ['lost', 'anywhere_relay', FREE, 'free'],
-  ])('a plan that was %s: 1012, and the welcome after the reconnect has the new tier', async (_name, before, entitlement, tier) => {
-    const { host, socket } = setup(async () => ({ active: true, entitlement }));
-    const ws = socket('d-machine', null, { plan: before, verifiedAt: DUE });
-    ws.attachment.environmentId = MACHINE_ENV;
-    await host.alarm();
-    expect(ws.closed).toEqual({ code: 1012, reason: 'plan changed' });
-    await host.webSocketClose(ws as unknown as WebSocket);
-
-    const again = socket('d-machine', null, { plan: tier });
-    await host.webSocketMessage(again as unknown as WebSocket, helloMachine);
-    expect(again.sent.find((frame) => frame.type === 'welcome')).toMatchObject({ tier });
-    await host.alarm();
-    expect(again.closed).toBeNull();
-  });
-
-  it.each([
-    ['the same plan', { active: true, entitlement: FREE }],
-    ['no plan', { active: true }],
-  ])('keeps the socket and plans the next check when the account Worker reports %s', async (_name, status) => {
-    const { host, socket } = setup(async () => status);
-    const ws = socket('d-phone', PHONE, { plan: 'free', verifiedAt: DUE });
-    await host.alarm();
-    expect(ws.closed).toBeNull();
-    expect(ws.attachment.nextCheckAt).toBe(NOW + DEVICE_RECHECK_MS);
   });
 });

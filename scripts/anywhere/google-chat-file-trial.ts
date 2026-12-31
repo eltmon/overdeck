@@ -1,7 +1,7 @@
 /**
- * google-chat-file-trial.ts: sends one made-up patch of a few hundred bytes to one Google Chat space, through the
- * live connect Worker and this computer's own connection (PAN-8250). For the trial before the release, when the
- * dashboard that runs cannot send files yet. Run with `npx tsx`; docs/GOOGLE-CHAT-LIVE-CHECK.md says when.
+ * google-chat-file-trial.ts: the SECOND trial of PAN-8250, on the branch trial/pan-8250, never merged. It sends one
+ * made-up patch of a few hundred bytes to one Google Chat space, through the trial Worker of the same commit and this
+ * computer's own connection, and prints what Google answered to each request. Run with `npx tsx`, once.
  *
  *   google-chat-file-trial.ts --space <the space's name or id>
  *
@@ -10,8 +10,14 @@
  * also when a step failed after "connect". What arrives in between waits at overdeck.ai and is delivered then.
  *
  * It reads account.json, environment-id.json, machine-key.json and config.yaml of the Overdeck home and writes nothing.
- * Every check that needs no connection comes first. No output holds a name, an id, an address or a token.
+ * Every check that needs no connection comes first. No output of ours holds a name, an id, an address or a token.
+ * Google's own sentence stands in brackets: the Worker takes out ids, addresses, quoted words and numbers, but a name
+ * without quotes would stay, so read it before you copy it anywhere.
+ *
+ * The Worker tries Google's resumable way, and when that fails its multipart way. At most one message is posted: the
+ * post goes out once, and nothing repeats it.
  */
+import type { IntegrationChatAnswer, IntegrationChatCall } from '@overdeck/contracts';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -20,8 +26,7 @@ import { readDirectoryUrl } from '../../src/lib/anywhere/directory-config.js';
 import { readMachineKey } from '../../src/lib/anywhere/machine-key.js';
 import { readEnvironmentIdentity } from '../../src/lib/environment-identity.js';
 import { DirectoryClient, defaultOpenSocket, type DirectoryClientDeps } from '../../src/dashboard/server/services/directory-client.js';
-import { createGoogleChatApi, GoogleChatPostError } from '../../src/dashboard/server/services/google-chat-api.js';
-import { IntegrationRequestError, requestIntegration, type IntegrationDirectoryPort } from '../../src/dashboard/server/services/integration-requests.js';
+import { IntegrationRequestError, requestIntegration } from '../../src/dashboard/server/services/integration-requests.js';
 import { stepLine, type Step } from './google-chat-live-check-lib.ts';
 
 const CONNECT_MS = 20_000;
@@ -41,13 +46,12 @@ class Stop extends Error {}
 
 const reasonOf = (error: unknown): string => {
   if (error instanceof Stop) return error.message;
-  if (error instanceof GoogleChatPostError) return error.reason;
   if (error instanceof IntegrationRequestError) return error.code;
-  return error instanceof Error && error.name === 'TimeoutError' ? `no result within ${SEND_MS / 1_000} seconds` : 'unexpected error';
+  return 'unexpected error';
 };
 
 /** Sends the file and says how far it came. `restart` is false only when the running dashboard has kept its connection for sure. */
-export async function sendTrialFile(space: string, deps: DirectoryClientDeps, print: (step: Step) => void): Promise<{ ok: boolean; restart: boolean }> {
+export async function sendTrialFile(space: string, deps: DirectoryClientDeps, print: (step: Step) => void, say: (line: string) => void): Promise<{ ok: boolean; restart: boolean }> {
   const client = new DirectoryClient(deps);
   let step = 'connect';
   // Only a refusal says for sure that overdeck.ai did not take this socket for the computer.
@@ -79,23 +83,23 @@ export async function sendTrialFile(space: string, deps: DirectoryClientDeps, pr
     if (found.length !== 1) throw new Stop(`${found.length} spaces have this name or id; exactly one is needed`);
     print({ name: step, ok: true, detail: '' });
 
-    // The step of a failure is the last call that went out.
-    const watched: IntegrationDirectoryPort = {
-      isOnline: () => client.isOnline(),
-      on: (type, handler) => client.on(type, handler),
-      send: (frame) => {
-        if (frame.type === 'integration-chat') step = frame.call.op;
-        return client.send(frame);
-      },
+    const { space: place } = found[0]!;
+    /** One call, with Google's answers printed. Only the trial Worker sends them. */
+    const ask = async (call: IntegrationChatCall): Promise<IntegrationChatAnswer> => {
+      step = call.op;
+      const result = await requestIntegration(client, { type: 'integration-chat', provider: 'google-chat', workspaceId, call }, SEND_MS);
+      const { trial } = result as { trial?: unknown };
+      if (!Array.isArray(trial)) throw new Stop(`no word about Google${result.ok ? '' : ` (${result.error})`}: the Worker that runs is not the one of the trial, or it did not ask Google`);
+      for (const note of trial) say(`     google ${String(note)}`);
+      if (!result.ok) throw new Stop(result.error);
+      return result.answer;
     };
-    await createGoogleChatApi({ directory: watched }).postFile(
-      workspaceId,
-      { space: found[0]!.space, thread: null, viewer: null },
-      { key: `file-trial-${randomUUID()}`, what: 'file', name: FILE_NAME, bytes: Buffer.from(PATCH) },
-      { signal: AbortSignal.timeout(SEND_MS) },
-    );
-    print({ name: 'upload', ok: true, detail: '' });
-    print({ name: 'post', ok: true, detail: `${Buffer.byteLength(PATCH)} bytes` });
+    const bytes = Buffer.from(PATCH);
+    const uploaded = await ask({ op: 'upload', space: place, name: FILE_NAME, size: bytes.length, offset: 0, ticket: null, data: bytes.toString('base64') });
+    if (uploaded.op !== 'upload' || !uploaded.done) throw new Stop('the upload did not finish');
+    print({ name: step, ok: true, detail: '' });
+    await ask({ op: 'post', postId: randomUUID(), space: place, thread: null, viewer: null, message: { kind: 'file', ticket: uploaded.ticket } });
+    print({ name: step, ok: true, detail: `${bytes.length} bytes` });
     return { ok: true, restart };
   } catch (error) {
     print({ name: step, ok: false, detail: reasonOf(error) });
@@ -127,7 +131,7 @@ async function main(args: readonly string[]): Promise<boolean> {
     random: Math.random,
     log: () => {},
     debug: () => {},
-  }, print);
+  }, print, console.log);
   if (restart) console.log('The running dashboard has lost its connection to overdeck.ai. Run `pan restart` now.');
   return ok;
 }

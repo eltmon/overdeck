@@ -35,6 +35,7 @@
  * Logs carry outcome codes only.
  */
 import type { IntegrationChatCall, IntegrationChatError, IntegrationChatResult, IntegrationChatSpace } from '../../../../packages/contracts/src/connect.ts';
+import { INTEGRATION_CHAT_LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import type { DelegationEnvelopeV2 } from '../../../../packages/contracts/src/factory-bridge.ts';
 import { decodeDelegation } from '../../../../packages/contracts/src/factory-bridge.ts';
 import type { GoogleChatInbound } from '../../../../packages/contracts/src/google-chat.ts';
@@ -49,6 +50,7 @@ import { chatCallOf } from './google-chat-call.ts';
 import { openTicket, sealFiles, sealTicket } from './google-chat-files.ts';
 import type { ChatFailure, ChatRest, PostContent } from './google-chat-rest.ts';
 import { downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
+import { askAboutSpace, uploadMultipart, watchGoogle } from './google-chat-trial.ts';
 import { startUpload, uploadPiece } from './google-chat-upload.ts';
 import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
@@ -395,9 +397,11 @@ export class GoogleChatInstallHost extends InstallHostBase {
       case 'post': {
         if (call.message.kind !== 'file') return this.post(rest, { ...call, message: call.message }, space);
         const token = await openTicket(this.env, 'google-chat-attachment', call.message.ticket, { workspaceId: row.workspace_id, space: call.space });
-        return token === null ? refusal('unknown_message') : this.post(rest, { ...call, message: { kind: 'attachment', token } }, space);
+        if (token === null) return refusal('unknown_message');
+        const watched = watchGoogle(rest, [call.space]);
+        return watched.finish(await this.post(watched.rest, { ...call, message: { kind: 'attachment', token } }, space));
       }
-      case 'upload': return this.upload(rest, call);
+      case 'upload': return this.uploadOnTrial(rest, call);
       case 'update': {
         const res = await updateMessage(rest, call);
         // Google does not say whether an app may change a private message, so a 403 is about this one message
@@ -423,6 +427,17 @@ export class GoogleChatInstallHost extends InstallHostBase {
         return res.ok ? { ok: true, answer: { op: 'file', size: res.size, data: bytesToBase64(res.bytes) } } : this.refused(res, { missing: 'unknown_message' });
       }
     }
+  }
+
+  /** TRIAL ONLY: a question about the space, then our way, and for a file that is all here Google's other way. */
+  private async uploadOnTrial(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'upload' }>): Promise<IntegrationChatResult | null> {
+    const watched = watchGoogle(rest, [call.space, call.name]);
+    if (call.ticket === null) await askAboutSpace(watched.rest, call.space);
+    const result = await this.upload(watched.rest, call);
+    if (result?.ok === true || call.size > INTEGRATION_CHAT_LIMITS.uploadPieceBytes) return watched.finish(result);
+    const token = await uploadMultipart(watched.rest, call);
+    const ticket = token === null ? null : await sealTicket(this.env, this.deps, 'google-chat-attachment', token, { workspaceId: rest.workspaceId, space: call.space });
+    return watched.finish(ticket === null ? result : { ok: true, answer: { op: 'upload', ticket, done: true } });
   }
 
   /**

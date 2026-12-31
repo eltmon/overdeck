@@ -73,9 +73,6 @@ import { fetchIceServers } from './turn.ts';
  */
 export const MACHINE_TAG = 'machine';
 
-/** PAN-8156 D-6: the socket's plan is out of date; clients reconnect after this standard code. */
-const PLAN_CHANGED_CLOSE_CODE = 1012;
-
 /**
  * Per-socket state that survives hibernation. `environmentId` is set by a valid `hello`, `clientId`
  * by a valid `hello-client` (PAN-4829). Attachments written before PAN-4829 have no `clientId` key.
@@ -271,15 +268,9 @@ export class DirectoryHost {
       // PAN-6231: close the socket if the account Worker's current token hash no longer matches the
       // one this socket authenticated with (an in-place token rotation).
       expectedTokenHash: before.identity.tokenHash,
-      expectedPlan: before.identity.plan,
     });
     if (result.outcome === 'revoked') {
       safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
-      return;
-    }
-    if (result.outcome === 'plan-changed') {
-      // 1012 (service restart) is no refusal: every released client reconnects after it, on the new plan.
-      safeClose(ws, PLAN_CHANGED_CLOSE_CODE, 'plan changed');
       return;
     }
     if (result.outcome === 'skip') return;

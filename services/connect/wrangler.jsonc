@@ -22,39 +22,7 @@
     { "name": "FRAME_LIMIT", "namespace_id": "1104", "simple": { "limit": 1500, "period": 60 } }
   ],
   // ACCOUNT_BASE_URL (PAN-6957): where install links pass the owner check (GET /auth/connect-install).
-  "vars": { "PUBLIC_BASE_URL": "https://connect.overdeck.ai", "STUN_URLS": "stun:stun.cloudflare.com:3478", "ACCOUNT_BASE_URL": "https://account.overdeck.ai" },
-  // The test deployment for billing cases (PAN-8156; docs/ACCOUNT-SERVICE.md "Test deployment"). `routes` must stand
-  // here, because Wrangler inherits it: without it `--env test` would take connect.overdeck.ai from the live Worker.
-  "env": {
-    "test": {
-      "name": "overdeck-connect-test",
-      "routes": [{ "pattern": "connect-test.overdeck.ai", "custom_domain": true }],
-      "durable_objects": {
-        "bindings": [
-          { "name": "DIRECTORY", "class_name": "AccountDirectory" },
-          { "name": "INSTALLS", "class_name": "IntegrationInstall" }
-        ]
-      },
-      "migrations": [
-        { "tag": "v1", "new_sqlite_classes": ["AccountDirectory"] },
-        { "tag": "v2", "new_sqlite_classes": ["IntegrationInstall"] }
-      ],
-      "services": [{ "binding": "ACCOUNT", "service": "overdeck-account-test", "entrypoint": "AccountRpc" }],
-      "ratelimits": [
-        { "name": "INBOX_LIMIT", "namespace_id": "2101", "simple": { "limit": 120, "period": 60 } },
-        { "name": "CONNECT_LIMIT", "namespace_id": "2102", "simple": { "limit": 30, "period": 60 } },
-        { "name": "INTEGRATION_LIMIT", "namespace_id": "2103", "simple": { "limit": 120, "period": 60 } },
-        { "name": "FRAME_LIMIT", "namespace_id": "2104", "simple": { "limit": 1500, "period": 60 } }
-      ],
-      "vars": {
-        "PUBLIC_BASE_URL": "https://connect-test.overdeck.ai",
-        "STUN_URLS": "stun:stun.cloudflare.com:3478",
-        "ACCOUNT_BASE_URL": "https://account-test.overdeck.ai",
-        // One minute instead of ten, so a case need not wait for the plan to reach a connected machine.
-        "DEVICE_RECHECK_MS": "60000"
-      }
-    }
-  }
+  "vars": { "PUBLIC_BASE_URL": "https://connect.overdeck.ai", "STUN_URLS": "stun:stun.cloudflare.com:3478", "ACCOUNT_BASE_URL": "https://account.overdeck.ai" }
   // TURN_KEY_ID, TURN_KEY_API_TOKEN: Worker secrets set by the operator (docs/CONNECT-SERVICE.md "Deploy").
   // APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, FCM_SERVICE_ACCOUNT_JSON, FCM_PROJECT_ID: Worker secrets for phone push (PAN-4830).
   // LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET, INTEGRATION_TOKEN_KEYS: Worker secrets for the Linear app (PAN-6140).

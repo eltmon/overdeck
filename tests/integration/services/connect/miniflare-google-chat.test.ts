@@ -53,9 +53,13 @@ const CHAT_TOKEN = ['google', 'chat', 'stub'].join('-');
 const POSTED = 'the login page is fixed';
 let chatKey = '';
 const UPLOAD_TOKEN = ['google', 'upload', 'stub'].join('-');
+const TOKEN = 'https://oauth2.googleapis.com/token';
 const UPLOAD = 'https://chat.googleapis.com/resumable/upload/v1/spaces/AAAA/attachments:upload';
 /** The files that Google took and the ones that stand in the space; `refuse` answers 403 to the next upload (PAN-8250). */
-const files = { name: '', text: '', posted: [] as unknown[], refuse: false };
+const files = { name: '', text: '', posted: [] as unknown[], refuse: '' as '' | 'resumable' | 'both' };
+const MULTIPART = 'https://chat.googleapis.com/upload/v1/spaces/AAAA/attachments:upload';
+const SPACE_URL = 'https://chat.googleapis.com/v1/spaces/AAAA';
+const NO = "Overdeck Chat test can't upload overdeck-trial.patch to spaces/AAAA for ada@example.test in project 123.";
 const ADA = '1001';
 const STRANGER = '1009';
 /** Free-plan devices of one account, 'u-google'. */
@@ -114,8 +118,19 @@ async function google(request: Request): Promise<Response> {
   if (url === 'https://people.googleapis.com/v1/people/me' && request.headers.get('authorization') === `Bearer ${ACCESS_TOKEN}`) {
     return Response.json({ resourceName: `people/${ADA}`, names: [{ displayName: 'Ada' }] });
   }
+  if (url === SPACE_URL && request.headers.get('authorization') === `Bearer ${CHAT_TOKEN}`) {
+    return Response.json({ name: 'spaces/AAAA', displayName: 'Team', spaceType: 'SPACE', externalUserAllowed: true });
+  }
+  if (url === MULTIPART && request.headers.get('authorization') === `Bearer ${CHAT_TOKEN}`) {
+    if (files.refuse === 'both') return Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', message: NO } }, { status: 403 });
+    const boundary = /^multipart\/related; boundary=(\S+)$/.exec(request.headers.get('content-type') ?? '')?.[1];
+    const parts = (await request.text()).split(`--${boundary}`).map((part) => part.split('\r\n\r\n')[1]?.replace(/\r\n$/, ''));
+    files.name = (JSON.parse(parts[1]!) as { filename: string }).filename;
+    files.text = parts[2]!;
+    return Response.json({ attachmentDataRef: { attachmentUploadToken: UPLOAD_TOKEN } });
+  }
   if (url === UPLOAD && request.headers.get('authorization') === `Bearer ${CHAT_TOKEN}`) {
-    if (files.refuse) return Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'overdeck-trial.patch' } }, { status: 403 });
+    if (files.refuse !== '') return Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', message: NO } }, { status: 403 });
     if (request.method === 'POST') {
       files.name = ((await request.json()) as { filename: string }).filename;
       return new Response(null, { status: 200, headers: { Location: `${UPLOAD}?uploadType=resumable&upload_id=u1` } });
@@ -441,12 +456,17 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
         openSocket: defaultOpenSocket,
         random: Math.random,
         log: () => {},
-      }, ({ name, ok, detail }) => lines.push(`${ok ? 'ok' : 'FAILED'} ${name}${detail === '' ? '' : `: ${detail}`}`));
+      }, ({ name, ok, detail }) => lines.push(`${ok ? 'ok' : 'FAILED'} ${name}${detail === '' ? '' : `: ${detail}`}`), (line) => lines.push(line.trim()));
       return { ...result, lines };
     };
 
     const sent = await trial('Team');
-    expect(sent).toEqual({ ok: true, restart: true, lines: ['ok connect', 'ok connection', 'ok space', 'ok upload', `ok post: ${files.text.length} bytes`] });
+    expect(sent).toEqual({ ok: true, restart: true, lines: [
+      'ok connect', 'ok connection', 'ok space',
+      'google token: 200', 'google space: 200 type=SPACE organization=none outside-people=allowed',
+      'google resumable-open: 200 with an address', 'google resumable-bytes: 200 with a file token', 'ok upload',
+      'google token: 200', 'google post: 200', `ok post: ${files.text.length} bytes`,
+    ] });
     expect(files.name).toBe('overdeck-trial.patch');
     expect(files.text).toMatch(/^--- a\/overdeck-trial\.txt\n[\s\S]{200,600}\n$/);
     expect(files.posted).toEqual([[{ attachmentDataRef: { attachmentUploadToken: UPLOAD_TOKEN } }]]);
@@ -454,11 +474,19 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
 
     // A message that comes while nobody is there waits, and the trial's own socket does not use it up.
     expect(await chat(mention(ADA, 'm5.m5', 'after the trial'))).toContain('Queued: Studio is offline.');
-    files.refuse = true;
-    expect((await trial('AAAA')).lines.at(-1)).toBe('FAILED upload: files_refused');
-    expect(logs.filter((line) => line.includes('google-chat-file-'))).toEqual([expect.stringContaining('"frame":"google-chat-file-open","env":null,"outcome":"403 PERMISSION_DENIED"')]);
-    expect((await trial('Another space')).lines.at(-1)).toBe('FAILED space: 0 spaces have this name or id; exactly one is needed');
+    const refused = "403 PERMISSION_DENIED (Overdeck Chat test can't upload … to … for … in project …)";
+    files.refuse = 'both';
+    expect((await trial('AAAA')).lines.slice(5)).toEqual([`google resumable-open: ${refused}`, `google multipart: ${refused}`, 'FAILED upload: files_refused']);
     expect(files.posted).toHaveLength(1);
+    files.refuse = 'resumable';
+    files.name = files.text = '';
+    expect((await trial('AAAA')).lines.slice(5)).toEqual([
+      `google resumable-open: ${refused}`, 'google multipart: 200 with a file token', 'ok upload', 'google token: 200', 'google post: 200', `ok post: ${files.text.length} bytes`,
+    ]);
+    expect([files.name, files.text.length]).toEqual(['overdeck-trial.patch', sent.lines.at(-1) === `ok post: ${files.text.length} bytes` ? files.text.length : -1]);
+    expect(logs.filter((line) => line.includes('google-chat-file-'))).toEqual(Array(2).fill(expect.stringContaining('"frame":"google-chat-file-open","env":null,"outcome":"403 PERMISSION_DENIED"')));
+    expect((await trial('Another space')).lines.at(-1)).toBe('FAILED space: 0 spaces have this name or id; exactly one is needed');
+    expect(files.posted).toHaveLength(2);
 
     target = await register(TARGET);
     expect(decodeDelegation(openBox(await target.waitFor(isType('integration-event'))), { provider: 'google-chat', installationId: ADA })).toMatchObject({ command: { text: 'after the trial' } });
@@ -492,7 +520,10 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
     expect(googleCalls).toEqual([
       'https://oauth2.googleapis.com/token', 'https://people.googleapis.com/v1/people/me', 'https://www.googleapis.com/oauth2/v3/certs',
       'https://oauth2.googleapis.com/token', 'https://chat.googleapis.com/v1/spaces/AAAA/messages', 'https://chat.googleapis.com/v1/spaces/AAAA/messages',
-      UPLOAD, UPLOAD, 'https://chat.googleapis.com/v1/spaces/AAAA/messages', UPLOAD,
+      // The trial asks for a new token in each call.
+      TOKEN, SPACE_URL, UPLOAD, UPLOAD, TOKEN, 'https://chat.googleapis.com/v1/spaces/AAAA/messages',
+      TOKEN, SPACE_URL, UPLOAD, MULTIPART,
+      TOKEN, SPACE_URL, UPLOAD, MULTIPART, TOKEN, 'https://chat.googleapis.com/v1/spaces/AAAA/messages',
     ]);
   }, SLOW);
 });

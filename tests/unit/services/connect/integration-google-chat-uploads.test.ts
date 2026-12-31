@@ -40,8 +40,11 @@ async function connected(env: Json = {}) {
   for (const [person, space] of [[ADA, SPACE], [ADA, OTHER], [CY, SPACE]] as const) {
     await t.post(`google-chat:${person}`, INSTALL_PATHS.event, { body: googleChatForwardBody(messageEvent(person, { space })) });
   }
-  const chat = (call: IntegrationChatCall, { from = ADA, environmentId = ENV_1 } = {}): Promise<Result> =>
-    t.post(`google-chat:${from}`, INSTALL_PATHS.chat, { environmentId, call }, ACCOUNT_A);
+  const chat = async (call: IntegrationChatCall, { from = ADA, environmentId = ENV_1 } = {}): Promise<Result> => {
+    const { status, body: { trial, ...body } } = (await t.post(`google-chat:${from}`, INSTALL_PATHS.chat, { environmentId, call }, ACCOUNT_A)) as Result;
+    // TRIAL ONLY: the notes are left out here, and with them trouble at Google is a result and not a 502.
+    return trial !== undefined && body['error'] === 'upstream_unavailable' ? { status: 502, body: { error: 'upstream_unavailable' } } : { status, body };
+  };
   const piece = (file: Buffer, offset: number, ticket: string | null, over: Partial<Extract<IntegrationChatCall, { op: 'upload' }>> = {}, options = {}) =>
     chat({ op: 'upload', space: SPACE, name: NAME, size: file.length, offset, ticket, data: file.subarray(offset, offset + PIECE).toString('base64'), ...over }, options);
   const postFile = (ticket: string, { space = SPACE, postId = 'f1', thread = null as string | null } = {}, options = {}) =>
