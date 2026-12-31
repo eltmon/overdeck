@@ -153,6 +153,8 @@ function mockSpawnDependencies(): void {
     waitForClaudePrompt: vi.fn(async () => true),
     setOption: vi.fn(() => Effect.void),
     exactPaneTarget: vi.fn((name: string) => `=${name}:`),
+    tmuxExecAsync: vi.fn(async () => ({ stdout: '', stderr: '' })),
+    validateSessionName: vi.fn(),
   }));
 
   vi.doMock('../workspace/stack-health.js', () => ({
@@ -1130,8 +1132,8 @@ describe('spawnAgent PTY supervisor wiring', () => {
       const agentDir = join(tmpHome, 'agents', 'agent-pan-1405');
       const launcher = readFileSync(join(agentDir, 'launcher.sh'), 'utf8');
       const persisted = JSON.parse(readFileSync(join(agentDir, 'state.json'), 'utf8'));
-      await Promise.resolve();
-      await Promise.resolve();
+      // PAN-8345: the dismissal loads its pane backend first, so wait for its key press.
+      await vi.waitFor(() => expect(sendRawKeystrokeMock).toHaveBeenCalled());
       expect(existsSync(join(workspace, '.pan', 'agent-mcp.json'))).toBe(true);
       expect(existsSync(join(tmpHome, 'bridge-tokens', 'agent-pan-1405.token'))).toBe(true);
       expect(state.channelsEnabled).toBe(true);
@@ -1140,7 +1142,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
       expect(launcher).toContain('--dangerously-load-development-channels');
       expect(sendRawKeystrokeMock).toHaveBeenCalledWith(
         'agent-pan-1405',
-        'C-m',
+        'Enter',
         'channels:dismiss-dev-dialog',
       );
       capturePaneText = '';
