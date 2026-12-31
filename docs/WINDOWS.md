@@ -175,7 +175,8 @@ The workflow `.github/workflows/google-conversation.yml` runs the same trial on
 Windows, macOS and Linux (`scripts/google-trial/trial.mjs`). It installs the
 packed `@overdeck/core` with npm, not the desktop app, and starts its dashboard
 with a new home folder. The program `agy` is the real one. Only Google's API is a
-stand-in (`scripts/google-trial/stand-in-gemini.mjs`). The steps on Windows:
+stand-in (`scripts/google-trial/stand-in-gemini.mjs`). Overdeck offers `agy` on
+these three systems. The steps on Windows:
 
 1. One install request brings `agy.exe`, and `agy --version` answers.
 2. The first message is kept, and the conversation asks for the sign-in.
