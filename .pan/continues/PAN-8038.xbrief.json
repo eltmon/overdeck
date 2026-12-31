@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8038",
   "created": "2026-12-31T07:10:19.628Z",
-  "updated": "2026-12-31T07:14:32.104Z",
+  "updated": "2026-12-31T07:14:32.962Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "backlog-part.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T07:14:32.104Z"
+    },
+    "row-links-and-touch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8038",
+      "claimedAt": "2026-12-31T07:14:32.962Z"
     }
   }
 }
