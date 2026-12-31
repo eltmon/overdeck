@@ -34,6 +34,7 @@ import { useOrderBooks } from '../components/orders/useOrderBooks';
 import { SettingsPathText } from '../components/settings-path/SettingsPathText';
 import { FLYWHEEL_STATUS_QUERY_KEY, useFlywheelRunning } from '../lib/flywheelApi';
 import { openSettingsSection } from '../lib/settingsSection';
+import { IssueOpener } from '../components/issue-link/IssueOpener';
 import { useWordsOf } from '../components/issue-times/useWordsOf';
 import { useDashboardStore } from '../lib/store';
 
@@ -307,7 +308,12 @@ function BookNotices({ book, onResume, onRemove }: {
   const findingLine = (finding: OrderBookFindingView, warning: boolean) => (
     <li key={`${finding.code}-${finding.issue}-${finding.message}`} className="flex items-start gap-2">
       {warning && <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-label="Warning" />}
-      <span className="shrink-0 font-mono text-foreground">{finding.issue}</span>
+      <div className="shrink-0 font-mono text-foreground">
+        {/* A problem of the whole book holds the ID of the book here, which is no issue. */}
+        {book.items.some((item) => item.issue.toUpperCase() === finding.issue.toUpperCase())
+          ? <IssueOpener issueId={finding.issue} />
+          : finding.issue}
+      </div>
       <span className="min-w-0 flex-1 text-body-foreground">
         <SettingsPathText text={finding.message} />
         {finding.settingsSection && (
