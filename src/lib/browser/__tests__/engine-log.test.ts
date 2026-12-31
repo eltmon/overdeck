@@ -6,6 +6,7 @@ import { Cause } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import { browserErrorText, browserWarn, createEngineLog, ENGINE_LOG_LINE_LIMIT } from '../engine-log.js';
 
 // PAN-8201 D-5, D-6: Chromium's lines go to their own file and stay out of the dashboard log.
@@ -89,7 +90,7 @@ describe('createEngineLog', () => {
     const collector = logsCollector(['<launching> chrome --proxy-pac-url=data:' + 'A'.repeat(5_000), '<launched> pid=1']);
     expect(engineLog().attach(clientWith({ _browser: { options: { browserLogsCollector: collector } } }), 'default')).toBe(true);
     collector.log('[pid=1][err] ERROR: something');
-    await vi.waitFor(() => expect(lines()).toHaveLength(3));
+    await eventually(() => expect(lines()).toHaveLength(3));
     const [launching, launched, error] = lines();
     expect(launching).toHaveLength(ENGINE_LOG_LINE_LIMIT);
     expect(launched).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z \[default\] <launched> pid=1$/);
@@ -100,7 +101,7 @@ describe('createEngineLog', () => {
   it('reads the collector of a browser, which has no _browser', async () => {
     const collector = logsCollector(['<launched> pid=2']);
     expect(engineLog().attach(clientWith({ options: { browserLogsCollector: collector } }), 'shared')).toBe(true);
-    await vi.waitFor(() => expect(lines()).toEqual([expect.stringMatching(/ \[shared\] <launched> pid=2$/)]));
+    await eventually(() => expect(lines()).toEqual([expect.stringMatching(/ \[shared\] <launched> pid=2$/)]));
   });
 
   it('writes nothing when playwright-core has another shape', () => {
@@ -112,7 +113,7 @@ describe('createEngineLog', () => {
 
   it('writes the output that a failed launch carries in its error', async () => {
     engineLog().launchFailed(new Error(PLAYWRIGHT_ERROR), 'default');
-    await vi.waitFor(() => expect(lines()).toHaveLength(7));
+    await eventually(() => expect(lines()).toHaveLength(7));
     expect(lines()[3]).toMatch(/ \[default\] <launched> pid=467351$/);
   });
 
@@ -153,7 +154,7 @@ describe('createEngineLog', () => {
     collector.log('lost');
     file = join(home, 'other', 'browser-engine.log');
     collector.log('kept');
-    await vi.waitFor(() => expect(lines()).toEqual([expect.stringMatching(/ \[default\] kept$/)]));
+    await eventually(() => expect(lines()).toEqual([expect.stringMatching(/ \[default\] kept$/)]));
     expect(statSync(good).isDirectory()).toBe(true);
   });
 });
