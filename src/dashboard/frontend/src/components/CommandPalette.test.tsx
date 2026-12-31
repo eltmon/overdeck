@@ -953,6 +953,16 @@ describe('CommandPalette navigation actions', () => {
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('awaiting-merge'));
   });
 
+  it.each(['merge', 'prs', 'pull requests'])('selects Work, Merge first for "%s", above hits inside a word and Gather PRs (PAN-8037)', async (query) => {
+    const user = userEvent.setup();
+    renderPalette();
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), query);
+    expect(document.querySelector('[role="option"]')).toHaveAttribute('data-value', 'open-merge');
+    expect(getOptionByValue('open-merge')).toHaveAttribute('aria-selected', 'true');
+    // Nothing is lost: it only stands lower.
+    expect(getOptionByValue(query === 'merge' ? 'emergency-stop' : 'gather-prs')).toBeInTheDocument();
+  });
+
   it('shows Context navigation and opens the Context page', async () => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();

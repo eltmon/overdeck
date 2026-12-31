@@ -43,6 +43,7 @@ import { openNewConversationDialog } from './newConversation/newConversationDial
 import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
 import { gatherPrsAction } from './palette/gatherPrsAction';
+import { wordStartGroupsFirst, wordStartsFirst } from './palette/wordStart';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { useModulePaletteActions } from './palette-module-actions';
 import { useBrowserPaletteActions } from './palette-browser-actions';
@@ -854,16 +855,17 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   });
   const rows = start
     ? START_ACTIONS.flatMap(id => matches.filter(action => action.id === id))
-    : matches;
+    : wordStartsFirst(matches, text);
   for (const action of [...rows, ...recent]) {
     const group = groups.get(action.group) ?? [];
     group.push(action);
     groups.set(action.group, group);
   }
   const exactIssue = rows.find(row => row.issue?.identifier.toLowerCase() === text);
+  const actionGroups = ['Actions', 'Orchestration', 'Navigation', ANYWHERE_PALETTE_GROUP];
   const preferred = [
     exactIssue?.group, 'Files', start ? 'Actions' : 'Conversations', 'Active Workspaces', 'Issues',
-    'Running Agents', 'Actions', 'Orchestration', 'Navigation', ANYWHERE_PALETTE_GROUP, 'Workspaces',
+    'Running Agents', ...wordStartGroupsFirst(actionGroups, groups, text), 'Workspaces',
     ...[...groups.keys()].filter(group => group.startsWith('Commands · ')).sort(),
     'Observations', 'Memory', 'Memory · Summaries', ...groups.keys(),
   ];
