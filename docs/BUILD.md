@@ -538,7 +538,7 @@ electron-builder's NSIS template unpacks the app into `$PLUGINSDIR\7z-out` in Te
 
 `apps/desktop/build/installer.nsh`, which electron-builder includes by itself, replaces the macro `extractUsing7za` with the one in `build/extract-in-place.nsh`, which unpacks straight into the target folder:
 
-- `Nsis7z::Extract` reports no error. If the target folder then holds less than `ESTIMATED_SIZE`, the installer says that Overdeck could not be unpacked completely and ends with code 2, also with `/S`. A chosen folder that already holds other files can hide a loss.
+- `Nsis7z::Extract` reports no error. If the target folder then holds less than `ESTIMATED_SIZE`, the installer says that Overdeck could not be unpacked completely and ends with code 2, also with `/S`. A chosen folder that already holds other files can hide a loss. `AddFolderSize` in `installer.nsh` adds up the sizes from the folder listing. `GetSize` of `FileFunc.nsh` opens every file, so Defender reads all of them while the installer waits.
 - The replacement is included from `customCheckAppRunning`, the only hook between the definition of `extractUsing7za` and its use. The same macro skips the question whether Overdeck runs when the target folder has no `Overdeck.exe`, as in a fresh install. It takes three PowerShell starts. An update and the uninstaller ask as before.
 - If the replacement is not used, `customInstall` stops the build with `!error`, so an update of electron-builder cannot bring the copy back unnoticed.
 
