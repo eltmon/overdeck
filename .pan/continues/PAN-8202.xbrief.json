@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8202",
   "created": "2026-12-31T00:47:00.540Z",
-  "updated": "2026-12-31T00:52:59.395Z",
+  "updated": "2026-12-31T00:53:10.921Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "predict.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T00:52:59.394Z"
+    },
+    "variants": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8202",
+      "claimedAt": "2026-12-31T00:53:10.921Z"
     }
   }
 }
