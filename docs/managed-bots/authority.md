@@ -19,7 +19,7 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
   issue registers one in `ManagedBotEffectsDeps.executors`.
 - Paired rooms must call `admission.request`, and must not keep a second rule.
 - An outside caller of a published bot (PAN-8206) comes in as an ingress of its own, `{ via: 'a2a', caller }`, with the principal kind `a2a`.
-  It uses the chats like a teammate. A step that would wait for a yes is refused at once with `outside-caller`: nobody is asked because an outside text wants something.
+  It uses the chats like a teammate. Its job may only `reply` and `finish`. Every other step is refused at once with `outside-caller`, also a connected tool that needs no yes, and nobody is asked because an outside text wants something.
   Work for another bot and suggested facts are refused for such a job too. See [Serving agents](../agent-fleets/serve.md).
 - A bot has three built-in tools, `Read`, `Glob` and `Grep`. The settings of its launch let them read its working
   directory and its own attachment folder, and nothing else (`src/lib/agent-isolation/claude-settings.ts`), because a teammate

@@ -313,7 +313,7 @@ export async function receiveServe(call: ServedCall, deps: ServeReceiveDeps): Pr
   return publishServe.callerOf(call.token, now()) === null ? refusal('unauthorized') : reply;
 }
 
-const OUTCOMES: Partial<Record<NonNullable<ManagedBotChatMessageRecord['status']>, DelegationLogOutcome>> = { answered: 'completed', failed: 'failed', cancelled: 'canceled' };
+const OUTCOMES: Partial<Record<NonNullable<ManagedBotChatMessageRecord['status']>, DelegationLogOutcome>> = { answered: 'completed', failed: 'failed', cancelled: 'canceled', unknown: 'unknown-delivery' };
 
 /** Ends the rows whose message has ended. The log asks for it before it is read, because a caller may never come back for its answer. */
 export function settleServed(ledger: Pick<LedgerLog, 'receivedOverA2a' | 'ended'> = ledgerLog): void {

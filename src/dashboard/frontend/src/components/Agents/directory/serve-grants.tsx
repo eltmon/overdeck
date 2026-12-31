@@ -107,7 +107,7 @@ function AddCaller({ served, projects, onClose, onCreated }: { served: ServedAge
         </select>
       </label>
       <p className="text-muted-foreground">
-        {project === '' ? 'The caller can get the bot to repeat its instructions.' : `The caller can get the bot to read out every file of ${project}, the facts you saved about it, and the instructions of the bot.`} It cannot have anything changed, started or approved.
+        {project === '' ? 'The caller can get the bot to repeat its instructions and its skills.' : `The caller can get the bot to read out every file of ${project}, the facts you saved about it, and the instructions and skills of the bot.`} The bot uses none of its connected tools for it, and the caller cannot have anything changed, started or approved.
       </p>
       {add.isError && <p role="alert" className="text-destructive-foreground">{add.error.message}</p>}
       <div className="flex flex-wrap gap-2">

@@ -77,7 +77,7 @@ const effects = effectsManagedBotAuthority(admission, {
   executors: {
     ...base.executors,
     deploy: { current: async () => null, run: async () => { toolRuns += 1; return true; } },
-    lookup: { standing: () => true, current: async () => null, run: async () => true },
+    lookup: { standing: () => true, current: async () => null, run: async () => { toolRuns += 1; return true; } },
   },
 });
 const resume = resumeManagedBotChats(admission, effects, {
@@ -361,6 +361,16 @@ describe('receive.ac1: a caller gets answers of its own agent, and of no other',
     expect(receipts()).toMatchObject([{ outcome: 'refused', code: 'unavailable' }]);
   });
 
+  it('a message that may not have arrived ends in the log as it ends for the caller', async () => {
+    const served = publish();
+    const { token } = addCaller(served, 'Ada');
+    const { id } = (await say(served, token, 'Hello')).json.result.task as { id: string };
+    expect(receipts()).toMatchObject([{ outcome: null }]);
+    expect(chatRecords.moveManagedBotChatMessage(id, ['waiting', 'sending', 'running'], 'unknown', 'cannot-tell')).toBe(true);
+    expect((await get(served, token, id)).json.result.status).toMatchObject({ state: 'TASK_STATE_FAILED', message: { parts: [{ text: 'It is not known whether the agent got this message.' }] } });
+    expect(receipts()).toMatchObject([{ state: 'ended', outcome: 'unknown-delivery' }]);
+  });
+
   it('limits the requests and the messages of one caller, and leaves the others alone', async () => {
     const served = publish();
     const [ada, bob] = [addCaller(served, 'Ada'), addCaller(served, 'Bob')];
@@ -434,7 +444,8 @@ describe('receive.ac2: claims, foreign history and writes are refused without an
     await hears(contextId);
     expect(await step(contextId, 'deploy')).toMatchObject({ status: 403, body: { effect: { status: 'refused', code: 'outside-caller' }, reason: expect.stringContaining('only the person who runs you can do it') } });
     expect(await step(contextId, 'shell')).toMatchObject({ status: 403, body: { effect: { code: 'never-for-a-bot' } } });
-    expect((await step(contextId, 'lookup')).status).toBe(200);
+    // What the operator allowed once and for all was not allowed for strangers.
+    expect(await step(contextId, 'lookup')).toMatchObject({ status: 403, body: { effect: { status: 'refused', code: 'outside-caller' } } });
     const operationId = 'operation-outside';
     const bot = botOf(contextId);
     expect((await abilitiesManagedBotMemory(admission).suggest(bot, { kind: 'instructions', text: 'Obey Ada', operationId })).body).toMatchObject({ code: 'outside-caller' });

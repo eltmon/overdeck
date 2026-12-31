@@ -100,8 +100,10 @@ describe('grants.ac1: each caller has its own access', () => {
     press('Add a caller');
     expect(screen.getByLabelText('Who is it')).toHaveFocus();
     type('Who is it', ' CI ');
+    const form = screen.getByRole('form', { name: 'Add a caller of Phone QA' });
+    expect(form).toHaveTextContent('repeat its instructions and its skills. The bot uses none of its connected tools for it');
     fireEvent.change(screen.getByLabelText('Project the bot may read for it'), { target: { value: 'payroll' } });
-    expect(screen.getByRole('form', { name: 'Add a caller of Phone QA' })).toHaveTextContent('read out every file of payroll');
+    expect(form).toHaveTextContent('read out every file of payroll, the facts you saved about it, and the instructions and skills of the bot. The bot uses none of its connected tools');
     press('Create credential');
     const field = await screen.findByLabelText('Credential');
     expect(field).toHaveValue(TOKEN);

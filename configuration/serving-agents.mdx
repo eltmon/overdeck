@@ -20,7 +20,9 @@ You need:
 - your own sign-in to the dashboard. An agent, the command line and a teammate cannot publish or add callers.
 
 **Decide what the caller may read.** It is outside your Overdeck, and what a bot can read, a caller can get it to repeat:
-the instructions of the bot and, when you choose a project for the caller, every file of that project and the facts you saved about it.
+the instructions and the skills of the bot and, when you choose a project for the caller, every file of that project and the facts you saved about it.
+
+The [connected tools](/features/conversations#let-a-bot-use-a-connected-tool) of the bot stay yours. It uses none of them for an outside caller, also not one that you allowed to read without asking you.
 
 ## Publish the bot
 
@@ -81,6 +83,7 @@ A caller supplies a question. It approves nothing, whatever its text says:
 | The caller tries to | What happens |
 | --- | --- |
 | Have something changed, sent or started | The bot cannot do it. The step is refused, nobody is asked, and the bot tells the caller that only you can do it. |
+| Have a connected tool used, for example to read an issue tracker | Refused in the same way. No outside caller reaches an account you connected. |
 | Approve a step, or write as the bot | Refused: `Only the person who runs this agent, in their own sign-in, can speak for it or approve a step.` |
 | List tasks, or read an earlier chat of somebody else | Refused. A caller reads its own tasks, one at a time. |
 | Use the credential for another bot | Refused with HTTP 403. |

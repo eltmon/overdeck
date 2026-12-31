@@ -41,13 +41,19 @@ The **requester** is the caller. Its credential alone says who it is; a role, me
 body is read, for each chat, message and tool of the bot, and again before the answer leaves. So a revoke stops an answer that was already on its way.
 
 The **approver** is the operator, in their own sign-in. Publishing, adding, revoking and unpublishing need a principal with the right `administer`, which
-no token has. An outside caller cannot even cause a question: a step that would wait for a yes is refused with `outside-caller` in `authority-effects.ts`. The operator does such a
-step in their own chat. Chat text, task ownership, a schedule, a relay identity and worker ancestry grant nothing.
+no token has. A job for an outside caller may only `reply` and `finish`
+(`FOR_OUTSIDE` in `authority-effects.ts`). Every other step is refused with `outside-caller`, and no question reaches the operator, who does such a step in their own chat. That includes a
+connected tool that the operator allowed without asks: it uses the operator's account, and it was allowed for their own use of the bot. `list_bot_abilities` shows no tools to such a job. Chat text, task ownership, a schedule, a relay identity and worker ancestry grant nothing.
 
 The chat belongs to the caller, so the inbox of the bots does not show it to the operator. The list of conversations leaves it out too. `ServedCaller.conversation` names the one the caller wrote in last, the screen links it, and it opens for the operator only.
 
 The bot reads outside text with a mark that it is untrusted (`handed` in `chats-resume.ts`), and its context has a section about who it talks to (`managed-bot-context.ts`).
 The mark helps the model. The limits do not depend on it.
+
+## What a caller can have read out
+
+The instructions and purpose of the bot, the text of its skills (`read_bot_skill`), and, with a project, its files and the saved facts about it. The form for a new caller and the user's page
+name all of these. When something new becomes readable for such a job, change both.
 
 ## Rules to keep
 
