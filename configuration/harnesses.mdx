@@ -1182,12 +1182,16 @@ api_keys:
 Overdeck runs Google's Antigravity CLI as the `antigravity` harness, so Gemini
 models run inside Google's own agent loop. It is the only harness that runs
 Gemini models: every other harness refuses them, and nothing falls back to
-another harness when `agy` or a credential is missing. The integration was verified
-against `agy 1.5.14`. Install the CLI with
-`curl -fsSL https://antigravity.google/cli/install.sh | bash`. The installer
-puts the binary at `~/.local/bin/agy` (which Overdeck searches) and appends a
-`PATH` line to `~/.bashrc`. Update it with `agy update`; it also updates itself
-in the background. `/usr/bin/antigravity` is the separate Antigravity desktop
+another harness when `agy` or a credential is missing.
+
+**Install.** Press **Set up** beside **Continue with Google** on Home, or in
+**Settings → Providers → Google**. A message to a conversation with an
+Antigravity model starts the same install. Overdeck downloads Google's own
+release from Google, checks it against a pinned SHA-256 and puts it at
+`~/.local/bin/agy` (`agy.exe` on Windows). It does not run Google's install
+script, and it leaves your `PATH` and shell files as they are. An `agy` that is
+already on the computer is used as it is. `agy` updates itself in the background;
+`agy update` does it at once. `/usr/bin/antigravity` is the separate Antigravity desktop
 app, and Overdeck never runs it. `pan doctor` reports the CLI as not installed,
 missing a credential, or `<version>, auth <method>`.
 
@@ -1196,8 +1200,11 @@ missing a credential, or `<version>, auth <method>`.
 1. **Google sign-in.** `agy`'s own Google login, which runs on your Google AI
    plan quota instead of per-token billing. Sign in from **Settings → Providers → Google**
    (the Antigravity panel's **Sign in with Google (Antigravity)** opens a
-   terminal running `agy login`; `--no-browser` on a headless host), or run
-   `agy login` yourself. Overdeck checks it with `agy login --status`.
+   terminal running `agy login`; `--no-browser` on a headless host). On Home the
+   button **Sign in** opens the same terminal. You can also run `agy login`
+   yourself, except on Linux without a keyring: see Google sign-in details.
+   Overdeck checks the sign-in with `agy login --status`, which asks Google, so
+   without a network it counts as signed out.
 2. **Gemini API key**, billed per token. Enter a literal API key in
    **Settings → Providers → Google** and set the credential to **Gemini API key**
    (`models.providers.google: { enabled: true, api_key: …, antigravity_auth: api-key }`).
@@ -1240,23 +1247,28 @@ Overdeck substitutes another model for Gemini IDs.
 **Settings → Providers → Google.** The expanded Google row shows the Antigravity panel: whether
 `agy` is signed in with Google, which credential launches use, the
 **Antigravity credential** select, **Sign in with Google (Antigravity)** and
-**Sign out**. Sign out runs `agy logout`, which is machine-wide: it also signs
-out your own `agy` CLI, and Antigravity conversations that use Google sign-in
+**Sign out**. While `agy` is missing, the panel offers to set it up instead.
+Sign out runs `agy logout`, which is machine-wide: it also signs
+out your own `agy` CLI (not on Linux without a keyring, where the sign-in of
+Overdeck is a file of its own), and Antigravity conversations that use Google sign-in
 stop working until you sign in again. The panel asks before it signs out.
 
 **Google sign-in details.** Sign-in launches keep the isolated
 `~/.overdeck/antigravity` directory (see Isolation): `agy` keeps the sign-in in
-the OS keyring, which every `--gemini-dir` shares, so nothing is copied in. A
-host where `agy` stores the sign-in in a file instead (for example one without a
-desktop session bus) fails sign-in launches with `agy`'s authentication error;
-use the API key there. When a plan pool is used up, turns fail with `agy`'s
+the OS keyring, which every `--gemini-dir` shares, so nothing is copied in. On
+Linux without a running keyring (for example without a desktop session), `agy`
+keeps the sign-in in a file instead. Overdeck runs `agy`'s sign-in commands with
+the home folder `~/.overdeck/antigravity-home`, whose `.gemini` is a link to
+`~/.overdeck/antigravity`, so `agy` writes that file where the conversations read
+it. There, sign in with the button in Overdeck: a sign-in from your own shell
+lands in `~/.gemini`, and Overdeck does not read or copy it. When a plan pool is used up, turns fail with `agy`'s
 error; Overdeck never falls back to the API key. In sign-in mode the Usage
 sidebar shows the account **Antigravity sign-in** with both of `agy`'s plan
 pools: Gemini as the 5-hour and weekly windows, and Claude and GPT as two pool
 windows (from `agy usage --json`).
 
 **Keyring timeouts.** When `agy` cannot reach the system keyring, it records a
-marker under its own `~/.gemini` and backs off for an hour; Overdeck only
+marker under its own `~/.gemini` (on Linux in `~/.overdeck/antigravity`) and backs off for an hour; Overdeck only
 `stat`s that marker (R1 below) and never opens it. With the setting fixed to
 Google sign-in, a launch or a Settings → Providers → Google check while the marker is
 active fails with: "agy could not reach the system keyring at `<HH:MM>`, so it

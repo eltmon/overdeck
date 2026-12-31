@@ -83,7 +83,8 @@ The same run also showed:
   starts a `.cmd` only through a shell. A Claude Code installed with npm has
   only `claude.cmd` on `PATH`, so Overdeck takes the `claude.exe` of the package
   behind it (`npmProgramPath`). The npm packages of the other coding agents bring
-  no `.exe`, so the app does not offer to install them on Windows.
+  no `.exe`, so the app does not offer to install them on Windows. Google's
+  Antigravity (`agy.exe`) comes as one file from Google, and the app installs it.
 - A coding agent counts as installed when it starts with `--version`
   (`src/lib/program-starts.ts`), before a conversation and after an install. A
   file at its place proves nothing: npm first puts a text file of about 1 kB at
@@ -168,9 +169,32 @@ project. On Windows that check ignores case and refuses another drive and a
 network folder (`isWithin` in `src/lib/projects/path-containment.ts`). The checks
 of attachments and of changed files use the same function.
 
+## A conversation with Google's Antigravity
+
+The workflow `.github/workflows/google-conversation.yml` runs the same trial on
+Windows, macOS and Linux (`scripts/google-trial/trial.mjs`). It installs the
+packed `@overdeck/core` with npm, not the desktop app, and starts its dashboard
+with a new home folder. The program `agy` is the real one. Only Google's API is a
+stand-in (`scripts/google-trial/stand-in-gemini.mjs`). The steps on Windows:
+
+1. One install request brings `agy.exe`, and `agy --version` answers.
+2. The first message is kept, and the conversation asks for the sign-in.
+3. The sign-in route opens a Herdr pane that shows an address at
+   `accounts.google.com`.
+4. With an API key in place of an account, the kept message is answered once. A
+   second message is answered, a command writes its file, and the answer to a
+   question reaches `agy`.
+5. Stop ends `agy`. Resume continues the same session with all earlier answers.
+6. The environment of the user and of the computer in the registry is as before.
+
+All steps passed in
+[run 52990256142](https://github.com/eltmon/overdeck/actions/runs/52990256142) of
+2026-12-31, 39 s after the start of the trial. The runner had Git and Node.js, its
+Microsoft Defender was not turned on, and nobody signed in.
+
 ## What is missing
 
-Conversations with Claude Code run. The notice that the app shows at its first
+Conversations with Claude Code and with Antigravity run. The notice that the app shows at its first
 start says so, and it names the parts that are not there yet
 (`apps/desktop/src/windows-notice.ts`): other coding agents, the sandbox for
 agents, Docker stacks and tmux.
@@ -184,7 +208,7 @@ These parts have an issue:
 | [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |
 
 No job signs in to a real account, so the way from the login page back to Claude
-Code is not proved.
+Code or to Antigravity is not proved.
 
 The log of the packed app also names code that still expects Unix. None of it
 stops a conversation, and none of it is repaired yet:
@@ -216,20 +240,22 @@ itself. The job `packed-app` runs the real one.
 
 ## Run the checks on a branch
 
-Two workflows cover Windows. Each starts only when a file of its path list
+Three workflows cover Windows. Each starts only when a file of its path list
 changed; the list stands in the workflow, with the step or question of each file.
 
 | Workflow | Jobs | A pull request | A push to `main` | By hand |
 | --- | --- | --- | --- | --- |
 | `windows-conversation.yml` | `installer`, `packed-app` | yes | yes | yes |
 | `windows-terminal.yml` | `terminal` | yes | no | yes |
+| `google-conversation.yml` | `pack`, `conversation` (also macOS and Linux) | yes | no | yes |
 
-A push to a branch starts neither, so a merge of `main` into a branch starts
+A push to a branch starts none of them, so a merge of `main` into a branch starts
 nothing. To try a branch without a pull request, start a workflow by hand:
 
 ```bash
 gh workflow run windows-conversation.yml --ref <branch>
 gh workflow run windows-terminal.yml --ref <branch>
+gh workflow run google-conversation.yml --ref <branch>
 ```
 
 A newer push to a pull request cancels its older run. A run on `main` goes on.

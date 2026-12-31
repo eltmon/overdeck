@@ -154,6 +154,8 @@ On Windows the pin is the only way to a new Herdr.
 
 The Antigravity pin is only for a first install too: agy replaces its own file when it updates itself. Take a new
 row from the `digest` of each `agy_cli_*` asset in `gh api repos/google-antigravity/antigravity-cli/releases/latest`.
+The pull request then runs `google-conversation.yml`, which installs that build on Linux, macOS and Windows and holds
+a conversation with it.
 
 For Git on Windows, also raise the build number (`windowsGitAsset(2, …)` is `v2.56.1.windows.2`). `SOURCE.txt`
 takes its links from the same number, so check that they open. Then run the job `packed-app` on Windows:

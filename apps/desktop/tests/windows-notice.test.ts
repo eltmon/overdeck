@@ -45,9 +45,9 @@ describe("showWindowsNotice", () => {
   it("says what works and what is not there yet", async () => {
     const { box } = await show(1);
     expect(box.title).toBe("Overdeck on Windows");
-    expect(box.message).toBe("Claude Code runs on this Windows computer now.");
+    expect(box.message).toBe("Claude Code and Google's Antigravity run on this Windows computer now.");
     expect(box.detail).toBe(
-      "What works: conversations with Claude Code. Overdeck installs what they need.\n\n" +
+      "What works: conversations with Claude Code, and with Antigravity for a Google account. Overdeck installs what they need.\n\n" +
         "Not there yet: other coding agents, the sandbox for agents, Docker stacks and tmux.\n\n" +
         "You can connect later, too: choose Connect to a Machine… in the Overdeck menu.",
     );
