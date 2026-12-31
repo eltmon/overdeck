@@ -4,17 +4,17 @@
     "created": "2026-12-31T21:10:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8359: A question of a Codex conversation never reaches Needs you: Overdeck does not know request_user_input_async",
-    "updated": "2026-12-31T21:05:14.230Z"
+    "updated": "2026-12-31T21:05:51.894Z"
   },
   "plan": {
     "id": "pan-8359",
     "title": "A question of a Codex conversation never reaches Needs you: Overdeck does not know request_user_input_async",
-    "status": "proposed",
+    "status": "running",
     "uid": "990e3a67-d791-4b4c-8816-97dd39566784",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T21:10:00.000Z",
-    "updated": "2026-12-31T21:05:14.230Z",
+    "updated": "2026-12-31T21:05:51.894Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8359",
@@ -778,5 +778,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
