@@ -116,6 +116,8 @@ function quoteOf({ quote }: DelegationCommand): ChatQuoteFacts {
 function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
   if (command.replyTo.kind !== 'slack-thread') return null;
   const { channel, threadTs } = command.replyTo;
+  // Only a message that a conversation prepared has no thread, and all the gate does with it is to post it.
+  if (threadTs === null) return null;
   const key = slackRecordKey(command.installationId, channel, threadTs);
   if (key === null) return null;
   const raw = 'text' in command ? (command.text ?? '') : '';
@@ -136,6 +138,12 @@ function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
     ...chatFileFacts(command.files, command.fileRefs),
     passed,
   };
+}
+
+/** Where a post that the owner let through goes. A prepared message without a thread starts one in the channel (PAN-8348). */
+function postPlace({ installationId, replyTo }: DelegationCommand): { readonly installationId: string; readonly to: { readonly channel: string; readonly threadTs: string | null } } {
+  if (replyTo.kind !== 'slack-thread') throw new Error('Overdeck cannot tell which thread the message is from.');
+  return { installationId, to: { channel: replyTo.channel, threadTs: replyTo.threadTs } };
 }
 
 /** The command with the text the owner let through. An edited text is plain; an unchanged one keeps Slack's links. */
@@ -289,14 +297,12 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
       },
       loadFile: ({ installationId }, ref) => loadSlackFile(deps.api, installationId, ref),
       async postAnswer(command, markdown) {
-        const ask = askOf(command, null);
-        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
-        await deps.api.post(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs, markdown });
+        const { installationId, to } = postPlace(command);
+        await deps.api.post(installationId, { ...to, markdown });
       },
       async postFiles(command, files, { arrived, signal }) {
-        const ask = askOf(command, null);
-        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
-        await deps.api.postFiles(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs }, files, signal).catch((error: unknown) => {
+        const { installationId, to } = postPlace(command);
+        await deps.api.postFiles(installationId, to, files, signal).catch((error: unknown) => {
           throw fileTrouble(error);
         });
         for (const { name } of files) arrived(name);

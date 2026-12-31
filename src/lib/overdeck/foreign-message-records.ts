@@ -8,8 +8,8 @@
  *
  * Status: `waiting` → `sending` (one approval claimed it) → `sent`. A failed
  * delivery goes back to `waiting` with `lastError`. `declined` (the owner, or
- * the writer left the list), `withdrawn` (the writer deleted it) and `expired`
- * end an entry that was not sent.
+ * the writer left the list), `withdrawn` (the writer deleted it, or a newer
+ * prepared message took its place) and `expired` end an entry that was not sent.
  *
  * Every change names the status and the revision it expects and counts only
  * when it changed one row, so two decisions never both win. `revision` goes up
@@ -35,7 +35,7 @@
  * The tables are created here, idempotently, the first time each database handle
  * is used (the `agent-question-records.ts` pattern).
  */
-import type { ChatFileWhy, MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
+import type { ChatFileWhy, MessageTarget, ToApproveKind, ToApprovePrepared, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
 
 import type { SqliteBindValue, SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase, runSchemaTopUp } from './infra.js';
@@ -56,6 +56,8 @@ export interface ForeignMessageContext {
    * the names of the files that were kept for the answer.
    */
   readonly answerFiles?: { readonly key: string; readonly names: readonly string[]; readonly kept: readonly string[] };
+  /** For a message that a conversation prepared by itself (PAN-8348). One waits for each tie. */
+  readonly prepared?: ToApprovePrepared & { readonly tieId: string };
 }
 
 /** The event of an answer that waits with its files; `messageId` is the chat message it answers. */
@@ -294,6 +296,20 @@ export function foreignMessageWords(id: string): string | null {
 
 export function getForeignMessageByEvent(eventKey: string): ForeignMessageRecord | null {
   return rows('SELECT * FROM foreign_messages WHERE event_key = ?', eventKey)[0] ?? null;
+}
+
+/** The prepared message of this tie that has not ended (PAN-8348). */
+export function livePreparedMessage(tieId: string): ForeignMessageRecord | null {
+  return rows(`SELECT * FROM foreign_messages WHERE kind = 'answer' AND status IN ${LIVE} AND json_extract(context, '$.prepared.tieId') = ?`, tieId)[0] ?? null;
+}
+
+/** Keeps a prepared message in the place of `before`. False, and nothing is kept, when `before` does not wait any more as it was. */
+export function insertPreparedMessage(message: NewForeignMessage, before: ForeignMessageRecord | null, nowMs: number): boolean {
+  return database().transaction(() => {
+    if (before !== null && !endForeignMessage(before.id, before.revision, 'waiting', { status: 'withdrawn', nowMs })) return false;
+    insertForeignMessage(message);
+    return true;
+  })();
 }
 
 /** Everything that has not ended, oldest first. */

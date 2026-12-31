@@ -11,7 +11,7 @@
  * reorder text are written out (`plain`). The person who asked never sees any of it. The server decides
  * who gets this view; for everybody else the section is not there.
  */
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MANAGED_BOT_GRANTEE_KINDS, type ManagedBotAuthorityOverview, type ManagedBotEffectStatus, type ManagedBotGrant, type ManagedBotPrincipal, type ManagedBotReceipt, type ManagedBotWaitingEffect } from '@overdeck/contracts';
 
@@ -81,7 +81,7 @@ function accessText({ grant, principal }: ManagedBotWaitingEffect): string {
 }
 
 /** A connected tool is known by its name. Its `resource` is only the id of what was allowed (PAN-8189). */
-const stepName = ({ effect, tool }: ManagedBotWaitingEffect): string => (tool ? `${plain(tool.operation)} of ${tool.vendor}` : effect.action);
+export const stepName = ({ effect, tool }: ManagedBotWaitingEffect): string => (tool ? `${plain(tool.operation)} of ${tool.vendor}` : effect.action);
 
 function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitingEffect; busy: boolean; onDecide: (decision: 'approve' | 'deny') => void; onRevoke: (grant: ManagedBotGrant) => void }) {
   const { effect, principal, grant, chain, tool } = entry;
@@ -206,7 +206,8 @@ function List({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function ReviewManagedBotAuthority() {
+/** `takeFocus`: the person came from a chat or an item to decide about a step. */
+export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: boolean }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -217,6 +218,10 @@ export function ReviewManagedBotAuthority() {
   const [letting, setLetting] = useState<{ principal: ManagedBotPrincipal; botId: string } | null>(null);
 
   const { data } = authority;
+  const isReady = data != null;
+  useEffect(() => {
+    if (takeFocus && isReady) headingRef.current?.focus();
+  }, [takeFocus, isReady]);
   if (data === null) return null;
   const nameOfBot = (id: string): string => data?.bots.find((bot) => bot.id === id)?.name ?? 'a bot that is gone';
   /** The row that held the focus is often gone afterwards. */

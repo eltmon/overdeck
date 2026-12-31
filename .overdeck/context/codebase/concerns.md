@@ -1334,5 +1334,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `effect` there throws, so a `catch` around `await import('../config-yaml/load.js')` silently returns defaults
   (the gate queue counted 2 slots instead of the configured number). Gate code reads `config.yaml` through
   `src/lib/cloister/quality-gate-settings.ts`, which loads no config module graph.
+- **Keys into a pane** (PAN-8345 planning probe, Herdr 0.9.1): Herdr's `pane.send_keys` refuses `C-m` (`invalid_key`);
+  press `Enter`. `tmux send-keys` into a dead pane exits 0. An agent at Claude Code's plan menu is `blocked` in Herdr,
+  so `deliverAgentMessage` is refused there; feedback goes into the menu's last row by paste. The number of rows in
+  that menu differs between versions and modes, so pick a row by its label.
 
 <!-- last-verified: 2026-11-04 -->

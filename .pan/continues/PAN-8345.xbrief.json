@@ -1,0 +1,151 @@
+{
+  "version": "1",
+  "issueId": "PAN-8345",
+  "created": "2026-12-31T18:46:10.946Z",
+  "updated": "2026-12-31T19:11:04.654Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stop-through-pane-io": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8345",
+      "claimedAt": "2026-12-31T18:46:10.946Z",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "plan-answer-by-label": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8345",
+      "claimedAt": "2026-12-31T18:48:18.621Z",
+      "doneAt": "2026-12-31T18:50:08.622Z"
+    },
+    "plan-answer-by-label.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:50:08.622Z"
+    },
+    "plan-answer-by-label.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:50:08.622Z"
+    },
+    "plan-answer-by-label.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:50:08.622Z"
+    },
+    "plan-answer-by-label.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:50:08.622Z"
+    },
+    "plan-answer-by-label.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:50:08.622Z"
+    },
+    "pi-question-through-pane-io": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8345",
+      "claimedAt": "2026-12-31T18:50:10.312Z",
+      "doneAt": "2026-12-31T18:51:34.932Z"
+    },
+    "pi-question-through-pane-io.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:51:34.932Z"
+    },
+    "pi-question-through-pane-io.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:51:34.932Z"
+    },
+    "pi-question-through-pane-io.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:51:34.932Z"
+    },
+    "pi-question-through-pane-io.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:51:34.932Z"
+    },
+    "channels-dialog-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8345",
+      "claimedAt": "2026-12-31T18:51:35.640Z",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "channels-dialog-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "channels-dialog-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "channels-dialog-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "channels-dialog-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "live-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8345",
+      "claimedAt": "2026-12-31T18:55:16.164Z",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    },
+    "live-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    },
+    "live-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    },
+    "live-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    },
+    "live-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:04.654Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8345/.pan/uat/pan-8345/live-proof.md"
+      }
+    }
+  }
+}

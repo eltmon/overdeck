@@ -94,8 +94,8 @@ export function ConversationHeader({
         method: 'POST',
       });
       if (!res.ok) {
-        const body = await res.text().catch(() => '');
-        throw new Error(`Failed to stop turn (${res.status})${body ? `: ${body}` : ''}`);
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || `Failed to stop turn (${res.status})`);
       }
     },
     onError: (err: Error) => {

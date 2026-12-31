@@ -512,6 +512,30 @@ describe('ConversationPanel rename flow', () => {
     await waitFor(() => expect(screen.getByText('Stop')).toBeInTheDocument());
   });
 
+  it('toasts only the server sentence when Stop reached nobody (PAN-8345)', async () => {
+    const sentence = 'Stop reached nobody: no running agent was found in the terminal of this conversation.';
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'POST' && url === '/api/conversations/test-conv/abort') {
+        return Response.json({ error: sentence, code: 'no-terminal' }, { status: 409 });
+      }
+      return defaultConversationResponse(method, url);
+    });
+
+    renderPanel(
+      { ...mockConversation, harness: 'pi', sessionAlive: true, status: 'active' },
+      {},
+      {
+        messages: [{ id: 'u1', role: 'user', text: 'please keep working', createdAt: new Date().toISOString() }],
+        workLog: [],
+        streaming: true,
+      },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop current turn' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(sentence, { duration: 6000 }));
+  });
+
   it('offers to resume an ended conversation, but not one that is shown read-only (PAN-2649)', async () => {
     const ended = { ...mockConversation, status: 'ended' as const, sessionAlive: false };
     const messages = { messages: [{ id: 'u-1', role: 'user', text: 'A question', createdAt: '2026-12-29T10:00:00.000Z' }], workLog: [], streaming: false };

@@ -20,6 +20,9 @@
  * Unlike the thread records this file holds text: a message until it is delivered, and an answer until it
  * is posted. `asked` keeps the first words of a question until then, and `quoted` those of the message it quotes,
  * which is whole until the delivery (PAN-8023). Nothing here logs.
+ *
+ * A finished message leaves the store. Its tie remembers the id, the thread, the writer's name and the time of the last
+ * 50, and no words, so that its conversation can prepare a later message for one of these threads (PAN-8348).
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
@@ -41,6 +44,9 @@ export const TIE_WAITING_MAX = 20;
 /** How many answers of a place say how to answer, at most (PAN-8019). */
 export const TIE_HINTED_ANSWERS_MAX = 3;
 
+/** How many finished messages a tie remembers. */
+export const EARLIER_MAX = 50;
+
 const PROVIDERS = ['slack', 'google-chat'] as const;
 const STATES = ['waiting', 'sending', 'sent', 'answered'] as const;
 
@@ -51,6 +57,15 @@ export interface TiePlace {
   readonly provider: ChatTieProvider;
   readonly installationId: string;
   readonly place: string;
+}
+
+/** A message that its conversation has read, without its words (PAN-8348). */
+export interface EarlierMessage {
+  readonly id: string;
+  readonly thread: string;
+  /** Null for the owner. */
+  readonly writer: string | null;
+  readonly at: number;
 }
 
 export interface ChatTie extends TiePlace {
@@ -65,6 +80,8 @@ export interface ChatTie extends TiePlace {
   readonly mentioned?: readonly string[];
   /** How many answers said how to answer. */
   readonly hinted?: number;
+  /** The finished messages, newest last; absent: none. */
+  readonly recent?: readonly EarlierMessage[];
 }
 
 export interface TiedMessage extends ChatFileFacts {
@@ -159,15 +176,28 @@ function isOneOf<T extends string>(options: readonly T[], value: unknown): value
   return (options as readonly unknown[]).includes(value);
 }
 
+/** A wrong one is dropped: it costs the thread of one message. */
+function earlierFrom(value: unknown): readonly EarlierMessage[] {
+  if (!isObject(value)) return [];
+  const { id, thread, writer, at } = value;
+  return isText(id) && isText(thread) && (writer === null || typeof writer === 'string') && isNumber(at) ? [{ id, thread, writer, at }] : [];
+}
+
+/** Null for a message without a thread, and for one that no conversation has read. */
+function earlierOf({ id, thread, writer, at, conversation }: TiedMessage): EarlierMessage | null {
+  return thread === null || conversation === null ? null : { id, thread, writer: writer.owner ? null : writer.name, at };
+}
+
 /** Built anew, so no unknown field is kept; null when a field is wrong. */
 function tieOf(value: unknown): ChatTie | null {
   if (!isObject(value)) return null;
-  const { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt, mentioned, hinted } = value;
+  const { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt, mentioned, hinted, recent } = value;
   if (!isText(id) || !isOneOf(PROVIDERS, provider) || !isText(installationId) || !isText(place) || typeof placeLabel !== 'string') return null;
   if (!isText(conversation) || typeof introduced !== 'boolean' || !isNumber(createdAt)) return null;
   // A wrong one of these costs a line of help, not the tie.
   const known = Array.isArray(mentioned) && mentioned.every(isText) ? { mentioned } : {};
-  return { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt, ...known, ...(isNumber(hinted) ? { hinted } : {}) };
+  const earlier = Array.isArray(recent) ? recent.flatMap(earlierFrom) : [];
+  return { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt, ...known, ...(isNumber(hinted) ? { hinted } : {}), ...(earlier.length === 0 ? {} : { recent: earlier }) };
 }
 
 /** Undefined for a field that is not there, null for one that is wrong. */
@@ -503,11 +533,35 @@ export class ChatTies {
     return changed;
   }
 
+  /** The message is finished. Its tie remembers the thread in the same write. */
   async remove(messageId: string): Promise<void> {
     await this.deps.store.update((file) => {
-      const messages = file.messages.filter(({ id }) => id !== messageId);
-      return messages.length === file.messages.length ? null : { ...file, messages };
+      const over = file.messages.find(({ id }) => id === messageId);
+      if (over === undefined) return null;
+      const messages = file.messages.filter((message) => message !== over);
+      const earlier = earlierOf(over);
+      if (earlier === null) return { ...file, messages };
+      return { ...file, messages, ties: file.ties.map((tie) => (tie.id === over.tieId ? { ...tie, recent: [...(tie.recent ?? []), earlier].slice(-EARLIER_MAX) } : tie)) };
     });
+  }
+
+  // ---- what a prepared message needs (PAN-8348) ----
+
+  /** The thread of a message that a conversation has read, with its tie. Its turn may still run, so the store comes first. */
+  async earlier(messageId: string): Promise<{ readonly tie: ChatTie; readonly message: EarlierMessage } | null> {
+    const { ties, messages } = await this.deps.store.read();
+    const current = messages.find(({ id }) => id === messageId);
+    for (const tie of ties) {
+      const message = current?.tieId === tie.id ? earlierOf(current) : tie.recent?.find(({ id }) => id === messageId);
+      if (message) return { tie, message };
+    }
+    return null;
+  }
+
+  /** The person who connected the service; null when that is not known now. */
+  async owner({ provider, installationId }: TiePlace): Promise<{ readonly id: string; readonly name: string } | null> {
+    const install = await this.deps.installs.get(provider, installationId).catch(() => null);
+    return install === null ? null : { id: install.installer.id, name: install.installer.name };
   }
 
   async introduced(tieId: string): Promise<void> {

@@ -149,6 +149,8 @@ export interface ManagedBotWaitingEffect {
   /** The door the request came through. */
   readonly source: string
   readonly chain: readonly ManagedBotHop[]
+  /** The chat whose work led to this step, so that it is shown there as well; null for work outside a chat. */
+  readonly chatId: string | null
   /** The connected tool it calls (`tool.call`, PAN-8189); null for every other step. */
   readonly tool: { readonly vendor: string; readonly operation: string; readonly account: string } | null
   /** What lets this person ask the first bot; null for the operator's own request. */

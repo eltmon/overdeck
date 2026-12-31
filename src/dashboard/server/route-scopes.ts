@@ -408,6 +408,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/managed-bots/suggestions/:id/decide', scope: 'tell' },
   { method: 'GET', path: '/api/managed-bots/:id/abilities', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/tools/:id/revoke', scope: 'approve' },
+  // PAN-8190: the items of the bots. The service decides who sees and changes which.
+  { method: 'GET', path: '/api/managed-bots/items', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/items/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/:id/items', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/items/:id/change', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/items/:id/state', scope: 'tell' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
   // PAN-7797: Done or Decline for a sign-in; the handler takes only a person's session. Phones: PHONE_BROWSER_ROUTES.
   { method: 'POST', path: '/api/agent-requests/:id/sign-in', scope: 'admin' },
@@ -433,8 +439,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/self/pull-request-watches', scope: 'read:state' },
   { method: 'DELETE', path: '/api/self/pull-request-watches/:id', scope: 'tell' },
   { method: 'POST', path: '/api/self/pull-requests', scope: 'tell' },
-  // PAN-8250: the handler takes only a conversation's own token.
+  // PAN-8250, PAN-8348: the handlers take only a conversation's own token.
   { method: 'POST', path: '/api/self/chat-answer-files', scope: 'tell' },
+  { method: 'POST', path: '/api/self/chat-messages', scope: 'tell' },
   // PAN-8349: the handler takes only an agent token.
   { method: 'POST', path: '/api/self/mcp-tools', scope: 'read:state' },
   // PAN-4650 WI-9: the owner's half of Pull here (a linked machine's operator only, checked by the routes).

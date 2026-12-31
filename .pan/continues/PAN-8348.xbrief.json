@@ -1,0 +1,185 @@
+{
+  "version": "1",
+  "issueId": "PAN-8348",
+  "created": "2026-12-31T18:57:01.423Z",
+  "updated": "2026-12-31T19:11:13.244Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "gate-prepared": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T18:57:01.423Z",
+      "doneAt": "2026-12-31T19:00:01.251Z"
+    },
+    "gate-prepared.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:00:01.251Z"
+    },
+    "gate-prepared.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:00:01.251Z"
+    },
+    "gate-prepared.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:00:01.251Z"
+    },
+    "gate-prepared.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:00:01.251Z"
+    },
+    "gate-prepared.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:00:01.251Z"
+    },
+    "post-without-thread": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:00:02.130Z",
+      "doneAt": "2026-12-31T19:01:06.903Z"
+    },
+    "post-without-thread.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:01:06.903Z"
+    },
+    "post-without-thread.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:01:06.903Z"
+    },
+    "post-without-thread.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:01:06.903Z"
+    },
+    "remember-threads": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:01:08.475Z",
+      "doneAt": "2026-12-31T19:01:51.494Z"
+    },
+    "remember-threads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:01:51.494Z"
+    },
+    "remember-threads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:01:51.494Z"
+    },
+    "remember-threads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:01:51.494Z"
+    },
+    "prepare": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:01:52.527Z",
+      "doneAt": "2026-12-31T19:06:42.275Z"
+    },
+    "prepare.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:06:42.275Z"
+    },
+    "prepare.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:06:42.275Z"
+    },
+    "prepare.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:06:42.275Z"
+    },
+    "prepare.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:06:42.275Z"
+    },
+    "prepare.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:06:42.275Z"
+    },
+    "tool": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:06:42.949Z",
+      "doneAt": "2026-12-31T19:09:23.928Z"
+    },
+    "tool.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:09:23.928Z"
+    },
+    "tool.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:09:23.928Z"
+    },
+    "tool.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:09:23.928Z"
+    },
+    "card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:09:24.553Z",
+      "doneAt": "2026-12-31T19:11:01.741Z"
+    },
+    "card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:01.741Z"
+    },
+    "card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:01.741Z"
+    },
+    "card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:01.741Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:11:02.381Z",
+      "doneAt": "2026-12-31T19:11:07.036Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:07.036Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:07.036Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:07.036Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:07.036Z"
+    },
+    "privacy-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:11:07.696Z",
+      "doneAt": "2026-12-31T19:11:13.244Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator on 2026-12-31 with pan ask --careful (question q-4580a3ae); not answered yet. The five sentences and 'no release may contain this before the yes' are in https://github.com/eltmon/overdeck/issues/8352. docs/legal is unchanged in this branch."
+      }
+    },
+    "privacy-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:13.244Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator on 2026-12-31 with pan ask --careful (question q-4580a3ae); not answered yet. The five sentences and 'no release may contain this before the yes' are in https://github.com/eltmon/overdeck/issues/8352. docs/legal is unchanged in this branch."
+      }
+    },
+    "privacy-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:13.244Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator on 2026-12-31 with pan ask --careful (question q-4580a3ae); not answered yet. The five sentences and 'no release may contain this before the yes' are in https://github.com/eltmon/overdeck/issues/8352. docs/legal is unchanged in this branch."
+      }
+    }
+  }
+}

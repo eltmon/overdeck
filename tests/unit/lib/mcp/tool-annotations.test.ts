@@ -94,6 +94,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_pull_request_watches: { method: 'GET', path: '/api/self/pull-request-watches' },
   unwatch_pull_request: { method: 'DELETE', path: '/api/self/pull-request-watches/abc' },
   attach_chat_files: { method: 'POST', path: '/api/self/chat-answer-files' },
+  prepare_chat_message: { method: 'POST', path: '/api/self/chat-messages' },
   link_machine: { method: 'POST', path: '/api/self/machine-link-requests' },
   link_machine_wait: { method: 'GET', path: '/api/self/machine-link-requests/abc/wait' },
   memory_add: { method: 'POST', path: '/api/self/memory/facts' },
@@ -113,6 +114,9 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   read_bot_skill: { method: 'GET', path: '/api/managed-bots/abilities/skill' },
   use_connected_tool: { method: 'POST', path: '/api/managed-bots/effects' },
   suggest_bot_note: { method: 'POST', path: '/api/managed-bots/suggestions' },
+  list_bot_items: { method: 'GET', path: '/api/managed-bots/items' },
+  add_bot_item: { method: 'POST', path: '/api/managed-bots/me/items' },
+  update_bot_item: { method: 'POST', path: '/api/managed-bots/items/mbi_1/state' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
@@ -129,6 +133,7 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
       send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
       // PAN-8189: for the session of a managed bot.
       list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', suggest_bot_note: 'managed-bot',
+      list_bot_items: 'managed-bot', add_bot_item: 'managed-bot', update_bot_item: 'managed-bot',
     });
   });
 
@@ -203,6 +208,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_pull_request_watches: 'List pull request watches',
   unwatch_pull_request: 'Stop watching pull request',
   attach_chat_files: 'Attach chat files',
+  prepare_chat_message: 'Prepare a chat message',
   list_pending_input: 'List pending input',
   answer_question: 'Answer question',
   answer_permission: 'Answer permission prompt',
@@ -295,6 +301,9 @@ const EXPECTED_TITLES: Record<string, string> = {
   read_bot_skill: 'Read one of my skills',
   use_connected_tool: 'Use a connected tool',
   suggest_bot_note: 'Suggest a note',
+  list_bot_items: 'List my items',
+  add_bot_item: 'Add an item',
+  update_bot_item: 'Update an item',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {

@@ -576,6 +576,36 @@ message brings unchanged. A message of another conversation answers
 `no-connected-chats`. The MCP tool is `attach_chat_files`. See
 `src/dashboard/server/services/chat-answer-files.ts`.
 
+`POST /api/self/chat-messages` (`tell`, PAN-8348) takes
+`{ text?, files?, replyTo?, place? }`: a message that a conversation prepares for its
+connected Slack channel or Google Chat space. It needs a text of at most 10,000
+characters, or at most 40 paths of files, or both. `replyTo` is the id of an earlier
+chat message, whose thread the message goes into. `place` is the name or the id of a
+connected place, for a conversation that has several. The conversation comes from the
+token, never from the body. The call sends nothing: it answers **200**
+`{ status: "waits", place, service, thread, replaced, kept, refused, folders, note }`,
+where `thread` is `new` or `reply` and `replaced` says that an older message, which
+still waited, was dropped. Only the owner can send it, in "To approve".
+
+| Status | `code` | When |
+| --- | --- | --- |
+| **400** | `bad-body` | Neither text nor files, or a field has the wrong form |
+| **400** | `too-long` | The text has more than 10,000 characters |
+| **403** | `not-a-conversation` | The token belongs to an agent |
+| **403** | `not-an-agent-token` | The credential is no agent token |
+| **404** | `agent-gone` | The conversation of the token does not exist any more |
+| **404** | `unknown-message` | `replyTo` names no earlier message of a place of this conversation |
+| **409** | `no-connected-chats` | No chat is connected on this machine |
+| **409** | `no-connected-place` | The conversation has no connected place |
+| **409** | `choose-place` | It has several and `place` names none of them; the text lists them |
+| **409** | `chat-off` | The service is switched off or not connected |
+| **409** | `no-files-here` | The place refused files before |
+| **409** | `nothing-to-send` | There is no text, and no file could be kept |
+| **409** | `being-sent` | The owner sends the message before this one right now |
+
+The files follow the rules of `chat-answer-files`. The MCP tool is
+`prepare_chat_message`. See `src/dashboard/server/services/chat-prepared-messages.ts`.
+
 `POST /api/self/mcp-tools` (`read:state`, PAN-8349) is what the tool server of a
 running session (`pan mcp serve`) calls to notice that an update changed the
 Overdeck tools. It takes `{ session, startedAt, digest, outdated }`: a random id
