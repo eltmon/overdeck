@@ -1,0 +1,75 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T18:20:00Z",
+    "updated": "2026-12-31T18:14:53.965Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8343"
+  },
+  "plan": {
+    "id": "pan-8343",
+    "title": "Shaky browser test: the merge page's test throws away the first of two requests",
+    "status": "running",
+    "uid": "2b09eb1f-ea71-44dc-97f2-1b13db1d5d29",
+    "created": "2026-12-31T18:13:58Z",
+    "updated": "2026-12-31T18:14:53.965Z",
+    "narratives": {
+      "Problem": "In pan-8036-work-merge.spec.ts eight checks poll with sent.splice(0), which empties the list at every look. A look between two requests takes the first one away and the check can never pass (CI run 53011142143).",
+      "Proposal": "One helper sends(sent, ...expected) in that file polls a copy of the list and then removes exactly the matched entries, so a later request stays for the next check. The comparison stays strict. A search of the other browser tests found no other poll that consumes what it reads.",
+      "NonGoals": "No product change, no skip, no longer time limit."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "read-only-poll",
+        "title": "Let the merge page's test read the sent requests without taking them away",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/pan-8036-work-merge.spec.ts add one helper that polls a copy of the list of sent requests and removes the matched entries afterwards, and use it at all eight polls that call sent.splice(0)."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8343",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8036-work-merge.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8036-work-merge.spec.ts --repeat-each=10"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "read-only-poll.ac1",
+            "title": "Given the second of two requests is held back for 300 ms, the merge train test fails before the change and passes after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-only-poll.ac2",
+            "title": "Given ten repeats of the file, every test passes, and no poll in the browser tests removes entries from what it reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "docsJustification": "Test-only change in one browser spec; it alters no documented surface and no user-facing behaviour.",
+      "canonicalFilename": "2026-12-31-PAN-8343-shaky-browser-test-the-merge-page-s-test-throws-away-the-first-of-two-requests.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
