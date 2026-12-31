@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7629",
+  "created": "2026-12-31T14:03:48.996Z",
+  "updated": "2026-12-31T14:03:48.996Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "landed-walk": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7629",
+      "claimedAt": "2026-12-31T14:03:48.996Z"
+    }
+  }
+}
