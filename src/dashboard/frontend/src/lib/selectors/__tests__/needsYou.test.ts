@@ -425,22 +425,17 @@ describe('issueOpenedBy (PAN-8072)', () => {
   }
   const asked = { pendingAskUserQuestion: auq('tu-1', 'Which way?') }
 
-  it("names the issue of an agent's question, of a decision and of a derived state", () => {
+  it("names the issue of an agent's question, of a broken connection and of a derived state", () => {
     expect(one({ subjects: [subject('agent-pan-12', { issueId: 'PAN-12', ...asked })] })).toBe('PAN-12')
-    expect(one({ decisions: [decision('agent-pan-12', { issueId: 'PAN-12' })] })).toBe('PAN-12')
+    expect(one({ decisions: [decision('agent-pan-12', { issueId: 'PAN-12', kinds: ['connectionBroke'] })] })).toBe('PAN-12')
     expect(one({ derived: { 'PAN-12': derived('PAN-12') } })).toBe('PAN-12')
   })
 
   it('names none where a click opens something else', () => {
     expect(one({ subjects: [subject('conv-chat-1', { source: 'conversation', issueId: 'PAN-12', ...asked })] })).toBeUndefined()
     expect(one({ flywheelRows: [row('Merge PAN-12 needs you')] })).toBeUndefined()
+    // `needsYouTargets.test.ts` checks each kind of decision against what a press opens.
     const item = { key: 'k', kind: 'system', title: 't', ask: 'a', issueId: 'PAN-12', open: vi.fn() } as unknown as NeedsYouItem
-    const elsewhere = [
-      { agentRequest: secretRequest() }, { agentQuestion: {} }, { backendRestart: {} }, { usageLimitHold: {} }, { planUsageAlert: {} }, { source: 'conversation' },
-    ] as unknown as Partial<Decision>[]
-    for (const extra of elsewhere) {
-      expect(issueOpenedBy({ ...item, decision: decision('d', { issueId: 'PAN-12', ...extra }) }), Object.keys(extra)[0]).toBeUndefined()
-    }
     expect(issueOpenedBy({ ...item, entry: {} } as unknown as NeedsYouItem)).toBeUndefined()
   })
 })
