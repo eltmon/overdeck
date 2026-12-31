@@ -1,0 +1,425 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T14:00:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7695: A failed uninstall leaves an encrypted Linear, Slack or Jira token on overdeck.ai that nobody can list or remove",
+    "updated": "2026-12-31T14:07:01.585Z"
+  },
+  "plan": {
+    "id": "pan-7695",
+    "title": "A failed uninstall leaves an encrypted Linear, Slack or Jira token on overdeck.ai that nobody can list or remove",
+    "status": "proposed",
+    "uid": "013b4063-72d9-4abf-b396-9e7a9503062c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T14:00:49Z",
+    "updated": "2026-12-31T14:07:01.585Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7695",
+        "label": "PAN-7695",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "connect",
+      "integrations",
+      "privacy",
+      "durable-objects"
+    ],
+    "narratives": {
+      "Problem": "The index row of a Linear, Slack or Jira connection can go, or never exist, while the install record with its encrypted token stays, so nobody can list or remove that record.",
+      "Proposal": "The index row is written before the record and deleted only after it: installs publish first, /delete-account answers an error while a row is left, and the account object retries failed removals of a removed machine every hour.",
+      "NonGoals": "- No search for or clean-up of records that were left behind before this change; the privacy text keeps the contact for them.\n- No uninstall of Linear or Slack without the secrets of the provider: a 503 stays a failure and is tried again.\n- No change to the order in which Jira and Google Chat store and publish an install.\n- No refusal of a Linear or Slack install whose machine or account was removed during the sign-in.\n- No change to services/account source code, to its deletion job or to the 24-hour alert.\n- No limit on the number of retries, no backoff and no new setting, flag or environment variable.\n- No new text, state or button in the dashboard, in pan integrations or on the account page.\n- No deploy of a Worker, no change in eltmon/overdeck-landing and no new date in block P1: the Flywheel or the merging conversation does this after the operator's yes."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Linear and Slack publish the index row before they store the record, instead of Jira's store and restore.",
+        "rationale": "PRD D-1 and D-2; the issue asks for the result, not for Jira's way."
+      },
+      {
+        "summary": "404 unknown_install counts as removed; 503 without provider secrets counts as a failure.",
+        "rationale": "PRD D-6; the issue names the 503 as one of the failures."
+      },
+      {
+        "summary": "A failed /delete-account still empties everything except the index rows that are left.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "A pending machine removal is a row in a new table, is tried every hour without an end, and survives a new sign-in of the machine.",
+        "rationale": "PRD D-8 and D-9"
+      },
+      {
+        "summary": "The Linear callback does not revoke the new tokens when an earlier install stays.",
+        "rationale": "PRD D-5; the issue says that a working earlier install must survive."
+      },
+      {
+        "summary": "The privacy text changes in this pull request and goes online later.",
+        "rationale": "PRD WI-3; docs/legal/EVIDENCE.md asks for the operator's yes before the text goes online."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "delete-account-retried",
+          "expected": "When the removal of a connection fails, the account deletion stays open and is tried again until it works.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A failed uninstall during account deletion makes `/delete-account` answer an error, so the deletion job tries again every hour, and the index rows stay until then."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "account-removals",
+            "criterion": "account-removals.ac1"
+          }
+        },
+        {
+          "id": "machine-removal-retried",
+          "expected": "When the removal of a connection fails while a machine is removed, it is kept and tried again.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A failed uninstall during machine removal is kept and tried again (for example from the alarm of the account object)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "account-removals",
+            "criterion": "account-removals.ac3"
+          }
+        },
+        {
+          "id": "failed-install-leaves-nothing",
+          "expected": "An install of Linear or Slack that cannot be entered in the account leaves no new record.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A failed `integrationInstalled` call leaves no new record behind for Linear and Slack, as for Jira."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-publish-first",
+            "criterion": "install-publish-first.ac1"
+          }
+        },
+        {
+          "id": "earlier-install-survives",
+          "expected": "A working install survives a failed new one.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A working earlier install must survive."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-publish-first",
+            "criterion": "install-publish-first.ac2"
+          }
+        },
+        {
+          "id": "privacy-page-true",
+          "expected": "The privacy text and its proof table say what happens now.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When it is done, `docs/legal/privacy.md` and its proof table change too."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "privacy-words",
+            "criterion": "privacy-words.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "uninstall answer",
+          "owner": "account-removals",
+          "check": "integration-removal.test.ts joins the real account store with the real SlackInstallHost: a reinstall between an uninstall and its answer keeps the record and the index row, and a removal whose object did not answer is finished by the alarm"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-7695-a-failed-uninstall-leaves-an-encrypted-linear-slack-or-jira-token-on-overdeck-ai-that-nobody-can-list-or-remove.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "install-publish-first",
+        "title": "A failed install of Linear or Slack leaves the install object as it was",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:00:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7695",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/install-base.ts",
+            "services/connect/src/integrations/install.ts",
+            "services/connect/src/integrations/slack-install.ts",
+            "services/connect/src/integrations/jira-install.ts",
+            "services/connect/src/integrations/linear-routes.ts",
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/integration-install.test.ts",
+            "tests/unit/services/connect/integration-slack-install.test.ts",
+            "tests/unit/services/connect/integration-jira-install.test.ts",
+            "tests/unit/services/connect/integration-routes.test.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-install.test.ts tests/unit/services/connect/integration-slack-install.test.ts tests/unit/services/connect/integration-jira-install.test.ts tests/unit/services/connect/integration-routes.test.ts tests/unit/services/connect/integration-slack-routes.test.ts tests/unit/services/connect/integration-google-chat-end.test.ts",
+            "npx vitest run tests/integration/services/connect/miniflare-linear.test.ts tests/integration/services/connect/miniflare-slack.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "all named test files report no failed test",
+            "typecheck:connect exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "owns": [
+            "keep an install object unchanged when its account cannot be told"
+          ],
+          "interfaces": [
+            {
+              "name": "uninstall answer",
+              "expects": "200 { ok: true, removed: true, installedAt } when a record was deleted, 200 { ok: true, removed: false } when it targets another machine, 404 unknown_install when this account has no record there; every other answer means that the record can still be there"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7695.md: publish the index row before the record is stored, run one change at a time, and answer installedAt on every uninstall."
+        },
+        "items": [
+          {
+            "id": "install-publish-first.ac1",
+            "title": "Given no earlier install, when the account answers integrationInstalled with 500 or the call throws, then /install of Linear and of Slack answers 502 with kept false, and every table of the install object is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-publish-first.ac2",
+            "title": "Given an earlier install of the same account, when integrationInstalled fails, then /install answers 502 with kept true, and the earlier record, its tokens, target machine and allowlist (for Slack also slack_threads) are unchanged and /token still returns the earlier token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-publish-first.ac3",
+            "title": "Given an install of another account, when integrationInstalled of the new account fails, then the first account gets no integrationRemoved call and keeps its record and allowlist; when only the call to the first account fails, the new install is stored and /install answers 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-publish-first.ac4",
+            "title": "A /status request that arrives while the account answers integrationInstalled returns the new record and not 404, and a Slack app_uninstalled or a Linear revoked probe that meets a reinstall deletes neither the new record nor its index row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-publish-first.ac5",
+            "title": "The Linear callback revokes the new tokens when the install object kept nothing and sends no revoke call when it answers kept true; the uninstall answers of Linear, Slack and Jira contain installedAt of the record that was removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-removals",
+        "title": "An index row goes only after its record, and a failed removal is tried again",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:00:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7695",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/account-store.ts",
+            "services/connect/src/directory.ts",
+            "services/connect/src/account-view.ts",
+            "tests/unit/services/connect/integration-account.test.ts",
+            "tests/unit/services/connect/integration-removal.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "docs/ACCOUNT-SERVICE.md",
+            "docs/legal/EVIDENCE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/integration-removal.test.ts tests/unit/services/connect/account-view.test.ts tests/unit/services/connect/integration-google-chat-end.test.ts tests/unit/services/connect/integration-jira-config.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npx vitest run tests/integration/services/connect/miniflare.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "all named test files report no failed test",
+            "typecheck:connect exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ],
+          "owns": [
+            "retry a failed removal from the account object"
+          ],
+          "interfaces": [
+            {
+              "name": "uninstall answer",
+              "expects": "200 { ok: true, removed: true, installedAt } when a record was deleted, 200 { ok: true, removed: false } when it targets another machine, 404 unknown_install when this account has no record there; every other answer means that the record can still be there"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7695.md: make /delete-account answer 503 while a connection is left, and retry the removals of a removed machine from the alarm."
+        },
+        "items": [
+          {
+            "id": "account-removals.ac1",
+            "title": "Given two connections of which one uninstall answers 500 or 503 or throws, when /delete-account runs, then it answers 503 uninstall_failed, both uninstalls were tried, only the failed index row is left and every other table of ACCOUNT_TABLES is empty; the next call uninstalls the rest and answers 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-removals.ac2",
+            "title": "Given an uninstall that answers 404 unknown_install, when /delete-account runs, then it returns 200 and deletes that index row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-removals.ac3",
+            "title": "Given an uninstall that fails during forget or /remove-machine, the index row stays, the alarm is set to one hour later, and the alarm sends the uninstall again with the id of the removed machine; after a success both rows are gone and the other machines get integration-changed, after another failure the next try is one hour later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-removals.ac4",
+            "title": "A new install of the same workspace clears the waiting removal, so a later alarm sends no uninstall for it; while a removal waits and its install object fails, integration-list returns the other connections",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-removals.ac5",
+            "title": "Given the real account store and the real SlackInstallHost, a reinstall that arrives between an uninstall and its answer preserves both the record and the index row, and the alarm deletes both the record and the index row of a removal that failed once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "privacy-words",
+        "title": "The privacy policy says that a failed removal is tried again, for the operator to approve",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:00:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7695",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "changelog.d/pan-7695.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test",
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7695.md: change P127, P128 and P130 with their proof rows in a commit of their own and put the old and new words into the pull request."
+        },
+        "items": [
+          {
+            "id": "privacy-words.ac1",
+            "title": "docs/legal/privacy.md contains the block P130 of WI-3 word for word, P127 no longer contains 'it is tried once', P128 no longer contains 'a connection whose removal failed', and no other block differs from main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac2",
+            "title": "docs/legal/EVIDENCE.md contains, in the rows P127 and P130, the files and functions that make the new words true, and each named function exists in its file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac3",
+            "title": "The pull request body shows the old and new words under '## Words for the operator' and says that they go online only after the connect Worker is deployed and the operator has said yes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac4",
+            "title": "changelog.d/pan-7695.md contains one entry under '#### Fixed' that says what happens to a connection whose removal fails, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "install-publish-first",
+        "to": "account-removals",
+        "type": "blocks"
+      },
+      {
+        "from": "account-removals",
+        "to": "privacy-words",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
