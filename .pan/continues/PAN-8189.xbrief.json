@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8189",
   "created": "2026-12-31T13:24:31.028Z",
-  "updated": "2026-12-31T13:47:39.898Z",
+  "updated": "2026-12-31T13:47:40.670Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "abilities.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T13:47:39.898Z"
+    },
+    "editor": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8189",
+      "claimedAt": "2026-12-31T13:47:40.669Z"
     }
   }
 }
