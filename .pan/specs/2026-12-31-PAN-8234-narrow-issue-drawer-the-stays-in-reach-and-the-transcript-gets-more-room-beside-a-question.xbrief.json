@@ -4,17 +4,17 @@
     "created": "2026-12-31T01:56:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8234: Narrow issue drawer: the ✕ stays in reach, and the transcript gets more room beside a question",
-    "updated": "2026-12-31T01:52:59.638Z"
+    "updated": "2026-12-31T01:53:33.392Z"
   },
   "plan": {
     "id": "pan-8234",
     "title": "Narrow issue drawer: the ✕ stays in reach, and the transcript gets more room beside a question",
-    "status": "proposed",
+    "status": "running",
     "uid": "d6b1e794-4d65-4d9d-9854-0b4c99e4a1b3",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T01:56:00Z",
-    "updated": "2026-12-31T01:52:59.638Z",
+    "updated": "2026-12-31T01:53:33.392Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8234",
@@ -378,5 +378,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
