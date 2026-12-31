@@ -95,6 +95,12 @@ describe('checkWindowsTrial', () => {
 });
 
 describe('checkDesktopBuild', () => {
+  it('starts the workflow on main when these files were never built, and is red', async () => {
+    runs = [run('0'.repeat(40), 'success')]; // a commit that is not here
+    expect(await checkDesktopBuild(repo)).toMatchObject({ ok: false, isRunning: true, detail: expect.stringContaining('started on main') });
+    expect(starts()).toEqual([START]);
+  });
+
   it('starts nothing and names no file when HEAD is not the main of GitHub', async () => {
     runs = [run(mainOfGitHub, 'success')];
     commit('src/a.ts', '2');
@@ -183,6 +189,17 @@ describe('checkDesktopBuild', () => {
     runs = [run(mainOfGitHub, 'success')];
     await checkDesktopBuild(repo);
     expect(sent[0]).toContain('event=workflow_dispatch');
+  });
+
+  it.each([
+    ['is not finished', run('', null, 'in_progress'), true, 'still running'],
+    ['failed', run('', 'failure'), false, 'failure'],
+  ])('is red when the newest run %s, names it and starts nothing', async (_what, newest, isRunning, words) => {
+    runs = [{ ...newest, head_sha: mainOfGitHub }, run(mainOfGitHub, 'success')];
+    const build = await checkDesktopBuild(repo);
+    expect(build).toMatchObject({ ok: false, isRunning, detail: expect.stringContaining(words) });
+    expect(build.detail).toContain(newest.html_url);
+    expect(starts()).toEqual([]);
   });
 
   it('is red when GitHub does not answer', async () => {
