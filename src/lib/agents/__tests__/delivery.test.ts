@@ -237,6 +237,22 @@ describe('acp delivery tier', () => {
     });
   });
 
+  it('opens the named pipe of the ACP host on Windows (PAN-8321)', async () => {
+    const agentId = 'agent-acp-pipe';
+    writeAgentState(agentId, { harness: 'acp' });
+    writeAcpToken(agentId);
+    const socketPath = join(socketDir, `acp-${agentId}.sock`);
+    writeFileSync(socketPath, '');
+    const platform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      // No pipe answers here, so the error names the address that was opened.
+      await expect(deliverAgentMessage(agentId, 'hello', 'test-caller')).rejects.toThrow(`\\\\.\\pipe\\${socketPath}`);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform });
+    }
+  });
+
   it('fails loudly when the ACP host does not acknowledge queue acceptance', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const agentId = 'agent-acp-timeout';

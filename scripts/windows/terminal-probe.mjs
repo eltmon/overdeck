@@ -1,5 +1,5 @@
 /**
- * Nine questions about Herdr and Git Bash on Windows, asked of a real server (PAN-531, PAN-8132).
+ * Ten questions about Herdr and Git Bash on Windows, asked of a real server (PAN-531, PAN-8132, PAN-8321).
  *
  *   node --import tsx scripts/windows/terminal-probe.mjs <herdr.exe> <claude.exe> <output folder>
  *
@@ -15,6 +15,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer, request } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 
@@ -25,6 +26,15 @@ if (process.argv[2] === '--start-server') {
   const { config, server, skipped } = await ensureHerdr({ mode: 'up', deps: { env } });
   console.log(JSON.stringify({ config, server, skipped }));
   await new Promise(() => { setInterval(() => {}, 60_000); });
+}
+
+// Question 10: a host process as the ACP host is one, with a child as its coding agent is one.
+if (process.argv[2] === '--host') {
+  const { listenOnHostSocket } = await import('../../src/lib/runtimes/host-transport.ts');
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)']);
+  const server = createServer((_request, response) => response.end(JSON.stringify({ pid: process.pid, child: child.pid })));
+  await listenOnHostSocket(server, process.argv[3]);
+  await new Promise(() => {});
 }
 
 const windows = process.platform === 'win32';
@@ -54,6 +64,7 @@ const { readPaneShellPid } = await import('../../src/lib/terminal-backends/herdr
 const { controlTerminal, observeTerminal, sizeHerdrTerminal } = await import('../../src/lib/terminal-backends/herdr-stream.ts');
 const { herdrEndpoint, herdrSessionName, herdrSocketPath } = await import('../../src/lib/terminal-backends/select.ts');
 const { connectHerdrSocket, probeHerdrServer } = await import('../../src/lib/herdr-setup/server-probe.ts');
+const { hostEndpoint } = await import('../../src/lib/runtimes/host-transport.ts');
 const { generateLauncherScript } = await import('../../src/lib/launcher-generator.ts');
 const { harnessPathExport } = await import('../../src/lib/harness-binary.ts');
 const { ARG_REWRITING_VARIABLE, findGitBash } = await import('../../src/lib/windows/git-bash.ts');
@@ -323,6 +334,46 @@ try {
     return `empty gives ${on}, * gives ${off}`;
   });
 
+  // Every harness behind a host is launched like this: Herdr detects nothing, and Overdeck reaches it at its socket.
+  let host = null;
+  const startHost = async () => {
+    launched += 1;
+    const name = `od-probe-${launched}`;
+    const launcher = join(work, `launcher ${launched}.sh`);
+    const hostSocket = join(work, `${name}.sock`);
+    const command = [process.execPath, '--import', import.meta.resolve('tsx'), import.meta.filename, '--host', hostSocket];
+    writeFileSync(launcher, `#!/bin/bash\n${command.map((word) => `'${word}'`).join(' ')}\n`);
+    const { paneId } = await run(new HerdrBackend(api, { sizeTerminal }).startAgent(await workspace(), {
+      name, cwd: work, argv: ['bash', launcher], env: {}, detection: 'not-required', tokens: { role: 'conversation', harness: 'antigravity' },
+    }));
+    await until('the marker file of the host', 30_000, () => existsSync(hostSocket));
+    const answer = await new Promise((done, fail) => {
+      const client = request({ socketPath: hostEndpoint(hostSocket), path: '/', method: 'POST', timeout: 5_000 }, async (response) => {
+        done(JSON.parse((await response.toArray()).join('')));
+      });
+      client.on('timeout', () => client.destroy(new Error('the host did not answer within 5 s')));
+      client.on('error', fail).end();
+    });
+    return { paneId, address: hostEndpoint(hostSocket), ...answer };
+  };
+  const hostEnded = () => until(`the end of the host ${host.pid} and its child ${host.child}`, 10_000, () => !alive(host.pid) && !alive(host.child));
+  await ask(10, 'A Node host that Herdr does not detect counts as running, answers over the pipe, and ends with its child when the pane closes', async () => {
+    host = await startHost();
+    const liveness = await paneProcessLiveness(host.paneId, api);
+    if (liveness !== 'running') throw new Error(`paneProcessLiveness answers ${liveness}`);
+    if (!alive(host.pid) || !alive(host.child)) throw new Error('the host or its child ended before the pane was closed');
+    await closePane(host.paneId);
+    await hostEnded();
+    return `${host.address} answered; host ${host.pid} and child ${host.child} ended`;
+  }, async () => {
+    host = await startHost();
+    const liveness = await paneProcessLiveness(host.paneId, api);
+    if (liveness !== 'running') throw new Error(`paneProcessLiveness answers ${liveness}`);
+    spawnSync('taskkill', ['/T', '/F', '/PID', String(await readPaneShellPid(host.paneId, api))]);
+    await hostEnded();
+    return 'taskkill /T /F on the shell of the pane';
+  });
+
   note(`terminal sizes: ${sizes.join(', ')}`);
   await ask('restart', 'After a crash the marker file stays, and Overdeck starts a new server all the same', async () => {
     await stopServer();
@@ -339,7 +390,7 @@ try {
 }
 
 if (existsSync(serverLog)) copyFileSync(serverLog, join(out, 'herdr-server.log'));
-answers.sort((a, b) => (Number(a.number) || 10) - (Number(b.number) || 10));
+answers.sort((a, b) => (Number(a.number) || 11) - (Number(b.number) || 11));
 const table = ['| | Question | Answer | Detail |', '| --- | --- | --- | --- |',
   ...answers.map((row) => `| ${row.number} | ${row.question} | ${row.answer}${row.ok ? '' : ' (failed)'} | ${row.detail.replaceAll('|', '/')} |`),
   '', ...notes.map((line) => `- ${line}`), ''].join('\n');

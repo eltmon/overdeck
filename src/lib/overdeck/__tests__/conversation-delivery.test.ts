@@ -97,6 +97,7 @@ vi.mock('node:http', () => ({
   }),
 }));
 
+import { request as httpRequest } from 'node:http';
 import { setConversationEffort } from '../conversations.js';
 import { detectAwaitingInputForAgent } from '../../agent-input-detection.js';
 import { sendRawKeystroke } from '../../tmux.js';
@@ -139,6 +140,25 @@ describe('conversation codex approvals', () => {
     await pending;
     expect(httpBodies).toEqual([{ op: 'set-effort', effort: 'high' }]);
     expect(setConversationEffort).toHaveBeenCalledWith('conv-test', 'high');
+  });
+
+  it('sends an effort change of an ACP conversation to the named pipe on Windows (PAN-8321)', async () => {
+    conversationHarness = 'antigravity';
+    mkdirSync(join(tmpHome, 'agents', 'conv-test'), { recursive: true });
+    mkdirSync(join(tmpHome, 'sockets'), { recursive: true });
+    writeFileSync(join(tmpHome, 'agents', 'conv-test', 'acp-token'), 'token-123\n');
+    const socketPath = join(tmpHome, 'sockets', 'acp-conv-test.sock');
+    writeFileSync(socketPath, '');
+    nextResponses = [{ effort: 'high' }];
+    const platform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      await handleConversationThinkingLevel('conv-test', { level: 'high' });
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform });
+    }
+    expect(vi.mocked(httpRequest).mock.calls[0]?.[0]).toMatchObject({ socketPath: `\\\\.\\pipe\\${socketPath}` });
+    expect(httpBodies).toEqual([{ op: 'set-effort', effort: 'high' }]);
   });
 
   it('does not persist an effort change when the live host is unavailable', async () => {

@@ -28,7 +28,7 @@ import { canonicalConversationEffort } from './conversation-effort.js';
 import { resolveEffort } from '../agents/resolve-effort.js';
 import { applyClaudeLiveEffort, LIVE_EFFORT_FAILURE_STATUS } from '../agents/effort-live.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
-import { hostTransportFor, type HostTransport } from '../runtimes/host-transport.js';
+import { hostEndpoint, hostTransportFor, type HostTransport } from '../runtimes/host-transport.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { loadConfigSync } from '../config-yaml.js';
 import {
@@ -751,7 +751,7 @@ export async function postCodexAppServerOp<T = Record<string, unknown>>(tmuxSess
     };
     const req = httpRequest(
       {
-        socketPath,
+        socketPath: transport === 'appserver' ? socketPath : hostEndpoint(socketPath),
         path: '/',
         method: 'POST',
         agent: false,

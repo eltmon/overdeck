@@ -6,7 +6,7 @@ WSL2 is not the subject: inside WSL2 Overdeck runs as on Linux.
 ## How Overdeck reaches Herdr
 
 The job `terminal` in `.github/workflows/windows-terminal.yml` starts a real
-Herdr 0.9.5 server on `windows-latest` and asks it nine questions through
+Herdr 0.9.5 server on `windows-latest` and asks it ten questions through
 Overdeck's own Herdr modules. The first seven answers below come from
 [run 52795817773](https://github.com/eltmon/overdeck/actions/runs/52795817773) of
 2026-12-30. No fallback of the plan was needed.
@@ -14,7 +14,7 @@ Overdeck's own Herdr modules. The first seven answers below come from
 gave the same answers with a server that `ensureHerdr` started. Questions 8 and 9
 were added with #8132, and
 [run 52828598749](https://github.com/eltmon/overdeck/actions/runs/52828598749)
-answers all nine.
+answers the first nine. Question 10 came with #8321.
 
 | # | Question | Answer | The way that works |
 | --- | --- | --- | --- |
@@ -27,6 +27,7 @@ answers all nine.
 | 7 | Does closing the pane end the stand-in? | yes | `pane.close`, without `taskkill` |
 | 8 | Does the argument `/review` reach the agent unchanged, and is every path of the launch a Windows path? | yes | The launcher sets `MSYS2_ARG_CONV_EXCL` for the start of the agent, so Git Bash does not turn `/review` into `C:/Program Files/Git/review` |
 | 9 | Does a Git Bash below the agent convert paths as usual again? | yes | `--settings` sets `MSYS2_ARG_CONV_EXCL` to an empty value for the commands of the agent. With `*` it would stay off for them too |
+| 10 | Does a Node host that Herdr does not detect count as running, answer over a pipe, and end with its child when the pane closes? | not run yet | The host listens on `\\.\pipe\` followed by its socket path |
 
 The same run also showed:
 
@@ -61,6 +62,10 @@ The same run also showed:
   user does not count for Overdeck's server.
 - **The address.** `herdrSocketPath()` is the path of the marker file, and
   `herdrEndpoint(path)` is the pipe to connect to.
+- **The host of an ACP agent.** `dist/acp-host.js` listens on the pipe called
+  after its socket path (`hostEndpoint` in `src/lib/runtimes/host-transport.ts`)
+  and leaves an empty marker file at that path. Overdeck looks at the file to
+  see whether there is a host, and connects to the pipe.
 - **Is there a server?** A pipe that does not exist means no. The process list
   is not asked, because the `ps` of Git lists only its own processes.
 
