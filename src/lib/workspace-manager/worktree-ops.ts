@@ -530,6 +530,7 @@ function releaseClaudeJsonLock(lockDir: string): void {
 
 interface ClaudeJsonTrust {
   readonly bypassPermissionsModeAccepted?: unknown;
+  readonly hasCompletedOnboarding?: unknown;
   readonly projects?: Record<string, { readonly hasTrustDialogAccepted?: unknown } | null>;
 }
 
@@ -543,6 +544,7 @@ let trustCache: {
   readonly mtimeMs: number;
   readonly size: number;
   readonly bypassAccepted: boolean;
+  readonly onboarded: boolean;
   readonly trusted: ReadonlySet<string>;
 } | null = null;
 
@@ -552,6 +554,7 @@ function isTrustCached(claudeJsonPath: string, dirPath: string): boolean {
   return stats.mtimeMs === trustCache.mtimeMs
     && stats.size === trustCache.size
     && trustCache.bypassAccepted
+    && trustCache.onboarded
     && trustCache.trusted.has(dirPath);
 }
 
@@ -566,6 +569,7 @@ function rememberTrust(claudeJsonPath: string, data: ClaudeJsonTrust): void {
     mtimeMs: stats.mtimeMs,
     size: stats.size,
     bypassAccepted: data.bypassPermissionsModeAccepted === true,
+    onboarded: data.hasCompletedOnboarding === true,
     trusted,
   };
 }
@@ -578,6 +582,12 @@ function writeTrustUnderLock(claudeJsonPath: string, dirPath: string): void {
 
   if (data.bypassPermissionsModeAccepted !== true) {
     data.bypassPermissionsModeAccepted = true;
+    dirty = true;
+  }
+
+  // PAN-8169: without it the first interactive start waits at the theme picker.
+  if (data.hasCompletedOnboarding !== true) {
+    data.hasCompletedOnboarding = true;
     dirty = true;
   }
 

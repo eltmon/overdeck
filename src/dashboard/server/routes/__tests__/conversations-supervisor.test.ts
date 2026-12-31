@@ -548,7 +548,7 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     kimiCodeMocks.waitForNewKimiSessionAsync.mockResolvedValueOnce(null);
     const tmux = await import('../../../../lib/tmux.js');
     vi.mocked(tmux.killSession).mockClear();
-    const { handleConversationCreate } = await import('../../../../lib/overdeck/conversation-runtime.js');
+    const { handleConversationCreate, startConversationRuntime } = await import('../../../../lib/overdeck/conversation-runtime.js');
     const conversations = await import('../../../../lib/overdeck/conversations.js');
 
     const response = await handleConversationCreate(
@@ -557,7 +557,7 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
         model: 'kimi-code/k3',
         harness: 'kimi-code',
       },
-      { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
+      { generateAiTitle: vi.fn().mockResolvedValue(undefined), startRuntime: startConversationRuntime },
     );
     const created = decodeJsonResponse(response);
     const name = created['name'] as string;
@@ -584,7 +584,7 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     kimiCodeMocks.waitForNewKimiSessionAsync.mockRejectedValueOnce(new Error('bucket read failed'));
     const tmux = await import('../../../../lib/tmux.js');
     vi.mocked(tmux.killSession).mockClear();
-    const { handleConversationCreate } = await import('../../../../lib/overdeck/conversation-runtime.js');
+    const { handleConversationCreate, startConversationRuntime } = await import('../../../../lib/overdeck/conversation-runtime.js');
     const conversations = await import('../../../../lib/overdeck/conversations.js');
 
     const response = await handleConversationCreate(
@@ -593,7 +593,7 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
         model: 'kimi-code/k3',
         harness: 'kimi-code',
       },
-      { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
+      { generateAiTitle: vi.fn().mockResolvedValue(undefined), startRuntime: startConversationRuntime },
     );
     const created = decodeJsonResponse(response);
     const name = created['name'] as string;
@@ -614,7 +614,7 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     deliveryResult = { ok: false, path: 'acp', failure: 'provider rejected prompt' };
     const tmux = await import('../../../../lib/tmux.js');
     vi.mocked(tmux.killSession).mockClear();
-    const { handleConversationCreate } = await import('../../../../lib/overdeck/conversation-runtime.js');
+    const { handleConversationCreate, startConversationRuntime } = await import('../../../../lib/overdeck/conversation-runtime.js');
     const conversations = await import('../../../../lib/overdeck/conversations.js');
 
     const response = await handleConversationCreate(
@@ -623,7 +623,7 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
         model: 'kimi-k2.7-code',
         harness: 'acp',
       },
-      { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
+      { generateAiTitle: vi.fn().mockResolvedValue(undefined), startRuntime: startConversationRuntime },
     );
     const created = decodeJsonResponse(response);
     const name = created['name'] as string;
@@ -645,12 +645,12 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     deliveryResult = { ok: true, path: 'prime-agent' };
     const agents = await import('../../../../lib/agents.js');
     vi.mocked(agents.deliverAgentMessage).mockClear();
-    const { handleConversationCreate } = await import('../../../../lib/overdeck/conversation-runtime.js');
+    const { handleConversationCreate, startConversationRuntime } = await import('../../../../lib/overdeck/conversation-runtime.js');
     const conversations = await import('../../../../lib/overdeck/conversations.js');
 
     const response = await handleConversationCreate(
       { message: 'start the Prime conversation', model: 'gpt-5.4', harness: 'prime-agent' },
-      { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
+      { generateAiTitle: vi.fn().mockResolvedValue(undefined), startRuntime: startConversationRuntime },
     );
     const created = decodeJsonResponse(response);
     const session = created['tmuxSession'] as string;
@@ -671,12 +671,12 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     deliveryResult = { ok: false, path: 'prime-agent', failure: 'provider rejected prompt' };
     const tmux = await import('../../../../lib/tmux.js');
     vi.mocked(tmux.killSession).mockClear();
-    const { handleConversationCreate } = await import('../../../../lib/overdeck/conversation-runtime.js');
+    const { handleConversationCreate, startConversationRuntime } = await import('../../../../lib/overdeck/conversation-runtime.js');
     const conversations = await import('../../../../lib/overdeck/conversations.js');
 
     const response = await handleConversationCreate(
       { message: 'start the Prime conversation', model: 'gpt-5.4', harness: 'prime-agent' },
-      { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
+      { generateAiTitle: vi.fn().mockResolvedValue(undefined), startRuntime: startConversationRuntime },
     );
     const created = decodeJsonResponse(response);
     const name = created['name'] as string;
@@ -787,12 +787,12 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
   });
 
   it('creates a conversation with effort xhigh and stores/launches it unclamped (PAN-4254)', async () => {
-    const { handleConversationCreate } = await import('../../../../lib/overdeck/conversation-runtime.js');
+    const { handleConversationCreate, startConversationRuntime } = await import('../../../../lib/overdeck/conversation-runtime.js');
     const conversations = await import('../../../../lib/overdeck/conversations.js');
 
     const response = await handleConversationCreate(
       { model: 'claude-opus-5-5', effort: 'xhigh' },
-      { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
+      { generateAiTitle: vi.fn().mockResolvedValue(undefined), startRuntime: startConversationRuntime },
     );
 
     expect(response.status).toBe(201);
@@ -807,12 +807,12 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
   });
 
   it('clamps an unsupported create effort to the model\'s highest supported level (PAN-4254)', async () => {
-    const { handleConversationCreate } = await import('../../../../lib/overdeck/conversation-runtime.js');
+    const { handleConversationCreate, startConversationRuntime } = await import('../../../../lib/overdeck/conversation-runtime.js');
     const conversations = await import('../../../../lib/overdeck/conversations.js');
 
     const response = await handleConversationCreate(
       { model: 'claude-sonnet-4-6', effort: 'xhigh' },
-      { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
+      { generateAiTitle: vi.fn().mockResolvedValue(undefined), startRuntime: startConversationRuntime },
     );
 
     expect(response.status).toBe(201);

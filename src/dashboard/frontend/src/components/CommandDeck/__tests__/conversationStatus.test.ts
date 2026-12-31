@@ -17,6 +17,10 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     ['1 forking (injecting)', { forkStatus: 'injecting' }, 'live', 'Forking', 'Injecting…'],
     // Review PAN-6564: the server also writes 'handoff' while a handoff document is written.
     ['1 forking (handoff)', { forkStatus: 'handoff' }, 'live', 'Forking', 'Handing off…'],
+    // PAN-8169: a conversation that waits for its start says what it needs, also with a raw reason stored.
+    ['2 getting ready', { startWait: { state: 'working', line: 'Installing Claude Code', action: null } }, 'live', 'Getting ready', 'Getting ready'],
+    ['2 waits for a sign-in', { startWait: { state: 'needs-you', line: 'Sign in to Claude Code to continue', action: null } }, 'needs-you', 'Sign in to Claude Code to continue', 'Needs you'],
+    ['2 did not start', { startWait: { state: 'failed', line: 'Claude Code did not start', action: null }, spawnError: 'boom' }, 'error', 'Did not start', 'Did not start'],
     ['2 spawn failed', { spawnError: 'boom' }, 'error', 'Spawn failed', 'Spawn failed'],
     ['2 fork failed', { forkStatus: 'failed' }, 'error', 'Fork failed', 'Fork failed'],
     ['3 awaiting permission', { isAwaitingPermission: true }, 'needs-you', 'Waiting for approval', 'Needs you'],
@@ -44,6 +48,7 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
   });
 
   it('gives the reason behind a failure, a stall and a fork step for the activity tooltip (PAN-7110)', () => {
+    expect(resolveConversationStatus({ ...base, startWait: { state: 'failed', line: 'Claude Code did not start', action: null }, spawnError: 'boom' }).detail).toBe('Claude Code did not start');
     expect(resolveConversationStatus({ ...base, spawnError: 'quota exhausted' }).detail).toBe('quota exhausted');
     expect(resolveConversationStatus({ ...base, forkStatus: 'failed', forkError: 'no session file' }).detail).toBe('no session file');
     expect(resolveConversationStatus({ ...base, forkStatus: 'failed' }).detail).toBe('Fork failed');
