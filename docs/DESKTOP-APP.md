@@ -288,7 +288,7 @@ This is equivalent to `pan up` without the Electron wrapper — useful on headle
 
 ## Updating Overdeck
 
-**Version** in the Help menu, at the bottom of the left column, is an update control: it shows `v<version>`, hovering it explains the action, and clicking it opens the updater and always performs a fresh check. In a wide window the top bar shows the version beside the brand too; it opens the changelog, and opens the updater once a newer version is known. The same dialog opens from **Help → Check for Updates…** in the desktop app.
+**Version** in the Help menu, at the bottom of the left column, is an update control: it shows `v<version>`, hovering it explains the action, and clicking it opens the updater and always performs a fresh check. From 900 px the top bar shows the version beside the brand too; it opens the changelog, and opens the updater once a newer version is known. The same dialog opens from **Help → Check for Updates…** in the desktop app.
 
 The dialog shows the installed and target versions, the GitHub release changelog, download/install progress, and the final restart action. If no newer release exists, it confirms that Overdeck is current instead of silently closing. Development checkouts are detected and show a manual-update message rather than modifying the repository.
 

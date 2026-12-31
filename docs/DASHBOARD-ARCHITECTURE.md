@@ -4488,10 +4488,18 @@ tooltip says `source checkout` when the server runs from one, and the build
 commit when it is known. `useOverdeckVersion()` (`lib/overdeckVersion.ts`) reads
 the answer `BackendHealthPoller` already holds and never fetches; until the first
 answer it shows the root `package.json` version compiled into the bundle. The
-version hides below 1360 px, so that it goes before the crumb gives way (the
-crumb stays until 768 px). While the network notice shows, the version hides
-below 1760 px: the notice takes up to 360 px, and the bar then has no room for
-both. The Help menu has the version at every width, and the entry **Changelog**.
+version shows from 900 px up, also beside the network notice (PAN-8327); below
+900 px it is not in the bar. A canary's long version is cut at 72 px below
+1360 px, and below 1760 px beside the network notice; its tooltip has all of it.
+The Help menu has the version at every width, and the entry **Changelog**.
+
+The crumb and the search box share one size container (`@container/middle` in
+`AppChrome.tsx`), which decides which gives way from 900 px up, without a list
+of window widths: first a long pane label, down to a crumb of 168 px, then the
+search box, down to its icon (42 px), then the rest of the crumb. So the order
+also holds when **To approve** or **Resume N** takes room. A size container has
+no width of its own, so its minimum widths must stay, or the search box slides
+under the signs on the right.
 
 When a newer version is known, a button takes the link's place and opens the
 updater: `v<newer> available` from 1440 px, `Update` below and beside the network
@@ -4522,7 +4530,9 @@ After the version, left to right, the bar holds:
    the deck label when the conversation or the registered projects are not
    resolvable yet. The All projects crumb is unchanged.
 2. **Search box.** It opens the command palette (scope `all`), the same as
-   `Ctrl K` / `⌘K`; `/` still opens the search modal. Its text is
+   `Ctrl K` / `⌘K`; `/` still opens the search modal. What it shows follows its
+   own width, not the window's: the icon only, then the text, then the text and
+   the keycap (PAN-8327). Its text is
    `PALETTE_SEARCH_PLACEHOLDER` and its keycap is `paletteKeycap()`, both in
    `App/appChromeLabels.ts`. When the palette gains a Files scope (child B of
    the workflow redesign, which owns `CommandPalette.tsx`), that change also
@@ -4572,7 +4582,8 @@ After the version, left to right, the bar holds:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
    mode** (`LowCostModePill`, while cheap mode is on, which is the default; below
-   1280 px it shows only its icons, so the crumb keeps its room, PAN-6977), **Build behind main**
+   1280 px, and below 1760 px beside the network notice, it shows only its icons,
+   so the crumb and the version keep their room, PAN-6977, PAN-8327), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
    origin/main; its title names `pan reload`), **Old account · N**
    (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are blocked
