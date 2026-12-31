@@ -121,7 +121,7 @@ interface Answers {
   account: Record<string, unknown>;
 }
 const ACCOUNT = {
-  signedIn: false, githubLogin: null, manageUrl: null, plan: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null,
+  signedIn: false, githubLogin: null, manageUrl: null, plan: null, relayIncluded: null, lapsedAt: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null,
   signIn: { state: 'idle', authorizeUrl: null, message: null },
 };
 
