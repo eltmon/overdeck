@@ -1,0 +1,156 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T21:34:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8251: Session Vault: on Windows, a code snapshot turns LF into CRLF when Git for Windows has its default settings",
+    "updated": "2026-12-31T21:34:59.082Z"
+  },
+  "plan": {
+    "id": "pan-8251",
+    "title": "Session Vault: on Windows, a code snapshot turns LF into CRLF when Git for Windows has its default settings",
+    "status": "proposed",
+    "uid": "73b25b29-3c1b-42de-b7e5-d2988419581a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T21:34:07Z",
+    "updated": "2026-12-31T21:34:59.082Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8251",
+        "label": "PAN-8251",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "session-vault",
+      "windows",
+      "git",
+      "line-endings"
+    ],
+    "narratives": {
+      "Problem": "With the default settings of Git for Windows, a text file with LF in a code snapshot arrives with CRLF, and nobody has decided whether that is right, so the Windows check reports it as a partial fault in every run.",
+      "Proposal": "Leave it, because it follows the user's own Git settings: a test pins the rule, step 4d of the Windows check rates against the clone's setting, and the docs give the reason and the `.gitattributes` way to keep LF.",
+      "NonGoals": "- No byte-for-byte writing of snapshot files, and no Git line-ending setting passed to any command in `src/lib/vault/wip-apply.ts` or `wip-capture.ts`.\n- No setting, flag or prompt for line endings, and no message about them in `pan vault resume`.\n- No change to a user's Git config or to a project's `.gitattributes`.\n- No change to the exec bit (step 4e): Windows has none.\n- No change to `src/lib/vault/store/git.ts`: the vault's own clone keeps `core.autocrlf=false`, because the store compares bytes.\n- No change to `scripts/windows-smoke/probe-wsl.sh`, `make-fixture.sh` or the paths that start the workflow.\n- No repair of `isWipPresent`: with `core.autocrlf=true`, Git records a new file with CRLF as LF, so a checkout that already holds such a snapshot does not count as holding it. This was there before, and byte-for-byte writing would not change it.\n- No support for a `.gitattributes` that is itself only an uncommitted change in the snapshot: Git does not use it yet while it applies the snapshot.\n- No changelog entry: nothing changes for a user of the product."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Leave the line endings to the user's own Git settings instead of writing snapshot files byte for byte.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The docs name a committed `.gitattributes` with `eol=lf` as the way to keep LF on every computer.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Step 4d of windows-smoke passes when the bytes fit the clone's `core.autocrlf`; only probe.ps1 changes.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "No changelog entry.",
+        "rationale": "PRD D-4"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "line-endings-decided",
+          "expected": "What a code snapshot does with LF files under core.autocrlf=true is decided, and it is the same in the code, in the Windows check and in the docs.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "leave it, because it follows the user's own Git settings, or write the files of the snapshot byte for byte"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "snapshot-line-endings",
+            "criterion": "snapshot-line-endings.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8251-session-vault-on-windows-a-code-snapshot-turns-lf-into-crlf-when-git-for-windows-has-its-default-settings.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "snapshot-line-endings",
+        "title": "Pin that a code snapshot follows the user's line-ending settings, in a test, the Windows check and the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:34:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8251",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/vault/wip-apply.test.ts",
+            "src/lib/vault/wip-apply.ts",
+            "scripts/windows-smoke/probe.ps1",
+            "docs/SESSION-VAULT.md",
+            "configuration/session-vault.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/vault/wip-apply.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "wip-apply.test.ts passes, with the two new PAN-8251 tests",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8251.md: pin the present behavior in two tests, rate step 4d against the clone's setting, and write the decision into the code comment and both doc pages."
+        },
+        "items": [
+          {
+            "id": "snapshot-line-endings.ac1",
+            "title": "Given a clone made with `core.autocrlf=true`, when a snapshot is applied, then a test shows that a changed and a new LF file arrive with CRLF like an unchanged file of that clone, that a new CRLF file keeps its bytes, that `git diff --numstat` names only the changed file with only the added line, and that staging the two LF files stores the LF text of the first computer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-line-endings.ac2",
+            "title": "Given a pushed `.gitattributes` with `*.sh text eol=lf` and a clone made with `core.autocrlf=true`, when a snapshot is applied, then a test shows that a changed and a new `.sh` file arrive with the bytes of the first computer, while a changed `.txt` file has CRLF.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-line-endings.ac3",
+            "title": "Step 4d in `scripts/windows-smoke/probe.ps1` passes when `lf.txt` has 3 CRLF with the clone's `core.autocrlf` at `true` or 0 CRLF with any other value, and `crlf.txt` has 2; otherwise it returns `partial` with a note that names the setting and the expected numbers, and a missing file still returns `fail`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-line-endings.ac4",
+            "title": "A `windows-smoke` run on the branch or its pull request shows step 4d as `pass` for `windows-pwsh`, `windows-gitbash`, `windows-pwsh-autocrlf-false` and the WSL leg, and the pull request contains the link of that run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-line-endings.ac5",
+            "title": "The Windows section of `configuration/session-vault.mdx` shows that a text file of the snapshot arrives with CRLF under the default setting, that a commit turns it back into LF, and a `.gitattributes` line that keeps LF; `docs/SESSION-VAULT.md` contains the decision with its reasons and the rule of step 4d; the comment above `checkoutAndApply` contains why Git runs with the user's settings.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
