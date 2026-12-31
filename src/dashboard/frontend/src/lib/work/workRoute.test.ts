@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LAST_WORK_URL_KEY,
   WORK_ROUTE_EVENT,
+  WORK_VIEWS,
   bouncesWhenExperimentalOff,
   clearWorkFilters,
   isWorkTab,
@@ -138,6 +139,16 @@ describe('Work route model (PAN-6510)', () => {
     expect(isWorkTab('feedback')).toBe(true);
     expect(workLink('feedback', { project: 'p', issue: 'PAN-1' })).toBe('/work/feedback?project=p&issue=PAN-1');
     expect(workUrlFor('feedback', '?project=p&x=1')).toBe('/work/feedback?project=p');
+  });
+
+  it('PAN-8036: Merge is a Work tab after List, and keeps the shared parameters', () => {
+    expect(WORK_VIEWS.slice(0, 4)).toEqual(['board', 'list', 'merge', 'loop']);
+    expect(isWorkTab('awaiting-merge')).toBe(true);
+    expect(normalizeLegacyWorkUrl('/awaiting-merge', '?issue=PAN-1')).toBe('/work/merge?issue=PAN-1');
+    goTo('/work/list?project=a&q=fix&show=canceled');
+    expect(workUrlForTab('awaiting-merge')).toBe('/work/merge?project=a&q=fix&show=canceled');
+    rememberWorkUrl('/work/merge?q=x');
+    expect(lastWorkTab()).toBe('awaiting-merge');
   });
 
   it('PAN-6515: workLink adds the issue drawer tab after the issue', () => {

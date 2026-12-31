@@ -38,7 +38,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   'god-view': 'God View',
   deacon: 'Deacon',
   sessions: 'Sessions',
-  'awaiting-merge': 'Awaiting merge',
+  'awaiting-merge': 'Merge',
   'workspace-new': 'New workspace',
   workspaces: 'Workspaces',
   'project-new': 'New project',

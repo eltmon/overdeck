@@ -2,7 +2,7 @@
  * PAN-8025: Start and Merge ask and answer the same way in every place, in a real browser.
  *
  * Each place starts a planned issue (accepted, refused, warned about) and plans one without a plan, at two widths. Each
- * answer is looked at in light and dark. Merge asks first on Home, at the address of an issue and on Awaiting merge.
+ * answer is looked at in light and dark. Merge asks first on Home, at the address of an issue and in Work, Merge.
  *
  * On an isolated dashboard with a seeded store; no request that starts or merges something reaches the server.
  * `npm run build` first. Pictures go to docs/screenshots/pan-8025/.
@@ -95,6 +95,16 @@ async function look(page: Page, box: Locator, name: string, width: number): Prom
 
 const toast = (page: Page, text: string) => page.locator('[data-sonner-toast]').filter({ hasText: text });
 const question = (page: Page, name: string) => page.getByRole('alertdialog', { name });
+
+/** PAN-8036: neither a held Enter nor two quick ones answer the question. `down` of a key that is down is its repeat. */
+async function holdEnter(page: Page, button: Locator, asked: Locator): Promise<void> {
+  await button.focus();
+  for (let i = 0; i < 12; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(40); }
+  await page.keyboard.up('Enter');
+  await expect(asked.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(asked).toHaveCount(0);
+}
 
 interface Place {
   name: string;
@@ -217,10 +227,18 @@ for (const width of WIDTHS) {
     });
   }
 
+  test(`home with the agents and the cost at ${width} px: a held Enter does not merge`, async ({ page }) => {
+    const { sent } = await open(page, '/', 'simple', width);
+    await home(page).getByRole('button', { name: 'Show agents and cost' }).click();
+    await expect(home(page).getByRole('button', { name: 'Hide agents and cost' })).toBeVisible();
+    await holdEnter(page, home(page).getByRole('button', { name: 'Merge to main', exact: true }), question(page, 'Merge PAN-3 to main?'));
+    expect(sent).toEqual([]);
+  });
+
   for (const [name, url, mode, button] of [
     ['home', '/', 'simple', (page: Page) => home(page).getByRole('button', { name: 'Merge to main', exact: true })],
     ['address', '/issues/PAN-3', 'simple', (page: Page) => page.locator('main').getByTestId('issue-top-band').getByRole('button', { name: 'Merge to main', exact: true })],
-    ['awaiting-merge', '/awaiting-merge', 'advanced', (page: Page) => page.getByTestId('merge-btn-PAN-3')],
+    ['work-merge', '/work/merge', 'advanced', (page: Page) => page.getByTestId('merge-btn-PAN-3')],
   ] as const) {
     test(`${name} at ${width} px: a merge asks first and says what happened`, async ({ page }) => {
       const { sent, answer } = await open(page, url, mode, width);
@@ -229,6 +247,9 @@ for (const width of WIDTHS) {
       await look(page, asked, `${name}-merge`, width);
       await asked.getByRole('button', { name: 'Cancel' }).click();
       await expect(asked).toHaveCount(0);
+      expect(sent).toEqual([]);
+
+      await holdEnter(page, button(page), asked);
       expect(sent).toEqual([]);
 
       answer.now = (route) => route.fulfill({ status: 409, json: { error: 'The review is not approved' } });

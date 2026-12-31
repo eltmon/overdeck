@@ -705,8 +705,8 @@ export const selectBlockedFromMerge = memoizeArraySelector<DashboardState, 'deri
 )
 
 /**
- * Open pull requests that are not yet ready to merge — shown on the Awaiting
- * Merge page so the operator can review early.
+ * Open pull requests that are not yet ready to merge — shown in Work,
+ * Merge under "Not ready, merge anyway".
  */
 export const selectOpenMergeRequests = memoizeArraySelector<DashboardState, 'derivedIssueStateByIssueId', DerivedIssueState[]>(
   'derivedIssueStateByIssueId',

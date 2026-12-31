@@ -365,8 +365,8 @@ setAgentStatusChangedNotifier((state, previousStatus, hasLiveTmuxSession) => {
 console.log('[overdeck] Agent stopped/status notifiers → domain events wired');
 
 // PAN-3917: the deacon's 1h merge-ready staleness reminder is gone — deacon-lite
-// runs four routines (FR-11) and this is not one of them. The Awaiting Merge
-// list is derived on read, so it has nothing to be reminded about.
+// runs four routines (FR-11) and this is not one of them. The list in Work,
+// Merge is derived on read, so it has nothing to be reminded about.
 
 // Start background conversation lifecycle polling (10s interval)
 // PAN-3931: a peer dashboard writes no conversation rows — the primary owns them.
