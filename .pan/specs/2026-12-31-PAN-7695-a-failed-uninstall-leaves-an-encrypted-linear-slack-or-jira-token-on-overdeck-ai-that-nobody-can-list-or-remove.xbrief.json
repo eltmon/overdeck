@@ -4,17 +4,17 @@
     "created": "2026-12-31T14:00:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7695: A failed uninstall leaves an encrypted Linear, Slack or Jira token on overdeck.ai that nobody can list or remove",
-    "updated": "2026-12-31T14:07:01.585Z"
+    "updated": "2026-12-31T14:07:26.172Z"
   },
   "plan": {
     "id": "pan-7695",
     "title": "A failed uninstall leaves an encrypted Linear, Slack or Jira token on overdeck.ai that nobody can list or remove",
-    "status": "proposed",
+    "status": "running",
     "uid": "013b4063-72d9-4abf-b396-9e7a9503062c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T14:00:49Z",
-    "updated": "2026-12-31T14:07:01.585Z",
+    "updated": "2026-12-31T14:07:26.172Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7695",
@@ -421,5 +421,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
