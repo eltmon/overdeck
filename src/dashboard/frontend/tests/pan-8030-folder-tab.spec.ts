@@ -202,7 +202,7 @@ async function runInView(root: Locator): Promise<void> {
 
 async function runFromPalette(page: Page): Promise<void> {
   await page.keyboard.press('Control+k');
-  await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('run workspace command');
+  await page.getByRole('combobox', { name: 'Search Overdeck' }).fill('run workspace command');
   // The run opens the folder after its answer. Without this wait a next press can come before that, and is then undone.
   const opened = page.evaluate(() => new Promise<void>((resolve) => {
     window.addEventListener('overdeck:issue-address', () => resolve(), { once: true });

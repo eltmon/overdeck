@@ -33,7 +33,7 @@
 6 src/dashboard/frontend/src/components/CommandDeck/index.tsx
 3 src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts
 1 src/dashboard/frontend/src/components/CommandDeck/usePriorityConversation.ts
-17 src/dashboard/frontend/src/components/CommandPalette.tsx
+9 src/dashboard/frontend/src/components/CommandPalette.tsx
 1 src/dashboard/frontend/src/components/DeaconActivityView.tsx
 6 src/dashboard/frontend/src/components/DialogProvider.tsx
 5 src/dashboard/frontend/src/components/DiffPanel.tsx
