@@ -29,6 +29,7 @@ export async function restartConversationSession(
   conv: Conversation,
   deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null> },
 ): Promise<'restarted' | 'failed'> {
+  if (conv.awaitingStart) return 'failed'; // PAN-8169: its first start is still running; a second session would race it
   // PAN-7431: resolved before the pane closes, so a refused harness leaves the live session alone.
   let harness: RuntimeName;
   const model = conv.model ? launchModelId(conv.model) : undefined; // PAN-8044: the row keeps its stored id
@@ -78,7 +79,7 @@ export async function handleConversationRestartAll(
     const liveSessionNames = await listLiveConversationSessions();
     if (!liveSessionNames) return jsonResponse({ error: 'Terminal backend did not answer; no conversation restarted' }, { status: 503 });
     // PAN-4485: one restart per live session, through its owner
-    const convs = sessionOwners(allConvs.filter((c) => liveSessionNames.has(c.tmuxSession)));
+    const convs = sessionOwners(allConvs.filter((c) => !c.awaitingStart && liveSessionNames.has(c.tmuxSession)));
     const results: { name: string; model: string | null; status: string }[] = [];
     for (const conv of convs) {
       const status = await restartConversationSession(conv, deps);

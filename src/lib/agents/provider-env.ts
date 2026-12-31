@@ -21,6 +21,19 @@ export const CLI_PROXY_MODEL_ALIASES: Record<string, string> = {
   'gpt-5.4-pro': 'gpt-5.4',
 };
 
+/** The model's provider needs an API key, and none is configured. */
+export class ProviderKeyMissingError extends Error {
+  constructor(readonly provider: string, message: string) {
+    super(message);
+    this.name = 'ProviderKeyMissingError';
+  }
+}
+
+/** OpenAI models run on the ChatGPT sign-in of Codex, whatever the harness, and nobody is signed in. */
+export class ChatGptSignInMissingError extends Error {
+  override readonly name = 'ChatGptSignInMissingError';
+}
+
 /**
  * Get provider-specific env vars (BASE_URL, AUTH_TOKEN) for a model.
  * Reads the current API key from settings so resumed/recovered agents
@@ -62,7 +75,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     if (apiKey) {
       return getProviderEnv(provider, apiKey, harness);
     }
-    throw new Error(`OpenRouter API key not configured. Add your key in Settings → Providers → OpenRouter before using model "${model}".`);
+    throw new ProviderKeyMissingError(provider.name, `OpenRouter API key not configured. Add your key in Settings → Providers → OpenRouter before using model "${model}".`);
   }
 
   const apiKey = config.apiKeys[provider.name as keyof typeof config.apiKeys];
@@ -77,7 +90,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     }
 
     const configuredKey = apiKey || authStatus.hasOpenAIApiKey;
-    throw new Error(
+    throw new ChatGptSignInMissingError(
       configuredKey
         ? `OpenAI API-key routing is no longer supported for model "${model}" because api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint. Sign in with a Codex/ChatGPT subscription in Settings → Providers → OpenAI.`
         : `Codex/ChatGPT subscription login required for OpenAI model "${model}". Sign in under Settings → Providers → OpenAI.`,
@@ -92,7 +105,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     return getProviderEnv(provider, apiKey, harness);
   }
 
-  throw new Error(`No API key configured for ${provider.displayName}. Configure it in Settings before using model "${model}".`);
+  throw new ProviderKeyMissingError(provider.name, `No API key configured for ${provider.displayName}. Configure it in Settings before using model "${model}".`);
 }
 
 /**

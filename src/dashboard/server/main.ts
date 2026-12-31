@@ -77,6 +77,7 @@ import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-p
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
+import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
 import { republishConversationSearchActivity } from './services/conversation-search-activity.js';
@@ -626,6 +627,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopPipelinePatrols();
   stopOutOfBandMergePatrol();
   stopScheduledMessagePatrol();
+  stopKeptStartService();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -792,6 +794,9 @@ if (startOutOfBandMergePatrol()) {
 } else {
   console.log('[overdeck] Out-of-band merge patrol SKIPPED — peer dashboard spawns nothing');
 }
+
+// PAN-8169: starts conversations whose messages wait until they can start; a peer starts only its own.
+startKeptStartService();
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

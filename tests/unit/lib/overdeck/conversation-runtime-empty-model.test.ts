@@ -26,6 +26,12 @@ vi.mock('../../../../src/lib/projects.js', async (importOriginal) => ({
   listProjectsAsync: async () => [{ key: 'myapp', config: { name: 'MyApp', path: mocks.project } }],
 }));
 
+// PAN-8169: create stores the row and its first message through this module.
+vi.mock('../../../../src/lib/overdeck/kept-start.js', () => ({
+  createKeptConversation: mocks.createConversation,
+  wakeKeptStart: vi.fn(),
+}));
+
 vi.mock('../../../../src/lib/overdeck/conversations.js', () => ({
   listConversations: vi.fn(() => []),
   getConversationByName: vi.fn(() => null),
@@ -52,6 +58,7 @@ vi.mock('../../../../src/lib/harness-binary.js', () => ({
 
 vi.mock('../../../../src/lib/harness-resolve.js', () => ({
   resolveHarness: vi.fn(() => 'claude-code'),
+  HarnessResolutionError: class HarnessResolutionError extends Error {},
 }));
 
 import { handleConversationCreate } from '../../../../src/lib/overdeck/conversation-runtime.js';
@@ -67,7 +74,7 @@ describe('handleConversationCreate empty model metadata', () => {
       { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
     );
 
-    expect(mocks.createConversation).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.createConversation.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
       model: undefined,
       effort: undefined,
     }));
@@ -79,7 +86,7 @@ describe('handleConversationCreate empty model metadata', () => {
       { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
     );
 
-    expect(mocks.createConversation).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.createConversation.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
       model: 'claude-opus-5',
     }));
   });
@@ -92,7 +99,7 @@ describe('handleConversationCreate context opt-outs (PAN-4185)', () => {
       { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
     );
 
-    expect(mocks.createConversation).toHaveBeenCalledWith(expect.objectContaining({ bareContext: true, skipClaudeMd: true }));
+    expect(mocks.createConversation.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ bareContext: true, skipClaudeMd: true }));
     const body = (res as unknown as { body: { body: Uint8Array } }).body.body;
     expect(JSON.parse(new TextDecoder().decode(body))).toMatchObject({ bareContext: true, skipClaudeMd: true });
   });
@@ -103,7 +110,7 @@ describe('handleConversationCreate context opt-outs (PAN-4185)', () => {
       { generateAiTitle: vi.fn().mockResolvedValue(undefined) },
     );
 
-    expect(mocks.createConversation).toHaveBeenCalledWith(expect.objectContaining({ bareContext: false, skipClaudeMd: false }));
+    expect(mocks.createConversation.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ bareContext: false, skipClaudeMd: false }));
   });
 });
 
@@ -115,7 +122,7 @@ describe('handleConversationCreate skillOverrides (PAN-4486)', () => {
     );
 
     expect((res as unknown as { status: number }).status).toBe(201);
-    expect(mocks.createConversation).toHaveBeenCalledWith(expect.objectContaining({ skillOverrides: { grilling: false } }));
+    expect(mocks.createConversation.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ skillOverrides: { grilling: false } }));
   });
 
   it('answers 400 and creates no row for a malformed or core-skill map', async () => {
@@ -162,6 +169,6 @@ describe('handleConversationCreate cwd (PAN-4486)', () => {
     );
 
     expect((res as unknown as { status: number }).status).toBe(201);
-    expect(mocks.createConversation).toHaveBeenCalledWith(expect.objectContaining({ cwd: join(mocks.project, 'web'), projectKey: 'myapp' }));
+    expect(mocks.createConversation.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ cwd: join(mocks.project, 'web'), projectKey: 'myapp' }));
   });
 });
