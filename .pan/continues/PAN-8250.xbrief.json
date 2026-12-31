@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8250",
   "created": "2026-12-31T01:24:25.958Z",
-  "updated": "2026-12-31T01:53:41.456Z",
+  "updated": "2026-12-31T01:56:25.438Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,10 @@
       "doneAt": "2026-12-31T01:53:41.456Z"
     },
     "slack-send": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8250",
-      "claimedAt": "2026-12-31T01:53:31.969Z"
+      "claimedAt": "2026-12-31T01:53:31.969Z",
+      "doneAt": "2026-12-31T01:56:25.438Z"
     },
     "google-send.ac1": {
       "status": "completed",
@@ -113,6 +114,22 @@
     "google-send.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T01:53:41.456Z"
+    },
+    "slack-send.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:56:25.438Z"
+    },
+    "slack-send.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:56:25.438Z"
+    },
+    "slack-send.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:56:25.438Z"
+    },
+    "slack-send.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:56:25.438Z"
     }
   }
 }
