@@ -4,17 +4,17 @@
     "created": "2026-12-31T16:11:21Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8335: Windows: Overdeck cannot read the free memory, so its memory protection does not work and paused work may not go on by itself",
-    "updated": "2026-12-31T16:15:24.599Z"
+    "updated": "2026-12-31T16:16:03.050Z"
   },
   "plan": {
     "id": "pan-8335",
     "title": "Windows: Overdeck cannot read the free memory, so its memory protection does not work and paused work may not go on by itself",
-    "status": "proposed",
+    "status": "running",
     "uid": "c99ce47a-bfc1-4bd4-8b26-a43dcb1d694d",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T16:11:21Z",
-    "updated": "2026-12-31T16:15:24.599Z",
+    "updated": "2026-12-31T16:16:03.050Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8335",
@@ -403,5 +403,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
