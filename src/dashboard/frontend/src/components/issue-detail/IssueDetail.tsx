@@ -497,6 +497,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           entry={entry}
           view={resolved?.view ?? null}
           session={session}
+          folderFailed={folderState === 'failed'}
           listsLoaded={listsLoaded}
           projectKey={teamProject}
           onOpenConversation={openAgentConversation}

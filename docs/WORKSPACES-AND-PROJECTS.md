@@ -701,6 +701,16 @@ anyway takes it along: Refresh, and the one after GitHub named a new head of the
 branch. So for an issue `fetchedAt` is the last real fetch, never GitHub's
 confirmation, which is about the feature branch alone.
 
+A refresh normally sends one request: the target joins the fetch of the branch,
+always with its tracking ref, so a checkout that fetches only some branches
+updates `origin/<target>` too (PAN-8079). It sends more than one in three cases.
+The upstream is on a remote other than `origin`: one fetch for each. The branch
+has no upstream and `remote.origin.fetch` does not map every branch of origin:
+`git fetch origin`, then the target. The joined fetch fails because one of the
+two branches is not on the remote, for example a deleted feature branch: each is
+then fetched alone, so the other count still updates. A refresh counts
+(`fetchedAt`) only when every part of it succeeded.
+
 **When it fetches (PAN-7440).** Opening a page does not run `git fetch`. The
 route reads the local refs and asks `knownRemoteHead`
 (`src/lib/workspaces/remote-head.ts`) which head GitHub confirmed for the branch

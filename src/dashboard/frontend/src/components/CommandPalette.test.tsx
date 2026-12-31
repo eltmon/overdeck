@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../lib/store';
+import { registerDrawerHost } from '../lib/openIssue';
 import { useNewConversationDialogStore } from './newConversation/newConversationDialogStore';
 import { installStrictFetchMock } from '../test-utils/strictFetchMock';
 import type { Agent, Issue } from '../types';
@@ -1022,14 +1023,14 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
   function renderPaletteWithWorkspace(place = 'actions') {
     const onSelectWorkspace = vi.fn();
     const openInDeck = vi.fn();
-    render(
+    const { unmount } = render(
       <DeckNavigationProvider value={{ openInDeck, selectProject: vi.fn() }}>
         <CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} onSelectWorkspace={onSelectWorkspace} />
       </DeckNavigationProvider>,
     );
     if (place === 'workspaces') fireEvent.change(screen.getByLabelText('More places to search'), { target: { value: place } });
     else fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    return { onSelectWorkspace, openInDeck };
+    return { onSelectWorkspace, openInDeck, unmount };
   }
 
   it('ac1: lists workspaces favorites-first then most-recent-first on open', async () => {
@@ -1176,6 +1177,36 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
     expect(error).toHaveBeenCalledExactlyOnceWith('No run command');
     expect(onSelectWorkspace).not.toHaveBeenCalled();
     error.mockRestore();
+  });
+
+  it('goes to the address of the issue when the project list is not read and the palette is gone (PAN-8079)', async () => {
+    let answerRunRequest: (response: Response) => void = () => {};
+    const heldLists: Array<(response: Response) => void> = [];
+    fetchControl = installPaletteFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: WORKSPACES });
+      if (method === 'GET' && url === '/api/registered-projects') return new Promise<Response>((resolve) => { heldLists.push(resolve); });
+      if (method === 'POST' && url.endsWith('/run')) return new Promise<Response>((resolve) => { answerRunRequest = resolve; });
+      return undefined;
+    });
+    window.history.replaceState(null, '', '/resources');
+    const leaveDrawerHost = registerDrawerHost();
+    try {
+      const { openInDeck, unmount } = renderPaletteWithWorkspace();
+      await waitFor(() => expect(getOptionByValue('run-workspace-command-actions')).toBeInTheDocument());
+      fireEvent.click(getOptionByValue('run-workspace-command-actions'));
+      await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalledWith('/api/workspace-registry/ws-issue/run', expect.anything()));
+      unmount();
+      await act(async () => { answerRunRequest(Response.json({ sessionName: 'ws-run-wsissue', command: 'npm run dev' })); });
+      await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/issues/PAN-9001?tab=folder'));
+      expect(openInDeck).not.toHaveBeenCalled();
+      expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+    } finally {
+      // The strict fetch mock waits for every request at the end of the test.
+      for (const answer of heldLists) answer(Response.json([]));
+      leaveDrawerHost();
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('starts the run command for the most recently used workspace and opens its folder', async () => {
