@@ -4,17 +4,17 @@
     "created": "2026-12-31T08:47:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8290: After a quick reload, the line \"This site has no Jira sign-in or API token\" can stay although the token is saved",
-    "updated": "2026-12-31T08:53:30.176Z"
+    "updated": "2026-12-31T08:53:58.422Z"
   },
   "plan": {
     "id": "pan-8290",
     "title": "After a quick reload, the line \"This site has no Jira sign-in or API token\" can stay although the token is saved",
-    "status": "proposed",
+    "status": "running",
     "uid": "6ea3a2d3-8074-4b92-b588-69c37b03428b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T08:47:25Z",
-    "updated": "2026-12-31T08:53:30.176Z",
+    "updated": "2026-12-31T08:53:58.422Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8290",
@@ -150,5 +150,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
