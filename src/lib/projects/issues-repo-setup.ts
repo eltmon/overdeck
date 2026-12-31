@@ -145,18 +145,19 @@ export function checkRepositories(
   const known = options.fresh ? undefined : kept.get(key);
   if (known) return known.answer;
 
-  const entry = {
-    until: Infinity, // While GitHub is asked, a second caller gets the same answer.
-    answer: (async (): Promise<RepositoryCheck> => {
-      const [tickets, code] = await Promise.all([readRepository(pair.tickets, rest), pair.code === null ? null : readRepository(pair.code, rest)]);
-      const refusal = 'refusal' in tickets ? tickets.refusal : code && 'refusal' in code ? code.refusal : null;
-      const isPublic = 'isPrivate' in tickets && !tickets.isPrivate;
-      entry.until = Date.now() + (refusal === null ? GOOD_ANSWER_MS : REFUSAL_MS);
-      return { refusal, warning: refusal === null && isPublic ? `${pair.tickets} is public. Everyone can read the tickets in it.` : null };
-    })(),
+  const ask = async (): Promise<RepositoryCheck> => {
+    const [tickets, code] = await Promise.all([readRepository(pair.tickets, rest), pair.code === null ? null : readRepository(pair.code, rest)]);
+    const refusal = 'refusal' in tickets ? tickets.refusal : code && 'refusal' in code ? code.refusal : null;
+    const isPublic = 'isPrivate' in tickets && !tickets.isPrivate;
+    return { refusal, warning: refusal === null && isPublic ? `${pair.tickets} is public. Everyone can read the tickets in it.` : null };
   };
+  const answer = ask();
+  const entry = { until: Infinity, answer }; // While GitHub is asked, a second caller gets the same answer.
+  void answer.then(({ refusal }) => {
+    entry.until = Date.now() + (refusal === null ? GOOD_ANSWER_MS : REFUSAL_MS);
+  });
   kept.set(key, entry);
-  return entry.answer;
+  return answer;
 }
 
 /** What the change would write, or a refusal. It runs once on the config that was read and once inside the write. */
