@@ -5928,8 +5928,11 @@ recent commits. Children B, D1, D2, F and G of the workflow redesign
   An unknown conversation is 404, an unknown scope 400. A cwd outside any git
   repository returns 200 with empty lists and zero totals.
 - `GET /api/projects/:projectKey/changes?since=` returns a `ProjectChanges`:
-  first-parent commits on `origin/<default branch>` (the local branch when
-  there is no remote), at most 500. `since` is `<n>d`, `<n>h` or any date
+  the commits that landed on `origin/<default branch>` (the local branch when
+  there is no remote), newest first, at most 500. The walk is
+  `src/lib/git/landed-commits.ts`, shared with the Flywheel's "shipped today":
+  a merge of the default branch into another branch does not hide the commits
+  behind it, and the inner commits of a merged pull request are left out. `since` is `<n>d`, `<n>h` or any date
   `Date.parse` accepts, at most 90 days back; the default is `7d`. Anything
   else is 400, an unknown project 404. It has no route-scopes row, so it
   stays `admin`.
