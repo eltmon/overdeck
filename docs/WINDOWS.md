@@ -123,7 +123,8 @@ order:
 6. Stop ends the agent and keeps the picture. Resume continues the same transcript.
 7. No tool opened a window. CLIProxy is not on the disk, because no model needed
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
-   page and no log says that something is missing.
+   page and no log says that something is missing, no log names a path below
+   `/proc`, and the dashboard knows the free memory.
 8. The app ends. Herdr and the agent live on. The script closes every open
    dialog of the app and asks the window to close.
 
