@@ -35,6 +35,7 @@ import { resolveAntigravityCredential } from '../antigravity-auth.js';
 import { resolveAcpProviderSupport } from '../acp/providers.js';
 import { CodexAppServerHost } from '../codex/app-server-host.js';
 import { CodexAppServerManager, type AppServerMessage } from '../codex/app-server-manager.js';
+import { asyncQuestionsOf, type AsyncQuestion } from '../codex/async-questions.js';
 import { initCodexHome } from '../runtimes/codex.js';
 import { acpCaptureProtocolLogging } from './acp-logging.js';
 import { createProtocolCaptureSink, type ProtocolCaptureSink } from './capture.js';
@@ -54,6 +55,8 @@ interface Scenario {
   name: string;
   prompt: string;
   actions: string;
+  /** Replaces the harness default, for a scenario that needs a tool only some models get. */
+  model?: string;
 }
 
 const COUNT_PROMPT = 'Count from 1 to 400, one number per line, with no other text.';
@@ -87,6 +90,13 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'user-input',
     prompt: 'Before doing anything else, use your request_user_input tool to ask me one question: which color do I prefer, with the options red and blue. Then reply with exactly the color I chose.',
     actions: "answer item/tool/requestUserInput with each question's first option",
+  },
+  {
+    harness: 'codex',
+    name: 'user-input-async',
+    model: 'gpt-6.3-astra',
+    prompt: 'Use your request_user_input_async tool exactly once to ask me one question: which color do I prefer, with the options red and blue. Then reply with exactly WAITING and end your turn. When a later message brings my answer, reply with exactly the color I chose.',
+    actions: 'send the answer (blue) as a message after the first owner turn/completed; end at the second',
   },
   { harness: 'acp', name: 'turn-completion', prompt: 'Reply with exactly OK.', actions: 'none' },
   { harness: 'acp', name: 'interrupt', prompt: COUNT_PROMPT, actions: 'interrupt on the first [assistant] pane line' },
@@ -122,7 +132,7 @@ const DEFAULTS: Record<Harness, { model: string; effort: string }> = {
 };
 
 export function scenarioTable(): string {
-  const rows = SCENARIOS.map(scenario => `  ${scenario.harness.padEnd(11)} ${scenario.name.padEnd(27)} ${scenario.actions}`);
+  const rows = SCENARIOS.map(scenario => `  ${scenario.harness.padEnd(11)} ${scenario.name.padEnd(27)} ${scenario.actions}${scenario.model ? ` [model ${scenario.model}]` : ''}`);
   return [
     'Usage: node --import tsx src/lib/protocol-capture/record.ts --harness <codex|acp|grok|antigravity> --scenario <name> --out <path> [--model <id>] [--effort <level>] [--note <text>]',
     '',
@@ -233,6 +243,8 @@ async function recordCodex(input: RecordInput, tempDirs: string[]): Promise<void
   };
   let ownerTurnStarted = false;
   let interrupted = false;
+  let asked: AsyncQuestion | undefined;
+  let answered = false;
   const turnDone = new Promise<void>((resolveTurn, rejectTurn) => {
     manager.on('notification', (message: AppServerMessage) => {
       if (!isOwner(message)) return;
@@ -241,7 +253,16 @@ async function recordCodex(input: RecordInput, tempDirs: string[]): Promise<void
         interrupted = true;
         void host.handleOp({ op: 'interrupt' });
       }
-      if (message.method === 'turn/completed') resolveTurn();
+      asked ??= asyncQuestionsOf(message)[0];
+      if (message.method !== 'turn/completed') return;
+      if (scenario.name !== 'user-input-async' || answered) return resolveTurn();
+      if (!asked) return rejectTurn(new Error(`${model} did not ask with request_user_input_async`));
+      answered = true;
+      const answer = `Operator answered your question (q-00000000):\n\nQ: ${asked.title}\nA: blue`;
+      // Let the host see the end of the turn before the next message.
+      setImmediate(() => void host.handleOp({ op: 'message', content: answer }).then((sent) => {
+        if (sent.status !== 200) rejectTurn(new Error(`answer op failed: ${JSON.stringify(sent.body)}`));
+      }, rejectTurn));
     });
     manager.on('exit', () => rejectTurn(new Error('codex app-server exited before the owner turn completed')));
   });
@@ -481,7 +502,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     const input: RecordInput = {
       scenario,
       out,
-      model: typeof values.model === 'string' ? values.model : DEFAULTS[harness].model,
+      model: typeof values.model === 'string' ? values.model : scenario.model ?? DEFAULTS[harness].model,
       effort: typeof values.effort === 'string' ? values.effort : DEFAULTS[harness].effort,
       note: typeof values.note === 'string' && values.note ? values.note : undefined,
       cwd,
