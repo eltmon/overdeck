@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import { getManagedBotApp, type ManagedBotAppRecord, noteManagedBotApp } from '../../../../lib/overdeck/managed-bot-app-records.js';
-import { readAppSecret, readAppToken, writeAppToken } from '../../../../lib/overdeck/managed-bot-app-secrets.js';
+import { readAppSecret, readAppToken, removeAppSecret, writeAppToken } from '../../../../lib/overdeck/managed-bot-app-secrets.js';
 import { withNetworkLane, currentNetworkLane } from '../../../../lib/network/network-call.js';
 import { messengerRequest, type MessengerResponse } from './messengers-http.js';
 import { MessengerError } from './messengers-door.js';
@@ -111,7 +111,11 @@ export class GoogleClientOf {
     if (tokens === null || typeof tokens.access_token !== 'string') throw this.signedOut(app);
     const isRenewed = typeof tokens.refresh_token === 'string' && tokens.refresh_token !== refresh;
     // Not when it was disconnected meanwhile: then its file is gone for good.
-    if (isRenewed && getManagedBotApp(app.id)) await writeAppToken(app.id, tokens.refresh_token as string);
+    if (isRenewed && getManagedBotApp(app.id)) {
+      await writeAppToken(app.id, tokens.refresh_token as string);
+      // It can end while the file is written. Whoever comes last deletes it.
+      if (!getManagedBotApp(app.id)) await removeAppSecret(app.id);
+    }
     const lasts = typeof tokens.expires_in === 'number' ? tokens.expires_in * 1_000 : 0;
     this.tokens.set(app.id, { access: tokens.access_token, from: isRenewed ? createHash('sha256').update(tokens.refresh_token as string).digest('hex') : from, untilMs: this.now() + lasts - EARLY_MS });
     return tokens.access_token;

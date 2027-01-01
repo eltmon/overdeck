@@ -23,6 +23,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const WHEN = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 const ZONE = /^[A-Za-z][\w+/-]{1,60}$/;
 const EVENTS_MAX = 50;
+const EVENT_PAGES = 10;
 const GUESTS_MAX = 50;
 const TEXT_MAX = 8_000;
 
@@ -62,8 +63,16 @@ const eventsUrl = (calendar: string, event?: string): string => `${CALENDAR}/${e
 const getEvent = ({ app, google }: GoogleAt, calendar: string, args: Args): Promise<CalendarEvent> => google.json<CalendarEvent>(app, eventsUrl(calendar, textOf(args, 'event', 1_024, EVENT_ID)));
 
 async function listEvents({ app, google }: GoogleAt, calendar: string, from: string, to: string, query: string | null, max = EVENTS_MAX): Promise<readonly CalendarEvent[]> {
-  const { items = [] } = await google.json<{ items?: CalendarEvent[] }>(app, `${eventsUrl(calendar)}?${new URLSearchParams({ timeMin: from, timeMax: to, singleEvents: 'true', orderBy: 'startTime', maxResults: String(max), ...(query === null ? {} : { q: query }) })}`);
-  return items.filter(({ status }) => status !== 'cancelled');
+  const found: CalendarEvent[] = [];
+  let pageToken = '';
+  // Google can end a page early, also an empty one.
+  for (let page = 0; page < EVENT_PAGES && found.length < max; page += 1) {
+    const { items = [], nextPageToken = '' } = await google.json<{ items?: CalendarEvent[]; nextPageToken?: string }>(app, `${eventsUrl(calendar)}?${new URLSearchParams({ timeMin: from, timeMax: to, singleEvents: 'true', orderBy: 'startTime', maxResults: String(Math.min(max, 250)), ...(query === null ? {} : { q: query }), ...(pageToken ? { pageToken } : {}) })}`);
+    found.push(...items.filter(({ status }) => status !== 'cancelled'));
+    pageToken = nextPageToken;
+    if (pageToken === '') break;
+  }
+  return found.slice(0, max);
 }
 
 // ---- what starts a rule ----
@@ -81,7 +90,7 @@ export async function comingMeetings(at: GoogleAt): Promise<readonly ComingMeeti
   const until = nowMs + (app.limits.leadMinutes ?? MANAGED_BOT_APP_LEAD_MINUTES.usual) * 60_000;
   const found = new Map<string, ComingMeeting>();
   for (const calendar of app.limits.calendars ?? []) {
-    for (const event of await listEvents(at, calendar, new Date(nowMs).toISOString(), new Date(until).toISOString(), null)) {
+    for (const event of await listEvents(at, calendar, new Date(nowMs).toISOString(), new Date(until).toISOString(), null, Infinity)) {
       const startMs = Date.parse(event.start?.dateTime ?? '');
       // Google also names what has begun already.
       if (!(startMs > nowMs && startMs <= until) || event.attendees?.some(({ self, responseStatus }) => self && responseStatus === 'declined')) continue;
@@ -191,6 +200,8 @@ const limits: GoogleWork['limits'] = async (at, value) => {
 
 const test: GoogleWork['test'] = async (at) => {
   const calendars = at.app.limits.calendars ?? [];
+  // Without a calendar nothing else would ask Google whether the sign-in works. The answer holds no event.
+  if (calendars.length === 0) await at.google.json(at.app, `${eventsUrl('primary')}?maxResults=1&fields=kind`);
   let count = 0;
   for (const calendar of calendars) count += (await listEvents(at, calendar, new Date(at.nowMs).toISOString(), new Date(at.nowMs + 86_400_000).toISOString(), null)).length;
   return `The sign-in works. ${calendars.length === 0 ? 'No calendar is chosen, so the bot can read nothing yet.' : `There ${count === 1 ? 'is 1 event' : `are ${count} events`} in the chosen calendars in the next 24 hours.`}`;

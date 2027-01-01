@@ -78,6 +78,7 @@ import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/mana
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ChatRoomPort, chatRoomsOf } from '../chat-rooms.js';
+import { ADDRESS } from './apps-google-parts.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
 import { chatAnswer as answer, isSamePrincipal, mayUseManagedBotProject } from './chats-binding.js';
 import { managedBotRuleRoom } from './automation-delivery.js';
@@ -361,7 +362,7 @@ export function rulesManagedBotAutomation(
     const { events = possible.length === 1 ? possible : [], actors = [], branches = [] } = input;
     const isList = (list: unknown, pattern: RegExp): list is string[] => Array.isArray(list) && list.length <= MANAGED_BOT_RULE_FILTER_MAX && list.every((entry) => typeof entry === 'string' && pattern.test(entry));
     if (!Array.isArray(events) || events.length === 0 || !events.every((event) => possible.includes(event as string))) return invalid(`events must name one or more of: ${possible.join(', ')}`);
-    if (!isList(actors, ACTOR)) return invalid(`actors must be at most ${MANAGED_BOT_RULE_FILTER_MAX} names, such as a GitHub login or slack:U0123`);
+    if (!isList(actors, source === 'mail' ? ADDRESS : ACTOR)) return invalid(`actors must be at most ${MANAGED_BOT_RULE_FILTER_MAX} ${source === 'mail' ? 'mail addresses, such as ada@example.com' : 'names, such as a GitHub login or slack:U0123'}`);
     // Anybody can write to a public repository, and a rule that says nothing about it should not run for them.
     // What reaches a connected account of the bot was chosen by its labels, calendars and events (PAN-8197).
     const isOwnAccount = source === 'mail' || source === 'calendar' || source === 'app';

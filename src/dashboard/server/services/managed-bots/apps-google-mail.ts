@@ -51,8 +51,8 @@ const header = (message: GmailMessage, name: string): string =>
   (message.payload?.headers ?? []).filter((entry) => entry.name?.toLowerCase() === name).map(({ value }) => value ?? '').join(', ');
 const partsOf = (part: Part | undefined): Part[] => (part === undefined ? [] : [part, ...(part.parts ?? []).flatMap(partsOf)]);
 
-/** `html`: the words of the page, when they are others than those of the plain text. */
-function bodyOf(message: GmailMessage): { readonly text: string; readonly html: string | null; readonly page: string; readonly files: ReadonlyArray<{ readonly name: string; readonly type: string; readonly bytes: number }> } {
+/** `html`: the words of the page, when they are others than those of the plain text. `isWhole`: each part is in one of the fields. */
+function bodyOf(message: GmailMessage): { readonly text: string; readonly html: string | null; readonly page: string; readonly isWhole: boolean; readonly files: ReadonlyArray<{ readonly name: string; readonly type: string; readonly bytes: number }> } {
   const parts = partsOf(message.payload);
   const read = (type: string): string[] => parts.filter((part) => part.mimeType === type && !part.filename && part.body?.data !== undefined).map((part) => Buffer.from(part.body!.data!, 'base64url').toString('utf8'));
   const page = read('text/html').join('\n');
@@ -60,6 +60,10 @@ function bodyOf(message: GmailMessage): { readonly text: string; readonly html: 
   const words = (text: string): string => text.replace(/\s+/g, ' ').trim();
   return {
     text: plain || html, html: plain !== '' && html !== '' && words(plain) !== words(html) ? html : null, page,
+    isWhole: parts.every(({ mimeType = '', filename, body, parts: inner = [] }) => {
+      const isText = mimeType === 'text/plain' || mimeType === 'text/html';
+      return inner.length > 0 || Boolean(filename) || (isText ? body?.data !== undefined : body?.attachmentId !== undefined) || (!body?.size && !body?.data && !body?.attachmentId);
+    }),
     files: parts.filter((part) => part.filename || part.body?.attachmentId).map((part) => ({ name: part.filename || '(no name)', type: part.mimeType ?? '', bytes: part.body?.size ?? 0 })),
   };
 }
@@ -326,7 +330,8 @@ export const googleMailDraft: GoogleWork = {
     }
     const draft = ownDraft(at, only(args, ['draft']));
     const { raw, message } = await draftNow(at, draft);
-    const { text, html, page, files } = bodyOf(message);
+    const { text, html, page, isWhole, files } = bodyOf(message);
+    if (!isWhole) throw new AppRefusal('part-not-shown');
     if (page.length > HTML_MAX) throw new AppRefusal('too-large');
     const links = linksOfHtml(page);
     if (text.length + (html?.length ?? 0) + links.join('\n').length > SHOWN_MAX) throw new AppRefusal('too-large');

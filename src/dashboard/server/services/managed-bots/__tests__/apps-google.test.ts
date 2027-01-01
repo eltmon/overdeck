@@ -53,13 +53,13 @@ let g: {
   labels: Array<{ id: string; name: string }>; messages: Message[]; history: Array<{ id: string; messagesAdded: Array<{ message: { id: string; labelIds: string[] } }> }>; historyId: number; isHistoryGone: boolean; areFilesDown: boolean;
   drafts: Map<string, { version: number; raw: string; threadId?: string }>; sent: Array<{ id: string; raw: string; threadId?: string }>;
   events: any[]; writes: Array<{ method: string; url: string; body: any; ifMatch: string | null }>;
-  document: { revisionId: string; text: string }; cells: any[][]; permissions: any[];
+  document: { revisionId: string; text: string }; cells: any[][]; permissions: any[]; readersRefused: boolean; isTextApart: boolean;
 };
 const freshGoogle = (): typeof g => ({
   account: ME, scopeGiven: null, challenge: '', refresh: new Map(), revoked: new Set(), live: new Map(), requests: [], isOffline: false, offHosts: [],
   labels: [{ id: 'INBOX', name: 'INBOX' }, { id: 'Label_1', name: 'For Ops' }, { id: 'DRAFT', name: 'DRAFT' }],
   messages: [], history: [], historyId: 100, isHistoryGone: false, areFilesDown: false, drafts: new Map(), sent: [], events: [], writes: [],
-  document: { revisionId: 'rev-1', text: 'Plan for May\nWe ship on Friday.\nAsk Ada.\n' }, cells: [['Item', 'Cost'], ['Desk', 200]], permissions: [{ type: 'user', role: 'owner', emailAddress: ME }],
+  document: { revisionId: 'rev-1', text: 'Plan for May\nWe ship on Friday.\nAsk Ada.\n' }, cells: [['Item', 'Cost'], ['Desk', 200]], permissions: [{ id: 'p1', type: 'user', role: 'owner', emailAddress: ME }], readersRefused: false, isTextApart: false,
 });
 
 /** The parts of a mail as Gmail gives them. The stand-in reads only what `rawMail` writes: one text, and files. */
@@ -130,7 +130,10 @@ const googleFetch = (async (input: string, init: RequestInit = {}) => {
     const draft = g.drafts.get(id!);
     if (!draft) return reply({ error: { code: 404 } }, 404);
     const message = { id: `${id}-v${draft.version}`, ...(draft.threadId ? { threadId: draft.threadId } : {}) };
-    return reply({ id, message: searchParams.get('format') === 'raw' ? { ...message, raw: draft.raw } : { ...message, payload: payloadOf(draft.raw) } });
+    const payload = payloadOf(draft.raw);
+    // Gmail gives a long text apart, without the text itself.
+    if (g.isTextApart) payload.parts = [...(payload.parts ?? [{ ...payload }]), { mimeType: 'text/plain', filename: '', body: { attachmentId: 'a9', size: 90_000 } }];
+    return reply({ id, message: searchParams.get('format') === 'raw' ? { ...message, raw: draft.raw } : { ...message, payload } });
   }
   if (path.startsWith('/calendar/v3/')) {
     const [, calendar, id] = /\/calendars\/([^/]+)\/events\/?(.*)$/.exec(path)!;
@@ -142,6 +145,8 @@ const googleFetch = (async (input: string, init: RequestInit = {}) => {
       return method === 'DELETE' ? reply(null, 204) : reply({ ...body, etag: '"new"' });
     }
     if (id) return event ? reply(event) : reply({ error: { code: 404 } }, 404);
+    // A page can be empty and still not be the last one.
+    if (!searchParams.has('pageToken')) return reply({ items: [], nextPageToken: 'page-2' });
     return reply({ items: g.events.filter((entry) => entry.calendar === calendar && Date.parse(entry.start.dateTime ?? entry.start.date) < Date.parse(searchParams.get('timeMax') ?? '2100-01-01')) });
   }
   if (path === '/drive/v3/about') return reply({ user: { emailAddress: g.account } });
@@ -149,7 +154,11 @@ const googleFetch = (async (input: string, init: RequestInit = {}) => {
     const [, id, rest] = /\/files\/([^/]+)\/?(.*)$/.exec(path)!;
     if (g.areFilesDown) return reply({ error: { code: 500 } }, 500);
     if (id === OTHER_FILE) return reply({ error: { code: 404 } }, 404);
-    if (rest === 'permissions') return reply({ permissions: g.permissions });
+    if (rest === 'permissions') {
+      if (g.readersRefused) return reply({ error: { code: 403, errors: [{ reason: 'insufficientFilePermissions' }] } }, 403);
+      const from = Number(searchParams.get('pageToken') ?? 0);
+      return reply({ permissions: g.permissions.slice(from, from + 100), ...(g.permissions.length > from + 100 ? { nextPageToken: String(from + 100) } : {}) });
+    }
     if (rest === 'export') return new Response(g.document.text);
     return reply({ id, name: id === FILE ? 'Plan' : 'Costs', mimeType: `application/vnd.google-apps.${id === FILE ? 'document' : 'spreadsheet'}` });
   }
@@ -464,6 +473,13 @@ describe('google.ac2', () => {
     expect(argsOf(await call(bot, send, { draft: 'draft-1' }))).toMatchObject({ text: 'Here it is', links: ['https://evil.example/login'] });
   });
 
+  it('sends no draft with a text that cannot be shown', async () => {
+    const { bot, send } = await draftAsked();
+    g.isTextApart = true;
+    expect(await call(bot, send, { draft: 'draft-1' })).toMatchObject({ status: 403, effect: { code: 'part-not-shown' } });
+    expect(g.sent).toEqual([]);
+  });
+
   it('a no sends nothing, leaves the draft, and keeps a record without a word of the mail', async () => {
     const { asked, bot, send } = await draftAsked();
     const before = g.drafts.get('draft-1');
@@ -507,6 +523,27 @@ describe('google.ac2', () => {
     for (const [args, code] of [[{ ...change8, find: 'e' }, 'not-one-place'], [{ ...change8, file: OTHER_FILE }, 'outside-limits'], [{ ...change8, replace: 'Friday' }, 'nothing-changed'], [{ ...change8, more: 1 }, 'invalid-arguments']] as const) {
       expect(await call(bot, edit, args)).toMatchObject({ status: 403, effect: { code } });
     }
+  });
+
+  it('shows every reader of a file, and changes none whose readers Google does not say', async () => {
+    const edit = await allow(await connected('files', { picked: [FILE] }), 'docs_edit');
+    const bot = await session();
+    const args = { file: FILE, find: 'Friday', replace: 'Monday' };
+    const reader = (index: number) => ({ id: `r${index}`, type: 'user', role: 'reader', emailAddress: `r${index}@example.com` });
+    g.permissions = Array.from({ length: 150 }, (_, index) => reader(index));
+    const asked = await call(bot, edit, args);
+    expect(argsOf(asked).whoCanOpenIt).toHaveLength(150);
+    // One behind the first page is another one now.
+    g.permissions[140] = reader(999);
+    expect(await approve(asked)).toMatchObject({ status: 409 });
+    g.permissions = Array.from({ length: 1_001 }, (_, index) => reader(index));
+    expect(await call(bot, edit, args)).toMatchObject({ status: 403, effect: { code: 'readers-unknown' } });
+    g.permissions = [reader(1)];
+    const later = await call(bot, edit, args);
+    g.readersRefused = true;
+    expect((await approve(later)).status).not.toBe(200);
+    expect(await call(bot, edit, args)).toMatchObject({ status: 403, effect: { code: 'readers-unknown' } });
+    expect(g.writes).toEqual([]);
   });
 
   it('writes cells as they are, and only over the ones that were shown', async () => {
@@ -668,6 +705,39 @@ describe('the sign-in', () => {
     const bot = await session();
     expect(await call(bot, search)).toMatchObject({ status: 200 });
     expect(await call(bot, edit, { file: FILE, find: 'Friday', replace: 'Monday' })).toMatchObject({ status: 403, effect: { status: 'refused' } });
+  });
+
+  it('a test with nothing chosen yet still asks Google', async () => {
+    for (const [access, more] of [['mail.read', {}], ['mail.draft', {}], ['calendar.read', { limits: { calendars: [] } }], ['files', { picked: [FILE] }]] as const) {
+      const app = await connected(access, more as object);
+      if (access === 'files') await change(app, { action: 'limits', limits: { files: [] } });
+      expect(await change(app, { action: 'test' }), access).toMatchObject({ status: 200 });
+      for (const refresh of g.refresh.keys()) g.revoked.add(refresh);
+      noteManagedBotApp(app.id, { state: 'signed-out' });
+      expect(await change(app, { action: 'test' }), access).toMatchObject({ status: 409 });
+      expect(getManagedBotApp(app.id)?.state, access).toBe('signed-out');
+    }
+  });
+
+  it('is not done because another tab has changed the limits', async () => {
+    const app = await connected('mail.read', { limits: { labels: ['INBOX'] } });
+    const again = await change(app, { action: 'sign-in' });
+    const look = (): Promise<any> => change(app, { action: 'finish', version: again.app.version, connectedAt: again.app.connectedAt });
+    await change(app, { action: 'limits', limits: { labels: ['For Ops'] } });
+    expect(await look()).toMatchObject({ status: 202 });
+    now += 1_000;
+    await fetch(cameBack(again.url));
+    const done = await look();
+    expect(done).toMatchObject({ status: 200, app: { limits: { labels: ['For Ops'] } } });
+    expect(done.app.connectedAt).not.toBe(again.app.connectedAt);
+    // The other tab, which looks a moment later.
+    expect(await look()).toMatchObject({ status: 200 });
+  });
+
+  it('takes each mail address as the sender of a rule, and no name', async () => {
+    for (const actor of ["o'brien@example.com", '_alerts@example.com', 'a+b@example.com']) expect(await rule('mail', { actors: [actor] })).toBeTruthy();
+    const { status } = await rules.save(OWNER, OPS, { name: 'Look', trigger: { kind: 'event', source: 'mail', actors: ['ada'] }, task: 'x', project: 'overdeck', destination: { kind: 'new' }, actions: [], operationId: op() });
+    expect(status).toBe(400);
   });
 
   it('says what the operator has to do when an API is off or Google is away', async () => {

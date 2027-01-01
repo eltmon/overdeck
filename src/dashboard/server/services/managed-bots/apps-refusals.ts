@@ -8,6 +8,8 @@ export const APP_REFUSALS = {
   'not-own-draft': 'You can send only a draft that you wrote with gmail_draft and that is still there.',
   'not-one-place': 'The text in `find` has to be in the document exactly once, within one paragraph. Read the document and take more of the words around it.',
   'too-large': 'This is more than one step can show to the person who decides. Split it.',
+  'readers-unknown': 'Google does not say who can open this file, or it has more readers than one step can show. Overdeck changes only a file whose readers the person can see.',
+  'part-not-shown': 'This draft has a part that the person who decides could not see. Write it again with gmail_draft.',
   'api-off': 'Google says that this API is not turned on for the sign-in of the person who runs you. They have to turn it on in their Google Cloud project.',
   'nothing-changed': 'This would change nothing, so nobody was asked.',
 } as const satisfies Record<string, string>;

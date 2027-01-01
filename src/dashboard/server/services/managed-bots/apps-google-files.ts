@@ -64,18 +64,26 @@ export async function pickedFile(at: Pick<GoogleAt, 'app' | 'google'>, id: strin
   }
 }
 
-/** Who can open the file, in words. */
+const READER_PAGES = 10;
+
+/** Who can open the file, in words: everybody, or the step is refused. A yes counts for the readers that were shown. */
 async function audienceOf({ app, google }: GoogleAt, id: string): Promise<readonly string[]> {
-  try {
-    const { permissions = [], nextPageToken } = await google.json<{ permissions?: Array<{ type?: string; role?: string; emailAddress?: string; domain?: string }>; nextPageToken?: string }>(
-      app, `${DRIVE}/files/${encodeURIComponent(id)}/permissions?${new URLSearchParams({ fields: 'permissions(type,role,emailAddress,domain),nextPageToken', pageSize: '100', supportsAllDrives: 'true' })}`,
-    );
-    const who = permissions.map(({ type, role, emailAddress, domain }) => `${type === 'anyone' ? 'Anybody with the link' : type === 'domain' ? `Everybody at ${domain ?? 'the organization'}` : emailAddress ?? 'Somebody whose address Google does not say'} (${role ?? 'unknown'})`);
-    return [...who.sort(), ...(nextPageToken ? ['More people than can be shown here'] : [])];
-  } catch (error) {
-    if (error instanceof GoogleError && error.code === 'refused') return ['Google does not say who can open this file'];
-    throw error;
+  const who: string[] = [];
+  let pageToken = '';
+  for (let page = 0; page < READER_PAGES; page += 1) {
+    const answer = await google.json<{ permissions?: Array<{ id?: string; type?: string; role?: string; emailAddress?: string; domain?: string }>; nextPageToken?: string }>(
+      app, `${DRIVE}/files/${encodeURIComponent(id)}/permissions?${new URLSearchParams({ fields: 'permissions(id,type,role,emailAddress,domain),nextPageToken', pageSize: '100', supportsAllDrives: 'true', ...(pageToken ? { pageToken } : {}) })}`,
+    ).catch((error: unknown) => {
+      if (error instanceof GoogleError && error.code === 'refused') throw new AppRefusal('readers-unknown');
+      throw error;
+    });
+    for (const { id: reader = 'unknown', type, role, emailAddress, domain } of answer.permissions ?? []) {
+      who.push(`${type === 'anyone' ? 'Anybody with the link' : type === 'domain' ? `Everybody at ${domain ?? 'the organization'}` : emailAddress ?? `Somebody whose address Google does not say, ${reader}`} (${role ?? 'unknown'})`);
+    }
+    pageToken = answer.nextPageToken ?? '';
+    if (pageToken === '') return who.sort();
   }
+  throw new AppRefusal('readers-unknown');
 }
 
 // ---- documents ----
@@ -247,6 +255,8 @@ export const googleFiles: GoogleWork = {
   },
   async test(at) {
     const files = at.app.limits.files ?? [];
+    // Without a file nothing else would ask Google whether the sign-in works.
+    if (files.length === 0) await at.google.json(at.app, 'https://www.googleapis.com/drive/v3/about?fields=kind');
     const open = (await Promise.all(files.map(({ id }) => pickedFile(at, id)))).filter((file) => file !== null).length;
     return `The sign-in works. ${files.length === 0 ? 'No file is chosen yet.' : `The bot can open ${open} of ${files.length} chosen ${files.length === 1 ? 'file' : 'files'}.`}`;
   },

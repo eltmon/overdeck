@@ -159,7 +159,7 @@ export function googleManagedBotApps(deps: GoogleManagedBotAppsDeps = defaultGoo
     return {
       appId: app.id, projectKey: app.projectKey, vendor: `google/${access}`, host: MANAGED_BOT_GOOGLE_ACCESS[access].host, accountKey: JSON.stringify([app.id, app.epoch, app.account]),
       blocked: !hasClient ? 'The Google client is gone. Save it again under Services.' : app.state === 'signed-out' ? 'The sign-in of this account does not work any more. Sign in again on the Bots page.' : null,
-      writesAs: ONLY_READS.has(access) ? null : { name: 'google', url: 'https://www.googleapis.com', headers: {}, vendors: ['google'] },
+      writesAs: ONLY_READS.has(access) ? null : { name: 'google', url: 'https://www.googleapis.com', headers: {}, vendors: ['google'], isKeptToVendors: true },
       list: async () => ({ kind: 'tools', tools: work.offers }),
       async prepare(operation, given, { jobId }) {
         try {
