@@ -41,11 +41,17 @@ const PROJECT = { key: PROJECT_KEY, name: PROJECT_KEY, path: ROOT, linearTeam: '
 
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
-/** The seeds of the other fixtures stamp their rows with `Date.now()`. */
+const realNow = Date.now;
+let fixedNowRuns = 0;
+
+/** The seeds of the other fixtures stamp their rows with `Date.now()`. Pages may open at the same time; the last one gives the clock back. */
 async function atFixedNow(run: () => Promise<void>): Promise<void> {
-  const real = Date.now;
+  fixedNowRuns += 1;
   Date.now = () => NOW;
-  try { await run(); } finally { Date.now = real; }
+  try { await run(); } finally {
+    fixedNowRuns -= 1;
+    if (fixedNowRuns === 0) Date.now = realNow;
+  }
 }
 
 /**

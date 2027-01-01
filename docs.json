@@ -132,7 +132,8 @@
               "features/open-in-overdeck",
               "features/branch-review",
               "features/desktop-app",
-              "features/keyboard-shortcuts"
+              "features/keyboard-shortcuts",
+              "features/accessibility"
             ]
           }
         ]

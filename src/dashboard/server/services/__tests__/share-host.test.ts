@@ -518,6 +518,18 @@ describe('ShareManager', () => {
     expect(readAccount).not.toHaveBeenCalled();
   });
 
+  it('resume opens every recorded share when the cleanup of old prompts fails, with one line that names nobody (PAN-8439)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness({ prompts: { end: () => undefined, endExcept: () => { throw new Error('no such table: VWXZ2345 of octo'); } } });
+    h.store.VWXZ2345 = storedRecord('VWXZ2345', 7, 'conv-z');
+    h.store.LMNPQRST = { ...storedRecord('LMNPQRST', 8, 'project:alpha'), scopeKind: 'timelapse' };
+
+    expect((await h.manager.resume()).sort()).toEqual(['LMNPQRST', 'VWXZ2345']);
+    expect(h.sockets).toHaveLength(2);
+    expect(warn.mock.calls).toEqual([['[share-host] the prompts of ended shared sessions could not be cleaned up; the next start tries again']]);
+    warn.mockRestore();
+  });
+
   it('resume skips codes this process already hosts', async () => {
     const h = harness();
     await createConnected(h);

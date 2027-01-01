@@ -1,0 +1,102 @@
+# Accessibility: what is checked, and how
+
+Overdeck does not yet meet WCAG 2.2 AA. The checks here stop a pull request from making it worse (PAN-7927). Today's problems are written down in lists that may only get shorter.
+
+## Lint
+
+The ESLint step of `npm run lint`, and `npm run lint:changed`, check every `.tsx` file of `src/dashboard/frontend/src` except tests. The rules come from `eslint-plugin-jsx-a11y` and are set in `A11Y_RULES` of `eslint.config.js`.
+
+| Rule (`jsx-a11y/…`) | What it refuses | WCAG |
+| --- | --- | --- |
+| `control-has-associated-label` | a button, link or other control without text or `aria-label`, such as an icon button | 4.1.2 |
+| `label-has-associated-control` | a `<label>` that neither contains its field nor names it with `htmlFor` | 1.3.1, 3.3.2 |
+| `alt-text` | an image without `alt`; a decorative image has `alt=""` | 1.1.1 |
+| `iframe-has-title` | a frame without `title` | 4.1.2 |
+| `heading-has-content` | an empty heading | 1.3.1 |
+| `aria-props`, `aria-proptypes` | an `aria-*` attribute that does not exist, or a value that it does not take | 4.1.2 |
+| `aria-role`, `aria-unsupported-elements` | a role that does not exist, or ARIA on an element such as `<meta>` | 4.1.2 |
+| `role-has-required-aria-props`, `role-supports-aria-props` | a role without an attribute that it needs, or with one that it does not know | 4.1.2 |
+
+Three things the rules do not see:
+
+- **A `title` alone** counts as no name for an icon button. Write the same words as `aria-label`.
+- **A field without a label.** `control-has-associated-label` ignores `<input>` and `<textarea>`, because their label often stands in another component. axe finds them on the built page.
+- **Click handlers on a `<div>`, `autoFocus` and `tabIndex`.** Those rules are off: many hits are right as they are. Try the page with the keyboard.
+
+An inline `eslint-disable` has no effect, because lint runs with `--no-inline-config`.
+
+### The list of today's files
+
+`eslint-a11y-allowlist.json` names the files that broke a rule when the rules were turned on. The rules are off in them. To take a file off the list:
+
+1. Remove its path from `eslint-a11y-allowlist.json`.
+2. Run `npx eslint <the file> --no-inline-config` and repair what it reports.
+3. Commit both together. A shorter list needs no reason.
+
+A commit that adds a path must name an issue in its message, or `npm run lint:ratchet-audit` rejects it. Add one only when main broke a file before this check reached it.
+
+### What it costs
+
+The rules add about 1 second to the ESLint step: 0.74 s in the rules and 0.2 s to load the plugin, measured on 2027-01-01 over all `.tsx` files of the page with `TIMING=all`.
+
+## axe
+
+Two browser tests run axe-core on the built page and compare what it finds with `scripts/a11y-baseline.txt`:
+
+| Test | Pages | Rules |
+| --- | --- | --- |
+| `src/dashboard/frontend/tests/pan-7927-axe.spec.ts` | the 13 pages with example data of `fixtures/theme-pages.ts`: Project home, conversations, an issue, the board, Settings, Simple mode and two phone pages | every WCAG 2.2 A and AA rule of axe in Ledger light, and contrast in all eight themes, light and dark |
+| "axe finds nothing new on the phone screens" in `tests/pan-7942-phone-themes.spec.ts` | the screens of the phone app and of the phone view | the same rules without contrast, which the other tests of that file measure |
+
+They leave out the theme specimens in Settings, which show other themes on purpose.
+
+What axe does not see: whether the keyboard gets everywhere, where the focus goes, whether a message is spoken, whether a name makes sense, and every page that is not in the table. The review in `docs/audits/` covers these.
+
+### When the test fails
+
+The message names the page, the rule with its WCAG number, both counts and up to three selectors:
+
+```text
+settings: 14 × label (WCAG 4.1.2), 13 allowed:
+    #new-field
+      <input id="new-field" type="text">
+```
+
+Repair your element. The rule's page on `dequeuniversity.com` shows how. If the count rose because the example data got more rows of a known problem, repair the row; do not raise the count.
+
+### When the test prints a row to lower
+
+Fewer problems than the list allows pass, and the output names the row, for example `scripts/a11y-baseline.txt, lower to: 12 settings|label`. Change or remove that row in the same pull request, so nobody can bring the problem back. To write all rows again:
+
+```bash
+npm run build
+cd src/dashboard/frontend
+PAN_A11Y_WRITE=1 npx playwright test tests/pan-7927-axe.spec.ts --workers=1
+PAN_A11Y_WRITE=1 npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-7927 --workers=1
+```
+
+A row is `<count> <page>|<rule>`, for contrast `<count> <page>|color-contrast@<theme>-<mode>`. A commit that raises a count must name an issue in its message, or `npm run lint:ratchet-audit` rejects it.
+
+### What it costs
+
+Measured in CI on 2027-01-01. The limits are 90 s for the first test and 20 s for the second.
+
+| Test | Seconds | Job | Longer by |
+| --- | --- | --- | --- |
+| `pan-7927-axe.spec.ts` | 52 | `test-e2e-shard (6/6)` | about 26 s |
+| "axe finds nothing new on the phone screens" | 13 | `test-e2e-shard (3/6)` | about 6 s |
+
+A job runs two tests at a time, so it gets longer by about half of the seconds. The other four jobs get nothing. When the tests are divided differently among the jobs, the same seconds move to another one.
+
+The first test opens four pages at a time. One after another they took 121 s, because a page needs up to 8 s until its connection sign stands still. If the test goes above 90 s again, leave out `conversations` first and then `issue-planned`: other pages show nearly the same.
+
+## Review again
+
+The review of 2027-01-01 is in [docs/audits/pan-7927-accessibility.md](audits/pan-7927-accessibility.md): 34 findings, each with its ticket. Two tools measure what axe and lint do not see. Neither runs on pull requests. Build first with `npm run build`; both use their own dashboard with example data.
+
+| Tool | What it measures | Time | Results |
+| --- | --- | --- | --- |
+| `npx playwright test tests/pan-7927-audit.spec.ts --workers=2` in `src/dashboard/frontend` | the way of the Tab key, focus after a dialog, focus rings and field borders in all themes, target sizes, zoom, motion, color alone and forced colors, on 64 pages | about 5 minutes | `src/dashboard/frontend/test-results/pan-7927/`: one JSON file for each measure, and `pictures/` |
+| `bash scripts/a11y-orca.sh` | what Orca says on the main pages, on a virtual screen without sound (Linux with Orca and Xvfb) | a few minutes | `orca/orca.log` in the same folder; the script prints the path |
+
+Playwright empties `test-results/` when a run starts, so copy what you want to keep. Check each hit on the page before you call it a problem: the report lists the false alarms. When a ticket is done, change its rows in the report and the page for users, `features/accessibility.mdx`.

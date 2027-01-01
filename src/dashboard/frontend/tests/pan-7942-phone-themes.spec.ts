@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 
+import { checkBaseline, runAxe } from './fixtures/axe';
 import { newPhone, open, servePhoneScreens, stopPhoneScreens } from './fixtures/phone-screens';
 
 const REPORT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/pan-7942');
@@ -201,6 +202,23 @@ for (const [group, screens] of [['shell', SHELL_SCREENS], ['web', WEB_SCREENS]] 
     expect([...failures]).toEqual([]);
   });
 }
+
+test('PAN-7927: axe finds nothing new on the phone screens', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page } = await newPhone(browser);
+  const problems: string[] = [];
+  try {
+    for (const screen of [...SHELL_SCREENS, ...WEB_SCREENS]) {
+      await open(page, screen);
+      // The tests above measure the contrast, in all themes and states.
+      const found = (await runAxe(page)).filter(({ rule }) => rule !== 'color-contrast');
+      problems.push(...checkBaseline(`phone:${screen}`, found));
+    }
+  } finally {
+    await context.close();
+  }
+  expect(problems.join('\n'), 'more problems than scripts/a11y-baseline.txt allows').toBe('');
+});
 
 test('PAN-7975: a theme tile changes the page and an open sheet at once, and no preview follows the page', async ({ browser }) => {
   const { context, page } = await newPhone(browser);

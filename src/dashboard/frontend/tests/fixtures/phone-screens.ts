@@ -54,7 +54,7 @@ export async function servePhoneScreens(): Promise<void> {
         vite.middlewares.use((req, res, next) => {
           if (!/^\/(m|shell)([/?]|$)/.test(req.url ?? '')) return next();
           res.setHeader('content-type', 'text/html');
-          res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Overdeck</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
             ${css.map((file) => `<link rel="stylesheet" href="/assets/${file}">`).join('')}</head>
             <body><div id="root"></div><script type="module" src="/phone.js"></script></body></html>`);
         });
