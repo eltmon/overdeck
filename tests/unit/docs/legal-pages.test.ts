@@ -11,7 +11,9 @@ import {
   INTEGRATION_ALLOWLIST_MAX,
   INTEGRATION_HOLD_MS,
 } from '../../../packages/contracts/src/connect.ts';
+import { AUTOMATIC_SECONDS } from '../../../packages/contracts/src/to-approve.ts';
 import { DRAFT_LINE, checkLegal, parseLegal, renderLegal } from '../../../scripts/render-legal.mjs';
+import { EARLIER_MAX } from '../../../src/dashboard/server/services/chat-ties.ts';
 import { ACCOUNT_SESSION_TTL_MS } from '../../../services/account/src/account-page/session.ts';
 import { DEVICE_GRANT_TTL_MS } from '../../../services/account/src/device-flow.ts';
 import { RETENTION } from '../../../services/account/src/maintenance.ts';
@@ -22,6 +24,7 @@ import { SCHEMA } from '../../../services/connect/src/directory-store.ts';
 import { INBOX_SCHEMA } from '../../../services/connect/src/inbox.ts';
 import { INTEGRATION_SCHEMA, INTEGRATION_STATE_TTL_MS } from '../../../services/connect/src/integrations/account-store.ts';
 import { GOOGLE_CHAT_ROUTE_SCHEMA, GOOGLE_CHAT_SCHEMA } from '../../../services/connect/src/integrations/google-chat-install.ts';
+import { SHARED_FILE_KEPT_MS, SHARED_FILE_SCHEMA } from '../../../services/connect/src/integrations/google-chat-shared-file.ts';
 import { INSTALL_SCHEMA } from '../../../services/connect/src/integrations/install-base.ts';
 import { JIRA_META_SCHEMA } from '../../../services/connect/src/integrations/jira-install.ts';
 import { SLACK_THREADS_MAX, SLACK_THREADS_SCHEMA, SLACK_THREAD_TTL_MS } from '../../../services/connect/src/integrations/slack-install.ts';
@@ -29,6 +32,7 @@ import { TURN_MINT_WINDOW_MS } from '../../../services/connect/src/turn-mints.ts
 import { FLOW_TTL_MS } from '../../../services/mcp-relay/src/gateway/flows.ts';
 import { HOST_RECONNECT_WINDOW_MS } from '../../../services/share/src/room-state.ts';
 import { ENV_MAX_AGE_S, SESSION_MAX_AGE_S } from '../../../services/share/src/web-auth.ts';
+import { VAULT_SCHEMA } from '../../../services/vault/src/schema.ts';
 
 const root = join(__dirname, '../../..');
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
@@ -71,7 +75,7 @@ describe('docs/legal', () => {
 
   it('every stored table has a proof row', () => {
     const migrations = readdirSync(join(root, 'services/account/migrations')).filter((name) => name.endsWith('.sql')).map((name) => read(`services/account/migrations/${name}`));
-    const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA, ...GOOGLE_CHAT_SCHEMA, GOOGLE_CHAT_ROUTE_SCHEMA].join('\n');
+    const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA, ...GOOGLE_CHAT_SCHEMA, GOOGLE_CHAT_ROUTE_SCHEMA, ...SHARED_FILE_SCHEMA, ...VAULT_SCHEMA].join('\n');
     const tables = [...new Set([...sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]!))].filter((name) => !name.endsWith('_new'));
     expect(tables.length).toBeGreaterThan(40);
     expect(tables.filter((name) => !tableRows.has(name)), 'tables without a row in docs/legal/EVIDENCE.md').toEqual([]);
@@ -108,7 +112,10 @@ describe('docs/legal', () => {
       INTEGRATION_ALLOWLIST_MAX: `(at most ${INTEGRATION_ALLOWLIST_MAX})`,
       SLACK_THREAD_TTL_MS: `A thread counts for ${days(SLACK_THREAD_TTL_MS)}`,
       SLACK_THREADS_MAX: `(at most ${SLACK_THREADS_MAX.toLocaleString('en-US')})`,
+      SHARED_FILE_KEPT_MS: `The copy of a file that you send to a space is deleted after ${days(SHARED_FILE_KEPT_MS)}, or when you press Disconnect.`,
       HOST_RECONNECT_WINDOW_MS: `or ${minutes(HOST_RECONNECT_WINDOW_MS)} after the host is gone`,
+      AUTOMATIC_SECONDS: `a countdown of ${AUTOMATIC_SECONDS.min} seconds to ${AUTOMATIC_SECONDS.max * 1000 / HOUR} hour`,
+      EARLIER_MAX: `the last ${EARLIER_MAX} messages that a connected conversation answered`,
       SESSION_MAX_AGE_S: `joining a shared session in the browser works for ${days(SESSION_MAX_AGE_S * 1000)}.`,
     };
     expect(RETENTION.billingUnresolvedMs, 'the text gives one time for both kinds of message ids').toBe(RETENTION.billingEventsMs);

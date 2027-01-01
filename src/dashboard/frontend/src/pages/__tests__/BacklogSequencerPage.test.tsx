@@ -10,6 +10,8 @@ import { child, guess, inZones, needs, node, ZONES } from '../../components/back
 import { LIVE_DERIVED } from '../../components/backlog/page/__tests__/liveShapes';
 import type { SequenceResponse } from '../../components/backlog/sequence';
 import { PLAN_AND_START } from '../../lib/issueStateWords';
+import { useConnectionState } from '../../lib/connectionState';
+import { writePlaces } from '../../lib/listPlaces';
 import { registerDrawerHost } from '../../lib/openIssue';
 import { usePlanDialog } from '../../lib/planDialogStore';
 import { useDashboardStore } from '../../lib/store';
@@ -66,6 +68,7 @@ const drawer = () => useDashboardStore.getState().drawer;
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/backlog');
+  useConnectionState.setState({ liveSnapshot: true });
   unregister = registerDrawerHost();
   posts = [];
   reads = [];
@@ -236,8 +239,8 @@ describe('Backlog page: what is running, while the server warms up', () => {
     withoutFeatures(scanned('waiting'));
     setStore({}, true);
     mount();
-    expect(await screen.findByTestId('running-unknown')).toHaveTextContent('Reading what is running…');
-    expect(screen.getByTestId('backlog-facts')).toHaveTextContent('Reading what is running');
+    expect(await screen.findByTestId('backlog-facts')).toHaveTextContent('Reading what is running');
+    expect(screen.getByTestId('running-unknown')).toHaveTextContent('Reading what is running…');
     expect(screen.getByTestId('backlog-facts')).not.toHaveTextContent('No issue is in flight');
   });
 
@@ -246,7 +249,7 @@ describe('Backlog page: what is running, while the server warms up', () => {
     setStore({}, true);
     mount();
     await waitFor(() => expect(screen.getByTestId('backlog-facts')).toHaveTextContent('What is running is not known'));
-    expect(screen.getByTestId('pipeline-empty')).toHaveTextContent('could not be read');
+    expect(await screen.findByTestId('pipeline-empty')).toHaveTextContent('could not be read');
   });
 
   it('counts what is known so far while the project is not scanned (PAN-7251)', async () => {
@@ -257,10 +260,52 @@ describe('Backlog page: what is running, while the server warms up', () => {
   });
 });
 
+describe('Backlog page: the rows stay while the page reads (PAN-8285)', () => {
+  const issues = (testId: string) => screen.queryAllByTestId(testId).map((entry) => entry.dataset.issueId);
+  const chip = (key: string) => screen.getByTestId(`backlog-chip-${key}`).textContent;
+  const lane = (key: string) => document.querySelector(`[data-phase-group="${key}"]`)?.firstElementChild?.textContent;
+  const inProgress = () => screen.getByTestId('backlog-facts').querySelector('[data-fact="lanes"]')?.textContent;
+  // At the last visit A-5 was being built and A-1 was in review.
+  const lastVisit = () => writePlaces('backlog:*', [
+    { group: 'above', rows: [{ key: 'facts' }] }, { group: 'building', rows: [{ key: 'A-5' }] }, { group: 'review', rows: [{ key: 'A-1' }] },
+  ]);
+
+  it('counts each issue once, in the group where it stands, and then in its own', async () => {
+    lastVisit();
+    useConnectionState.setState({ liveSnapshot: false });
+    mount();
+    await waitFor(() => expect(issues('backlog-row')).toContain('A-2'));
+    await waitFor(() => expect(row('A-1')).toHaveTextContent('Building'));
+    expect(issues('pipeline-row')).toEqual(['A-5', 'A-1']);
+    expect(issues('backlog-row')).not.toContain('A-5');
+    expect([lane('building'), lane('review'), chip('notReleased')]).toEqual(['Building · 1', 'In review · 1', 'Not released0']);
+    expect(inProgress()).toBe('2 in progress1 building · 1 in review');
+
+    act(() => useConnectionState.setState({ liveSnapshot: true }));
+    await waitFor(() => expect(issues('pipeline-row')).toEqual(['A-1']));
+    expect([lane('building'), lane('review'), chip('notReleased')]).toEqual(['Building · 1', undefined, 'Not released1']);
+    expect(inProgress()).toBe('1 in progress1 building');
+  });
+
+  it('says how many places will change while the mouse is over the rows, and a filter changes them at once', async () => {
+    lastVisit();
+    useConnectionState.setState({ liveSnapshot: false });
+    mount();
+    await waitFor(() => expect(row('A-1')).toHaveTextContent('Building'));
+    fireEvent.pointerMove(row('A-1'), { pointerType: 'mouse' });
+    act(() => useConnectionState.setState({ liveSnapshot: true }));
+    expect((await screen.findByTestId('list-changes')).textContent).toBe('2 changes · Show');
+    expect(issues('pipeline-row')).toEqual(['A-5', 'A-1']);
+    fireEvent.change(screen.getByLabelText('Filter issues by id or title'), { target: { value: 'title a' } });
+    expect(issues('pipeline-row')).toEqual(['A-1']);
+    expect(screen.queryByTestId('list-changes')).toBeNull();
+  });
+});
+
 describe('Backlog page: a click opens the drawer (PAN-8032)', () => {
   const filter = () => screen.getByLabelText('Filter issues by id or title');
   const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-  const inRow = (issueId: string) => async (part: string) => row(issueId).querySelector<HTMLElement>(`[data-cell="${part}"]`)!;
+  const inRow = (issueId: string) => async (part: string) => row(issueId).querySelector<HTMLElement>(`[data-cell="${part}"] a`)!;
   /** The number is a part of the title line of a box. */
   const inBox = (box: HTMLElement, issueId: string, part: string) => {
     const number = within(box).getByText(issueId);
@@ -270,7 +315,7 @@ describe('Backlog page: a click opens the drawer (PAN-8032)', () => {
     press('Forecast');
     fireEvent.click(await screen.findByRole('button', { name: shape }));
     const place = shape === 'Waves' ? screen.getByRole('region', { name: 'Wave 1' }) : screen.getByTestId('forecast-lanes');
-    return inBox(within(place).getByRole('button'), 'A-4', part);
+    return inBox(within(place).getByRole('link'), 'A-4', part);
   };
   const inMap = async (part: string) => {
     act(() => navigateToBacklogMap('demo', 'A-2'));
@@ -292,7 +337,7 @@ describe('Backlog page: a click opens the drawer (PAN-8032)', () => {
     expect(drawer().issueId).toBe(issueId);
     expect(screen.queryByRole('complementary')).toBeNull();
     if (place === 'a box of the map') press('Back to the list');
-    else press('List');
+    else press('What starts next');
     expect(filter()).toHaveValue('title a');
   });
 

@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withConcurrencyLimit } from '../concurrency.js';
+import { readBlockerLandings, type BlockerLandingSource } from '../orders/blocker-landing-source.js';
 import { liveOrderIssueLookup } from '../orders/resolver.js';
 import type { OrderIssueLookup } from '../orders/types.js';
 import { peekPullRequestIssueIds } from '../overdeck/pr-listing.js';
@@ -21,6 +22,10 @@ export interface BuildClassifyLookupsOptions {
   candidateIssues?: readonly string[];
   /** PAN-6395: the sequence node ids; planFilesScope answers only for these, isClosed for these and every workspace. */
   nodeIssues?: readonly string[];
+  /** PAN-8314: the issues that block others; landingOf answers only for these. */
+  blockerIssues?: readonly string[];
+  /** PAN-8314: whether a merged blocker releases its dependents. Default: the dashboard's answer. */
+  blockerLandings?: BlockerLandingSource;
   /** PAN-6395 D-3: tracker state. Default: the shared issue service (`liveOrderIssueLookup`). */
   issueStates?: OrderIssueLookup;
   /** PAN-6395 D-2, D-19: merged and open PR issue ids. Default: the settled PR listing peek. */
@@ -170,8 +175,9 @@ export async function buildClassifyLookups(
   const workspaceIds = workspaceNames.filter((dir) => dir.startsWith('feature-')).map((dir) => dir.slice('feature-'.length).toUpperCase());
   const stateIssues = [...new Set([...nodeIssues, ...workspaceIds])];
   const mainSpecs = newestSpecs(specFiles);
-  const [issueStates, agentDirs, planScopes] = await Promise.all([
+  const [issueStates, landings, agentDirs, planScopes] = await Promise.all([
     Promise.resolve().then(() => (stateIssues.length > 0 ? (opts.issueStates ?? liveOrderIssueLookup)(stateIssues) : new Map())).catch(() => new Map()),
+    (opts.blockerLandings ?? readBlockerLandings)(opts.blockerIssues ?? []),
     readdir(opts.agentsDir ?? AGENTS_DIR).then((names) => new Set(names)).catch(() => new Set<string>()),
     (async () => {
       const scopes = new Map<string, PlanScope>();
@@ -209,6 +215,7 @@ export async function buildClassifyLookups(
     isClosed,
     // D-2: without a settled PR listing the merge is unknown, and a zone is held until close-out.
     hasLanded: (id) => isClosed(id) || (pullRequests?.merged.has(id.toUpperCase()) ?? false),
+    landingOf: (id) => landings.get(id.toUpperCase()) ?? null,
     // D-15, D-19: a planning-only workspace is not work started.
     isWorkStarted: (id) => hasWorkspace(id)
       && (agentDirs.has(`agent-${id.toLowerCase()}`) || (pullRequests?.open.has(id.toUpperCase()) ?? false)),

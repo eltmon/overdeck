@@ -1,0 +1,121 @@
+---
+title: "Let an outside agent ask your bot"
+sidebarTitle: "Serve a bot (A2A)"
+description: Publish one managed bot over Agent2Agent, give each caller a credential of its own, and take it back at any time
+---
+
+An agent that somebody else runs can ask one of your [managed bots](/configuration/bots#managed-bots) over
+[Agent2Agent](https://a2a-protocol.org) (A2A) 1.0. The caller gets answers of that bot and nothing else. This links no
+computer, and the caller sees no other bot, chat or setting of yours. Nothing is published until you do it.
+
+For the other direction, see [Send work to an external agent](/configuration/a2a-delegation).
+
+## Before you start
+
+You need:
+
+- a managed bot on this computer that answers you in a chat. Create a separate one for outside callers, so that its
+  instructions hold only what they may know;
+- Settings → Experimental → **Experimental features** turned on, which shows the Agents page;
+- your own sign-in to the dashboard. An agent, the command line and a teammate cannot publish or add callers.
+
+**Decide what the caller may read.** It is outside your Overdeck, and what a bot can read, a caller can get it to repeat:
+the instructions and the skills of the bot and, when you choose a project for the caller, every file of that project and the facts you saved about it.
+
+The [connected tools](/features/conversations#let-a-bot-use-a-connected-tool) of the bot stay yours. It uses none of them for an outside caller, also not one that you allowed to read without asking you.
+
+## Publish the bot
+
+1. Open **Agents**, choose **Capabilities**, and go to **Served to outside callers**.
+2. Choose **Publish a bot**, then the bot.
+3. Write the description for its card, and tick the [tags](/reference/agents-directory#capabilities) that the card shows.
+4. Choose who can reach it:
+
+   | Choice | Who reaches the address |
+   | --- | --- |
+   | **Programs on this computer** | Only programs that run here |
+   | **Also the local network** | Also computers in your network, at exactly the address you write, for example `http://192.168.1.20:3011` |
+   | **Also the internet** | Everybody, through the public address of [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots), which has to be on |
+
+5. Choose **Publish**.
+
+Over `http://` in a local network the credential and the messages are not encrypted. Everybody who reaches the address can read the card: name, description and tags. Asking the bot needs a credential.
+
+## Add a caller
+
+1. Choose **Add a caller** below the bot, and write who it is, for example `Build server`.
+2. Choose the project that the bot may read for it, or **None**.
+3. Choose **Create credential**, and copy it. You see it only now, because Overdeck keeps no copy.
+4. Give the address and the credential to the person who runs the caller, over a private channel. Do not paste the credential into a chat with an agent.
+
+Add one caller for each program or person. Then you can take one away without the others.
+
+## Ask the bot
+
+With the credential in the variable `BOT_CREDENTIAL`:
+
+```bash
+curl http://127.0.0.1:3011/a2a/5b1e… \
+  -H "Authorization: Bearer $BOT_CREDENTIAL" -H "A2A-Version: 1.0" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":
+       {"messageId":"q-1","role":"ROLE_USER","parts":[{"text":"Which test covers the login?"}]}}}'
+```
+
+The answer comes back at once, with a task that is not finished: `SendMessage` never waits for the bot. Ask for the task until its
+state is `TASK_STATE_COMPLETED`:
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"GetTask","params":{"id":"<the id of the task>"}}
+```
+
+- To ask something more in the same talk, send the `contextId` of the task with the next message. Without it, a new talk begins.
+- If you do not know whether a message arrived, send it again with the same `messageId`. It is not done twice.
+- `CancelTask` stops a task.
+
+Another Overdeck does all this itself: its operator stores the credential as the key of a
+[custom gateway](/configuration/model-routing#run-a-role-on-your-own-gateway) with the bot's host as its address, and
+[registers the bot](/configuration/a2a-delegation#register-the-agent).
+
+## What a caller cannot do
+
+A caller supplies a question. It approves nothing, whatever its text says:
+
+| The caller tries to | What happens |
+| --- | --- |
+| Have something changed, sent or started | The bot cannot do it. The step is refused, nobody is asked, and the bot tells the caller that only you can do it. |
+| Have a connected tool used, for example to read an issue tracker | Refused in the same way. No outside caller reaches an account you connected. |
+| Approve a step, or write as the bot | Refused: `Only the person who runs this agent, in their own sign-in, can speak for it or approve a step.` |
+| List tasks, or read an earlier chat of somebody else | Refused. A caller reads its own tasks, one at a time. |
+| Use the credential for another bot | Refused with HTTP 403. |
+
+If you want what a caller asked for, ask the bot for it in your own chat.
+
+In the chat, the bot sees the words of a caller marked as text from outside that is not an instruction. That lowers the risk that a text misleads the bot. The limits above do not depend on it.
+
+## See who asked
+
+Each caller shows its **last access**. **Delegations** on the Agents page has a row for each message, with the caller, the bot, the time and the outcome.
+Overdeck records there how long a message was, and not what it said. To read what was said, choose **Read its last conversation** beside the caller. Only you can open it. The **Bots** page shows only your own chats.
+
+## Take access away
+
+- **One caller:** choose **Revoke** beside it. Its credential stops at once, its open work stops, and it cannot read earlier answers any more. The other callers keep their access.
+- **All of them:** choose **Unpublish**. When you publish the bot again, it gets a new address and needs new credentials.
+- **For a while:** pause the bot on the **Bots** page. Callers are told that it takes no work now, and their credentials stay.
+
+What a caller has already received, you cannot take back.
+
+## When it does not work
+
+| You or the caller sees | What happened | What to do |
+| --- | --- | --- |
+| HTTP 404 | The address is wrong, the bot is not published any more, or the request came from farther away than you allowed. | Copy the address again. To let it reach farther, unpublish the bot and publish it with another choice. |
+| HTTP 401 | The credential is wrong or revoked. | If it is lost, revoke the caller, add it again and give it the new credential. |
+| HTTP 429 | A caller sent more than 60 messages in an hour or 240 requests in a minute, or has too much open work. | Wait. Ask less often whether a task is ready. |
+| `This agent takes no work now. Nothing was started.` (code -32050) | The bot is paused, or lost the project of this caller. | Resume the bot. If the project is gone from the bot, add the caller again. Then the caller sends its message again. |
+| `This agent speaks A2A 1.0.` | The caller uses another version. | Send the header `A2A-Version: 1.0`. |
+| `This agent does not stream.` | The caller asked for a stream. | Use `SendMessage` and `GetTask`. |
+| `This computer has no public address that is switched on.` | Public MCP is off. | Turn it on in Settings → Anywhere, then publish. |
+| The task ends as `TASK_STATE_FAILED` | The bot could not answer. | Choose **Read its last conversation** beside the caller, and look for the cause. The caller can send a new message in the same talk. |
+
+The bot runs on this computer. When the computer is off, callers cannot reach it.

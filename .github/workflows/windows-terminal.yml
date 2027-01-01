@@ -1,0 +1,120 @@
+# PAN-531: does Overdeck reach Herdr on Windows, and does an agent start there?
+#
+# terminal  starts a real Herdr server on windows-latest and asks it ten
+#           questions through Overdeck's own Herdr modules, with a stand-in for
+#           Claude Code (scripts/windows/). A question whose first way and
+#           fallback both fail makes the job red. The answers stand in the job
+#           summary; docs/WINDOWS.md records them.
+#
+# Runs on a pull request that changes a path of the list below, and by hand
+# (PAN-8242). The installer and the packed app are windows-conversation.yml.
+# Not part of ci.yml and not a required check.
+name: windows-terminal
+
+on:
+  workflow_dispatch:
+  # The numbers are the questions of "How Overdeck reaches Herdr" in docs/WINDOWS.md.
+  pull_request:
+    paths:
+      # The workflow, and the Bun that compiles the stand-in.
+      - .github/workflows/windows-terminal.yml
+      - .bun-version
+      # The probe itself.
+      - scripts/windows/terminal-probe.mjs
+      - scripts/windows/stand-in-claude.ts
+      # 1, 2, 5 and "restart" (`ensureHerdr`, `probeHerdrServer`).
+      - src/lib/herdr-setup/**
+      # 2 (`findGitBash`), 8, 9 and the PATH lines of the launcher.
+      - src/lib/windows/**
+      # 1, 3, 4, 6, 7 and the submitted message.
+      - src/lib/terminal-backends/**
+      # 10: the host behind an agent that Herdr does not detect.
+      - src/lib/acp/**
+      - src/lib/runtimes/host-transport.ts
+      # 3: the launcher, its context file and `set -m`.
+      - src/lib/launcher-generator.ts
+      - src/lib/launcher-context.ts
+      - src/lib/launcher-job-control.ts
+      # 8 and 9: the arguments and the settings of the launch.
+      - src/lib/skill-overrides/launcher-lines.ts
+      # 3: Git Bash expands their lines.
+      - src/lib/launcher-git-guard.ts
+      - src/lib/launcher-git-guard-destructive.ts
+      - src/lib/launcher-git-guard-issues-repo.ts
+      - src/lib/launcher-gh-local-door.ts
+      - src/lib/launcher-gh-shim-limits.ts
+      # 3: `harnessPathExport`, and the `pan` of the launcher.
+      - src/lib/harness-binary.ts
+      - src/lib/pan-cli-shim.ts
+
+permissions:
+  contents: read
+
+# PAN-5084: this check is not a real install; never mint an install id for it.
+env:
+  OVERDECK_TELEMETRY: '0'
+  HERDR_URL: https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-windows-x86_64.zip
+  HERDR_SHA256: d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf
+
+concurrency:
+  group: windows-terminal-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  terminal:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      # herdr.exe needs the files beside it, so the folder stays together.
+      - name: Download Herdr
+        shell: bash
+        run: |
+          mkdir -p subject/herdr
+          curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-all-errors -o subject/herdr.zip "$HERDR_URL"
+          echo "$HERDR_SHA256 *subject/herdr.zip" | sha256sum -c -
+          "$SYSTEMROOT/System32/tar.exe" -xf subject/herdr.zip -C subject/herdr
+          subject/herdr/herdr.exe --version
+
+      - name: Compile the stand-in for Claude Code
+        shell: bash
+        run: |
+          bun build --compile --outfile subject/claude.exe scripts/windows/stand-in-claude.ts
+          subject/claude.exe --version
+
+      # The probe loads src/lib with tsx, and src/lib loads these packages from their dist.
+      - name: Build the packages that src/lib loads
+        run: npm run build:contracts && npm run build:timelapse
+
+      # From PowerShell, so that no answer rests on what a Git Bash step would hand on.
+      - name: Ask Herdr
+        shell: pwsh
+        run: node --import tsx scripts/windows/terminal-probe.mjs subject/herdr/herdr.exe subject/claude.exe probe-out
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          name: terminal-probe
+          path: probe-out
+          if-no-files-found: warn

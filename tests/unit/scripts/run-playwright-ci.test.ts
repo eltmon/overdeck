@@ -1,13 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const RUNNER = fileURLToPath(new URL('../../../src/dashboard/frontend/scripts/run-playwright-ci.mjs', import.meta.url));
 const FRONTEND_PACKAGE_JSON = fileURLToPath(new URL('../../../src/dashboard/frontend/package.json', import.meta.url));
+const CI_WORKFLOW = fileURLToPath(new URL('../../../.github/workflows/ci.yml', import.meta.url));
 
 function makeFixtureDir(): string {
   const root = mkdtempSync(join(tmpdir(), 'playwright-ci-'));
@@ -66,7 +68,9 @@ describe('run-playwright-ci.mjs', () => {
 
   it('shards the real specs into disjoint groups that together are the whole selection (PAN-7199)', () => {
     const all = JSON.parse(run(['--dry-run']).stdout).specs as string[];
-    const shards = [1, 2, 3, 4].map((i) => JSON.parse(run(['--shard', `${i}/4`, '--dry-run']).stdout) as { specs: string[]; args: string[] });
+    const workflow = parse(readFileSync(CI_WORKFLOW, 'utf-8')) as { jobs: Record<string, { strategy: { matrix: { shard: number[] } } }> };
+    const parts = workflow.jobs['test-e2e-shard']!.strategy.matrix.shard;
+    const shards = parts.map((i) => JSON.parse(run(['--shard', `${i}/${parts.length}`, '--dry-run']).stdout) as { specs: string[]; args: string[] });
 
     expect(shards.flatMap((shard) => shard.specs).sort()).toEqual(all);
     for (const shard of shards) expect(shard.args).toEqual(['test', ...shard.specs]);

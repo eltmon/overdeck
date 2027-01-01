@@ -4,9 +4,12 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../tests/helpers/eventually.js';
+
 const mocks = vi.hoisted(() => ({
   ensureHerdr: vi.fn(),
   ensureSocatInstalled: vi.fn(),
+  installedHarnessProgram: vi.fn(),
 }));
 
 vi.mock('../herdr-setup/ensure.js', async (original) => ({
@@ -16,6 +19,11 @@ vi.mock('../herdr-setup/ensure.js', async (original) => ({
 vi.mock('../isolation-prereqs/socat.js', async (original) => ({
   ...(await original<typeof import('../isolation-prereqs/socat.js')>()),
   ensureSocatInstalled: mocks.ensureSocatInstalled,
+}));
+
+vi.mock('../coding-agent-install.js', async (original) => ({
+  ...(await original<typeof import('../coding-agent-install.js')>()),
+  installedHarnessProgram: mocks.installedHarnessProgram,
 }));
 
 import type { ManagedToolDeps } from '../managed-tools/install.js';
@@ -52,7 +60,7 @@ function harness(overrides: Partial<SetupInstallerDeps> = {}) {
         }),
     );
   const run = { tools: runner('tools'), herdr: runner('herdr'), tmux: runner('tmux'), gh: runner('gh'), socat: runner('socat'),
-    claude: runner('claude'), codex: runner('codex'), pi: runner('pi'), opencode: runner('opencode') };
+    claude: runner('claude'), codex: runner('codex'), pi: runner('pi'), opencode: runner('opencode'), agy: runner('agy') };
   const onSettled = vi.fn();
   const warn = vi.fn();
   const installer = createSetupInstaller({
@@ -211,14 +219,16 @@ describe('createSetupInstaller without a network (PAN-8103)', () => {
 
 describe('createSetupInstaller blocks (PAN-6557)', () => {
   it('Linux and macOS need neither Homebrew nor an administrator', () => {
-    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null, claude: null, codex: null, pi: null, opencode: null };
+    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null, claude: null, codex: null, pi: null, opencode: null, agy: null };
     expect(harness({ platform: 'linux' }).blocks()).toEqual(none);
     expect(harness().blocks()).toEqual({ ...none, socat: 'unsupported-platform' });
   });
 
-  it('Windows supports none of them, and starting a blocked target runs nothing', async () => {
+  it('Windows gets its tools, Herdr, gh, Claude Code (PAN-8132) and Antigravity (PAN-8321), and starting a blocked target runs nothing', async () => {
     const h = harness({ platform: 'win32' });
-    expect(new Set(Object.values(h.blocks()))).toEqual(new Set(['unsupported-platform']));
+    const free = Object.entries(h.blocks()).filter(([, block]) => block === null).map(([target]) => target);
+    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude', 'agy']);
+    expect(h.installer.start('gh', 'button').job.state).toBe('running');
     expect(h.installer.start('tmux', 'button')).toEqual({ block: 'unsupported-platform', job: { state: 'idle' } });
     await flush();
     expect(h.run.tmux).not.toHaveBeenCalled();
@@ -300,6 +310,46 @@ describe('the tools of the first start (PAN-8103)', () => {
   });
 });
 
+describe('the first start on Windows (PAN-8131)', () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-8131-first-start-'));
+    vi.stubEnv('PATH', home);
+    vi.stubEnv('HOME', home);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const windows = (more: ManagedToolDeps = {}): ManagedToolDeps =>
+    ({ home, pathEnv: '', platform: 'win32', arch: 'x64', findOwn: async () => null, ...more });
+
+  it('names Node.js, Git and Herdr, 117 MB together', async () => {
+    const jobs = await Promise.all((['tools', 'herdr'] as const).map((target) => setupInstallMissing(target, windows())));
+    expect(jobs.map((job) => job?.names)).toEqual([['Node.js', 'Git'], ['Herdr']]);
+    expect(Math.round(jobs.reduce((sum, job) => sum + job!.bytes, 0) / 1e6)).toBe(117);
+  });
+
+  it('starts Herdr only after Git is there', async () => {
+    mocks.ensureHerdr.mockResolvedValue({ server: { running: true }, warnings: [] });
+    let gitFound!: (path: string) => void;
+    const findOwn = vi.fn(() => new Promise<string>((resolve) => { gitFound = resolve; }));
+    const done = defaultSetupInstallRunners(windows({ findOwn, run: async () => 'git version 2.56.1.windows.2' })).herdr(() => undefined);
+    await eventually(() => expect(findOwn).toHaveBeenCalledWith('git', ''));
+    expect(mocks.ensureHerdr).not.toHaveBeenCalled();
+    gitFound(join(home, 'Git', 'cmd', 'git.exe'));
+    await done;
+    expect(mocks.ensureHerdr).toHaveBeenCalledTimes(1);
+  });
+
+  it('a lost connection while Git loads stops the Herdr job too, so it tries again', async () => {
+    const offline = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+    const run = defaultSetupInstallRunners(windows({ fetchImpl: async () => { throw offline; } }));
+    await expect(run.herdr(() => undefined)).rejects.toBe(offline);
+    expect(mocks.ensureHerdr).not.toHaveBeenCalled();
+  });
+});
+
 describe('defaultSetupInstallRunners (PAN-6557)', () => {
   const run = (target: SetupInstallTarget, onLine: (line: string) => void = () => undefined) =>
     defaultSetupInstallRunners()[target](onLine);
@@ -333,6 +383,22 @@ describe('defaultSetupInstallRunners (PAN-6557)', () => {
     await expect(run('socat')).rejects.toThrow(/^No download$/);
     mocks.ensureSocatInstalled.mockResolvedValueOnce({ status: 'not-needed', message: '' });
     await expect(run('socat')).rejects.toThrow('socat could not be installed.');
+  });
+});
+
+describe('Antigravity (PAN-8321)', () => {
+  it('names Antigravity and its size', async () => {
+    mocks.installedHarnessProgram.mockResolvedValue(null);
+    const h = harness({ platform: 'win32', missing: (target) => setupInstallMissing(target, { platform: 'win32', arch: 'x64' }) });
+    h.installer.start('agy', 'button');
+    await flush();
+    expect(h.job('agy')).toMatchObject({ state: 'running', missing: { names: ['Antigravity'], bytes: 114_195_538 } });
+    expect(mocks.installedHarnessProgram).toHaveBeenCalledWith('antigravity');
+  });
+
+  it('needs nothing when an agy is there that starts', async () => {
+    mocks.installedHarnessProgram.mockResolvedValue('/home/op/.local/bin/agy');
+    expect(await setupInstallMissing('agy', { platform: 'linux', arch: 'x64' })).toBeNull();
   });
 });
 

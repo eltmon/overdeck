@@ -6,7 +6,7 @@
  * that are not projects yet; each **Add** registers one through the create
  * core, and those rows join the arrow-key order.
  *
- * Copy here also shows on Simple Home, so it stays clear of the simple-mode
+ * Copy here also shows on Home, so it stays clear of the simple-mode
  * banned words (`lib/simple/strings.ts`). The project-versus-workspace
  * guidance is shown only on the full `/projects/new` page for that reason.
  */

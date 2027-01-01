@@ -1,0 +1,218 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T05:50:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8272: Theme Rosewood: the card of a question looks like a dome, and its edge runs through the text",
+    "updated": "2026-12-31T05:50:00.705Z"
+  },
+  "plan": {
+    "id": "pan-8272",
+    "title": "Theme Rosewood: the card of a question looks like a dome, and its edge runs through the text",
+    "status": "running",
+    "uid": "edbde0c1-7165-43f8-8702-a0f5c5ce6d73",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T05:50:00Z",
+    "updated": "2026-12-31T05:50:00.705Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8272",
+        "label": "PAN-8272",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-8272.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "themes",
+      "rosewood"
+    ],
+    "narratives": {
+      "Problem": "In Rosewood every part with a badge-bg color gets the 999px corners of a badge, so a question card and other tinted panels look like a dome and their edge runs through the text.",
+      "Proposal": "Rosewood sets --badge-radius to its card radius (var(--radius), 12px), which still makes a pill of every badge up to 24px high and a normal card corner on everything higher.",
+      "NonGoals": "- The rule [class*=\"badge-bg-\"] in index.css and the scopes of the seven other themes do not change.\n- No component file changes, and no new class for tinted panels.\n- The baseline docs/design/pan-7134/look-baseline.json is not recorded again.\n- Bars and rows without a radius of their own, and round icon marks, keep the corners that the rule gives them in every theme.\n- No change to the text, the layout or the behavior of the question card, and none to files of the open pull request 8271.\n- No setting and no flag."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Change Rosewood's --badge-radius to var(--radius) instead of marking each panel or badge.",
+        "rationale": "PRD D-1 and D-2: one value reaches every place, and the other themes cannot change."
+      },
+      {
+        "summary": "\"Card radius of the theme\" is the resolved --radius, and a pill is a corner of at least half the height.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The 32px step marks and the 64px error mark become rounded squares in Rosewood, as in the other themes.",
+        "rationale": "PRD, table of kinds: keeping the circle would need a change that also reaches the other themes."
+      },
+      {
+        "summary": "The browser tests go into a new spec file.",
+        "rationale": "PRD WI-1: the open pull request 8271 changes the spec of PAN-8083 and its fixtures."
+      },
+      {
+        "summary": "A badge whose text wraps to two lines gets 12px corners in Rosewood instead of a full pill.",
+        "rationale": "PRD D-4: with 999px it had the same fault as the card."
+      },
+      {
+        "summary": "A small button that is at most 24px high keeps round ends in Rosewood, because its corner is the 12px card radius.",
+        "rationale": "PRD D-5."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "question-card-corners",
+          "expected": "The question card has the corners of a card in every theme.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The question card has the corners of a card in every theme."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rosewood-corners",
+            "criterion": "rosewood-corners.ac1"
+          }
+        },
+        {
+          "id": "other-tinted-parts",
+          "expected": "Every other panel, note, row or button with a badge-bg color that is not a badge has the corners of a card.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for every other panel, note, row or button that uses a `badge-bg-…` color and is not a badge."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rosewood-corners",
+            "criterion": "rosewood-corners.ac1"
+          }
+        },
+        {
+          "id": "badges-keep-shape",
+          "expected": "Badges keep the shape of their theme, and in Rosewood they are still pills.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Badges keep the shape that their theme gives them, pills in Rosewood included."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rosewood-corners",
+            "criterion": "rosewood-corners.ac2"
+          }
+        },
+        {
+          "id": "other-themes-same",
+          "expected": "The seven other themes look as before.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The other themes look as before."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rosewood-corners",
+            "criterion": "rosewood-corners.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8272-theme-rosewood-the-card-of-a-question-looks-like-a-dome-and-its-edge-runs-through-the-text.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "rosewood-corners",
+        "title": "Rosewood's tinted parts get card corners, with a browser test, pictures and docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T05:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8272",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/themes/studio.css",
+            "src/dashboard/frontend/tests/pan-8272-rosewood-corners.spec.ts",
+            "docs/screenshots/pan-8272/*.png",
+            "design/style-guide/STYLE-GUIDE.md",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "changelog.d/pan-8272.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8272-rosewood-corners.spec.ts tests/pan-7134-theme-parity.spec.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/__tests__/index-css-theme-scopes.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8272-rosewood-corners.spec.ts: the three tests named in the PRD pass",
+            "pan-7134-theme-parity.spec.ts passes with an unchanged look-baseline.json",
+            "index-css-theme-scopes.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8272.md: set Rosewood's --badge-radius to var(--radius), prove both shapes in a browser spec, and add the pictures, the style guide text and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "rosewood-corners.ac1",
+            "title": "Given Rosewood, light and dark, at 390 and 1100 px, when the drawer shows a long or a short question, then the question card renders with a corner above 0 and at most the resolved --radius of the theme, and so does every other visible part with a badge-bg class in the drawer and, at 1100 px, the Needs you button of the top bar while it has the class badge-bg-state-needs-you.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rosewood-corners.ac2",
+            "title": "Given Rosewood, when the drawer shows the issue, then the state badge in its header renders as a pill: its computed corner is at least half of its height.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rosewood-corners.ac3",
+            "title": "Given the other seven themes, then the question card renders with the corners it has on main (Ledger 6, Broadsheet 4, Blueprint 4, Graphite 2, Iris 6, Kelp 5, Kiln 2 px), and tests/pan-7134-theme-parity.spec.ts reports no difference while look-baseline.json is unchanged in the diff.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rosewood-corners.ac4",
+            "title": "docs/screenshots/pan-8272/ contains eight pictures (long and short question, 390 and 1100 px, light and dark, all Rosewood), and in each the edge of the question card shows clear of its text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rosewood-corners.ac5",
+            "title": "STYLE-GUIDE.md and the pan-style-guide SKILL.md state that a theme with pill badges sets --badge-radius to var(--radius) and never to 999px, because the same rule rounds tinted panels; changelog.d/pan-8272.md contains one Fixed bullet about Rosewood that npm run lint:docs accepts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

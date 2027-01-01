@@ -248,15 +248,21 @@ function watch(deps: Deps): Watched {
   return watched;
 }
 
+/** `HTTP 403 PERMISSION_DENIED`. */
+function statusDetail(seen: Seen | null): string {
+  if (seen === null) return 'no answer from the Chat API';
+  const status = field(seen.body, 'error', 'status');
+  return `HTTP ${seen.status}${typeof status === 'string' && ENUM_VALUE.test(status) ? ` ${status}` : ''}`;
+}
+
 /** `HTTP 403 PERMISSION_DENIED, domain googleapis.com`: the parts of Google's error that hold no data. */
 function answerDetail(seen: Seen | null): string {
-  if (seen === null) return 'no answer from the Chat API';
+  if (seen === null) return statusDetail(seen);
   const error = field(seen.body, 'error');
-  const status = field(error, 'status');
   const details = field(error, 'details');
   const domain = (Array.isArray(details) ? (details as unknown[]) : []).map((detail) => field(detail, 'domain')).find((value) => typeof value === 'string');
   return [
-    `HTTP ${seen.status}${typeof status === 'string' && ENUM_VALUE.test(status) ? ` ${status}` : ''}`,
+    statusDetail(seen),
     ...(error === undefined ? [] : [`domain ${typeof domain === 'string' && /^[a-z.]{1,60}$/.test(domain) ? domain : 'none'}`]),
   ].join(', ');
 }

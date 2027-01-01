@@ -6,7 +6,7 @@
  * head (`cachedApprovalAtHead`, #4066), and that answer lives
  * `GATE_ANSWER_TTL_MS`. Before this pass, only auto-merge opted-in issues,
  * merge doors and the post-merge sibling walk ran the gate, so a PR held for
- * UAT showed on Awaiting Merge (and offered the issue view's Merge to main) for
+ * UAT showed in Work, Merge (and offered the issue view's Merge to main) for
  * five minutes after some other merge, then decayed to `in-review`.
  *
  * Each pass runs on the UAT-train reconciler tick, off the request path. For

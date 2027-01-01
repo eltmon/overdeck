@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import type { execFileSync } from 'node:child_process';
+import { lstat, mkdir, mkdtemp, readFile, readlink, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,8 @@ vi.mock('../../../src/lib/harness-binary.js', () => ({
 }));
 
 import {
+  agyCommandEnv,
+  agySignInCommand,
   AGY_KEYRING_MARKER,
   AGY_KEYRING_MARKER_TTL_MS,
   AGY_SIGN_IN_TTL_MS,
@@ -95,9 +98,11 @@ async function writeGcpSettings(gcp: Record<string, unknown>): Promise<void> {
   await writeFile(join(geminiDir, 'antigravity-cli', 'settings.json'), JSON.stringify({ gcp }));
 }
 
-/** Writes the agy keyring-unavailable marker under `<baseHome>/.gemini/...`, `ageMs` old. */
-async function writeKeyringMarker(baseHome: string, ageMs: number): Promise<string> {
-  const path = join(baseHome, '.gemini', AGY_KEYRING_MARKER);
+const markerOf = () => readAgyKeyringMarker({ home, geminiDir, platform: 'linux' });
+
+/** Writes the agy keyring-unavailable marker below the data folder `folder`, `ageMs` old. */
+async function writeKeyringMarker(folder: string, ageMs: number): Promise<string> {
+  const path = join(folder, AGY_KEYRING_MARKER);
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, '');
   const mtime = new Date(Date.now() - ageMs);
@@ -289,24 +294,26 @@ describe('resolveAntigravityCredential resolution order (PAN-6434 D3)', () => {
 
 describe('readAgyKeyringMarker (PAN-6468 D8)', () => {
   it('is active for a marker under an hour old at the CLI path', async () => {
-    const path = await writeKeyringMarker(home, 10 * 60_000);
-    expect(await readAgyKeyringMarker({ home })).toMatchObject({ path });
+    const path = await writeKeyringMarker(geminiDir, 10 * 60_000);
+    expect(await markerOf()).toMatchObject({ path });
   });
 
   it('is null for a marker over an hour old', async () => {
-    await writeKeyringMarker(home, AGY_KEYRING_MARKER_TTL_MS + 60_000);
-    expect(await readAgyKeyringMarker({ home })).toBeNull();
+    await writeKeyringMarker(geminiDir, AGY_KEYRING_MARKER_TTL_MS + 60_000);
+    expect(await markerOf()).toBeNull();
   });
 
   it('is null without a marker file', async () => {
-    expect(await readAgyKeyringMarker({ home })).toBeNull();
+    expect(await markerOf()).toBeNull();
   });
 
-  it('ignores a marker only under the isolated --gemini-dir, never home/.gemini', async () => {
-    const isolatedMarkerPath = join(geminiDir, 'antigravity-cli', 'cache', 'antigravity-keyring-unavailable');
-    await mkdir(dirname(isolatedMarkerPath), { recursive: true });
-    await writeFile(isolatedMarkerPath, '');
-    expect(await readAgyKeyringMarker({ home })).toBeNull();
+  it('looks in the data folder on Linux and in the home on macOS, never in the other one (PAN-8321)', async () => {
+    const own = await writeKeyringMarker(join(home, '.gemini'), 0);
+    expect(await markerOf()).toBeNull();
+    expect(await readAgyKeyringMarker({ home, geminiDir, platform: 'darwin' })).toMatchObject({ path: own });
+    await rm(own);
+    await writeKeyringMarker(geminiDir, 0);
+    expect(await readAgyKeyringMarker({ home, geminiDir, platform: 'darwin' })).toBeNull();
   });
 });
 
@@ -324,31 +331,31 @@ describe('antigravityKeyringUnavailableMessage (PAN-6468 D9)', () => {
 
 describe('resolveAntigravityCredential keyring marker (PAN-6468 D8-D10)', () => {
   it('explicit google-sign-in fails with the keyring message for a marker 10 minutes old (ac1)', async () => {
-    await writeKeyringMarker(home, 10 * 60_000);
+    await writeKeyringMarker(geminiDir, 10 * 60_000);
     const error = await resolveAntigravityCredential(deps({
       setting: 'google-sign-in',
       signedIn: false,
-      keyringMarker: () => readAgyKeyringMarker({ home }),
+      keyringMarker: markerOf,
     })).catch((caught: unknown) => caught as Error);
     expect(error).toBeInstanceOf(AntigravityCredentialError);
     expect(error.message).toContain('agy could not reach the system keyring');
   });
 
   it('explicit google-sign-in ignores a marker 61 minutes old (ac2)', async () => {
-    await writeKeyringMarker(home, AGY_KEYRING_MARKER_TTL_MS + 60_000);
+    await writeKeyringMarker(geminiDir, AGY_KEYRING_MARKER_TTL_MS + 60_000);
     const error = await resolveAntigravityCredential(deps({
       setting: 'google-sign-in',
       signedIn: false,
-      keyringMarker: () => readAgyKeyringMarker({ home }),
+      keyringMarker: markerOf,
     })).catch((caught: unknown) => caught as Error);
     expect(error.message).toBe(ANTIGRAVITY_SIGN_IN_REQUIRED);
   });
 
   it('automatic + Agent Platform: fallback reason is keyring-unavailable with an active marker, not-signed-in without (ac3)', async () => {
     await writeAdc();
-    await writeKeyringMarker(home, 10 * 60_000);
+    await writeKeyringMarker(geminiDir, 10 * 60_000);
     const env = { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' };
-    const withMarker = await resolveAntigravityCredential(deps({ env, keyringMarker: () => readAgyKeyringMarker({ home }) }));
+    const withMarker = await resolveAntigravityCredential(deps({ env, keyringMarker: markerOf }));
     expect(withMarker).toMatchObject({ method: 'agent-platform', fallback: { reason: 'keyring-unavailable' } });
 
     const withoutMarker = await resolveAntigravityCredential(deps({ env }));
@@ -356,24 +363,24 @@ describe('resolveAntigravityCredential keyring marker (PAN-6468 D8-D10)', () => 
   });
 
   it('automatic with only an API key fails with the keyring message while the marker is active (PAN-7431)', async () => {
-    await writeKeyringMarker(home, 10 * 60_000);
-    await expect(resolveAntigravityCredential(deps({ google: TEST_KEY, keyringMarker: () => readAgyKeyringMarker({ home }) })))
+    await writeKeyringMarker(geminiDir, 10 * 60_000);
+    await expect(resolveAntigravityCredential(deps({ google: TEST_KEY, keyringMarker: markerOf })))
       .rejects.toThrow('agy could not reach the system keyring');
   });
 
   it('carries no fallback field when automatic is signed in, or the setting is explicit api-key (ac4)', async () => {
-    await writeKeyringMarker(home, 10 * 60_000);
+    await writeKeyringMarker(geminiDir, 10 * 60_000);
     const signedIn = await resolveAntigravityCredential(deps({
       signedIn: true,
       google: TEST_KEY,
-      keyringMarker: () => readAgyKeyringMarker({ home }),
+      keyringMarker: markerOf,
     }));
     expect(signedIn).not.toHaveProperty('fallback');
 
     const explicitApiKey = await resolveAntigravityCredential(deps({
       setting: 'api-key',
       google: TEST_KEY,
-      keyringMarker: () => readAgyKeyringMarker({ home }),
+      keyringMarker: markerOf,
     }));
     expect(explicitApiKey).not.toHaveProperty('fallback');
   });
@@ -409,7 +416,7 @@ describe('checkAgySignIn (PAN-6434 D6)', () => {
     expect(execFileMock).toHaveBeenCalledTimes(1);
     expect(execFileMock.mock.calls[0]?.[0]).toBe(AGY);
     expect(execFileMock.mock.calls[0]?.[1]).toEqual(['login', '--status']);
-    expect(execFileMock.mock.calls[0]?.[2]).toMatchObject({ timeout: 10_000 });
+    expect(execFileMock.mock.calls[0]?.[2]).toEqual({ timeout: 10_000, env: await agyCommandEnv(), windowsHide: true });
   });
 
   it('reuses the cached value within 60 s and re-runs after the TTL', async () => {
@@ -444,15 +451,12 @@ describe('checkAgySignIn (PAN-6434 D6)', () => {
   });
 
   it('shares one run between concurrent callers', async () => {
-    let finish: ExecFileCallback | undefined;
-    execFileMock.mockImplementation((_bin: string, _args: string[], _opts: unknown, callback: ExecFileCallback) => {
-      finish = callback;
-    });
+    const { promise: started, resolve: start } = Promise.withResolvers<ExecFileCallback>();
+    execFileMock.mockImplementation((_bin: string, _args: string[], _opts: unknown, callback: ExecFileCallback) => start(callback));
     const first = checkAgySignIn({ binaryPath: AGY });
     const second = checkAgySignIn({ binaryPath: AGY });
-    // The locked call dispatches execFile on a later microtask (PAN-6468 D13); wait for it.
-    while (!finish) await Promise.resolve();
-    finish(null, '', '');
+    // The locked call runs execFile later (PAN-6468 D13), after it made the home of agy.
+    (await started)(null, '', '');
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
     expect(execFileMock).toHaveBeenCalledTimes(1);
   });
@@ -487,6 +491,63 @@ describe('checkAgySignIn (PAN-6434 D6)', () => {
       binaryPath: AGY,
     })).rejects.toThrow(ANTIGRAVITY_AUTH_REQUIRED);
     expect(execFileMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('agyCommandEnv and agySignInCommand (PAN-8321)', () => {
+  const agyHome = () => join(root, 'antigravity-home');
+  const link = () => join(agyHome(), '.gemini');
+  const linux = () => ({ platform: 'linux' as const, overdeckHome: root });
+  const env = { HOME: '/home/op', PATH: '/usr/bin' };
+
+  it('links the data folder on Linux', async () => {
+    expect(await agyCommandEnv({ ...linux(), env })).toEqual({ HOME: agyHome(), PATH: '/usr/bin' });
+    expect(await readlink(link())).toBe(join(root, 'antigravity'));
+    expect((await stat(agyHome())).mode & 0o777).toBe(0o700);
+    // agy can write through the link.
+    await writeFile(join(link(), 'probe'), 'x');
+    expect(await readFile(join(root, 'antigravity', 'probe'), 'utf8')).toBe('x');
+  });
+
+  it('makes a link again that leads elsewhere, also when several commands start at once', async () => {
+    await mkdir(agyHome());
+    await symlink(join(root, 'elsewhere'), link());
+    await Promise.all([1, 2, 3].map(() => agyCommandEnv({ ...linux(), env })));
+    expect(await readlink(link())).toBe(join(root, 'antigravity'));
+  });
+
+  it('keeps the home on macOS and Windows', async () => {
+    for (const platform of ['darwin', 'win32'] as const) {
+      expect(await agyCommandEnv({ platform, overdeckHome: root, env })).toEqual(env);
+    }
+    await expect(lstat(agyHome())).rejects.toThrow('ENOENT');
+    expect(await agySignInCommand('/Users/op/.local/bin/agy', { headless: false, platform: 'darwin', overdeckHome: root })).toBe("'/Users/op/.local/bin/agy' login");
+    expect(await agySignInCommand('C:\\Users\\op\\.local\\bin\\agy.exe', { headless: true, platform: 'win32', overdeckHome: root }))
+      .toBe("'/c/Users/op/.local/bin/agy.exe' login --no-browser");
+  });
+
+  it('refuses to replace a real .gemini folder', async () => {
+    await mkdir(link(), { recursive: true });
+    await writeFile(join(link(), 'kept'), 'mine');
+    await expect(agyCommandEnv({ ...linux(), env })).rejects.toThrow(`${link()} is a real file or folder`);
+    await expect(agySignInCommand('/usr/bin/agy', { headless: false, ...linux() })).rejects.toThrow('does not replace it');
+    expect(await readFile(join(link(), 'kept'), 'utf8')).toBe('mine');
+  });
+
+  it("the xdg-open of the sign-in restores the user's home", async () => {
+    // The user's own xdg-open, and an agy that opens a page with the first xdg-open of its PATH.
+    const bin = join(root, "user's bin");
+    await mkdir(bin);
+    await writeFile(join(bin, 'xdg-open'), '#!/bin/sh\nprintf "browser|%s|%s|%s|%s|%s\\n" "$HOME" "$PATH" "$OVERDECK_USER_HOME$OVERDECK_USER_PATH" "$#" "$1"\n', { mode: 0o755 });
+    await writeFile(join(bin, 'agy'), '#!/bin/sh\necho "agy|$HOME|$*"\nxdg-open "https://accounts.google.com/o?a=1&b=two words"\n', { mode: 0o755 });
+    const command = await agySignInCommand(join(bin, 'agy'), { headless: false, ...linux() });
+    const path = `${bin}:/usr/bin:/bin`;
+    const { execFileSync: run } = await vi.importActual<{ execFileSync: typeof execFileSync }>('node:child_process');
+    expect(run('/bin/sh', ['-c', command], { encoding: 'utf8', env: { HOME: home, PATH: path } })).toBe([
+      `agy|${agyHome()}|login`,
+      `browser|${home}|${path}||1|https://accounts.google.com/o?a=1&b=two words`,
+      '',
+    ].join('\n'));
   });
 });
 

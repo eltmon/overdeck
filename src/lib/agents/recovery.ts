@@ -9,6 +9,7 @@ import { getLatestSessionId } from './activity.js';
 import { sendGracefulRestartWarning } from '../graceful-restart.js';
 import { checkHook, generateFixedPointPrompt } from '../hooks.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
@@ -856,7 +857,7 @@ export async function recoverAgent(
     : {};
   const recoveryLauncherContent = generateLauncherScript({
     role: recoveryRole,
-    workingDir: state.workspace,
+    workingDir: state.workspace, workspaceEnv: await launchWorkspaceEnv(state.workspace),
     changeDir: false,
     setTerminalEnv: true,
     providerExports: (await getProviderExportsForModel(launchModel, recoveryHarness)).trimEnd(),

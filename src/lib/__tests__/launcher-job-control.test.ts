@@ -29,4 +29,23 @@ describe('harnessLaunchLines (PAN-4564)', () => {
   it('emits nothing when there is no command', () => {
     expect(harnessLaunchLines({}, [])).toEqual([]);
   });
+
+  describe('argument rewriting of Git Bash (PAN-8132)', () => {
+    const line = 'exec claude ${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"} "$prompt"';
+
+    it('is off for a harness line with settings on Windows', () => {
+      const off = line.replace('exec ', "MSYS2_ARG_CONV_EXCL='*' ");
+      expect(harnessLaunchLines({}, [line], 'win32')).toEqual(['set -m', off, 'exit $?']);
+      expect(harnessLaunchLines({}, ['echo $$ > pid', line.slice(5)], 'win32')).toEqual(['set -m', 'echo $$ > pid', off]);
+    });
+
+    it('stays on without settings, for another harness and on another system', () => {
+      for (const lines of [
+        harnessLaunchLines({}, ['exec claude "$prompt"'], 'win32'),
+        harnessLaunchLines({ harness: 'codex' }, [line], 'win32'),
+        harnessLaunchLines({}, [line], 'linux'),
+        harnessLaunchLines({}, [line], 'darwin'),
+      ]) expect(lines.join('\n')).not.toContain('MSYS2_ARG_CONV_EXCL');
+    });
+  });
 });

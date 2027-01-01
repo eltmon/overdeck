@@ -3,7 +3,7 @@
  * chat. It carries the `mcp connector connect` command and tells the bot what to do with the
  * status line that command ends with (see src/lib/mcp/connector/connect-output.ts).
  */
-import { parseConnectorPairLink } from '@overdeck/contracts';
+import { ETARGET_LINE, parseConnectorPairLink } from '@overdeck/contracts';
 
 import { isHostedApp, shellQuote, type BotPlatform } from './botSnippets';
 
@@ -34,9 +34,11 @@ export function connectMessage(input: {
   botName: string;
   machineLabel: string;
   version: string;
+  /** PAN-8413: nothing is known about whether npm has `version`, so the message says what to do on `ETARGET`. */
+  mayBeMissing?: boolean;
   pairingString?: string;
 }): string {
-  const { platform, botName, machineLabel, version, pairingString } = input;
+  const { platform, botName, machineLabel, version, mayBeMissing, pairingString } = input;
   const pairingArg = pairingString === undefined ? '' : ` ${shellQuote(pairingString)}`;
   return [
     `Please connect yourself to my Overdeck machine "${machineLabel}" as "${botName}".`,
@@ -44,6 +46,7 @@ export function connectMessage(input: {
     'Run this command in your shell. You can run it again at any time; each run continues where the last one stopped:',
     '',
     `npx -y @overdeck/core@${version} mcp connector connect${pairingArg} --name ${shellQuote(botName)} --platform ${platform}`,
+    ...(mayBeMissing ? [ETARGET_LINE] : []),
     '',
     ...(pairingString === undefined ? [`If the sign-in page asks which machine to use, choose "${machineLabel}".`, ''] : []),
     'Then act on the last line it prints. That line starts with OVERDECK_CONNECT and holds JSON:',
@@ -58,7 +61,20 @@ export function connectMessage(input: {
 }
 
 /**
- * Resolves version (serverVersion, else 'latest') and machine label (environment label, else the
+ * PAN-8413: the version a command may name. `npmVersion` is published; without it the server's own
+ * version may not be on npm yet (also on a server older than the field); without either, `latest`.
+ */
+export function connectVersion(environment: { serverVersion?: string; npmVersion?: string } | null | undefined): {
+  version: string;
+  mayBeMissing: boolean;
+} {
+  if (environment?.npmVersion) return { version: environment.npmVersion, mayBeMissing: false };
+  if (environment?.serverVersion) return { version: environment.serverVersion, mayBeMissing: true };
+  return { version: 'latest', mayBeMissing: false };
+}
+
+/**
+ * Resolves version (`connectVersion`) and machine label (environment label, else the
  * pairing string's machineLabel, else 'this machine'), then calls connectMessage. Without a
  * pairing string the message is the stringless one (PAN-6218 FR-6).
  */
@@ -66,16 +82,15 @@ export function connectMessageFor(input: {
   platform: ConnectPlatformId;
   botName: string;
   pairingString?: string;
-  environment?: { label?: string; serverVersion?: string } | null;
+  environment?: { label?: string; serverVersion?: string; npmVersion?: string } | null;
 }): string {
-  const version = input.environment?.serverVersion ?? 'latest';
   const fromPairing = input.pairingString === undefined ? undefined : parseConnectorPairLink(input.pairingString)?.machineLabel;
   const machineLabel = input.environment?.label ?? fromPairing ?? 'this machine';
   return connectMessage({
     platform: input.platform,
     botName: input.botName,
     machineLabel,
-    version,
+    ...connectVersion(input.environment),
     ...(input.pairingString === undefined ? {} : { pairingString: input.pairingString }),
   });
 }

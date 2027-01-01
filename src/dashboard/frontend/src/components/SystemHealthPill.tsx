@@ -328,7 +328,8 @@ export function SystemHealthPill({ compact = false, signal = null, sign, notices
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closePopover();
+      // A prevented Escape was for a popover over this menu (PAN-8332: the sound popover).
+      if (event.key === 'Escape' && !event.defaultPrevented) closePopover();
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -446,10 +447,12 @@ export function SystemHealthPill({ compact = false, signal = null, sign, notices
           // bubble-phase handler, so a URL change here means they navigated,
           // whether through pushState alone or pushState plus popstate.
           onClickCapture={() => { urlBeforeClickRef.current = window.location.pathname + window.location.search; }}
-          onClick={() => {
+          onClick={(event) => {
             const before = urlBeforeClickRef.current;
             urlBeforeClickRef.current = null;
-            if (before !== null && before !== window.location.pathname + window.location.search) closePopover(false);
+            const navigated = before !== null && before !== window.location.pathname + window.location.search;
+            // PAN-8332: a control that opens something over the page says so; the focus stays with that.
+            if (navigated || (event.target as Element).closest('[data-closes-menu]')) closePopover(false);
           }}
           className="absolute right-0 top-full z-[200] mt-2 w-[min(24rem,calc(100vw-1rem))] max-h-[calc(100vh-1rem)] overflow-auto rounded-xl border border-border bg-popover p-3 text-sm shadow-lg max-sm:left-2 max-sm:right-2 max-sm:w-auto"
         >

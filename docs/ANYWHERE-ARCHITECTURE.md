@@ -103,7 +103,7 @@ two `tester` device tokens and four `free` ones, and no TURN secrets, so relay r
 | `start` | both dashboards answer `GET /api/environment` |
 | `register` | both `pan machines directory --json` show `online` and list both machines |
 | `approve` | B runs `pan machines join --to <A>`, A runs `pan machines approve <id> --yes`; both print the same code; B accepts; both links are online over `rtc://` within 60 s |
-| `limit` | four `free` sockets: the fourth gets "The free account includes 3 machines" and close 4009 |
+| `limit` | four `free` sockets: the fourth gets `FREE_MACHINE_LIMIT_MESSAGE` and close 4009 |
 | `inbox` | B adds an inbox trigger and stops; a POSTed marker body gets 202 and appears in no storage file; after B restarts it runs the event through the trigger core and the Worker logs `inbox-ack` |
 | `logs` | no Worker log line carries the marker or SDP text |
 | `stop` | the directory and both dashboards stopped; nothing outside `.tmp/` touched |
@@ -411,6 +411,11 @@ route that answers. States: `connecting`, `online`, `offline`, `unsupported`, `r
   newer link protocol, this machine's version on the peer otherwise. The state detail ends
   with `npm install -g @overdeck/core@<version>` (`overdeckInstallCommand`), and
   `status().unsupported` carries the structured value for the fleet table (PAN-4654).
+  What is shown names `versionOnNpm(<version>)` (`src/lib/npm-versions.ts`, PAN-8413), so it
+  can be older than the structured value. When npm's answer is not known, the text ends with
+  `ETARGET_LINE` and the fleet row carries `install.mayBeMissing`. npm is never asked about a
+  peer's version. An SSH host needs this machine's exact version, so `installSentence` names
+  no other one and says when it is not on npm yet.
 
 ### Connections that stay open (PAN-7440)
 
@@ -707,7 +712,7 @@ Cloudflare Durable Object per account that knows the account's machines and intr
   `pan` would reject the whole file.
 - **Phased probing** (D-2356-8, `link-supervisor.ts`): stored-kind routes at 2.5 s; `direct`
   at 10 s only if that found no channel and no `unknown-peer`; `relay` at 10 s last. With no
-  relay plan the detail is "No direct path; install Tailscale or use the relay plan".
+  relay plan the detail is `NO_DIRECT_PATH_MESSAGE`.
 - `OVERDECK_ANYWHERE_NO_ADVERTISE=1` makes a dashboard advertise no endpoints (the directory
   smoke uses it so only `direct` can link two dashboards on one host). `OVERDECK_PUBLIC_LINK_ONLY=1`
   has the same effect (PAN-4741).
@@ -1179,6 +1184,11 @@ callers are.
 Each remote step runs through `FlyApiClient.execCommand` with a 60 s deadline; anything
 longer runs detached (`setsid nohup … &`) and is polled.
 
+0. Unless the call gives `--image`, `askNpm(<home version>, 'foreground')`
+   (`src/lib/npm-versions.ts`, PAN-8413): `missing` throws `version-mismatch` before anything is
+   created; `unknown` goes on. `provisionSprite` does the same before `createSprite`, always.
+   `--image` goes around the refusal, because an image may already hold the version; the image
+   in the config and the default image do not count.
 1. `ensureApp`, and a fresh `overdeck-machine-<8 hex>` name.
 2. `createMachine` with the D-3 service, `restart: no`, `metadata.overdeck = machine` and
    `max(remote.fly.vm_memory ?? 1024, 2048)` MB (the server plus Claude Code do not fit in 1 GB).

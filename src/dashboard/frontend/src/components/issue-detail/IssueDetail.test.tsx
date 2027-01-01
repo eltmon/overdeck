@@ -9,7 +9,7 @@
  * drawer in IssueDrawer.test.tsx.
  */
 import { useState } from 'react';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
@@ -92,8 +92,12 @@ vi.mock('../deft/queries', async (importOriginal) => ({
 }));
 vi.mock('../deft/DeftDecisionsTab', () => ({ DeftDecisionsTab: () => <div data-testid="deft-decisions" /> }));
 vi.mock('../issue-view/IssueTopBand', () => ({ IssueTopBand: () => <div data-testid="mock-top-band" /> }));
+// PAN-8083: what it does is in showTabStart.test.ts; here, only who calls it.
+const showTabStartMock = vi.hoisted(() => vi.fn());
+vi.mock('./showTabStart', () => ({ showTabStart: showTabStartMock }));
 
 beforeEach(() => {
+  showTabStartMock.mockClear();
   useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
   useReviewSessionsMock.mockReturnValue([]);
   // Overview-tab panels query their domains; answer everything benignly.
@@ -512,6 +516,30 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(band.compareDocumentPosition(screen.getByTestId('drawer-tabs')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('shows the start of a tab after a press, in the next frame, with the body of the tab (PAN-8083)', async () => {
+    renderDetail(<ControlledTabDetail initialTab="overview" />);
+    fireEvent.click(screen.getByTestId('drawer-tab-tasks'));
+    // A frame that an earlier test asked for can still arrive, so the call is found by its body.
+    await waitFor(() => expect(showTabStartMock.mock.calls.some(([body]) => (body as HTMLElement | null)?.contains(screen.queryByTestId('tasks-panel')))).toBe(true));
+    // A press at the top of the issue, which opens the Conversation tab.
+    showTabStartMock.mockClear();
+    fireEvent.click(screen.getByTestId('open-review-conversation'));
+    await waitFor(() => expect(showTabStartMock).toHaveBeenCalled());
+  });
+
+  it('shows no start when the issue opens, or when an effect leaves a tab (PAN-8083)', async () => {
+    const nextFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
+    // A frame that an earlier test asked for.
+    await nextFrame();
+    showTabStartMock.mockClear();
+    const onTab = vi.fn();
+    renderDetail(<ControlledTabDetail initialTab="skills" onTab={onTab} />);
+    fireEvent.click(screen.getByRole('button', { name: 'report unavailable' }));
+    expect(onTab).toHaveBeenCalledWith('conversation');
+    await nextFrame();
+    expect(showTabStartMock).not.toHaveBeenCalled();
+  });
+
   it('puts Overview first in the tab row', () => {
     useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
     renderDetail(
@@ -821,6 +849,32 @@ describe('the tab Folder (PAN-8030)', () => {
     expect(container.querySelector('[data-section="Folder tab"]')).not.toBeNull();
     // The live terminal is the input of the session.
     expect(screen.queryByTestId('issue-message-dock')).not.toBeInTheDocument();
+  });
+
+  it('has a message box for the live session while the folder list failed, and none beside the terminal (PAN-8079)', async () => {
+    let answer: () => Response | Promise<Response> = () => new Promise<Response>(() => {});
+    list = () => answer() as Response;
+    vi.useFakeTimers();
+    try {
+      open('folder', 'page');
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      // While the list loads there is no box: it would move the page.
+      expect(screen.queryByTestId('issue-message-dock')).not.toBeInTheDocument();
+      cleanup();
+
+      answer = () => Response.json({}, { status: 500 });
+      open('folder', 'page');
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByTestId('folder-list-failed')).toBeInTheDocument();
+      expect(screen.getByTestId('issue-message-dock')).toHaveTextContent(/^To /);
+
+      answer = () => Response.json({ workspaces: [ROW] });
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(screen.getByTestId('mock-agent-session-terminal')).toHaveAttribute('data-agent-id', 'agent-work-1');
+      expect(screen.queryByTestId('issue-message-dock')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('without a session it says so, and a message starts a conversation', async () => {

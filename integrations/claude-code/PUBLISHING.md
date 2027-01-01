@@ -19,9 +19,10 @@ reviewer (pre-submission checklist: "Runs a pinned npx or uvx package").
 - `claude plugin validate integrations/claude-code --profile directory` must
   pass.
 - `npm view @overdeck/core@<pin> version` must print the pin in `.mcp.json`.
-  `pan release` stamps that pin and the manifest `version`; if the pin names no
-  published version yet, wait for the release to publish rather than editing
-  it by hand.
+  The pin and the manifest
+  `version` move after npm has a new version (`docs/RELEASING.md`, "Move the
+  plugin pins"), never with the release commit. If the pin is behind the latest
+  release, run that step rather than editing it by hand.
 - The live checks in [`docs/verification.md`](docs/verification.md) must
   pass.
 

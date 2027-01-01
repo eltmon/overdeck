@@ -68,10 +68,12 @@ export function journalApprovesHead(folder: string, pr: LoadedPr | null | undefi
 
 /** The pull request as a derived state carries it. The three facts of an approval are only on an open, approved one. */
 export function derivedPr(pr: LoadedPr, approved: boolean): DerivedPrState {
+  const openPrUrls = pr.openPrUrls ?? pr.openHeads?.map(({ url }) => url) ?? [];
   return {
     url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable,
     ...(pr.merged ? { merged: true } : {}),
     ...(pr.isDraft ? { isDraft: true } : {}),
+    ...(!pr.merged && openPrUrls.length > 1 ? { openPrUrls } : {}),
     ...(approved && !pr.merged ? {
       approvedAtHead: true as const,
       ...(pr.checksLeft === undefined ? {} : { checksLeft: pr.checksLeft }),

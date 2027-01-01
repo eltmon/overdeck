@@ -1,14 +1,16 @@
 /**
  * Shared by the Google Chat unit tests (PAN-7672): the INSTALLS namespace with the real connection and
- * route hosts on node:sqlite, a DIRECTORY namespace that records its calls, and event bodies.
+ * route hosts, and the files sent to a space (PAN-8329), on node:sqlite, a DIRECTORY namespace that records its calls, and event bodies.
  *
  * The bodies follow Google's documentation of the Workspace add-on event object. Real,
  * recorded requests are in tests/fixtures/google-chat (PAN-7721).
  */
+import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import { GOOGLE_CHAT_ROUTE, GoogleChatInstallHost, GoogleChatRouteHost } from '../../../../services/connect/src/integrations/google-chat-install.ts';
+import { endSharedFile, GoogleChatSharedFileHost } from '../../../../services/connect/src/integrations/google-chat-shared-file.ts';
 
 export const NOW = Date.UTC(2026, 11, 27, 12);
 export const ACCOUNT_A = 'a'.repeat(64);
@@ -54,6 +56,22 @@ export function sqlShim(db: DatabaseSync): SqlStorage {
   } as unknown as SqlStorage;
 }
 
+/** An object's storage: its tables, its one alarm, and `deleteAll`, which drops both. */
+export function storageShim(db: DatabaseSync) {
+  const alarm: { at: number | null } = { at: null };
+  const ctx = {
+    storage: {
+      sql: sqlShim(db),
+      setAlarm: async (at: number) => { alarm.at = at; },
+      deleteAll: async () => {
+        for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>) db.exec(`DROP TABLE ${name}`);
+        alarm.at = null;
+      },
+    },
+  } as unknown as DurableObjectState;
+  return { ctx, alarm };
+}
+
 export function jsonAnswer(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
@@ -80,7 +98,7 @@ export function googleChatApi() {
   const fetch = (async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
     const method = init.method ?? 'GET';
-    const path = url.host === 'chat.googleapis.com' ? url.pathname.slice('/v1/'.length) : url.host;
+    const path = url.host === 'chat.googleapis.com' ? url.pathname.replace(/^\/(?:v1\/)?/, '') : url.host;
     requests.push(`${method} ${path}`);
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: CHAT_TOKEN, expires_in: 3600 });
     const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage|media\/.+)$/.exec(path);
@@ -118,11 +136,26 @@ function mediaAnswer(file: Uint8Array | null, range: string | null): Response {
 }
 
 export interface ObjectCall {
-  /** The object's name, or the account DO's id. */
+  /** The object's name, or the account DO's id. A shared file has its 64 hex characters. */
   name: string;
   path: string;
+  /** Empty for a call without a JSON body. */
   body: Json;
 }
+
+function jsonOf(body: unknown): Json {
+  try {
+    return JSON.parse(String(body)) as Json;
+  } catch {
+    return {};
+  }
+}
+
+interface InstallId {
+  name: string;
+  toString(): string;
+}
+const installId = (name: string): InstallId => ({ name, toString: () => name });
 
 export function googleChatWorld(options: { account?: (call: ObjectCall, init: RequestInit) => Response | Promise<Response>; env?: Json; fetch?: typeof fetch } = {}) {
   const clock = { now: NOW };
@@ -135,6 +168,9 @@ export function googleChatWorld(options: { account?: (call: ObjectCall, init: Re
   const objectCalls: ObjectCall[] = [];
   const databases = new Map<string, DatabaseSync>();
   const hosts = new Map<string, { fetch(req: Request): Promise<Response> }>();
+  /** The objects of shared files: the ids Cloudflare gave out, and what each object keeps. */
+  const fileIds = new Set<string>();
+  const storages = new Map<string, ReturnType<typeof storageShim>>();
   /** Answers instead of an object when it returns a response; throws like an unreachable one. */
   const intercept: { object: ((call: ObjectCall) => Response | null | Promise<Response | null>) | null } = { object: null };
   const env = {
@@ -155,10 +191,20 @@ export function googleChatWorld(options: { account?: (call: ObjectCall, init: Re
       }),
     },
     INSTALLS: {
-      idFromName: (name: string) => ({ name }),
-      get: ({ name }: { name: string }) => ({
+      idFromName: installId,
+      newUniqueId: () => {
+        const id = randomBytes(32).toString('hex');
+        fileIds.add(id);
+        return installId(id);
+      },
+      // Cloudflare refuses every id that it did not give out.
+      idFromString: (hex: string) => {
+        if (!fileIds.has(hex)) throw new TypeError('Invalid Durable Object ID');
+        return installId(hex);
+      },
+      get: ({ name }: InstallId) => ({
         fetch: async (url: string, init: RequestInit) => {
-          const call = { name, path: new URL(url).pathname, body: JSON.parse(String(init.body)) as Json };
+          const call = { name, path: new URL(url).pathname, body: jsonOf(init.body) };
           objectCalls.push(call);
           return (await intercept.object?.(call)) ?? hostOf(name).fetch(new Request(url, init));
         },
@@ -172,8 +218,11 @@ export function googleChatWorld(options: { account?: (call: ObjectCall, init: Re
     if (host === undefined) {
       const db = new DatabaseSync(':memory:');
       databases.set(name, db);
-      const ctx = { storage: { sql: sqlShim(db) } } as unknown as DurableObjectState;
-      host = name.startsWith(`${GOOGLE_CHAT_ROUTE}:`) ? new GoogleChatRouteHost(ctx) : new GoogleChatInstallHost(ctx, env, deps);
+      const storage = storageShim(db);
+      const { ctx } = storage;
+      storages.set(name, storage);
+      host = fileIds.has(name) ? new GoogleChatSharedFileHost(ctx, deps)
+        : name.startsWith(`${GOOGLE_CHAT_ROUTE}:`) ? new GoogleChatRouteHost(ctx) : new GoogleChatInstallHost(ctx, env, deps);
       hosts.set(name, host);
     }
     return host;
@@ -191,10 +240,18 @@ export function googleChatWorld(options: { account?: (call: ObjectCall, init: Re
 
   return {
     clock, deps, env, accountCalls, objectCalls, intercept, post,
+    /** The shared files that have an object. */
+    files: (): string[] => [...fileIds].filter((id) => databases.has(id)),
+    /** Runs `alarm()` of every object as index.ts does; without `all` only where its time has come. */
+    async runAlarms({ all = false } = {}): Promise<void> {
+      for (const { ctx, alarm } of storages.values()) if (all || (alarm.at !== null && alarm.at <= clock.now)) await endSharedFile(ctx);
+    },
     rows: (name: string, table: string): Json[] => (databases.get(name)?.prepare(`SELECT * FROM ${table}`).all() ?? []) as Json[],
     /** Every value stored in every object, as one text. */
     stored: (): string => JSON.stringify([...databases.values()].flatMap((db) =>
-      (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => db.prepare(`SELECT * FROM ${t.name}`).all()))),
+      (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => db.prepare(`SELECT * FROM ${t.name}`).all())),
+    // Bytes as latin1, so that a text in them would be seen.
+    (_key, value: unknown) => (value instanceof Uint8Array ? Buffer.from(value).toString('latin1') : value)),
     /** Connects `person`, named `personName`, and allows `allow`. */
     async connect(person: string, personName: string, allow: readonly string[] = [], accountDoId = ACCOUNT_A): Promise<void> {
       const body = { accountDoId, environmentId: ENV_1, workspaceId: person, workspaceName: personName, installer: { id: person, name: personName } };

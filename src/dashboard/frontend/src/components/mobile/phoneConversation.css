@@ -1,12 +1,8 @@
 /*
- * The desktop's conversation panel on the phone (PAN-7942). The panel itself is not edited (D-14), so its
- * parts are reached from the page around it.
+ * The desktop's conversation panel on the phone (PAN-7942): its parts are reached from the page around it.
+ * Its header is the phone's own (PhoneConversationHeader.tsx), whose sheet shows the desktop's menu entries.
  */
-.phone-conversation-panel :is([class*='conversationHeaderPrimary'], [class*='conversationHeaderActions']) {
-  flex-wrap: wrap;
-}
 .phone-conversation-panel :is(
-  [class*='conversationHeaderShell'] button,
   [class*='composerToolbar'] button,
   [class*='messageMetadata'] > button,
   button[aria-label='Edit from here']
@@ -24,6 +20,30 @@
   color: var(--muted-foreground);
 }
 
+/* Nothing is wider than the screen (PAN-8340): a wide table scrolls in itself. */
+.phone-conversation-panel [class*='chatMarkdown'] table {
+  max-width: 100%;
+}
+/* Else the columns get so narrow that a word breaks after each letter. Three columns fit without scrolling. */
+.phone-conversation-panel [class*='chatMarkdown'] :is(th, td) {
+  min-width: 100px;
+}
+/*
+ * "Subagents" in the "⋯" sheet opens the list of agents. The strip stays in the document, because the list
+ * measures the width it has through this button.
+ */
+.phone-conversation-panel button[aria-label='Show agents rail'] {
+  display: none;
+}
+/* iOS zooms the page into a field whose text is smaller than 16 px, and the page can stay zoomed. */
+.phone-conversation-panel :is([class*='composerEditable'], [class*='composerPlaceholder']) {
+  font-size: 16px;
+}
+/* The panel, and every sheet or dialog over it, such as Skills. */
+:is(.phone-conversation-panel, body:has(.phone-conversation) [role='dialog']) :is(input, textarea, select) {
+  font-size: max(16px, 1rem);
+}
+
 /* A long draft scrolls in its field, so that Send stays on a small screen. The desktop's limit is 200px. */
 .phone-conversation-panel [data-composer-editor] {
   max-height: clamp(100px, calc(var(--app-height, 100vh) * 0.2), 200px);
@@ -36,14 +56,8 @@
 
 /*
  * Little height is left, mostly because the keyboard is open. The conversation then takes the whole panel
- * and the panel's own header stands above it, one scroll away. Else the text field and Send would be cut off.
+ * and a notice of the panel stands above it, one scroll away. Else the text field and Send would be cut off.
  */
-.phone-conversation[data-short] h1 {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .phone-conversation[data-short] :is([data-conversation-panel], [data-testid='conversation-pane-row'], [class*='conversationTerminalBody'], [class*='conversationView']) {
   overflow: visible;
   min-height: 0;
@@ -51,4 +65,82 @@
 .phone-conversation[data-short] [data-testid='conversation-pane-row'] {
   flex: none;
   height: 100%;
+}
+
+/* The state in the bar grows with the text. A sign that waits for you is the dark amber, and does not fade. */
+.phone-conversation-mark svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.phone-conversation-mark svg[class*='conversationDot'] {
+  width: 0.4375rem;
+  height: 0.4375rem;
+}
+.phone-conversation-mark :is([data-status-kind='needs-you'], [data-status-kind='limited']) svg {
+  color: var(--state-needs-you-foreground);
+  animation: none;
+}
+
+/* The sheet behind "⋯". It renders into the body, so it is reached by its name. */
+[data-component='phone-conversation-sheet'] :is(button, select, a) {
+  min-height: var(--phone-target);
+}
+[data-component='phone-conversation-sheet'] a {
+  display: inline-flex;
+  align-items: center;
+}
+[data-component='phone-conversation-sheet'] [role='menu'] :is([role^='menuitem'], [class*='headerMenuDeliveryRow']) {
+  min-height: var(--phone-target);
+  padding-inline: 16px;
+  gap: 12px;
+  border-radius: 0;
+  font-size: var(--phone-text-title);
+}
+/* As the entries above, also with large text, where a word would else break. */
+[data-component='phone-conversation-sheet'] .phone-row {
+  padding-inline: 16px;
+  gap: 12px;
+}
+/* A value beside the name, such as a long id, goes below it where both do not fit, and is not cut. */
+[data-component='phone-conversation-sheet'] [role^='menuitem']:has(> span) {
+  flex-wrap: wrap;
+}
+[data-component='phone-conversation-sheet'] [role^='menuitem'] > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--phone-text-body);
+}
+[data-component='phone-conversation-sheet'] [role^='menuitem'] > span:first-of-type {
+  flex: 1 1 160px;
+  font-size: inherit;
+}
+[data-component='phone-conversation-sheet'] [role='menu'] > input {
+  min-height: var(--phone-target);
+  padding-inline: 16px;
+}
+/* The menu has this entry for a narrow header. */
+[data-component='phone-conversation-sheet'] [class*='pullHereHeaderButton'] {
+  display: none;
+}
+[data-component='phone-conversation-sheet'] [class*='previewAnchor'] {
+  display: flex;
+  flex-direction: column;
+}
+[data-component='phone-conversation-sheet'] [class*='previewPopover'] {
+  position: static;
+  width: 100%;
+}
+/* The summary, below the facts of "About this conversation". */
+[data-component='phone-conversation-sheet'] [class*='conversationAboutDrawer'] {
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+  background: none;
+}
+[data-component='phone-conversation-sheet'] [class*='conversationAboutDrawer'] :is(p, span) {
+  font-size: var(--phone-text-body);
+}
+[data-component='phone-conversation-sheet'] [class*='conversationAboutDrawer'] button {
+  min-width: var(--phone-target);
+  justify-content: center;
 }

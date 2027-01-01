@@ -30,6 +30,9 @@ const {
 import type { MachineToDirectoryFrame, ToApproveEntry } from '@overdeck/contracts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { openSealed } from '../../../../lib/anywhere/sealed-box.js';
+import { claimAgentQuestion, endAgentQuestion, insertAgentQuestion, insertCodexQuestion, markAgentQuestionReceived } from '../../../../lib/overdeck/agent-question-records.js';
+import { archiveConversation, createConversation } from '../../../../lib/overdeck/conversations.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { createNativePushProvider, type PushDirectoryPort } from '../../../../lib/push/native-provider.js';
 import { noteOperatorAnswer, resetOperatorAnswers } from '../../../../lib/push/operator-answers.js';
 import { createPushHistory, getPushHistory, type PushHistory } from '../../../../lib/push/push-history.js';
@@ -449,6 +452,101 @@ describe('needs-you push service history (PAN-5111)', () => {
   });
 });
 
+describe('a question from Codex\'s own tool (PAN-8359)', () => {
+  const NOW = Date.parse('2026-12-31T10:00:00.000Z');
+  let dir: string;
+  let oldHome: string | undefined;
+  let history: PushHistory;
+  let provider: ReturnType<typeof fakeProvider>;
+  let feed: () => Promise<{ body: unknown; status?: number }>;
+
+  const ID = 'q-0c0de001';
+  const asker = { askerKind: 'conversation', askerId: 'colors', issueId: null, recommended: 0 } as const;
+  const ask = (id = ID, title = 'Which color?') => insertCodexQuestion({ ...asker, id, title, options: ['Red', 'Blue'], createdAtMs: Date.now() });
+  const states = async () => (await getPushHistoryView()).map((entry) => entry.state);
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    resetOperatorAnswers();
+    preview.on = true;
+    dir = await mkdtemp(join(tmpdir(), 'push-codex-question-'));
+    oldHome = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = dir;
+    closeOverdeckDatabase();
+    createConversation({ name: 'colors', tmuxSession: 'conv-colors', cwd: '/w', title: 'Colors of the page' });
+    history = createPushHistory({ dir });
+    await history.ready();
+    provider = fakeProvider(true);
+    feed = async () => ({ body: [] });
+    startNeedsYouPushService({ readConversationFeed: () => feed(), store: fakeStore().store, providers: [provider], history });
+  });
+  afterEach(async () => {
+    stopNeedsYouPushService();
+    preview.on = false;
+    vi.useRealTimers();
+    closeOverdeckDatabase();
+    if (oldHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = oldHome;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('notifies once, with its title, and opens its card', async () => {
+    ask();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(provider.sent).toEqual([expect.objectContaining({
+      kind: 'question', category: 'question', tag: `auq:${ID}`, title: 'Question · Colors of the page', body: 'Which color?', url: `/m?subject=${ID}`,
+    })]);
+    expect(await states()).toEqual(['open']);
+  });
+
+  it('says nothing about a question from pan ask', async () => {
+    insertAgentQuestion({ ...asker, id: ID, title: 'Mine?', context: 'c', choices: [], recommended: null, careful: false, link: null, allowFreeAnswer: true, createdAtMs: NOW });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(provider.sent).toEqual([]);
+  });
+
+  it('records an answer as answered, also when starting the conversation again takes a minute', async () => {
+    ask();
+    await vi.advanceTimersByTimeAsync(5_000);
+    claimAgentQuestion(ID, 'Blue', Date.now());
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await states()).toEqual(['open']);
+    noteOperatorAnswer(`auq:${ID}`);
+    markAgentQuestionReceived(ID, Date.now());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await states()).toEqual(['answered']);
+    expect(provider.sent).toHaveLength(1);
+  });
+
+  it('records a dismissed one as resolved without an answer', async () => {
+    ask();
+    await vi.advanceTimersByTimeAsync(5_000);
+    endAgentQuestion(ID, 'dismissed', Date.now());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await states()).toEqual(['resolved-without-answer']);
+  });
+
+  it.each([
+    ['answers with an error', async () => ({ body: [], status: 500 })],
+    ['fails', async () => { throw new Error('no feed'); }],
+  ])('still notifies when the conversation feed %s', async (_name, broken) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    feed = broken;
+    ask();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(provider.sent).toHaveLength(1);
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it('stays quiet while its conversation is archived', async () => {
+    archiveConversation('colors');
+    ask();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(provider.sent).toEqual([]);
+  });
+});
+
 describe('the notification of "To approve" (PAN-7881)', () => {
   const NOW = Date.parse('2026-12-29T10:00:00.000Z');
   let dir: string;
@@ -523,6 +621,47 @@ describe('the notification of "To approve" (PAN-7881)', () => {
       v: 1, machine: 'machine-1', kind: 'approval', title: 'Approval · a message', body: 'Mia, Google Chat, Launch room: fix the login page',
       url: '/m?tab=to-approve&entry=m-1', tag: 'msg:m-1', issueId: null, ts: new Date(NOW).toISOString(),
     });
+  });
+
+  it('names the time of a countdown on the phone and in ntfy, without a button, and tells of a try that failed (PAN-8246)', async () => {
+    const counting = { rule: { id: 'p-1', seconds: 30 }, countdown: { endsAt: new Date(NOW + 30_000).toISOString(), seconds: 30 }, stopped: null } as const;
+    pushToApprove([waiting()]);
+    pushToApprove([waiting({ automatic: counting })]);
+    expect(provider.sent.map(({ tag }) => tag)).toEqual(['msg:m-1', 'msg:m-1']);
+    const { buildPhonePushPayload } = await import('../../../../lib/push/native-provider.js');
+    expect(buildPhonePushPayload(provider.sent[1]!, 'machine-1')).toEqual({
+      v: 1, machine: 'machine-1', kind: 'approval', title: 'Approval · a message', body: 'A message goes on in 30 seconds unless you stop it.',
+      url: '/m?tab=to-approve&entry=m-1', tag: 'msg:m-1', issueId: null, ts: new Date(NOW).toISOString(),
+    });
+    // All that ntfy sends.
+    expect(provider.sent[1]!.publicTitle).toBe('Approval · a message goes on in 30 seconds');
+
+    pushToApprove([waiting({ status: 'sending', automatic: { ...counting, countdown: null } })]);
+    const failed = waiting({ lastError: 'Not sent: the project is gone.', automatic: { ...counting, countdown: null, stopped: 'failed' } });
+    pushToApprove([failed]);
+    pushToApprove([failed]);
+    expect(provider.sent.slice(2).map(({ body }) => body)).toEqual(['A message did not go on. It waits for your approval.']);
+    pushToApprove([]);
+    await vi.advanceTimersByTimeAsync(11_000);
+    const view = await getPushHistoryView();
+    expect(view).toHaveLength(3);
+    expect(view.filter(({ state }) => state === 'answered')).toEqual([]);
+    expect(JSON.stringify(view)).not.toMatch(/Mia|login page|Launch room|the project is gone/);
+  });
+
+  it('a countdown of an answer notifies again, and so does one that did not go out (PAN-8410)', () => {
+    const rule = { id: 'o-1', seconds: 30 };
+    const answer = { kind: 'answer', files: 1, outgoing: { person: { id: 'users/2', name: 'Mia' }, waits: null } } as const;
+    const counting = { rule, countdown: { endsAt: new Date(NOW + 30_000).toISOString(), seconds: 30 }, stopped: null } as const;
+    pushToApprove([waiting({ ...answer, automatic: { rule: null, countdown: null, stopped: null } })]);
+    pushToApprove([waiting({ ...answer, automatic: counting })]);
+    pushToApprove([waiting({ ...answer, automatic: counting })]);
+    pushToApprove([waiting({ ...answer, lastError: 'Not sent: budget.csv changed.', automatic: { rule, countdown: null, stopped: 'failed' } })]);
+    expect(provider.sent.map(({ tag, body }) => [tag, body])).toEqual([
+      ['msg:m-1', 'An answer waits for your approval.'],
+      ['msg:m-1', 'An answer goes out in 30 seconds unless you stop it.'],
+      ['msg:m-1', 'An answer did not go out. It waits for your approval.'],
+    ]);
   });
 });
 

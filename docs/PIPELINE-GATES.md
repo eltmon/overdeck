@@ -230,6 +230,18 @@ merge before it stamps any success commit status (PAN-5771; see
   same three bypass variables; `--ui`, `--ui-host`, `--ui-port`, `--debug`,
   `PWDEBUG` and the editor extension's `test-server` sessions skip the queue,
   because a person paces them (PAN-7024).
+- **Typecheck lanes reuse earlier results (PAN-6116).**
+  `scripts/tsc-admitted.mjs` runs each local `--noEmit` lane with
+  `--incremental` and keeps one build-info file for each lane in `.cache/tsc/`
+  of the worktree, so a rerun checks only what changed. CI and the Effect
+  diagnostics lanes always check from scratch (tsc keeps stored plugin findings
+  when only the plugin's options change). A line that starts with
+  `[tsc-cache]` means that the file cannot be written; that lane then checks
+  from scratch and its result is still valid. To start over, delete
+  `.cache/tsc`. A lane checks everything again when a declaration file that it
+  imports changes, so the `@overdeck/contracts` build, which `pretypecheck`
+  runs each time, uses `stableTypeOrdering` to write the same file for the same
+  source.
 - **Gates yield CPU.** Local host gates run as `nice -n 19`, and the whole
   verification worker runs under a systemd user scope with `CPUWeight=20`
   (default), so gates run slower when the dashboard or other agents are busy.
@@ -693,8 +705,8 @@ main's CI treat a commit without a decisive run as "keep looking," not
 #### CI job layout and runner cost (PAN-6765, PAN-7199, PAN-7336)
 
 At most 40 jobs run at once (measured on 2026-12-24; macOS has its own limit). A
-full `CI` run has about 20 jobs and takes about 115 runner minutes, so two or
-three runs at a time fill the limit and every further job waits. A run works in
+full `CI` run has about 29 jobs and takes about 190 runner minutes, so two runs
+at a time fill the limit and every further job waits. A run works in
 two stages:
 
 1. **`dist` builds once.** It runs `npm run build` without the frontend's type
@@ -708,7 +720,9 @@ two stages:
 2. **Every other job needs `dist`** and unpacks its output with
    `.github/actions/restore-build` instead of building again. Add a job that
    needs built files the same way. `clean-install` builds by itself, because
-   the clean build is what it tests.
+   the clean build is what it tests. The action decompresses the archive to a
+   file before `tar` reads it: macOS `tar` runs `zstd` through a pipe that it
+   closes early, and `zstd` then failed at random (PAN-8266).
 
 `build (22)` is a required check on main. It keeps the type check and the CLI
 smoke, and it runs (and fails) when `dist` failed, so it never disappears as a
@@ -731,8 +745,12 @@ check passed and said "false"; any other skip is red.
 the browser specs and the Anywhere AC-1 two-machine test. `test-frontend (N/3)` runs every
 frontend test file except those in `scripts/frontend-test-exclusions.txt`, in
 three shards; the first also runs the desktop suite and the resource-discovery
-benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI", and, for
-how the Playwright shards are balanced, "Frontend Playwright specs in CI".
+benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI".
+
+`test-e2e-shard` runs the frontend Playwright specs in six parts. Its matrix is
+the only place with the number. Measure the specs again when a part takes more
+than 12 minutes; the limit of a part is 20 minutes. See
+[TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
 
 More jobs are not always faster: jobs over the limit wait for a free runner.
 Before you split a job, look for work it repeats.
@@ -867,7 +885,12 @@ already queued, without killing them:
   values recorded for its footprint key, or 2.5 GiB when none exists. The
   estimate is clamped to `memTotal − soft reserve`, so a gate larger than the
   host can hold still starts once memory recovers. Peaks live one file per key
-  in `~/.overdeck/verification-workers/admission/footprints/`.
+  in `~/.overdeck/verification-workers/admission/footprints/`. A typecheck key
+  (`tsc:…`, `chain:typecheck` or `gate:typecheck:…`) also keeps the largest
+  peak of the last 7 days among its 5 (PAN-6116): a typecheck that reuses
+  earlier results needs much less memory than one from scratch, which one a
+  waiter will be is unknown before it starts, and five fast runs in a row must
+  not lower the memory reserved for the next full check.
 - **Keys.** `tsc:<tsconfig path>` for a typecheck lane,
   `vitest:<cwd relative to the repo root, or .>:<suite|named|heavy>` for a
   local Vitest run, `gate:<name>:<raw gate command>` for a verification gate,
@@ -1092,8 +1115,11 @@ already queued, without killing them:
   while gating health reads stay strict, and when no agent runs for the
   issue it lists the stack under a "Stacks Stopped To Free Memory" section
   instead of leaving it out of both that section and Broken Workspace Stacks.
-  To start one by hand: `docker start <names>` (the activity entry prints the
-  exact command).
+  A stack that held a network from Docker's pool gives it back with this stop
+  and loses its containers; the restore then creates the stack again (PAN-8174,
+  [The networks of workspace stacks](WORKSPACES-AND-PROJECTS.md#the-networks-of-workspace-stacks-pan-8174)).
+  To start one by hand: `docker start <names>`, or `pan workspace up <issue>`
+  when the network was given back (the activity entry prints the exact command).
 - **Under CPU pressure (PAN-5520, PAN-7382).** CPU contention slows a gate down
   but does not break it, so pressure limits how many gates run and never stops
   the queue. A gate is *short* when at least 3 of the last 5 runs of its
@@ -1325,6 +1351,16 @@ same-prefix test check that failed with it (`test-…`, `test (…)`,
 `test / …`) ended without a verdict (PAN-6178). This is what failed PAN-6151:
 its first CI run was cancelled at 01:46, the aggregate `test` failed, and the
 re-run went green.
+
+A job that reaches its `timeout-minutes` ends `CANCELLED` too, so it gives no
+verdict on the code. After a red result, `test` says which job that was
+(`scripts/ci/cut-off-jobs.mjs`, PAN-8304): in its log, as an error annotation and
+in the summary of the run, for example
+`test-e2e-shard (3/6): cut off after 20 minutes, 340 of 347 tests had passed, no
+test had failed`. A job without a readable test total, such as `test-shard`, gets
+the sentence up to the minutes. The annotation of GitHub tells a limit from a
+newer push, so `test` says nothing about a job that a newer push cancelled. The
+step does not change the result of `test`.
 
 ### Verification survives a dashboard restart (PAN-4532)
 
@@ -1980,7 +2016,7 @@ numbers that count per issue. Every file is created once and never rewritten.
 | Delivery state | Meaning |
 | --- | --- |
 | `delivered` | The agent's session took the message. |
-| `queued` | The target went on hold during the send. The message is in its mail folder, and nothing delivers it later by itself. |
+| `queued` | The target went on hold during the send. The message is in its mail folder, and the next resume of the agent delivers it ([saved messages](MONITOR-TRANSPORT.md#saved-messages)). |
 | `not-sent` | Nothing arrived; `reason` says why. |
 | `unknown` | No outcome is recorded: the message may have arrived. |
 
@@ -3086,6 +3122,8 @@ Four CI jobs in `.github/workflows/ci.yml` run `scripts/bare-host-smoke.sh`, whi
 
 None of them has `continue-on-error`. A failing one blocks merge through the merge gate's any-failing-check rule (`cloister/pr-facts.ts` marks the PR failed when a completed check concludes anything other than SUCCESS, NEUTRAL or SKIPPED). A job that its `if:` skips reports SKIPPED, which counts as passing, so the macOS filter never strands a PR. `main` has no GitHub branch protection; this rule is what makes the jobs required.
 
+Each of `bare-host-linux`, `bare-host-macos` and the release workflow's `bare-host-macos` uploads its logs as an artifact. `home/.overdeck/logs/dashboard.log` in it is the log of the server that `pan up` started. `server.log` is the second start: the smoke starts that server itself, a few minutes later, on the same home. For a slow or failed first start, read `dashboard.log`.
+
 ### Clean-machine check (PAN-8103)
 
 `clean-machine-linux` runs `scripts/clean-machine-smoke.sh` on every PR and every CI-triggering push to `main`, in two containers without `git`, `jq`, `tmux`, `curl` and `sudo`. The `npx` case starts the packed `@overdeck/core` in `node:22-slim`; the `desktop` case starts the server as the desktop app does in `debian:12-slim`, where no `node` is on `PATH`. Overdeck must get its tools by itself ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)). Then the first conversation is created over HTTP, and its text must reach a fake `claude` that runs the registered `SessionStart` hooks. It blocks merge in the same way as the bare-host checks. Run it locally with a tarball from `npm pack`; it needs Docker.
@@ -3620,8 +3658,8 @@ Auto-resume is intentionally suppressible:
     agent row lists. A close that fails is reported by `pan pause` (exit 1)
     and in the dashboard response (`warnings`), never as a stop.
   - Stops them with cause `'system'`. `'operator'` would set `stoppedByUser`
-    on each one, and `messageAgent` answers that gate by queueing mail that
-    nothing drains. The hold is the issue gate (`getIssuePause`) instead.
+    on each one, and `messageAgent` answers that gate by saving mail for
+    the next resume. The hold is the issue gate (`getIssuePause`) instead.
     `messageAgent` reads it and queues, rather than resumes, a message to a
     reviewer the pause stopped (listed in `pauseStoppedAgents`) while the
     issue is paused. Other roles, other reviewers, and an issue whose pause
@@ -3937,9 +3975,10 @@ Auto-resume is intentionally suppressible:
   on a cooldown or attempts-exhausted refusal. Before PAN-6748 the route dropped
   it and every retry read "No Docker containers found". A rebuild that Docker
   refused for a full bridge network pool spends no attempt and starts no
-  cooldown (`workspace-stack-spawn-gate.ts`), and its refusal adds the fix: free
-  a network by bringing down an idle workspace stack, or widen
-  `default-address-pools` in `/etc/docker/daemon.json`. Three such failures used
+  cooldown (`workspace-stack-spawn-gate.ts`), and its refusal adds the fix: stop
+  a workspace that you do not need. New stacks take a subnet of their own and do
+  not need the pool (PAN-8174), so this happens only when that subnet could not
+  be created. Three such failures used
   to spend the attempt cap until the dashboard restarted; now the first retry
   after a network frees rebuilds and starts the work agent. The gate reads the
   daemon's error rather than counting networks: Docker skips subnets that
@@ -3950,6 +3989,14 @@ Auto-resume is intentionally suppressible:
   or Docker still refuses. A rebuild failure after a stack was already brought
   down keeps its attempt and its cooldown, so retries cannot bring down stack
   after stack.
+- **Work without containers (PAN-8174):** with
+  `workspace.docker.work_without_containers: true` in the project's entry of
+  `projects.yaml`, a failed, cooled-down or exhausted rebuild does not refuse a
+  `work` start. The gate falls back to the host as it does for the other roles,
+  and the spawn route goes on instead of answering 422. The low-disk hold and
+  every refusal that the gate throws still refuse the start. See
+  [WORKSPACES-AND-PROJECTS.md](WORKSPACES-AND-PROJECTS.md#idle-workspace-containers-pan-5250),
+  "Configuration".
 - **The check after a rebuild reads a new container list (PAN-7059):** the
   stack health gate reads the shared `docker ps` snapshot, which the Docker
   collector refreshes every few seconds. After the spawn-time rebuild, the spawn
@@ -4511,9 +4558,9 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.skipped-merged` | `cloister/review-merged-skip.ts` `recordReviewSkippedAsMerged`, when the review-request door's dispatch was refused because the branch's PR is merged and the branch carries no open follow-up PR (PAN-5851); the owed dispatch is cleared (`data.reason`). Terminal: no deacon-lite routine re-requests it |
 | `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. With `data.noAnswer` (PAN-7593: the forge did not answer the push or the look for the pull request) it is retried each time, and `data.nextTryAt` says about when; nobody has to act, so it never needs you. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
-| `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through (`data.reason`, `head`, `prUrl`; `refusal: 'workflow-files'` with `files` when GitHub does not let Overdeck write a workflow file), and `journalQueueDrop` for a dropped queue entry |
+| `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through (`data.reason`, `head`, `prUrl`; `refusal: 'workflow-files'` with `files` when GitHub does not let Overdeck write a workflow file, `refusal: 'unreviewed-workspace'` when the workspace is not at the reviewed head, PAN-8279), and `journalQueueDrop` for a dropped queue entry |
 | `merge.retrying` | `cloister/merge-retry.ts`, once per wait for a reason that passes by itself (`data.passing`, `since`, `where`); `settled: true` ends the wait when the gate answered. Notifies nobody (PAN-7580) |
-| `merge.repair-requested` | `cloister/merge-refusal-repair.ts`, when the agent was asked to merge `main` because of a workflow file, once per head (`data.head`, `agentId`). Notifies nobody |
+| `merge.repair-requested` | `cloister/merge-refusal-repair.ts`, when the agent was asked to merge `main` because of a workflow file, or to settle a workspace that is not at the reviewed head (PAN-8279), once per head (`data.head`, `agentId`). Notifies nobody |
 | `merge.refusal-escalated` | the same module, once per refusal that needs a person: no agent can be reached, or nothing moved for 45 minutes (`data.head`, `reason`). See [When GitHub refuses a merge](MERGE-WORKFLOW.md#when-github-refuses-a-merge-pan-7580) |
 | `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" (for a non-GitHub-tracked issue merged by hand, the lifecycle is started by the out-of-band merge sweep, PAN-5967). `data.checksPassedAt` (epoch ms, PAN-7616) is when the last check of the merged head ended; it is left out when the check rows could not be read, and it never holds up the merge. The step times of an issue read it ([Issue times](DASHBOARD-ARCHITECTURE.md#issue-times-pan-7616)) |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
@@ -4536,7 +4583,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `operator.decision-answered` | the dashboard answer route, a delivered dashboard message, or a delivered `pan tell` to the asking agent |
 | `operator.decision-withdrawn` | `pan ask --withdraw` |
 | `stack.reclaimed` | `services/stack-reclaim-service.ts`, just before it stops a parked issue's containers for a starved gate queue (source `stack-reclaim`; `data.containers`, `containerIds`, `services`, `composeProject`, `memoryBytes`, `reason: 'gate-starvation'`, `episodeSince`, `head { gateName, issueId? }`) (PAN-5623) |
-| `stack.restored` | `workspace/stack-restore.ts` `restoreReclaimedStack`, after it starts the reclaimed containers again (source `stack-restore:<trigger>`; trigger `turn` from the reclaim service, `spawn` from `workspace-stack-spawn-gate.ts` and the spawn route, `verification` from `verification-runner.ts`; `data.containers`, `started`, `alreadyRunning`, `missing`, `refused`, `trigger`, `reclaimedAt`) (PAN-5623) |
+| `stack.restored` | `workspace/stack-restore.ts` `restoreReclaimedStack`, after it starts the reclaimed containers again (source `stack-restore:<trigger>`; trigger `turn` from the reclaim service, `spawn` from `workspace-stack-spawn-gate.ts` and the spawn route, `verification` from `verification-runner.ts`; `data.containers`, `started`, `alreadyRunning`, `missing`, `refused`, `trigger`, `reclaimedAt`; `recreated: true` when the stack had no container left and was created again, PAN-8174) (PAN-5623) |
 | `workspace.adopted` | `cloister/pr-workspace-adoption.ts` `adoptPrWorkspace`, after it creates the pipeline workspace on an outside PR's head (`data.prNumber`, `headSha`, `repo`) |
 | `workspace.adoption-failed` | the same function and `preflightPrAdoption`, at the moment of every refusal once the owning project is known (PAN-5932), in the canonical workspace path, creating a metadata-only directory there when no workspace exists; also `cloister/pr-adoption-review.ts` when the review does not start after a successful adoption (`data.reason`, `detail`, `fix`) |
 | `members.adopted` | `workspace-manager/member-adopt.ts` `adoptIssueMemberPrs`, in the home workspace after it adopts existing PRs as members of a spanning issue (`data.members`: `key`, `prNumber`, `branch`, `headSha`); the out-of-band merge sweep accepts it where it otherwise needs `review.requested`, so PRs merged on their forges close the issue (PAN-6983) |
@@ -5950,6 +5997,40 @@ run 2, 4, 8 and 16 minutes apart, then every 20 minutes. Each one POSTs
 `guardrailAcknowledgedWarnings` (tight RAM, high agent count; PAN-4710), so a
 success spends the operator's auto-start consent exactly as the first attempt
 would have.
+
+When the workspace's containers refuse the second retry too (`skipReason:
+'stack-unhealthy'`), `retryOne` writes one row into Needs you: "Docker has no
+free network for this workspace, so the work has not started. Overdeck keeps
+trying.", or "Its containers did not come up, …" for another container fault
+(PAN-8174). The raw error is in the row's details. The `handoff.retried` entry
+carries `announced: true` and `announcedReason` (`docker-network` or
+`containers`), and later entries of the hand-off keep them.
+
+What a later refused retry does to a row that is shown (PAN-8269):
+
+| `skipReason` of the retry | Row |
+|---|---|
+| `stack-unhealthy`, the announced reason | stays, nothing is sent |
+| `stack-unhealthy`, the other reason, or an entry without `announcedReason` | replaced under the same id |
+| `start-in-flight`, `unreachable` | stays: they say nothing about the cause |
+| `guardrails`, `provider-down`, `spawn-failed` | taken out |
+
+The spawn route checks the guardrails before the containers, so a guardrail
+refusal does not prove that Docker has room. The row goes anyway: it names a cause
+that is not the current one. The next container refusal writes it again. A
+replacement or a removal that was not delivered changes nothing in the journal, so
+the next retry sends it again.
+
+The retries go on. A started work agent or a stand-down takes the row out; a
+stand-down is journaled only once the row is out, so a failed delivery is tried
+again. A newer hand-off entry that arrives while a stand-down or a refused retry is
+under way stays the last one: nothing is appended after it. A guardrail refusal
+writes no row of its own, because it clears by itself. From the first refusal on,
+the ticket, the epic page and the Flywheel board say "Waits for room in Docker"
+when the error is a full pool (`waitsFor: 'docker-network'` on the derived
+`workStart`). While the Deacon is frozen, the board adds "held while the Deacon is
+frozen" and names no retry time.
+
 The retried spawn runs on the operator's `pan start --model` from planning
 time (PAN-3022) — the retry carries no model of its own, so it reads the
 consent record's `workModel` and spends it along with the rest of the claim.
@@ -5989,6 +6070,9 @@ operator to run `pan start`. The give-up message names the deferral's own
 reason — "spawn guardrails still refused the work agent" for `'guardrails'`,
 "the workspace docker stack is still unhealthy" for `'stack-unhealthy'` —
 preferring the last retry's own recorded error when one is present (PAN-4399).
+After a container refusal it uses the texts of the Needs you row instead and
+ends with "Overdeck stopped trying. Start it again when there is room."
+(PAN-8174).
 
 ## Software factory pilot (PAN-6523)
 

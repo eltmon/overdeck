@@ -296,6 +296,9 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
   })
 
   it('renders the next step and the Actions menu with grouped overflow and no empty Danger disclosure', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'changes-requested' } },
+    } as Parameters<typeof useDashboardStore.setState>[0])
     const { container } = renderMissionControl()
 
     // PAN-6327 D-3: a running work agent has no next step in the header.
@@ -317,6 +320,14 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
     expect(screen.queryByTestId('issue-action-disabled-resetIssue')).toBeNull()
     expect(screen.queryByTestId('issue-action-resetIssue')).toBeNull()
     expect(screen.queryByTestId('issue-action-disabled-merge')).toBeNull()
+  })
+
+  it('has the force rows under Danger while its pull request is open and not ready (PAN-8036)', () => {
+    const { container } = renderMissionControl()
+    fireEvent.click(screen.getByTestId('issue-action-overflow-button'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Danger' }))
+    const danger = container.querySelector('[data-issue-action-section="danger"]')!
+    expect([...danger.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(['Force approve…', 'Force merge…'])
   })
 
   it('lists Open pull request in the Actions menu while a work agent runs', () => {

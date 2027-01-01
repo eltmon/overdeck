@@ -2,18 +2,23 @@
  * The one table of the tools Overdeck downloads by itself (PAN-8103): version, source, size, sha256
  * and license. `install.ts` refuses every byte that does not match its row. How to raise a pin, and
  * how to publish a new static Git for Linux: docs/MANAGED-TOOLS.md, which repeats this table.
+ *
+ * Windows (PAN-8131) has rows for the tools that it needs, for x64 only: Windows on ARM runs them by
+ * emulation, and the app reports `x64` there.
  */
-export type ManagedToolPlatform = 'linux-x64' | 'linux-arm64' | 'darwin-x64' | 'darwin-arm64';
-export type ManagedTool = 'node' | 'git' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy';
+export type ManagedToolPlatform = 'linux-x64' | 'linux-arm64' | 'darwin-x64' | 'darwin-arm64' | 'win32-x64';
+export type ManagedTool = 'node' | 'git' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy' | 'agy';
 
 export interface ManagedToolAsset {
   url: string;
   bytes: number;
   sha256: string;
-  /** `none`: the download is the binary itself. */
-  archive: 'none' | 'tar.gz' | 'zip';
+  /** `none`: the download is the binary itself. `7z-exe`: PortableGit, a program that unpacks itself. */
+  archive: 'none' | 'tar.gz' | 'zip' | '7z-exe';
   /** Command name → its path inside the archive. */
   links: Record<string, string>;
+  /** Where the source is, for a license that asks for an offer of it. Lands beside the tool as `SOURCE.txt`. */
+  sourceOffer?: string;
 }
 
 export interface ManagedToolSpec {
@@ -37,6 +42,13 @@ const nodeAsset = (platform: ManagedToolPlatform, bytes: number, sha256: string)
     links: { node: `${folder}/bin/node`, npm: `${folder}/bin/npm`, npx: `${folder}/bin/npx` },
   };
 };
+const windowsNodeAsset = (bytes: number, sha256: string): ManagedToolAsset => ({
+  url: `https://nodejs.org/dist/v${NODE}/node-v${NODE}-win-x64.zip`,
+  bytes,
+  sha256,
+  archive: 'zip',
+  links: { node: `node-v${NODE}-win-x64/node.exe` },
+});
 
 const GIT = '2.56.1';
 const macGitAsset = (arch: 'x64' | 'arm64', bytes: number, sha256: string): ManagedToolAsset => ({
@@ -56,6 +68,29 @@ const linuxGitAsset = (arch: 'x86_64' | 'aarch64', bytes: number, sha256: string
   links: { git: 'bin/git' },
 });
 
+/** PortableGit, not MinGit: MinGit has no `bash.exe`, and the panes run Git Bash. */
+const windowsGitAsset = (build: number, bytes: number, sha256: string): ManagedToolAsset => {
+  const release = `v${GIT}.windows.${build}`;
+  return {
+    url: `https://github.com/git-for-windows/git/releases/download/${release}/PortableGit-${GIT}.${build}-64-bit.7z.exe`,
+    bytes,
+    sha256,
+    archive: '7z-exe',
+    links: { git: 'cmd/git.exe' },
+    sourceOffer: `Git for Windows ${GIT}.${build} is free software under the GNU General Public License, version 2; see
+LICENSE.txt and the folders usr/share/licenses and ucrt64/share/licenses.
+
+Its complete source is at
+https://github.com/git-for-windows/git/releases/tag/${release},
+and that of the tools with it at
+https://github.com/git-for-windows/MSYS2-packages and
+https://github.com/git-for-windows/MINGW-packages.
+
+If you cannot get it there, ask at https://github.com/eltmon/overdeck/issues and we send it to you.
+`,
+  };
+};
+
 const TMUX = '3.8a';
 const tmuxAsset = (name: string, bytes: number, sha256: string): ManagedToolAsset => ({
   url: `https://github.com/tmux/tmux-builds/releases/download/v${TMUX}/tmux-${TMUX}-${name}.tar.gz`,
@@ -73,6 +108,14 @@ const herdrAsset = (name: string, bytes: number, sha256: string): ManagedToolAss
   archive: 'none',
   links: { herdr: 'herdr' },
 });
+/** `herdr.exe` needs the ConPTY files that lie beside it in the zip. */
+const windowsHerdrAsset = (bytes: number, sha256: string): ManagedToolAsset => ({
+  url: `https://github.com/herdrdev/herdr/releases/download/v${HERDR}/herdr-windows-x86_64.zip`,
+  bytes,
+  sha256,
+  archive: 'zip',
+  links: { herdr: 'herdr.exe' },
+});
 
 const GH = '2.108.0';
 const ghAsset = (name: string, archive: 'tar.gz' | 'zip', bytes: number, sha256: string): ManagedToolAsset => ({
@@ -81,6 +124,10 @@ const ghAsset = (name: string, archive: 'tar.gz' | 'zip', bytes: number, sha256:
   sha256,
   archive,
   links: { gh: `gh_${GH}_${name}/bin/gh` },
+});
+const windowsGhAsset = (bytes: number, sha256: string): ManagedToolAsset => ({
+  ...ghAsset('windows_amd64', 'zip', bytes, sha256),
+  links: { gh: 'bin/gh.exe' },
 });
 
 const GLAB = '1.141.0';
@@ -118,6 +165,23 @@ const cliproxyAsset = (name: string, bytes: number, sha256: string): ManagedTool
   archive: 'tar.gz',
   links: { cliproxy: 'cli-proxy-api' },
 });
+const windowsCliproxyAsset = (bytes: number, sha256: string): ManagedToolAsset => ({
+  url: `https://github.com/router-for-me/CLIProxyAPI/releases/download/v${CLIPROXY}/CLIProxyAPI_${CLIPROXY}_windows_amd64.zip`,
+  bytes,
+  sha256,
+  archive: 'zip',
+  links: { cliproxy: 'cli-proxy-api.exe' },
+});
+
+/** Google's program for a Google account. Each archive holds one file, called `antigravity`. */
+const AGY = '1.6.7';
+const agyAsset = (name: string, archive: 'tar.gz' | 'zip', bytes: number, sha256: string): ManagedToolAsset => ({
+  url: `https://github.com/google-antigravity/antigravity-cli/releases/download/${AGY}/agy_cli_${name}.${archive}`,
+  bytes,
+  sha256,
+  archive,
+  links: { agy: archive === 'zip' ? 'antigravity.exe' : 'antigravity' },
+});
 
 export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
   node: {
@@ -130,6 +194,7 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'linux-arm64': nodeAsset('linux-arm64', 58_151_492, 'b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8'),
       'darwin-x64': nodeAsset('darwin-x64', 54_598_457, '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272'),
       'darwin-arm64': nodeAsset('darwin-arm64', 53_188_409, 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14'),
+      'win32-x64': windowsNodeAsset(37_858_374, '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc'),
     },
   },
   git: {
@@ -143,6 +208,7 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'linux-arm64': linuxGitAsset('aarch64', 16_779_460, '77b72dd87ec7fa46da97de08956ef8e49ea5b06d821cf73de29949d38edd8c03'),
       'darwin-x64': macGitAsset('x64', 67_474_483, '4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4'),
       'darwin-arm64': macGitAsset('arm64', 63_505_301, '50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a'),
+      'win32-x64': windowsGitAsset(2, 69_576_064, '61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391'),
     },
   },
   tmux: {
@@ -165,6 +231,7 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'linux-arm64': herdrAsset('linux-aarch64', 27_900_752, '17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c'),
       'darwin-x64': herdrAsset('macos-x86_64', 24_367_600, '5fb0a908ec7f6745e3e245738b06bfad56c46391c391ab3c0955fbead01f1369'),
       'darwin-arm64': herdrAsset('macos-aarch64', 22_536_176, 'fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2'),
+      'win32-x64': windowsHerdrAsset(10_037_141, 'd2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf'),
     },
   },
   gh: {
@@ -176,6 +243,7 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'linux-arm64': ghAsset('linux_arm64', 'tar.gz', 13_866_349, '46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02'),
       'darwin-x64': ghAsset('macOS_amd64', 'zip', 15_944_025, '6cbee34b495083414c5d24539741b1cd0628ac96f8ee1007ca205f1a4a3f50c4'),
       'darwin-arm64': ghAsset('macOS_arm64', 'zip', 14_320_655, '1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509'),
+      'win32-x64': windowsGhAsset(15_420_133, 'fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7'),
     },
   },
   glab: {
@@ -219,6 +287,19 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'linux-arm64': cliproxyAsset('linux_aarch64', 23_309_960, '71e796e0dad314523d07709e4aee970e471bb64ad352c9377c617652fb76f3ce'),
       'darwin-x64': cliproxyAsset('darwin_amd64', 25_841_121, '0f225d9c93e7790bcfac434f49fa9bd091c53c699ff6e373bb41d7192cc04c2a'),
       'darwin-arm64': cliproxyAsset('darwin_aarch64', 23_836_464, '7e6bb4a0342c96f309cd740471d5d91632b3c92144fa71d7e95a76dd3b4e6f5a'),
+      'win32-x64': windowsCliproxyAsset(26_161_733, '2abb04e065b2c399b3610a6bc19e155589dd704d6d8ea63c129917d8ebd08ca9'),
+    },
+  },
+  agy: {
+    label: 'Antigravity',
+    version: AGY,
+    license: 'Google Terms of Service',
+    assets: {
+      'linux-x64': agyAsset('linux_x64', 'tar.gz', 134_345_772, '5b977614001ccb9463753b89073c78ad2a38cb1f28f411512f9f1764e8d7f597'),
+      'linux-arm64': agyAsset('linux_arm64', 'tar.gz', 123_202_706, '64e6b4a11b351e6b9a7bdd17763671cc0ed1bb49a439c2d0395d6057981b1200'),
+      'darwin-x64': agyAsset('mac_x64', 'tar.gz', 123_151_297, 'b3849ce9db530a0191da8c5ff6c4a4c58e2a31bb1fe3631dba3af107ac4c8dd5'),
+      'darwin-arm64': agyAsset('mac_arm64', 'tar.gz', 114_588_436, 'b73ec87ea168deea833c903494dfb0db6b5cbf8c0611f9525ccaabd604d801b8'),
+      'win32-x64': agyAsset('windows_x64', 'zip', 114_195_538, 'e2b0df191173af0652a2afe3e7007a5c191b1099f50161a0f724c10c0f40663c'),
     },
   },
 };

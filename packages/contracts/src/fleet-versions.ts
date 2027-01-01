@@ -82,7 +82,8 @@ export interface FleetVersionRow {
   peerVersion: string | null
   report: MachineVersionsReport | null
   updateSupported: boolean
-  install: { version: string; on: "this-machine" | "peer"; command: string } | null
+  /** `mayBeMissing` (PAN-8413): nothing is known about whether npm has `version`. */
+  install: { version: string; on: "this-machine" | "peer"; command: string; mayBeMissing?: boolean } | null
   error: string | null
 }
 

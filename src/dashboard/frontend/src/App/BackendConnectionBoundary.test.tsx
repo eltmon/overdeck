@@ -107,6 +107,14 @@ describe('BackendConnectionBoundary', () => {
     expect(firstLoadScreen()?.textContent).toContain('docs/DASHBOARD-AUTH.md');
   });
 
+  // PAN-8315: the first screen says it in its own words, without the name of a file.
+  it.each([{ serverReachable: false }, { sessionAuthFailed: true }, { restarting: true }])('leaves %o to a page with its own notice', (outage) => {
+    useConnectionState.setState({ hasSnapshot: false, streamLive: false, lastLiveAt: null, ...outage });
+    render(<BackendConnectionBoundary ownNotice><div data-testid="app-content">app</div></BackendConnectionBoundary>);
+    expect(screen.getByTestId('app-content')).toBeVisible();
+    expect(firstLoadScreen()).toBeNull();
+  });
+
   it('renders children without a snapshot while only live updates are delayed', () => {
     useConnectionState.setState({ hasSnapshot: false, streamLive: false, lastLiveAt: null });
     render(

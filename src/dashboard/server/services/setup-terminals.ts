@@ -3,10 +3,12 @@
  * table: a tool's own login, or the package manager's command for bubblewrap, where the user types the
  * password. No request text reaches a command.
  */
+import { agySignInCommand } from '../../../lib/antigravity-auth.js';
 import { invalidateAntigravityServedModels } from '../../../lib/antigravity-served-models.js';
 import { resolveExecutable } from '../../../lib/harness-binary.js';
 import { bubblewrapInstallCommand, BUBBLEWRAP_GENERIC_STEP } from '../../../lib/isolation-prereqs/bubblewrap.js';
 import { shellQuote } from '../../../lib/shell-quote.js';
+import { bashPathEntry } from '../../../lib/windows/git-bash.js';
 import { isHeadlessAuthHost, startAuthTerminal } from '../routes/codex-auth.js';
 import { signInCommand } from '../routes/plan-usage-accounts.js';
 
@@ -18,6 +20,7 @@ export interface SetupTerminalDeps {
   bubblewrapCommand: () => Promise<string>;
   open: typeof startAuthTerminal;
   headless: () => boolean;
+  platform: NodeJS.Platform;
 }
 
 const defaultDeps: SetupTerminalDeps = {
@@ -25,21 +28,20 @@ const defaultDeps: SetupTerminalDeps = {
   bubblewrapCommand: () => bubblewrapInstallCommand(),
   open: startAuthTerminal,
   headless: isHeadlessAuthHost,
+  platform: process.platform,
 };
 
 /**
  * Command line after the binary. `pi` signs in to OpenAI, the one provider whose sign-in Overdeck checks for Pi;
  * Pi writes it to the file `pi-codex-auth.ts` reads.
  */
-function loginArguments(id: Exclude<SetupTerminal, 'bubblewrap'>, headless: boolean): string {
+function loginArguments(id: Exclude<SetupTerminal, 'bubblewrap' | 'agy'>, headless: boolean): string {
   switch (id) {
     case 'claude':
     case 'codex':
       return signInCommand(id, 'native', headless)!.slice(id.length + 1);
     case 'grok':
       return 'login';
-    case 'agy':
-      return headless ? 'login --no-browser' : 'login';
     case 'pi':
       return headless ? 'auth login openai-codex --no-browser' : 'auth login openai-codex';
     case 'gh':
@@ -54,8 +56,16 @@ async function commandOf(id: SetupTerminal, deps: SetupTerminalDeps): Promise<{ 
   }
   const path = await deps.resolve(id);
   if (path === null) return { error: `${id} is not installed` };
-  if (id === 'agy') invalidateAntigravityServedModels();
-  return { command: `${shellQuote(path)} ${loginArguments(id, deps.headless())}` };
+  if (id === 'agy') {
+    invalidateAntigravityServedModels();
+    try {
+      return { command: await agySignInCommand(path, { headless: deps.headless(), platform: deps.platform }) };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  // On Windows the command runs in Git Bash.
+  return { command: `${shellQuote(bashPathEntry(path, deps.platform))} ${loginArguments(id, deps.headless())}` };
 }
 
 /** The window closes when its command ends, so a failure waits until the user has read it. */

@@ -215,14 +215,14 @@ describe('SlackInstallHost install (PAN-6141 WI-5)', () => {
     expect(edited.body['allowlist']).toEqual([{ id: 'U2', name: 'Bo' }]);
   });
 
-  it('another account replaces the install: the old account hears of it, and the allowlist and threads reset', async () => {
+  it('another account replaces the install: the allowlist and threads reset, and the old account hears of it last', async () => {
     const t = await installed();
     await post(t, INSTALL_PATHS.allowlist, { add: [{ id: 'U2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
     t.db.prepare('INSERT INTO slack_threads (key, at) VALUES (?, ?)').run('C1-1700000000_000100', NOW);
     t.accountCalls.length = 0;
     expect((await post(t, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2 }))).status).toBe(200);
-    expect(t.accountCalls.map((c) => [c.doId, c.path])).toEqual([[ACCOUNT_A, '/integration-removed'], [ACCOUNT_B, '/integration-installed']]);
-    expect(t.accountCalls[0]?.body).toEqual({ provider: 'slack', workspaceId: 'T1' });
+    expect(t.accountCalls.map((c) => [c.doId, c.path])).toEqual([[ACCOUNT_B, '/integration-installed'], [ACCOUNT_A, '/integration-removed']]);
+    expect(t.accountCalls[1]?.body).toEqual({ provider: 'slack', workspaceId: 'T1' });
     expect(count(t.db, 'allowlist')).toBe(0);
     expect(count(t.db, 'slack_threads')).toBe(0);
   });
@@ -239,6 +239,114 @@ describe('SlackInstallHost install (PAN-6141 WI-5)', () => {
     for (const over of [{ accessToken: '' }, { workspaceId: 'T 1' }, { accountDoId: 'nope' }, { installer: { id: 'U1' } }]) {
       expect((await post(t, INSTALL_PATHS.install, installBody(over))).status, JSON.stringify(over)).toBe(400);
     }
+  });
+});
+
+/** Every way the account DO can fail to take a new install. */
+const PUBLISH_FAILURES: Array<[string, () => Response]> = [
+  ['answers 500', () => jsonAnswer({ error: 'boom' }, 500)],
+  ['cannot be reached', () => { throw new Error('stub down'); }],
+];
+
+/** Every row of every table of the install object. */
+function contents(db: DatabaseSync): Record<string, unknown[]> {
+  return Object.fromEntries(['install', 'allowlist', 'seen_deliveries', 'slack_threads'].map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]));
+}
+
+/** Lets pending promise chains run without any wall-clock delay. */
+async function settle(turns = 20): Promise<void> {
+  for (let i = 0; i < turns; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+/** An install of ACCOUNT_A with a person on its allowlist and a bound thread. */
+async function inUse(): Promise<Setup> {
+  const t = await installed();
+  await post(t, INSTALL_PATHS.allowlist, { add: [{ id: 'U2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+  t.db.prepare('INSERT INTO slack_threads (key, at) VALUES (?, ?)').run('C1-1700000000_000100', NOW);
+  return t;
+}
+
+/** Holds the account DO's answer to the next publish: `asked` resolves when it is asked, `release` lets it take the install. */
+function holdPublish(t: Setup): { asked: Promise<void>; release: () => void } {
+  let release!: () => void;
+  const answer = new Promise<Response>((resolve) => { release = () => resolve(jsonAnswer({ ok: true })); });
+  const asked = new Promise<void>((resolve) => {
+    t.accountAnswer['/integration-installed'] = () => {
+      resolve();
+      return answer;
+    };
+  });
+  return { asked, release };
+}
+
+describe('SlackInstallHost when an account cannot be told (PAN-7695 WI-1)', () => {
+  const NEW_TOKEN = ['xoxb', 'test', '2'].join('-');
+
+  it.each(PUBLISH_FAILURES)('a first install whose account %s leaves no row in any table', async (_name, failure) => {
+    const t = setup();
+    t.accountAnswer['/integration-installed'] = failure;
+    expect(await post(t, INSTALL_PATHS.install, installBody())).toEqual({ status: 502, body: { error: 'publish_failed', kept: false } });
+    expect(contents(t.db)).toEqual({ install: [], allowlist: [], seen_deliveries: [], slack_threads: [] });
+  });
+
+  it.each(PUBLISH_FAILURES)('a reinstall whose account %s keeps the earlier install as it was', async (_name, failure) => {
+    const t = await inUse();
+    const before = contents(t.db);
+    t.accountAnswer['/integration-installed'] = failure;
+    t.clock.now = NOW + 60_000;
+    const again = installBody({ environmentId: ENV_2, installer: { id: 'U2', name: 'Bo' }, accessToken: NEW_TOKEN });
+    expect(await post(t, INSTALL_PATHS.install, again)).toEqual({ status: 502, body: { error: 'publish_failed', kept: true } });
+    expect(contents(t.db)).toEqual(before);
+    expect((await post(t, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A)).body).toMatchObject({ accessToken: BOT_TOKEN });
+  });
+
+  it('a takeover whose new account fails tells the first account nothing and keeps its install', async () => {
+    const t = await inUse();
+    const before = contents(t.db);
+    t.accountAnswer['/integration-installed'] = () => jsonAnswer({ error: 'boom' }, 500);
+    expect((await post(t, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2 }))).body).toEqual({ error: 'publish_failed', kept: true });
+    expect(t.accountCalls.map((c) => c.path)).not.toContain('/integration-removed');
+    expect(contents(t.db)).toEqual(before);
+  });
+
+  it('a takeover succeeds when only the first account cannot be told', async () => {
+    const t = await inUse();
+    t.accountAnswer['/integration-removed'] = () => jsonAnswer({ error: 'boom' }, 500);
+    expect(await post(t, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2 }))).toEqual({ status: 200, body: { ok: true } });
+    expect(installRow(t.db)).toMatchObject({ account_do_id: ACCOUNT_B });
+    expect([count(t.db, 'allowlist'), count(t.db, 'slack_threads')]).toEqual([0, 0]);
+  });
+
+  it('requests that arrive while the account takes the install wait for the new record', async () => {
+    const t = setup();
+    const publish = holdPublish(t);
+    const installing = post(t, INSTALL_PATHS.install, installBody());
+    await publish.asked;
+    const status = post(t, INSTALL_PATHS.status, {}, ACCOUNT_A);
+    const token = post(t, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A);
+    const allowlist = post(t, INSTALL_PATHS.allowlist, { add: [{ id: 'U2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    await settle();
+    publish.release();
+    expect((await installing).status).toBe(200);
+    expect(await status).toMatchObject({ status: 200, body: { workspaceId: 'T1', environmentId: ENV_1, installedAt: NOW } });
+    expect(await token).toMatchObject({ status: 200, body: { accessToken: BOT_TOKEN } });
+    expect((await allowlist).status).toBe(200);
+  });
+
+  it('a late app_uninstalled that meets a reinstall is stale and deletes nothing', async () => {
+    const t = await inUse();
+    t.clock.now = NOW + 60_000;
+    const publish = holdPublish(t);
+    const reinstalling = post(t, INSTALL_PATHS.install, installBody({ accessToken: NEW_TOKEN }));
+    await publish.asked;
+    // Newer than the first install, older than the reinstall.
+    const late = post(t, INSTALL_PATHS.revoked, { eventTimeMs: NOW + 30_000 });
+    await settle();
+    publish.release();
+    expect((await reinstalling).status).toBe(200);
+    expect(await late).toEqual({ status: 200, body: { outcome: 'stale' } });
+    expect(t.accountCalls.map((c) => c.path)).not.toContain('/integration-removed');
+    expect((await post(t, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A)).body).toMatchObject({ accessToken: NEW_TOKEN });
   });
 });
 
@@ -369,7 +477,7 @@ describe('SlackInstallHost removal (PAN-6141 D-10, D-12)', () => {
   it('uninstall with revoke calls apps.uninstall and deletes the install and its threads', async () => {
     const t = await installed();
     seed(t);
-    expect(await post(t, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true } });
+    expect(await post(t, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true, installedAt: NOW } });
     expect(t.slackCalls).toEqual([
       { method: 'apps.uninstall', auth: `Bearer ${BOT_TOKEN}`, body: { client_id: 'slack-client-id', client_secret: 'slack-client-secret' } },
     ]);
@@ -380,7 +488,7 @@ describe('SlackInstallHost removal (PAN-6141 D-10, D-12)', () => {
     const t = await installed();
     expect(await post(t, INSTALL_PATHS.uninstall, { environmentId: ENV_2, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: false } });
     expect(count(t.db, 'install')).toBe(1);
-    expect(await post(t, INSTALL_PATHS.uninstall, { environmentId: ENV_1, revoke: false }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true } });
+    expect(await post(t, INSTALL_PATHS.uninstall, { environmentId: ENV_1, revoke: false }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true, installedAt: NOW } });
     expect(t.slackCalls).toEqual([]);
     expect(count(t.db, 'install')).toBe(0);
   });
@@ -388,7 +496,7 @@ describe('SlackInstallHost removal (PAN-6141 D-10, D-12)', () => {
   it('a failed apps.uninstall still deletes the install', async () => {
     const t = await installed();
     t.slackAnswers['apps.uninstall'] = [new Error('offline')];
-    expect((await post(t, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).body).toEqual({ ok: true, removed: true });
+    expect((await post(t, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).body).toEqual({ ok: true, removed: true, installedAt: NOW });
     expect(count(t.db, 'install')).toBe(0);
   });
 });

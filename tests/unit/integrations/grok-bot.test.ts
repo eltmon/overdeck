@@ -13,6 +13,7 @@ import {
   PUBLIC_MCP_PLACEHOLDER_URL,
 } from '../../../src/dashboard/frontend/src/components/Settings/anywhere/botSnippets';
 import { registrationFor, registrationLines } from '../../../src/lib/mcp/connector/connect-output.js';
+import { CORE_PIN } from './core-pin.js';
 
 // PAN-4956 W-INT4 WI-2 (AC-2), WI-5 (AC-5): the Grok Bot plugin manifest, mcp.json, LICENSE,
 // README, and a package-wide secret scan.
@@ -31,8 +32,6 @@ const readmePath = new URL('../../../integrations/grok-bot/README.md', import.me
 // The committed mcp.json text: one overdeck server at `url`, two-space JSON, trailing newline.
 const mcpJsonText = (url: string): string => `${JSON.stringify({ mcpServers: { overdeck: { url } } }, null, 2)}\n`;
 const grokBotDir = fileURLToPath(new URL('../../../integrations/grok-bot/', import.meta.url));
-// PAN-5486: the release flow stamps the pin from the root package.json version.
-const ROOT_VERSION = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')).version as string;
 
 describe('integrations/grok-bot manifest', () => {
   it('plugin.json carries the expected keys', () => {
@@ -137,7 +136,7 @@ describe('integrations/grok-bot README', () => {
       connectMessage({ platform: 'grok-bot', botName: defaultBotName('grok-bot'), machineLabel: '<machine>', version: '<version>', pairingString: '<pairing string>' }),
     );
     expect(readme).toContain(readFileSync(mcpJsonPath, 'utf-8').trimEnd());
-    expect(readme).toContain(registrationLines('grok-bot', registrationFor({ version: ROOT_VERSION, env: {} })).slice(1).join('\n'));
+    expect(readme).toContain(registrationLines('grok-bot', registrationFor({ version: CORE_PIN, env: {} })).slice(1).join('\n'));
   });
 
   it('gives the Overdeck tasks setup between Public MCP and the xAI API (PAN-6366)', () => {

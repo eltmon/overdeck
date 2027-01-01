@@ -26,6 +26,8 @@ export function useTypeToFocus(onType: (char: string) => boolean) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key.length !== 1) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // The rest of a held key that answered the last question of Home is no text (PAN-8037).
+      if (e.repeat) return;
       const active = document.activeElement;
       if (active !== document.body && active !== null) return;
       if (document.querySelector('[role="dialog"]')) return;

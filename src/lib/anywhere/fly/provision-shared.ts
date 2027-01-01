@@ -106,3 +106,9 @@ export function parsePairingCredential(result: { stdout: string; exit_code: numb
   }
   return null;
 }
+
+/** PAN-8413: why no machine is created while npm lacks this machine's version. */
+export function notOnNpmRefusal(version: string, machine: 'Fly machine' | 'Sprite', askedMsAgo: number): string {
+  return `Overdeck ${version} is not on npm yet; try again after the release. A ${machine} needs the same version as this `
+    + `machine. npm was asked ${Math.floor(askedMsAgo / 60_000)} minutes ago and is asked at most once an hour.`;
+}

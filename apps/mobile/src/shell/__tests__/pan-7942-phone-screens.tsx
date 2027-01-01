@@ -29,6 +29,8 @@ import MobileApp from '../../../../../src/dashboard/frontend/src/components/mobi
 import { MobilePairScreen } from '../../../../../src/dashboard/frontend/src/components/mobile/MobilePairScreen';
 import { PhoneAppearance, PhoneStatus } from '../../../../../src/dashboard/frontend/src/components/mobile/PhoneAppearance';
 import { PhoneBackHeader, PhoneListState, PhoneRow, PhoneSheet } from '../../../../../src/dashboard/frontend/src/components/mobile/PhonePrimitives';
+import { ProjectTeamDialogHost } from '../../../../../src/dashboard/frontend/src/components/project/team/projectTeamDialog';
+import { SkillsPanelHost } from '../../../../../src/dashboard/frontend/src/components/skills/SkillsPanel';
 
 const none = () => {};
 const never = () => new Promise<never>(none);
@@ -130,6 +132,6 @@ const name = location.pathname.startsWith('/shell/') ? location.pathname.slice('
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, queryFn: () => null } } });
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
-    <DialogProvider>{name === null ? <MobileApp /> : <PhoneAppearance name="mobile-shell">{SHELL[name]!()}</PhoneAppearance>}</DialogProvider>
+    <DialogProvider>{name === null ? <MobileApp /> : <PhoneAppearance name="mobile-shell">{SHELL[name]!()}</PhoneAppearance>}<SkillsPanelHost /><ProjectTeamDialogHost /></DialogProvider>
   </QueryClientProvider>,
 );

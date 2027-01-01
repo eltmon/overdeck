@@ -22,7 +22,7 @@ Do not delete the lines of a package from `bun.lock`: Bun then resolves everythi
 1. Set the new floor in each `package.json` that names the package.
 2. Add the exact versions of all packages of this step to `overrides` in the root `package.json`, then run `bun install --lockfile-only --minimum-release-age=604800` (7 days in seconds).
 3. Take these overrides out again and run the same command. The versions stay. Without steps 2 and 3, a range such as `^8.70.1` takes the newest version, not the one you chose.
-4. A package with several majors in the lock file, such as `undici`, cannot use an override. The same is true when another package pins an exact version, such as Miniflare with `ws`. If the package has no dependencies, change the version and the `sha512` in its lock lines; `npm view undici@6.29.2 dist.integrity` prints the hash. Never do this for a package with dependencies: Bun does not check the ranges and accepts a wrong tree without a word.
+4. A package with several majors in the lock file, such as `undici`, cannot use an override. The same is true when another package pins an exact version, such as Miniflare with `ws`. If the package has no dependencies, change the version and the `sha512` in its lock lines; `npm view undici@6.29.2 dist.integrity` prints the hash. Never do this for a package with dependencies: Bun does not check the ranges and accepts a wrong tree without a word. If the new version is the one that the top-level line of the package already has, delete the nested line instead, with its blank line: a plain `bun install` removes it, so every workspace would get a changed `bun.lock`.
 5. Run `bun install --force --frozen-lockfile`. It must pass. `--force` matters: without it, Bun keeps the folder of each package whose own version did not change, and its links still point to the old versions. Your tests and your build would then use the old code. `pan release` runs this command itself before it builds.
 6. `git diff bun.lock` names only the packages you expect.
 
@@ -87,6 +87,7 @@ Sorted by what matters: first what ships and gets foreign input, last what only 
 | `undici` | 6.28.1 → 6.29.2, 7.29.1 → 7.30.5, 8.11.2 → 8.12.4 | server | yes, answers of GitHub and others | raised |
 | `@modelcontextprotocol/sdk` | 1.30.1 → 1.32.3 | server | yes, Public MCP | raised |
 | `zod` | 4.6.5 → 4.6.7 | server, through the MCP SDK | yes, Public MCP | raised |
+| `js-yaml` | 4.3.2 → 4.3.3 | CLI, server, desktop app | yes, such as the `.pan.yaml` of a project | raised (PAN-8336) |
 | `body-parser`, `qs` | 2.3.0 → 2.4.0, 6.16.0 → 6.17.2 | server, through the MCP SDK | no: our routes do not use Express | raised |
 | `parse5` | 8.0.1 → 8.1.1 | server (wiki artifacts), page | yes, HTML files | raised |
 | `hast-util-raw` | 9.1.0 → 9.2.2 | page (Markdown previews) | yes, Markdown with HTML | raised; takes the old `parse5` 7.3.0 away |
@@ -101,6 +102,7 @@ Sorted by what matters: first what ships and gets foreign input, last what only 
 | `tar` | 7.5.22 → 7.5.24 | tools (desktop and phone build) | no: archives of Electron, Node.js and Capacitor | raised; the findings that are left need `tar` 8 and are on the list as `lockOnly` |
 | `http-cache-semantics` | 4.2.0 → 4.3.0 | tools (desktop build) | no | raised |
 | `wrangler`, `miniflare` | 4.146.0 → 4.172.1, 5.20261001.0-alpha → 5.20261207.1 | tools (Workers) | no | raised first, because Miniflare pins `undici`, `ws` and `sharp` |
+| `ws` of `miniflare` | 8.23.1 → 8.23.4 | tools (Workers) | no | Miniflare pins 8.23.1, so its own lock line is taken out and it uses our `ws` (PAN-8336) |
 | `minimatch` | 9.0.3 removed | tools (ESLint) | no | `@typescript-eslint` 6.21.0 → 8.70.1, which had pinned it |
 | `@fastify/static` | 8.3.0 → 10.1.12 | tools (results page of `evalite`) | no | root override |
 | `happy-dom` | 20.10.6 → 21.0.4 | tests | no | raised; the test setups take `Element.animate` away |
@@ -286,6 +288,22 @@ PostHog retired the tool that uploaded our source maps. `pan release sourcemaps`
 | Package | What changed for us |
 | --- | --- |
 | `@posthog/cli` 0.8.4 to `hog` 1.3.4 | The release runs `hog error-tracking inject` and `upload` with `--release-mode symbol-set`, which is what the old tool did; the default, `event`, writes a release ID into each script. The key is `HOG_PERSONAL_API_KEY` (scope `error_tracking:write`), the project is `HOG_PROJECT_ID`, and nothing is uploaded without these two repository secrets. Same publisher, new package name: eight native packages `@posthog/hog-*`, no install script, about 240 MB in `node_modules` on Linux. |
+
+## Electron, December 2026 (PAN-7821)
+
+The runtime of the desktop app. The version is the newest 45.x that was 7 days old on 2026-12-30.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `electron` | 43.8.13 → 45.8.2 | Chrome 156, not 150; Node 24.24, module ABI 150; the app needs macOS 13 or newer; screen capture arrives as `display-capture`, not `media`, and the desktop refuses it ([BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#captures-p16)); `zoomMode: "isolated"` works, so zooming one tab leaves the other ports of its host alone; `safeStorage` prints deprecation lines; `libEGL` and `libGLESv2` are no longer shipped |
+
+45.8.3 (published 2026-12-30) takes seven changes from Chromium, among them repairs of memory-safety faults that no advisory names ([electron/electron#56479](https://github.com/electron/electron/pull/56479)). It was not 7 days old when this was written. Take it from 2027-01-06.
+
+Electron 46, the next step, changes three things that we use:
+
+- The synchronous `safeStorage` is removed (`apps/desktop/src/machine-store.ts`). The asynchronous form writes another format, so try it on macOS and Windows with a saved machine token first.
+- The pictures of `capturePage` are scaled (`apps/desktop/src/browser/pip-window.ts`).
+- Support for Electron 45 is planned to end on 2027-04-27.
 
 ## Taken out, December 2026
 

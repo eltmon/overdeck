@@ -23,32 +23,40 @@ import {
 } from '../../lib/toApprove';
 import { TO_APPROVE_QUERY_KEY } from '../../lib/watchedFeedKeys';
 import { RowButton } from '../home/sheet/RowButton';
+import { AutomaticSummary } from './AutomaticApproval';
 import { ToApproveCard } from './ToApproveCard';
 
 const OUTCOMES: Partial<Record<ToApproveStatus, string>> = {
-  sent: 'Approved', declined: 'Declined', withdrawn: 'Deleted by the writer', expired: 'Not answered within 7 days',
+  sent: 'Approved', declined: 'Declined', withdrawn: 'Deleted by the writer', expired: 'Not answered within 7 days', disconnected: 'Deleted, because you disconnected the account',
 };
-const ANSWER_OUTCOMES: Partial<Record<ToApproveStatus, string>> = { sent: 'Sent', declined: 'Not sent', expired: 'Not answered within 7 days' };
+const ANSWER_OUTCOMES: Partial<Record<ToApproveStatus, string>> = {
+  sent: 'Sent', declined: 'Not sent', expired: 'Not answered within 7 days', disconnected: 'Deleted, because you disconnected the account',
+  // Only a message that a conversation prepared can end like this (PAN-8348).
+  withdrawn: 'Replaced by a newer message',
+};
 
 function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolean }) {
   const now = useNow(60_000);
   const answer = entry.kind === 'answer';
-  const outcome = (answer ? ANSWER_OUTCOMES : OUTCOMES)[entry.status] ?? entry.status;
+  const outcome = entry.automaticAfter === undefined
+    ? (answer ? ANSWER_OUTCOMES : OUTCOMES)[entry.status] ?? entry.status
+    : `${answer ? 'Sent' : 'Approved'} automatically after ${entry.automaticAfter} s`;
+  const who = entry.prepared ? 'Message from your conversation' : answer ? `Answer to ${writerOf(entry)}` : writerOf(entry);
   const text = 'whitespace-pre-wrap break-words text-foreground';
   return (
     <li data-testid="to-approve-decided-row" data-entry-id={entry.id} className={`space-y-1 rounded-md border px-3 py-2 text-xs ${marked ? 'border-ring' : 'border-border'}`}>
       <p className="break-words text-muted-foreground">
         <span className="font-medium text-foreground">{outcome}</span>
-        {` · ${answer ? 'Answer to ' : ''}${writerOf(entry)} · ${SERVICE_LABELS[entry.service]} · ${entry.placeLabel} · ${formatRelativeTime(entry.endedAt, now)}`}
+        {` · ${who} · ${SERVICE_LABELS[entry.service]} · ${entry.placeLabel} · ${formatRelativeTime(entry.endedAt, now)}`}
       </p>
       <div className="max-h-40 overflow-y-auto overscroll-contain">
         {entry.editedText !== null && <p className="text-muted-foreground">{answer ? 'Overdeck wrote' : `${writerOf(entry)} wrote`}</p>}
-        <p className={text}>{entry.text.trim() === '' ? '(no text)' : entry.text}</p>
+        {entry.status !== 'disconnected' && <p className={text}>{entry.text.trim() === '' ? '(no text)' : entry.text}</p>}
         {entry.editedText !== null && <><p className="mt-1.5 text-muted-foreground">Your edit</p><p className={text}>{entry.editedText}</p></>}
       </div>
-      {entry.files !== undefined && entry.files.passedOn.length > 0 && <p className="break-words text-muted-foreground">{`Passed on: ${entry.files.passedOn.join(', ')}`}</p>}
+      {entry.files !== undefined && entry.files.passedOn.length > 0 && <p className="break-words text-muted-foreground">{`${answer ? 'Sent' : 'Passed on'}: ${entry.files.passedOn.join(', ')}`}</p>}
       {entry.files !== undefined && entry.files.left.length > 0 && (
-        <p className="break-words text-muted-foreground">{`Not passed on: ${entry.files.left.map(({ name, why }) => `${name} (${why})`).join(', ')}`}</p>
+        <p className="break-words text-muted-foreground">{`${answer ? 'Not sent' : 'Not passed on'}: ${entry.files.left.map(({ name, why }) => `${name} (${why})`).join(', ')}`}</p>
       )}
       {entry.reason !== null && <p className="break-words text-muted-foreground">{entry.status === 'declined' ? 'You answered: ' : ''}{entry.reason}</p>}
     </li>
@@ -61,6 +69,8 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
   const dropDraft = useToApproveDrafts((state) => state.drop);
   const change = useToApproveDrafts((state) => state.change);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  /** How many changes the machine has not answered yet, such as "Show me the answer first". */
+  const [adjusting, setAdjusting] = useState(0);
   // Entry id → what the last try answered.
   const [notes, setNotes] = useState<Record<string, string>>({});
   const { entries, decided } = feed;
@@ -81,13 +91,23 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
       setBusy((now) => new Set([...now].filter((id) => id !== entry.id)));
     }
   };
-  const approve = (chosen: readonly ToApproveEntry[]) => decide(chosen, (entry) => approveEntry(entry, useToApproveDrafts.getState().drafts[entry.id]));
+  /** The entry goes on waiting, so what the owner typed stays. */
+  const adjust = async ({ id }: ToApproveEntry, run: () => Promise<Decision>): Promise<boolean> => {
+    setNotes((now) => Object.fromEntries(Object.entries(now).filter(([other]) => other !== id)));
+    setAdjusting((count) => count + 1);
+    const result = await run();
+    if (!result.ok) setNotes((now) => ({ ...now, [id]: result.problem }));
+    await queryClient.invalidateQueries({ queryKey: TO_APPROVE_QUERY_KEY });
+    setAdjusting((count) => count - 1);
+    return result.ok;
+  };
+  const approve = (chosen: readonly ToApproveEntry[], withoutFiles = false) => decide(chosen, (entry) => approveEntry(entry, useToApproveDrafts.getState().drafts[entry.id], withoutFiles));
 
   const ended = Object.entries(notes).filter(([id]) => !entries.some((entry) => entry.id === id));
 
   return (
     <div className="space-y-2">
-      {!feed.noticeSeen && (
+      {feed.othersCanWrite && !feed.noticeSeen && (
         <div data-testid="to-approve-notice" className="space-y-2 rounded-md border border-border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-touch">
           <p className="text-[13px] text-foreground">{TO_APPROVE_NOTICE}</p>
           <RowButton onClick={() => void markNoticeSeen(queryClient)}>Got it</RowButton>
@@ -96,9 +116,10 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
       {ended.map(([id, note]) => <p key={id} role="alert" className="break-words px-1 text-xs text-foreground">{note}</p>)}
       {several && selected.length > 0 && (
         <div className="flex items-center gap-2 max-sm:[&_button]:min-h-touch">
-          <RowButton variant="primary" disabled={busy.size > 0} onClick={() => void approve(selected)}>{`Approve selected (${selected.length})`}</RowButton>
+          <RowButton variant="primary" disabled={busy.size > 0 || adjusting > 0} onClick={() => void approve(selected)}>{`Approve selected (${selected.length})`}</RowButton>
         </div>
       )}
+      <AutomaticSummary entries={entries} />
       {entries.length === 0
         ? <p className="px-1 py-2 text-xs text-muted-foreground">No message waits for you.</p>
         : entries.map((entry) => (
@@ -109,7 +130,9 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
             busy={busy.has(entry.id)}
             selectable={several}
             marked={entry.id === entryId}
-            onApprove={(one) => void approve([one])}
+            paused={feed.paused}
+            onAdjust={adjust}
+            onApprove={(one, withoutFiles) => void approve([one], withoutFiles)}
             onDecline={(one, reason) => void decide([one], (entry) => declineEntry(entry, reason))}
           />
         ))}

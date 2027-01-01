@@ -70,6 +70,7 @@ import {
   memberSourceBranch,
   type IssueMemberEntry,
 } from './issue-members.js';
+import { hideMemberPlanFiles } from './tickets-workspace.js';
 import { createWorktree } from './worktree-ops.js';
 import { reserveDiskFloor, type DiskReservation } from '../disk-floor.js';
 import { estimateWorkspaceDiskCost } from '../workspace/disk-cost.js';
@@ -469,6 +470,7 @@ async function prepareMember(
   if (!(await isMatchingWorktree(path, config.path, branch))) {
     throw new MemberAttachError(entry.key, `the new worktree ${path} is not on ${branch}`);
   }
+  await hideMemberPlanFiles(issueId, path);
   steps.push(`Created worktree ${path} on ${branch} from origin/${entry.defaultBranch}`);
   // Record the base first: a failed install below leaves the entry preparing, and a rerun resumes it.
   const reserved = { ...entry, baseSha: created.baseSha };

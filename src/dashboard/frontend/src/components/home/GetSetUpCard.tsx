@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
-import { useUiMode } from '../../lib/simple/uiMode';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { AnywhereSetUpRow } from './AnywhereSetUpRow';
-import { SetUpRow, type SetUpRowData, type SetUpRowStrings } from './SetUpRow';
+import { SetUpRow, type SetUpRowData } from './SetUpRow';
 import { useSetupInstalls, type SetupInstallTargets } from './useSetupInstalls';
 import type { SetupTerminal } from './useSetupTerminals';
 import { toolAction } from './setUpActions';
@@ -21,60 +20,12 @@ import type { CodingAgentStatus, CodingAgentsReport, GetSetUpReport, Prerequisit
  */
 
 /** The coding agents the card offers when none is installed (PAN-6202 D9). */
-const SUGGESTED_CODING_AGENT_IDS = ['claude', 'codex', 'pi', 'opencode'] as const;
+const SUGGESTED_CODING_AGENT_IDS = ['claude', 'codex', 'agy', 'pi', 'opencode'] as const;
 
-interface SetupStrings extends SetUpRowStrings {
-  title: string;
-  subtitle: string;
-  recheck: string;
-  signInDone: string;
-  signInTodo: string;
-  agentInstalled: string;
-  codingAgentReady: string;
-  codingAgentNone: string;
-  defaultAgentNotInstalled: string;
-  defaultAgentMissing: string;
-  githubDone: string;
-  githubTodo: string;
-  agentsDone: string;
-  agentsTodo: string;
-  terminalsDone: string;
-  terminalsTodo: string;
-  dockerDone: string;
-  dockerTodo: string;
-  bubblewrapDone: string;
-  bubblewrapTodo: string;
-  socatDone: string;
-  socatTodo: string;
-  memoryPrefix: string;
-  memoryLow: string;
-  toolsTodo: string;
-  asksForPassword: string;
-}
-
-const ADVANCED_SETUP_STRINGS: SetupStrings = {
-  ...SIMPLE_STRINGS.setup,
-  signInTodo: 'Log in to {name}',
-  githubTodo: 'Log in to the GitHub CLI (gh)',
-  agentsDone: 'Herdr is ready',
-  agentsTodo: 'Herdr is not ready',
-  terminalsDone: 'tmux is installed',
-  terminalsTodo: 'Install tmux (plain terminals)',
-  dockerDone: 'Docker is installed',
-  dockerTodo: 'Docker (optional)',
-  bubblewrapDone: 'bubblewrap is installed (agent isolation)',
-  bubblewrapTodo: 'Install bubblewrap (agent isolation)',
-  socatDone: 'socat is installed (agent isolation)',
-  socatTodo: 'Install socat (agent isolation)',
-};
+const S = SIMPLE_STRINGS.setup;
 
 function findCheck(checks: PrerequisiteCheck[], id: string): PrerequisiteCheck | undefined {
   return checks.find((check) => check.id === id);
-}
-
-/** Simple mode names a coding agent by its short label, Advanced by its full label. */
-function agentName(agent: CodingAgentStatus, simple: boolean): string {
-  return simple ? agent.shortLabel : agent.label;
 }
 
 /** The coding agent the default model runs on, when it is one Overdeck checks. */
@@ -82,25 +33,39 @@ export function findDefaultAgent(codingAgents: CodingAgentsReport): CodingAgentS
   return codingAgents.agents.find((agent) => agent.harness === codingAgents.defaultHarness);
 }
 
+/** The row that gets the program behind a Google account (PAN-8321); Settings shows it too. */
+export const GOOGLE_INSTALL_ROW: SetUpRowData = {
+  id: 'install-agy', done: false, tone: 'info', label: S.googleAccount, note: S.googleAccountNote, action: toolAction('agy'),
+};
+
+/** The same row once the program is there, for Settings. */
+export const GOOGLE_SIGN_IN_ROW: SetUpRowData = {
+  id: 'sign-in', done: false, label: S.googleAccount, note: S.googleAccountNote, action: { kind: 'terminal', terminal: 'agy', button: 'signIn' },
+};
+
 const isSetupTerminal = (id: string): id is SetupTerminal => ['claude', 'codex', 'grok', 'agy', 'pi'].includes(id);
 
 /** PAN-6202: the sign-in row (for the sign-in harness) and the coding-agent rows. */
 function codingAgentRows(
   report: GetSetUpReport,
-  strings: SetupStrings,
-  simple: boolean,
   targets: SetupInstallTargets | null,
 ): SetUpRowData[] {
   const codingAgents = report.codingAgents;
   if (!codingAgents) return [];
   const rows: SetUpRowData[] = [];
 
-  const signInAgent = codingAgents.agents.find((agent) => agent.harness === codingAgents.signInHarness);
+  // The server names no sign-in program once one is ready that the default model does not use: keep Google's row done.
+  const signInAgent = codingAgents.agents.find((agent) => agent.harness === codingAgents.signInHarness)
+    ?? codingAgents.agents.find((agent) => agent.prerequisiteId === 'agy' && agent.signInDetail === S.googleDone);
   if (signInAgent) {
-    const name = agentName(signInAgent, simple);
+    const name = signInAgent.shortLabel;
     const done = signInAgent.signIn !== 'missing';
-    const doneLabel = signInAgent.signIn === 'ok' ? strings.signInDone : strings.agentInstalled;
     const id = signInAgent.prerequisiteId;
+    const google = id === 'agy';
+    // agy can also be ready with an API key; then the row names the program.
+    const signedIn = google && signInAgent.signInDetail === S.googleDone ? S.googleDone : S.signInDone;
+    const doneLabel = signInAgent.signIn === 'ok' ? signedIn : S.agentInstalled;
+    const todoLabel = google ? S.googleAccount : S.signInTodo.replace('{name}', name);
     // Without a login command the key goes into Settings, and the hint says which one.
     const terminal = signInAgent.signInCommands.length > 0 && isSetupTerminal(id) ? id : null;
     rows.push({
@@ -108,37 +73,38 @@ function codingAgentRows(
       done,
       label: done
         ? doneLabel.replace('{name}', name)
-        : terminal ? strings.signInTodo.replace('{name}', name) : signInAgent.signInHint ?? strings.signInTodo.replace('{name}', name),
+        : terminal ? todoLabel : signInAgent.signInHint ?? todoLabel,
+      ...(google ? { note: S.googleAccountNote } : {}),
       action: terminal ? { kind: 'terminal', terminal, button: 'signIn' } : { kind: 'settings', section: 'providers' },
     });
   }
 
   const readyNames = codingAgents.agents
     .filter((agent) => agent.ready)
-    .map((agent) => agentName(agent, simple))
+    .map((agent) => agent.shortLabel)
     .join(', ');
   const defaultAgent = findDefaultAgent(codingAgents);
   const noneInstalled = codingAgents.state === 'none-installed';
-  if (noneInstalled) rows.push({ id: 'coding-agent', done: false, tone: 'info', label: strings.codingAgentNone });
+  if (noneInstalled) rows.push({ id: 'coding-agent', done: false, tone: 'info', label: S.codingAgentNone });
   for (const id of SUGGESTED_CODING_AGENT_IDS) {
     const agent = codingAgents.agents.find(({ prerequisiteId }) => prerequisiteId === id);
     // An install that was started keeps its row when another agent is ready first.
     const started = !['idle', 'succeeded'].includes(targets?.[id]?.job.state ?? 'idle');
     if (agent && !agent.installed && (noneInstalled || started)) {
-      rows.push({ id: `install-${id}`, done: false, tone: 'info', label: agentName(agent, simple), action: toolAction(id) });
+      rows.push(id === 'agy' ? GOOGLE_INSTALL_ROW : { id: `install-${id}`, done: false, tone: 'info', label: agent.shortLabel, action: toolAction(id) });
     }
   }
   if (codingAgents.state === 'ready' && defaultAgent && !defaultAgent.installed) {
     rows.push({
       id: 'coding-agent',
       done: false,
-      label: strings.defaultAgentNotInstalled
-        .replace('{name}', agentName(defaultAgent, simple))
+      label: S.defaultAgentNotInstalled
+        .replace('{name}', defaultAgent.shortLabel)
         .replace('{names}', readyNames),
       action: toolAction(defaultAgent.prerequisiteId),
     });
   } else if (codingAgents.state === 'ready') {
-    rows.push({ id: 'coding-agent', done: true, label: strings.codingAgentReady.replace('{names}', readyNames) });
+    rows.push({ id: 'coding-agent', done: true, label: S.codingAgentReady.replace('{names}', readyNames) });
   }
 
   return rows;
@@ -146,8 +112,6 @@ function codingAgentRows(
 
 function buildRows(
   report: GetSetUpReport,
-  strings: SetupStrings,
-  simple: boolean,
   targets: SetupInstallTargets | null,
 ): SetUpRowData[] {
   const rows: SetUpRowData[] = [];
@@ -162,32 +126,32 @@ function buildRows(
     rows.push({
       id: 'tools',
       done: false,
-      label: missingTools.length > 0 ? `${strings.toolsTodo}: ${missingTools.join(', ')}` : strings.toolsTodo,
+      label: missingTools.length > 0 ? `${S.toolsTodo}: ${missingTools.join(', ')}` : S.toolsTodo,
       action: { kind: 'install', target: 'tools', button: 'install' },
     });
   }
 
-  rows.push(...codingAgentRows(report, strings, simple, targets));
+  rows.push(...codingAgentRows(report, targets));
 
   if (report.auth) {
     const { gh } = report.auth;
     rows.push({
       id: 'github',
       done: gh.ok,
-      label: gh.ok ? strings.githubDone : strings.githubTodo,
+      label: gh.ok ? S.githubDone : S.githubTodo,
       action: gh.installed ? { kind: 'terminal', terminal: 'gh', button: 'signIn' } : toolAction('gh'),
     });
   }
 
   if (report.backend && report.backend.name !== 'tmux') {
     const { available } = report.backend;
-    rows.push({ id: 'agents', done: available, label: available ? strings.agentsDone : strings.agentsTodo, action: toolAction('herdr') });
+    rows.push({ id: 'agents', done: available, label: available ? S.agentsDone : S.agentsTodo, action: toolAction('herdr') });
   }
 
   const tmuxCheck = findCheck(report.checks, 'tmux');
   if (tmuxCheck) {
     const { found } = tmuxCheck;
-    rows.push({ id: 'terminals', done: found, label: found ? strings.terminalsDone : strings.terminalsTodo, action: toolAction('tmux') });
+    rows.push({ id: 'terminals', done: found, label: found ? S.terminalsDone : S.terminalsTodo, action: toolAction('tmux') });
   }
 
   // PAN-6073: bubblewrap comes from the system's package manager, which asks for the user's password.
@@ -196,14 +160,14 @@ function buildRows(
     rows.push({
       id: 'bubblewrap',
       done: isolation.bubblewrap.found,
-      label: isolation.bubblewrap.found ? strings.bubblewrapDone : strings.bubblewrapTodo,
-      note: strings.asksForPassword,
+      label: isolation.bubblewrap.found ? S.bubblewrapDone : S.bubblewrapTodo,
+      note: S.asksForPassword,
       action: { kind: 'terminal', terminal: 'bubblewrap', button: 'setUp' },
     });
     rows.push({
       id: 'socat',
       done: isolation.socat.ready,
-      label: isolation.socat.ready ? strings.socatDone : strings.socatTodo,
+      label: isolation.socat.ready ? S.socatDone : S.socatTodo,
       action: { kind: 'install', target: 'socat', button: 'install' },
     });
   }
@@ -211,7 +175,7 @@ function buildRows(
   const dockerCheck = findCheck(report.checks, 'docker');
   if (dockerCheck) {
     const { found } = dockerCheck;
-    rows.push({ id: 'docker', done: found, label: found ? strings.dockerDone : strings.dockerTodo, action: toolAction('docker') });
+    rows.push({ id: 'docker', done: found, label: found ? S.dockerDone : S.dockerTodo, action: toolAction('docker') });
   }
 
   return rows;
@@ -233,7 +197,7 @@ export function hasRequiredFailing(report: GetSetUpReport): boolean {
 
 export interface GetSetUpReportState {
   report: GetSetUpReport | undefined;
-  /** The query returned a report with a checks list, from a server that is not on Windows. */
+  /** The query returned a report with a checks list. */
   valid: boolean;
   requiredFailing: boolean;
   /** No coding agent is installed: Home shows the card, but nothing is failing (PAN-6202 D2). */
@@ -255,7 +219,6 @@ export interface GetSetUpReportState {
  * Shares the `['prerequisites']` query key with SetupChecklistBanner (D10).
  */
 export function useGetSetUpReport(): GetSetUpReportState {
-  const simple = useUiMode((state) => state.mode) === 'simple';
   const queryClient = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { targets, ranThisVisit } = useSetupInstalls();
@@ -270,14 +233,13 @@ export function useGetSetUpReport(): GetSetUpReportState {
     retry: 1,
   });
 
-  // PAN-8129: agents can't start on a Windows server, so Home offers no setup and claims none.
-  const valid = !!report && Array.isArray(report.checks) && report.platform !== 'win32';
+  const valid = !!report && Array.isArray(report.checks);
   const requiredFailing = valid ? hasRequiredFailing(report) : false;
   const needsCodingAgent = valid && report.codingAgents?.state === 'none-installed';
   const showCard = requiredFailing || needsCodingAgent || ranThisVisit || targets?.tools?.job.state === 'failed';
   const codingAgents = valid ? report.codingAgents : null;
   const defaultAgent = codingAgents?.state === 'ready' ? findDefaultAgent(codingAgents) : undefined;
-  const defaultAgentNotReady = defaultAgent && !defaultAgent.ready ? agentName(defaultAgent, simple) : null;
+  const defaultAgentNotReady = defaultAgent && !defaultAgent.ready ? defaultAgent.shortLabel : null;
   const dockerMissing = valid ? findCheck(report.checks, 'docker')?.found === false : false;
   const terminalsMissing = valid ? findCheck(report.checks, 'tmux')?.found === false : false;
 
@@ -309,15 +271,12 @@ export function useGetSetUpReport(): GetSetUpReportState {
 }
 
 export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
-  const mode = useUiMode((state) => state.mode);
-  const simple = mode === 'simple';
-  const strings = simple ? SIMPLE_STRINGS.setup : ADVANCED_SETUP_STRINGS;
   const { report, valid: hasValidReport, recheck, isRefreshing } = useGetSetUpReport();
   const { targets } = useSetupInstalls();
 
   const rows = useMemo(
-    () => (hasValidReport && report ? buildRows(report, strings, simple, targets) : []),
-    [hasValidReport, report, strings, simple, targets],
+    () => (hasValidReport && report ? buildRows(report, targets) : []),
+    [hasValidReport, report, targets],
   );
 
   if (!hasValidReport || !report) return null;
@@ -330,8 +289,8 @@ export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void }
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 id="get-set-up-title" className="text-sm font-semibold text-foreground">{strings.title}</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{strings.subtitle}</p>
+          <h2 id="get-set-up-title" className="text-sm font-semibold text-foreground">{S.title}</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{S.subtitle}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -340,22 +299,22 @@ export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void }
             className="px-3 py-1.5 text-sm font-medium rounded-sm bg-card border border-border text-foreground hover:bg-card-2 disabled:opacity-50 inline-flex items-center gap-1.5"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            {strings.recheck}
+            {S.recheck}
           </button>
         </div>
       </div>
       <div className="mt-3 divide-y divide-border">
         {rows.map((row) => (
-          <SetUpRow key={row.id} row={row} strings={strings} />
+          <SetUpRow key={row.id} row={row} strings={S} />
         ))}
-        {onOpenSettings && <AnywhereSetUpRow setUpLabel={strings.setUp} onOpenSettings={onOpenSettings} />}
+        {onOpenSettings && <AnywhereSetUpRow setUpLabel={S.setUp} onOpenSettings={onOpenSettings} />}
         {report.memory && (
           <div className="py-2 flex items-center gap-3 min-w-0">
             <span className="w-4 h-4 shrink-0" />
             <span className="flex-1 text-sm text-foreground min-w-0">
-              {strings.memoryPrefix}{report.memory.availableGb} GB
+              {S.memoryPrefix}{report.memory.availableGb} GB
               {report.memory.low && (
-                <span className="block text-xs text-warning-foreground mt-0.5">{strings.memoryLow}</span>
+                <span className="block text-xs text-warning-foreground mt-0.5">{S.memoryLow}</span>
               )}
             </span>
           </div>

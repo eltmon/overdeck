@@ -1,0 +1,178 @@
+---
+title: "Playbooks: work in several steps, each for the right agent"
+sidebarTitle: "Playbooks"
+description: Write a job in several steps once, check who would get each one, start it, and correct it when Overdeck refuses or stops it
+---
+
+A playbook is a file with a job in several steps, such as design, build and test. Each step says which capabilities its agent needs, what it gets and what it must hand over.
+Overdeck gives the steps out one after the other. The next one starts only when the evidence of the one before is there and passes your conditions.
+
+Use a playbook for work that you hand out in the same order again and again. For one piece of work, [give it to whoever has the capabilities](/reference/agents-directory#give-work-to-whoever-has-the-capabilities).
+
+## Before you start
+
+- For each step, an agent has the [capability tags](/reference/agents-directory#capabilities) that it needs. A tag that nobody has is an error.
+- The work belongs to an issue of a registered project. Each step is work on that issue.
+- To use the page, turn on Settings → Experimental → **Experimental features**, which shows the Agents page.
+- You can write to `~/.overdeck/context/` on the computer that runs Overdeck, or to the project's repository.
+
+## Where the files are
+
+Each playbook is one file that ends in `.yaml` or `.yml`.
+
+| Folder | It counts for |
+| --- | --- |
+| `~/.overdeck/context/playbooks/` | work of every project |
+| `<project>/.overdeck/context/playbooks/` | work on the issues of that project |
+| `playbooks/` in a [skill pack](/features/skill-packs#playbooks-in-a-pack) | work where the pack is turned on |
+
+Overdeck reads the project's folder where the project is registered. A copy in an agent's workspace has no effect, so an agent cannot change a playbook there.
+
+## Example: a screen for a phone app
+
+Say `ana` designs, the worker on this computer builds, and `phone` tests on a phone. They have the tags `design`, `code` and `mobile-qa`.
+
+1. Write `~/.overdeck/context/playbooks/mobile-feature.yaml`:
+
+   ```yaml
+   version: 1
+   id: mobile-feature
+   title: Build a screen for the phone app
+   match: [mobile feature]
+   inputs:
+     ticket: { type: link, about: The ticket with the request. }
+     environment: { type: link, about: Where the app runs for tests. }
+   steps:
+     - id: design
+       requires: [design]
+       task: Design the screen.
+       uses: [ticket]
+       evidence:
+         screens: link
+     - id: build
+       requires: [code]
+       task: Build the screen.
+       uses: [ticket, design.screens]
+       evidence:
+         pull_request: link
+     - id: check
+       requires: [mobile-qa]
+       task: Try the screen on a phone, in both orientations.
+       uses: [environment, design.screens, build.pull_request]
+       evidence:
+         verdict: { type: choice, options: [pass, fail] }
+         blockers: number
+       success: [{ evidence: verdict, is: pass }]
+       stop: [{ evidence: blockers, at_least: 3, say: Too much is broken. }]
+       escalate: [{ evidence: blockers, at_least: 1, say: Ship with a known fault? }]
+   output:
+     title: A tested screen
+     evidence: [build.pull_request, check.verdict]
+   ```
+
+2. Check it:
+
+   ```bash
+   pan context validate
+   ```
+
+   ```text
+   ✓ Playbook mobile-feature (the operator): version 1
+   ```
+
+3. Open the **Agents** page, choose **Playbooks** (`/agents?view=playbooks`) and open the playbook. You see who would get each step now. This starts nothing.
+
+4. Fill in the issue and the two links, and choose **Start version 1**. An agent does the same with `start_playbook`, so you can also ask for it in the conversation of an issue: "Run the playbook mobile-feature for this ticket."
+
+5. Follow the run under **Runs**, or in the conversation that asked for it. Each step shows its agent and its evidence. At the end you have the pull request and the verdict.
+
+6. Under **Delegations**, the three jobs stand together in the order of the steps, with the version of the playbook.
+
+Run `pan sync` when you are done. It lists your playbooks for your agents, and each new session reads the list.
+
+## If Overdeck refuses it
+
+Take the tag `mobile-qa` from `phone` and check again:
+
+```text
+  error playbook: /home/you/.overdeck/context/playbooks/mobile-feature.yaml:22:16 check requires mobile-qa, and no agent has it.
+```
+
+The message has the file, the line and the column. **Playbooks** shows the same playbook as **cannot run**, with **Nobody has mobile-qa.** at the step. A request to start it is refused, and nothing starts.
+
+**To recover:** give an agent the tag, or change the step. Then look again. Overdeck checks the playbook anew for each start and before each step, so nothing needs a restart.
+
+| The message says | What to do |
+| --- | --- |
+| **… requires …, and no agent has it** | Correct the spelling, or [tag an agent](/reference/agents-directory#tag-an-agent-and-find-it). |
+| **… is not known here** | A field is misspelled. The message lists the ones that exist. |
+| **This looks like an expression** | A playbook runs no code and fills in no templates. Name what a step needs in `uses`. |
+| **This looks like a credential** | Take it out of the file, and replace it if others could read the file. |
+| **approval is true or false** | No result or input can approve a step. Only you can. |
+| **… playbooks are for …. Choose one by its id.** | Two playbooks have the same kind of work in `match`. Name the one that you mean. |
+| **… has version … now, and you asked for …** | The file changed since you looked. Look again and start the new version. |
+
+## When a run stops
+
+A run stops at the step that did not work. The steps after it do not start, and what was accepted stays. The run says which condition was not met, for example **check.verdict must be pass, and it is fail.**
+
+Remove the cause, then choose **Try check again**. Only that step starts again. Each step has three tries.
+
+| It stopped because | What to do |
+| --- | --- |
+| evidence is missing or has the wrong form | Open the delegation of the step and read the report. Make `task` or `about` clearer if the agent did not understand. |
+| a condition was not met | Correct the work, then try again. |
+| the agent needs something | The run quotes what it asked. Give it in the issue, then try again. |
+| the step did not start | The run has the reason, such as a spending limit or an agent that is off. |
+| nobody knows whether the step started | Overdeck was stopped in that moment. Look for its worker on the Agents page before you try again, so that the work is not done twice. |
+| the access of whoever asked has ended | Start the playbook again yourself. |
+
+When Overdeck restarts, a run goes on where it was. It does not repeat an accepted step, and it follows a worker that was already started.
+
+To stop a run yourself, open it and choose **Cancel the run**. Its worker stops, and no later step starts. To stop a playbook from being used, delete its file and run `pan sync`. Runs that are open go on with the version that they started with.
+
+## Who may ask and who may approve
+
+**An agent can ask.** It starts a playbook for its own issue and sees its own runs. Each step goes out with the access of whoever asked, so a playbook gives nobody more access, a higher limit or another agent.
+
+**Only you approve**, in your own sign-in to the dashboard. Overdeck asks you:
+
+- before a step with `approval: true`, and before each step that changes something at a [vendor with one owner](/reference/agents-directory#capabilities);
+- after a step when a condition under `escalate` is true.
+
+A "yes" in a chat, in a report or from an agent does not count. Your answer is for this step of this run. If the fleet policy changes before the step starts, Overdeck asks again.
+
+## Fields
+
+| Field | Meaning |
+| --- | --- |
+| `version` | The version of the format. It is `1`. |
+| `id`, `title` | The id is for requests, the title for people. |
+| `match` | Kinds of work in one or two words. A request can name one in place of the id, if exactly one playbook has it. |
+| `inputs` | What a request must give: a name and a type. |
+| `steps` | At most 20, in their order. |
+| `output` | A title, and the evidence that is the result of the run. |
+
+A step has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `task` | Its name, and what its agent does. |
+| `requires` | The agent must have all of these tags. |
+| `task_type` | A route of the [fleet policy](/configuration/fleet-policy). Its tags are added. |
+| `prefer` | The id of an agent. It decides only when the policy leaves several equally good ones. |
+| `uses` | Inputs, and evidence of earlier steps as `step.evidence`. The agent gets these values and no others. |
+| `evidence` | What the agent hands over: a name and a type. |
+| `success` | Conditions that must all be true. |
+| `stop` | Conditions that end the run when one is true. |
+| `escalate` | Conditions that ask you when one is true. |
+| `approval` | `true`: you approve before the step starts. |
+
+The types are `text`, `link`, `number`, `boolean`, `choice` with `options`, and for evidence also `file`. Add `optional: true` to one that can be missing, and `about` to explain it.
+A condition names evidence of its own step and has `is`, `one_of`, or `at_least` and `at_most`. With `say` you add your words.
+
+A value is at most 4,000 characters. Overdeck refuses one that looks like a password or a key. Inputs and evidence are kept with the run, as long as the [delegation log](/reference/agents-directory#export-and-how-long-it-is-kept) keeps its rows.
+
+## Change a playbook
+
+An edit makes a new version. Runs that are open keep theirs, and the delegation log shows both versions apart. To try a text before you save it, choose **Check a text that is not saved** under **Playbooks**.

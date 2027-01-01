@@ -111,7 +111,7 @@ export function mergeVerificationOptions(
 
 /**
  * PAN-3120: resume the work agent for a merge-requested rebase and narrate it to
- * the operator (Awaiting Merge tracker + ship log), so a scheduler-yielded agent
+ * the operator (the merge steps in Work, Merge + ship log), so a scheduler-yielded agent
  * shows as "Preparing work agent" rather than a silent step or a dead end.
  * Status writes go through the caller's `setStatus` to keep this module free of
  * the workspaces-route import cycle.
@@ -701,8 +701,8 @@ export async function validateStrikeMergeRequest(
  * PAN-3120: clear whatever gate would stop THIS merge from reaching the work
  * agent. The preemptive scheduler yields idle work agents to free slots, so the
  * agent a merge needs is routinely paused by the system itself — and a paused
- * agent silently diverts `messageAgent` into a mail queue nothing drains, which
- * the merge then waits 30 minutes on. Returns a human-readable note when a gate
+ * agent makes `messageAgent` save the message for the next resume (PAN-8371),
+ * which the merge then waits 30 minutes on. Returns a human-readable note when a gate
  * was cleared so the operator sees why the agent came back.
  */
 async function clearMergePreparationGate(agentId: string): Promise<string | null> {

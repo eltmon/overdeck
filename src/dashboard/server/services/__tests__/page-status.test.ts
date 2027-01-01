@@ -28,7 +28,7 @@ describe('page status (PAN-7177)', () => {
   /** Seconds between two polls of a page before the server checked it, while all was well. The three dear ones are read less often now, and the queue of scheduled messages, one small query, every 10 s instead of 15. */
   const PAGE_POLLED_EVERY: Record<(typeof PAGE_STATUS_NAMES)[number], number> = {
     diskAlert: 10, ttsControl: 10, notificationPause: 15, strandedSessions: 60, deaconPause: 30, linearMcpAuth: 30, codexAuth: 60, deftIssues: 30,
-    cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60, network: 15,
+    cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60, network: 15, homeView: 5,
     conversations: 10, scheduledMessages: 10, systemHealth: 15, machines: 30, githubApp: 60, conversationSearch: 60, mergeTrain: 60,
     deckProjects: 30, sessionTrees: 30, flywheelStatus: 30, workspaceStacks: 30, projectFreshness: 60,
   };
@@ -78,6 +78,7 @@ describe('page status (PAN-7177)', () => {
     ['strandedSessions', { sessions: [], checkedAt: 'a' }, { sessions: [{ key: 'one' }], checkedAt: 'a' }],
     ['cliproxy', { running: true, checkedAt: 'a' }, { running: false, checkedAt: 'a' }],
     ['deaconPause', { paused: false }, { paused: true }],
+    ['homeView', { view: 'simple', choice: null, answered: false }, { view: 'everything', choice: { view: 'everything', at: 't1' }, answered: false }],
     ['network', { outages: [], gitHub: null, gitHubStart: { startedAt: 1, endedAt: null } }, { outages: [], gitHub: null, gitHubStart: { startedAt: 1, endedAt: 300_001 } }],
   ] as const)('sends one event when a page would show %s differently', async (name, first, second) => {
     let answer: unknown = first;
@@ -167,7 +168,7 @@ describe('page status (PAN-7177)', () => {
     it('are the ones that no list and no Docker listing belongs to', () => {
       expect(SMALL_PAGE_STATUS_NAMES).toEqual([
         'diskAlert', 'ttsControl', 'notificationPause', 'strandedSessions', 'deaconPause', 'linearMcpAuth', 'codexAuth', 'deftIssues',
-        'cliproxy', 'syncStatus', 'trackerStatus', 'harnessAutoUpdate', 'deployStaleness', 'network',
+        'cliproxy', 'syncStatus', 'trackerStatus', 'harnessAutoUpdate', 'deployStaleness', 'network', 'homeView',
       ]);
     });
 

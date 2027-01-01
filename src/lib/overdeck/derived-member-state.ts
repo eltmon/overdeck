@@ -48,7 +48,8 @@ export interface MemberMergeAggregate {
    * a landed PR would read as an open one. Its `merged` is the issue's (`prMerged`), so no reader
    * of `pr.merged` takes one landed member for the issue shipping; a landed PR
    * shown while the issue is not merged reports unknown mergeability, so it
-   * never derives `ready`.
+   * never derives `ready`. With two or more open member PRs it names them all
+   * in `openPrUrls` (PAN-8036).
    */
   readonly primaryPr: LoadedPr | null;
   /** There is no PR to show and one member's PR is not known, so there may be one (PAN-7396, PAN-7434). */
@@ -84,7 +85,10 @@ export function aggregateMemberPrs(facts: readonly MemberPrFact[]): MemberMergeA
   const prMerged = facts.length > 0 && landedCount === facts.length;
   const prs = facts.flatMap((fact) => (fact.pr ? [fact.pr] : []));
   const olderMayDecide = facts.some((fact) => fact.olderUnread && !memberLanded(fact));
-  const primary = prs.find((pr) => !pr.merged) ?? (olderMayDecide ? null : prs.at(-1) ?? null);
+  const open = prs.filter((pr) => !pr.merged);
+  const first = open[0] ?? (olderMayDecide ? null : prs.at(-1) ?? null);
+  // A copy, because the PR is an object of the cached listing. Never `openHeads`: the approval rule reads that one.
+  const primary = first && open.length > 1 ? { ...first, openPrUrls: open.map(({ url }) => url) } : first;
   return {
     prMerged,
     landedCount,

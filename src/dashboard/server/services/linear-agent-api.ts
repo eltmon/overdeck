@@ -5,10 +5,11 @@
  * Four calls, each made with the install's app token inside `tokens.withToken('linear', …)`:
  * - `postActivity` posts a `thought`, `action`, `response`, `error` or `elicitation` into an Agent
  *   Session (`agentActivityCreate`); an elicitation with options is a `select` signal. A thought or
- *   an action may be `ephemeral`, so Linear replaces it with the next activity (PAN-6148).
+ *   an action may be `ephemeral`, so Linear replaces it with the next activity (PAN-6148). Every
+ *   `body` gets its single line breaks marked (`keepLineBreaks`, PAN-8221).
  * - `updateSession` sets the session's plan or adds external URLs such as the pull request
  *   (`agentSessionUpdate`, PAN-6148). Linear replaces the whole plan on every update.
- * - `issueDelegation` reads `issue(id:) { id delegate { id } }` and reports whether the issue's
+ * - `issueDelegation` reads `issue(id:) { id delegate { id } labels }` and reports whether the issue's
  *   delegate is the install's app user (the delegate check of D-5: a mention starts nothing).
  * - `suggestRepositories` asks `issueRepositorySuggestions` to rank candidate repositories, so the
  *   project question lists the likeliest project first (D-12).
@@ -29,6 +30,8 @@
 import { outboundCall } from '../../../lib/network/outbound.js';
 import { isLinearMutation, LINEAR_GRAPHQL_URL } from '../../../lib/tracker/linear-client.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
+import { keepLineBreaks } from './answer-line-breaks.js';
+import { IntegrationRequestError } from './integration-requests.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 import { ProviderUnauthorizedError } from './integration-tokens.js';
 
@@ -47,6 +50,13 @@ export class LinearApiError extends Error {
     super(message, options);
     this.name = 'LinearApiError';
   }
+}
+
+/** D-4: a Linear or directory failure that a later redelivery may not meet. */
+export function isTransient(error: unknown): boolean {
+  if (error instanceof LinearApiError) return error.code === 'unavailable';
+  if (error instanceof IntegrationRequestError) return error.code === 'offline' || error.code === 'timeout' || error.code === 'upstream_unavailable';
+  return false;
 }
 
 export type LinearActivity =
@@ -94,10 +104,14 @@ export interface RepositorySuggestion extends RepositoryCandidate {
 export interface LinearIssueDelegation {
   readonly issueUuid: string;
   readonly delegatedToApp: boolean;
+  /** The names of its labels; absent when it has none. */
+  readonly labels?: readonly string[];
 }
 
 export interface LinearAgentApi {
-  postActivity(installationId: string, sessionId: string, activity: LinearActivity): Promise<void>;
+  /** With `id`, a UUID, Linear keeps the activity under it, so that `hasActivity` can look for it (PAN-8194). */
+  postActivity(installationId: string, sessionId: string, activity: LinearActivity, id?: string): Promise<void>;
+  hasActivity(installationId: string, id: string): Promise<boolean>;
   /** `agentSessionUpdate(id:, input:)` with only the present fields of `update`. */
   updateSession(installationId: string, sessionId: string, update: LinearSessionUpdate): Promise<void>;
   /** `issue(id: identifier) { id delegate { id } }`; delegated = delegate.id === token.appUserId. null when Linear has no such issue. */
@@ -119,7 +133,8 @@ const AGENT_ACTIVITY_CREATE =
   'mutation AgentActivityCreate($input: AgentActivityCreateInput!) { agentActivityCreate(input: $input) { success } }';
 const AGENT_SESSION_UPDATE =
   'mutation AgentSessionUpdate($id: String!, $input: AgentSessionUpdateInput!) { agentSessionUpdate(id: $id, input: $input) { success } }';
-const ISSUE_DELEGATION = 'query IssueDelegation($id: String!) { issue(id: $id) { id delegate { id } } }';
+const ISSUE_DELEGATION = 'query IssueDelegation($id: String!) { issue(id: $id) { id delegate { id } labels { nodes { name } } } }';
+const AGENT_ACTIVITY = 'query AgentActivity($id: ID!) { agentActivities(filter: { id: { eq: $id } }, first: 1) { nodes { id } } }';
 const SESSION_COMMENT = 'query SessionComment($id: String!) { agentSession(id: $id) { id comment { body archivedAt } } }';
 const PROMPT_COMMENT = 'query PromptComment($id: String!) { agentActivity(id: $id) { id sourceComment { body archivedAt } content { ... on AgentActivityPromptContent { body } } } }';
 const ISSUE_REPOSITORY_SUGGESTIONS =
@@ -171,7 +186,7 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
   const fetchFn = deps.fetch ?? fetch;
 
   return {
-    async postActivity(installationId, sessionId, activity) {
+    async postActivity(installationId, sessionId, activity, id) {
       const content =
         activity.type === 'action'
           ? {
@@ -180,8 +195,8 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
               parameter: activity.parameter,
               ...(activity.result !== undefined ? { result: activity.result } : {}),
             }
-          : { type: activity.type, body: activity.body };
-      const input: Record<string, unknown> = { agentSessionId: sessionId, content };
+          : { type: activity.type, body: keepLineBreaks(activity.body) };
+      const input: Record<string, unknown> = { agentSessionId: sessionId, content, ...(id === undefined ? {} : { id }) };
       if ((activity.type === 'thought' || activity.type === 'action') && activity.ephemeral === true) input['ephemeral'] = true;
       if (activity.type === 'elicitation' && activity.options !== undefined && activity.options.length > 0) {
         input['signal'] = 'select';
@@ -193,6 +208,12 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
         if (!isRecord(result) || result['success'] !== true) throw new LinearApiError('graphql', 'Linear did not record the activity');
       });
     },
+
+    hasActivity: (installationId, id) => deps.tokens.withToken('linear', installationId, async (token) => {
+      const found = (await linearGraphql(fetchFn, token.accessToken, AGENT_ACTIVITY, { id }))['agentActivities'];
+      if (!isRecord(found) || !Array.isArray(found['nodes'])) throw new LinearApiError('unavailable', 'Linear answered no list of activities');
+      return found['nodes'].length > 0;
+    }),
 
     async updateSession(installationId, sessionId, update) {
       const input: Record<string, unknown> = {};
@@ -217,7 +238,9 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
         }
         const delegate = issue['delegate'];
         const delegateId = isRecord(delegate) && typeof delegate['id'] === 'string' ? delegate['id'] : null;
-        return { issueUuid: issue['id'], delegatedToApp: delegateId !== null && delegateId === token.appUserId };
+        const nodes = isRecord(issue['labels']) ? issue['labels']['nodes'] : null;
+        const labels = (Array.isArray(nodes) ? nodes as unknown[] : []).flatMap((label) => (isRecord(label) && typeof label['name'] === 'string' ? [label['name']] : []));
+        return { issueUuid: issue['id'], delegatedToApp: delegateId !== null && delegateId === token.appUserId, ...(labels.length === 0 ? {} : { labels }) };
       });
     },
 

@@ -12,11 +12,14 @@ import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
 import { BROWSER_OBSERVE_TOOLS } from '../../../../src/lib/mcp/tools-browser-observe.js';
+import { OWN_RULE_TOOLS } from '../../../../src/lib/mcp/tools-bot-rules.js';
 import { BOT_TASK_TOOLS } from '../../../../src/lib/mcp/tools-bot-tasks.js';
+import { CHAT_TOOLS } from '../../../../src/lib/mcp/tools-chat.js';
 import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
 import { LANE_TOOLS } from '../../../../src/lib/mcp/tools-lanes.js';
 import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
 import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
+import { PLAYBOOK_TOOLS } from '../../../../src/lib/mcp/tools-playbooks.js';
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
 import { SELF_TOOLS } from '../../../../src/lib/mcp/tools-self.js';
@@ -92,6 +95,8 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   watch_pull_request: { method: 'POST', path: '/api/self/pull-request-watches' },
   list_pull_request_watches: { method: 'GET', path: '/api/self/pull-request-watches' },
   unwatch_pull_request: { method: 'DELETE', path: '/api/self/pull-request-watches/abc' },
+  attach_chat_files: { method: 'POST', path: '/api/self/chat-answer-files' },
+  prepare_chat_message: { method: 'POST', path: '/api/self/chat-messages' },
   link_machine: { method: 'POST', path: '/api/self/machine-link-requests' },
   link_machine_wait: { method: 'GET', path: '/api/self/machine-link-requests/abc/wait' },
   memory_add: { method: 'POST', path: '/api/self/memory/facts' },
@@ -103,8 +108,39 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   // PAN-6363: bot task tools.
   send_bot_task: { method: 'POST', path: '/api/bot-tasks' },
   list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
+  list_agents: { method: 'GET', path: '/api/agent-directory/targets' },
+  match_capability: { method: 'GET', path: '/api/agent-directory/match' },
+  // PAN-8214: the playbook tools.
+  list_playbooks: { method: 'GET', path: '/api/playbooks' },
+  preview_playbook: { method: 'POST', path: '/api/playbooks/preview' },
+  start_playbook: { method: 'POST', path: '/api/playbooks/runs' },
+  playbook_wait: { method: 'GET', path: '/api/playbooks/runs/pbr_1/wait' },
+  playbook_control: { method: 'POST', path: '/api/playbooks/runs/pbr_1/retry' },
+  list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
+  list_bot_abilities: { method: 'GET', path: '/api/managed-bots/abilities' },
+  read_bot_skill: { method: 'GET', path: '/api/managed-bots/abilities/skill' },
+  use_connected_tool: { method: 'POST', path: '/api/managed-bots/effects' },
+  ask_for_account: { method: 'POST', path: '/api/managed-bots/effects' },
+  send_bot_file: { method: 'POST', path: '/api/managed-bots/effects' },
+  suggest_bot_note: { method: 'POST', path: '/api/managed-bots/suggestions' },
+  list_bot_items: { method: 'GET', path: '/api/managed-bots/items' },
+  add_bot_item: { method: 'POST', path: '/api/managed-bots/me/items' },
+  update_bot_item: { method: 'POST', path: '/api/managed-bots/items/mbi_1/state' },
+  start_bot_issue: { method: 'POST', path: '/api/managed-bots/effects' },
+  start_bot_workers: { method: 'POST', path: '/api/managed-bots/effects' },
+  read_bot_work: { method: 'GET', path: '/api/managed-bots/work' },
+  ask_bot: { method: 'POST', path: '/api/managed-bots/handoffs' },
+  read_bot_questions: { method: 'GET', path: '/api/managed-bots/handoffs' },
+  read_specialist_report: { method: 'GET', path: '/api/managed-bots/specialist' },
+  // PAN-8192: the rules of managed bots.
+  list_bot_rules: { method: 'GET', path: '/api/managed-bots/rules' },
+  save_bot_rule: { method: 'POST', path: '/api/managed-bots/mb_1/rules' },
+  change_bot_rule: { method: 'POST', path: '/api/managed-bots/rules/mbr_1/change' },
+  list_my_rules: { method: 'GET', path: '/api/managed-bots/rules' },
+  propose_rule: { method: 'POST', path: '/api/managed-bots/me/rules' },
+  pause_my_rule: { method: 'POST', path: '/api/managed-bots/rules/mbr_1/change' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
@@ -112,13 +148,18 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     for (const tool of [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SKILL_PACK_TOOLS]) {
       expect(tool.audience, tool.name).toBe('any');
     }
-    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...SIGN_IN_TOOLS]) {
+    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...CHAT_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...SIGN_IN_TOOLS]) {
       expect(tool.audience, tool.name).toBe('agent');
     }
     expect(SELF_TOOLS.length).toBeGreaterThan(0);
+    expect(OWN_RULE_TOOLS.map((tool) => [tool.name, tool.audience])).toEqual([['list_my_rules', 'managed-bot'], ['propose_rule', 'managed-bot'], ['pause_my_rule', 'managed-bot']]);
     // PAN-6363 D-11: the sender tool is for agents, the inbox tools for bots.
     expect(Object.fromEntries(BOT_TASK_TOOLS.map((tool) => [tool.name, tool.audience]))).toEqual({
-      send_bot_task: 'agent', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
+      send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
+      // PAN-8189: for the session of a managed bot.
+      list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', ask_for_account: 'managed-bot', send_bot_file: 'managed-bot', suggest_bot_note: 'managed-bot',
+      list_bot_items: 'managed-bot', add_bot_item: 'managed-bot', update_bot_item: 'managed-bot',
+      start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot', ask_bot: 'managed-bot', read_bot_questions: 'managed-bot', read_specialist_report: 'managed-bot',
     });
   });
 
@@ -192,6 +233,8 @@ const EXPECTED_TITLES: Record<string, string> = {
   watch_pull_request: 'Watch pull request',
   list_pull_request_watches: 'List pull request watches',
   unwatch_pull_request: 'Stop watching pull request',
+  attach_chat_files: 'Attach chat files',
+  prepare_chat_message: 'Prepare a chat message',
   list_pending_input: 'List pending input',
   answer_question: 'Answer question',
   answer_permission: 'Answer permission prompt',
@@ -275,17 +318,46 @@ const EXPECTED_TITLES: Record<string, string> = {
   // PAN-6363: bot task tools.
   send_bot_task: 'Send task to bot',
   list_bot_tasks: 'List my Overdeck tasks',
+  list_agents: 'List agents by capability',
+  match_capability: 'Match capabilities',
+  list_playbooks: 'List playbooks',
+  preview_playbook: 'Preview a playbook',
+  start_playbook: 'Start a playbook',
+  playbook_wait: 'Wait for a playbook',
+  playbook_control: 'Retry or cancel a playbook',
+  list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',
+  // PAN-8189: tools of a managed bot.
+  list_bot_abilities: 'List what I can use',
+  read_bot_skill: 'Read one of my skills',
+  use_connected_tool: 'Use a connected tool',
+  ask_for_account: 'Ask for an account',
+  send_bot_file: 'Ask to post a file',
+  suggest_bot_note: 'Suggest a note',
+  list_bot_items: 'List my items',
+  add_bot_item: 'Add an item',
+  update_bot_item: 'Update an item',
+  start_bot_issue: 'Ask to start an issue',
+  start_bot_workers: 'Ask for workers',
+  read_bot_work: 'Read the work of this chat',
+  ask_bot: 'Ask another bot',
+  read_bot_questions: 'Read what you asked other bots',
+  read_specialist_report: 'Read my specialist report',
+  // PAN-8192
+  list_bot_rules: 'List bot rules',
+  save_bot_rule: 'Save bot rule',
+  change_bot_rule: 'Change bot rule',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {
   const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
 
   async function listAll() {
-    // An agent and a bot context at once, so every audience is listed.
+    // An agent and a bot context at once, and a managed bot, which lists only its own. So every audience is listed.
     const client = await connectClient(fakeApi({}), ALL_SCOPES, true, undefined, false, true);
-    return (await client.listTools()).tools;
+    const managed = await connectClient(fakeApi({}), ALL_SCOPES, true, undefined, true, false, true);
+    return [...(await client.listTools()).tools, ...(await managed.listTools()).tools];
   }
 
   it('list_conversations is read-only and send_message may modify data', async () => {
@@ -353,6 +425,7 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['BROWSER_OBSERVE_TOOLS', BROWSER_OBSERVE_TOOLS],
     ['BOT_TASK_TOOLS', BOT_TASK_TOOLS],
     ['SIGN_IN_TOOLS', SIGN_IN_TOOLS],
+    ['PLAYBOOK_TOOLS', PLAYBOOK_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);
@@ -391,10 +464,10 @@ describe('tools/list titles and hints (PAN-6237)', () => {
 describe('openWorldHint (PAN-6244)', () => {
   const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
 
-  it('openWorld is true exactly on the tools whose name starts with browser_', () => {
+  it('openWorld is true exactly on the tools whose name starts with browser_ and on use_connected_tool', () => {
     expect(ALL_TOOLS.some((t) => t.name === 'browser_extensions')).toBe(true);
     for (const tool of ALL_TOOLS) {
-      expect(tool.openWorld, tool.name).toBe(tool.name.startsWith('browser_') ? true : undefined);
+      expect(tool.openWorld, tool.name).toBe(tool.name.startsWith('browser_') || tool.name === 'use_connected_tool' ? true : undefined);
     }
   });
 

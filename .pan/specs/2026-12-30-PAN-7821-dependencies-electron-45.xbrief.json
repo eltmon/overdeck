@@ -1,0 +1,324 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T07:43:04Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7821: Dependencies: Electron 45",
+    "updated": "2026-12-30T07:46:24.155Z"
+  },
+  "plan": {
+    "id": "pan-7821",
+    "title": "Dependencies: Electron 45",
+    "status": "running",
+    "uid": "ae3144f9-b732-479f-874e-3184ca084a1a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T07:43:04Z",
+    "updated": "2026-12-30T07:46:24.155Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7821",
+        "label": "PAN-7821",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "desktop"
+    ],
+    "narratives": {
+      "Problem": "The desktop app runs on Electron 43, which loses support when Electron 46 ships, and shows pages with Chrome 150.",
+      "Proposal": "Pin Electron 45 in one commit, keep screen capture refused under its new name, prove that each tab keeps its own zoom, and do not offer the update to macOS 12.",
+      "NonGoals": "- No Electron 44 or 46, and no version that is less than 7 days old\n- No other package moves in bun.lock\n- No screen sharing for pages, no new permission prompt and no new site permission\n- machine-store.ts is not changed to the asynchronous safeStorage; the docs name the deadline\n- The zoom is still applied again on did-navigate, and the zoom of the dashboard window still reaches its tabs until then\n- The queue that takes one screenshot at a time in desktop-browser-host.ts stays, because Chrome 156 still has the crash\n- No new feature flag or setting\n- No new text in the app for macOS 12; it goes on saying that it is up to date\n- No pictures in phone width: the window is at least 900 px wide\n- CI does not start to run the two slow desktop tests\n- The six old files in apps/desktop/dist-electron are neither updated nor removed\n- Dated records stay as they are: .release/v0.93.0.md, docs/DEPENDENCY-MAJORS-2026-12-28.md and the security audits\n- No trial install or second checkout stays on the disk"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Newest 45.x that is 7 days old when the work starts: 45.8.2, or 45.8.3 from 2027-01-06.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Screen capture is always refused in native tabs, also after an agent's grant.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The zoom re-apply stays; only its comments change.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The mac update manifests carry a minimum system version, so macOS 12 keeps its working app.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "safeStorage stays synchronous in this issue.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Pictures in light and dark of the desktop app, none in phone width.",
+        "rationale": "PRD D-6"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "chrome-156",
+          "expected": "The desktop app runs on Electron 45 with Chrome 156",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get Chrome 156 instead of 150 in the desktop app"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac1"
+          }
+        },
+        {
+          "id": "screen-sharing",
+          "expected": "A page's request to share the screen is refused as before, under its new name too",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A page's screen-sharing request now arrives as `display-capture`, not `media`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac2"
+          }
+        },
+        {
+          "id": "tab-zoom",
+          "expected": "Each browser tab keeps its own zoom",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "check per-tab zoom, including the re-apply"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac3"
+          }
+        },
+        {
+          "id": "saved-sign-in",
+          "expected": "A machine paired with the old app stays paired",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "still works in 45"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac5"
+          }
+        },
+        {
+          "id": "mac-13",
+          "expected": "Users learn that the app needs macOS 13",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Drops macOS 12."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac7"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves to another version",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac1"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop app builds on macOS, Windows and Linux before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac5"
+          }
+        },
+        {
+          "id": "looked-at",
+          "expected": "The desktop app looks as before in light and dark",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Browser parts are looked at in pictures (light, dark, phone), not only tested."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac6"
+          }
+        },
+        {
+          "id": "named-in-pr",
+          "expected": "The pull request says what changes for us",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What changes for us stands in the pull request, one line for each package."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "electron-45",
+            "criterion": "electron-45.ac6"
+          }
+        }
+      ],
+      "sizeJustification": "The 17 files are about 200 lines: one version pin, one permission name, comments, one line in the mac update manifests, their tests, and seven short doc entries, which make up most of the nine subsystems. Separate issues would ship Electron 45 with screen capture open or with a broken update for macOS 12, and each would need its own 30-minute build on three systems.",
+      "canonicalFilename": "2026-12-30-PAN-7821-dependencies-electron-45.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "electron-45",
+        "title": "Electron 45 with its permission, zoom and macOS changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T07:43:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7821",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "acJustification": "One pin cannot be reverted in parts: without the permission and manifest changes the new version is unsafe or breaks macOS 12. Each push to the pull request also starts a 30-minute build on three systems.",
+          "files_scope": [
+            "apps/desktop/package.json",
+            "bun.lock",
+            "apps/desktop/src/browser/browser-sessions.ts",
+            "apps/desktop/src/browser/webview-guard.ts",
+            "apps/desktop/src/browser/desktop-browser-host.ts",
+            "apps/desktop/scripts/stamp-update-manifests.mjs",
+            "apps/desktop/tests/browser-sessions.test.ts",
+            "apps/desktop/tests/native-compat.slow.test.ts",
+            "apps/desktop/tests/stamp-update-manifests.test.ts",
+            "apps/desktop/tests/package-structure.test.ts",
+            "docs/DEPENDENCIES.md",
+            "docs/BUILD.md",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/DESKTOP-APP.md",
+            "features/desktop-app.mdx",
+            "changelog.d/pan-7821.md",
+            ".overdeck/context/codebase/stack.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd apps/desktop && npx vitest run --configLoader runner",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json",
+            "cd apps/desktop && npx tsdown",
+            "cd apps/desktop && VITEST_INCLUDE_SLOW=1 xvfb-run -a npx vitest run --configLoader runner tests/relay-handshake.slow.test.ts",
+            "cd apps/desktop && VITE_DEV_SERVER_URL= VITEST_INCLUDE_SLOW=1 xvfb-run -a npx vitest run --configLoader runner tests/native-compat.slow.test.ts",
+            "cd apps/desktop && node scripts/prepare-server-resources.mjs",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "all desktop unit test files are green",
+            "tsc exits 0 (npm run typecheck does not cover apps/desktop)",
+            "tsdown exits 0, so the slow tests start the new code",
+            "4 tests are green on Electron 45",
+            "5 tests are green on Electron 45, one of them the new zoom test",
+            "prepare-server-resources exits 0 after its own load checks",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7821.md: take the old pictures, pin Electron 45, close screen capture, prove the zoom, stamp the mac manifests, and write the docs and the text of the pull request. Work in this workspace, without a second checkout."
+        },
+        "items": [
+          {
+            "id": "electron-45.ac1",
+            "title": "Given apps/desktop/package.json and bun.lock, when they are compared with origin/main, then electron is pinned to one exact 45.x version that was at least 7 days old when the work started, and no other package in bun.lock differs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "electron-45.ac2",
+            "title": "Given a native tab whose origin has a relay grant of displayCapture, when Electron asks for display-capture, then the request handler and the check handler both return false and the server is not asked; camera and microphone requests still go to the server as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "electron-45.ac3",
+            "title": "Given native tabs on two ports of one host in the built app on Electron 45, when the first is zoomed in, then devicePixelRatio is about 1.1 in the first and stays 1 in the second, also after a reload of the first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "electron-45.ac4",
+            "title": "Given the update manifests after stamp-update-manifests.mjs ran once or twice, when they are read, then each *-mac.yml holds exactly one line minimumSystemVersion: 22.0.0 and the Linux and Windows manifests hold none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "electron-45.ac5",
+            "title": "Given the pull request, when desktop-build.yml runs on its last commit that changes apps/desktop or bun.lock, then the linux, mac and win jobs each produce an installer before the merge; machine-store.ts is unchanged and its tests are green, so a saved machine token is read as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "electron-45.ac6",
+            "title": "Given the text of the pull request, when a reviewer reads it, then it shows the home page, a conversation and a native tab at 100 % and 150 % in light and dark, before and after, names each difference, and says in one line for electron what changes for us, with publisher, install scripts, native parts and what was not tried",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "electron-45.ac7",
+            "title": "Given docs/DEPENDENCIES.md, docs/BUILD.md, docs/BROWSER-ARCHITECTURE.md, docs/DESKTOP-APP.md, features/desktop-app.mdx and changelog.d/pan-7821.md, when a reader looks for the desktop app's requirements, then they state macOS 13 or newer, the pinned version with Node 24.24 and ABI 150, that native tabs always refuse screen capture, and that Electron 46 removes the synchronous safeStorage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

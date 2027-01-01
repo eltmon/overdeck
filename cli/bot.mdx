@@ -1,14 +1,15 @@
 ---
-title: "pan bot: send tasks to your connected bots"
+title: "pan bot: create bots and send tasks to connected ones"
 sidebarTitle: pan bot
-description: Send a task with files to a connected bot and read its report
+description: Create and manage the bots Overdeck keeps, send a task with files to a connected bot and read its report
 ---
 
 # `pan bot`
 
 A bot task is a job Overdeck hands to one of your connected bots, such as Grok Bot, with up
 to 4 files; the bot does the work and sends back a report. `pan bot` sends a task, lists
-tasks, and shows one task with its full report. Every subcommand calls the dashboard, so it
+tasks, and shows one task with its full report. It also creates and manages
+[managed bots](/configuration/bots#managed-bots), the profiles Overdeck keeps itself. Every subcommand calls the dashboard, so it
 must be running (`pan up`). See [Bot tasks](/configuration/mcp#bot-tasks) for how bots
 connect and how tasks work.
 
@@ -28,7 +29,8 @@ pan bot tell <bot> "<task>" [--file <path>]... [--expires <hours>] [--from <conv
 id (`odc_…`), then the name the client registered, then its product name (Grok Bot registers
 as `Cursor`, so `pan bot tell "Grok Bot" …` finds it). When more than one bot matches, the
 command prints `ambiguous-bot` and the connected bots; when none matches, it prints
-`unknown-bot` and the same list:
+`unknown-bot` and the same list. A managed bot takes no tasks from the shell; [write to it in its
+chat](/configuration/bots#chat-with-it). Naming one answers `managed-bot-no-inbox`, or `bot-paused` or `bot-archived` when it is stopped.
 
 ```
 more than one connected bot matches; pass one clientId (ambiguous-bot)
@@ -127,6 +129,130 @@ Links:
 `Claimed` and `Reported` are `-` until they happen, and the `Report` block appears only after
 the bot reports. A failed task also prints `Reason:` with the bot's reason. An unknown id
 prints `no such bot task (unknown-task)`.
+
+## create
+
+```bash
+pan bot create <name> [--host <computer>] [--handle <handle>] [--purpose <text>] [--avatar <avatar>]
+                      [--model <model>] [--harness <harness>] [--effort <level>]
+                      [--project <key>]... [--skill <name>]... [--json]
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--host <computer>` | The computer the bot runs on, by its name or id in `pan machines list`. The default is this one. It cannot change later. |
+| `--handle <handle>` | A short name, unique on that computer. The default comes from the name. |
+| `--purpose <text>` | What the bot is for, at most 2000 characters. Text that looks like a credential is refused. |
+| `--avatar <avatar>` | `bot`, `wrench`, `search`, `shield`, `book`, `rocket`, `chart` or `bell`. |
+| `--model <model>` | The default is your default conversation model. Without one, the command fails with `no-default-model`. |
+| `--harness <harness>` | The default is the harness for the model's provider. |
+| `--effort <level>` | `low`, `medium`, `high`, `xhigh` or `max`. |
+| `--project <key>` | A project the bot may work in. Repeat it for more. Without one the bot has none. |
+| `--skill <name>` | A skill the bot may use. Repeat it for more. The name's form is checked, not whether the skill is installed. |
+| `--json` | Print the bot as JSON. |
+
+It saves the profile and starts no session:
+
+```
+Created Release Echo (@release-echo) on Laptop.
+Bot:       Release Echo (@release-echo)
+Id:        mb_0123456789abcdef0123456789abcdef
+Kind:      managed
+Status:    active
+Computer:  Laptop (22222222-2222-4222-8222-222222222222), available
+Agent:     claude-code · claude-sonnet-5-6 · effort high
+Projects:  overdeck
+Skills:    none
+In flight: 0
+Revision:  1
+Purpose:   Write release notes
+```
+
+## list and show
+
+```bash
+pan bot list [--all] [--json]
+pan bot show <bot> [--json]
+```
+
+Both cover managed and connected bots and say which is which. `--all` includes archived bots.
+
+In `show` and every command below, `<bot>` is an id, a handle (`@release-echo`) or a name, and you
+can put a computer in front (`laptop/release-echo`). A name that fits more than one bot changes
+nothing and lists the ids:
+
+```
+more than one bot has this name; pass an id (ambiguous-bot)
+  mb_0123456789abcdef0123456789abcdef  Ops (@ops)  managed on Desk, active
+  mb_fedcba9876543210fedcba9876543210  Ops (@ops)  managed on Laptop, active
+Pass an id as <bot> to pick one.
+```
+
+## edit
+
+```bash
+pan bot edit <bot> [--name <name>] [the flags of create, without --host] [--clear-projects] [--clear-skills]
+```
+
+Changes only what you name. `--project` and `--skill` replace the whole list; `--clear-projects` and
+`--clear-skills` empty it. A new name keeps the handle, and a
+new `--model` keeps the harness: add `--harness` when the model needs another one. If the bot changed between the read and the
+write, the command fails with `stale-revision` and changes nothing; run it again.
+
+## pause, resume, archive and restore
+
+```bash
+pan bot pause <bot> [--json]
+pan bot resume <bot> [--json]
+pan bot archive <bot> [--json]
+pan bot restore <bot> [--json]
+```
+
+`pause` stops new work and `archive` retires the bot; its profile, handle and task history stay.
+Both work when the bot's computer is offline or no longer linked; `resume` and `restore` need the
+link. No connected bot changes.
+
+Only the operator may run `create`, `edit` and these four; the dashboard answers any other
+credential with `operator-only`.
+
+## rule
+
+```bash
+pan bot rule add <bot> --name <name> --task <text> <a time or --on> [--preview] [the options below]
+pan bot rule edit <rule> [the options of add] [--clear-allow]
+pan bot rule list [--bot <bot>] [--json]
+pan bot rule show <rule> [--json]
+pan bot rule enable|pause|run|remove <rule> [--json]
+pan bot rule cancel|rerun <rule> <run> [--json]
+pan bot rule rooms [--json]
+```
+
+A rule gives a managed bot work at a time or for an event. `add` saves it as a draft, and every `edit` makes it a
+draft again. It runs only after you confirm it on the Bots page of the dashboard: the shell cannot
+do that, so `enable` shows what there is to confirm and exits with `1`. `run` runs a confirmed rule
+once now, and `pause` stops it until you confirm it again.
+
+`show` lists the last runs with their ids, and apart from the run what happened to an answer that goes to a connected chat.
+`cancel` stops one run; for a run that is over it stops only what it still has to send. `rerun` does a run that is over
+once more. `rooms` lists the threads of Slack and Google Chat a rule can answer in.
+
+| Flag | Effect |
+| --- | --- |
+| `--once <time>` | One time, with its offset: `2027-01-31T09:00:00-05:00`. |
+| `--every <time>` | An interval from `60m` to `7d`. |
+| `--hourly`, `--daily <time>`, `--weekdays <time>` | Every hour, every day, or Monday to Friday, such as `--daily 09:00`. |
+| `--weekly <day-and-time>` | Once a week, such as `"fri 16:00"`. |
+| `--cron <expression>` | Five fields, at least 15 minutes apart, such as `"0 9 * * 1-5"`. |
+| `--on <source>` | Run for the events of `github`, `webhook` or `chat` instead of at a time. |
+| `--event <name>` | With `--on github`: what starts it, such as `review.approved` or `check.failed`. Repeat it for more. |
+| `--actor <name>` | With `--on`: who can start it, as a GitHub login, `slack:<id>` or `google-chat:<id>`. Required for `github` and `chat`. Repeat it for more. |
+| `--branch <name>` | With `--on`: only events on this head branch. `feature/*` takes all that begin so. Repeat it for more. |
+| `--time-zone <zone>` | The zone of the time, such as `America/New_York`. The default is that of the computer Overdeck runs on. |
+| `--project <key>` | The project it works on. The default is that of the chat. |
+| `--precheck <json>` | What has to hold before a run, or `none`. When it does not hold, the run is skipped and no agent starts. |
+| `--allow <action>` | What a run may do beside answering: `items`, `tool.call`, `issue.start` or `workers.start`. Repeat it for more. |
+| `--home`, `--new-chat`, `--chat <id>`, `--room <room>` | Where it answers: in the Home chat (the default), in a new chat for each run, in this chat, or in a thread of a connected chat, as `rooms` lists it. Everybody who can read the thread can read the answer. |
+| `--preview` | Show the next times, the limits and the cost, and save nothing. |
 
 ## Exit codes
 

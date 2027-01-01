@@ -1000,6 +1000,7 @@
   font-size: 12px;
   color: var(--muted-foreground);
   font-family: var(--font-mono), "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  line-height: 1; /* PAN-8276: a title line with a cost is as high as one without. */
 }
 
 .emptyProject {
@@ -4268,7 +4269,33 @@
    See docs/DASHBOARD-ARCHITECTURE.md "Home composer". */
 .homeComposerCard {
   container: home-composer / inline-size;
+  /* As wide as the sheet, which is wider with the agents and the cost. */
+  max-width: none;
 }
+
+/* PAN-8315: the box of the first screen. Text and Send share a line; the attachments and notices stand above. */
+.homeComposerPlain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted);
+}
+
+.homeComposerPlain:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.homeComposerPlain > * { flex: 0 0 100%; }
+.homeComposerPlain > .homeComposerPlainEditor { flex: 1 1 0; min-width: 0; }
+.homeComposerPlain > button { flex: none; }
+.homeComposerPlainEditor .composerEditor { min-height: 62px; padding: 7px 6px; }
+.homeComposerPlainEditor .composerEditable { min-height: 48px; font-size: 16px; }
+.homeComposerPlainEditor .composerPlaceholder { top: 7px; left: 6px; font-size: 16px; }
 
 .homeCollapsibleSlot {
   min-width: 0;

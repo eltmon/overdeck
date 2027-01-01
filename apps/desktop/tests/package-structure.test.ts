@@ -269,10 +269,10 @@ describe("desktop packaging dependencies (PAN-4200)", () => {
     expect(devDeps?.["@electron/notarize"]).toMatch(/^\^3\./);
   });
 
-  it("pins electron to the exact version 43.8.13", () => {
+  it("pins electron to the exact version 45.8.2", () => {
     const pkg = readPkg();
     const devDeps = pkg.devDependencies as Record<string, string> | undefined;
-    expect(devDeps?.electron).toBe("43.8.13");
+    expect(devDeps?.electron).toBe("45.8.2");
   });
 
   it("keeps built-in notarization off in favor of the afterSign hook", () => {
@@ -320,5 +320,16 @@ describe("desktop packaging dependencies (PAN-4200)", () => {
         expect.objectContaining({ from: "server/node_modules", to: "server/node_modules" }),
       ]),
     );
+  });
+});
+
+describe("Windows installer (PAN-8227)", () => {
+  it("has the files that unpack straight into the target folder, and lets electron-builder's template pick them up", () => {
+    expect(FS.existsSync(Path.join(desktopDir, "build/installer.nsh"))).toBe(true);
+    expect(FS.existsSync(Path.join(desktopDir, "build/extract-in-place.nsh"))).toBe(true);
+
+    // `include` or `script` would replace build/installer.nsh, and `useZip` grows every update.
+    const nsis = (readPkg().build as { nsis: Record<string, unknown> }).nsis;
+    for (const option of ["include", "script", "useZip"]) expect(nsis).not.toHaveProperty(option);
   });
 });

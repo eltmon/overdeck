@@ -22,6 +22,8 @@ export type DashboardApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DashboardRequestInit {
   /** Aborts the request; wait tools pass one so a cancelled call stops at once. */
   signal?: AbortSignal;
+  /** The `Accept` header; `application/json` when absent. */
+  accept?: string;
 }
 
 export interface DashboardApi {
@@ -34,7 +36,7 @@ export function createFetchDashboardApi(input: { baseUrl: string; token: string;
   const fetchImpl = input.fetchImpl ?? fetch;
   return {
     async request(method, path, body, options) {
-      const headers: Record<string, string> = { Authorization: `Bearer ${input.token}`, Accept: 'application/json' };
+      const headers: Record<string, string> = { Authorization: `Bearer ${input.token}`, Accept: options?.accept ?? 'application/json' };
       const init: RequestInit = { method, headers, ...(options?.signal ? { signal: options.signal } : {}) };
       if (method !== 'GET' && (method !== 'DELETE' || body !== undefined)) {
         headers['Content-Type'] = 'application/json';

@@ -30,6 +30,7 @@ import { logFrame } from '../log.ts';
 import type { Handler, RequestContext } from '../routes.ts';
 import type { LinearApiContext, LinearTokens } from './linear-api.ts';
 import { appIdentity, exchangeCode, linearAuthorizeUrl, LinearOAuthError, revokeToken, viewerIdentity } from './linear-api.ts';
+import { readAnswer } from './install-base.ts';
 import type { InstallState } from './install-state.ts';
 import { clearOwnerCookie, otherBrowser, ownerBrowserHash, refuseOtherBrowser, startOwnerCheck } from './install-owner.ts';
 import { integrationStateOp, redirect, stateOf } from './install-state.ts';
@@ -234,9 +235,11 @@ async function finish(rc: RequestContext, api: LinearApiContext, state: InstallS
       expiresIn: tokens.expiresIn,
     }),
   });
-  await res.body?.cancel();
+  const answer = await readAnswer(res);
   if (res.status !== 200) {
-    await discard(api, tokens);
+    // An earlier install of this workspace goes on, and Linear does not say whether revoking one pair of
+    // an app's tokens spares the other pair of the same workspace. So these stay unrevoked (PAN-7695 D-5).
+    if (answer['kept'] !== true) await discard(api, tokens);
     logFrame('linear-callback', environmentId, `install_failed_${res.status}`);
     return unavailablePage();
   }

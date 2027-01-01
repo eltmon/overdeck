@@ -78,12 +78,13 @@ const GRANT = {
 const form = (sent: Sent | undefined): Record<string, string> => Object.fromEntries(new URLSearchParams(sent?.body ?? ''));
 
 describe('slack-api (PAN-6141 WI-4)', () => {
-  it('exports the authorize URL, the eleven scopes, the seven events and the four routes', () => {
+  it('exports the authorize URL, the twelve scopes, the seven events and the four routes', () => {
     expect(SLACK_AUTHORIZE_URL).toBe('https://slack.com/oauth/v2/authorize');
-    expect(SLACK_BOT_SCOPES).toHaveLength(11);
-    // PAN-7891: the pictures and files of a message. Overdeck never writes a file.
+    expect(SLACK_BOT_SCOPES).toHaveLength(12);
+    // PAN-7891: the pictures and files of a message. PAN-8250: the files of an answer that the owner allowed.
     expect(SLACK_BOT_SCOPES).toContain('files:read');
-    expect(SLACK_BOT_SCOPES).not.toContain('files:write');
+    expect(SLACK_BOT_SCOPES).toContain('files:write');
+    expect(manifest.oauth_config.scopes.bot).toContain('files:write');
     expect(SLACK_BOT_SCOPES).not.toContain('chat:write.public');
     expect(SLACK_BOT_SCOPES).not.toContain('reactions:write');
     expect(SLACK_BOT_EVENTS).toHaveLength(7);

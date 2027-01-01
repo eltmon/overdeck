@@ -1,0 +1,198 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T12:12:02Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8307: Test github-socket.test.ts fails sometimes: the guard for file writes finds no mkdir",
+    "updated": "2026-12-31T12:13:15.534Z"
+  },
+  "plan": {
+    "id": "pan-8307",
+    "title": "Test github-socket.test.ts fails sometimes: the guard for file writes finds no mkdir",
+    "status": "running",
+    "uid": "c65107d1-9cd7-4476-83e8-ee9d31a4b656",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T12:12:02Z",
+    "updated": "2026-12-31T12:13:15.534Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8307",
+        "label": "PAN-8307",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "tests",
+      "flaky",
+      "vitest"
+    ],
+    "narratives": {
+      "Problem": "The test guard for file writes takes its originals from importOriginal(), which in Vitest 5.1.2 returns an empty module when a second import of the same built-in module starts at the same moment, so github-socket.test.ts turns red by chance.",
+      "Proposal": "The guard loads the originals with static imports before it registers its mocks, checks every function when it is set up, and a new test forces the order that failed.",
+      "NonGoals": "- No longer timeout, no quarantine, no added retry and no serial run for github-socket.test.ts or any other test file.\n- No change to github-socket.test.ts or to src/dashboard/server/github-socket.ts.\n- No patch, override or upgrade of Vitest, and no report to the Vitest project.\n- No edits to the other test files that mock fs or fs/promises; they are only listed.\n- No change to which writes the guard blocks or tracks; the unguarded `default` export stays as it is.\n- No repair of test files that mock child_process, os or util with importOriginal(); docs/TESTING.md gives the rule for them."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Repair our guard, not Vitest, although the defect is in Vitest 5.1.2.",
+        "rationale": "PRD D-1 and D-4"
+      },
+      {
+        "summary": "List the five test files that load the original again after a reset, and do not edit them.",
+        "rationale": "PRD D-3; the issue asks for a list."
+      },
+      {
+        "summary": "The evidence of the red runs, the 30 green runs and the list goes into the commit message of the item.",
+        "rationale": "The guard is repaired in the same commit, so CI cannot show the red runs; the commit message stays with the code."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "cause-shown",
+          "expected": "A run that fails every time shows the cause.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The cause, shown with a run that fails every time"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fs-guard-original",
+            "criterion": "fs-guard-original.ac1"
+          }
+        },
+        {
+          "id": "no-red-by-chance",
+          "expected": "github-socket.test.ts passes 30 times in a row, alone and beside other test files.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After the repair, 30 runs in a row pass, some of them beside other test files."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fs-guard-original",
+            "criterion": "fs-guard-original.ac3"
+          }
+        },
+        {
+          "id": "guard-names-function",
+          "expected": "A guard that gets an incomplete module stops at once and names the missing function.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it says so at once and names the function, and does not fail later inside the code under test"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fs-guard-original",
+            "criterion": "fs-guard-original.ac2"
+          }
+        },
+        {
+          "id": "other-files-listed",
+          "expected": "The other test files that can fail in the same way are listed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with a list of those that can fail too"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fs-guard-original",
+            "criterion": "fs-guard-original.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8307-test-github-socket-test-ts-fails-sometimes-the-guard-for-file-writes-finds-no-mkdir.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "fs-guard-original",
+        "title": "The guard for file writes loads its originals before it registers its mocks, and names a missing function",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T12:12:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8307",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/setup/no-real-home-writes.ts",
+            "tests/unit/setup/fs-guard-original.test.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/setup/fs-guard-original.test.ts tests/unit/setup/writes-end-before-clean-up.test.ts tests/meta/no-real-overdeck-home.test.ts",
+            "for i in $(seq 20); do npx vitest run src/dashboard/server/__tests__/github-socket.test.ts || exit 1; done",
+            "for i in $(seq 10); do npx vitest run src/dashboard/server/__tests__/github-socket.test.ts tests/integration/github-one-connection.test.ts tests/integration/close-out-calls.test.ts tests/unit/setup/fs-guard-original.test.ts || exit 1; done",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three guard test files pass",
+            "20 runs in a row of github-socket.test.ts exit 0 with 18 passed",
+            "10 runs in a row of github-socket.test.ts beside three other test files exit 0",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8307.md: write the new test and see it red 3 times on the old guard, then repair the guard and add the section to docs/TESTING.md. The two loops with 20 and 10 runs may run side by side in the background, and nothing else beside them; a red run starts the count again after its cause is found."
+        },
+        "items": [
+          {
+            "id": "fs-guard-original.ac1",
+            "title": "Given the guard as it is on main, when tests/unit/setup/fs-guard-original.test.ts runs 3 times, then `keeps the whole original when other imports start while it loads` fails each time with `Function.prototype.apply was called on undefined`; given the repaired guard, the same test passes and mkdir creates the folder. The commit message records the red runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fs-guard-original.ac2",
+            "title": "Given a node:fs/promises without mkdir, when tests/setup/no-real-home-writes.ts is loaded, then the load itself rejects with `[test-guard] node:fs/promises has no function mkdir`, before any code under test calls it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fs-guard-original.ac3",
+            "title": "Given the repaired guard, when github-socket.test.ts runs 20 times alone and 10 times beside three other test files, then all 30 runs in a row exit 0 with 18 tests passed in it, with no change to a time limit, the retry setting or the quarantine list. The commit message records the count.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fs-guard-original.ac4",
+            "title": "Given a reviewer who runs `git log --format=%B` on the commit of this item, then it returns the list of the other exposed test files, each with its path: github-one-connection.test.ts, which could fail before the repair, and the five files that load the original again after vi.resetModules().",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fs-guard-original.ac5",
+            "title": "The section `Partial mocks of a built-in module (PAN-8307)` in docs/TESTING.md, which the new error message names, shows the error, the three conditions that must meet, and a factory that takes the original from process.getBuiltinModule().",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

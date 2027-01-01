@@ -10,7 +10,7 @@ const ALL = {
   unanswered: [...PAGE_STATUS_NAMES],
 };
 /** The ones whose own routes ask for one of these scopes; the rest are for the operator. */
-const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'network', 'githubApp', 'flywheelStatus', 'projectFreshness'];
+const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'network', 'homeView', 'githubApp', 'flywheelStatus', 'projectFreshness'];
 const CONVERSATIONS = ['conversations', 'scheduledMessages'];
 
 describe('pageStatusFor', () => {
@@ -34,7 +34,7 @@ describe('pageStatusFor', () => {
     const small = { revision: 4, feeds: rows({}), ages: rows(0), unanswered: [...SMALL_PAGE_STATUS_NAMES] };
     expect(pageStatusFor(small, ['admin'])).toEqual(small);
     const { feeds, unanswered } = pageStatusFor(small, ['read:state']);
-    expect(Object.keys(feeds)).toEqual(['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'network']);
+    expect(Object.keys(feeds)).toEqual(['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'network', 'homeView']);
     expect(unanswered).toEqual(Object.keys(feeds));
   });
 

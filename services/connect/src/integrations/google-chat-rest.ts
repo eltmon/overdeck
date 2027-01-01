@@ -8,7 +8,8 @@
  * `postId` (D-3): no machine can name, or repeat, a message of another connection.
  *
  * A file (PAN-7891) is read in pieces, because one frame to a machine has to stay small. Its bytes pass
- * through and are never kept.
+ * through and are never kept. A file of an answer goes the other way as a card with a link (PAN-8329), because Google
+ * refuses the files of our app (docs/GOOGLE-CHAT-LIVE-CHECK.md).
  *
  * No failure here carries a token, a text or an answer of Google. Nothing here throws.
  */
@@ -22,7 +23,8 @@ import { sha256Hex } from '../inbox.ts';
 import { fetchWithTimeout } from '../push/http.ts';
 import type { ServiceAccount } from '../push/service-account.ts';
 import { GoogleTokenCache } from '../push/service-account.ts';
-import { GOOGLE_CHAT_PATHS } from './google-chat-api.ts';
+import { GOOGLE_CHAT_PATHS, plain } from './google-chat-api.ts';
+import { SHARED_FILE_KEPT_MS, sizeText } from './google-chat-shared-file.ts';
 import { googleJson } from './google-id-token.ts';
 import { isObject } from './install-base.ts';
 import { cleanName } from './linear-routes.ts';
@@ -46,6 +48,9 @@ export interface ChatRest {
   readonly workspaceId: string;
 }
 
+/** What a post shows: a text, a card, or the link to one shared file, out of a ticket (PAN-8329). */
+export type PostContent = IntegrationChatMessage | { readonly kind: 'link'; readonly name: string; readonly size: number; readonly url: string };
+
 /**
  * `gone` is a 403 and `missing` a 404: what they mean depends on the call. `unavailable` is trouble on
  * Google's side or in our own Google project, and worth a retry.
@@ -53,10 +58,10 @@ export interface ChatRest {
 export type ChatFailure =
   | { readonly ok: false; readonly reason: 'gone' | 'missing' | 'refused' | 'unavailable' }
   | { readonly ok: false; readonly reason: 'try_later'; readonly retryAfterSeconds: number };
-type Outcome<T> = ({ readonly ok: true } & T) | ChatFailure;
+export type Outcome<T> = ({ readonly ok: true } & T) | ChatFailure;
 
 /** Posts one message. Repeating it with the same `postId` returns the message that is already there. */
-export async function postMessage(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'post' }>): Promise<Outcome<{ thread: string | null }>> {
+export async function postMessage(rest: ChatRest, call: Omit<Extract<IntegrationChatCall, { op: 'post' }>, 'message'> & { readonly message: PostContent }): Promise<Outcome<{ thread: string | null }>> {
   const digest = await messageDigest(rest, call.space, call.postId);
   const res = await request(rest, 'POST', `spaces/${call.space}/messages`, {
     requestId: digest,
@@ -65,7 +70,7 @@ export async function postMessage(rest: ChatRest, call: Extract<IntegrationChatC
     ...(call.thread === null ? {} : { messageReplyOption: 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD' }),
   }, {
     ...contentOf(rest, call.message),
-    ...(call.message.kind === 'card' ? { fallbackText: call.message.card.title } : {}),
+    ...(call.message.kind === 'text' ? {} : { fallbackText: call.message.kind === 'card' ? call.message.card.title : plain(call.message.name, 'File') }),
     ...(call.thread === null ? {} : { thread: { name: `spaces/${call.space}/threads/${call.thread}` } }),
     ...(call.viewer === null ? {} : { privateMessageViewer: { name: `users/${call.viewer}` } }),
   });
@@ -219,7 +224,8 @@ async function request(
   } catch {
     // No object: judged below by the status alone.
   }
-  return seen.res?.status === 200 && isObject(answer) ? { ok: true, body: answer } : failureOf(access, seen.res, answer);
+  if (seen.res?.status === 200 && isObject(answer)) return { ok: true, body: answer };
+  return failureOf(access, seen.res, answer);
 }
 
 /** What an answer means that brought nothing; `res` is null when none came. */
@@ -228,10 +234,14 @@ function failureOf(access: Access, res: Response | null, answer: unknown): RawFa
   if (status === 401) access.drop();
   if (status === 429) return { ok: false, reason: 'try_later', retryAfterSeconds: retrySeconds(res?.headers.get('Retry-After') ?? null) };
   if (!isObject(answer) || status === 200 || status === 401 || status >= 500) return { ok: false, reason: 'unavailable' };
-  const error = isObject(answer['error']) ? answer['error'] : {};
+  const error = errorIn(answer);
   if (status === 403) return { ok: false, reason: aboutOurProject(error) ? 'unavailable' : 'gone' };
   if (status === 404) return { ok: false, reason: 'missing' };
   return { ok: false, reason: status === 409 && error['status'] === 'ALREADY_EXISTS' ? 'exists' : 'refused' };
+}
+
+function errorIn(answer: unknown): Record<string, unknown> {
+  return isObject(answer) && isObject(answer['error']) ? answer['error'] : {};
 }
 
 /** D-8: a 403 of the domain `googleapis.com` (API off, scope missing) says nothing about the space. */
@@ -249,11 +259,17 @@ async function messageDigest(rest: ChatRest, space: string, postId: string): Pro
   return (await sha256Hex(`${rest.workspaceId}\n${space}\n${postId}`)).slice(0, 32);
 }
 
-/** The text pinned to Markdown (D-11), or the card. */
-function contentOf(rest: ChatRest, message: IntegrationChatMessage): Record<string, unknown> {
-  return message.kind === 'text'
-    ? { text: message.text, markupSyntax: 'MARKUP_SYNTAX_MARKDOWN' }
-    : { cardsV2: [{ cardId: 'overdeck', card: { header: { title: message.card.title }, sections: [{ widgets: widgetsOf(rest, message.card) }] } }] };
+/** The text pinned to Markdown (D-11), the card, or the card of a file. The name of a file is a title as it is, like the title of every other card: without its underscores it would be another name. */
+function contentOf(rest: ChatRest, message: PostContent): Record<string, unknown> {
+  if (message.kind === 'text') return { text: message.text, markupSyntax: 'MARKUP_SYNTAX_MARKDOWN' };
+  return message.kind === 'card' ? cardOf(message.card.title, widgetsOf(rest, message.card)) : cardOf(message.name, [
+    { textParagraph: { text: `${sizeText(message.size)}. Everybody who has this link can download the file for ${SHARED_FILE_KEPT_MS / 86_400_000} days.` } },
+    { buttonList: { buttons: [{ text: 'Download', onClick: { openLink: { url: message.url } } }] } },
+  ]);
+}
+
+function cardOf(title: string, widgets: unknown[]): Record<string, unknown> {
+  return { cardsV2: [{ cardId: 'overdeck', card: { header: { title }, sections: [{ widgets }] } }] };
 }
 
 function widgetsOf(rest: ChatRest, card: IntegrationChatCard): unknown[] {

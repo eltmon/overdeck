@@ -60,7 +60,7 @@ itself.
 | macOS | Homebrew is installed | `brew install --cask tailscale-app && open -a Tailscale` in a terminal. |
 | macOS | No Homebrew | Download and open the [Tailscale package](https://pkgs.tailscale.com/stable/#macos), open Tailscale, allow its VPN configuration, then press **Check again**. |
 | WSL2 | Always | Install Tailscale on Windows (not inside WSL) from the [Windows download page](https://tailscale.com/download/windows). Then run `tailscale serve --bg --https=443 http://127.0.0.1:<port>` in Windows PowerShell, where `<port>` is the dashboard port. |
-| Windows | Always | Overdeck shows `winget install tailscale.tailscale` and the [Windows download page](https://tailscale.com/download/windows). You run the install, sign in, then press **Check again**. |
+| Windows | Always | Overdeck shows the [Windows download page](https://tailscale.com/download/windows). Install Tailscale, sign in, then press **Check again**. |
 
 If your user name contains characters that are unsafe in a shell command,
 Overdeck shows the Linux installer command and the operator step as text

@@ -4,9 +4,12 @@ import { readdir, mkdir, rm, stat, realpath } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
+import { attachmentMentionPaths } from '@overdeck/contracts';
+
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { ALLOWED_ATTACHMENT_EXTENSIONS } from '../../../lib/overdeck/attachment-extensions.js';
 import { DRAFT_ATTACHMENT_MAX_AGE_MS, isValidDraftId } from '../../../lib/overdeck/conversation-drafts.js';
+import { relativeInside } from '../../../lib/projects/path-containment.js';
 
 const CONVERSATION_ATTACHMENTS_DIR = 'conversation-attachments';
 
@@ -143,17 +146,11 @@ async function listConversationAttachmentPaths(name: string): Promise<string[]> 
   }
 }
 
-/** Synchronous containment check: does the normalized path start with the
- *  pre-resolved attachment directory prefix?  Uses resolve() (not realpath)
- *  so the check is I/O-free — safe because we are only cataloguing references
- *  in the JSONL, not accessing the filesystem. */
+/** Is the path below the pre-resolved attachment directory? It follows no links
+ *  (no realpath), so the check is I/O-free — safe because we are only
+ *  cataloguing references in the JSONL, not accessing the filesystem. */
 function isUnderAttachmentDir(resolvedAttachmentDir: string, attachmentPath: string): boolean {
-  try {
-    const normalized = resolve(attachmentPath);
-    return normalized.startsWith(`${resolvedAttachmentDir}/`);
-  } catch {
-    return false;
-  }
+  return Boolean(relativeInside(resolvedAttachmentDir, attachmentPath));
 }
 
 async function readSessionAttachmentBasenames(sessionFile: string, name: string): Promise<Set<string>> {
@@ -219,26 +216,23 @@ async function readSessionAttachmentBasenames(sessionFile: string, name: string)
         // Only run regex fallback on the raw JSON line when structured extraction
         // found nothing. This catches tool-use and other shapes where the path may
         // be in nested fields (e.g. tool_use.input, tool_result.content) that
-        // structured extraction above does not reach. We JSON-decode the captured
-        // value to handle escaped slashes (\/) that appear in raw JSON strings.
+        // structured extraction above does not reach. Each JSON string that begins
+        // with a mention is decoded first: its quotes, `\` and line breaks are escaped.
         if (!structuredFoundPaths) {
-          for (const match of line.matchAll(/"@([^"]+)"/g)) {
-          const rawValue = match[1];
-          // Only consider values that look like attachment paths
-          if (!rawValue.startsWith('/') && !rawValue.startsWith('\\/')) continue;
-          let attachmentPath: string;
-          try {
-            attachmentPath = JSON.parse(`"${rawValue}"`);
-          } catch {
-            attachmentPath = rawValue;
-          }
-          if (typeof attachmentPath === 'string' && attachmentPath.startsWith('/')) {
-            if (isUnderAttachmentDir(resolvedAttachmentDir, attachmentPath)) {
-              referenced.add(basename(attachmentPath));
+          for (const [json] of line.matchAll(/"@(?:[^"\\]|\\.)*"/g)) {
+            let mention: string;
+            try {
+              mention = JSON.parse(json);
+            } catch {
+              mention = json.slice(1, -1);
+            }
+            for (const attachmentPath of extractConversationAttachmentPaths(mention)) {
+              if (isUnderAttachmentDir(resolvedAttachmentDir, attachmentPath)) {
+                referenced.add(basename(attachmentPath));
+              }
             }
           }
         }
-      }
       }
     } finally {
       rl.close();
@@ -311,20 +305,7 @@ export async function cleanupUnreferencedConversationAttachments(conversation: {
 }
 
 export function extractConversationAttachmentPaths(message: string): string[] {
-  return Array.from(
-    // Use a negative lookbehind (?<!\S) instead of a consuming group so that
-    // adjacent @-paths (e.g. "@/a @/b") are matched independently. Strip
-    // trailing punctuation that is accidentally captured when a sentence or
-    // parenthetical ends immediately after the path.
-    message.matchAll(/(?<!\S)@(\/[^\s]+)/g),
-    ([, attachmentPath]) => {
-      let path = attachmentPath;
-      while (path.length > 1 && /[.,;:!?)\]}+"']$/.test(path)) {
-        path = path.slice(0, -1);
-      }
-      return path;
-    },
-  );
+  return attachmentMentionPaths(message);
 }
 
 /** Resolve a path for containment checking, walking parent directories with
@@ -337,7 +318,8 @@ async function resolveForContainment(attachmentPath: string): Promise<string> {
     // nearest existing parent, then append the remaining segments.
     let dir = dirname(attachmentPath);
     const remaining = [basename(attachmentPath)];
-    while (dir !== '/' && dir !== '.') {
+    // The parent of `/`, of `.` and of a Windows drive is itself.
+    while (dirname(dir) !== dir) {
       try {
         const realDir = await realpath(dir);
         return join(realDir, ...remaining);
@@ -355,7 +337,7 @@ export async function isManagedConversationAttachmentPath(attachmentPath: string
   try {
     const attachmentsRoot = await realpath(getConversationAttachmentsRoot());
     const candidate = await resolveForContainment(attachmentPath);
-    return candidate.startsWith(`${attachmentsRoot}/`);
+    return Boolean(relativeInside(attachmentsRoot, candidate));
   } catch {
     return false;
   }
@@ -365,7 +347,7 @@ export async function isConversationAttachmentPath(name: string, attachmentPath:
   try {
     const attachmentDir = resolve(getConversationAttachmentDir(name));
     const candidate = await resolveForContainment(attachmentPath);
-    return candidate.startsWith(`${attachmentDir}/`);
+    return Boolean(relativeInside(attachmentDir, candidate));
   } catch {
     return false;
   }
@@ -375,7 +357,7 @@ export async function hasConversationAttachment(name: string, attachmentPath: st
   try {
     const attachmentDir = await realpath(getConversationAttachmentDir(name));
     const candidate = await resolveForContainment(attachmentPath);
-    if (!candidate.startsWith(`${attachmentDir}/`)) {
+    if (!relativeInside(attachmentDir, candidate)) {
       return false;
     }
     // Use the resolved path for existence check so dangling symlinks inside

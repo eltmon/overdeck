@@ -1,0 +1,64 @@
+{
+  "version": "1",
+  "issueId": "PAN-7821",
+  "created": "2026-12-30T07:46:34.341Z",
+  "updated": "2026-12-31T21:41:45.082Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-31T19:44:03.464Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-31T19:44:34.074Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-31T21:41:45.081Z"
+    }
+  ],
+  "items": {
+    "electron-45": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7821",
+      "claimedAt": "2026-12-30T07:46:34.341Z",
+      "doneAt": "2026-12-30T08:08:29.781Z"
+    },
+    "electron-45.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T08:08:29.781Z"
+    },
+    "electron-45.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T08:08:29.781Z"
+    },
+    "electron-45.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T08:08:29.781Z"
+    },
+    "electron-45.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T08:08:29.781Z"
+    },
+    "electron-45.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T08:08:29.781Z"
+    },
+    "electron-45.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-30T08:08:29.781Z"
+    },
+    "electron-45.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-30T08:08:29.781Z"
+    }
+  },
+  "agentModel": "claude-sonnet-5-6"
+}

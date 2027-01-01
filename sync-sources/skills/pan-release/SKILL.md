@@ -49,9 +49,10 @@ version's block already exists (a retag).
    Upcoming block, and `pan release canary` never folds. Details:
    `docs/RELEASING.md`, "Update the public changelog". The same block becomes
    Highlights of the GitHub release; `pan release notes --update vX.Y.Z` takes a
-   later correction on `main` over to it. Both `pan release
-   stable` and `pan release canary` also stamp the `@overdeck/core` pins
-   under `integrations/`.
+   later correction on `main` over to it. The release commit does not put the
+   new version into the plugins under `integrations/`: npm lists it about two
+   hours later, so the `@overdeck/core` pins keep a version that npm already
+   has. Step 6 moves them.
 2. Run:
    ```bash
    pan release check
@@ -60,8 +61,11 @@ version's block already exists (a retag).
    then builds; when the install fails, nothing is built.
    It never runs the test suite: `main` must be green on CI for these files.
    Without a green `desktop-build` run of these files it starts one on `main` and
-   is red. Wait about 30 minutes for the run, then check again. `pan release
-   stable` and `pan release canary` make no tag without both.
+   is red. Wait about 30 minutes for the run, then check again. The same holds
+   for the Windows trial (`windows-conversation`: the installed app runs a
+   conversation), which takes about 35 minutes. The check never starts a failed
+   run again; when the cause was not the code, run it again on GitHub. `pan
+   release stable` and `pan release canary` make no tag without all three.
 3. Create a stable or canary release:
    ```bash
    pan release stable --version 0.7.1
@@ -108,6 +112,17 @@ version's block already exists (a retag).
    package was not published", for the full recovery. See
    `docs/RELEASING.md` for details.
 
+6. **Move the plugin pins.** Only after step 5 passed:
+   ```bash
+   node integrations/shared/sync-core-pins.mjs
+   git commit -m "chore: move the plugin pins to X.Y.Z" -- integrations
+   git push origin main
+   ```
+   As an agent, set `OVERDECK_OPERATOR_COMMIT=1` for the commit and
+   `OVERDECK_OPERATOR_PUSH=1` for the push (see "Releasing as an agent"). A
+   forgotten step does no harm: the plugins stay one version behind, and the
+   next release moves them.
+
 ## What the CLI does
 
 `pan release stable` and `pan release canary`:
@@ -116,6 +131,7 @@ version's block already exists (a retag).
 - require a clean working tree
 - run preflight verification
 - update `package.json`
+- run `sync-core-pins.mjs`, which asks npm and keeps the plugin pins on a published version
 - create a release commit
 - create an annotated tag
 - print push commands instead of pushing automatically

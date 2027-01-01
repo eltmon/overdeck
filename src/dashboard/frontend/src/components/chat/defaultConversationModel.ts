@@ -24,6 +24,17 @@ export function getDefaultConversationModel(): string {
   return defaultConversationModel;
 }
 
+/** Reads the settings again, for a page without a model picker whose first read brought no model (PAN-8315). */
+export async function readDefaultConversationModel(): Promise<string> {
+  try {
+    const settings = await readSettings();
+    if (settings) applyDefaultConversationModel(settings.models.default_conversation_model);
+  } catch {
+    // Keep what is known.
+  }
+  return defaultConversationModel;
+}
+
 function readCachedSettings(): Partial<SettingsConfig> | null {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);

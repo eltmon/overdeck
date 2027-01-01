@@ -40,8 +40,8 @@ Shared sessions shipped in v0.74.0. What they cover:
   `pan account login`), without installing it with `npx @overdeck/core join <CODE>`
   (Node 22 or newer), or from a browser (see [Join in a browser](#join-in-a-browser)).
   Every way signs the viewer in, so the host sees who is asking to join.
-- overdeck.ai accounts are invite-only. A viewer must be on the allowlist before they can
-  sign in.
+- An overdeck.ai account is free. Host and viewer sign in with any GitHub account; the first
+  sign-in creates the overdeck.ai account.
 
 ## Share a conversation
 
@@ -115,8 +115,7 @@ Node 22 or newer. See [`pan share and pan join`](/cli/share).
 
 ## Join in a browser
 
-You do not need Overdeck installed to join. You need a browser and a GitHub account that is
-on the overdeck.ai allowlist.
+You do not need Overdeck installed to join. You need a browser and a GitHub account.
 
 1. Open the link. Below the Overdeck instructions, the page shows **Join in this browser**.
 2. Click **Sign in with GitHub** and approve the sign-in on GitHub. You come back to the
@@ -125,11 +124,8 @@ on the overdeck.ai allowlist.
    GitHub name and avatar before letting you in.
 4. Wait in the lobby until the host admits you. The conversation then appears on the page.
 
-overdeck.ai is invite-only. If your GitHub account is not on the allowlist yet, the sign-in
-page tells you so; ask the person who shared the link to get you added, then sign in again.
-
-When overdeck.ai sign-up is open, the sign-in can end on two other pages. **Account blocked**
-means this GitHub account cannot use overdeck.ai, so it cannot join. **Sign-up paused** means
+The first sign-in creates your free overdeck.ai account. Two pages can end the sign-in instead.
+**Account blocked** means this GitHub account cannot use overdeck.ai, so it cannot join. **Sign-up paused** means
 too many overdeck.ai accounts were created recently; try again tomorrow, then sign in again.
 Your own Overdeck and `pan join` show the same two reasons.
 
@@ -211,6 +207,8 @@ prompts run on your machine, with your agent's permissions.
 - **Connection to the host was lost.**: the direct connection to the host dropped. Overdeck
   tries to reconnect on its own, up to three times. If that does not work, click
   **Reconnect**.
+- **No direct connection to the host.**: the two machines never got a direct connection. See
+  [Networks and privacy](#networks-and-privacy).
 - **Removed by host**: the host kicked you, and you can ask to join again, or the host
   revoked you, and you cannot.
 - **This share has ended.**: the host ended the share.
@@ -224,6 +222,77 @@ prompts run on your machine, with your agent's permissions.
 - **Queued (#N)**: your prompt is number N in the queue.
 - **The host sent your suggestion.**: the host picked your suggestion and sent it.
 - **You can no longer send prompts directly.**: the host removed your contributor role.
+
+## Share a bot with named people
+
+A [managed bot](/configuration/bots#managed-bots) works on your computer. You can let named people ask it, without
+showing them your own chats with the bot, your other bots or your files. There is no link that works for anybody: each
+invitation is for one person.
+
+**Not tried with real people.** This part is tested with two made-up computers and a made-up team. If something does not
+work, please [tell us](https://github.com/eltmon/overdeck/issues).
+
+### Before you share
+
+- The bot is on your computer and is not archived.
+- The person is one of these:
+  - Somebody with their own Overdeck. [Link the two computers](/configuration/linked-machines#link-a-machine) both ways first.
+  - A teammate with [dashboard access](#teammates-on-your-dashboard) to your computer. They appear in the list after they tried to ask one of
+    your bots and were refused. The `/team` page does not show bots yet, so they use the code with `POST /api/managed-bots/invites/accept` and the body `{ "code": "…" }`.
+- You are signed in to the dashboard yourself. An agent, a teammate or a linked computer cannot invite anybody.
+
+### Example: let a colleague ask your bot
+
+Your bot **Ops** is on the computer `desk`. Ada has Overdeck on the computer `laptop`, and the two are linked.
+
+1. On `desk`, open **Bots** and click **People and other bots** on the row of Ops.
+2. Click **Share with somebody** and choose **The operator of laptop**.
+3. Choose **Member**, and the projects Ada may ask about. Click **Make an invitation**.
+4. Click **Copy the code** and send the code to Ada privately. It is shown once, works once, only for Ada, and ends after 3 days.
+5. On `laptop`, Ada opens **Bots** → **Show rooms**, puts the code into **Code of an invitation** and clicks **Use the code**. Ops now
+   stands under **Shared with you**.
+6. Ada clicks **New room**, gives it a name, chooses **Ops, bot on desk** and clicks **Make the room**.
+7. Ada writes `@ops Is the build green?` and clicks **Post**. The answer appears under the post.
+
+You can also [make the room on your computer](/configuration/linked-machines#rooms-across-machines) and take Ada into it.
+
+| Role | May do |
+| --- | --- |
+| Member | Read the shared work of the bot, ask it, answer it and stop shared work. |
+| Viewer | Read the shared work of the bot. |
+
+No page of the dashboard shows shared work yet, so a viewer sees only the name of the bot under **Shared with you**. To let somebody read along
+now, take them into a [room](/configuration/linked-machines#rooms-across-machines) in which they only read.
+
+### Who may approve
+
+Only you, signed in to the dashboard of the computer that keeps the bot. Ada asks, and you decide. When Ops wants to do something that needs a
+yes, it waits under [To approve](/configuration/to-approve#steps-of-a-managed-bot) on `desk`. Ada sees only that the bot works on it. No text in a room,
+no role and no linked computer can give that yes.
+
+### A refusal
+
+Ada is now a **Viewer**, or you paused her, and she posts `@ops Restart the server`. The post stays in the room, and under it stands:
+"Ops on desk was not asked. desk does not let this person ask the bot." Nothing started. To let her ask again, click **Make a member** or **Let
+them go on** on the page **People and other bots**.
+
+### When something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| "This code does not work for you. Ask for a new one." | The code belongs to another person, or a part of it is missing. Copy it again, or make a new invitation for the right person. |
+| "This code is too old. Ask for a new one." | Make a new invitation. |
+| "This code was used or taken back. Ask for a new one." | If the bot already stands under **Shared with you**, there is nothing to do. Otherwise make a new invitation. |
+| "its computer cannot be reached now" beside the bot | Start Overdeck on that computer, or repair the [link](/configuration/linked-machines#troubleshooting). What was asked meanwhile goes out when it is back, for up to 24 hours. |
+| "Nobody can tell whether … has it" | The connection ended in the middle. Do not ask again. Overdeck asks the other computer what became of it and does not start the work twice. |
+| The access was paused or taken away by mistake | **Let them go on** ends a pause. Somebody you took out needs a new invitation. |
+
+### Stop sharing
+
+- **Pause** on the page **People and other bots** ends the access until you click **Let them go on**.
+- **Take out** ends it for good and stops their open work.
+- **Take back** makes an invitation useless that nobody has used.
+- **Archive** on the Bots page stops the bot for everybody.
 
 ## Shared sessions and teams
 
@@ -502,9 +571,16 @@ as corrupt and accepts no token at all until you remove those records.
 
 ## Networks and privacy
 
-The two machines connect directly when they can. When a firewall or a strict NAT blocks a
-direct connection, Cloudflare's TURN service relays the encrypted packets, and it cannot read
-them. The share service only introduces the machines and checks who may join. An automated test
+The two machines connect directly when they can. A firewall or a strict NAT can block a direct
+connection. What happens then depends on the host's plan:
+
+- **The host's plan includes the relay:** Cloudflare's TURN service relays the encrypted
+  packets, and it cannot read them.
+- **The host has a free account:** there is no relay, so that viewer cannot connect. The share
+  dialog and `pan share` say so next to the link, and the viewer sees **No direct connection to
+  the host.** Another network can help.
+
+The share service only introduces the machines and checks who may join. An automated test
 checks on every build that no conversation text, prompt, draft or terminal output passes
 through it.
 

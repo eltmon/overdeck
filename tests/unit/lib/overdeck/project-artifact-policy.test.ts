@@ -59,6 +59,21 @@ describe('decideProjectArtifactCommit', () => {
     expect(!decision.commit && decision.reason).toContain('commit_project_artifacts is false');
   });
 
+  it.each([true, false, undefined])('keeps local in a project that keeps its tickets apart, with commit_project_artifacts %s (PAN-8090)', async (setting) => {
+    const repo = join(root, 'repo');
+    mkdirSync(repo);
+    at(repo, 'init', '-q', '-b', 'main');
+    configure(repo);
+    commitFile(repo, '.pan/notes/a.md', 'note\n', 'chore(workspace): note');
+    const project = { name: 'x', path: repo, issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets', commit_project_artifacts: setting };
+
+    const decision = await decideProjectArtifactCommit(repo, { project });
+
+    expect(decision).toMatchObject({ commit: false, basis: 'config', reason: 'project x sets issues_repo, so its planning files stay on this computer' });
+    const line = !decision.commit && keptLocalMessage('Order book', '/x', decision);
+    expect(line).toBe('Order book saved in /x; not committed: project x sets issues_repo, so its planning files stay on this computer.');
+  });
+
   it('commits when commit_project_artifacts is true with no remote', async () => {
     const repo = join(root, 'repo');
     mkdirSync(repo);

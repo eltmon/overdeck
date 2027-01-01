@@ -1,6 +1,6 @@
 /**
  * PAN-6202 fixtures: `codingAgents` reports for the PRD §4 truth-table cases
- * A–F, plus the catalog checks for the four suggested coding agents.
+ * A–F and G (PAN-8321), plus the catalog checks for the five suggested coding agents.
  */
 import type { CodingAgentStatus, CodingAgentsReport } from '../setUpReport';
 
@@ -9,6 +9,7 @@ export const CODING_AGENT_INSTALL = {
   codex: 'npm install -g @openai/codex',
   pi: 'npm install -g @earendil-works/pi-coding-agent',
   opencode: 'npm install -g opencode-ai',
+  agy: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
 } as const;
 
 type AgentId = keyof typeof CODING_AGENT_INSTALL;
@@ -18,6 +19,7 @@ const AGENT_META: Record<AgentId, { harness: string; label: string; shortLabel: 
   codex: { harness: 'codex', label: 'Codex', shortLabel: 'Codex' },
   pi: { harness: 'pi', label: 'Pi', shortLabel: 'Pi' },
   opencode: { harness: 'opencode', label: 'OpenCode', shortLabel: 'OpenCode' },
+  agy: { harness: 'antigravity', label: 'Google Antigravity', shortLabel: 'Google Antigravity' },
 };
 
 const SIGN_IN_COMMANDS: Record<AgentId, string[]> = {
@@ -25,9 +27,10 @@ const SIGN_IN_COMMANDS: Record<AgentId, string[]> = {
   codex: ['codex login'],
   pi: [],
   opencode: [],
+  agy: ['agy login'],
 };
 
-/** Catalog checks for the four suggested coding agents; `installed` lists the found ones. */
+/** Catalog checks for the five suggested coding agents; `installed` lists the found ones. */
 export function codingAgentChecks(installed: AgentId[] = []) {
   return (Object.keys(CODING_AGENT_INSTALL) as AgentId[]).map((id) => ({
     id,
@@ -73,17 +76,19 @@ const NONE: [boolean, CodingAgentStatus['signIn']] = [false, 'unchecked'];
 /** The PRD §4 truth table; every case has the seeded Claude default model. */
 export const CODING_AGENT_CASES = {
   /** Codex signed in; no Claude. */
-  A: report('ready', null, { claude: NONE, codex: [true, 'ok'], pi: NONE, opencode: NONE }),
+  A: report('ready', null, { claude: NONE, codex: [true, 'ok'], pi: NONE, opencode: NONE, agy: NONE }),
   /** Nothing installed. */
-  B: report('none-installed', null, { claude: NONE, codex: NONE, pi: NONE, opencode: NONE }),
+  B: report('none-installed', null, { claude: NONE, codex: NONE, pi: NONE, opencode: NONE, agy: NONE }),
   /** Claude installed, signed out; nothing else. */
-  C: report('needs-sign-in', 'claude-code', { claude: [true, 'missing'], codex: NONE, pi: NONE, opencode: NONE }),
+  C: report('needs-sign-in', 'claude-code', { claude: [true, 'missing'], codex: NONE, pi: NONE, opencode: NONE, agy: NONE }),
   /** Codex installed, signed out; no Claude. */
-  D: report('needs-sign-in', 'codex', { claude: NONE, codex: [true, 'missing'], pi: NONE, opencode: NONE }),
+  D: report('needs-sign-in', 'codex', { claude: NONE, codex: [true, 'missing'], pi: NONE, opencode: NONE, agy: NONE }),
   /** Claude installed signed out, Codex signed in. */
-  E: report('ready', 'claude-code', { claude: [true, 'missing'], codex: [true, 'ok'], pi: NONE, opencode: NONE }),
+  E: report('ready', 'claude-code', { claude: [true, 'missing'], codex: [true, 'ok'], pi: NONE, opencode: NONE, agy: NONE }),
+  /** agy installed, nobody signed in; nothing else. */
+  G: report('needs-sign-in', 'antigravity', { claude: NONE, codex: NONE, pi: NONE, opencode: NONE, agy: [true, 'missing'] }),
   /** Claude signed in. */
-  F: report('ready', 'claude-code', { claude: [true, 'ok'], codex: NONE, pi: NONE, opencode: NONE }),
+  F: report('ready', 'claude-code', { claude: [true, 'ok'], codex: NONE, pi: NONE, opencode: NONE, agy: NONE }),
 } as const;
 
 /** The installed catalog ids for each case, so checks agree with the report. */
@@ -94,4 +99,5 @@ export const CODING_AGENT_CASE_INSTALLED: Record<keyof typeof CODING_AGENT_CASES
   D: ['codex'],
   E: ['claude', 'codex'],
   F: ['claude'],
+  G: ['agy'],
 };

@@ -4,8 +4,9 @@
  *
  * Inputs are written by their owners: the App's `/api/version` poll and
  * EventRouter's `/api/health` probes write `serverReachable`, EventRouter
- * writes `streamLive`, the dashboard-lifecycle selector writes `restarting`,
- * and the snapshot cache / bootstrap write `hasSnapshot` + `lastLiveAt`. The
+ * writes `streamLive` and starts and ends the planned restart notice
+ * (`restarting`, PAN-8411), and the snapshot cache / bootstrap write
+ * `hasSnapshot` + `lastLiveAt`. The
  * phase is derived, never stored, so it cannot drift from its inputs.
  *
  * Degraded mode (any phase other than `live`) never hides mounted content: the
@@ -16,12 +17,15 @@ import { create } from 'zustand';
 
 export type ConnectionPhase = 'live' | 'delayed' | 'unreachable' | 'restarting' | 'unauthorized';
 
+/** How long a restart notice holds: a server that is not back by then is unreachable (PAN-8411). */
+export const RESTART_NOTICE_LIMIT_MS = 60_000;
+
 export interface ConnectionInputs {
   /** The server answers HTTP (reachability rule: see `probeServerHealth`). */
   serverReachable: boolean;
   /** The `/ws/rpc` domain stream has bootstrapped and is not reconnecting. */
   streamLive: boolean;
-  /** A planned restart is in progress (`dashboardLifecycle.active`). */
+  /** A planned restart is in progress: the server announced it and the stream is not back yet. */
   restarting: boolean;
   /** The dashboard session mint returned 401 (FR-5). */
   sessionAuthFailed: boolean;
@@ -38,15 +42,27 @@ interface ConnectionStore extends ConnectionInputs {
   /** The loaded cache's issue list was stripped by the storage quota, or (PAN-6156 D-6) looks like it was. */
   cachedIssuesStripped: boolean;
   setServerReachable: (v: boolean) => void;
-  /** `true` also sets `lastLiveAt = at ?? Date.now()`, `hasSnapshot = true` and `liveSnapshot = true`. */
+  /**
+   * `true` also sets `lastLiveAt = at ?? Date.now()`, `hasSnapshot = true` and `liveSnapshot = true`.
+   * A stream that is live again after it was down ends a restart notice (PAN-8411).
+   */
   setStreamLive: (v: boolean, at?: number) => void;
-  setRestarting: (v: boolean) => void;
+  /** The server announced a planned restart. A second call begins the {@link RESTART_NOTICE_LIMIT_MS} again. */
+  startRestartNotice: () => void;
+  endRestartNotice: () => void;
   setSessionAuthFailed: (v: boolean) => void;
   /** Records a cached snapshot; `lastLiveAt` keeps any newer live timestamp. */
   markSnapshotCached: (timestamp: number, issuesStripped?: boolean) => void;
   registerReconnect: (fn: (() => void) | null) => void;
   /** Runs the reconnect EventRouter registered, if any. */
   requestReconnect: () => void;
+}
+
+let restartNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearRestartNoticeTimer(): void {
+  clearTimeout(restartNoticeTimer);
+  restartNoticeTimer = undefined;
 }
 
 export const useConnectionState = create<ConnectionStore>((set, get) => ({
@@ -60,9 +76,26 @@ export const useConnectionState = create<ConnectionStore>((set, get) => ({
   cachedIssuesStripped: false,
   reconnect: null,
   setServerReachable: (serverReachable) => set({ serverReachable }),
-  setStreamLive: (streamLive, at) =>
-    set(streamLive ? { streamLive, hasSnapshot: true, lastLiveAt: at ?? Date.now(), liveSnapshot: true } : { streamLive }),
-  setRestarting: (restarting) => set({ restarting }),
+  setStreamLive: (streamLive, at) => {
+    if (!streamLive) {
+      set({ streamLive });
+      return;
+    }
+    // In the same update as `streamLive`, so that held messages go out at once. The old server still answers
+    // for a moment after its notice, so a stream that never went down ends nothing.
+    const back = !get().streamLive;
+    if (back) clearRestartNoticeTimer();
+    set({ streamLive, hasSnapshot: true, lastLiveAt: at ?? Date.now(), liveSnapshot: true, ...(back ? { restarting: false } : {}) });
+  },
+  startRestartNotice: () => {
+    clearRestartNoticeTimer();
+    restartNoticeTimer = setTimeout(() => get().endRestartNotice(), RESTART_NOTICE_LIMIT_MS);
+    set({ restarting: true });
+  },
+  endRestartNotice: () => {
+    clearRestartNoticeTimer();
+    set({ restarting: false });
+  },
   setSessionAuthFailed: (sessionAuthFailed) => set({ sessionAuthFailed }),
   markSnapshotCached: (timestamp, issuesStripped = false) =>
     set((s) => ({ hasSnapshot: true, lastLiveAt: s.lastLiveAt ?? timestamp, cachedIssuesStripped: issuesStripped })),

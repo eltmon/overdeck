@@ -63,6 +63,25 @@ describe('gate footprint store (PAN-5248)', () => {
     await expect(readGateFootprintEstimate('vitest:.', root)).resolves.toBe(5 * GiB)
   })
 
+  const typecheckKeys = ['tsc:tsconfig.json', 'chain:typecheck', 'gate:typecheck:npm run typecheck']
+  const DAY_MS = 24 * 60 * 60 * 1000
+  const recordColdThenSixWarm = async (key: string, warmAt: number): Promise<void> => {
+    await recordGateFootprintPeak(key, 3.4 * GiB, root, () => 0)
+    for (let run = 0; run < 6; run++) await recordGateFootprintPeak(key, 2 * GiB, root, () => warmAt + run)
+  }
+
+  it.each(typecheckKeys)('keeps the largest typecheck peak through later smaller runs: %s (PAN-6116)', async (key) => {
+    await recordColdThenSixWarm(key, DAY_MS)
+    await expect(readGateFootprintEstimate(key, root)).resolves.toBe(3.4 * GiB)
+    const [file] = readdirSync(footprintStoreDir(root))
+    expect(JSON.parse(readFileSync(join(footprintStoreDir(root), file!), 'utf8')).peaks).toHaveLength(5)
+  })
+
+  it.each(typecheckKeys)('drops the largest typecheck peak after 7 days: %s (PAN-6116)', async (key) => {
+    await recordColdThenSixWarm(key, 8 * DAY_MS)
+    await expect(readGateFootprintEstimate(key, root)).resolves.toBe(2 * GiB)
+  })
+
   it('reads a torn file as the default', async () => {
     await recordGateFootprintPeak('tsc:a.json', 1 * GiB, root)
     const [file] = readdirSync(footprintStoreDir(root))

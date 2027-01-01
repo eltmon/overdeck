@@ -31,3 +31,11 @@ export async function continueAfterSignIn(name: string): Promise<void> {
   const body = await res.json().catch(() => null) as { error?: string } | null;
   throw new Error(body?.error || `Overdeck could not continue (${res.status})`);
 }
+
+/** PAN-8349: restart the session of an idle conversation, so that it starts with the current Overdeck tools. */
+export async function restartConversation(name: string): Promise<void> {
+  const res = await fetch(`/api/conversations/${encodeURIComponent(name)}/restart`, { method: 'POST' });
+  if (res.ok) return;
+  const body = await res.json().catch(() => null) as { error?: string } | null;
+  throw new Error(body?.error || `Overdeck could not restart the conversation (${res.status})`);
+}

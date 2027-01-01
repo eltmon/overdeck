@@ -172,8 +172,8 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
   {
     harness: 'antigravity',
     prerequisiteId: 'agy',
-    label: 'Antigravity',
-    shortLabel: 'Antigravity',
+    label: 'Google Antigravity',
+    shortLabel: 'Google Antigravity',
     signIn: async (ctx) => {
       const status = await ctx.deps.readAntigravityAuth();
       const detail = status.ready && status.method ? ANTIGRAVITY_METHOD_DETAIL[status.method] : 'No credentials';
@@ -182,6 +182,20 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
   },
   { harness: 'prime-agent', prerequisiteId: 'prime-agent', label: 'Prime Agent', shortLabel: 'Prime Agent' },
 ];
+
+/**
+ * Whether this harness is signed in for a model of `provider`; null when Overdeck cannot tell.
+ * Unlike the report above it names the conversation's own provider, not the default model's.
+ */
+export async function readCodingAgentSignIn(
+  harness: RuntimeName,
+  provider: string | null,
+  deps: Partial<CodingAgentDeps> = {},
+): Promise<SignInResult | null> {
+  const resolved: CodingAgentDeps = { ...defaultDeps, ...deps };
+  const setup = CODING_AGENT_SETUP.find((entry) => entry.harness === harness);
+  return await setup?.signIn?.({ deps: resolved, config: resolved.loadConfig(), force: false, isDefault: true, defaultProvider: provider }) ?? null;
+}
 
 /**
  * The default model and the harness it resolves to by provider precedence

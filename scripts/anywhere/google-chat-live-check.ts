@@ -78,6 +78,17 @@ function configOf(values: { projectNumber: string; client: string; key: string; 
   return config;
 }
 
+function spaceOption(): string {
+  const space = option('--space');
+  if (!isSpaceId(space)) throw new Stop('--space must be the id after spaces/');
+  return space;
+}
+
+/** For a post, which needs only the key; the other values satisfy the Worker's parser. */
+const PROBE_URL = 'https://probe.invalid';
+const probeConfig = async (): Promise<GoogleChatConfig> =>
+  configOf({ projectNumber: '1', client: '{"web":{"client_id":"none","client_secret":"none"}}', key: await secretFile('--key-file'), publicUrl: PROBE_URL });
+
 async function record(): Promise<void> {
   const port = Number(option('--port'));
   if (!Number.isInteger(port) || port < 1024 || port > 65_535) throw new Stop('--port must be a number from 1024 to 65535');
@@ -120,7 +131,9 @@ function requestOf(incoming: IncomingMessage, port: number): Request {
 }
 
 try {
-  if (command === 'health') {
+  if (rest.includes('--help')) {
+    console.log(USAGE);
+  } else if (command === 'health') {
     const expect = option('--expect');
     if (expect !== 'dark' && expect !== 'live') throw new Stop('--expect must be dark or live');
     const connect = origin(optional('--connect', 'https://connect.overdeck.ai'), '--connect');
@@ -129,12 +142,8 @@ try {
   } else if (command === 'record') {
     await record();
   } else if (command === 'probe-off') {
-    const space = option('--space');
-    if (!isSpaceId(space)) throw new Stop('--space must be the id after spaces/');
-    // A post needs only the key; the other values satisfy the Worker's parser.
-    const publicUrl = 'https://probe.invalid';
-    const config = configOf({ projectNumber: '1', client: '{"web":{"client_id":"none","client_secret":"none"}}', key: await secretFile('--key-file'), publicUrl });
-    print(await probeOff({ config, publicBaseUrl: publicUrl, space, deps: productionDeps }));
+    const space = spaceOption();
+    print(await probeOff({ config: await probeConfig(), publicBaseUrl: PROBE_URL, space, deps: productionDeps }));
   } else {
     throw new Stop(USAGE);
   }

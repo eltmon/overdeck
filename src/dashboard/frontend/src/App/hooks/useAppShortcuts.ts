@@ -5,23 +5,25 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import type { Tab } from '../../components/Header'
-import { claimEarlySearch } from '../../lib/earlySearch'
+import { claimEarlySearch, discardUnclaimedEarlySearch } from '../../lib/earlySearch'
 import { installShortcutListener, registerShortcut, type ShortcutDef } from '../../lib/shortcuts/registry'
 import { lastWorkTab } from '../../lib/work/workRoute'
 
 export interface AppShortcutActions {
   isPaletteOpen: boolean
   activeTab: Tab
+  /** PAN-8315: the first screen is on. Each of these keys opens a part that it does not show. */
+  held?: boolean
   openShortcutsSheet: () => void
   setActiveTab: (tab: Tab) => void
-  setIsSearchOpen: (open: boolean) => void
   setIsPaletteOpen: (update: boolean | ((prev: boolean) => boolean)) => void
   setPaletteInitialScope: (scope: 'all' | 'conversations') => void
 }
 
 const LENSES: ReadonlyArray<{ id: string; key: string; tab: Tab; label: string }> = [
-  // PAN-6510: Loop, List (pipeline) and Board are Work views; setActiveTab carries the Work filters.
-  { id: 'app.lens-loop', key: 'G L', tab: 'loop', label: 'Go to Work: Loop' },
+  // PAN-8037: the keys of the page Loop, whose questions are on Home.
+  { id: 'app.lens-home', key: 'G L', tab: 'home', label: 'Go to Home' },
+  // PAN-6510: List (pipeline) and Board are Work views; setActiveTab carries the Work filters.
   { id: 'app.lens-pipeline', key: 'G P', tab: 'pipeline', label: 'Go to Work: List' },
   { id: 'app.lens-board', key: 'G B', tab: 'kanban', label: 'Go to Work: Board' },
   { id: 'app.lens-agents', key: 'G A', tab: 'agents', label: 'Go to Agents' },
@@ -30,7 +32,7 @@ const LENSES: ReadonlyArray<{ id: string; key: string; tab: Tab; label: string }
 ]
 
 export function useAppShortcuts(actions: AppShortcutActions): void {
-  const { isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope } =
+  const { isPaletteOpen, activeTab, held = false, openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope } =
     actions
   useEffect(() => installShortcutListener(), [])
 
@@ -72,7 +74,10 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
         scope: 'not-editing',
         label: 'Search',
         group: 'General',
-        run: () => setIsSearchOpen(true),
+        run: () => {
+          setPaletteInitialScope('all')
+          setIsPaletteOpen(true)
+        },
       },
       {
         id: 'app.shortcuts-sheet',
@@ -105,22 +110,27 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
         run: () => setActiveTab(lastWorkTab()),
       },
     ],
-    [openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope],
+    [openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope],
   )
 
   useEffect(() => {
+    if (held) return
     const unregister = defs.map((def) => registerShortcut(def))
     return () => {
       for (const off of unregister) off()
     }
-  }, [defs])
+  }, [defs, held])
 
   // PAN-7374: Ctrl+K pressed before the listener above was installed opened the
   // boot script's search box. The palette takes it over.
   useEffect(() => {
+    if (held) {
+      discardUnclaimedEarlySearch()
+      return
+    }
     const scope = claimEarlySearch()
     if (!scope) return
     setPaletteInitialScope(scope)
     setIsPaletteOpen(true)
-  }, [setIsPaletteOpen, setPaletteInitialScope])
+  }, [held, setIsPaletteOpen, setPaletteInitialScope])
 }

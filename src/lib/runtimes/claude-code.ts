@@ -320,13 +320,13 @@ export class ClaudeCodeRuntimeSync implements AgentRuntimeSync {
 
     await Effect.runPromise(sendKeys(agentId, message));
 
-    // Also save to mail queue for persistence
+    // Also save a receipt. The text was sent, so the name must not read as undelivered mail (PAN-8371).
     const mailDir = join(getAgentDir(agentId), 'mail');
     mkdirSync(mailDir, { recursive: true });
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     writeFileSync(
-      join(mailDir, `${timestamp}.md`),
+      join(mailDir, `${timestamp}.delivered.md`),
       `# Message\n\n${message}\n`
     );
   }

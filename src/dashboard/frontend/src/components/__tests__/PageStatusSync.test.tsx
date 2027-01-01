@@ -16,6 +16,7 @@ import { useConversationSearchStatus } from '../../hooks/useConversationSearchSt
 import { useLinearMcpAuthStatus } from '../../hooks/useLinearMcpAuthStatus';
 import { useOverdeckBusy } from '../../hooks/useOverdeckBusy';
 import { unavailableSystemHealthSnapshot, useSystemHealth } from '../../hooks/useSystemHealth';
+import { bootAnswerQueries } from '../../lib/bootAnswers';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
 import { useConnectionState } from '../../lib/connectionState';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
@@ -410,5 +411,97 @@ describe('PageStatusSync (PAN-7177)', () => {
     expect(streams.size).toBe(0);
     await wait(61_000);
     expect(toOwnRoutes()).toEqual(Object.keys(OWN));
+  });
+});
+
+describe('after the first answers of the page (PAN-8290)', () => {
+  const TRACKER = ['tracker-status'] as const;
+  const MISSING = { jira: { isConnected: false } };
+  const SAVED = { jira: { isConnected: true } };
+  type Shared = { revision: number; feeds: Record<string, unknown>; ages: Record<string, number> };
+  /** What `?small=1` answers, and what the full read answers `takes` later. */
+  let bundle: Shared;
+  let full: Shared & { takes: number };
+  let fullReadEndedAt = 0;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.setItem('overdeck.session-minted', '1');
+    fullReadEndedAt = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === `${COMBINED}?small=1`) return Response.json({ ...bundle, unanswered: [] });
+      if (url.split('?')[0] !== COMBINED) return fetchMock(input);
+      const { takes, ...body } = full;
+      await new Promise((resolve) => setTimeout(resolve, takes));
+      fullReadEndedAt = Date.now();
+      return Response.json({ ...body, unanswered: [] });
+    }));
+    useDashboardStore.setState({ needsYouRevision: null });
+  });
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    useConnectionState.setState({ streamLive: false });
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  /** Puts the first answers into the cache as `main.tsx` does, then mounts the page. Returns when they arrived. */
+  async function openAfterFirstAnswers(): Promise<number> {
+    useConnectionState.setState({ serverReachable: true, restarting: false, sessionAuthFailed: false, streamLive: true });
+    client = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
+    const first = bootAnswerQueries(Promise.resolve()).map((query) => client.prefetchQuery(query));
+    await wait(10);
+    await Promise.all(first);
+    const arrivedAt = Date.now();
+    render(<QueryClientProvider client={client}><PageStatusSync /></QueryClientProvider>);
+    return arrivedAt;
+  }
+
+  it.each([30_000, 1_000])('shows a change that the server read during a slow first read (first answers %i ms old)', async (age) => {
+    bundle = { revision: 1, feeds: { trackerStatus: MISSING }, ages: { trackerStatus: age } };
+    full = { revision: 2, feeds: { trackerStatus: SAVED }, ages: { trackerStatus: 2_900 }, takes: 3_000 };
+    await openAfterFirstAnswers();
+    expect(client.getQueryData(TRACKER)).toEqual(MISSING);
+    await wait(3_100);
+    expect(fullReadEndedAt).toBeGreaterThan(0);
+    expect(client.getQueryData(TRACKER)).toEqual(SAVED);
+  });
+
+  it('keeps the date of the first answers when nothing changed', async () => {
+    bundle = { revision: 1, feeds: { trackerStatus: MISSING }, ages: { trackerStatus: 45_000 } };
+    full = { revision: 1, feeds: { trackerStatus: MISSING }, ages: { trackerStatus: 45_000 }, takes: 100 };
+    const arrivedAt = await openAfterFirstAnswers();
+    await wait(1_000);
+    expect(fullReadEndedAt).toBeGreaterThan(0);
+    expect(client.getQueryState(TRACKER)?.dataUpdatedAt).toBeLessThanOrEqual(arrivedAt);
+  });
+
+  it('keeps a click over a shared answer with a higher revision that was read before it', async () => {
+    bundle = { revision: 1, feeds: { deaconPause: { paused: false } }, ages: { deaconPause: 30_000 } };
+    full = { revision: 2, feeds: { deaconPause: { paused: false } }, ages: { deaconPause: 2_900 }, takes: 3_000 };
+    await openAfterFirstAnswers();
+    await wait(1_000);
+    client.setQueryData(DEACON_PAUSE_QUERY_KEY, { paused: true });
+    await wait(2_500);
+    expect(fullReadEndedAt).toBeGreaterThan(0);
+    expect(client.getQueryData(DEACON_PAUSE_QUERY_KEY)).toEqual({ paused: true });
+  });
+
+  it('shows a mute from another tab after speech began between the two reads', async () => {
+    bundle = { revision: 1, feeds: { ttsControl: TTS }, ages: { ttsControl: 30_000 } };
+    full = { ...bundle, takes: 100 };
+    const arrivedAt = await openAfterFirstAnswers();
+    // The page holds the stream once its first full read has answered.
+    await wait(1_000);
+    act(() => { for (const listener of streams) listener({ revision: 1, changed: [], speaking: true }); });
+    expect(client.getQueryData(TTS_CONTROL_QUERY_KEY)).toMatchObject({ muted: false, speaking: true });
+
+    full = { revision: 2, feeds: { ttsControl: { ...TTS, muted: true, speaking: true } }, ages: { ttsControl: 2_900 }, takes: 3_000 };
+    changed(2, ['ttsControl']);
+    await wait(3_100);
+    expect(client.getQueryData(TTS_CONTROL_QUERY_KEY)).toMatchObject({ muted: true, speaking: true });
+    expect(client.getQueryState(TTS_CONTROL_QUERY_KEY)?.dataUpdatedAt).toBeLessThanOrEqual(arrivedAt);
   });
 });
