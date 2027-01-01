@@ -2,9 +2,10 @@
  * PAN-6887: the routes behind the Start an issue dialog.
  *
  * `POST /api/projects/:projectKey/issues` with JSON `{ title, description? }`
- * (scope `approve`, so an agent token can never create an issue here) creates
- * one issue in the project's own tracker and answers `{ issueId, url }`. Paired
- * phones hold `approve` and act for a person, so they may use it.
+ * (scope `approve`) creates one issue in the project's own tracker and answers
+ * `{ issueId, url }`. Paired phones hold `approve` and act for a person, so they
+ * may use it. Of the agents, only the one of a conversation holds `approve`, and
+ * the route takes its token as well.
  *
  * Errors: 400 `invalid-body`, `invalid-title` or `invalid-description`; 404
  * `unknown-project`; 409 with the reason the tracker is not usable; 502
