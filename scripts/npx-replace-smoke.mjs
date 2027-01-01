@@ -39,6 +39,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { renameChunks } from './lib/npx-replace-chunks.mjs';
+import { installSubject } from './lib/npx-replace-install.mjs';
 
 const execFileAsync = promisify(execFile);
 const HOST_PORTS = [3010, 3011, 3012];
@@ -128,12 +129,17 @@ async function run(command, args, options) {
 
 async function npmInstall(prefix, tarball, env, log) {
   mkdirSync(prefix, { recursive: true });
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const result = await run('npm', ['install', '--prefix', prefix, '--no-audit', '--no-fund', tarball], { env, timeout: NPM_TIMEOUT_MS });
-    writeFileSync(log, `${result.stdout}\n${result.stderr}\n`, { flag: 'a' });
-    if (result.code === 0) return join(prefix, 'node_modules', '@overdeck', 'core');
-  }
-  throw new SetupError(`npm install of ${tarball} into ${prefix} failed twice; see ${log}`);
+  const installed = await installSubject(prefix, tarball, {
+    run: async ([command, ...args]) => {
+      const result = await run(command, args, { env, timeout: NPM_TIMEOUT_MS });
+      const output = `${result.stdout}\n${result.stderr}\n`;
+      writeFileSync(log, output, { flag: 'a' });
+      return { code: result.code, output };
+    },
+    log: console.log,
+  });
+  if (!installed) throw new SetupError(`npm install of ${tarball} into ${prefix} failed three times; see ${log}`);
+  return join(prefix, 'node_modules', '@overdeck', 'core');
 }
 
 async function health(port) {

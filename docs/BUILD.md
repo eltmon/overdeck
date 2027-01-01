@@ -298,7 +298,8 @@ vendor's action, and are exceptions too:
 | Download | Where | Reason |
 | --- | --- | --- |
 | Node and Claude Code in WSL | `scripts/windows-smoke/probe-wsl.sh` | a fresh WSL home has no cache; Node is tried again and checked against `SHASUMS256.txt` |
-| npm packages and Herdr | `scripts/bare-host-smoke.sh`, `npx-replace-smoke.mjs` | that install is what the smokes test |
+| npm packages and Herdr | `scripts/bare-host-smoke.sh` | that install is what the smoke tests |
+| Herdr | `npx-replace-smoke.mjs` | the smoke starts the dashboard, which gets it. Its npm packages come from a setup step, `install-deps.mjs package <file.tgz>`, which fills npm's cache; the smoke then installs without the network, three tries at most (PAN-7650) |
 | flyctl, buildx, the WSL image | `build-workspace-image.yml`, the WSL jobs | the vendor's action downloads them |
 | Alpine image | `socat-build.yml` | pinned by digest |
 
