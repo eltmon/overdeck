@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8390",
   "created": "2027-01-01T01:42:42.371Z",
-  "updated": "2027-01-01T01:42:42.371Z",
+  "updated": "2027-01-01T02:28:13.452Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "mac-app-start": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8390",
-      "claimedAt": "2027-01-01T01:42:42.371Z"
+      "claimedAt": "2027-01-01T01:42:42.371Z",
+      "doneAt": "2027-01-01T02:28:13.452Z"
+    },
+    "mac-app-start.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T02:28:13.452Z"
+    },
+    "mac-app-start.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T02:28:13.452Z"
+    },
+    "mac-app-start.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T02:28:13.452Z"
+    },
+    "mac-app-start.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T02:28:13.452Z"
+    },
+    "mac-app-start.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T02:28:13.452Z"
     }
   }
 }
