@@ -169,8 +169,9 @@ it('a held prompt arrives in the viewer as waiting, and after the yes the same p
 
 const NOT_TAKEN = 'The prompt was not delivered, because the conversation did not take it.';
 
-const approveOldest = async () => {
-  const [entry] = ((await gate.list(PAGE)).body as ToApproveFeed).entries;
+/** By its text: two prompts of one millisecond have no order in the list. */
+const approve = async (text: string) => {
+  const entry = ((await gate.list(PAGE)).body as ToApproveFeed).entries.find((candidate) => candidate.text === text);
   expect((await gate.approve(PAGE, entry?.id ?? '', { revision: entry?.revision })).status).toBe(200);
   await gate.idle();
 };
@@ -183,8 +184,8 @@ it('a contributor who was away reads after the reconnect that the prompt was not
   await settle();
   hub.onSnapshot(room(false));
   answers = [400];
-  await approveOldest();
-  await approveOldest();
+  await approve('Run the tests');
+  await approve('Then lint');
   await eventually(() => expect(delivered).toEqual(['Run the tests', 'Then lint']));
 
   await openPage();
@@ -199,7 +200,7 @@ it('a connected controller reads that the approved prompt was not delivered (PAN
   await settle();
   seen.length = 0;
   answers = [500];
-  await approveOldest();
+  await approve('Run the tests');
   await eventually(() => expect(seen.map(({ state }) => state)).toEqual(['approved', 'ended']));
   expect(seen.at(-1)).toEqual({ clientId: 'c1', state: 'ended', text: 'The prompt may not have reached the agent, because its delivery broke off.', excerpt: 'Run the tests' });
 });
