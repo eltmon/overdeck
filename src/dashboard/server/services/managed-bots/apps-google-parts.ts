@@ -1,10 +1,9 @@
 /** PAN-8197: what the operations of Google share: how arguments are read, and what each kind of account has to answer. */
 import { createHash } from 'node:crypto';
 
-import type { ManagedBotOperationOffer } from '@overdeck/contracts';
+import type { ManagedBotEffect, ManagedBotOperationOffer } from '@overdeck/contracts';
 
 import type { ManagedBotAppRecord } from '../../../../lib/overdeck/managed-bot-app-records.js';
-import type { ManagedBotEffect } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import type { GoogleClientOf } from './apps-google-client.js';
 import type { AppPatch, Refused } from './apps-provider.js';
 import { AppRefusal } from './apps-refusals.js';
