@@ -35,18 +35,22 @@ const ANSWER_OUTCOMES: Partial<Record<ToApproveStatus, string>> = {
   withdrawn: 'Replaced by a newer message',
 };
 
+function outcomeOf({ kind, status, service, automaticAfter }: ToApproveDecided): string {
+  const answer = kind === 'answer';
+  if (automaticAfter !== undefined) return `${answer ? 'Sent' : 'Approved'} automatically after ${automaticAfter} s`;
+  if (status === 'disconnected' && service === 'shared-session') return 'Ended, because the shared session ended';
+  return (answer ? ANSWER_OUTCOMES : OUTCOMES)[status] ?? status;
+}
+
 function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolean }) {
   const now = useNow(60_000);
   const answer = entry.kind === 'answer';
-  const outcome = entry.automaticAfter === undefined
-    ? (answer ? ANSWER_OUTCOMES : OUTCOMES)[entry.status] ?? entry.status
-    : `${answer ? 'Sent' : 'Approved'} automatically after ${entry.automaticAfter} s`;
   const who = entry.prepared ? 'Message from your conversation' : answer ? `Answer to ${writerOf(entry)}` : writerOf(entry);
   const text = 'whitespace-pre-wrap break-words text-foreground';
   return (
     <li data-testid="to-approve-decided-row" data-entry-id={entry.id} className={`space-y-1 rounded-md border px-3 py-2 text-xs ${marked ? 'border-ring' : 'border-border'}`}>
       <p className="break-words text-muted-foreground">
-        <span className="font-medium text-foreground">{outcome}</span>
+        <span className="font-medium text-foreground">{outcomeOf(entry)}</span>
         {` · ${who} · ${SERVICE_LABELS[entry.service]} · ${entry.placeLabel} · ${formatRelativeTime(entry.endedAt, now)}`}
       </p>
       <div className="max-h-40 overflow-y-auto overscroll-contain">

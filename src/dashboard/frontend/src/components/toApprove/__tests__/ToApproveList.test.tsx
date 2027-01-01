@@ -56,6 +56,28 @@ describe('the list of To approve with countdowns', () => {
   });
 });
 
+describe('the list of To approve with guests and teammates (PAN-7885)', () => {
+  it('says that an entry ended with its shared session, and keeps the text of the other services', () => {
+    const rows = [
+      decided({ service: 'shared-session', status: 'disconnected', text: '', editedText: null }),
+      decided({ id: 'm-9', status: 'disconnected', text: '', editedText: null }),
+    ];
+    renderWithClient(<ToApproveList feed={{ ...feedOf(), decided: rows }} />);
+    const [shared, slack] = screen.getAllByTestId('to-approve-decided-row');
+    expect(shared).toHaveTextContent(/^Ended, because the shared session ended · Mia · Shared session · /);
+    expect(slack).toHaveTextContent(/^Deleted, because you disconnected the account · Mia · Slack · /);
+  });
+
+  it.each([
+    ['shared-session', 'Shared session', 'Only Mia, and only until this shared session ends.'],
+    ['team', 'Team', 'Only Mia, in every project that this team shares with you.'],
+  ] as const)('names the service %s, and how far a rule for its writer goes', (service, name, holds) => {
+    renderWithClient(<ToApproveList feed={feedOf(entry({ service, automatic: NO_RULE }))} />);
+    expect(screen.getByText(new RegExp(`^${name} · Launch room · `))).toBeInTheDocument();
+    expect(screen.getByTestId('to-approve-automatic')).toHaveTextContent(holds);
+  });
+});
+
 describe('the list of To approve with prepared messages (PAN-8348)', () => {
   const prepared = { kind: 'answer', prepared: true, placeLabel: '#launch', editedText: null } as const;
 

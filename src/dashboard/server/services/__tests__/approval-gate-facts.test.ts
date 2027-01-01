@@ -1,4 +1,4 @@
-/** PAN-7881 D-18, PAN-7892 D-8: whether somebody else can write, from the lists on this machine only. */
+/** PAN-7881 D-18, PAN-7892 D-8, PAN-7885: whether somebody else can write, from the lists on this machine only. */
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,7 +6,11 @@ const local = vi.hoisted(() => ({
   installs: [] as unknown[] | null,
   rally: { delegation: false, allowedUsers: [] as string[] },
   triggers: vi.fn(async (): Promise<unknown[]> => []),
+  shares: vi.fn(async (): Promise<Record<string, { scopeKind: string }>> => ({})),
+  members: [] as unknown[],
 }));
+vi.mock('../../../../lib/sharing/share-record.js', () => ({ readShareRecords: local.shares }));
+vi.mock('../../../../lib/access-tokens.js', async (original) => ({ ...(await original<object>()), listActiveRecordsOfKind: (kind: string) => (kind === 'member' ? local.members : []) }));
 vi.mock('../integration-installs.js', () => ({ currentIntegrationInstalls: () => ({ peek: () => local.installs }) }));
 vi.mock('../../../../lib/config-yaml.js', async (original) => ({ ...(await original<object>()), loadConfigSync: () => ({ config: { integrations: { rally: local.rally } } }) }));
 vi.mock('../../../../lib/triggers/store.js', () => ({ listTriggers: local.triggers }));
@@ -34,6 +38,8 @@ describe('othersCanWrite', () => {
     local.installs = [];
     local.rally = { delegation: false, allowedUsers: [] };
     local.triggers.mockReset().mockResolvedValue([]);
+    local.shares.mockReset().mockResolvedValue({});
+    local.members = [];
     resetGateOwnersForTests();
   });
 
@@ -74,6 +80,23 @@ describe('othersCanWrite', () => {
       local.triggers.mockResolvedValue([jira(project, 'U1')]);
       expect(await othersCanWrite(), project).toBe(true);
     }
+  });
+
+  it('counts a shared conversation, and no shared timelapse (PAN-7885)', async () => {
+    local.shares.mockResolvedValue({ BCDFGHJK: { scopeKind: 'timelapse' } });
+    expect(await othersCanWrite()).toBe(false);
+    local.shares.mockResolvedValue({ BCDFGHJK: { scopeKind: 'timelapse' }, LMNPQRST: { scopeKind: 'conversation' } });
+    expect(await othersCanWrite()).toBe(true);
+  });
+
+  it('counts a teammate with a credential (PAN-7885)', async () => {
+    local.members = [{ id: 'T1' }];
+    expect(await othersCanWrite()).toBe(true);
+  });
+
+  it('counts a share file that cannot be read as a share (PAN-7885)', async () => {
+    local.shares.mockRejectedValue(new Error('invalid JSON'));
+    expect(await othersCanWrite()).toBe(true);
   });
 
   it('still answers when the triggers cannot be read', async () => {
