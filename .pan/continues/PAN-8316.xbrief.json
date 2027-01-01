@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8316",
   "created": "2027-01-01T15:51:44.593Z",
-  "updated": "2027-01-01T15:54:14.592Z",
+  "updated": "2027-01-01T15:57:20.006Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,30 @@
     "account-answer.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T15:54:14.592Z"
+    },
+    "kept-question": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
     }
   }
 }
