@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8413",
   "created": "2027-01-01T15:12:33.394Z",
-  "updated": "2027-01-01T15:18:32.786Z",
+  "updated": "2027-01-01T15:19:24.093Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,30 @@
       "doneAt": "2027-01-01T15:18:32.019Z"
     },
     "cloud-refusal": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8413",
-      "claimedAt": "2027-01-01T15:18:32.785Z"
+      "claimedAt": "2027-01-01T15:18:32.785Z",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
     }
   }
 }
