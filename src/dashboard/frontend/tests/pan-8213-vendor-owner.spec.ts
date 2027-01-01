@@ -83,6 +83,19 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     await expect(area(page).getByRole('list', { name: 'Owners' })).toContainText('Ops writes there, with one key.');
     expect(await page.content()).not.toContain(key(name));
 
+    // The keys of the account, as after one was renewed at the vendor.
+    const change = area(page).getByRole('button', { name: `Change the keys of Linear, account ${name}` });
+    await change.press('Enter');
+    const keys = area(page).getByRole('form', { name: `Change the keys of Linear, account ${name}` });
+    await expect(keys.getByRole('combobox').first()).toBeFocused();
+    for (const other of ['desktop', 'phone']) if (other !== name) await keys.getByRole('combobox', { name: new RegExp(`^linear-${other} in shop`) }).selectOption('other');
+    await keys.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('keys.png') });
+    await noSideScroll(page);
+    await keys.getByRole('button', { name: 'Save the keys' }).press('Enter');
+    await expect(area(page).getByRole('status')).toContainText(`The keys of ${name} at Linear are changed.`);
+    await expect(change).toBeFocused();
+
     // Nobody works now. Somebody asks for a change, through the same door as `pan worker run --capability`.
     await setOps('pause');
     const token = readFileSync(join(dashboard.home, 'internal-token'), 'utf8').trim();
@@ -116,7 +129,7 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     await row.getByRole('button', { expanded: false }).press('Enter', { timeout: 15_000 });
     await expect(row).toContainText('The operator chose another owner');
     await expect(row).toContainText('The operator canceled it');
-    await expect(row).toContainText('owner Docs, revision 2');
+    await expect(row).toContainText('owner Docs, revision 3');
     await row.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('log.png') });
     await noSideScroll(page);

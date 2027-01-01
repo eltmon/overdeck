@@ -12,6 +12,7 @@ import type { DelegationDecision, DelegationParty, ManagedBotPrincipal } from '@
 
 import { ledgerLog } from './log-ledger.js';
 import { DELEGATION_RULE_VERSION, openDelegation } from './log-open.js';
+import { listOwnerships } from './owner-assign.js';
 import { writeOfPrincipal } from './owner-route.js';
 import { vendorLabel } from './owner-vendors.js';
 import { EVERY_TASK } from './policy-compile.js';
@@ -74,6 +75,7 @@ export async function noteOwnerDenial({ actorId, principal = null, issueId = nul
   readonly principal?: ManagedBotPrincipal | null;
   readonly issueId?: string | null;
   readonly projectKey?: string | null;
+  /** What was asked for. Words that name no vendor with an owner are left out. */
   readonly vendors: readonly string[];
   /** Fixed words, such as `A sign-in`. */
   readonly what: string;
@@ -85,8 +87,9 @@ export async function noteOwnerDenial({ actorId, principal = null, issueId = nul
     ledgerLog.step(request.workerId, { kind: 'refused', code, reason });
     return;
   }
+  const owned = [...new Set(listOwnerships().map(({ vendor }) => vendor))].filter((vendor) => vendors.includes(vendor));
   const id = await openDelegation({
-    issueId, parentId: null, actorId, stranger: principal && redacted(principal), task: `${what} at ${vendors.map(vendorLabel).join(', ') || 'a vendor'}`, capabilities: vendors.map((vendor) => `write:${vendor}`),
+    issueId, parentId: null, actorId, stranger: principal && redacted(principal), task: `${what} at ${owned.map(vendorLabel).join(', ') || 'a vendor'}`, capabilities: owned.map((vendor) => `write:${vendor}`),
   });
   ledgerLog.place(id, 'owner', { kind: 'bot', id: 'owner', label: 'the owner' }, []);
   await governed(id, projectKey);

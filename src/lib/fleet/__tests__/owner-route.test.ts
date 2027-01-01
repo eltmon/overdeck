@@ -50,9 +50,10 @@ const { catalogTags } = await import('../tags-catalog.js');
 const { latestWorkerReport } = await import('../../agents/worker/report.js');
 const { ledgerLog } = await import('../log-ledger.js');
 const { forReader } = await import('../log-query.js');
-const { assignOwner, listOwnerships, transferOwner } = await import('../owner-assign.js');
+const { accountOfServer, assignOwner, listOwnerships, transferOwner } = await import('../owner-assign.js');
 const { noteOwnerDenial } = await import('../owner-log.js');
 const { getWrite, listOpenWrites, WRITE_REQUEST_MS, writeOfWorker } = await import('../owner-route.js');
+const { vendorsNamedIn } = await import('../owner-vendors.js');
 const { applyPolicy } = await import('../policy-apply.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -183,6 +184,14 @@ const stepsIn = (workerId: string) => chainOf(workerId).decisions.map(({ kind, c
 const decide = (request: VendorWriteRequest, body: Record<string, unknown>, who: TagEditor | null = OPERATOR) => writes.decide(who, request.id, { revision: request.revision, ...body }, async () => CANDIDATES);
 const reassign = (request: VendorWriteRequest) => decide(request, { choice: 'reassign', owner: `${HERE}/${DOCS}`, ownerRevision: request.ownerRevision });
 
+/** The one connected server of the project. */
+function connect(server: typeof SERVER): void {
+  writeFileSync(join(TEST_HOME, '.overdeck', 'projects.yaml'), JSON.stringify({ projects: { shop: {
+    name: 'Shop', path: PROJECT, issue_prefix: 'SHOP', mcp_servers: [{ github: { type: 'http', ...server } }],
+  }, site: { name: 'Site', path: join(TEST_HOME, 'site'), issue_prefix: 'SITE' } } }));
+  invalidateProjectsConfigCache();
+}
+
 beforeEach(() => {
   now = Date.now();
   vendorCalls = [];
@@ -191,10 +200,7 @@ beforeEach(() => {
   closeOverdeckDatabase();
   for (const name of readdirSync(TEST_HOME)) rmSync(join(TEST_HOME, name), { recursive: true, force: true });
   for (const dir of [PROJECT, join(TEST_HOME, 'site'), join(TEST_HOME, '.overdeck')]) mkdirSync(dir, { recursive: true });
-  writeFileSync(join(TEST_HOME, '.overdeck', 'projects.yaml'), JSON.stringify({ projects: { shop: {
-    name: 'Shop', path: PROJECT, issue_prefix: 'SHOP', mcp_servers: [{ github: { type: 'http', ...SERVER } }],
-  }, site: { name: 'Site', path: join(TEST_HOME, 'site'), issue_prefix: 'SITE' } } }));
-  invalidateProjectsConfigCache();
+  connect(SERVER);
   const agent = join(TEST_HOME, '.overdeck', 'agents', 'agent-shop-1');
   mkdirSync(agent, { recursive: true });
   writeFileSync(join(agent, 'state.json'), JSON.stringify({ id: 'agent-shop-1', issueId: 'SHOP-1', workspace: PROJECT, role: 'work', harness: 'claude-code', model: 'claude-sonnet-5-6', status: 'running', startedAt: new Date(now).toISOString() }));
@@ -258,6 +264,31 @@ describe('route.ac1: one chain with the owner, the requester and the decision', 
     for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()) expect(JSON.stringify(db.prepare(`SELECT * FROM "${name}"`).all()), name).not.toContain(KEY);
   });
 
+  it('keeps the whole chain with a key that was renewed, and the operator registers that one', async () => {
+    await own();
+    const renewed = { ...SERVER, headers: { Authorization: `Bearer ${['key', 'renewed', 'n1'.repeat(12)].join('-')}` } };
+    connect(renewed);
+    expect(accountOfServer(renewed, now)).toBeNull();
+    // A tool is allowed for one key, so the operator allows it again.
+    const tool = await allow(OPS);
+    const answer = await ask();
+    const { effect } = await propose(answer.id, tool, 'the-renewed-step');
+    expect(effect).toMatchObject({ status: 'waiting' });
+    await decideStep(effect.id, 'approve');
+    await settle();
+    expect(vendorCalls).toEqual(['close_issue']);
+    expect(stepsIn(answer.id)).toEqual(expect.arrayContaining(['decided approve operator', 'granted  ', 'wrote done ']));
+
+    const [{ revision }] = listOwnerships(now) as [{ revision: number }];
+    expect(assignOwner(OPERATOR, { vendor: 'github', account: 'acme', revision }, CANDIDATES[0]!, [{ ...renewed, access: 'write' }], now)).toMatchObject({ state: 'active', owner: { name: 'Ops' }, writeKeys: 1 });
+    expect(accountOfServer(renewed, now)).toMatchObject({ account: 'acme', access: 'write' });
+    expect(accountOfServer(SERVER, now)).toBeNull();
+    // What the operator allowed this owner stays.
+    await says(answer.id, 'Issue 7 is closed.');
+    const next = await ask({ prompt: 'Close issue 8.' });
+    expect((await propose(next.id, tool)).effect).toMatchObject({ status: 'waiting' });
+  });
+
   it('a no and a result that nobody knows end it with that, and never run again', async () => {
     const tool = await own();
     const denied = await ask();
@@ -302,7 +333,9 @@ describe('route.ac1: one chain with the owner, the requester and the decision', 
     await own();
     await noteOwnerDenial({ actorId: 'agent-shop-1', issueId: 'SHOP-1', vendors: ['github'], what: 'A key', code: 'vendor-owned', reason: 'Another agent writes there.' });
     await noteOwnerDenial({ actorId: 'agent-shop-1', issueId: 'SHOP-1', vendors: ['github'], what: 'A key', code: 'vendor-owned', reason: 'Another agent writes there.' });
-    expect(ledgerLog.list({}, { limit: 10 })).toMatchObject([{ route: 'owner', outcome: 'refused', caller: { id: 'agent-shop-1' } }]);
+    // `LINEAR_API_KEY` has words in it that are no vendor, and nobody owns Linear.
+    await noteOwnerDenial({ actorId: 'agent-shop-1', issueId: 'SHOP-1', vendors: [...vendorsNamedIn('LINEAR_API_KEY'), 'github'], what: 'A key', code: 'vendor-owned', reason: 'Another agent writes there.' });
+    expect(ledgerLog.list({}, { limit: 10 })).toMatchObject([{ route: 'owner', capabilities: ['write:github'], outcome: 'refused', caller: { id: 'agent-shop-1' } }]);
     const { id } = await ask();
     expect(JSON.stringify(forReader('all', chainOf(id)))).toContain('Ops');
     expect(JSON.stringify(forReader({ callerId: 'agent-shop-1' }, chainOf(id)))).not.toMatch(/Ops|mb_/);

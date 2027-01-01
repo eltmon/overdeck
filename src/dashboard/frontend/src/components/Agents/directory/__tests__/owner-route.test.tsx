@@ -141,6 +141,29 @@ describe('who owns an account', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Choose an owner' })).toHaveFocus());
   });
 
+  it('changes the keys of an owned account after one was renewed, at the revision that was seen', async () => {
+    view = { ...view, requests: [], connections: [
+      { projectKey: 'shop', name: 'github', host: 'mcp.github.example', vendors: ['github'], account: null },
+      { projectKey: 'shop', name: 'github-read', host: 'mcp.github.example', vendors: ['github'], account: { vendor: 'github', account: 'acme', access: 'read' } },
+      { projectKey: 'site', name: 'github', host: 'mcp.github.example', vendors: ['github'], account: { vendor: 'github', account: 'other', access: 'write' } },
+    ] };
+    show();
+    expect(await screen.findByRole('list', { name: 'Owners' })).toHaveTextContent('No account has the key of github in shop yet');
+    press('Change the keys of GitHub, account acme');
+    const form = screen.getByRole('form', { name: 'Change the keys of GitHub, account acme' });
+    expect(within(form).getByLabelText(/^github in shop/)).toHaveFocus();
+    expect(within(form).getByLabelText(/^github-read in shop/)).toHaveValue('read');
+    expect(form).toHaveTextContent('github in site belongs to other already.');
+    fireEvent.change(within(form).getByLabelText(/^github in shop/), { target: { value: 'other' } });
+    expect(screen.getByRole('button', { name: 'Save the keys' })).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText(/^github in shop/), { target: { value: 'write' } });
+    press('Save the keys');
+    await waitFor(() => expect(sent).toEqual([['/assign', {
+      vendor: 'github', account: 'acme', revision: 3, owner: OPS.id, connections: [{ projectKey: 'shop', name: 'github', access: 'write' }, { projectKey: 'shop', name: 'github-read', access: 'read' }],
+    }]]));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change the keys of GitHub, account acme' })).toHaveFocus());
+  });
+
   it('transfers and ends the rule, each with the revision that was seen', async () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Transfer GitHub, account acme' }));
