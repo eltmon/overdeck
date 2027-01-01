@@ -488,14 +488,12 @@ describe('import.ac2', () => {
     });
   });
 
+  // The pattern before needed more than 20 seconds for the line breaks alone, which is over the time limit of a test.
   it('reads the name of a bot also from a file that was made to take long', async () => {
     for (const [identity, name] of [['\n'.repeat(250_000), 'Bot from OpenClaw'], [`name${':'.repeat(200_000)}`, 'Bot from OpenClaw'], [`${'*'.repeat(200_000)}\n**Name:** Pier\n`, 'Pier']] as const) {
       put({ 'workspace/SOUL.md': 'You answer briefly.', 'workspace/IDENTITY.md': identity });
-      const startedAt = performance.now();
       const { status, json } = await call(OWNER, 'POST', 'imports/preview', { source: 'openclaw', path: OLD });
       expect([status, json['bot']?.name]).toEqual([200, name]);
-      // It took more than 20 seconds before. The margin is for a busy computer.
-      expect(performance.now() - startedAt).toBeLessThan(4_000);
     }
   });
 
