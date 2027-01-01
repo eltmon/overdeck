@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7650",
   "created": "2027-01-01T16:20:29.227Z",
-  "updated": "2027-01-01T16:43:45.604Z",
+  "updated": "2027-01-01T17:22:00.869Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,10 @@
       "doneAt": "2027-01-01T16:26:34.823Z"
     },
     "desktop-without-package": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7650",
-      "claimedAt": "2027-01-01T16:26:39.285Z"
+      "claimedAt": "2027-01-01T16:26:39.285Z",
+      "doneAt": "2027-01-01T17:22:00.868Z"
     },
     "desktop-without-package.ac1": {
       "status": "completed",
@@ -91,6 +92,10 @@
     "install-with-nuget-blocked.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T16:43:45.604Z"
+    },
+    "desktop-without-package.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:22:00.868Z"
     }
   }
 }
