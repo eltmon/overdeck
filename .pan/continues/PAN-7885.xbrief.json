@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7885",
   "created": "2027-01-01T17:43:29.444Z",
-  "updated": "2027-01-01T18:03:48.363Z",
+  "updated": "2027-01-01T18:03:49.739Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "team-requests.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T18:03:48.363Z"
+    },
+    "team-answers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T18:03:49.739Z"
     }
   }
 }
