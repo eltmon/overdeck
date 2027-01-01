@@ -11,6 +11,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8195-discord-'));
@@ -173,7 +174,7 @@ async function call(method: string, path: string, body: unknown = {}): Promise<{
   return { status: response.status, json: JSON.parse(new TextDecoder().decode((response.body as unknown as { body: Uint8Array }).body)) as Record<string, any> };
 }
 
-const until = (check: () => unknown): Promise<unknown> => vi.waitFor(check, { timeout: 4_000, interval: 5 });
+const until = (check: () => unknown): Promise<unknown> => eventually(check, { pauseMs: 5 });
 const REF = { provider: 'discord', installationId: BOT } as const;
 
 interface Words { channel?: string; replyTo?: Record<string, any>; at?: number; more?: object }

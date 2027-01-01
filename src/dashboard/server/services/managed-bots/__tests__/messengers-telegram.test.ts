@@ -10,6 +10,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8195-telegram-'));
@@ -142,7 +143,7 @@ async function call(method: string, path: string, body: unknown = {}, credential
 }
 
 const connectBody = (more: object = {}): object => ({ provider: 'telegram', token: TOKEN, replaceWebhook: null, version: null, operationId: op(), ...more });
-const settled = async (check: () => void): Promise<void> => { await vi.waitFor(check, { timeout: 4_000, interval: 5 }); await messengers.door.idle(); };
+const settled = async (check: () => void): Promise<void> => { await eventually(check, { pauseMs: 5 }); await messengers.door.idle(); };
 
 /** Telegram has these updates, and Overdeck took all of them. */
 async function arrive(...updates: Record<string, any>[]): Promise<void> {
@@ -265,8 +266,8 @@ describe('telegram.ac1', () => {
       const lost = update(ADA, '@ops do not lose this');
       queue.push(lost);
       wakeUp?.();
-      for (let round = 0; round < 50 && accept.mock.calls.length < 2; round += 1) await vi.advanceTimersByTimeAsync(1_000);
-      for (let round = 0; round < 50 && callsOf('getUpdates').at(-1)!['offset'] !== lost['update_id'] + 1; round += 1) await vi.advanceTimersByTimeAsync(100);
+      await eventually(() => expect(accept.mock.calls.length).toBeGreaterThanOrEqual(2), { intervalMs: 1_000 });
+      await eventually(() => expect(callsOf('getUpdates').at(-1)!['offset']).toBe(lost['update_id'] + 1), { intervalMs: 100 });
       const offsets = callsOf('getUpdates').map((body) => body['offset']);
       expect(offsets.filter((offset) => offset === lost['update_id'] + 1)).toHaveLength(1);
       expect(turns()).toHaveLength(1);
@@ -349,7 +350,7 @@ describe('telegram.ac2', () => {
     await ready();
     webhook = 'https://other.example/hook';
     wakeUp?.();
-    await vi.waitFor(async () => expect((await call('GET', '/api/managed-bots/messengers')).json['messengers'][0]).toMatchObject({ health: 'webhook-set' }));
+    await eventually(async () => expect((await call('GET', '/api/managed-bots/messengers')).json['messengers'][0]).toMatchObject({ health: 'webhook-set' }));
     expect(callsOf('deleteWebhook')).toEqual([]);
   });
 
