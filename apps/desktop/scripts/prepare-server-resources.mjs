@@ -27,9 +27,9 @@
  * without binaries, ships for native desktop tabs, PAN-6050 D-19, and is
  * forced in through SERVER_REQUIRED_PACKAGES because the scanner misses it,
  * PAN-6336), and
- * @huggingface/transformers, which is bundled into the server and only
- * falsely detected through a JSDoc string — installing it pulls in
- * onnxruntime (~720 MB, PAN-5424).
+ * @huggingface/transformers, which would pull in onnxruntime (~720 MB,
+ * PAN-5424). Neither server/ nor cli/ may hold it: Overdeck fetches it at the
+ * first local embedding (src/lib/docs/transformers-package.ts, PAN-7650).
  *
  * Consumed by electron-builder extraResources ({from: "server", to: "server"})
  * and by build-for-publish.mjs for the npm package (npm pack includes
@@ -161,6 +161,18 @@ const installDependencies = (runtimeDir) => {
     cwd: runtimeDir,
     stdio: "inherit",
   });
+};
+
+/** Ends the packaging when `runtimeDir` installed a package that the app must not ship, at any depth. */
+const refuseForbiddenPackages = (runtimeDir, label) => {
+  const found = findForbiddenPackages(join(runtimeDir, "node_modules"));
+  if (found.length > 0) {
+    console.error(`[prepare-server] ${label}/node_modules contains packages the desktop app must not ship: ${found.join(", ")}`);
+    console.error("  These drag ~720 MB of onnxruntime into the npm tarball and the installers (PAN-5424, PAN-7650).");
+    console.error("  Find the chunk that names them (scanImportClosure output) and load the package with loadTransformers (src/lib/docs/transformers-package.ts) instead.");
+    process.exit(1);
+  }
+  console.log(`[prepare-server] Verified: ${label}/node_modules has no onnxruntime / @huggingface/transformers`);
 };
 
 const removeSourceMaps = (dir) => {
@@ -357,14 +369,7 @@ writeFileSync(
 console.log("[prepare-server] Installing externalized deps...");
 installDependencies(serverDir);
 
-const forbiddenServerPackages = findForbiddenPackages(join(serverDir, "node_modules"));
-if (forbiddenServerPackages.length > 0) {
-  console.error(`[prepare-server] server/node_modules contains packages the desktop server must not ship: ${forbiddenServerPackages.join(", ")}`);
-  console.error("  These drag ~720 MB of onnxruntime into the npm tarball and the installers (PAN-5424).");
-  console.error("  Find the chunk that names them (scanImportClosure output) and add the package to SERVER_SKIP_PACKAGES in scripts/package-policy.mjs, or make it unreachable.");
-  process.exit(1);
-}
-console.log("[prepare-server] Verified: server/node_modules has no onnxruntime / @huggingface/transformers");
+refuseForbiddenPackages(serverDir, "server");
 pruneNodeModules(serverDir, "server", serverTarget);
 
 const desktopRequire = Module.createRequire(join(desktopDir, "package.json"));
@@ -514,6 +519,7 @@ console.log(
 );
 console.log("[prepare-server] Installing CLI externalized deps...");
 installDependencies(cliDir);
+refuseForbiddenPackages(cliDir, "cli");
 removeSourceMaps(cliDir);
 pruneNodeModules(cliDir, "cli", hostTarget);
 checkPackagesLoad(cliDir, "cli");

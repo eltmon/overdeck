@@ -235,7 +235,7 @@ function managedCommand({ tool, binDir, platform }: Context, asset: ManagedToolA
 }
 
 /** Rename the unpacked folder into place, or drop it when another process of this home was faster: that one is as complete. */
-async function moveIntoPlace(staging: string, dir: string, platform: NodeJS.Platform): Promise<void> {
+export async function moveIntoPlace(staging: string, dir: string, platform: NodeJS.Platform): Promise<void> {
   for (let retries = 0; ; retries += 1) {
     try {
       return await rename(staging, dir);

@@ -31,7 +31,7 @@ import { listStartMessages } from '../../../../lib/overdeck/conversation-schedul
 import { readConversationUsageLimit } from '../../../../lib/overdeck/conversation-usage-limit.js';
 import { getConversationByName, type LegacyConversation } from '../../../../lib/overdeck/conversations.js';
 import { knownNotTyped } from '../../../../lib/overdeck/door-answer.js';
-import { AWAITING_START_FAILED } from '../../../../lib/overdeck/kept-start.js';
+import { AWAITING_START_FAILED, UNCHECKED_DELIVERY } from '../../../../lib/overdeck/kept-start.js';
 import { type KeptStartEvidence, readMarkedEvidence } from '../../../../lib/overdeck/kept-start-evidence.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { endManagedBotJob, managedBotJobAccess, stopManagedBotJobs } from '../../../../lib/overdeck/managed-bot-authority-records.js';
@@ -65,7 +65,6 @@ import { managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effe
 import { managedBotHandoffLeftUsd } from '../../../../lib/overdeck/managed-bot-handoff-records.js';
 import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import { listOpenManagedBotSpend } from '../../../../lib/overdeck/managed-bot-spend-records.js';
-import { UNCHECKED_DELIVERY } from '../../../../lib/overdeck/start-readiness.js';
 import { readStartWait } from '../../../../lib/overdeck/start-wait-registry.js';
 import { isShutdownDrainingSync } from '../../../../lib/shutdown/drain-record.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';

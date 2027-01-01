@@ -796,6 +796,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/skills/packs/preview`
 - `/api/skills/running-conversations`
 - `/api/specialists/:name/auto-complete`
+- `/api/start-account`
 - `/api/telemetry/client-config`
 - `/api/tickets/:key/work`
 - `/api/to-approve`
@@ -817,6 +818,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/usage/window-issues`
 - `/api/versions/self`
 - `/api/versions/self/update`
+- `/api/waiting-start`
 - `/api/workers`
 - `/api/workers/:id/files/:name`
 - `/api/workers/:id/status`
@@ -948,6 +950,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `shutdown`
 - `skills`
 - `specialists`
+- `start-account`
 - `sync-status`
 - `system`
 - `tailscale`
@@ -970,6 +973,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `version`
 - `versions`
 - `voice`
+- `waiting-start`
 - `webhooks`
 - `workers`
 - `workspace-registry`

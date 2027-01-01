@@ -3128,6 +3128,8 @@ Each of `bare-host-linux`, `bare-host-macos` and the release workflow's `bare-ho
 
 `clean-machine-linux` runs `scripts/clean-machine-smoke.sh` on every PR and every CI-triggering push to `main`, in two containers without `git`, `jq`, `tmux`, `curl` and `sudo`. The `npx` case starts the packed `@overdeck/core` in `node:22-slim`; the `desktop` case starts the server as the desktop app does in `debian:12-slim`, where no `node` is on `PATH`. Overdeck must get its tools by itself ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)). Then the first conversation is created over HTTP, and its text must reach a fake `claude` that runs the registered `SessionStart` hooks. It blocks merge in the same way as the bare-host checks. Run it locally with a tarball from `npm pack`; it needs Docker.
 
+`api.nuget.org` resolves to `127.0.0.1` in every one of these containers (PAN-7650). `onnxruntime-node` has an install script that downloads CUDA parts from there on Linux x64. While it was a dependency, nobody could install Overdeck when that server did not answer. Both cases install with install scripts; the clean install in `clean-install-check.mjs` uses `--ignore-scripts` and cannot see such a fault. The check also fails when the address is not blocked, because the run then proves nothing, and when the installed `node_modules` has an `onnxruntime-node` folder. In the `npx` case npx does not print why an install script failed, so the check prints the failed scripts from npm's own log.
+
 ## Conflict repair (PAN-4384)
 
 An approved PR that turns CONFLICTING with main fails the merge gate on

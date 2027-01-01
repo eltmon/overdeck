@@ -7,6 +7,7 @@ import { getDefaultDocsConfig } from '../config-yaml.js';
 import { packageRoot } from '../paths.js';
 import { discoverDocsCorpusSources, chunkMarkdown, type DocsChunk } from './corpus.js';
 import { INDEX_TEMP_DIR, newIndexTempName, removeDeadIndexTemps } from './index-temp.js';
+import { loadTransformers } from './transformers-package.js';
 
 export const DEFAULT_DOCS_INDEX_PATH = join(packageRoot, 'dist', 'docs-index.sqlite');
 export const DEFAULT_DOCS_INDEX_MAX_BYTES = 50 * 1024 * 1024;
@@ -411,10 +412,12 @@ async function getLocalEmbeddingPipeline(modelId: string): Promise<FeatureExtrac
   const cached = localEmbeddingPipelines.get(modelId);
   if (cached) return cached;
 
-  const pipelinePromise = import('@huggingface/transformers')
+  const pipelinePromise = loadTransformers()
     .then(({ pipeline }) => pipeline('feature-extraction', modelId))
     .then((pipeline) => pipeline as FeatureExtractionPipeline);
   localEmbeddingPipelines.set(modelId, pipelinePromise);
+  // A failed download must not stay: the next embedding of this process tries again.
+  pipelinePromise.catch(() => localEmbeddingPipelines.delete(modelId));
   return pipelinePromise;
 }
 

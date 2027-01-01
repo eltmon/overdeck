@@ -36,8 +36,8 @@ afterEach(() => {
   rmSync(testHome, { recursive: true, force: true });
 });
 
-function create(text = 'first', name = NAME) {
-  return kept.createKeptConversation({ name, tmuxSession: `conv-${name}`, cwd: testHome, harness: 'claude-code', title: 'New conversation', titleSource: 'default' }, text);
+function create(text = 'first', name = NAME, beganInSimpleView = false) {
+  return kept.createKeptConversation({ name, tmuxSession: `conv-${name}`, cwd: testHome, harness: 'claude-code', title: 'New conversation', titleSource: 'default' }, text, beganInSimpleView);
 }
 const state = (name = NAME) => getConversationByName(name)!.awaitingStart;
 const rows = (name = NAME) => store.listScheduledMessages(name, { includeDelivered: true }).map((row) => [row.text, row.status, row.resetSource]);
@@ -169,6 +169,105 @@ describe('the messages of one delivery (D-4)', () => {
     expect(store.cancelScheduledMessage(NAME, two!.id).status).toBe('removed');
     expect(kept.claimKeptMessages(NAME, kept.beginStartAttempt(NAME)!).map((row) => row.text)).toEqual(['one, changed']);
     expect(store.cancelScheduledMessage(NAME, one!.id).status).toBe('already-sent');
+  });
+});
+
+describe('the question about the account (PAN-8316)', () => {
+  const CHATGPT = { harness: 'codex', model: 'gpt-6.1-terra', effort: 'high' } as const;
+  const ask = (name = NAME) => create('first', name, true);
+
+  it('is the first stored state of a conversation from the simple view only', () => {
+    expect(ask()).toMatchObject({ awaitingStart: 'ask-account' });
+    expect(create('hi', 'full')).toMatchObject({ awaitingStart: 'waiting' });
+    expect(kept.beginStartAttempt(NAME)).toBeNull();
+    expect(kept.listWaitingStarts().sort()).toEqual([NAME, 'full'].sort());
+  });
+
+  it('is no attempt, so a restart takes nothing over', () => {
+    ask();
+    ask('again');
+    kept.changeStartAccount('again', null);
+    expect(kept.takeOverStartAttempts()).toEqual([]);
+    for (const [name, value] of [[NAME, 'ask-account'], ['again', 'change-account']] as const) {
+      expect(state(name)).toBe(value);
+      expect(kept.ownsStartAttempt(name, value)).toBe(false);
+    }
+    expect(kept.listWaitingStarts()).toEqual([NAME]);
+  });
+
+  it.each([
+    ['ask-account', 'stopped', () => markConversationEnded(NAME)],
+    ['ask-account', 'archived', () => archiveConversation(NAME)],
+    ['change-account', 'stopped', () => markConversationEnded(NAME)],
+    ['change-account', 'archived', () => archiveConversation(NAME)],
+  ])('comes back at %s after it was %s and resumed', (value, _case, end) => {
+    ask();
+    if (value === 'change-account') kept.changeStartAccount(NAME, null);
+    end();
+    expect(kept.changeStartAccount(NAME, CHATGPT)).toBe('not-waiting');
+    expect(kept.retryStart(NAME)).toBe(true);
+    expect(getConversationByName(NAME)).toMatchObject({ status: 'active', archivedAt: null, awaitingStart: value });
+  });
+
+  it('is answered once, with another program or with the one of the row', () => {
+    ask();
+    expect(kept.answerAccountQuestion(NAME, CHATGPT)).toBe(true);
+    expect(getConversationByName(NAME)).toMatchObject({ ...CHATGPT, awaitingStart: 'waiting' });
+    expect(kept.answerAccountQuestion(NAME, null)).toBe(false);
+
+    ask('keeps');
+    expect(kept.answerAccountQuestion('keeps', null)).toBe(true);
+    expect(getConversationByName('keeps')).toMatchObject({ harness: 'claude-code', awaitingStart: 'waiting' });
+  });
+
+  it('leaves the question of a person to a person', () => {
+    ask();
+    kept.changeStartAccount(NAME, null);
+    expect(kept.answerAccountQuestion(NAME, CHATGPT)).toBe(false);
+    expect(state()).toBe('change-account');
+  });
+
+  const CHANGEABLE: [string, () => void][] = [
+    ['ask-account', () => { ask(); }],
+    ['change-account', () => { ask(); kept.changeStartAccount(NAME, null); }],
+    ['waiting', () => { create(); }],
+    ['failed', () => { create(); kept.failStart(NAME, kept.beginStartAttempt(NAME)!, 'no such program'); }],
+  ];
+  it.each(CHANGEABLE)('can change while the row is %s', (value, seed) => {
+    seed();
+    expect(state()).toBe(value);
+    expect(kept.canChangeStartAccount(NAME)).toBe(true);
+    expect(kept.changeStartAccount(NAME, CHATGPT)).toBe('changed');
+    expect(getConversationByName(NAME)).toMatchObject({ ...CHATGPT, awaitingStart: 'waiting', spawnError: null });
+    expect(kept.changeStartAccount(NAME, null)).toBe('changed');
+    expect(getConversationByName(NAME)).toMatchObject({ ...CHATGPT, awaitingStart: 'change-account' });
+  });
+
+  const MAY_HAVE_ARRIVED: [string, () => void][] = [
+    ['an attempt runs', () => { create(); kept.beginStartAttempt(NAME); }],
+    ['a message is being sent', () => { create(); kept.claimKeptMessages(NAME, kept.beginStartAttempt(NAME)!); markConversationEnded(NAME); kept.retryStart(NAME); }],
+    ['the delivery could not be checked', () => { create(); kept.failStart(NAME, kept.beginStartAttempt(NAME)!, kept.UNCHECKED_DELIVERY); }],
+  ];
+  it.each(MAY_HAVE_ARRIVED)('cannot change when %s', (_case, seed) => {
+    seed();
+    const before = everything();
+    expect(kept.canChangeStartAccount(NAME)).toBe(false);
+    for (const program of [CHATGPT, null]) expect(kept.changeStartAccount(NAME, program)).toBe('being-sent');
+    expect(everything()).toEqual(before);
+  });
+
+  it('cannot change for a conversation that does not wait', () => {
+    expect(kept.changeStartAccount('nobody', CHATGPT)).toBe('not-waiting');
+    create();
+    kept.finishStart(NAME, kept.beginStartAttempt(NAME)!);
+    expect(kept.changeStartAccount(NAME, CHATGPT)).toBe('not-waiting');
+  });
+
+  it('gives no start to a check of the old program', () => {
+    const checked = create();
+    kept.changeStartAccount(NAME, CHATGPT);
+    expect(kept.beginStartAttempt(NAME, checked)).toBeNull();
+    expect(kept.beginStartAttempt(NAME, CHATGPT)).not.toBeNull();
   });
 });
 
