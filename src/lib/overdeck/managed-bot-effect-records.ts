@@ -66,6 +66,18 @@ export function getManagedBotEffect(id: string): ManagedBotEffect | null {
   return row ? effectFromRow(row) : null;
 }
 
+/** Who decided about it, as their key. Null for a step that nobody had to decide about. */
+export function managedBotEffectApprover(id: string): string | null {
+  return managedBotAuthorityDatabase().prepare('SELECT approver FROM managed_bot_effects WHERE id = ?').get<{ approver: string | null }>(id)?.approver ?? null;
+}
+
+/** Every step of this kind that was asked for in the jobs of one principal, oldest first, and whether its question to the operator is over (PAN-8213). */
+export function listManagedBotEffectsFor(principal: Pick<ManagedBotPrincipal, 'kind' | 'id'>, action: string): Array<ManagedBotEffect & { readonly decided: boolean }> {
+  return managedBotAuthorityDatabase().prepare(`
+    SELECT e.* FROM managed_bot_effects e JOIN managed_bot_jobs j ON j.id = e.job_id WHERE j.principal_kind = ? AND j.principal_id = ? AND e.action = ? ORDER BY e.created_at, e.id
+  `).all<EffectRow & { approver: string | null }>(principal.kind, principal.id, action).map((row) => ({ ...effectFromRow(row), decided: row.approver !== null || row.status === 'expired' }));
+}
+
 /** What waits for a decision now, oldest first. */
 export function listWaitingManagedBotEffects(nowMs: number): ManagedBotEffect[] {
   return managedBotAuthorityDatabase().prepare("SELECT * FROM managed_bot_effects WHERE status = 'waiting' AND expires_at > ? ORDER BY created_at, id").all<EffectRow>(nowMs).map(effectFromRow);

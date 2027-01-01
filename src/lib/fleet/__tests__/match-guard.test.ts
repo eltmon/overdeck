@@ -187,7 +187,8 @@ describe('guard.ac1: a mismatch fails at every door, and an exception is for one
     expect((await startWorkerFromBody(body, async () => { throw new Error('started'); })).body).toMatchObject({ error: expect.stringContaining('cannot be used here') });
     expect((await handleFleetWorker(body, { actor: 'operator' }, {} as never)).status).toBe(400);
     expect(await code(post({ capabilities: ['code'], machine: 'auto' }))).toMatchObject({ error: expect.stringContaining('cannot be combined with machine') });
-    expect(await code(post({ capabilities: ['write:github'] }))).toMatchObject({ code: 'reserved-tag' });
+    // PAN-8213: this asks for a change at a vendor, which goes to its owner.
+    expect(await code(post({ capabilities: ['write:github'] }))).toMatchObject({ code: 'no-owner' });
     expect(await code(post({ capabilities: [] }))).toMatchObject({ code: 'nothing-asked' });
   });
 });

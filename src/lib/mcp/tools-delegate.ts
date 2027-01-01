@@ -116,8 +116,8 @@ const taskCancel: OverdeckTool = {
     const id = encodeURIComponent(workerId.value);
     const status = await ctx.api.request('GET', `/api/self/workers/${id}`);
     if (!isOk(status)) return routeErrorResult(status);
-    const { remote, a2a } = (status.json ?? {}) as { remote?: unknown; a2a?: unknown };
-    const stopped = await ctx.api.request('POST', a2a ? `/api/self/workers/${id}/stop` : remote ? `/api/fleet/workers/${id}/stop` : `/api/workers/${id}/stop`, {});
+    const { remote, a2a, ownerWrite } = (status.json ?? {}) as { remote?: unknown; a2a?: unknown; ownerWrite?: unknown };
+    const stopped = await ctx.api.request('POST', a2a || ownerWrite ? `/api/self/workers/${id}/stop` : remote ? `/api/fleet/workers/${id}/stop` : `/api/workers/${id}/stop`, {});
     if (isOk(stopped) && (stopped.json as { stopped?: unknown } | null)?.stopped === false) return jsonResult({ stopped: false, workerId: workerId.value, note: 'It had ended before. Read its report with task_wait.' });
     return isOk(stopped) ? jsonResult({ stopped: true, workerId: workerId.value }) : routeErrorResult(stopped);
   },

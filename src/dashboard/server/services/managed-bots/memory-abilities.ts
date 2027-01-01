@@ -10,6 +10,9 @@
  *   A call is a step of the broker (`tool.call`, `authority-effects.ts`). An operation that can change something waits for the
  *   operator each time, so a grant alone never writes. Overdeck itself makes the call. The credential stays where it is set up
  *   (the secrets file of the project, or the key of the pack); the bot, the pages and the records know the account by its id.
+ * - A vendor whose write access has an owner (PAN-8213, `lib/fleet/owner-restrict.ts`): a key that can write there works for the
+ *   owner alone, what was allowed or asked before the last change of the owner is void, and each call waits for the operator,
+ *   also one that the vendor calls read-only. It is checked when the step is filed, when it is decided, and right before the call.
  * - What a vendor answers is quoted for the bot, and is never memory, an instruction or a grant.
  * - Suggestions: a bot can only ask that something is remembered. `memory-storage.ts` takes the decision of the person.
  *
@@ -22,6 +25,7 @@ import {
   MANAGED_BOT_NOTE_KINDS,
   type ManagedBotAbilities,
   type ManagedBotAccount,
+  type ManagedBotEffect,
   type ManagedBotProfile,
   type ManagedBotSkillAbility,
   type ManagedBotToolGrant,
@@ -29,6 +33,11 @@ import {
 
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
+import { clearWrite, type WriteClearance } from '../../../../lib/fleet/owner-restrict.js';
+import { endWrite, listOwnerships, OwnerError, startWrite, type WriteGrant } from '../../../../lib/fleet/owner-assign.js';
+import { noteOwnerDenial, noteOwnerStep, type OwnerStep } from '../../../../lib/fleet/owner-log.js';
+import { vendorsOfServer } from '../../../../lib/fleet/owner-vendors.js';
+import { type ConnectedServer, connectedServers, projectRoot } from '../../../../lib/mcp/connected-servers.js';
 import { callRemoteTool, listRemoteTools, type RemoteMcpServer, type RemoteToolList, type RemoteToolResult } from '../../../../lib/mcp/remote-tools.js';
 import {
   getManagedBotToolGrant,
@@ -43,12 +52,8 @@ import {
 } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import { getManagedBotJob, managedBotJobAccess, type ManagedBotJobRecord } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import { quoteForManagedBot } from '../../../../lib/overdeck/managed-bot-context.js';
-import { getManagedBotEffect, managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { getManagedBotEffect, managedBotEffectApprover, managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
-import { getProjectSync } from '../../../../lib/projects.js';
-import { canonicalPath } from '../../../../lib/projects/path-containment.js';
-import { resolveProjectMcpServers } from '../../../../lib/projects/project-mcp.js';
-import { resolveLaunchPackMcpServers } from '../../../../lib/skill-overrides/launch-pack-mcp.js';
 import { findSkills, readSkillFile } from '../../../../lib/skill-overrides/skill-text.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
@@ -57,17 +62,11 @@ import { chatAnswer as answer, mayUseManagedBotProject } from './chats-binding.j
 import type { ManagedBotAnswer } from './identity-directory.js';
 import { managedBotNoteText } from './memory-storage.js';
 
-export interface ManagedBotConnectedServer {
-  /** The name it has in the project or the pack. */
-  readonly vendor: string;
-  readonly server: RemoteMcpServer;
-}
-
 export interface ManagedBotAbilitiesDeps {
   now: () => number;
   selfId: () => Promise<string>;
   /** The servers of a project with their credentials as they are now, and why others cannot be used. Never says a value. */
-  servers: (projectKey: string) => Promise<{ readonly servers: readonly ManagedBotConnectedServer[]; readonly problems: readonly string[] }>;
+  servers: (projectKey: string) => Promise<{ readonly servers: readonly ConnectedServer[]; readonly problems: readonly string[] }>;
   listTools: (server: RemoteMcpServer) => Promise<RemoteToolList>;
   callTool: (server: RemoteMcpServer, name: string, definition: string, args: Readonly<Record<string, unknown>>) => Promise<RemoteToolResult>;
   projectRoot: (projectKey: string) => string | null;
@@ -116,18 +115,66 @@ function grantFor(job: Pick<ManagedBotJobRecord, 'botId' | 'projectKey'>, grantI
   return grant?.botId === job.botId && grant.projectKey === job.projectKey ? grant : null;
 }
 
+/** Takes every account for this call, or none. Null when one of them has just changed hands. */
+function startWrites(grants: readonly WriteGrant[], nowMs: number): string[] | null {
+  const started: string[] = [];
+  try {
+    for (const grant of grants) started.push(startWrite(grant, nowMs));
+    return started;
+  } catch (error) {
+    for (const id of started) endWrite(id, nowMs);
+    if (error instanceof OwnerError) return null;
+    throw error;
+  }
+}
+
 /** Calls a connected tool as a step of the broker. The resource of the step is the id of the grant. */
 export function managedBotToolExecutor(deps: ManagedBotAbilitiesDeps = defaultManagedBotAbilitiesDeps()): ManagedBotEffectExecutor {
+  /** The steps that `refuse` has let through just now, and that only the operator can start. */
+  const mustAsk = new WeakSet<ManagedBotEffect>();
+  const clearanceOf = (effect: ManagedBotEffect, grant: ManagedBotToolGrantRecord, server: RemoteMcpServer): WriteClearance =>
+    clearWrite(`${effect.hostId}/${effect.botId}`, { name: grant.vendor, ...server }, [grant.createdAtMs, Date.parse(effect.createdAt)], deps.now());
+  /**
+   * What the delegation log keeps about a step that can write at a vendor with an owner (PAN-8213). `grants` are those of its
+   * clearance, so a step is in the log whenever it needed the owner, also with a renewed key that nobody registered yet. Such
+   * a key can be of each account that the vendor has here, and then all of them are named.
+   */
+  const ownerStepOf = (effect: ManagedBotEffect, grants: readonly WriteGrant[]): OwnerStep | null => {
+    const job = getManagedBotJob(effect.jobId);
+    const grant = job && grantFor(job, effect.resource);
+    const [first] = grants;
+    const owner = first && listOwnerships(deps.now()).find(({ vendor, account }) => vendor === first.vendor && account === first.account)?.owner;
+    return job && grant && first && owner ? {
+      id: effect.id, principal: job.principal, projectKey: job.projectKey, owner, operation: grant.operation, vendor: first.vendor,
+      account: grants.filter(({ vendor }) => vendor === first.vendor).map(({ account }) => account).join(', '), ownerRevision: first.revision,
+    } : null;
+  };
   return {
     refuse: async (effect) => {
       const job = getManagedBotJob(effect.jobId);
       const grant = job && grantFor(job, effect.resource);
       if (!grant) return 'tool-not-allowed';
       if (getManagedBotEffect(effect.id) === null && managedBotEffectsLeft(effect.jobId) <= STEPS_KEPT) return 'job-full';
-      return await serverOf(grant, deps) ? null : 'account-missing';
+      const server = await serverOf(grant, deps);
+      if (!server) return 'account-missing';
+      const clearance = clearanceOf(effect, grant, server);
+      if ('refused' in clearance) {
+        await noteOwnerDenial({ actorId: null, principal: job.principal, projectKey: job.projectKey, vendors: vendorsOfServer({ name: grant.vendor, url: server.url }), what: 'A step of a bot', code: clearance.refused, reason: clearance.message });
+        return clearance.refused;
+      }
+      if (clearance.grants.length > 0) mustAsk.add(effect);
+      return null;
     },
-    standing: (_rights, effect) => getManagedBotToolGrant(effect.resource)?.asks === false,
+    standing: (_rights, effect) => getManagedBotToolGrant(effect.resource)?.asks === false && !mustAsk.has(effect),
     current: async () => null,
+    decided: async (effect, decision) => {
+      const job = getManagedBotJob(effect.jobId);
+      const grant = job && grantFor(job, effect.resource);
+      const server = grant && await serverOf(grant, deps);
+      const clearance = server ? clearanceOf(effect, grant, server) : null;
+      const step = clearance && 'grants' in clearance ? ownerStepOf(effect, clearance.grants) : null;
+      if (step) await noteOwnerStep(step, { kind: 'decided', code: decision, by: 'operator' });
+    },
     run: async (effect, args) => {
       const job = getManagedBotJob(effect.jobId);
       const server = async (): Promise<{ grant: ManagedBotToolGrantRecord; server: RemoteMcpServer } | null> => {
@@ -143,7 +190,27 @@ export function managedBotToolExecutor(deps: ManagedBotAbilitiesDeps = defaultMa
         return false;
       }
       const { grant } = live;
-      const result = await deps.callTool(live.server, grant.operation, grant.definition, args);
+      const clearance = clearanceOf(effect, grant, live.server);
+      // Without the operator a step that needs them has come here only when the vendor got its owner in between.
+      const writes = 'refused' in clearance || (clearance.grants.length > 0 && managedBotEffectApprover(effect.id) === null) ? null : startWrites(clearance.grants, deps.now());
+      if (!writes || 'refused' in clearance) {
+        await noteOwnerDenial({
+          actorId: null, principal: job!.principal, projectKey: grant.projectKey, vendors: vendorsOfServer({ name: grant.vendor, url: live.server.url }), what: 'A step of a bot', code: 'owner-changed',
+          reason: 'The owner was changed after this was asked for.',
+        });
+        keep('Nothing was called: the agent that may write there was changed. Ask again if it is still needed.');
+        return false;
+      }
+      const step = ownerStepOf(effect, clearance.grants);
+      if (step) await noteOwnerStep(step, { kind: 'granted', code: null });
+      const wrote = async (code: 'done' | 'failed' | 'unknown'): Promise<void> => { if (step) await noteOwnerStep(step, { kind: 'wrote', code }); };
+      // When nobody knows whether the call counted, or it throws, the account stays taken for `WRITE_MAX_MS`, so that no next owner writes beside it.
+      const result = await deps.callTool(live.server, grant.operation, grant.definition, args).catch(async (error: unknown) => {
+        await wrote('unknown');
+        throw error;
+      });
+      if (result.kind !== 'unknown') for (const id of writes) endWrite(id, deps.now());
+      await wrote(result.kind === 'unknown' ? 'unknown' : result.kind === 'done' && !result.isError ? 'done' : 'failed');
       switch (result.kind) {
         case 'done':
           keep(`${result.isError ? `${grant.vendor} answered with an error.` : `This is what ${grant.vendor} answered.`} ${FROM_OUTSIDE}\n\n${quoteForManagedBot(result.text)}`);
@@ -205,15 +272,22 @@ export function abilitiesManagedBotMemory(
     });
   }
 
+  async function blockedBy(grant: ManagedBotToolGrantRecord): Promise<string | null> {
+    const server = await serverOf(grant, deps);
+    if (!server) return ACCOUNT_BLOCKED;
+    const clearance = clearWrite(`${await deps.selfId()}/${grant.botId}`, { name: grant.vendor, ...server }, [grant.createdAtMs], deps.now());
+    return 'refused' in clearance ? clearance.message : null;
+  }
+
   async function toolsOf(grants: readonly ManagedBotToolGrantRecord[]): Promise<ManagedBotToolGrant[]> {
     return Promise.all(grants.map(async (grant) => ({
       id: grant.id, botId: grant.botId, projectKey: grant.projectKey, account: grant.accountId, vendor: grant.vendor, operation: grant.operation, description: grant.description,
-      asks: grant.asks, createdAt: new Date(grant.createdAtMs).toISOString(), blocked: await serverOf(grant, deps) ? null : ACCOUNT_BLOCKED,
+      asks: grant.asks, createdAt: new Date(grant.createdAtMs).toISOString(), blocked: await blockedBy(grant),
     })));
   }
 
   /** The bot, the project and the server of an account the operator looked at. */
-  async function accountAt(credential: DashboardCredential | null, botId: string, account: unknown): Promise<{ refused: ManagedBotAnswer } | { caller: ManagedBotCaller; bot: ManagedBotProfile; projectKey: string; server: ManagedBotConnectedServer; account: string }> {
+  async function accountAt(credential: DashboardCredential | null, botId: string, account: unknown): Promise<{ refused: ManagedBotAnswer } | { caller: ManagedBotCaller; bot: ManagedBotProfile; projectKey: string; server: ConnectedServer; account: string }> {
     const caller = await operator(credential);
     if (!caller) return { refused: refusals.operatorInPerson };
     const bot = managedBotMirrorOf(botId) === null ? getManagedBot(botId) : null;
@@ -229,7 +303,7 @@ export function abilitiesManagedBotMemory(
     return { refused: ACCOUNT_GONE };
   }
 
-  async function offered(server: ManagedBotConnectedServer): Promise<{ refused: ManagedBotAnswer } | Extract<RemoteToolList, { kind: 'tools' }>> {
+  async function offered(server: ConnectedServer): Promise<{ refused: ManagedBotAnswer } | Extract<RemoteToolList, { kind: 'tools' }>> {
     const list = await deps.listTools(server.server);
     switch (list.kind) {
       case 'tools': return list;
@@ -366,29 +440,6 @@ export function abilitiesManagedBotMemory(
       return { status: 200, body: { status: 'revoked' } };
     },
   };
-}
-
-function projectRoot(projectKey: string): string | null {
-  const path = getProjectSync(projectKey)?.path;
-  return path ? canonicalPath(path) : null;
-}
-
-/** The https servers of the project and of the skill packs that are on for it, with their credentials filled in. */
-async function connectedServers(projectKey: string): ReturnType<ManagedBotAbilitiesDeps['servers']> {
-  const cwd = projectRoot(projectKey);
-  if (!cwd) return { servers: [], problems: [] };
-  // The two resolvers explain what they leave out, and never write a value into it.
-  const problems: string[] = [];
-  const warn = (line: string): void => void problems.push(line.replace(/^\[[a-z-]+\] /, ''));
-  const project = await resolveProjectMcpServers({ cwd, reservedNames: [], warn });
-  const own = project.projectKey === projectKey ? project.servers : {};
-  const packs = await resolveLaunchPackMcpServers({ cwd, reservedNames: Object.keys(own), warn });
-  const servers: ManagedBotConnectedServer[] = [];
-  for (const [vendor, server] of Object.entries({ ...packs, ...own })) {
-    if (server.type === 'http') servers.push({ vendor, server: { url: server.url, headers: server.headers } });
-    else problems.push(`${projectKey}: server ${vendor} is a program on this computer. A bot can use only a server with a web address.`);
-  }
-  return { servers, problems };
 }
 
 export function defaultManagedBotAbilitiesDeps(): ManagedBotAbilitiesDeps {

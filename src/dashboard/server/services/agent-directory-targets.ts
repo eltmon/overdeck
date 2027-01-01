@@ -3,8 +3,9 @@
  *
  * The candidates come from their own records on each read: the roles of this computer, the managed bots of
  * `services/managed-bots/identity-directory.ts` (PAN-8186), and the registered external agents. The tags
- * come from `src/lib/fleet/tags-catalog.ts`. What a caller may see and use is decided here from the
- * credential, by the rules of the doors that start the work:
+ * come from `src/lib/fleet/tags-catalog.ts`, and `write:<vendor>` from `src/lib/fleet/owner-assign.ts` (PAN-8213)
+ * alone. What a caller may see and use is decided here from the credential, by the rules of the doors that start
+ * the work:
  *
  * - A role: everybody but a teammate sees it. Only `worker` takes work from others; it needs the scope of
  *   `POST /api/workers`, and a linked computer has a door of its own.
@@ -17,6 +18,7 @@ import type { DelegationTarget, ManagedBotEntry, TargetReachability } from '@ove
 
 import { scopeSatisfies } from '../../../lib/access-tokens.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { writeTags } from '../../../lib/fleet/owner-assign.js';
 import { type MatchPolicy, type MatchRequest, type MatchResult, resolveMatch } from '../../../lib/fleet/match-resolve.js';
 import type { PolicyTarget } from '../../../lib/fleet/policy-compile.js';
 import { catalogTags, type TagEditor, type TargetAccess, type TargetCandidate } from '../../../lib/fleet/tags-catalog.js';
@@ -106,13 +108,13 @@ export function buildTargetDirectory(deps: TargetDirectoryDeps = defaultTargetDi
   async function list(credential: DashboardCredential | null): Promise<DelegationTarget[]> {
     const caller = credential === null ? null : await deps.admission.identify({ via: 'credential', credential });
     if (credential === null || caller === null || caller.parentJobId !== null) return [];
-    return catalogTags.list(await candidates(), (target) => accessOf(credential, caller, target));
+    return catalogTags.list(await candidates(), (target) => accessOf(credential, caller, target), writeTags(deps.now()));
   }
 
   async function policyTargets(): Promise<PolicyTarget[]> {
     const everything = await candidates();
     const starts = new Set(LOCAL_ROLES.flatMap(({ role, takesWork }) => (takesWork ? [role] : [])));
-    return catalogTags.list(everything, () => ({ visible: true, denied: null }))
+    return catalogTags.list(everything, () => ({ visible: true, denied: null }), writeTags(deps.now()))
       .map(({ id, kind, name, hostLabel, tags }) => ({ id, kind, name, hostLabel, tags: tags.map(({ tag }) => tag), takesWork: kind === 'a2a' || (kind === 'role' && starts.has(name)) }));
   }
 

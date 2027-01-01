@@ -84,8 +84,8 @@ export interface WorkerCliDeps {
   isChromeHelper: (id: string) => boolean;
   /** Asks the dashboard to stop the worker, so that a worker's own command does not end half-way. */
   stopThroughDashboard: (id: string) => Promise<void>;
-  /** PAN-8205, PAN-8208: the dashboard sends the brief to an external agent or starts a worker here (then without `a2a`); throws its refusal. */
-  startAtDashboard: (body: Record<string, unknown>) => Promise<{ id: string; message: string; a2a?: string; target?: { name: string }; reason?: string }>;
+  /** PAN-8205, PAN-8208: the dashboard sends the brief to an external agent or starts a worker here (then without `a2a`), or asks the owner of a vendor (then with `vendor`, PAN-8213); throws its refusal. */
+  startAtDashboard: (body: Record<string, unknown>) => Promise<{ id: string; message: string; a2a?: string; vendor?: string; target?: { name: string }; reason?: string }>;
   registerExternal: (request: ExternalRegisterRequest) => Promise<{ id: string; created: boolean }>;
   cwd: () => string;
   readFile: (path: string) => Promise<string>;
@@ -247,6 +247,8 @@ export interface WorkerRunOptions {
   /** PAN-8208: the id of the target, as `pan agents list` shows it. */
   target?: string;
   taskType?: string;
+  /** PAN-8213: with `--capability write:<vendor>`, the account there. */
+  account?: string;
 }
 
 /** What a choice by capability cannot be combined with: another way to choose where the work runs. */
@@ -290,6 +292,10 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     deps.stderr('--fresh-context goes with --a2a.');
     return WORKER_EXIT.usage;
   }
+  if (options.account !== undefined && !options.capability?.includes('write:')) {
+    deps.stderr('--account goes with --capability write:<vendor>.');
+    return WORKER_EXIT.usage;
+  }
   const placed = matched ? NOT_MATCHED.filter(([field]) => options[field] !== undefined).map(([, flag]) => flag) : [];
   if (placed.length > 0) {
     deps.stderr(`--capability, --target and --task-type cannot be combined with ${placed.join(', ')}.`);
@@ -327,13 +333,13 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     let id: string;
     let local = false;
     try {
-      const { model, harness, effort, readOnly, repo, target, taskType } = options;
+      const { model, harness, effort, readOnly, repo, target, taskType, account } = options;
       const sent = await deps.startAtDashboard({
         a2a: options.a2a, issueId: resolveIssueId(options.issue), prompt, parentId, freshContext: options.freshContext === true, ...(options.name ? { name: options.name } : {}),
-        ...(matched ? { capabilities: options.capability?.split(',').map((tag) => tag.trim()).filter(Boolean), target, taskType, model, harness, effort, readOnly, repo } : {}),
+        ...(matched ? { capabilities: options.capability?.split(',').map((tag) => tag.trim()).filter(Boolean), target, taskType, account, model, harness, effort, readOnly, repo } : {}),
       });
       id = sent.id;
-      local = sent.a2a === undefined;
+      local = sent.a2a === undefined && sent.vendor === undefined;
       deps.stderr(`worker ${id}: ${sent.message}${sent.target ? `. ${sent.target.name} got it: ${sent.reason}` : ''}`);
     } catch (error) {
       deps.stderr(`Not sent: ${error instanceof Error ? error.message : String(error)}`);
@@ -534,9 +540,10 @@ export function livenessLabel(verdict: LivenessVerdict): string {
 }
 
 /** A worker that runs elsewhere: what its receipt says. */
-function standInLabel({ state, a2a, unreachableSince }: NonNullable<WorkerListing['standIn']>): string {
+function standInLabel({ state, a2a, ownerWrite, unreachableSince }: NonNullable<WorkerListing['standIn']>): string {
   if (state !== 'running') return 'stopped';
   if (unreachableSince !== null) return 'disconnected';
+  if (ownerWrite) return 'waiting for the one that writes there';
   return a2a ? `waiting for ${a2a.agentId}` : 'running';
 }
 
@@ -677,7 +684,8 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--ignore-unpushed', 'With --machine: start even though local commits are not pushed')
     .option('--a2a <agent>', 'Send the brief to this registered external agent (pan worker a2a list) and wait for its reply')
     .option('--fresh-context', 'With --a2a: start a new conversation with the agent')
-    .option('--capability <tags>', 'Comma-separated capabilities that the agent must have, all of them (pan agents list shows them); refused when nobody has them')
+    .option('--capability <tags>', 'Comma-separated capabilities that the agent must have, all of them (pan agents list shows them); refused when nobody has them. write:<vendor> asks the one agent that may change something there')
+    .option('--account <name>', 'With --capability write:<vendor>: the account there, when the vendor has several')
     .option('--target <id>', 'Give the brief to this agent, by its id from pan agents list')
     .option('--task-type <kind>', 'The kind of work in a word or two, such as review; the fleet policy can say what it needs and who gets it')
     .addHelpText('after', '\nCodex workers: in the Workspace and Auto-review permission modes, a writable worker can commit when its directory is a linked git worktree (the default) or inside one. In a standalone repository those modes keep .git read-only, so the commit needs an approval or fails. Full access has no such limits. If a Codex turn ends with an error, the worker records a failed report (exit 4) and stops.')

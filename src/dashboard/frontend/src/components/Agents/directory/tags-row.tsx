@@ -15,7 +15,7 @@ const FIELD = 'w-full rounded-[var(--radius-sm)] border border-border bg-card px
 const TALL = 'max-sm:min-h-11';
 const KIND: Record<DelegationTarget['kind'], string> = { role: 'Role', bot: 'Bot', a2a: 'External agent' };
 const REACHABLE: Record<DelegationTarget['reachability'], string> = { reachable: 'Yes', connecting: 'Connecting', unreachable: 'No', 'not-linked': 'No, its computer is not linked' };
-const SAID_BY = { operator: null, profile: null, registry: 'From the registry.', card: 'The agent says so itself. Nobody checked it.' } as const;
+const SAID_BY = { operator: null, profile: null, registry: 'From the registry.', assignment: 'The operator assigned it as the one writer there.', card: 'The agent says so itself. Nobody checked it.' } as const;
 
 export const Tag = ({ children }: { children: ReactNode }) => <span className="rounded-[var(--radius-sm)] border border-border px-1.5 text-[12px] [overflow-wrap:anywhere]">{children}</span>;
 

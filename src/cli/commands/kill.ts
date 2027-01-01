@@ -13,7 +13,7 @@ import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { appendOperatorInterventionEvent } from '../../lib/operator-interventions.js';
 import { AGENTS_DIR } from '../../lib/paths.js';
 import { isWorkerId } from '../../lib/agents/worker/ids.js';
-import { readRemoteStandIn } from '../../lib/agents/worker/remote-standin.js';
+import { isFollowedHere, readRemoteStandIn } from '../../lib/agents/worker/remote-standin.js';
 import { callDashboard, errorText } from './dashboard-call.js';
 
 interface KillOptions {
@@ -124,7 +124,7 @@ export async function killCommand(id: string, options: KillOptions): Promise<voi
 
   for (const agentId of agentIds) {
     const receipt = isWorkerId(agentId) ? await readRemoteStandIn(agentId) : null;
-    if (receipt?.a2a) {
+    if (receipt && isFollowedHere(receipt)) {
       if (receipt.state === 'running') {
         // No agent of this computer ended, so the workspace's containers stay.
         console.log(await stopExternalRun(agentId));

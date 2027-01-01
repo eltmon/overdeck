@@ -41,8 +41,11 @@ function within(access: DelegationAccess, filter: DelegationFilter): DelegationF
   return { ...filter, callerId: access.callerId };
 }
 
-/** The record as this caller may read it. */
-export function forReader(access: DelegationAccess, record: DelegationLogRecord): DelegationLogRecord {
+/** The record as this caller may read it. Not every agent may see who owns a vendor (PAN-8213). */
+export function forReader(access: DelegationAccess, full: DelegationLogRecord): DelegationLogRecord {
+  const { write } = full.selection;
+  const record: DelegationLogRecord = access === 'all' || write === undefined ? full
+    : { ...full, target: { kind: 'bot', id: 'owner', label: 'the owner' }, selection: { ...full.selection, write: { ...write, owner: null } } };
   const { selection } = record;
   const hidden = (match: DelegationMatch | undefined): boolean => access !== 'all' && match !== undefined && match.seenBy !== access.callerId;
   const bare = (match: DelegationMatch): DelegationMatch => ({ ...match, reason: null, candidatesLeftOut: 0 });

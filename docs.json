@@ -164,6 +164,7 @@
               "configuration/browser",
               "configuration/context-layers",
               "configuration/fleet-policy",
+              "configuration/vendor-ownership",
               "configuration/docs-rag",
               "configuration/skills",
               "configuration/memory",

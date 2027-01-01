@@ -49,6 +49,8 @@ export interface ManagedBotEffectExecutor {
   readonly current: (effect: ManagedBotEffect) => Promise<string | null>;
   /** True when it happened, false when it surely did not. A throw means nobody knows. */
   readonly run: (effect: ManagedBotEffect, args: Record<string, unknown>) => Promise<boolean>;
+  /** After the operator said yes or no, and before an approved step runs. */
+  readonly decided?: (effect: ManagedBotEffect, decision: 'approve' | 'deny') => Promise<void>;
   /** What the bot reads about a step that ran. */
   readonly result?: (effect: ManagedBotEffect) => string | null;
 }
@@ -99,6 +101,9 @@ const REASONS: Readonly<Record<string, string>> = {
   'holds-a-secret': 'This holds something that looks like a password, a token or a key. Leave it out.',
   'tool-not-allowed': 'You may not use this tool here, or not any more. list_bot_abilities shows what you can use. Only the person who runs you can allow more, on the Bots page.',
   'account-missing': 'The account of this tool was removed or has another sign-in now. The person who runs you can connect it again on the Bots page.',
+  'vendor-owned': 'One other agent alone writes there, and this account can write. Say in your answer what is needed there; do not look for another way in.',
+  'owner-changed': 'The agent that writes there was changed, so what was allowed or asked before does not count any more. The person who runs you can allow the tool again on the Bots page. Then ask again.',
+  'owner-draining': 'The write access there changes hands now, so nobody writes. Try again in a few minutes.',
   'outside-caller': OUTSIDE_CALLER,
   'work-open': 'The issue, a pull request or a worker of this work is not over yet, so the job stays open. read_bot_work shows what is left.',
   'investigation': 'This is an investigation: read and report. No issue stands behind it, so nothing can be started.',
@@ -303,6 +308,9 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         const isStale = effect.status === 'waiting' && isManagedBotRuleEffectStale(effectId);
         outcome = approveManagedBotEffect(effectId, digest, approver, blocked ?? (isStale ? { status: 'refused', code: 'rule-changed' } : null), serverRun, now());
       }
+      // The log of the writes at a vendor keeps who decided (PAN-8213). Without it the decision counts all the same.
+      const counts = outcome?.kind === 'taken' ? 'approve' : outcome?.kind === 'closed' && effect.status === 'waiting' && outcome.effect.status === 'denied' ? 'deny' : null;
+      if (counts) await Promise.resolve(executorOf(effect.action)?.decided?.(effect, counts)).catch((error: unknown) => console.warn(`[managed-bots] a decision is not in the log: ${error instanceof Error ? error.message : String(error)}`));
       switch (outcome?.kind) {
         case 'taken': return { status: 200, body: { effect: seen(await run(outcome.effect)) } };
         case 'closed': {

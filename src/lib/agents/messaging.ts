@@ -6,6 +6,7 @@ import { emitActivityEntry } from '../activity-logger.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { appendOperatorInterventionEvent } from '../operator-interventions.js';
@@ -554,7 +555,7 @@ async function messageAgentNow(
     const fallbackSupervisorLaunch = await prepareSupervisorForRelaunch(normalizedId, agentState, resumeModel, fallbackHarness);
     const fallbackContent = generateLauncherScript({
       role: resumeRole,
-      workingDir: agentState.workspace,
+      workingDir: agentState.workspace, workspaceEnv: await launchWorkspaceEnv(agentState.workspace),
       changeDir: false,
       setTerminalEnv: true,
       providerExports,

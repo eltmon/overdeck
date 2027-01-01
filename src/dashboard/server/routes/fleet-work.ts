@@ -51,7 +51,7 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/h
 
 import type { AccessTokenScope } from '../../../lib/access-tokens.js';
 import { agentsRoot, allocateWorkerId, workerDir } from '../../../lib/agents/worker/ids.js';
-import { readRemoteStandIn, type RemoteStandIn, writeRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
+import { isFollowedHere, readRemoteStandIn, type RemoteStandIn, writeRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { PARENT_ID_RE, startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
 import { removeAgentStateDir } from '../../../lib/agents/state-dir-removal.js';
 import { type LinkActorInit, linkFetch } from '../../../lib/anywhere/link-client.js';
@@ -63,6 +63,7 @@ import type { ConversationStartOrigin } from '../../../lib/overdeck/conversation
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { DelegationCanceledError, ledgerLog } from '../../../lib/fleet/log-ledger.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { requireNoCredential, VendorBoundaryError } from '../../../lib/fleet/owner-restrict.js';
 import { applyPolicy, briefFor, FleetPolicyError, policyRefusalResponse, type PolicySnapshot, receiptOf, requireAllowed } from '../../../lib/fleet/policy-apply.js';
 import { getProjectSync, resolveProjectFromIssue } from '../../../lib/projects.js';
 import { channelOfRequest } from '../channel-peer.js';
@@ -365,8 +366,9 @@ async function placeWorker(
   try {
     policy = await applyPolicy({ issueId });
     requireAllowed(policy, `${target.environmentId}/role:worker`);
+    await requireNoCredential(worker.prompt);
   } catch (error) {
-    if (!(error instanceof FleetPolicyError)) throw error;
+    if (!(error instanceof FleetPolicyError || error instanceof VendorBoundaryError)) throw error;
     return jsonResponse({ code: error.code, error: error.message }, { status: 409 });
   }
   const localId = await deps.allocate(issueId);
@@ -454,7 +456,7 @@ const defaultFleetWorkerStopDeps = (): FleetWorkerStopDeps => ({
 /** `POST /api/fleet/workers/:id/stop`. */
 export async function handleFleetWorkerStop(localId: string, caller: FleetCaller, deps: FleetWorkerStopDeps = defaultFleetWorkerStopDeps()): Promise<HttpServerResponse.HttpServerResponse> {
   const standIn = await deps.read(localId);
-  if (!standIn || standIn.a2a) return jsonResponse({ code: 'unknown-stand-in', error: `${localId} is not a worker on another machine; stop it with POST /api/workers/${localId}/stop` }, { status: 404 });
+  if (!standIn || isFollowedHere(standIn)) return jsonResponse({ code: 'unknown-stand-in', error: `${localId} is not a worker on another machine; stop it with POST /api/workers/${localId}/stop` }, { status: 404 });
   const link = { environmentId: standIn.environmentId, label: standIn.label } as MachineLink;
   const answer = await postWorkDoor({ fetchPeer: deps.fetchPeer }, link, `/api/workers/${encodeURIComponent(standIn.remoteId)}/stop`, {}, caller);
   if (answer.status !== 200 && !(answer.status === 404 && (answer.json as { code?: unknown } | null)?.code === 'unknown-worker')) {

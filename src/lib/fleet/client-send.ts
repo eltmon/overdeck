@@ -35,6 +35,7 @@ import { contextKeyOf, readContext, storeContext } from './client-context.js';
 import { type ClientParts, partsClient } from './client-parts.js';
 import { findClientAgent } from './client-register.js';
 import { DelegationCanceledError, ledgerLog } from './log-ledger.js';
+import { requireNoCredential } from './owner-restrict.js';
 import { applyPolicy, briefFor, type PolicySnapshot, receiptOf, requireAllowed } from './policy-apply.js';
 import { type A2aAgent, A2aError, type A2aTransportDeps, callA2aAgent, credentialHeaders, isRecord } from './client-transport.js';
 
@@ -109,6 +110,7 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
   const agent = await findClientAgent(request.agentId);
   const policy = request.policy ?? await applyPolicy({ issueId: request.issueId });
   requireAllowed(policy, `a2a/${agent.id}`);
+  await requireNoCredential(request.task);
   await credentialHeaders(agent.endpoint, agent, deps);
   const issueId = request.issueId.toUpperCase();
   const { kind, id: principalId, source } = request.caller;

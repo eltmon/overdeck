@@ -78,6 +78,7 @@ import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { capabilityRegistryRefresh } from './routes/agent-directory.js';
+import { ownerWrites } from './services/managed-bots/write-route.js';
 import { setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
 import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotRuns, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
@@ -643,6 +644,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   managedBotRuns.stop();
   managedBotDelivery.stop();
   capabilityRegistryRefresh.stop();
+  ownerWrites.close();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -822,6 +824,7 @@ if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
 if (!isPeerDashboard) managedBotDelivery.start();
 if (!isPeerDashboard) setCurrentManagedBotEvents(managedBotEvents);
 if (!isPeerDashboard) capabilityRegistryRefresh.start(); // PAN-8207
+if (!isPeerDashboard) ownerWrites.start(); // PAN-8213
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

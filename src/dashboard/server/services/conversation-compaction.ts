@@ -8,6 +8,7 @@ import { generateSmartSummary } from '../../../lib/conversations/smart-compactio
 import { generateFallbackSummary } from '../../../lib/conversations/summary-fork.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { getAgentRuntimeBaseCommand, getProviderExportsForModel } from '../../../lib/agents.js';
+import { vendorUnsetLines } from '../../../lib/agents/provider-env.js';
 import { getEventStore } from '../event-store.js';
 import { findLastRecord } from '../../../lib/transcript-last-record.js';
 import { isBackgroundFeatureEnabled } from '../../../lib/background-ai/features.js';
@@ -193,6 +194,6 @@ export async function maybeCompactBeforeRespawn(
 export async function buildCompactionRuntimeInfo(model: string): Promise<{ command: string; exports: string }> {
   return {
     command: await getAgentRuntimeBaseCommand(model),
-    exports: await getProviderExportsForModel(model),
+    exports: [...await vendorUnsetLines(), await getProviderExportsForModel(model)].join('\n'),
   };
 }

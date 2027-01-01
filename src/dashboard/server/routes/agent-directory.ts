@@ -41,12 +41,20 @@
  * - `POST /api/agent-directory/registry/refresh`: look at the approved one now.
  * - `DELETE /api/agent-directory/registry`: end the import and take its tags away.
  *
+ * Who writes at a vendor (PAN-8213, `lib/fleet/owner-assign.ts`). No row in `route-scopes.ts` either, and only the operator's own sign-in:
+ *
+ * - `GET /api/agent-directory/vendors`: the accounts with their owners, the connected servers, and the bots that can own one. Never a key.
+ * - `POST /api/agent-directory/vendors/assign` `{ vendor, account, revision, owner, connections?: [{ projectKey, name, access }] }`: the one
+ *   writer of an account that has none, or other keys for it. 409 when somebody else has it, whatever the project.
+ * - `POST /api/agent-directory/vendors/transfer` `{ vendor, account, revision, owner }`: the old one stops at once, the next starts when nothing runs any more.
+ * - `POST /api/agent-directory/vendors/release` `{ vendor, account, revision }`: ends the rule.
+ *
  * `delegationAccessOf` decides whose delegations a credential reaches. Another person's answer 404, like an unknown id.
  */
 import { Effect, Layer, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
-import { type DelegationLogDetail, type DirectoryScope, type FleetPolicyView, matchesTarget, type TargetFilter } from '@overdeck/contracts';
+import { type DelegationLogDetail, type DirectoryScope, type FleetPolicyView, matchesTarget, type TargetFilter, type VendorConnection, type VendorOwnersResponse } from '@overdeck/contracts';
 
 import { fleetPolicyFile } from '../../../lib/context-layers/layers.js';
 import { describeReviewRouteRef } from '../../../lib/cloister/review-route-records.js';
@@ -54,10 +62,13 @@ import { type DelegationAccess, queryLog } from '../../../lib/fleet/log-query.js
 import { type DelegationFilter, LIST_MAX } from '../../../lib/fleet/log-ledger.js';
 import { allowException, ExceptionError, exceptionOf, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
+import { type AccountCredential, accountOfServer, assignOwner, listOwnerships, OwnerError, releaseOwner, transferOwner } from '../../../lib/fleet/owner-assign.js';
+import { canonicalVendor, credentialsOfServer, vendorsOfServer } from '../../../lib/fleet/owner-vendors.js';
+import { type ConnectedServer, connectedServers } from '../../../lib/mcp/connected-servers.js';
 import { applyPolicy, policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
 import { OPERATOR_SCOPE, type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
 import { readPolicyTable, writePolicyTables } from '../../../lib/fleet/policy-table.js';
-import { catalogTags, normalizeTag, requireEditor, type TagEditor, TagError } from '../../../lib/fleet/tags-catalog.js';
+import { catalogTags, normalizeTag, requireEditor, type TagEditor, TagError, type TargetCandidate } from '../../../lib/fleet/tags-catalog.js';
 import { type ImportDeps, importTags, RegistryError, startRegistryRefresh } from '../../../lib/fleet/tags-import.js';
 
 import { listProjectsSync } from '../../../lib/projects.js';
@@ -70,6 +81,7 @@ import {
   getLiveAgentDirectory,
 } from '../services/agent-directory.js';
 import { buildTargetDirectory, type TargetDirectory } from '../services/agent-directory-targets.js';
+import { ownerWrites, type OwnerWrites } from '../services/managed-bots/write-route.js';
 import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { selfCallerFromCredential } from '../self-caller.js';
 import { httpHandler } from './http-handler.js';
@@ -245,6 +257,7 @@ const logRoutes = Layer.mergeAll(
 const UNKNOWN_TARGET = { code: 'unknown-target', error: 'There is no such agent any more.' } as const;
 
 const statusOfTagError = ({ code }: TagError): number => (code === 'not-allowed' ? 403 : code === 'stale-revision' ? 409 : 400);
+const statusOfOwnerError = ({ code }: OwnerError): number => (code === 'not-allowed' ? 403 : code.startsWith('invalid-') || code === 'not-an-owner' ? 400 : code === 'no-owner' ? 404 : 409);
 const statusOfRegistryError = ({ code }: RegistryError): number => (code === 'bad-address' ? 400 : code === 'no-registry' ? 404 : code === 'stale-revision' || code === 'registry-changed' ? 409 : 502);
 
 /** What only the operator may do with tags, in person. `run` gets null for everybody else, and refuses. It answers null for an unknown target. */
@@ -262,6 +275,7 @@ function curate(directory: TargetDirectory, method: 'GET' | 'POST' | 'DELETE', p
         return done === null ? answer(unknown, 404) : answer(done);
       } catch (error) {
         if (error instanceof TagError) return answer({ code: error.code, error: error.message, ...(error.revision === undefined ? {} : { revision: error.revision }) }, statusOfTagError(error));
+        if (error instanceof OwnerError) return answer({ code: error.code, error: error.message, ...(error.revision === undefined ? {} : { revision: error.revision }) }, statusOfOwnerError(error));
         if (error instanceof ExceptionError) return answer({ code: error.code, error: error.message }, error.code === 'reason-needed' ? 400 : 409);
         if (error instanceof RegistryError) return answer({ code: error.code, error: error.message }, statusOfRegistryError(error));
         throw error;
@@ -390,6 +404,82 @@ export function makeRegistryRouteLayer(directory: TargetDirectory, deps: ImportD
   );
 }
 
+export interface VendorRouteDeps {
+  /** Every project with its connected servers, as they are now. The answer never holds a key or a header. */
+  readonly connections: () => Promise<ReadonlyArray<{ readonly projectKey: string } & ConnectedServer>>;
+  /** The changes that wait for their owner. */
+  readonly writes?: Pick<OwnerWrites, 'blocked' | 'decide'>;
+}
+
+async function everyConnection(): ReturnType<VendorRouteDeps['connections']> {
+  const found = await Promise.all(listProjectsSync().map(async ({ key }) => (await connectedServers(key)).servers.map((server) => ({ projectKey: key, ...server }))));
+  return found.flat();
+}
+
+export function makeVendorRouteLayer(directory: TargetDirectory, deps: VendorRouteDeps = { connections: everyConnection }) {
+  const path = '/api/agent-directory/vendors';
+  const writes = deps.writes ?? ownerWrites;
+  const view = async (operator: TagEditor): Promise<VendorOwnersResponse> => {
+    const [candidates, connections] = await Promise.all([directory.candidates(), deps.connections()]);
+    return {
+      ownerships: listOwnerships(),
+      connections: connections.filter(({ server }) => credentialsOfServer(server).length > 0).map(({ projectKey, vendor: name, server }): VendorConnection => ({
+        projectKey, name, host: new URL(server.url).host, vendors: vendorsOfServer({ name, url: server.url }), account: accountOfServer(server),
+      })),
+      bots: candidates.filter(({ kind, hostId, closed }) => kind === 'bot' && hostId === operator.id && closed === null).map(({ id, name }) => ({ id, name })),
+      requests: writes.blocked(),
+    };
+  };
+  const ownerAt = async (id: unknown): Promise<TargetCandidate | null> => (await directory.candidates()).find((candidate) => candidate.id === id) ?? null;
+
+  /** The chosen servers with their keys, each really one of the vendor. */
+  async function credentialsOf(vendor: unknown, chosen: unknown): Promise<AccountCredential[] | undefined> {
+    if (chosen === undefined) return undefined;
+    const wrong = new OwnerError('invalid-credential', 'Choose connected servers of this vendor, each with read or write. Load the list again.');
+    if (!Array.isArray(chosen)) throw wrong;
+    const connections = await deps.connections();
+    return chosen.map((entry: unknown): AccountCredential => {
+      const { projectKey, name, access } = (entry ?? {}) as Record<string, unknown>;
+      const found = connections.find((connection) => connection.projectKey === projectKey && connection.vendor === name);
+      const id = canonicalVendor(vendor);
+      if (!found || id === null || (access !== 'read' && access !== 'write') || !vendorsOfServer({ name: found.vendor, url: found.server.url }).includes(id)) throw wrong;
+      return { ...found.server, access };
+    });
+  }
+
+  const change = (action: 'assign' | 'transfer' | 'release', run: (operator: TagEditor, body: Record<string, unknown>) => Promise<object | null>) =>
+    curate(directory, 'POST', `${path}/${action}`, async (operator, body) => {
+      if (!operator) throw new OwnerError('not-allowed', 'Only the operator can say who writes at a vendor, from their own sign-in.');
+      const ownership = await run(operator, body);
+      if (ownership === null) return null;
+      await refreshPolicyText(directory);
+      return { ownership };
+    });
+  const requestOf = ({ vendor, account, revision }: Record<string, unknown>) => ({ vendor, account, revision });
+
+  return Layer.mergeAll(
+    curate(directory, 'GET', path, (operator) => {
+      if (!operator) throw new OwnerError('not-allowed', 'Only the operator can see who writes at a vendor, from their own sign-in.');
+      return view(operator);
+    }),
+    change('assign', async (operator, body) => {
+      const [owner, credentials] = await Promise.all([ownerAt(body['owner']), credentialsOf(body['vendor'], body['connections'])]);
+      return owner && assignOwner(operator, requestOf(body), owner, credentials);
+    }),
+    change('transfer', async (operator, body) => {
+      const owner = await ownerAt(body['owner']);
+      return owner && transferOwner(operator, requestOf(body), owner);
+    }),
+    change('release', async (operator, body) => releaseOwner(operator, requestOf(body))),
+    // Who decides about one step is the broker's. This only says what becomes of a request whose owner cannot do it.
+    curate(directory, 'POST', `${path}/requests/:id/decide`, async (operator, body, _query, id) => {
+      const decided = await writes.decide(operator, id, body, directory.candidates);
+      if (decided !== null && body['choice'] === 'reassign') await refreshPolicyText(directory);
+      return decided;
+    }, { code: 'unknown-request', error: 'There is no such request, or no such agent. Load the page again.' }),
+  );
+}
+
 const targetDirectory = buildTargetDirectory();
 let stopRefresh = (): void => {};
 /** `main.ts` starts it on the one server that may write for this home. */
@@ -398,4 +488,4 @@ export const capabilityRegistryRefresh = {
   stop: (): void => stopRefresh(),
 };
 
-export const agentDirectoryRouteLayer = Layer.mergeAll(getAgentDirectoryRoute, logRoutes, makeTargetRouteLayer(targetDirectory), makeRegistryRouteLayer(targetDirectory));
+export const agentDirectoryRouteLayer = Layer.mergeAll(getAgentDirectoryRoute, logRoutes, makeTargetRouteLayer(targetDirectory), makeRegistryRouteLayer(targetDirectory), makeVendorRouteLayer(targetDirectory));

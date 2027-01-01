@@ -48,7 +48,7 @@ pan worker run --issue <id> (--prompt <text> | --brief <file>)
 pan worker run --issue <id> --a2a <agent> (--prompt "<text>" | --brief <file>) [--fresh-context]
                [--parent <id>] [--name <label>] [--detach] [--timeout <seconds>]
 pan worker run --issue <id> (--capability <tag,…> | --target <agent-id>) (--prompt "<text>" | --brief <file>)
-               [--task-type <kind>] [--model <m>] [--harness <h>] [--effort <level>] [--read-only]
+               [--task-type <kind>] [--account <name>] [--model <m>] [--harness <h>] [--effort <level>] [--read-only]
                [--parent <id>] [--name <label>] [--detach] [--timeout <seconds>]
 pan worker wait <worker-id> [--after <seq>] [--timeout <seconds>]
 pan worker report <worker-id> (--file <path> | --stdin) [--status done|blocked|failed]
@@ -203,6 +203,9 @@ pan worker run --issue PAN-123 --capability mobile-qa,screenshots --prompt "Chec
 
 When nobody fits, `run` ends with exit 1, says what is missing, and starts nothing. What to do then, and how the operator allows one job, is in
 [Give work to whoever has the capabilities](/reference/agents-directory#give-work-to-whoever-has-the-capabilities).
+
+`--capability write:linear` asks the one agent that may change something at that vendor, and `--account <name>` says in which account when there are several. See
+[One writer for a vendor](/configuration/vendor-ownership).
 
 These options choose an agent, and `--needs` chooses a computer by its own tags. So they cannot be combined with `--machine`, `--needs`, `--cwd`, `--chrome`, `--push-first` or `--ignore-unpushed`.
 

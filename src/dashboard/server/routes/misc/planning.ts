@@ -15,6 +15,7 @@ import { issueProjectPath } from '../../../../lib/issue-project-path.js';
 import { prepareHarnessLaunch } from '../../../../lib/harness-binary.js';
 import { googleHarnessRefusal } from '../../../../lib/harness-policy.js';
 import { generateLauncherScript } from '../../../../lib/launcher-generator.js';
+import { launchWorkspaceEnv } from '../../../../lib/fleet/owner-restrict.js';
 import { prepareAgentLaunchAccess } from '../../../../lib/mcp/agent-injection.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
@@ -352,7 +353,7 @@ Continue the PLANNING session. Do NOT implement anything.
           launcherScript,
           generateLauncherScript({
             role: 'plan',
-            workingDir: agentCwd,
+            workingDir: agentCwd, workspaceEnv: await launchWorkspaceEnv(agentCwd),
             baseCommand: msgCmdWithArgs,
             overdeckEnv: { agentId: sessionName, issueId, sessionType: 'plan' },
             gitGuardMode: 'default',
