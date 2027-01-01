@@ -1,0 +1,41 @@
+---
+title: "Accessibility: what works and what does not yet"
+sidebarTitle: "Accessibility"
+description: "What works in Overdeck with a keyboard alone, a screen reader, zoom, high contrast and reduced motion, what does not work yet, and how to report a problem."
+---
+
+Overdeck does not yet meet [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/), the common standard for accessible pages. This page says what you can rely on today. It follows a review of the whole dashboard on January 1, 2027, in Chromium on Linux. The [full report](https://github.com/eltmon/overdeck/blob/main/docs/audits/pan-7927-accessibility.md) has every finding.
+
+## What works
+
+- **Keyboard:** `Tab` and `Shift+Tab` move through every page that the review covered, and out again; the terminal is the exception. The command palette, dialogs and the menu of a conversation take the focus, close with `Esc` and give the focus back. See [Keyboard shortcuts](/features/keyboard-shortcuts).
+- **Zoom:** at 200 and 400 percent no page as a whole scrolls sideways. The board does, because its columns stand side by side. See [Make everything larger](/configuration/appearance#make-everything-larger).
+- **Screen reader:** Orca on Linux speaks an agent's question with its choices, and an error when a message cannot be sent. Project home has a heading for each section.
+- **Color:** nothing on the board needs red and green to be told apart. Nothing in the dashboard flashes.
+- **Sound:** every spoken announcement also has a text, under **Diagnostics**, tab **Speech**.
+
+## What does not work yet
+
+| Who | What happens | Ticket |
+| --- | --- | --- |
+| Keyboard | The terminal keeps the keyboard; only a click outside leaves it. The issue window and the model list open without taking the focus. Issues on the board and in an order book are moved by dragging. | [#8431](https://github.com/eltmon/overdeck/issues/8431) |
+| Screen reader | A new answer is not announced. A permission prompt is announced without its command, so read the card before you allow it. The text in the terminal is not read. | [#8432](https://github.com/eltmon/overdeck/issues/8432) |
+| Screen reader, voice control | 44 controls in Settings have no name. The name of some buttons differs from the words on them. | [#8428](https://github.com/eltmon/overdeck/issues/8428) |
+| Screen reader | Some rows are buttons that hold more buttons. | [#8429](https://github.com/eltmon/overdeck/issues/8429) |
+| Low vision | Borders of fields, the time of a message and some focus rings are too faint, in all themes. | [#8430](https://github.com/eltmon/overdeck/issues/8430) |
+| Low vision | A larger text size in the browser settings leaves a third of the text small. Use zoom instead. | [#8433](https://github.com/eltmon/overdeck/issues/8433) |
+| Forced colors, reduced motion | With forced colors, the switches in **Settings** do not show whether they are on. With reduced motion, some dots and spinners still move. | [#8434](https://github.com/eltmon/overdeck/issues/8434) |
+| Phone | Some headings are out of order, and the message box is a small target. | [#8435](https://github.com/eltmon/overdeck/issues/8435) |
+
+If you cannot use the terminal, read the conversation in its **Conversation** view, where the same agent's messages are text.
+
+## Not tested
+
+- VoiceOver on a Mac or an iPhone ([#8436](https://github.com/eltmon/overdeck/issues/8436)), and other screen readers such as NVDA, JAWS and TalkBack.
+- Windows with a contrast theme. Forced colors were only simulated.
+- Voice control, and browsers other than Chromium.
+- The phone app on a real phone. Its screens were measured in a browser window of phone size.
+
+## Report a problem
+
+Open an issue on [GitHub](https://github.com/eltmon/overdeck/issues), or ask on [Discord](https://discord.gg/ZpHE2ZTv5P). Say what you wanted to do, which page you were on, and which browser and assistive technology you use, with their versions.

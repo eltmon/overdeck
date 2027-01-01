@@ -504,7 +504,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
 
       {phase !== 'offer' && run && (
         <>
-          <div className={`${styles.progress} ${phase === 'done' ? styles.progressDone : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={runItems.length} aria-valuenow={finished}>
+          <div className={`${styles.progress} ${phase === 'done' ? styles.progressDone : ''}`} role="progressbar" aria-label="Restart progress" aria-valuemin={0} aria-valuemax={runItems.length} aria-valuenow={finished}>
             <i style={{ width: `${runItems.length ? (finished / runItems.length) * 100 : 0}%` }} />
           </div>
           <div className={styles.runline} data-testid="restart-recovery-runline">

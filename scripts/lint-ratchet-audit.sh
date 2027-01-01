@@ -3,7 +3,7 @@
 # lint-ratchet-audit.sh — require issue references for ratchet increases.
 # File-size exceptions carry their issue reference in each mandatory allowlist
 # row and are validated by lint-file-size.sh before this audit runs. Removing
-# ESLint or React Compiler allowlist entries and updating circular baseline paths to follow
+# ESLint, React Compiler or a11y allowlist entries and updating circular baseline paths to follow
 # source-file renames are always free. Raising any remaining ratchet must
 # happen in a commit whose message includes an issue reference matching
 # ([A-Z]+-[0-9]+|#[0-9]+). A ratchet marked `locked` can only go down: no issue
@@ -33,6 +33,7 @@ const ISSUE_REF_RE = /[A-Z]+-[0-9]+|#[0-9]+/
 const RATCHETS = [
   { file: 'eslint-any-allowlist.json', raised: addedPaths('allowlist') },
   { file: 'eslint-react-compiler-allowlist.json', raised: addedPaths('react-compiler allowlist') },
+  { file: 'eslint-a11y-allowlist.json', raised: addedPaths('a11y allowlist') },
   { file: 'scripts/circular-deps-baseline.txt', raised: addedCycles },
   { file: 'scripts/effect-diagnostics-baseline.txt', raised: addedFindings },
   // Rows are "<shape> <count> <path>" (PAN-3958), compared by <shape> <path>.
@@ -45,6 +46,7 @@ const RATCHETS = [
   { file: 'scripts/test-wall-clock-baseline.txt', raised: raisedCounts('test wall-clock baseline', 2) },
   { file: 'scripts/fetch-limit-baseline.txt', raised: raisedCounts('fetch limit baseline', 2) },
   { file: 'scripts/state-words-baseline.txt', raised: raisedCounts('state words baseline', 2) },
+  { file: 'scripts/a11y-baseline.txt', raised: raisedCounts('a11y baseline', 2) },
   // Rows are "<count> <quiet|changed>/<caller>": what a start may ask GitHub (PAN-7438).
   { file: 'scripts/github-start-ceilings.txt', raised: raisedCounts('GitHub start ceiling', 2), locked: true },
   // Rows are "<count> <kind>": what one event of a kind may ask GitHub (PAN-7501).

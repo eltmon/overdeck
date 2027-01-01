@@ -1,0 +1,189 @@
+{
+  "version": "1",
+  "issueId": "PAN-7927",
+  "created": "2027-01-01T17:39:05.545Z",
+  "updated": "2027-01-01T19:40:25.538Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "names-lint": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7927",
+      "claimedAt": "2027-01-01T17:39:05.545Z",
+      "doneAt": "2027-01-01T17:42:55.216Z"
+    },
+    "names-lint.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:42:55.216Z"
+    },
+    "names-lint.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:42:55.216Z"
+    },
+    "names-lint.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:42:55.216Z"
+    },
+    "names-lint.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:42:55.216Z"
+    },
+    "names-lint.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:42:55.216Z"
+    },
+    "screen-readers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7927",
+      "claimedAt": "2027-01-01T17:42:56.483Z",
+      "doneAt": "2027-01-01T18:03:48.246Z"
+    },
+    "screen-readers.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.246Z"
+    },
+    "screen-readers.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.246Z"
+    },
+    "screen-readers.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.246Z"
+    },
+    "screen-readers.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.246Z"
+    },
+    "axe-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7927",
+      "claimedAt": "2027-01-01T18:03:48.924Z",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "audit-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7927",
+      "claimedAt": "2027-01-01T18:19:16.911Z",
+      "doneAt": "2027-01-01T18:52:14.700Z"
+    },
+    "audit-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:14.700Z"
+    },
+    "audit-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:14.700Z"
+    },
+    "audit-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:14.700Z"
+    },
+    "audit-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:14.700Z"
+    },
+    "audit-spec.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:14.700Z"
+    },
+    "report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7927",
+      "claimedAt": "2027-01-01T18:52:15.257Z",
+      "doneAt": "2027-01-01T18:52:24.742Z"
+    },
+    "report.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:24.742Z"
+    },
+    "report.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:24.742Z"
+    },
+    "report.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:24.742Z"
+    },
+    "report.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:24.742Z"
+    },
+    "repair-tickets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7927",
+      "claimedAt": "2027-01-01T18:52:25.280Z",
+      "doneAt": "2027-01-01T18:52:26.181Z",
+      "evidence": {
+        "kind": "result",
+        "text": "A #8428, B #8429, C #8430, D #8431, E #8432, F #8433, G #8434, H #8435; VoiceOver steps #8436; comment about #8435 on #7960"
+      }
+    },
+    "repair-tickets.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:26.181Z",
+      "evidence": {
+        "kind": "result",
+        "text": "A #8428, B #8429, C #8430, D #8431, E #8432, F #8433, G #8434, H #8435; VoiceOver steps #8436; comment about #8435 on #7960"
+      }
+    },
+    "repair-tickets.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:26.181Z",
+      "evidence": {
+        "kind": "result",
+        "text": "A #8428, B #8429, C #8430, D #8431, E #8432, F #8433, G #8434, H #8435; VoiceOver steps #8436; comment about #8435 on #7960"
+      }
+    },
+    "repair-tickets.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:26.181Z",
+      "evidence": {
+        "kind": "result",
+        "text": "A #8428, B #8429, C #8430, D #8431, E #8432, F #8433, G #8434, H #8435; VoiceOver steps #8436; comment about #8435 on #7960"
+      }
+    },
+    "user-page": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:27.624Z"
+    },
+    "user-page.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:27.624Z"
+    },
+    "user-page.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:27.624Z"
+    },
+    "user-page.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:27.624Z"
+    },
+    "user-page.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:52:27.624Z"
+    },
+    "axe-check.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "axe-check.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "axe-check.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "axe-check.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "axe-check.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    }
+  }
+}
