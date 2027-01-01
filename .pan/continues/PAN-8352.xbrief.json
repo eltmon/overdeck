@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8352",
   "created": "2026-12-31T23:26:39.270Z",
-  "updated": "2026-12-31T23:32:09.186Z",
+  "updated": "2027-01-01T00:11:04.151Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T00:11Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-01T00:11:04.150Z"
+    }
+  ],
   "items": {
     "privacy-words": {
       "status": "completed",
@@ -27,5 +33,14 @@
       "status": "completed",
       "doneAt": "2026-12-31T23:32:09.185Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T00:11:04Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8352\n\nPull request: https://github.com/eltmon/overdeck/pull/8384 (head `9434d8bd`)\n\nSource: check_run:test-frontend (2/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (2/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164294142298/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53056798924/job/164294142298  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.header.test.tsx\u001b[2m > \u001b[22mthe header of a ConversationPanel (PAN-8340)\u001b[2m > \u001b[22mdraws the desktop header, its menu and the About drawer without renderHeader\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.header.test.tsx\u001b[2m > \u001b[22mthe header of a ConversationPanel (PAN-8340)\u001b[2m > \u001b[22mdraws the header of the caller in its place and hands it the drawer while it is open\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.header.test.tsx\u001b[2m > \u001b[22mthe header of a ConversationPanel (PAN-8340)\u001b[2m > \u001b[22mgives that header the questions and the bookmarks of the conversation\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.header.test.tsx\u001b[2m > \u001b[22mthe header of a ConversationPanel (PAN-8340)\u001b[2m > \u001b[22mdraws the menu entries in the surface of the caller, without the overlay menu\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.header.test.tsx\u001b[2m > \u001b[22mthe header of a ConversationPanel (PAN-8340)\u001b[2m > \u001b[22mkeeps the entries that the phone app hides out of that surface\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'GET /api/questions', …(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"GET /api/questions\",\u001b[39m\n\u001b[31m+   \"GET /api/agent-directory/log?callerId=test-session&limit=1\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m Object.assertNoUnexpectedRequests src/test-utils/strictFetchMock.ts:\u001b[2m39:34\u001b[22m\u001b[39m\n    \u001b[90m 37|\u001b[39m     assertNoUnexpectedRequests\u001b[33m:\u001b[39m \u001b[35masync\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m 38|\u001b[39m       \u001b[35mawait\u001b[39m \u001b[33mPromise\u001b[39m\u001b[33m.\u001b[39m\u001b[34mallSettled\u001b[39m([\u001b[33m...\u001b[39mpendingRequests])\u001b[33m;\u001b[39m\n    \u001b[90m 39|\u001b[39m       \u001b[34mexpect\u001b[39m(unexpectedRequests)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m549 passed\u001b[39m\u001b[22m\u001b[90m (550)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
