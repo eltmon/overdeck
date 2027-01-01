@@ -1,0 +1,888 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T17:38:21.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7885: Shared sessions and teams: prompts, starts and answers of guests and members wait in \"To approve\"",
+    "updated": "2027-01-01T17:42:43.636Z"
+  },
+  "plan": {
+    "id": "pan-7885",
+    "title": "Shared sessions and teams: prompts, starts and answers of guests and members wait in \"To approve\"",
+    "status": "proposed",
+    "uid": "8db3640f-455e-4fd0-97de-41ec022426b2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T17:38:21.000Z",
+    "updated": "2027-01-01T17:42:43.636Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7885",
+        "label": "PAN-7885",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "approval-gate",
+      "shared-sessions",
+      "teams",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "A guest of a shared session and a team member with a credential can give words to a model, start work, answer an agent's question and type into a terminal without the owner's yes.",
+      "Proposal": "Shared sessions and teams each get a door at the approval gate, the writer sees what became of the message, a share that ends takes its entries with it, and a member's terminal only shows.",
+      "NonGoals": "- No change for linked machines, connected apps and MCP callers: that is PAN-7886.\n- No setting, flag or list of trusted guests or members.\n- No change to who may join a share, be a contributor or controller, or open a member terminal.\n- No approval for stop, claim, release, team notes, admit, kick, hand-over or typing a suggestion.\n- No approval for a prompt that the owner sends from the share dialog, also when a guest suggested it.\n- No saved submit queue: an approved prompt that is still queued is lost when the dashboard restarts, as today.\n- No push, mail or other notification for a guest or member, and no terminal or composer on the /team page.\n- No change to how answers from Slack, Google Chat, Linear, GitHub and Jira are worded for the agent.\n- No change to the privacy policy: its text needs the operator's yes first.\n- No growth of approval-gate.ts and no raise in the file-size allowlist."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Members watch the terminal and cannot type.",
+        "rationale": "The issue names it as the likely answer; PRD D-13."
+      },
+      {
+        "summary": "The owner who sends a guest's suggestion from the share dialog makes no entry.",
+        "rationale": "The owner read it and pressed Send; PRD D-3."
+      },
+      {
+        "summary": "When a controller sends another guest's suggestion, the controller is the writer.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "A countdown rule for a guest ends with the share.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "A member always waits, because no GitHub id is known for members; the host's own sign-ins never do.",
+        "rationale": "PRD D-10."
+      },
+      {
+        "summary": "After a press the model gets the text without a line about the writer; after a countdown a first line says it.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "An edited start and an edited set of several answers are refused.",
+        "rationale": "PRD D-11, as Jira does for a start."
+      },
+      {
+        "summary": "An answer that comes too late ends the entry and starts nothing.",
+        "rationale": "PRD D-12."
+      },
+      {
+        "summary": "Members see their requests on /team, although the issue asks this only for shared sessions.",
+        "rationale": "The card lets the owner write a reason to the writer, and without the list nobody would read it. FR-7."
+      },
+      {
+        "summary": "The limit of 3 queued prompts for each contributor is removed.",
+        "rationale": "The gate allows 5 waiting for each person; PRD WI-2 step 7."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "guest-prompt-waits",
+          "expected": "A prompt that a guest sends in a shared session, as contributor or as controller, is in \"To approve\" with the guest's name, the shared session and the full text.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A prompt of a guest or a member waits in \"To approve\" like every other message, with who, from where and the full text."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guest-prompts",
+            "criterion": "guest-prompts.ac1"
+          }
+        },
+        {
+          "id": "member-request-waits",
+          "expected": "A message or a start of a team member is in \"To approve\" with their name, the project and the full text.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "prompts, starts and answers of guests and members wait in \"To approve\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "team-requests",
+            "criterion": "team-requests.ac1"
+          }
+        },
+        {
+          "id": "owner-direct",
+          "expected": "A prompt of the owner goes on at once and makes no entry.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The owner's own prompts never wait; the owner is recognized by their GitHub id."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guest-prompts",
+            "criterion": "guest-prompts.ac1"
+          }
+        },
+        {
+          "id": "nothing-before-yes",
+          "expected": "Before the yes, no agent starts and no model gets the words.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nothing starts and no model reads it before the yes; also no title or memory model."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "team-requests",
+            "criterion": "team-requests.ac1"
+          }
+        },
+        {
+          "id": "writer-sees-status",
+          "expected": "The guest reads in the shared session that the prompt waits, and later what the owner decided.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The writer sees in the shared session that it waits, and later whether it was accepted."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guest-status",
+            "criterion": "guest-status.ac2"
+          }
+        },
+        {
+          "id": "members-watch",
+          "expected": "What a member types in a terminal reaches no model; they watch.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the likely answer is that members watch and do not type"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "member-terminal",
+            "criterion": "member-terminal.ac1"
+          }
+        },
+        {
+          "id": "answer-waits",
+          "expected": "A member's answer to an agent's question waits, and the agent reads that the member answered.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An answer of a member to an agent's question waits too; it is not recorded as the operator's."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "team-answers",
+            "criterion": "team-answers.ac2"
+          }
+        },
+        {
+          "id": "share-end-ends",
+          "expected": "When the shared session ends, its waiting prompts leave the list, and \"Decided\" says why.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the shared session ends, its waiting messages end with it, and the list says so."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guest-prompts",
+            "criterion": "guest-prompts.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "One security boundary: as long as one of the two doors or the terminal stays open, the page cannot say that guests and members wait. Most files are small changes: three maps of names, nine tests that build a PeerHub, and the pages. Both doors use the same two services, the same status function and the same audit list.",
+      "integrationChecks": [
+        {
+          "interface": "prompt-status control payload",
+          "owner": "guest-status",
+          "check": "A prompt that the hub holds at the real gate arrives in the viewer as waits, and after an approval the same clientId arrives as approved."
+        },
+        {
+          "interface": "team request at the gate",
+          "owner": "team-answers",
+          "check": "A start, a message and an answer of one member wait together; approving each one runs only its own action in the member's name."
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-7885-shared-sessions-and-teams-prompts-starts-and-answers-of-guests-and-members-wait-in-to-approve.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "gate-services",
+        "title": "The gate, the list and the notifications know shared sessions and teams",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:38:21.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7885",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/managed-bot-messengers.ts",
+            "src/dashboard/server/services/approval-refusals.ts",
+            "src/dashboard/server/services/approval-gate-facts.ts",
+            "src/dashboard/server/services/approval-writer-status.ts",
+            "src/lib/push/classify.ts",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveList.tsx",
+            "src/dashboard/frontend/src/components/toApprove/AutomaticApproval.tsx",
+            "src/dashboard/server/services/__tests__/approval-writer-status.test.ts",
+            "src/dashboard/server/services/__tests__/approval-gate-facts.test.ts",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/services/__tests__/approval-writer-status.test.ts src/dashboard/server/services/__tests__/approval-gate-facts.test.ts src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveList.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "approval-writer-status.test.ts, approval-gate-facts.test.ts and ToApproveList.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "guest-prompts",
+            "guest-status",
+            "team-requests"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7885.md: add the two services with their names, the outcome text of an ended share, and one function for what a writer may read."
+        },
+        "items": [
+          {
+            "id": "gate-services.ac1",
+            "title": "Given an entry of the service shared-session with status disconnected, when the Decided list renders, then it shows \"Ended, because the shared session ended\"; a disconnected Slack entry still shows \"Deleted, because you disconnected the account\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-services.ac2",
+            "title": "Given a live conversation share or a live member credential and no other service, when the feed is read, then othersCanWrite returns true; with only a timelapse share it returns false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-services.ac3",
+            "title": "writerStatusOf returns one state and one sentence for each status (waiting, counting, sending, sent, sent with a reason, sent by a countdown, declined with a reason, expired), and no sentence says that the owner edited the text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-services.ac4",
+            "title": "A card of a guest renders \"Shared session\" and a card of a member renders \"Team\" as the service name, and the line below the automatic-approval switch says that a guest's rule ends with the shared session.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guest-prompts",
+        "title": "Prompts of guests in a shared session wait, and end with it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:38:21.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7885",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/shared-session-door.ts",
+            "src/dashboard/server/sharing/peer-hub.ts",
+            "src/dashboard/server/sharing/submit-queue.ts",
+            "src/dashboard/server/sharing/timelapse-share.ts",
+            "src/dashboard/server/services/share-host.ts",
+            "packages/contracts/src/sharing.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "tests/integration/services/share/*.test.ts",
+            "src/dashboard/server/sharing/__tests__/peer-hub-loopback.test.ts",
+            "src/dashboard/server/sharing/__tests__/peer-hub-timelapse.test.ts",
+            "src/dashboard/server/services/__tests__/shared-session-door.test.ts",
+            "src/dashboard/server/sharing/__tests__/peer-hub.test.ts",
+            "src/dashboard/server/sharing/__tests__/submit-queue.test.ts",
+            "src/dashboard/server/services/__tests__/share-host.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/shared-session-door.test.ts src/dashboard/server/sharing/__tests__/peer-hub.test.ts src/dashboard/server/sharing/__tests__/submit-queue.test.ts src/dashboard/server/services/__tests__/share-host.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npx vitest run src/dashboard/server/sharing/__tests__/peer-hub-loopback.test.ts src/dashboard/server/sharing/__tests__/peer-hub-timelapse.test.ts tests/integration/services/share/peer-hub.test.ts tests/integration/services/share/host-repark.test.ts tests/integration/services/share/join-manager.test.ts tests/integration/services/share/signaling-privacy.test.ts tests/integration/services/share/timelapse-share.test.ts"
+          ],
+          "expected_outputs": [
+            "shared-session-door.test.ts passes",
+            "peer-hub.test.ts passes",
+            "submit-queue.test.ts passes",
+            "share-host.test.ts passes",
+            "delivery-no-loss-audit.test.ts passes",
+            "the seven other tests that build a PeerHub pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "guest-status",
+            "docs"
+          ],
+          "owns": [
+            "hold guest prompts at the gate",
+            "send prompt-status when a state changes"
+          ],
+          "excludes": [
+            "resend prompt-status after a reconnect"
+          ],
+          "interfaces": [
+            {
+              "name": "prompt-status control payload",
+              "expects": "{ kind: 'prompt-status', clientId, state: 'waits' | 'approved' | 'ended', text, excerpt }, host to the writer only; an unknown state is dropped"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7885.md: put the gate in front of the submit queue, and end the entries of a share when its record is removed."
+        },
+        "items": [
+          {
+            "id": "guest-prompts.ac1",
+            "title": "Given a guest who is a contributor or the controller, when they send a prompt, then an entry with their login, the shared session and the full text is stored and the submit queue stays empty; a send by the data owner's GitHub id, also from a second machine, is queued at once and stores no entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guest-prompts.ac2",
+            "title": "Given a waiting prompt, when the owner approves it, then the queue delivers exactly the text the owner saw, and the shared view still shows its author; after a countdown a first line names the guest and says that the owner may not have read it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guest-prompts.ac3",
+            "title": "Given the gate throws or its list is full, when a guest sends a prompt, then the guest's viewer receives a rejected ack and nothing reaches the conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guest-prompts.ac4",
+            "title": "Given waiting prompts of a share, when its record is removed (ended by the owner, closed by the share service, or replaced as stale), then their status becomes disconnected, their words are deleted and the guest's countdown rule is removed; a lost socket and a dashboard stop end none, and a restart ends those whose share has no record.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guest-prompts.ac5",
+            "title": "Given the share has no live connection or no snapshot yet, when the owner approves a prompt, then the entry waits again with a sentence that says why; for a guest whose contributor right was removed the approval ends the entry and delivers nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guest-status",
+        "title": "The guest sees in the shared session what became of each prompt",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:38:21.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7885",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/shared-session-door.ts",
+            "src/dashboard/server/sharing/peer-hub.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/webrtc-viewer.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/useSharedJoin.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/SharedConversationView.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/webrtc-viewer.test.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/useSharedJoin.test.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedConversationView.test.tsx",
+            "src/dashboard/server/sharing/__tests__/peer-hub.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/sharing/__tests__/webrtc-viewer.test.ts src/dashboard/frontend/src/components/chat/sharing/__tests__/useSharedJoin.test.tsx src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedConversationView.test.tsx src/dashboard/server/sharing/__tests__/peer-hub.test.ts"
+          ],
+          "expected_outputs": [
+            "webrtc-viewer.test.ts passes",
+            "useSharedJoin.test.tsx passes",
+            "SharedConversationView.test.tsx passes",
+            "peer-hub.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "owns": [
+            "resend prompt-status after a reconnect"
+          ],
+          "excludes": [
+            "hold guest prompts at the gate"
+          ],
+          "interfaces": [
+            {
+              "name": "prompt-status control payload",
+              "expects": "{ kind: 'prompt-status', clientId, state: 'waits' | 'approved' | 'ended', text, excerpt }, host to the writer only; an unknown state is dropped"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7885.md: send the writer's prompts again after every hello, and list them under the composer."
+        },
+        "items": [
+          {
+            "id": "guest-status.ac1",
+            "title": "Given a guest sends a prompt, when the host holds it, then \"Your prompts\" under the box shows the beginning of the prompt and \"Your message waits for <owner>'s approval. No model has read it.\", and no \"Queued\" beside the button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guest-status.ac2",
+            "title": "Given a waiting prompt, when the owner approves or declines it, then the same row shows the new sentence, with the owner's reason after a decline.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guest-status.ac3",
+            "title": "Given a guest reconnects or the host restarts, when the hello is negotiated, then the host sends the guest's waiting prompts and the last decided one again, and sends no prompt of another guest.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guest-status.ac4",
+            "title": "Given a payload with an unknown state or a text that is not a string, when the viewer reads it, then it ignores the payload and keeps the rows that it has.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-requests",
+        "title": "Starts and messages of team members wait",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:38:21.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7885",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/team-door.ts",
+            "src/dashboard/server/routes/team-door-layer.ts",
+            "src/dashboard/server/routes/team-member.ts",
+            "src/dashboard/server/message-caller.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/services/factory-queue.ts",
+            "src/dashboard/frontend/src/components/team-member/MemberQueue.tsx",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "src/dashboard/server/services/__tests__/team-door.test.ts",
+            "src/dashboard/server/routes/__tests__/team-member-route.test.ts",
+            "src/dashboard/server/services/__tests__/factory-queue.test.ts",
+            "src/dashboard/frontend/src/components/team-member/MemberQueue.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/team-door.test.ts src/dashboard/server/routes/__tests__/team-member-route.test.ts src/dashboard/server/services/__tests__/factory-queue.test.ts src/dashboard/frontend/src/components/team-member/MemberQueue.test.tsx tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "expected_outputs": [
+            "team-door.test.ts passes",
+            "team-member-route.test.ts passes",
+            "factory-queue.test.ts passes",
+            "MemberQueue.test.tsx passes",
+            "delivery-no-loss-audit.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "team-answers",
+            "docs"
+          ],
+          "interfaces": [
+            {
+              "name": "team request at the gate",
+              "expects": "payload union by kind start | message | answer with member, projectKey, issueId, agentId and requestPath; admitTeamRequest answers waits with an id or refused"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7885.md: ask the gate in the member routes, act in the member's name after the yes, and show members their own requests."
+        },
+        "items": [
+          {
+            "id": "team-requests.ac1",
+            "title": "Given an editor with a member credential, when they start an issue or message an agent, then the route returns 202 with waiting true and the sentence that it waits, an entry names the member, the project and the full text, and no agent is started or messaged; the host operator's own request on the same routes acts at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-requests.ac2",
+            "title": "Given a waiting start or message, when the owner approves it, then the agent starts with the member as its owner, or receives the message from member:<login>, exactly once, and the team audit shows an intent and an outcome line with the member as actor and without the text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-requests.ac3",
+            "title": "Given the member's role was lowered or their credential revoked, when the owner approves, then nothing starts and the entry ends; given the team snapshot is stale or the start has no plan, then the entry waits again and the card says why.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-requests.ac4",
+            "title": "Given an edited text for a start, when the owner approves it, then nothing starts and the card says \"A start carries no words to the agent. Approve it unchanged, or decline it.\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-requests.ac5",
+            "title": "Given a member with requests, when /team loads the queue, then \"Your messages\" shows that member's waiting requests and the last five decided ones with their sentences, and never those of another member.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-answers",
+        "title": "Answers of team members to an agent's question wait",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:38:21.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7885",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/team-queue.ts",
+            "src/dashboard/server/services/factory-queue.ts",
+            "src/dashboard/server/services/team-door.ts",
+            "src/dashboard/server/routes/agents/permissions.ts",
+            "src/lib/cloister/operator-decision.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "src/dashboard/server/routes/__tests__/team-queue-route.test.ts",
+            "src/dashboard/server/services/__tests__/team-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-queue.test.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-operator-decision.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/team-queue-route.test.ts src/dashboard/server/services/__tests__/team-door.test.ts src/dashboard/server/services/__tests__/factory-queue.test.ts src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts src/dashboard/server/routes/__tests__/agent-answer-operator-decision.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "expected_outputs": [
+            "team-queue-route.test.ts passes",
+            "team-door.test.ts passes",
+            "factory-queue.test.ts passes",
+            "agent-answer-question-delivery.test.ts passes",
+            "agent-answer-operator-decision.test.ts passes",
+            "delivery-no-loss-audit.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "team request at the gate",
+              "expects": "payload union by kind start | message | answer with member, projectKey, issueId, agentId and requestPath; admitTeamRequest answers waits with an id or refused"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7885.md: check the answer, hold it at the gate, and deliver it after the yes in the member's name."
+        },
+        "items": [
+          {
+            "id": "team-answers.ac1",
+            "title": "Given a member answers a pending question, when the route returns, then the status is 202, the entry shows the question and the answer, and the agent got nothing, the question is still open and the task has no new owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-answers.ac2",
+            "title": "Given the owner approves the answer, when the agent receives it, then the message begins with the member's login and not with \"Operator\", the journal records via teammate-answer, no operator answer is noted for the question, and the member becomes the owner of an unowned task.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-answers.ac3",
+            "title": "Given the question was answered by somebody else while it waited, when the owner approves, then nothing is delivered and the entry ends with \"The question was already answered or withdrawn, so this answer was not used.\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-answers.ac4",
+            "title": "Given the owner edits the answer, when they approve, then a single answer is delivered as edited, and an edited set of several answers is refused with a sentence and waits again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-answers.ac5",
+            "title": "The door audit accepts only the words owner, system, gated, not-held and open: PAN-7886, and every row that named PAN-7885 is gated, owner or open: PAN-7886.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-terminal",
+        "title": "A team member's terminal only shows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:38:21.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7885",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-terminal.ts",
+            "src/dashboard/server/ws-terminal-member.ts",
+            "src/dashboard/server/__tests__/ws-terminal-member.test.ts",
+            "src/dashboard/server/__tests__/ws-terminal-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-terminal-member.test.ts src/dashboard/server/__tests__/ws-terminal-auth.test.ts"
+          ],
+          "expected_outputs": [
+            "ws-terminal-member.test.ts passes",
+            "ws-terminal-auth.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7885.md: serve the member socket from the read-only terminal bridge and drop every frame that it sends."
+        },
+        "items": [
+          {
+            "id": "member-terminal.ac1",
+            "title": "Given an editor or owner has a member terminal open, when their client sends typed text, a paste, a resize or a JSON frame, then no byte is written to the pane and no size changes, on Herdr and on tmux.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal.ac2",
+            "title": "Given the operator has the same terminal open, when a member opens it, then the operator's tab keeps the input right and its size.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal.ac3",
+            "title": "A member terminal receives a snapshot, the live output and size changes; it closes with 1000 when the session ends and with 4404 for an unknown session.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal.ac4",
+            "title": "A viewer still receives 403 on the upgrade, and a revoked member credential closes the socket with 4401.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The pages say that guests and members wait, and that members watch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T17:38:21.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7885",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/to-approve.mdx",
+            "configuration/shared-sessions.mdx",
+            "docs/SHARED-SESSIONS.md",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-7885.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7885.md: change the user pages and developer pages after both doors are in."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The table \"Which ways wait\" in configuration/to-approve.mdx shows guests of a shared session and team members as waiting, each with who counts as the owner, and only linked machines and connected apps as not waiting.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/shared-sessions.mdx shows a worked example of a guest's prompt from Send to the owner's decision, returns 202 in the start example, and says that an editor or owner watches the terminal and cannot type.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/SHARED-SESSIONS.md names the prompt-status payload with its three states and says which ways of ending a share end its entries; docs/DASHBOARD-AUTH.md shows 202 for the start, message and answer routes of a member.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "npm run lint:docs exits 0 with changelog.d/pan-7885.md present.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gate-services",
+        "to": "guest-prompts",
+        "type": "blocks"
+      },
+      {
+        "from": "guest-prompts",
+        "to": "guest-status",
+        "type": "blocks"
+      },
+      {
+        "from": "guest-prompts",
+        "to": "team-requests",
+        "type": "blocks"
+      },
+      {
+        "from": "team-requests",
+        "to": "team-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "guest-status",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "team-answers",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "member-terminal",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
