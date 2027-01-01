@@ -4,7 +4,9 @@ import { readdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { SubagentSummary, WorkLogEntry } from '@overdeck/contracts';
+import { withConcurrencyLimit } from '../../../../lib/concurrency.js';
 import { codexThreadStatus } from '../../../../lib/conversations/codex-thread-status.js';
+import { SUBAGENT_READ_CONCURRENCY } from './subagents.js';
 
 type ObjectValue = Record<string, unknown>;
 function object(value: unknown): ObjectValue {
@@ -89,11 +91,9 @@ async function descendants(parentFile: string): Promise<Array<{ meta: ThreadMeta
   if (!root) return [];
   const parent = await readMeta(parentFile);
   if (!parent) return [];
-  const metas: ThreadMeta[] = [];
-  for (const file of await rollouts(root)) {
-    const meta = await readMeta(file);
-    if (meta?.parentId) metas.push(meta);
-  }
+  const reads = (await rollouts(root)).map((file) => () => readMeta(file));
+  const metas = (await withConcurrencyLimit(reads, SUBAGENT_READ_CONCURRENCY))
+    .filter((meta): meta is ThreadMeta => !!meta?.parentId);
   const depths = new Map([[parent.id, 0]]);
   const children: Array<{ meta: ThreadMeta; depth: number }> = [];
   // Walk by verified parent IDs, including grandchildren, regardless of file order.
@@ -143,11 +143,11 @@ export async function listCodexSubagentThreads(
 }
 
 export async function listCodexSubagents(parentFile: string, workLog: readonly WorkLogEntry[] = []): Promise<SubagentSummary[]> {
-  const summaries: SubagentSummary[] = [];
-  for (const { file, ...thread } of await listCodexSubagentThreads(parentFile, workLog)) {
-    summaries.push({ ...thread, status: await codexThreadStatus(file) });
-  }
-  return summaries;
+  const threads = await listCodexSubagentThreads(parentFile, workLog);
+  return withConcurrencyLimit(
+    threads.map(({ file, ...thread }) => async (): Promise<SubagentSummary> => ({ ...thread, status: await codexThreadStatus(file) })),
+    SUBAGENT_READ_CONCURRENCY,
+  );
 }
 
 export async function resolveCodexSubagentTranscript(parentFile: string, agentId: string): Promise<string | null> {

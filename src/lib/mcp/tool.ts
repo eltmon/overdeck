@@ -8,6 +8,7 @@
  * refuses for an isolated token, so `tools/list` drops it instead of offering
  * a tool that can only ever answer 403. PAN-6363 adds the `bot` audience and
  * the caller's `isBot` flag: the bot task inbox tools are listed only to a bot.
+ * PAN-8189 adds the `managed-bot` audience: the session of a managed bot lists only these tools, and nobody else lists them.
  */
 import { LATE_PERMISSION_ANSWER_CODE } from '@overdeck/contracts';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -25,6 +26,8 @@ export interface McpToolContext {
   isolated?: boolean;
   /** PAN-6363 D-11: true when the token belongs to a connected bot (it carries an OAuth client id). */
   isBot?: boolean;
+  /** PAN-8189: true for the session of a managed bot. The routes decide what it may do; this only keeps its list short. */
+  isManagedBot?: boolean;
 }
 
 export interface OverdeckTool {
@@ -35,8 +38,8 @@ export interface OverdeckTool {
   inputSchema: Tool['inputSchema'];
   /** The scope of the route this tool calls; tools/list hides the tool from tokens without it (PAN-4927 D-14). */
   scope: AccessTokenScope;
-  /** `'agent'`: listed only to agent tokens. `'bot'`: listed only to a connected bot (PAN-6363 D-11). */
-  audience: 'any' | 'agent' | 'bot';
+  /** `'agent'`: listed only to agent tokens. `'bot'`: listed only to a connected bot (PAN-6363 D-11). `'managed-bot'`: PAN-8189. */
+  audience: 'any' | 'agent' | 'bot' | 'managed-bot';
   /** PAN-6244 D-C1: true when the tool reaches arbitrary web pages (the `browser_*` tools); tools/list emits it as annotations.openWorldHint. */
   openWorld?: true;
   /** PAN-6304: true when every route this tool calls is always refused for an isolated agent token; `tools/list` drops it for an isolated caller. */

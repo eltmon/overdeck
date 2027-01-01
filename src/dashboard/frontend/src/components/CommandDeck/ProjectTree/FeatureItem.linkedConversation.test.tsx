@@ -129,6 +129,8 @@ describe('FeatureItem and the conversation that builds the issue (PAN-7562)', ()
   });
   const words = () => screen.getByTestId('issue-state-words').textContent;
   const dot = () => screen.getByTestId('issue-row-dot').dataset.dot;
+  /** The row itself is a link to the issue, with the name in its state line. */
+  const conversationLinks = () => screen.getAllByRole('link', { name: /Fix login/ }).filter((link) => !link.hasAttribute('data-issue-link'));
 
   it.each([
     ['works on it', {}, 'Building: Fix login', 'working'],
@@ -138,7 +140,7 @@ describe('FeatureItem and the conversation that builds the issue (PAN-7562)', ()
     expect(words()).toBe(text);
     expect(dot()).toBe(dotState);
     expect(screen.queryByTestId('feature-state')).toBeNull();
-    const links = screen.getAllByRole('link', { name: /Fix login/ });
+    const links = conversationLinks();
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute('href', '/conv/41');
   });
@@ -154,7 +156,7 @@ describe('FeatureItem and the conversation that builds the issue (PAN-7562)', ()
   it('does not list it twice when it is linked to the issue as well', () => {
     const linked = { id: 41, name: '20261224-41cb', title: 'Fix login', status: 'active' };
     renderFeature(<FeatureItem feature={makeFeature([linked])} isSelected={false} onSelect={() => {}} />, [builder()]);
-    expect(screen.getAllByRole('link', { name: /Fix login/ })).toHaveLength(1);
+    expect(conversationLinks()).toHaveLength(1);
   });
 
   it('says since when nobody works on it, but not before the agents are read', () => {

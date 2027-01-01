@@ -959,6 +959,7 @@ describe('IssueDrawer', () => {
         "READY_TO_MERGE": [
           "issue-action-merge",
           "issue-action-viewPr",
+          "issue-action-sendToBot",
           "issue-action-syncMain",
           "issue-action-runOnDeft",
           "issue-action-open",
@@ -969,6 +970,7 @@ describe('IssueDrawer', () => {
         "WORK_RUNNING": [
           "issue-action-tell",
           "issue-action-doneWork",
+          "issue-action-sendToBot",
           "issue-action-stopAgent",
           "issue-action-restartAgent",
           "issue-action-runOnDeft",

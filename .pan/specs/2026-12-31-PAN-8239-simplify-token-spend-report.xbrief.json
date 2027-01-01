@@ -1,0 +1,196 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T00:00:03.223Z",
+    "author": "overdeck/0.103.0",
+    "description": "Plan for PAN-8239: Simplify the token spend report and autoplay the codebase explorer"
+  },
+  "plan": {
+    "id": "pan-8239",
+    "title": "Simplify the token spend report and autoplay the codebase explorer",
+    "status": "approved",
+    "uid": "7a597ffa-7764-4ac6-83b3-0ca3e3318a20",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2026-12-31T00:00:03.223Z",
+    "updated": "2026-12-31T00:00:03.223Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8239",
+        "label": "PAN-8239",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "report"
+    ],
+    "narratives": {
+      "Problem": "Repeated disclaimers and old tool claims obscure spend. Visitors see two versions of the same history.",
+      "Proposal": "Put the numbers first and start one interactive explorer on scroll.",
+      "NonGoals": "- Leave agent configuration and pricing unchanged.\n- Keep archived recordings for comparison tools."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "summary",
+        "title": "Refresh the dated report from the cost archive and git history",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T00:00:03.223Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8239",
+          "files_scope": [
+            "docs/token-spend-report/index.html",
+            "docs/token-spend-report/coverage.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "The monthly chart agrees with the headline within rounding. No opening warning, obsolete tool claims or old CI estimates appear."
+          ],
+          "readiness": "ready",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Refresh the dated report from the cost archive and git history. Lead with list-price cost, calls and tokens. Keep coverage and archive notes below the charts."
+        },
+        "items": [
+          {
+            "id": "summary.ac1",
+            "title": "The monthly chart agrees with the headline within rounding. No opening warning, obsolete tool claims or old CI estimates appear.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshot",
+        "title": "Refresh the interactive history from origin/main with the timelapse builder",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T00:00:03.223Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8239",
+          "files_scope": [
+            "docs/token-spend-report/timelapse/data.json",
+            "docs/token-spend-report/timelapse/player.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/token-report/build-timelapse.mjs --ref origin/main"
+          ],
+          "expected_outputs": [
+            "The final tree matches the snapshot ref after exclusions and passes size and author checks."
+          ],
+          "readiness": "ready",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Refresh the interactive history from origin/main with the timelapse builder."
+        },
+        "items": [
+          {
+            "id": "snapshot.ac1",
+            "title": "The final tree matches the snapshot ref after exclusions and passes size and author checks.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "explorer",
+        "title": "Remove the video embed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T00:00:03.223Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8239",
+          "files_scope": [
+            "docs/token-spend-report/index.html",
+            "scripts/token-report/report-server.mjs",
+            "tests/e2e/browser/token-report-timelapse.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/token-report-timelapse.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "The player advances on scroll without a click, remains paused for reduced motion, and can retry a failed load. No video loads."
+          ],
+          "readiness": "ready",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Remove the video embed. Mount the explorer once on visibility, retaining reduced motion and retry. Adapt browser tests and screenshot helper."
+        },
+        "items": [
+          {
+            "id": "explorer.ac1",
+            "title": "The player advances on scroll without a click, remains paused for reduced motion, and can retry a failed load. No video loads.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guidance",
+        "title": "Update report refresh instructions and player documentation to preserve the compact summary and automatic explorer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T00:00:03.223Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8239",
+          "files_scope": [
+            "sync-sources/dev-skills/token-spend-report/SKILL.md",
+            "packages/timelapse/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "Refresh instructions describe the single explorer and do not restore the warning banner."
+          ],
+          "readiness": "ready",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Update report refresh instructions and player documentation to preserve the compact summary and automatic explorer."
+        },
+        "items": [
+          {
+            "id": "guidance.ac1",
+            "title": "Refresh instructions describe the single explorer and do not restore the warning banner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "summary",
+        "to": "explorer",
+        "type": "blocks"
+      }
+    ]
+  }
+}

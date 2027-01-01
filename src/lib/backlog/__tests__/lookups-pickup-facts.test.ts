@@ -74,6 +74,14 @@ describe('buildClassifyLookups pickup facts (PAN-6395)', () => {
     expect(lk.hasLanded!('PAN-4')).toBe(true);
   });
 
+  it('reads the landings of the blockers once, for any case of the id (PAN-8314)', async () => {
+    const { root, agentsDir } = setup();
+    const blockerLandings = vi.fn(async () => new Map([['PAN-1', { state: 'landed' as const }]]));
+    const lk = await buildClassifyLookups(root, { labels: () => [], agentsDir, pullRequestIds: noPullRequests, blockerIssues: ['PAN-1', 'PAN-2'], blockerLandings });
+    expect(blockerLandings.mock.calls).toEqual([[['PAN-1', 'PAN-2']]]);
+    expect([lk.landingOf!('pan-1'), lk.landingOf!('PAN-2')]).toEqual([{ state: 'landed' }, null]);
+  });
+
   it('counts work started only with a workspace and a work agent or an open PR', async () => {
     const planningOnly = setup({ workspaces: ['pan-3'], agents: ['planning-pan-3'] });
     const lkPlanning = await buildClassifyLookups(planningOnly.root, { labels: () => [], agentsDir: planningOnly.agentsDir, pullRequestIds: noPullRequests });

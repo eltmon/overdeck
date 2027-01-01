@@ -218,6 +218,16 @@ Each agent commit gets an `Overdeck-Agent` trailer naming the agent id; a conver
 gets neither trailer ([Projects](/configuration/projects#configuration-fields)). This is accident prevention, not a
 sandbox: an absolute `/usr/bin/git` bypasses it, and file-system and network writes are not restricted at all.
 
+## Changes at a vendor
+
+You can choose one managed bot as the only agent that changes something in an account at a vendor, such as your Linear workspace. Then:
+
+- Overdeck gives no other agent a key that can write there when it starts, and nobody can allow such a tool call in its session. An agent without isolation can still read your files, and one of them can hold the key;
+- each step of that bot waits for your yes under **Requests and approvals** on the Bots page. Being the owner is no approval;
+- workers start only with [agent isolation](/configuration/agent-isolation) turned on and on Claude Code, because another worker could read the key on this computer.
+
+An agent that needs a change asks the owner for it. The agent that asks can never approve. See [One writer for a vendor](/configuration/vendor-ownership).
+
 ## Primary checkout refusals
 
 `pan fork` and `pan handoff` take a `--cwd <path>`. The path must be absolute, contain no `..`, exist as a

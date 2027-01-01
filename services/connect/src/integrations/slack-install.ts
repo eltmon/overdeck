@@ -22,6 +22,9 @@
  *   message gets none).
  * - `/expired` posts the 24-hour notice into the thread its key names.
  *
+ * `/install`, `/uninstall` and `/revoked` run one at a time, and `/token`, `/status` and `/allowlist`
+ * wait for them: the account has an install's index row before the record is stored (PAN-7695).
+ *
  * `/token`, `/status`, `/allowlist` and `/uninstall` answer 404 `unknown_install` unless the caller's
  * `HDR_ACCOUNT_DO` names the owning account DO. Logs carry outcome codes only.
  */
@@ -128,10 +131,22 @@ export class SlackInstallHost extends InstallHostBase {
       switch (pathname) {
         case INSTALL_PATHS.install: return await this.install(slack, await readBody(req));
         case INSTALL_PATHS.token: return await this.token(slack, req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.status: return this.status(req.headers.get(HDR_ACCOUNT_DO));
-        case INSTALL_PATHS.allowlist: return this.allowlist(req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.uninstall: return await this.uninstall(slack, req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.revoked: return await this.revoked(await readBody(req));
+        case INSTALL_PATHS.status:
+          await this.changes;
+          return this.status(req.headers.get(HDR_ACCOUNT_DO));
+        case INSTALL_PATHS.allowlist: {
+          const body = await readBody(req);
+          await this.changes;
+          return this.allowlist(req.headers.get(HDR_ACCOUNT_DO), body);
+        }
+        case INSTALL_PATHS.uninstall: {
+          const body = await readBody(req);
+          return await this.exclusive(() => this.uninstall(slack, req.headers.get(HDR_ACCOUNT_DO), body));
+        }
+        case INSTALL_PATHS.revoked: {
+          const body = await readBody(req);
+          return await this.exclusive(() => this.revoked(body));
+        }
         case INSTALL_PATHS.event: return await this.event(slack, await readBody(req));
         case INSTALL_PATHS.expired: return this.expired(slack, await readBody(req));
         default: return json({ error: 'not_found' }, 404);
@@ -149,6 +164,12 @@ export class SlackInstallHost extends InstallHostBase {
     this.ctx.storage.sql.exec('DELETE FROM slack_threads');
   }
 
+  /** Also forgets the threads the previous account's machine was working in. */
+  protected override resetForTakeover(): void {
+    super.resetForTakeover();
+    this.ctx.storage.sql.exec('DELETE FROM slack_threads');
+  }
+
   private async install(slack: Slack, body: Record<string, unknown>): Promise<Response> {
     const accountDoId = field(body, 'accountDoId', ACCOUNT_DO_ID_RE);
     const environmentId = field(body, 'environmentId', ID_RE);
@@ -158,35 +179,23 @@ export class SlackInstallHost extends InstallHostBase {
     const installer = user(body['installer']);
     const accessToken = secret(body['accessToken']);
 
-    const previous = this.row();
-    if (previous !== null && previous.account_do_id !== accountDoId) {
-      // D-6140-13: another overdeck.ai account replaces the install; the allowlist resets, and so do
-      // the threads the previous account's machine was working in.
-      await this.callAccount(previous.account_do_id, INTERNAL.integrationRemoved, { provider: PROVIDER, workspaceId: previous.workspace_id });
-      this.ctx.storage.sql.exec('DELETE FROM allowlist');
-      this.ctx.storage.sql.exec('DELETE FROM slack_threads');
-    }
     const now = this.deps.now();
-    const accessCt = await encryptToken(slack.keys, accessToken, aad(PROVIDER, workspaceId, 'access'), this.deps.randomBytes);
-    this.ctx.storage.sql.exec(
-      `INSERT OR REPLACE INTO install (id, provider, workspace_id, workspace_name, account_do_id, environment_id, app_user_id,
-         installer_id, installer_name, status, access_ct, access_expires_at, refresh_ct, installed_at, updated_at)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, NULL, ?, ?)`,
-      PROVIDER, workspaceId, workspaceName, accountDoId, environmentId, appUserId,
-      installer.id, installer.name, accessCt, now, now,
-    );
-    // The installer is always allowed (D-6140-12), so it never also sits in the allowlist.
-    this.ctx.storage.sql.exec('DELETE FROM allowlist WHERE user_id = ?', installer.id);
-    await this.callAccount(accountDoId, INTERNAL.integrationInstalled, {
-      provider: PROVIDER, workspaceId, workspaceName, environmentId, installedAt: now,
-    });
-    logFrame('slack-install', environmentId, previous === null ? 'installed' : 'reinstalled');
-    return json({ ok: true });
+    const next: InstallRow = {
+      provider: PROVIDER, workspace_id: workspaceId, workspace_name: workspaceName,
+      account_do_id: accountDoId, environment_id: environmentId,
+      app_user_id: appUserId, installer_id: installer.id, installer_name: installer.name,
+      status: 'active',
+      access_ct: await encryptToken(slack.keys, accessToken, aad(PROVIDER, workspaceId, 'access'), this.deps.randomBytes),
+      access_expires_at: null, refresh_ct: null,
+      installed_at: now, updated_at: now,
+    };
+    return this.exclusive(() => this.adopt(next, 'slack-install'));
   }
 
   private async token(slack: Slack, caller: string | null, body: Record<string, unknown>): Promise<Response> {
     const environmentId = field(body, 'environmentId', ID_RE);
     const forceRefresh = body['forceRefresh'] === true;
+    await this.changes;
     const row = this.owned(caller);
     if (row === null) return json({ error: 'unknown_install' }, 404);
     if (row.environment_id !== environmentId) return json({ error: 'not_target_machine' }, 403);
@@ -264,7 +273,8 @@ export class SlackInstallHost extends InstallHostBase {
     }
     this.wipe();
     logFrame('slack-uninstall', row.environment_id, revoke ? 'revoked' : 'removed');
-    return json({ ok: true, removed: true });
+    // The account object keeps an entry that is newer than the install removed here (PAN-7695 D-4).
+    return json({ ok: true, removed: true, installedAt: row.installed_at });
   }
 
   /**

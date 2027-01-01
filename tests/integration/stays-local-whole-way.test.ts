@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   /** The ticket: its state, its labels and its comments. */
   ticket: { state: 'open' as 'open' | 'closed', labels: [] as string[], comments: [] as string[] },
 }));
+vi.mock('../../src/cli/commands/done-open-questions.js', () => ({ openQuestionNotice: async () => null })); // PAN-8361: no test asks a real dashboard.
 vi.mock('../../src/cli/exit.js', () => ({ exitCli: async (code: number) => { mocks.exitCodes.push(code); } }));
 vi.mock('../../src/lib/agents/messaging.js', async (original) => ({
   ...await original<object>(), messageAgent: async (_id: string, text: string) => { mocks.toAgent.push(text); return { delivered: true }; },

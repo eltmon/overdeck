@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   agentMailDir,
   agentMailReadDir,
+  agentMailSendingDir,
   drainMailOnce,
   formatAgentMessageBlock,
   formatMailFileContent,
@@ -96,22 +97,24 @@ describe('drainMailOnce', () => {
     expect(await drainMailOnce('agent-without-mail', () => {})).toBe(0);
   });
 
-  it('still drains `.delivered.md` backups and still skips keyed pending mail (PAN-3738)', async () => {
-    // The `.delivered.md` suffix marks a post-delivery backup for a human
-    // reading mail/; these files were plain `<ts>.md` before, and the monitor
-    // drained them, so the monitor keeps draining them — the naming change is
-    // deliberately behavior-preserving here. `dedup-<hash>.pending.md` stays
-    // codex notify-hook territory, exactly like a timestamped pending file.
-    writeMail('2026-01-04T00-00-00-000Z.delivered.md', '# Message\n\nalready landed\n');
-    writeMail('dedup-abc123.pending.md', '# Message\n\nkeyed busy mail\n');
+  it('PAN-8371: takes only saved mail; a receipt in read/ would look like a proven delivery', async () => {
+    const others = ['a.delivered.md', 'b.held.md', 'dedup-abc123.pending.md', 'd.forwarded.md'];
+    for (const name of others) writeMail(name, '# Message\n\nnot for the monitor\n');
+    writeMail('dedup-abc123.md', '# Message\n\nsaved\n');
 
     const blocks: string[] = [];
     expect(await drainMailOnce(AGENT_ID, (b) => blocks.push(b))).toBe(1);
-    expect(blocks[0]).toContain('already landed');
+    expect(blocks[0]).toContain('saved');
+    expect(readdirSync(agentMailDir(AGENT_ID)).filter((name) => name !== 'read').sort()).toEqual([...others].sort());
+  });
 
-    expect(readdirSync(agentMailDir(AGENT_ID)).filter((name) => name !== 'read'))
-      .toEqual(['dedup-abc123.pending.md']);
-    expect(readdirSync(agentMailReadDir(AGENT_ID))).toEqual(['2026-01-04T00-00-00-000Z.delivered.md']);
+  it.each([['stopped', 0], ['starting', 0], ['running', 1]])('PAN-8371: a %s agent gives %i messages to the monitor', async (status, count) => {
+    writeMail('2026-01-01T00-00-00-000Z.md', '# Message\n\nsaved\n');
+    writeFileSync(join(tmpHome, 'agents', AGENT_ID, 'state.json'), JSON.stringify({
+      id: AGENT_ID, issueId: 'PAN-1', workspace: '/repo', role: 'work', model: 'm', status, startedAt: '2026-01-01T00:00:00Z',
+    }));
+    expect(await drainMailOnce(AGENT_ID, () => {})).toBe(count);
+    expect(existsSync(join(agentMailDir(AGENT_ID), '2026-01-01T00-00-00-000Z.md'))).toBe(count === 0);
   });
 });
 
@@ -130,5 +133,24 @@ describe('listInboxMessages', () => {
     expect(existsSync(join(agentMailDir(AGENT_ID), '2026-01-02T00-00-00-000Z.md'))).toBe(true);
     expect(listInboxMessages(AGENT_ID, 1)).toHaveLength(1);
     expect(listInboxMessages(AGENT_ID, 1)[0].read).toBe(false);
+  });
+
+  it('PAN-8371: --unsent prints saved, sent and held mail in the order it was written, moving nothing', async () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 0, day));
+    mkdirSync(join(agentMailSendingDir(AGENT_ID), 'saved-mail-1'), { recursive: true });
+    writeMail('dedup-abc.md', formatMailFileContent('saved '.repeat(1000), 'pan-tell', at(1)));
+    writeMail('sending/saved-mail-1/2026-01-02T00-00-00-000Z.md', formatMailFileContent('sent', 'pan-tell', at(2)));
+    writeMail('sending/saved-mail-1/2026-01-03T00-00-00-000Z.held.md', '# Message\n\nheld in the batch\n');
+    writeMail('dedup-def.held.md', formatMailFileContent('held', 'pan-tell', at(4)));
+    writeMail('2026-01-05T00-00-00-000Z.delivered.md', '# Message\n\nreceipt\n');
+    mkdirSync(agentMailReadDir(AGENT_ID));
+    writeMail('read/2026-01-06T00-00-00-000Z.delivered.md', '# Message\n\nproven\n');
+    const tree = () => readdirSync(agentMailDir(AGENT_ID), { recursive: true }).sort();
+    const before = tree();
+
+    expect(listInboxMessages(AGENT_ID, 10, { unsent: true }).map(({ body }) => body))
+      .toEqual(['saved '.repeat(1000), 'sent', 'held in the batch', 'held']);
+    expect(listInboxMessages(AGENT_ID, 10)).toHaveLength(6);
+    expect(tree()).toEqual(before);
   });
 });

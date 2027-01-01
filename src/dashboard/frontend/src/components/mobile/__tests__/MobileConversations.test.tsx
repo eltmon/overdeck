@@ -5,8 +5,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MobileConversations } from '../MobileConversations';
 
 vi.mock('../../chat/ConversationPanel', () => ({
-  ConversationPanel: ({ conversation, noTerminal }: { conversation: { title: string; name: string; id: number; origin?: string }; noTerminal?: boolean }) => (
-    <div data-testid="conversation-panel" data-name={conversation.name} data-id={String(conversation.id)} data-origin={conversation.origin ?? ''} data-no-terminal={String(Boolean(noTerminal))}>
+  ConversationPanel: ({ conversation, noTerminal, renderHeader }: { conversation: { title: string; name: string; id: number; origin?: string }; noTerminal?: boolean; renderHeader?: unknown }) => (
+    <div data-testid="conversation-panel" data-own-header={String(renderHeader !== undefined)} data-name={conversation.name} data-id={String(conversation.id)} data-origin={conversation.origin ?? ''} data-no-terminal={String(Boolean(noTerminal))}>
       {conversation.title}
     </div>
   ),
@@ -226,18 +226,15 @@ describe('MobileConversations', () => {
     expect(screen.queryByRole('button', { name: /^New conversation in/ })).not.toBeInTheDocument();
   });
 
-  it('fetches the conversation and renders the panel with a Back control', async () => {
+  it('fetches the conversation and renders the panel', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(row(7, 'Seven', '2026-11-01T00:00:00.000Z')), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    const onBack = vi.fn();
-    renderWithQuery(<MobileConversations conversationId="7" onOpen={() => {}} onBack={onBack} />);
+    renderWithQuery(<MobileConversations conversationId="7" onOpen={() => {}} onBack={() => {}} />);
     const panel = await screen.findByTestId('conversation-panel');
     expect(panel).toHaveTextContent('Seven');
     // PAN-6195: the phone has no terminal at all, so the permission card always says "on a computer".
     expect(panel).toHaveAttribute('data-no-terminal', 'true');
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toBe('/api/conversations/7');
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   const linkedRows = [
@@ -277,26 +274,19 @@ describe('MobileConversations', () => {
     expect(screen.queryByTestId('conversation-panel')).not.toBeInTheDocument();
   });
 
-  it('PAN-6051: shows a Browser button with the conversation tab count and opens its tab list', async () => {
-    const tabs = [{ tabId: 'a' }, { tabId: 'b' }];
-    const fetchMock = vi.fn(async (input: string | URL | Request) =>
-      String(input).startsWith('/api/browser/tabs')
-        ? new Response(JSON.stringify({ tabs, serverEpoch: 'e', revision: 1 }), { status: 200 })
-        : new Response(JSON.stringify(row(7, 'Seven', '2026-11-01T00:00:00.000Z')), { status: 200 }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    renderWithQuery(<MobileConversations conversationId="7" onOpen={() => {}} onBack={() => {}} />);
-    const button = await screen.findByRole('button', { name: 'Browser, 2 tabs' });
-    expect(button).toHaveTextContent('2');
-    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toContain('/api/browser/tabs?conversation=conv-7');
-    fireEvent.click(button);
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser?conversation=conv-7');
-  });
-
-  it('PAN-6051: shows no Browser button for a linked conversation', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(linkedRows), { status: 200 })));
-    renderWithQuery(<MobileConversations conversationId="@env-a/conv-9" onOpen={() => {}} onBack={() => {}} />);
-    await screen.findByTestId('conversation-panel');
-    expect(screen.queryByRole('button', { name: /^Browser/ })).not.toBeInTheDocument();
+  it('PAN-8340: hands the panel a header, and keeps Back while a reload fails', async () => {
+    let fails = false;
+    vi.stubGlobal('fetch', vi.fn(async () => (fails ? new Response('{}', { status: 500 }) : new Response(JSON.stringify(row(7, 'Seven', '2026-11-01T00:00:00.000Z')), { status: 200 }))));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onBack = vi.fn();
+    render(<QueryClientProvider client={client}><MobileConversations conversationId="7" onOpen={() => {}} onBack={onBack} /></QueryClientProvider>);
+    expect(await screen.findByTestId('conversation-panel')).toHaveAttribute('data-own-header', 'true');
+    // The bar is the panel's to draw: the page shows no second one.
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    fails = true;
+    await client.refetchQueries({ queryKey: ['mobile-conversation'] });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Seven' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 });

@@ -135,8 +135,8 @@ describe('HeldByIssueSection (PAN-5840)', () => {
   it('opens the issue from its id and filters rows by title', () => {
     const other = issue({ issueId: 'PAN-3', title: 'Other work' });
     render(<HeldByIssueSection held={held([pan1, other])} filter="paid band" />);
-    expect(screen.queryByRole('button', { name: 'PAN-3' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'PAN-1' }));
+    expect(screen.queryByRole('link', { name: 'PAN-3' })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'PAN-1' }));
     expect(openIssue).toHaveBeenCalledWith('PAN-1', undefined, undefined, undefined);
   });
 
@@ -145,7 +145,7 @@ describe('HeldByIssueSection (PAN-5840)', () => {
     const header = screen.getByRole('columnheader', { name: 'Issue' }).parentElement;
     expect(header).not.toHaveClass('font-mono-ui');
     expect(header?.className).not.toContain('DM_Mono');
-    expect(screen.getByRole('button', { name: 'PAN-1' })).toHaveClass('font-mono-ui');
+    expect(screen.getByRole('link', { name: 'PAN-1' })).toHaveClass('font-mono-ui');
   });
 
   it('shows a quiet line when no issue holds anything', () => {

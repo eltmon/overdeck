@@ -235,8 +235,8 @@ vi.mock('../../../../src/lib/lifecycle/label-cleanup.js', () => ({
 }));
 
 // PAN-7541: off by default, so that the tests below see the two steps.
-const oneWrite = vi.hoisted(() => ({ possible: vi.fn(() => false), write: vi.fn() }));
-vi.mock('../../../../src/lib/cloister/merged-ticket-write.js', () => ({ writesLabelsAtOnce: oneWrite.possible, writeMergedTicket: oneWrite.write }));
+const oneWrite = vi.hoisted(() => ({ possible: vi.fn(() => false), write: vi.fn(), reopen: vi.fn(async () => undefined) }));
+vi.mock('../../../../src/lib/cloister/merged-ticket-write.js', () => ({ writesLabelsAtOnce: oneWrite.possible, writeMergedTicket: oneWrite.write, reopenAfterMerge: oneWrite.reopen }));
 
 vi.mock('../../../../src/lib/cloister/merged-docker-cleanup-worker.js', () => ({
   enqueueMergedDockerCleanup: mockEnqueueMergedDockerCleanup,
@@ -452,18 +452,18 @@ describe('postMergeLifecycle — release trigger does not block cleanup', () => 
     );
     expect(mockRunGh).toHaveBeenCalledWith(['issue', 'edit', '399', ...repo, '--add-label', 'verifying-on-main'], options);
     expect(mockRunGh).toHaveBeenCalledWith(['issue', 'edit', '399', ...repo, '--remove-label', 'in-review'], options);
-    expect(mockRunGh).toHaveBeenCalledWith(['issue', 'reopen', '399', ...repo], options);
+    expect(oneWrite.reopen).toHaveBeenCalledWith({ issueId: ISSUE_ID, owner: 'test', repo: 'test', number: 399 });
   });
 
-  it('ignores a failed label create, label removal and reopen, as `|| true` did (PAN-6698)', async () => {
+  it('ignores a failed label create and label removal, as `|| true` did (PAN-6698)', async () => {
     mockRunGh.mockImplementation(async (args: string[]) => {
       const cmd = ['gh', ...args].join(' ');
-      if (cmd.includes('label create') || cmd.includes('--remove-label') || cmd.includes('issue reopen')) throw new Error('gh failed');
+      if (cmd.includes('label create') || cmd.includes('--remove-label')) throw new Error('gh failed');
       return mockExecAsync(cmd);
     });
     try {
       await expect(postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH)).resolves.toBeUndefined();
-      expect(mockRunGh).toHaveBeenCalledWith(expect.arrayContaining(['issue', 'reopen']), expect.anything());
+      expect(oneWrite.reopen).toHaveBeenCalled();
     } finally {
       mockRunGh.mockImplementation((args: string[]) => mockExecAsync(['gh', ...args].join(' ')));
     }

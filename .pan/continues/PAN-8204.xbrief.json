@@ -1,0 +1,132 @@
+{
+  "version": "1",
+  "issueId": "PAN-8204",
+  "created": "2026-12-30T22:22:50.109Z",
+  "updated": "2026-12-31T02:39:34.221Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T00:13Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-31T00:13:39.927Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T01:00Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-31T01:00:33.351Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T01:25Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-31T01:25:10.192Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T01:33Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-31T01:33:05.150Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:39Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-31T02:39:34.220Z"
+    }
+  ],
+  "items": {
+    "catalog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8204",
+      "claimedAt": "2026-12-30T22:22:50.109Z",
+      "doneAt": "2026-12-30T22:38:45.647Z"
+    },
+    "catalog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:38:45.647Z"
+    },
+    "catalog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:38:45.647Z"
+    },
+    "launch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8204",
+      "claimedAt": "2026-12-30T22:38:48.847Z",
+      "doneAt": "2026-12-30T22:56:49.517Z"
+    },
+    "launch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:56:49.517Z"
+    },
+    "launch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:56:49.517Z"
+    },
+    "usage": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8204",
+      "claimedAt": "2026-12-30T22:56:50.345Z",
+      "doneAt": "2026-12-30T23:26:07.566Z"
+    },
+    "usage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:26:07.566Z"
+    },
+    "usage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:26:07.566Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8204",
+      "claimedAt": "2026-12-30T23:26:08.776Z",
+      "doneAt": "2026-12-30T23:26:10.728Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:26:10.728Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:26:10.728Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-31T00:13:39Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8204\n\n# Review — PAN-8204\n## Verdict: CHANGES REQUESTED — Settings refuses every custom gateway model for a role or workhorse, and once one is in config.yaml every Settings page save fails\n## Context\n- Run ID: agent-pan-8204-review-0a1b67bb\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8204/.pan/review/agent-pan-8204-review-0a1b67bb/context.json\n- Branch / workspace: feature/pan-8204, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8204 (PR #8240)\n- HEAD reviewed: 0a1b67bb16e588dbe7bcbd96282a99e5a91d8be3\n- Base / prior cycle SHA: 9c04a0c6ac99d241fc1876e39b2c4fc0e797ab51 / none (first cycle)\n\n## Blocking Findings\n### [requirements, correctness] The Settings save refuses every custom gateway model — `src/lib/settings-api.ts:455`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-3 \"Offer Settings → Model Routing selections for custom models\", and \"Preserve the configured provider prefix in saved settings\").\n- Trigger and changed-code connection:\n  1. This branch puts `custom:<gateway>/<model>` rows into the lists that RolesPanel and WorkhorsePanel offer (`settings-model-catalog.ts`, `WorkhorsePanel.tsx`).\n  2. Choosing one runs `saveRoleConfig` (`RolesPanel.tsx`) or `saveWorkhorse` (`WorkhorsePanel.tsx`). Both send `PUT /api/settings`.\n  3. That route calls `validateSettingsApi` and answers 400 on any error (`src/dashboard/server/routes/settings.ts`, about line 762).\n  4. `validateModelRef` accepts only `opencode/…`, `opencode-go/…` and ids for which `hasModelCapability` is true. A gateway id is neither. The branch did not change this check.\n- Expected / observed / impact:\n  - Expected: step 5 of the new guide (\"In Settings → Model Routing, pick one of them for a role\") works.\n  - Observed: `Invalid model reference \"custom:acme/vendor/nested/model\" at roles.review.model`, and the same at `workhorses.cheap`.\n  - Second effect, worse than the first: a user who follows the documented `config.yaml` example gets a role that loads and resolves, but then **every** `PUT /api/settings` is refused, because the client sends the whole document. An unchanged document already fails. No setting on that page can be saved until the role is edited by hand.\n- Evidence (runtime, isolated `OVERDECK_HOME`, functions of this HEAD):\n  - `validateSettingsApi` with a gateway model as `roles.review.model` and as `workhorses.cheap`, for three ids: invalid each time. `claude-opus-5-6` and `opencode/kimi-k3` in the same probe: valid.\n  - A `config.yaml` like the documented example, then `validateSettingsApi(loadSettingsApi())` with no change: `{\"valid\":false,\"errors\":[\"Invalid model reference \\\"custom:acme/vendor/model\\\" at roles.review.model\"]}`.\n  - Limit: I called the validator and read the route and both panels; I did not send the request over HTTP.\n  - Why the tests pass: `gateway-launch.test.ts` writes the role straight into config.yaml. `gateway-catalog.test.ts` checks the validator with gateways only. The WorkhorsePanel test only renders a stored value. The Playwright spec never picks a model for a role.\n- Fix: accept a well-formed gateway reference in `validateModelRef` (`parseGatewayModel(ref) !== null`, with the `MODEL_ID_PATTERN` limits). An unknown gateway or an unlisted model should be a warning at most, not an error: the save sends the whole form, so a removed gateway would otherwise block every other setting again (the google branch in `validateSettingsApi` handles this case the same way, PAN-7431 D-7). Add tests that `validateSettingsApi` accepts a gateway model for a role, a sub-role, a weighted role entry and a workhorse slot, and that an unchanged document with one is valid.\n\n## Non-blocking Findings\n### [docs] The developer page names the wrong function — `docs/agent-fleets/gateway.md`, \"Launch\"\n- Severity: ~ ; implementation defect, in_pr_scope.\n- It says that `pan worker run`, `POST /api/workers` and `delegate_task` reach `launchGateway` \"through `resolveWorkerModel`\". They reach it through `checkWorkerGateway` (`src/lib/agents/worker/model.ts`), which `startWorker` calls. `resolveWorkerModel` runs only when a harness is named, and never calls `launchGateway`.\n\n### [performance] A gateway that hangs delays every model picker — `src/lib/settings-model-catalog.ts`, `getAvailableModelsWithOpenCodeApi`\n- Severity: ? ; hypothesis from a static trace, not measured.\n- The catalog waits for gateway discovery, which ends after 5 s. The failure is cached for 60 s, so a gateway without a model list that accepts connections and never answers can cost about 5 s once a minute. The wait is bounded and concurrent, and gateways with listed models are not affected.\n\n### [requirements] The key is also in the launcher script\n- Severity: ? ; not a defect. `agents/<id>/launcher.sh` holds the key at mode 0700, as for other provider keys. The guide and the test both state it. AC 4 names logs, command lines, transcripts and `pan worker list --json`, and none of those hold it.\n\nCodeRabbit: no findings in the manifest, and its check was skipped. Semgrep: absent. No author replies.\n\n## Coverage\n### Dimensions\n- Correctness: traced config load and merge, project-file stripping, save, discovery, harness choice, worker start, launcher, both transcript readers, ledger columns, archive and directory totals. The two readers use different request ids but read different directories (`agents/<id>/*.jsonl` and `agents/<id>/sessions/`), so they do not count a run twice. One blocker.\n- Security: no finding. The `PUT` route has no scope row, so it needs the `admin` default, plus the mutation check. `POST /api/agent-requests/:id/secret` takes root credentials only. `custom` is dropped from project files. Discovery sends the key to the same origin only and its errors are fixed texts. Header values that a harness would run (`!`, `$`) are refused. `secrets/` is in the isolation deny list. Other `GATEWAY_*` variables are unset in the launcher.\n- Performance: one advisory above. The ledger query is one grouped read per directory build.\n- Requirements and UX: panel states for empty, error, offline, refusal, removal and focus return are present and tested. The step after them, choosing a model for a role, is blocked.\n\n### Acceptance criteria\n| # | Criterion | Result | Evidence |\n| --- | --- | --- | --- |\n| 1 | `/v1` gateway gives `vendor/nested/model`; listed models need no network | met | `gateway-catalog.test.ts` |\n| 2 | Bad name, header or address fails before saving; no key in YAML or errors | met | `gateway-catalog.test.ts` (15 refusals), `settings-gateways.test.ts` |\n| 3 | Read-only worker reports by CLI and MCP; a role uses the same endpoint | met at launch level | `gateway-launch.test.ts`; my probe with the real pi 1.12.0 and omp 17.4.1. The role is set by file only; Settings cannot set it (blocker) |\n| 4 | Wrong harness or missing key is refused with guidance; no key in outputs | met | `gateway-launch.test.ts`; `resolveHarness` probe with `claude-code` |\n| 5 | Row shows tokens and reported or estimated amount; zero stays zero | met | `gateway-cost.test.ts`, `gateway-usage.test.tsx` |\n| 6 | Unknown is shown as unknown; reopening the picker keeps the model | met for the picker component | `gateway-usage.test.tsx`, `WorkhorsePanel.test.tsx`. In Model Routing the choice cannot be saved at all (blocker) |\n| 7 | `model-routing.mdx` shows registration, a refusal and recovery | partly met | All parts are present, but step 5 and the `roles:` example lead into the blocker |\n| 8 | `gateway.md` names modules and tests, requester and approver; `lint:docs` exits 0 | met | Read; `npm run lint:docs` exit 0. One wrong function name, above |\n\n### Changed files (86)\n- Read in full: `config-yaml/gateways.ts`, `fleet/gateway-{catalog,cost,keys,launch,model-id}.ts`, `settings-api-gateways.ts`, `overdeck/gateway-usage.ts`, `agent-directory-gateway-usage.ts`, `routes/settings-gateways.ts`, `GatewayForm.tsx`, `GatewaysPanel.tsx`, `gatewaysApi.ts`, `gateway-usage.tsx`, `gateway-launch.test.ts`, `gateway-cost.test.ts`, `pan-8204-gateways.spec.ts`, `docs/agent-fleets/gateway.md`, `changelog.d/pan-8204.md`, `.pan/drafts/pan-8204.md`.\n- Changed regions read: every other file under `src/`, `packages/`, `drizzle/`, `configuration/`, `reference/`, `tests/` and `CLAUDE.md`. In `gateway-catalog.test.ts`, `settings-gateways.test.ts` and `gateway-usage.test.tsx` I read the main cases and the names of the rest.\n- Generated or planning files: `composer-commands.generated.ts` (one help text changed with `worker.ts`), the `.pan` spec and continue files (criteria and state only).\n\n## Verification\n- `npx vitest run` on `gateway-catalog`, `gateway-launch`, `gateway-cost`, `settings-gateways`, `settings-model-catalog`, `providers`: 6 files, 89 tests passed.\n- Frontend `npx vitest run` on `gateway-usage`, `WorkhorsePanel`, `ProviderManagementSection`, `Timeline`, `branding`, `dashboard-utils`: 6 files, 50 tests passed.\n- `npm run lint:docs`: exit 0. `npm run lint:circular`: exit 0, no new cycles.\n- Real `pi` 1.12.0 and `omp` 17.4.1 against a loopback server, own home directories, registry written by `provisionGatewayModel`: both asked `/v1/chat/completions` for `vendor/nested/model` with the right key and header, and both recorded a total of 0, as `gateway-cost.ts` assumes.\n- Settings validator and harness probes: see the blocker.\n- `npm run lint:effect-diagnostics`: **unverified**. The first run ended at my 280 s limit after waiting in the shared gate queue; the second was still queued when I wrote this. CI's `lint-group (effect)` had not finished either.\n- CI on this head: no failed job when I looked; test, lint and type jobs were pending, so unverified.\n- Not run: full test suite, type-check (left to verification and CI), and the Playwright spec (needs a built dashboard; it is excluded from Playwright CI).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8204/.pan/review/agent-pan-8204-review-0a1b67bb/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8204 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T01:00:33Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8204\n\nPull request: https://github.com/eltmon/overdeck/pull/8240 (head `1d85bfe4`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163679147467/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52870826404/job/163679147467  \n```\ne to its allowed count; do not raise the allowlist.\n##[error]Process completed with exit code 1.\nPost job cleanup.\n##[start-action display=Run actions/cache@v4;id=__5e8e4fb2-66d1-400e-b032-c7ac28b4a926.__actions_cache]\n##[end-action id=__5e8e4fb2-66d1-400e-b032-c7ac28b4a926.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/a1163e83-df05-4724-a0a3-174ad5a355e5' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-31T01:25:10Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8204 (PR #8240)\n\nCodeRabbit posted 16 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5104909422 · configuration/model-routing.mdx:313 [Minor]: Qualify when a changed price takes effect.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909422\n- Thread 5104909434 · docs/agent-fleets/gateway.md:72 [Minor]: Document both request ID formats.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909434\n- Thread 5104909445 · src/dashboard/frontend/src/components/Settings/sections/GatewayForm.tsx:75 [Minor]: Reject non-finite prices before serialization.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909445\n- Thread 5104909453 · src/dashboard/frontend/src/components/Settings/sections/GatewaysPanel.tsx:38 [Minor]: Refresh mounted shared model pickers.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909453\n- Thread 5104909462 · src/dashboard/frontend/src/components/Settings/sections/GatewaysPanel.tsx:46 [Minor]: A completed gateway save can close another gateway's open form.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909462\n- Thread 5104909471 · src/dashboard/frontend/src/components/Settings/sections/GatewaysPanel.tsx:53 [Minor]: A slow \"Check again\" can overwrite a newer gateway save.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909471\n- Thread 5104909478 · src/dashboard/server/services/agent-directory-gateway-usage.ts:31 [Minor]: Gateway conversation usage stays unknown until a native Pi agent runs or someone reconciles.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909478\n- Thread 5104909484 · src/lib/agents/provider-env.ts:210 [Minor]: Sensitive Data Exposure\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909484\n- Thread 5104909494 · src/lib/config-yaml/gateways.ts:134 [Minor]: Sensitive Data Exposure\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909494\n- Thread 5104909502 · src/lib/cost-parsers/ohmypi-parser.ts:341 [Minor]: Cancelled gateway replies with no usage are recorded as unknown cost.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909502\n- Thread 5104909515 · src/lib/fleet/gateway-catalog.ts:20 [Minor]: Apply the policy limit to the combined model list.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909515\n- Thread 5104909518 · src/lib/fleet/gateway-launch.ts:118 [Minor]: A case-only model id can leave two conflicting entries in the registry.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909518\n- Thread 5104909525 · src/lib/fleet/gateway-launch.ts:140 [Minor]: Concurrent gateway launches can drop a registered model.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909525\n- Thread 5104909532 · src/lib/settings-api-gateways.ts:116 [Minor]: Handle non-map gateway containers before inserting an entry.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909532\n- Thread 5104909544 · src/lib/settings-api.ts:1046 [Minor]: Restore replaced keys when the YAML write fails.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909544\n- Thread 5104909548 · src/lib/settings-model-catalog.ts:227 [Minor]: Do not make ready model lists wait for gateway discovery.\n  https://github.com/eltmon/overdeck/pull/8240#discussion_r5104909548\n\n## What to do\n\nPR #8240 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8240/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-8204 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T01:33:05Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8204\n\nPull request: https://github.com/eltmon/overdeck/pull/8240 (head `23b190f7`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163696715080/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52876063142/job/163696715080  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/lib/agents-auth-routing.test.ts\u001b[2m > \u001b[22magents auth routing\u001b[2m > \u001b[22mclears stale provider env before exporting Anthropic settings\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 'unset ANTHROPIC_API_KEY\\nunset ANTHRO…' to be 'unset ANTHROPIC_API_KEY\\nunset ANTHRO…' // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -19,7 +19,8 @@\u001b[39m\n\u001b[2m  unset XIAOMI_TOKEN_PLAN_SGP_API_KEY\u001b[22m\n\u001b[2m  unset OPENROUTER_API_KEY\u001b[22m\n\u001b[2m  unset NOUS_API_KEY\u001b[22m\n\u001b[2m  unset DASHSCOPE_API_KEY\u001b[22m\n\u001b[2m  unset XAI_API_KEY\u001b[22m\n\u001b[32m- unset QUANTUMLLAMA_API_KEY\u001b[39m\n\u001b[31m+ unset QUANTUMLLAMA_API_KEY\u001b[39m\n\u001b[31m+ unset \"${!GATEWAY_@}\"\u001b[39m\n\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/lib/agents-auth-routing.test.ts:\u001b[2m234:67\u001b[22m\u001b[39m\n    \u001b[90m232|\u001b[39m     mockOpenAIAuthStatus\u001b[33m.\u001b[39m\u001b[34mmockReturnValue\u001b[39m({ loggedIn\u001b[33m:\u001b[39m \u001b[35mfalse\u001b[39m })\u001b[33m;\u001b[39m\n    \u001b[90m233|\u001b[39m\n    \u001b[90m234|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[35mawait\u001b[39m \u001b[34mgetProviderExportsForModel\u001b[39m(\u001b[32m'claude-sonnet-4-6'\u001b[39m))\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\n    \u001b[90m   |\u001b[39m                                                                   \u001b[31m^\u001b[39m\n    \u001b[90m235|\u001b[39m       [\n    \u001b[90m236|\u001b[39m         \u001b[32m'unset ANTHROPIC_API_KEY'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1289 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1291)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T02:39:34Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8204\n\nPull request: https://github.com/eltmon/overdeck/pull/8240 (head `4e55211e`)\n\nSource: check_run:test-e2e-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163713314061/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52881142930/job/163713314061  \n```\n-action id=__ae6144c2-0da6-4062-b634-c8d18a68bd11.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/1cdc58bb-9c9a-44df-9ee7-2eea3661235a' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2425) (node)\nTerminate orphan process: pid (2436) (overdeck-spawn-helper)\nTerminate orphan process: pid (2556) (node)\nTerminate orphan process: pid (3151) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

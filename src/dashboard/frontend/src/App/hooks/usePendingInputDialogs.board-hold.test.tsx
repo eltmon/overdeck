@@ -2,8 +2,7 @@
  * PAN-6511 (D-3) — while the Board strip holds the popups of answerable
  * subjects (`useLoopPopupHold().board`), the app-wide AskUserQuestion, plan
  * approval and channel permission modals stay closed for subjects the Board
- * can answer inline. A reopen request still routes to the subject first, the
- * same as the Loop hold.
+ * can answer inline. A reopen request still routes to the subject first.
  */
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -48,7 +47,6 @@ beforeEach(() => {
 
 afterEach(() => {
   useLoopPopupHold.getState().setBoard(false);
-  useLoopPopupHold.getState().setActive(false);
   window.history.replaceState(null, '', '/');
 });
 
@@ -129,12 +127,21 @@ describe('usePendingInputDialogs with the Board popup hold (PAN-6511)', () => {
     expect(recorded.every((value) => value === null)).toBe(true);
   });
 
-  it('ac4: with the Loop hold off, a reopen for an agent question navigates to its issue first', () => {
+  it('ac4: a reopen for an agent question navigates to its issue first', () => {
     useLoopPopupHold.getState().setBoard(true);
     renderDialogs();
 
     act(() => useAskUserQuestionUiStore.getState().requestReopen('agent-pan-1'));
 
     expect(window.location.pathname).toBe('/issues/PAN-1');
+  });
+
+  it('a reopen for a question of a conversation opens the conversation', () => {
+    useLoopPopupHold.getState().setBoard(true);
+    renderDialogs([{ name: 'conv-a', title: 'A', pendingAskUserQuestion: QUESTION }]);
+
+    act(() => useAskUserQuestionUiStore.getState().requestReopen('conv-a'));
+
+    expect(window.location.pathname).toBe('/conv/conv-a');
   });
 });

@@ -11,8 +11,10 @@ import { installRecovery, RootErrorBoundary } from './recovery';
 import { useDesignLanguage } from './hooks/useDesignLanguage';
 import { useColorTheme } from './hooks/useColorTheme';
 import { installQueryRecovery } from './lib/queryRecovery';
+import { installModelCatalogRefresh } from './lib/modelCatalogRead';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
+import { AskBotDialogHost } from './components/bots/chats-ask';
 import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
 import { ChatTieDialogHost } from './components/chat/chatTies/ChatTieDialog';
 import { NeedsYouSync } from './components/NeedsYouSync';
@@ -31,6 +33,7 @@ import { ProjectTeamDialogHost } from './components/project/team/projectTeamDial
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
 import { AgentQuestionDialogHost } from './components/needsYou/AgentQuestionDialogHost';
+import { NeedsYouDialogHost } from './components/needsYou/NeedsYouDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
@@ -90,6 +93,7 @@ installRecovery();
 installSettingsPathToasts();
 
 const queryClient = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
+installModelCatalogRefresh(queryClient);
 
 // PAN-4560: the render profiler applies synthetic stream deltas through the
 // query cache. Vite replaces MODE at build time, so normal builds drop this.
@@ -129,6 +133,7 @@ if (!phoneAddress) ReactDOM.createRoot(document.getElementById('root')!).render(
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <LinkIssueDialogHost />
+          <AskBotDialogHost />
           <ChatTieDialogHost />
           <SkillsPanelHost />
           <ConversationScheduleDialogHost />
@@ -143,6 +148,7 @@ if (!phoneAddress) ReactDOM.createRoot(document.getElementById('root')!).render(
           <AnywhereDialogHost />
           <AgentRequestDialogHost />
           <AgentQuestionDialogHost />
+          <NeedsYouDialogHost />
           <RestartRecoveryDialogHost />
           <ExtensionDialogHost />
           <ImageLightboxHost />

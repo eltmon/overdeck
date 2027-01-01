@@ -30,6 +30,13 @@ export const SHARE_MAX_INBOUND_ENVELOPE_CHARS = 65_536
 /** The longest shared prompt or draft, in UTF-16 code units (D-11). */
 export const SHARED_PROMPT_MAX_CHARS = 8_000
 
+/** What the host reads beside the link of a share whose `RoomSnapshot.relay` is false (PAN-8155). */
+export const SHARE_NO_RELAY_NOTE =
+  "Your free account connects viewers directly, without a relay. A viewer on a strict network may not get through."
+/** What a viewer reads when the peer connection failed before it was ever connected (PAN-8155). */
+export const SHARE_NO_DIRECT_CONNECTION =
+  "No direct connection to the host. A firewall or a strict network can block it. Try another network, then reconnect."
+
 /**
  * The longest single message a fragment can be: JSON escaping can turn each of a slice's
  * SHARE_MAX_MESSAGE_CHARS code units into six (`\u0000`), plus the chunk header.

@@ -34,7 +34,7 @@ const creates = () => vi.mocked(fetch).mock.calls
 
 async function renderHome() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><HomeComposer mode="advanced" /></QueryClientProvider>);
+  const view = render(<QueryClientProvider client={client}><HomeComposer /></QueryClientProvider>);
   await waitFor(() => expect(client.isFetching()).toBe(0));
   return view;
 }

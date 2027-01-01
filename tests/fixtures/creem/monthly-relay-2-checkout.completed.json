@@ -1,0 +1,95 @@
+{
+  "eventType": "checkout.completed",
+  "object": {
+    "id": "ch_recorded0001",
+    "object": "checkout",
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "order": {
+      "object": "order",
+      "id": "ord_recorded0001",
+      "customer": "cust_recorded0001",
+      "product": "prod_3yupOPlIXtuajyRm28aAIs",
+      "amount": 1300,
+      "currency": "USD",
+      "sub_total": 1300,
+      "tax_amount": 0,
+      "amount_due": 1300,
+      "amount_paid": 1300,
+      "status": "paid",
+      "type": "recurring",
+      "transaction": "tran_recorded0001",
+      "created_at": "2026-12-30T21:28:04.381Z",
+      "updated_at": "2026-12-30T21:28:18.373Z",
+      "mode": "test"
+    },
+    "product": {
+      "id": "prod_3yupOPlIXtuajyRm28aAIs",
+      "object": "product",
+      "name": "Anywhere with the relay, monthly",
+      "description": "You get today: unlimited machines and the webhook inbox. The relay, with 50 GB of traffic a month, is an add-on. Not available yet: the 100 GB hosted vault and hosted agents. The vault will be part of this plan at no extra charge. Hosted agents will be billed separately. Neither has a date.",
+      "price": 1300,
+      "currency": "USD",
+      "billing_type": "recurring",
+      "billing_period": "every-month",
+      "recurring_interval": "month",
+      "recurring_interval_count": 1,
+      "trial_period_days": null,
+      "trial_price": null,
+      "pay_what_you_want": false,
+      "suggested_price": null,
+      "status": "active",
+      "tax_mode": "exclusive",
+      "business_net_pricing": false,
+      "tax_category": "saas",
+      "default_success_url": null,
+      "external_id": "overdeck_anywhere_monthly_relay",
+      "metadata": null,
+      "created_at": "2026-12-30T21:23:47.953Z",
+      "updated_at": "2026-12-30T21:23:47.953Z",
+      "mode": "test"
+    },
+    "units": 1,
+    "success_url": "https://account-test.overdeck.ai/account?checkout=done",
+    "customer": {
+      "id": "cust_recorded0001",
+      "object": "customer",
+      "email": "buyer@example.com",
+      "name": "Masked Buyer",
+      "metadata": {
+        "overdeck_user_id": "00000000-0000-4000-8000-000000000001",
+        "overdeck_checkout_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "country": "US",
+      "external_id": null,
+      "created_at": "2026-12-30T21:28:14.209Z",
+      "updated_at": "2026-12-30T21:28:14.209Z",
+      "mode": "test"
+    },
+    "subscription": {
+      "id": "sub_recorded0001",
+      "object": "subscription",
+      "product": "prod_3yupOPlIXtuajyRm28aAIs",
+      "customer": "cust_recorded0001",
+      "collection_method": "charge_automatically",
+      "status": "active",
+      "current_period_start_date": "2026-12-30T21:28:16.595Z",
+      "current_period_end_date": "2027-01-30T21:28:16.595Z",
+      "canceled_at": null,
+      "created_at": "2026-12-30T21:28:17.968Z",
+      "updated_at": "2026-12-30T21:28:18.121Z",
+      "metadata": {
+        "overdeck_user_id": "00000000-0000-4000-8000-000000000001",
+        "overdeck_checkout_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "mode": "test"
+    },
+    "status": "completed",
+    "metadata": {
+      "overdeck_user_id": "00000000-0000-4000-8000-000000000001",
+      "overdeck_checkout_id": "00000000-0000-4000-8000-000000000002"
+    },
+    "mode": "test"
+  },
+  "id": "evt_recorded0003",
+  "created_at": 1798666099448
+}

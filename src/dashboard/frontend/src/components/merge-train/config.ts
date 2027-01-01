@@ -31,6 +31,16 @@ export function useMergeTrainConfig() {
   });
 }
 
+/** The server refuses with `{ error }`; anything else is shown as it came. */
+function reasonIn(body: string): string {
+  try {
+    const { error } = JSON.parse(body) as { error?: unknown };
+    return typeof error === 'string' ? error : body;
+  } catch {
+    return body;
+  }
+}
+
 export function useMergeTrainConfigMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -42,7 +52,7 @@ export function useMergeTrainConfigMutation() {
       });
       if (!res.ok) {
         const body = await res.text().catch(() => '');
-        throw new Error(body || `POST /api/merge-train/config → ${res.status}`);
+        throw new Error(reasonIn(body) || `POST /api/merge-train/config → ${res.status}`);
       }
       return res.json() as Promise<MergeTrainConfig>;
     },

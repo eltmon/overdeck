@@ -4,9 +4,10 @@ Overdeck gets the command-line tools it needs by itself, without sudo, Homebrew 
 ([PAN-8103](https://github.com/eltmon/overdeck/issues/8103)). This page says where they live, when they
 are installed, how to raise a version, and how to publish a new Git for Linux.
 
-A normal Linux with glibc and macOS need nothing installed before the desktop app. `npx @overdeck/core`
-runs on Node.js, so that way needs Node.js 22.16 or later first. On Windows, Overdeck installs only
-CLIProxyAPI of these tools.
+A normal Linux with glibc, macOS and Windows need nothing installed before the desktop app.
+`npx @overdeck/core` runs on Node.js, so that way needs Node.js 22.16 or later first. On Windows Overdeck
+gets Node.js, Git, Herdr, GitHub CLI and CLIProxyAPI, and needs no administrator rights for it
+([PAN-8131](https://github.com/eltmon/overdeck/issues/8131), see "On Windows" below).
 
 ## Where they live
 
@@ -14,7 +15,7 @@ CLIProxyAPI of these tools.
 | --- | --- |
 | `<OVERDECK_HOME>/tools/<tool>/<version>/` | What was unpacked. A folder with the name of a version is always complete: the download is checked and unpacked beside it, then renamed. |
 | `<OVERDECK_HOME>/tools/bin/` | Links to the tools. This folder is first on PATH for the dashboard, the CLI and every local agent launcher (`src/lib/managed-tools/path.ts`). |
-| `~/.local/bin/herdr` | Herdr, where its own installer puts it, so `herdr update` keeps working (`src/lib/herdr-setup/binary.ts`). |
+| `~/.local/bin/herdr` | Herdr on Linux and macOS, where its own installer puts it, so `herdr update` keeps working (`src/lib/herdr-setup/binary.ts`). |
 | `~/.local` | Coding agents the user picks, from npm (`src/lib/coding-agent-install.ts`). |
 
 `tools/bin` holds a tool only when the computer has none that is good enough. Each start of the dashboard
@@ -36,15 +37,47 @@ installer window, so Overdeck never runs it in that state.
 
 Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
 
-- **At the first start:** Node.js, Git and tmux as one job, then Herdr when it is the terminal backend.
+- **At the first start:** Node.js, Git and tmux (not on Windows) as one job, then Herdr when it is the terminal backend.
   This runs only in the default home, as a user other than root, outside `CI`, Vitest and peer dashboards
   (`automaticInstallAllowed`).
-- **With a button on Home:** GitHub CLI, socat ([MANAGED-SOCAT.md](MANAGED-SOCAT.md)), Claude Code, Codex, Pi and
+- **With a button on Home:** GitHub CLI and, except on Windows, socat ([MANAGED-SOCAT.md](MANAGED-SOCAT.md)), Claude Code, Codex, Pi and
   OpenCode, and a new try of everything above.
+- **By sending a message:** a message to an agent that is missing starts the install of that agent, when it is Claude
+  Code, Codex, Pi or OpenCode. The message is kept, and the conversation starts by itself afterwards. Where
+  `automaticInstallAllowed` is false, and on a metered connection, the conversation shows the Install button instead
+  ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#messages-kept-until-a-conversation-can-start-pan-8169)).
 - **With the feature that needs it:** GitLab CLI, mkcert, ttyd and CLIProxyAPI.
 
 Without a network the job waits and tries again after 15 s, 30 s, 60 s and then every 5 minutes. On a
 metered connection an automatic install waits, and a button starts it at once.
+
+## On Windows
+
+Windows needs administrator rights for a link to a file. So `tools\bin\<tool>` is a junction, a link to a
+folder that every user may make, and one folder for each tool goes on PATH:
+
+| Folder on PATH | Leads to |
+| --- | --- |
+| `tools\bin\git\cmd` | `tools\bin\git` is the root of Git for Windows, so its Git Bash is `tools\bin\git\bin\bash.exe` |
+| `tools\bin\node` | `node.exe`, `npm.cmd`, `npx.cmd` |
+| `tools\bin\herdr` | `herdr.exe` and the files that it needs beside it |
+| `tools\bin\gh` | `gh.exe` |
+
+- **Good enough** means the same versions as above, with two additions. Git must have its Git Bash, because the
+  agents run in it: MinGit does not count. Node.js needs `npm.cmd` beside it. No login shell is asked.
+- **Git is PortableGit**, a program that unpacks itself. It writes no registry key and no PATH. Overdeck
+  adds a `SOURCE.txt` to its folder, which says where the source is, as the license asks.
+- **Herdr waits for Git**, because its server starts panes with Git Bash. A Herdr that Overdeck got is
+  replaced through the pin, never with `herdr update`.
+- **CLIProxyAPI arrives with the first model that needs it.** A start of the dashboard, `pan up` and
+  `pan restart` leave a missing one alone. The launch of a model that uses the ChatGPT sign-in downloads and
+  starts it, and launches at the same time share one download (`ensureCliproxyForModel` in
+  `src/lib/cliproxy.ts`). From then on it is supervised as on Linux and macOS.
+- **Programs that run** cannot be overwritten on Windows, only renamed. A new CLIProxyAPI moves the old one to
+  `bin\cliproxy-old-<random>.exe`, and the next install deletes that file.
+- **Windows on ARM** has no rows of its own.
+
+[WINDOWS.md](WINDOWS.md) says which run proves this.
 
 ## The table
 
@@ -56,10 +89,12 @@ metered connection an automatic install waits, and a button starts it at once.
 | Node.js | 24.24.0 | MIT | linux-arm64 | 58,151,492 | `b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8` | [file](https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.gz) |
 | Node.js | 24.24.0 | MIT | darwin-x64 | 54,598,457 | `584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272` | [file](https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-x64.tar.gz) |
 | Node.js | 24.24.0 | MIT | darwin-arm64 | 53,188,409 | `a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14` | [file](https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.gz) |
+| Node.js | 24.24.0 | MIT | win32-x64 | 37,858,374 | `97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc` | [file](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip) |
 | Git | 2.56.1 | GPL-2.0 | linux-x64 | 17,215,001 | `8cd7307ebe7e259ff7bd6b233e5a155b9fe4be4f9650d8ac6c474ffd3731f431` | [file](https://github.com/eltmon/overdeck/releases/download/git-static-v2.56.1-1/git-static-linux-x86_64.tar.gz) |
 | Git | 2.56.1 | GPL-2.0 | linux-arm64 | 16,779,460 | `77b72dd87ec7fa46da97de08956ef8e49ea5b06d821cf73de29949d38edd8c03` | [file](https://github.com/eltmon/overdeck/releases/download/git-static-v2.56.1-1/git-static-linux-aarch64.tar.gz) |
 | Git | 2.56.1 | GPL-2.0 | darwin-x64 | 67,474,483 | `4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4` | [file](https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-x64.tar.gz) |
 | Git | 2.56.1 | GPL-2.0 | darwin-arm64 | 63,505,301 | `50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a` | [file](https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz) |
+| Git | 2.56.1 | GPL-2.0 | win32-x64 | 69,576,064 | `61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391` | [file](https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/PortableGit-2.56.1.2-64-bit.7z.exe) |
 | tmux | 3.8a | ISC | linux-x64 | 1,156,604 | `246a351ab97115f5ed73b76e34cf483e7fdfbee36ba0b1d2ccac6b3210b59c20` | [file](https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-linux-x86_64.tar.gz) |
 | tmux | 3.8a | ISC | linux-arm64 | 1,153,154 | `8ded7724c932105d36caa6a3ba841f9dd4f31ae825c4c5e1edce8fd9a30ecca2` | [file](https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-linux-arm64.tar.gz) |
 | tmux | 3.8a | ISC | darwin-x64 | 762,723 | `d672f75b75151c27554ba0bd2ed18077db3d4117546381ec38ae5e669b2a2aba` | [file](https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-macos-x86_64.tar.gz) |
@@ -68,10 +103,12 @@ metered connection an automatic install waits, and a button starts it at once.
 | Herdr | 0.9.5 | Apache-2.0 | linux-arm64 | 27,900,752 | `17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c` | [file](https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-aarch64) |
 | Herdr | 0.9.5 | Apache-2.0 | darwin-x64 | 24,367,600 | `5fb0a908ec7f6745e3e245738b06bfad56c46391c391ab3c0955fbead01f1369` | [file](https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-x86_64) |
 | Herdr | 0.9.5 | Apache-2.0 | darwin-arm64 | 22,536,176 | `fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2` | [file](https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-aarch64) |
+| Herdr | 0.9.5 | Apache-2.0 | win32-x64 | 10,037,141 | `d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf` | [file](https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-windows-x86_64.zip) |
 | GitHub CLI | 2.108.0 | MIT | linux-x64 | 15,257,291 | `09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e` | [file](https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz) |
 | GitHub CLI | 2.108.0 | MIT | linux-arm64 | 13,866,349 | `46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02` | [file](https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_arm64.tar.gz) |
 | GitHub CLI | 2.108.0 | MIT | darwin-x64 | 15,944,025 | `6cbee34b495083414c5d24539741b1cd0628ac96f8ee1007ca205f1a4a3f50c4` | [file](https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_amd64.zip) |
 | GitHub CLI | 2.108.0 | MIT | darwin-arm64 | 14,320,655 | `1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509` | [file](https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_arm64.zip) |
+| GitHub CLI | 2.108.0 | MIT | win32-x64 | 15,420,133 | `fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7` | [file](https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip) |
 | GitLab CLI | 1.141.0 | MIT | linux-x64 | 21,869,349 | `0147da1669cc0833533cc31d444294a9cac14577637eb181a327383c7a063893` | [file](https://gitlab.com/gitlab-org/cli/-/releases/v1.141.0/downloads/glab_1.141.0_linux_amd64.tar.gz) |
 | GitLab CLI | 1.141.0 | MIT | linux-arm64 | 19,997,855 | `0ecd71faac5a744fbf0abd35224d2bda3a008f6211effd7190020c1f461d0e5e` | [file](https://gitlab.com/gitlab-org/cli/-/releases/v1.141.0/downloads/glab_1.141.0_linux_arm64.tar.gz) |
 | GitLab CLI | 1.141.0 | MIT | darwin-x64 | 22,674,076 | `d8b08fddac6a0e5b64af8a850fdc48bf02c770eb5ab2a1bbaea35e4b55735fb4` | [file](https://gitlab.com/gitlab-org/cli/-/releases/v1.141.0/downloads/glab_1.141.0_darwin_amd64.tar.gz) |
@@ -86,6 +123,7 @@ metered connection an automatic install waits, and a button starts it at once.
 | CLIProxyAPI | 8.0.71 | MIT | linux-arm64 | 23,309,960 | `71e796e0dad314523d07709e4aee970e471bb64ad352c9377c617652fb76f3ce` | [file](https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.71/CLIProxyAPI_8.0.71_linux_aarch64.tar.gz) |
 | CLIProxyAPI | 8.0.71 | MIT | darwin-x64 | 25,841,121 | `0f225d9c93e7790bcfac434f49fa9bd091c53c699ff6e373bb41d7192cc04c2a` | [file](https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.71/CLIProxyAPI_8.0.71_darwin_amd64.tar.gz) |
 | CLIProxyAPI | 8.0.71 | MIT | darwin-arm64 | 23,836,464 | `7e6bb4a0342c96f309cd740471d5d91632b3c92144fa71d7e95a76dd3b4e6f5a` | [file](https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.71/CLIProxyAPI_8.0.71_darwin_aarch64.tar.gz) |
+| CLIProxyAPI | 8.0.71 | MIT | win32-x64 | 26,161,733 | `2abb04e065b2c399b3610a6bc19e155589dd704d6d8ea63c129917d8ebd08ca9` | [file](https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.71/CLIProxyAPI_8.0.71_windows_amd64.zip) |
 
 ## How the bytes are checked
 
@@ -103,7 +141,13 @@ Coding agents have no row: npm checks the integrity of the packages it downloads
 3. Run `npx vitest run tests/unit/lib/managed-tools/pins.test.ts tests/unit/lib/managed-tools/install.test.ts`.
 
 A computer that has the old Node.js, Git or tmux gets the new one at the next dashboard start. The old
-folder stays. The Herdr pin is only for a first install; later updates are `herdr update`.
+folder stays. On Linux and macOS the Herdr pin is only for a first install; later updates are `herdr update`.
+On Windows the pin is the only way to a new Herdr.
+
+For Git on Windows, also raise the build number (`windowsGitAsset(2, …)` is `v2.56.1.windows.2`). `SOURCE.txt`
+takes its links from the same number, so check that they open. Then run the job `packed-app` on Windows:
+PortableGit reads its arguments by position, and ignores every one after `-gm2` (`unpackPortableGit` in
+`download.ts`).
 
 ## Publish a new Git for Linux
 

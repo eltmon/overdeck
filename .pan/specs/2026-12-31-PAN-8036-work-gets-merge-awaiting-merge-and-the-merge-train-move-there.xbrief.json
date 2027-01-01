@@ -1,0 +1,944 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T07:11:21.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8036: Work gets \"Merge\": Awaiting merge and the merge train move there",
+    "updated": "2026-12-31T07:12:04.714Z"
+  },
+  "plan": {
+    "id": "pan-8036",
+    "title": "Work gets \"Merge\": Awaiting merge and the merge train move there",
+    "status": "running",
+    "uid": "67aa4032-8c25-410e-98f8-f485366ce601",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T07:11:21.000Z",
+    "updated": "2026-12-31T07:12:04.714Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8036",
+        "label": "PAN-8036",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "work",
+      "merge"
+    ],
+    "narratives": {
+      "Problem": "Awaiting merge is a page of its own, so merging takes a person out of Work, and its force actions and Merge policy differ from the rest of the issue views.",
+      "Proposal": "Work gets a tab \"Merge\" with every function of that page, the drawer gets the force actions and the merge rule, and the old address leads to the tab.",
+      "NonGoals": "- No removal of the Loop and no move of its pull requests (#8037), no change of Home (#8034)\n- No change of the phone screens (#7941)\n- No feature flag and no setting that brings the old page back\n- No change of the server doors forge-approve and forge-merge: a repository without a pull request still counts as approved there\n- No change of the questions of a train car, merge alone, a batch or a strike\n- No change of the merge train on the Flywheel page or on a project page\n- No entry for the force actions in the menus of list rows\n- No new command in the command palette\n- No rename of the Tab id, the telemetry value or the picture files\n- No raised row in a baseline or allowlist"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The Tab id stays awaiting-merge; only its path and view change",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Issues stand first and the train second",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "In Work the train takes the project of Work and has no chips of its own",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The search does not narrow the train",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The force rows are drawer-only rows under Danger, not registry entries",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Force is offered for open pull requests that are not ready, in both places",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The force question needs no typed word",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The server puts the open pull request addresses into the derived state",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The question for one pull request stays word for word",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Overview uses the Auto and Hold control instead of the one button of the mockup, with a fixed sentence",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Loop stays until PAN-8037",
+        "rationale": "PRD D-9"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "merge-in-work",
+          "expected": "Every function of the table works in Work, Merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given each function in the table, then it works in Work, Merge."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-browser-docs",
+            "criterion": "merge-browser-docs.ac1"
+          }
+        },
+        {
+          "id": "old-address",
+          "expected": "The old address leads to Work, Merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The old address leads there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-route",
+            "criterion": "merge-route.ac2"
+          }
+        },
+        {
+          "id": "danger-asks",
+          "expected": "Force approve and force merge ask and say what they skip",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given a dangerous action, force approve or force merge, then it asks and says what it skips."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-force",
+            "criterion": "merge-force.ac2"
+          }
+        },
+        {
+          "id": "danger-in-drawer",
+          "expected": "Both force actions stand under Danger in the drawer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Force an approval or a merge | Work, Merge; and Danger in the drawer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-force",
+            "criterion": "merge-force.ac1"
+          }
+        },
+        {
+          "id": "policy-in-overview",
+          "expected": "Overview shows and changes whether an issue merges by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Merge by itself, or hold for me | Work, Merge; and Overview"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-overview",
+            "criterion": "merge-overview.ac1"
+          }
+        },
+        {
+          "id": "old-view-goes",
+          "expected": "The old page goes only when each function works at its new place",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The old view goes only when each line works at its new place."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-page",
+            "criterion": "merge-page.ac1"
+          }
+        },
+        {
+          "id": "policy-hover-card",
+          "expected": "The number in \"Merge policy\" has the hover card",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the number in \"Merge policy\" opens the drawer but shows no hover card; its title does. Please take that along."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-train-fit",
+            "criterion": "merge-train-fit.ac3"
+          }
+        },
+        {
+          "id": "names-pull-requests",
+          "expected": "The merge question of an issue over several repositories names the pull requests",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the question \"Merge ABC-123 to main?\" does not say that several pull requests are meant, or which ones. Please name them."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-names",
+            "criterion": "merge-names.ac1"
+          }
+        },
+        {
+          "id": "browser-check",
+          "expected": "The work is checked in a real browser, wide and narrow, with the pictures looked at",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-browser-docs",
+            "criterion": "merge-browser-docs.ac3"
+          }
+        },
+        {
+          "id": "docs-and-changelog",
+          "expected": "Docs, user pages and a changelog entry are in the same pull request",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/ISSUE-VIEW.md`, the user pages about these views, and a changelog entry are updated in the same pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-browser-docs",
+            "criterion": "merge-browser-docs.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "One page moves as a whole: the issue allows the old page to go only when every function works at its new place, so its rows, route, tests, browser specs and the doc pages that name it change together. Two thirds of the files are tests, docs, pictures or one-line references to the old address.",
+      "integrationChecks": [
+        {
+          "interface": "pull request names",
+          "owner": "merge-force",
+          "check": "An issue with two open pull requests shows both names in the merge question and in the force merge question"
+        },
+        {
+          "interface": "force questions",
+          "owner": "merge-page",
+          "check": "A force from the row in Merge opens the same question as the drawer, and Cancel sends nothing"
+        },
+        {
+          "interface": "filters of Work",
+          "owner": "merge-page",
+          "check": "With a project and a search in Work, the policy list and the train show only that project, and the policy list only matching issues"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8036-work-gets-merge-awaiting-merge-and-the-merge-train-move-there.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "merge-names",
+        "title": "The merge question names several pull requests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T07:11:21.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8036",
+          "requiresInspection": true,
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/derived-member-state.ts",
+            "src/lib/overdeck/derived-pr-facts.ts",
+            "src/lib/overdeck/__tests__/derived-pr-facts.test.ts",
+            "tests/unit/lib/overdeck/derived-state-members.test.ts",
+            "src/dashboard/frontend/src/lib/pullRequestNames.ts",
+            "src/dashboard/frontend/src/lib/pullRequestNames.test.ts",
+            "src/dashboard/frontend/src/lib/issueMerge.ts",
+            "src/dashboard/frontend/src/lib/issueMerge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/derived-pr-facts.test.ts tests/unit/lib/overdeck/derived-state-members.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/issueMerge.test.ts src/lib/pullRequestNames.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "derived-state-members.test.ts reports the two-open-members case and the unchanged approval",
+            "issueMerge.test.ts reports one passing case for each case of WI-1",
+            "typecheck ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "merge-force"
+          ],
+          "inspectionDepth": "fast",
+          "interfaces": [
+            {
+              "name": "pull request names",
+              "expects": "derived.pr.openPrUrls is absent for one open pull request and lists every address for two or more; pullRequestNames(urls) returns one name for each address, in the same order"
+            }
+          ],
+          "owns": [
+            "names of the open pull requests"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8036.md: put the open pull request addresses into the derived state and name them in the one merge question."
+        },
+        "items": [
+          {
+            "id": "merge-names.ac1",
+            "title": "Given an issue with open pull requests in two registered projects, when a person presses Merge, then the question reads \"Merge the 2 pull requests of <ID>?\" and lists one line for each with the repository and the number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-names.ac2",
+            "title": "Given an issue over several GitHub or GitLab repositories of one project, when its state is derived with two open pull requests, then derived.pr.openPrUrls lists both addresses, and with one it is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-names.ac3",
+            "title": "Given an issue with one pull request, when a person presses Merge, then the title, the message and the button read exactly as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-names.ac4",
+            "title": "Given the open question, when it is not answered yet, then no request has left the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-names.ac5",
+            "title": "Given a spanning issue with two open member pull requests, when its state is derived, then openHeads stays absent and the approval answer equals the one without openPrUrls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-force",
+        "title": "Force approve and force merge ask in one place and stand under Danger",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T07:11:21.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8036",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueForce.ts",
+            "src/dashboard/frontend/src/lib/issueForce.test.ts",
+            "src/dashboard/frontend/src/components/awaitingMergeApi.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/ForceItems.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/ForceItems.test.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionGroupedBody.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/issueForce.test.ts src/components/IssueActionMenu/ForceItems.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx src/lib/__tests__/issueActions.menu-by-state.test.ts src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/Stage/cockpit/IssueMissionControl.test.tsx"
+          ],
+          "expected_outputs": [
+            "issueForce.test.ts reports the Cancel, 207 and one-request cases",
+            "issue-actions-surface-parity.test.tsx passes with its expected rows unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "merge-page"
+          ],
+          "inspectionDepth": "fast",
+          "interfaces": [
+            {
+              "name": "pull request names",
+              "expects": "derived.pr.openPrUrls is absent for one open pull request and lists every address for two or more; pullRequestNames(urls) returns one name for each address, in the same order"
+            },
+            {
+              "name": "force questions",
+              "expects": "requestForceApprove(deps, issueId) and requestForceMerge(deps, issueId) ask first and send nothing without a yes; they show their own toast"
+            }
+          ],
+          "owns": [
+            "force questions"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8036.md: write the two force questions once and show them under Danger in the menu of the open issue."
+        },
+        "items": [
+          {
+            "id": "merge-force.ac1",
+            "title": "Given an open pull request that is not ready, when a person opens Danger in the Actions menu of the drawer, then \"Force approve…\" and \"Force merge…\" are listed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-force.ac2",
+            "title": "Given force merge, when the question opens, then it names the pull request, the skipped review and tests, the skipped update from main and the skipped cleanup, and what is still checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-force.ac3",
+            "title": "Given force approve or force merge, when the person answers Cancel, then no request is sent, and after a yes exactly one request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-force.ac4",
+            "title": "Given an approval that the server answers with 207, when the toast shows, then it reads \"<ID> is not approved everywhere\" and lists each repository that failed with its reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-force.ac5",
+            "title": "Given a ready issue, a merged issue, an issue without a pull request, or a menu of a list row, when its Actions menu opens, then no force row is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-train-fit",
+        "title": "The merge train, the policy list and the merge rule fit into Work",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T07:11:21.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8036",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/merge-train/train/MergeTrain.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/MergeTrain.test.tsx",
+            "src/dashboard/frontend/src/components/merge-train/MergeTrainSection.tsx",
+            "src/dashboard/frontend/src/components/merge-train/MergeTrainSection.test.tsx",
+            "src/dashboard/frontend/src/components/merge-train/MergePolicySection.tsx",
+            "src/dashboard/frontend/src/components/merge-train/MergePolicySection.test.tsx",
+            "src/dashboard/frontend/src/components/AutoMergeToggle.tsx",
+            "src/dashboard/frontend/src/components/AutoMergeToggle.test.tsx",
+            "scripts/manual-memo-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/merge-train/train/__tests__/MergeTrain.test.tsx src/components/merge-train/MergeTrainSection.test.tsx src/components/merge-train/MergePolicySection.test.tsx src/components/AutoMergeToggle.test.tsx",
+            "npm run lint:manual-memo",
+            "npm run lint:state-words"
+          ],
+          "expected_outputs": [
+            "MergeTrain.test.tsx reports the chip cases unchanged and the new projectFilter cases",
+            "lint:manual-memo ends without errors with the lowered row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-8",
+            "FR-9"
+          ],
+          "interfaces": [
+            {
+              "name": "filters of Work",
+              "expects": "MergeTrainSection and MergePolicySection take project (a registered project key or null) and query (the raw search text)"
+            }
+          ],
+          "owns": [
+            "project filter of the train"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8036.md: give the train and the policy list the project and the search of Work, and say when a change was not saved."
+        },
+        "items": [
+          {
+            "id": "merge-train-fit.ac1",
+            "title": "Given a project filter from Work, when the merge train renders, then it shows only that project, no project chips, and leaves merge-train.projectFilter in local storage unread and unwritten",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-fit.ac2",
+            "title": "Given the Flywheel page, when its merge train renders, then the chips and their stored choice behave as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-fit.ac3",
+            "title": "Given a row of \"Merge policy\", when the pointer rests on its number, then the hover card of the issue opens, and the row shows the words of the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-fit.ac4",
+            "title": "Given a train switch that the server refuses, when the answer arrives, then the switch returns and a line reads \"The merge train was not changed\" with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-fit.ac5",
+            "title": "Given Auto or Hold that the server refuses, when the answer arrives, then the button returns and a toast reads \"The merge rule of <ID> was not changed\" with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-page",
+        "title": "The page of Merge with all its parts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T07:11:21.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8036",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/work/merge/WorkMerge.tsx",
+            "src/dashboard/frontend/src/components/work/merge/WorkMerge.test.tsx",
+            "src/dashboard/frontend/src/components/work/merge/ReadyRow.tsx",
+            "src/dashboard/frontend/src/components/work/merge/ReadyRow.test.tsx",
+            "src/dashboard/frontend/src/components/work/merge/ForceRow.tsx",
+            "src/dashboard/frontend/src/components/work/merge/BlockedRow.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/work/merge/WorkMerge.test.tsx src/components/work/merge/ReadyRow.test.tsx",
+            "npm run lint:state-words"
+          ],
+          "expected_outputs": [
+            "WorkMerge.test.tsx and ReadyRow.test.tsx report a passing case for each case of AwaitingMergePage.test.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "merge-route",
+            "merge-browser-docs"
+          ],
+          "inspectionDepth": "fast",
+          "interfaces": [
+            {
+              "name": "force questions",
+              "expects": "requestForceApprove(deps, issueId) and requestForceMerge(deps, issueId) ask first and send nothing without a yes; they show their own toast"
+            },
+            {
+              "name": "filters of Work",
+              "expects": "MergeTrainSection and MergePolicySection take project (a registered project key or null) and query (the raw search text)"
+            }
+          ],
+          "owns": [
+            "page of Merge"
+          ],
+          "excludes": [
+            "the tab and the old address"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8036.md: move the rows of Awaiting merge into components/work/merge and put the five parts in order."
+        },
+        "items": [
+          {
+            "id": "merge-page.ac1",
+            "title": "Given a ready issue, when Merge renders, then its row offers View PR, UAT or \"Rebuild to UAT\", Auto or Hold, Merge, and \"What to test / Expected changes\", Merge sends POST /api/issues/<ID>/merge after its question, Rebuild sends POST /api/workspaces/<ID>/rebuild-stack, the rule sends POST /api/merge-train/policy/<ID>, and unfolding reads /api/workspaces/<ID>/uat-context once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-page.ac2",
+            "title": "Given issues in each state, when Merge renders, then the parts stand in the order Ready to merge, Merge train, Blocked, Merge policy, Not ready, merge anyway",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-page.ac3",
+            "title": "Given a project or a search in Work, when Merge renders, then the ready, blocked, policy and force lists show only matching issues, and an empty ready list reads \"Nothing that is ready to merge matches the filter.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-page.ac4",
+            "title": "Given the part \"Not ready, merge anyway\", when a person opens it and presses Force approve or Force merge, then the question of merge-force opens before any request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-route",
+        "title": "The tab Merge, the old address, and the old page goes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T07:11:21.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8036",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/work/workRoute.ts",
+            "src/dashboard/frontend/src/lib/work/workRoute.test.ts",
+            "src/dashboard/frontend/src/App/factory-work.tsx",
+            "src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/components/frame/navGroups.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.test.tsx",
+            "src/dashboard/frontend/src/components/awaitingMergeApi.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/MergeTrain.tsx",
+            "src/dashboard/frontend/src/components/merge-train/MergeTrainSection.tsx",
+            "src/dashboard/frontend/src/lib/store.ts",
+            "scripts/manual-memo-baseline.txt",
+            "scripts/frontend-test-subset.txt",
+            "tests/unit/dashboard/no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/work/workRoute.test.ts src/App/__tests__/factory-work.test.tsx src/App/routes.legacy-redirect.test.ts src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx src/components/knowledge/KnowledgePage.test.tsx src/components/frame/__tests__/LeftNav.test.tsx",
+            "npx vitest run tests/unit/dashboard/no-loss-audit.test.ts",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "routes.legacy-redirect.test.ts reports the /awaiting-merge case",
+            "no-loss-audit.test.ts passes with awaiting-merge among the relocated paths",
+            "typecheck ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "owns": [
+            "the tab and the old address"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8036.md: add the view to Work, redirect /awaiting-merge and delete the old page."
+        },
+        "items": [
+          {
+            "id": "merge-route.ac1",
+            "title": "Given Work, when a person presses the tab \"Merge\" or reaches it with the arrow keys, then the address is /work/merge with the project and search kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-route.ac2",
+            "title": "Given the address /awaiting-merge?issue=PAN-1, when it opens, then the address becomes /work/merge?issue=PAN-1 and the tab \"Merge\" is selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-route.ac3",
+            "title": "Given the menu More, when it opens, then it has no \"Awaiting Merge\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-route.ac4",
+            "title": "Given a project page without a train card, when a person presses \"Merge train ↓\", then /work/merge opens with that project selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-overview",
+        "title": "\"When it merges\" in Overview",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:11:21.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8036",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/WhenItMerges.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/WhenItMerges.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/WhenItMerges.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "expected_outputs": [
+            "WhenItMerges.test.tsx reports the shown, written and absent cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8036.md: show and change Auto or Hold in the right column of Overview."
+        },
+        "items": [
+          {
+            "id": "merge-overview.ac1",
+            "title": "Given an open issue, when Overview renders, then \"When it merges\" shows Auto and Hold with the one in force pressed, before Workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-overview.ac2",
+            "title": "Given \"When it merges\", when a person presses Hold, then one request writes the rule and the Hold button is pressed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-overview.ac3",
+            "title": "Given a merged or closed issue, or an issue of a project that stays on this computer, when Overview renders, then \"When it merges\" is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-browser-docs",
+        "title": "Browser check, documentation and changelog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T07:11:21.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8036",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8036-work-merge.spec.ts",
+            "src/dashboard/frontend/tests/pan-5679-merge-train-open-project.spec.ts",
+            "src/dashboard/frontend/tests/pan-8025-start-and-merge.spec.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "src/dashboard/frontend/tests/pan-6510-work.spec.ts",
+            "tests/e2e/browser/merge-train.slow.test.ts",
+            "docs/screenshots/pan-8036/*.png",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/THE-CUT.md",
+            "docs/MERGE-TRAIN.md",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/FLYWHEEL.md",
+            "docs/design/pan-8024/FUNCTIONS.md",
+            "features/dashboard-views.mdx",
+            "features/merge-batches.mdx",
+            "features/issue-pipeline.mdx",
+            "features/specialists.mdx",
+            "configuration/auto-merge.mdx",
+            "images/dashboard/awaiting-merge-light.png",
+            "images/dashboard/awaiting-merge-dark.png",
+            "changelog.d/pan-8036.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8036-work-merge.spec.ts tests/pan-8025-start-and-merge.spec.ts tests/pan-8027-issue-drawer.spec.ts tests/pan-6510-work.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8036-work-merge.spec.ts passes at both widths and writes its pictures",
+            "lint:docs ends without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-2"
+          ],
+          "reviews": [
+            "page of Merge",
+            "force questions"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8036.md: prove every function in a real browser at two widths, look at the pictures, and write down where things are now."
+        },
+        "items": [
+          {
+            "id": "merge-browser-docs.ac1",
+            "title": "Given an isolated dashboard with its own browser profile and its own seeded data, when pan-8036-work-merge.spec.ts runs at 1440 and 390 px, then each function of the table of the issue answers in Work, Merge, and the page does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-browser-docs.ac2",
+            "title": "Given that spec, when it opens the drawer of an issue with a red pull request, then Danger offers both force actions, each asks first, and \"When it merges\" changes the rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-browser-docs.ac3",
+            "title": "Given the pictures in docs/screenshots/pan-8036/, when a reviewer opens them, then they show the page, both force questions, the question for two pull requests and the drawer, wide and narrow, with no text cut or overlapping",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-browser-docs.ac4",
+            "title": "Given a reader of docs/ISSUE-VIEW.md or features/dashboard-views.mdx, when they look for merging, then the page describes Work, Merge at /work/merge, the redirect of /awaiting-merge, Danger in the drawer and \"When it merges\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-browser-docs.ac5",
+            "title": "Given changelog.d/pan-8036.md, when npm run lint:docs runs, then it ends without errors and the entry says where Awaiting merge went",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "merge-names",
+        "to": "merge-force",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-force",
+        "to": "merge-page",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-train-fit",
+        "to": "merge-page",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-page",
+        "to": "merge-route",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-train-fit",
+        "to": "merge-route",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-force",
+        "to": "merge-route",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-route",
+        "to": "merge-browser-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-overview",
+        "to": "merge-browser-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

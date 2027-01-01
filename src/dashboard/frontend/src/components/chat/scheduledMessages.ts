@@ -27,6 +27,10 @@ export interface ScheduledMessagesSnapshot {
   supported: boolean;
   limit: ConversationLimitState | null;
   messages: ScheduledMessage[];
+  /** PAN-8169: the conversation waited for its start when the server read these messages. */
+  awaitingStart: boolean;
+  /** PAN-8248: the first kept text as the server has it now, null when there is none. Undefined: not read yet, or an older server. */
+  firstStartText?: string | null;
 }
 
 export interface ScheduledMessagesApi extends ScheduledMessagesSnapshot {
@@ -39,7 +43,7 @@ export const SCHEDULED_POLL_MS = 15_000;
 /** While the server pushes the stamps: the longest time between two reads. */
 export const SCHEDULED_SAFETY_MS = 300_000;
 
-const EMPTY: ScheduledMessagesSnapshot = { supported: false, limit: null, messages: [] };
+const EMPTY: ScheduledMessagesSnapshot = { supported: false, limit: null, messages: [], awaitingStart: false };
 
 const snapshots = new Map<string, ScheduledMessagesSnapshot>();
 const listeners = new Map<string, Set<() => void>>();
@@ -63,6 +67,8 @@ async function fetchScheduledMessages(name: string): Promise<ScheduledMessagesSn
       supported: body.supported === true,
       limit: body.limit ?? null,
       messages: Array.isArray(body.messages) ? body.messages : [],
+      awaitingStart: body.awaitingStart === true,
+      ...(body.firstStartText === undefined ? {} : { firstStartText: body.firstStartText }),
     };
   } catch {
     return EMPTY;
@@ -133,6 +139,12 @@ function releasePoller(name: string): void {
   pollers.delete(name);
 }
 
+class ScheduledRequestError extends Error {
+  constructor(message: string, readonly code: string | null) {
+    super(message);
+  }
+}
+
 async function mutate(name: string, method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<void> {
   const res = await fetchWithTimeout(`${basePath(name)}${path}`, {
     method,
@@ -140,15 +152,38 @@ async function mutate(name: string, method: 'POST' | 'PATCH' | 'DELETE', path: s
   });
   if (!res.ok) {
     let error: string | null = null;
+    let code: string | null = null;
     try {
-      const parsed = (await res.clone().json()) as { error?: unknown };
+      const parsed = (await res.clone().json()) as { error?: unknown; code?: unknown };
       if (typeof parsed.error === 'string') error = parsed.error;
+      if (typeof parsed.code === 'string') code = parsed.code;
     } catch {
       // Non-JSON error body: fall back to the status.
     }
-    throw new Error(error ?? `Request failed (${res.status})`);
+    throw new ScheduledRequestError(error ?? `Request failed (${res.status})`, code);
   }
   await refreshScheduledMessages(name);
+}
+
+/** The message of each conversation whose answer is still out: the same text sent again is the same message (PAN-8248). */
+const unanswered = new Map<string, { text: string; id: string }>();
+
+/** Keeps a message until the conversation starts. False: it has started, so the ordinary send is right (PAN-8169). */
+export async function keepForStart(conversationName: string, text: string): Promise<boolean> {
+  const before = unanswered.get(conversationName);
+  const id = before?.text === text ? before.id : crypto.randomUUID();
+  unanswered.set(conversationName, { text, id });
+  try {
+    await mutate(conversationName, 'POST', '', { message: text, forStart: true, clientMessageId: id });
+    unanswered.delete(conversationName);
+    return true;
+  } catch (error) {
+    if (error instanceof ScheduledRequestError && error.code === 'already-started') {
+      unanswered.delete(conversationName);
+      return false;
+    }
+    throw error;
+  }
 }
 
 /** A conversation's scheduled messages; no request at all while `enabled` is false. */
@@ -193,6 +228,7 @@ export function scheduledSendLabel(message: ScheduledMessage, now: Date): string
   if (message.status === 'failed') return `Not sent: ${message.lastError ?? 'unknown error'}`;
   if (message.status === 'unknown') return 'Delivery not confirmed';
   if (message.status === 'sending') return 'Sending…';
+  if (message.resetSource === 'start') return 'Waiting to be sent';
   if (message.resetSource === null) return 'Sends within a minute';
   if (message.resetSource === 'fallback') return `Tries again at about ${clockLabel(message.notBefore, now)} (reset time unknown)`;
   return `Sends at about ${clockLabel(message.notBefore, now)} (when your ${limitWindowLabel(message.limitWindow)} resets)`;

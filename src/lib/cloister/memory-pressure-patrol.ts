@@ -71,7 +71,7 @@ const GOVERNOR_SCOPE = 'The governor itself only reports. CPU pressure adds a wa
 const CALIBRATION_LOG_INTERVAL_MS = 5 * 60_000;
 /** PAN-7055: how often a shedding level that persists logs that nothing was stopped. */
 const NOTHING_SHED_LOG_INTERVAL_MS = 60_000;
-/** PAN-7076: how often an unknown available-memory reading is logged while it lasts. */
+/** PAN-7076: how often an unknown or failed available-memory reading is logged while it lasts. */
 const UNKNOWN_MEMORY_LOG_INTERVAL_MS = 5 * 60_000;
 /** Re-entering shedding inside one episode writes a new record only after this long. */
 const RECORD_INTERVAL_MS = 5 * 60_000;
@@ -209,6 +209,13 @@ let lastCalibrationLogMs: number | null = null;
 let lastNothingShedLogMs: number | null = null;
 let lastUnknownMemoryLogMs: number | null = null;
 
+/** One line for a reading that gave nothing, at most every 5 minutes. */
+function logUnknownMemory(nowMs: number, what: string): void {
+  if (lastUnknownMemoryLogMs != null && nowMs - lastUnknownMemoryLogMs < UNKNOWN_MEMORY_LOG_INTERVAL_MS) return;
+  lastUnknownMemoryLogMs = nowMs;
+  logDeaconEvent(`[deacon] memory-pressure-patrol: ${what}; the memory level is unchanged and automatic resumes wait`);
+}
+
 /** PAN-6732 FR-9: the open memory or CPU condition and the activity id all its rows share. */
 interface PressureEpisode {
   kind: 'memory' | 'cpu';
@@ -308,7 +315,15 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
     recordPressure: deps.recordPressure || recordMemoryPressure,
   };
 
-  const verdict = await d.assess();
+  // PAN-8335: a reading that throws writes one line, not a stack on every patrol.
+  let verdict: MemoryVerdict;
+  try {
+    verdict = await d.assess();
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, ' ');
+    logUnknownMemory(d.now(), `available memory could not be read (${message})`);
+    return [];
+  }
   const watchBytes = d.readWatchReserveBytes();
   const softBytes = d.readSoftReserveBytes();
   const hardBytes = d.readHardReserveBytes();
@@ -331,10 +346,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
   // PAN-7076: an unknown reading changes no level, so it neither raises nor clears a
   // row. Only macOS's own critical level is news without a reading.
   if (verdict.availableBytes === null && verdict.trigger?.kind !== 'mac-pressure-critical') {
-    if (lastUnknownMemoryLogMs == null || nowMs - lastUnknownMemoryLogMs >= UNKNOWN_MEMORY_LOG_INTERVAL_MS) {
-      lastUnknownMemoryLogMs = nowMs;
-      logDeaconEvent('[deacon] memory-pressure-patrol: available memory is unknown (vm_stat gave no usable reading); the memory level is unchanged and automatic resumes wait');
-    }
+    logUnknownMemory(nowMs, 'available memory is unknown (the system gave no usable reading)');
     return actions;
   }
   if (verdict.availableBytes !== null) lastUnknownMemoryLogMs = null;

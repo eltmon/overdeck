@@ -108,4 +108,8 @@ describe('summarizeSyncInputChanges', () => {
       '2 skills, 1 agent definition, 1 project skill, 2 project contexts, 1 other sync-sources file, and dev mode changed',
     );
   });
+
+  it('names the fleet policy once, whoever wrote it', () => {
+    expect(summarizeSyncInputChanges({}, { 'fleet-policy': 'f1', 'fleet-policy/myn': 'f2' }).summary).toBe('the fleet policy changed');
+  });
 });

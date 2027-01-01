@@ -15,7 +15,7 @@ vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 
 import { appendPipelineEntry, type PipelineJournalEntryType } from '../../cloister/pipeline-journal.js';
 import { deriveIssueState, loadIssueStateFacts, loadIssueStatesForProject, prFromGhRow } from '../derived-issue-state.js';
-import { checksLeft, checksPassedAt, combinedCheckNumbers } from '../derived-pr-facts.js';
+import { checksLeft, checksPassedAt, combinedCheckNumbers, derivedPr } from '../derived-pr-facts.js';
 import type { GhPrRow } from '../pr-listing.js';
 
 const HEAD = 'a'.repeat(40);
@@ -128,5 +128,25 @@ describe('check rows', () => {
     expect(combinedCheckNumbers([{ checksLeft: 1 }, { checksLeft: 2, checksPassedAt: 5 }])).toEqual({ checksLeft: 3, checksPassedAt: undefined });
     expect(combinedCheckNumbers([{ checksLeft: 0, checksPassedAt: 9 }, { checksLeft: 0, checksPassedAt: 5 }])).toEqual({ checksLeft: 0, checksPassedAt: 9 });
     expect(combinedCheckNumbers([{ checksLeft: 1 }, {}]).checksLeft).toBeUndefined();
+  });
+});
+
+describe('the addresses of the open pull requests (PAN-8036)', () => {
+  const API = 'https://github.com/o/api/pull/7';
+  const WEB = 'https://gitlab.example.com/o/web/-/merge_requests/9';
+  const loaded = { url: API, number: 7, reviewState: 'approved' as const, checks: 'green' as const, mergeable: true, merged: false };
+  const heads = [{ headSha: 'a', url: API }, { headSha: 'b', url: WEB }];
+
+  it('come from the members of a polyrepo issue or of a spanning one', () => {
+    const fromHeads = derivedPr({ ...loaded, openHeads: heads }, false);
+    expect(fromHeads.openPrUrls).toEqual([API, WEB]);
+    expect(Schema.decodeUnknownSync(DerivedPrState)(fromHeads)).toEqual(fromHeads);
+    expect(derivedPr({ ...loaded, openPrUrls: [API, WEB] }, false).openPrUrls).toEqual([API, WEB]);
+  });
+
+  it('are absent for one pull request and for a merged one', () => {
+    expect(derivedPr(loaded, true)).not.toHaveProperty('openPrUrls');
+    expect(derivedPr({ ...loaded, openHeads: heads.slice(0, 1) }, true)).not.toHaveProperty('openPrUrls');
+    expect(derivedPr({ ...loaded, merged: true, openHeads: heads }, true)).not.toHaveProperty('openPrUrls');
   });
 });

@@ -9,8 +9,10 @@
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { BUILT_IN_BROWSER_PROFILES, parseLinkedConversationName, type BrowserExecutionHost, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect } from 'effect';
+import { join } from 'node:path';
 import type { BrowserContext, Page } from 'playwright-core';
 
+import { getOverdeckHome } from '../paths.js';
 import { linksSnapshot } from '../anywhere/link-store.js';
 import { resolveExecutionHost, validateExecutionHost, type ExecutionHostDeps } from './execution-host.js';
 import type { LinkedFailure } from './network/linked-failures.js';
@@ -21,6 +23,7 @@ import { createCertificateProbe, type CertificateDeps } from './certificate-trus
 import { readBrowserConfig } from './config.js';
 import { defaultEngineDeps, type BrowserEngineDeps } from './engine.js';
 import { sharedEngineInstaller, type BrowserEngineInstaller } from './engine-installer.js';
+import { browserWarn, createEngineLog, type EngineLog } from './engine-log.js';
 import { browserProfilesDir, defaultHostLockDeps, type HostLockDeps } from './host-lock.js';
 import type { DesktopBrowserChannelShape } from './desktop/desktop-channel.js';
 import type { BrowserPasswordHostPort } from './host-types.js';
@@ -88,6 +91,8 @@ export interface ServerBrowserDeps {
   readonly sandboxBlocked: (executable: string) => Promise<boolean>;
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
+  /** PAN-8201: takes the engine's own output; absent writes none (tests). */
+  readonly engineLog?: EngineLog;
   readonly host: { readonly platform: NodeJS.Platform; readonly arch: string };
   /** Memory Saver sources (tests inject the clock, memory level, samples and probes). */
   readonly memorySaver?: Partial<MemorySaverOptions>;
@@ -195,7 +200,8 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     hasFonts: hostHasFonts,
     navigationPolicy: defaultNavigationPolicyInput,
     now: Date.now,
-    warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+    warn: browserWarn,
+    engineLog: createEngineLog({ file: () => join(getOverdeckHome(), 'logs', 'browser-engine.log'), warn: browserWarn }),
     host: { platform: process.platform, arch: process.arch },
     resolveProfile: (owner) => resolveProfileForOwner(owner),
     profileExists: (profileId) => profileExists(profileId),

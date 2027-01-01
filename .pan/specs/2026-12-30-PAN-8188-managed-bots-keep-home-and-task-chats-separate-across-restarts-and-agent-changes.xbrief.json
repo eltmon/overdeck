@@ -1,0 +1,328 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:06:50.000Z",
+    "updated": "2026-12-31T09:03:03.872Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8188: Managed bots: keep Home and task chats separate across restarts and agent changes"
+  },
+  "plan": {
+    "id": "pan-8188",
+    "title": "Managed bots: keep Home and task chats separate across restarts and agent changes",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:06:50.000Z",
+    "updated": "2026-12-31T09:03:03.872Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8188",
+        "label": "PAN-8188",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8187",
+        "label": "Prerequisite PAN-8187",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Give each authorized person a private Home, plus independent job and channel threads. Support follow-ups, queueing, agent changes, conversation adoption and session recovery without mixing histories.",
+      "Proposal": "After PAN-8187 (authority), follow .pan/drafts/pan-8188.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "binding",
+          "expected": "Concurrent first messages create exactly one Home per principal. Two jobs retain different histories after reconnect.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "binding",
+            "criterion": "binding.ac1"
+          }
+        },
+        {
+          "id": "resume",
+          "expected": "Switching the Home harness preserves prior history and grants. An existing side chat retains its original agent.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "resume",
+            "criterion": "resume.ac1"
+          }
+        },
+        {
+          "id": "inbox",
+          "expected": "Keyboard navigation opens the selected chat and restores the last side thread after a bot switch. Closing preserves history.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "inbox",
+            "criterion": "inbox.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8188-managed-bots-keep-home-and-task-chats-separate-across-restarts-and-agent-changes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "binding",
+        "title": "Bind a private Home and independent threads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8188",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversations.ts",
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/dashboard/server/services/managed-bots/chats-binding.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/chats-binding.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/chats-binding.test.ts"
+          ],
+          "expected_outputs": [
+            "The binding test shows that concurrent first messages create exactly one Home per principal. Two jobs retain different histories after reconnect.",
+            "Adopting a conversation preserves ownership. A different member opening its deep link receives no transcript or attachment."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Persist a unique bot, host and authorized principal Home binding with an atomic get-or-create. Key secondary chats by bot, viewer or audience and task or external thread ID. Start persistent Overdeck conversations only on demand. Adopt an owned conversation after a preview, preserving its transcript access. Never make previous turns visible to new invitees. Follow FR-1. In `src/dashboard/server/services/managed-bots/chats-binding.ts` add `bindingManagedBotChats`. Integrate with `src/lib/overdeck/conversations.ts`, `src/dashboard/server/services/delegation-conversations.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/chats-binding.test.ts`. See WI-1 of .pan/drafts/pan-8188.md."
+        },
+        "items": [
+          {
+            "id": "binding.ac1",
+            "title": "The binding test shows that concurrent first messages create exactly one Home per principal. Two jobs retain different histories after reconnect.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "binding.ac2",
+            "title": "Adopting a conversation preserves ownership. A different member opening its deep link receives no transcript or attachment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resume",
+        "title": "Continue the correct turn across changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8188",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-launch-context.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/server/services/managed-bots/chats-resume.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/chats-resume.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/chats-resume.test.ts"
+          ],
+          "expected_outputs": [
+            "Switching the Home harness preserves prior history and grants. An existing side chat retains its original agent.",
+            "A restart after acceptance produces one response to the originating thread. Unknown delivery waits for reconciliation and never duplicates the turn."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Carry bot and audience through resume, clear, fork and handoff. Store message ID, receipt, active turn and queued follow-ups. Support steer now or queue, interrupt and resume. Defer runtime changes until idle and use a permission-preserving handoff when native resume is impossible. A Home change affects future defaults only. Reopen closed side chats and reconcile interrupted delivery before retrying. Follow FR-2. In `src/dashboard/server/services/managed-bots/chats-resume.ts` add `resumeManagedBotChats`. Integrate with `src/lib/overdeck/conversation-launch-context.ts`, `src/dashboard/server/routes/conversations.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/chats-resume.test.ts`. See WI-2 of .pan/drafts/pan-8188.md."
+        },
+        "items": [
+          {
+            "id": "resume.ac1",
+            "title": "Switching the Home harness preserves prior history and grants. An existing side chat retains its original agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume.ac2",
+            "title": "A restart after acceptance produces one response to the originating thread. Unknown delivery waits for reconciliation and never duplicates the turn.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inbox",
+        "title": "Navigate and control bot chats",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8188",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/bots/chats-inbox.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/chats-inbox.test.tsx"
+          ],
+          "expected_outputs": [
+            "Keyboard navigation opens the selected chat and restores the last side thread after a bot switch. Closing preserves history.",
+            "An offline host shows a pending receipt with cancel. Reconnection delivers once and a canceled message never runs."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add a Home row, separate named chats with search, unread state, rename, close and reopen. Support Save as bot, new chat, file drops and an explicit mention action. Surface steering vs queued state, quota delay, failed delivery and resume on the right machine. A bare mention grants no access. Follow FR-3. In `src/dashboard/frontend/src/components/bots/chats-inbox.tsx` add `InboxManagedBotChats`. Integrate with `src/dashboard/frontend/src/components/chat/ConversationPanel.tsx`, `src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx`. See WI-3 of .pan/drafts/pan-8188.md."
+        },
+        "items": [
+          {
+            "id": "inbox.ac1",
+            "title": "Keyboard navigation opens the selected chat and restores the last side thread after a bot switch. Closing preserves history.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox.ac2",
+            "title": "An offline host shows a pending receipt with cancel. Reconnection delivers once and a canceled message never runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8188",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "configuration/bots.mdx",
+            "docs/managed-bots/chats.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "features/conversations.mdx shows a worked example for bind a private home and independent threads with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/chats.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Show the bind a private home and independent threads workflow in features/conversations.mdx and configuration/bots.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/chats.md record state ownership, authorization checks and the test evidence for binding, resume, inbox. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "features/conversations.mdx shows a worked example for bind a private home and independent threads with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/chats.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "binding",
+        "to": "resume",
+        "type": "blocks"
+      },
+      {
+        "from": "resume",
+        "to": "inbox",
+        "type": "blocks"
+      },
+      {
+        "from": "inbox",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

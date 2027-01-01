@@ -96,6 +96,7 @@ const ERROR_TEXT: Record<string, string> = {
   not_a_member: 'You are no longer a member of this team.',
   member_not_found: 'That person is no longer a member.',
   org_not_found: 'This team no longer exists.',
+  rate_limited: 'Too many team changes in the last 24 hours. Try again later.',
   project_not_found: 'That project is not in this team.',
   // PAN-630 dashboard access.
   'no-access': 'That person has no access to this project. Give them project access first.',

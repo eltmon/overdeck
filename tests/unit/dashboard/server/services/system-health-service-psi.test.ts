@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDarwinHostHealthCollector } from '../../../../../src/lib/system-health/darwin.js';
 import { MAC_16_BUSY, vmStatOutput as printVmStat } from '../../../../../src/lib/system-health/__tests__/fixtures/mac-memory-readings.js';
 
-const { execMock, platformMock, readFileMock } = vi.hoisted(() => ({
+const { execMock, freememMock, platformMock, readFileMock } = vi.hoisted(() => ({
   execMock: vi.fn(),
+  freememMock: vi.fn(),
   platformMock: vi.fn(),
   readFileMock: vi.fn(),
 }));
@@ -19,7 +20,7 @@ vi.mock('node:fs/promises', async (importOriginal) => ({
 }));
 vi.mock('node:os', async (importOriginal) => ({
   ...await importOriginal<typeof import('node:os')>(),
-  freemem: () => 8 * 1024 ** 3,
+  freemem: freememMock,
   platform: platformMock,
   totalmem: () => 16 * 1024 ** 3,
 }));
@@ -28,6 +29,7 @@ import {
   parseMemoryPsi,
   readProcMemory,
 } from '../../../../../src/dashboard/server/services/system-health-service.js';
+import { automaticResumeBand } from '../../../../../src/lib/cloister/memory-governor.js';
 
 const MEMINFO = [
   'MemTotal:       16384000 kB',
@@ -43,6 +45,7 @@ const MEMINFO = [
 beforeEach(() => {
   vi.clearAllMocks();
   platformMock.mockReturnValue('linux');
+  freememMock.mockReturnValue(8 * 1024 ** 3);
   execMock.mockImplementation((
     _command: string,
     _options: unknown,
@@ -141,5 +144,42 @@ describe('readProcMemory PSI fields', () => {
       status: 'available',
       value: snapshot.memAvailable,
     });
+  });
+});
+
+describe('readProcMemory on Windows (PAN-8335)', () => {
+  it('reads total and free memory from node:os, without a process or a file', async () => {
+    platformMock.mockReturnValue('win32');
+
+    await expect(readProcMemory()).resolves.toMatchObject({
+      memTotal: 16 * 1024 ** 3,
+      memAvailable: 8 * 1024 ** 3,
+    });
+    expect(execMock).not.toHaveBeenCalled();
+    expect(readFileMock).not.toHaveBeenCalled();
+  });
+
+  it('reports what Windows does not tell as null', async () => {
+    platformMock.mockReturnValue('win32');
+
+    await expect(readProcMemory()).resolves.toMatchObject({
+      swapTotal: null,
+      swapFree: null,
+      committedAs: null,
+      commitLimit: null,
+      psiSomeAvg10: null,
+      psiFullAvg10: null,
+      macPressureLevel: null,
+    });
+  });
+
+  it('reports unknown available memory when the free value is 0, so no automatic resume acts on it', async () => {
+    platformMock.mockReturnValue('win32');
+    freememMock.mockReturnValue(0);
+
+    const snapshot = await readProcMemory();
+
+    expect(snapshot.memAvailable).toBeNull();
+    expect(automaticResumeBand({ band: 'ok', availableBytes: snapshot.memAvailable })).toBe('unknown');
   });
 });

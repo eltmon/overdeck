@@ -1,0 +1,85 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T14:15:57Z",
+    "updated": "2026-12-31T14:16:04.881Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8254"
+  },
+  "plan": {
+    "id": "pan-8254",
+    "title": "Privacy policy: publish the words for automatic approval (P167)",
+    "status": "running",
+    "uid": "50a942bb-2f13-4868-b34e-317097ad4501",
+    "created": "2026-12-31T14:15:57Z",
+    "updated": "2026-12-31T14:16:04.881Z",
+    "narratives": {
+      "Problem": "PAN-8246 lets the messages of a chosen person in To approve go on by themselves after a countdown, but block P167 of docs/legal/privacy.md says such a message waits until the owner approves it.",
+      "Proposal": "Add the operator-approved sentence (question q-6e93042a, 2026-12-31) to P167, extend its proof row, and tie the stated range to AUTOMATIC_SECONDS in the legal test. Both PRs (this repository and eltmon/overdeck-landing) stay drafts until the release with #8246 is out. Decision: the date at the top is left as it is, because it is the day of publication and is set last. Risk: an automatic merge before the release; the drafts and a do-not-merge label guard against it.",
+      "NonGoals": "No change to the countdown code, the terms, or other blocks. No merge or deploy."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "countdown-words",
+        "title": "Add the approved countdown sentence to P167 with its proof",
+        "status": "pending",
+        "narrative": {
+          "Action": "In docs/legal/privacy.md add to P167, after 'gives its words to no AI model.': You can choose a person whose requests go on by themselves after a countdown of 5 seconds to 1 hour unless you stop them; your computer then keeps that person's name and id, the service and account, the seconds and the time you chose it until you take the choice back. In docs/legal/EVIDENCE.md row P167 add the code that proves it and name the operator's approval of 2026-12-31. In tests/unit/docs/legal-pages.test.ts compare the stated countdown range with AUTOMATIC_SECONDS. Add changelog.d/pan-8254.md. The rendered page goes into site/privacy/index.html of eltmon/overdeck-landing."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8254",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "tests/unit/docs/legal-pages.test.ts",
+            "changelog.d/pan-8254.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "countdown-words.ac1",
+            "title": "Given scripts/render-legal.mjs renders docs/legal/privacy.md, then the P167 paragraph shows the approved sentence word for word after 'gives its words to no AI model.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-words.ac2",
+            "title": "Given legal-pages.test.ts runs, then row P167 of docs/legal/EVIDENCE.md names only files that exist and lists makeApprovalCountdown, switchOn, changePeople, AUTOMATIC_SECONDS, foreign_message_people and the approval of 2026-12-31",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-words.ac3",
+            "title": "Given the countdown range in the policy differs from AUTOMATIC_SECONDS, then legal-pages.test.ts fails and names AUTOMATIC_SECONDS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-31-PAN-8254-privacy-policy-publish-the-words-for-automatic-approval-p167.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

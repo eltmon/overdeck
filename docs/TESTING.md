@@ -204,6 +204,44 @@ like) of the code that Vitest loads. What is not: a write with a callback, a str
 `git` or another program, and a test that mocks the file system. The guard stands at `rm` and `rmSync`, not at `rmdir`.
 A test whose code writes in one of those ways waits for its end itself.
 
+### Partial mocks of a built-in module (PAN-8307)
+
+A test file is red with an error like this, mostly in many tests at once, and green on the next run:
+
+```
+TypeError: Function.prototype.apply was called on undefined, which is a undefined and not a function
+```
+
+It is a defect of Vitest 5.1.2. A mock and its original have one id (`fs/promises`), so Vitest keeps them in one record.
+`importOriginal()` writes "load the Node module" into the record. When a second import of the module starts before
+Vitest reads it, the mock's entry overwrites it, and Vitest runs the mock's empty code as the original.
+`importOriginal()` then returns an object with no keys, and no error. `vi.resetModules()` keeps finished mocks, so a
+broken mock stays for the rest of the file, also for a repeated test.
+
+Three things must meet:
+
+1. A mock factory that calls `importOriginal()`.
+2. An original that this file has not loaded since its start or its last `vi.resetModules()`.
+3. Two imports of the module at the same time.
+
+**The rule.** A test file that calls `vi.resetModules()` and then imports several modules at the same time (for example
+with `Promise.all`) takes the original in its factory from Node, not from `importOriginal()`:
+
+```typescript
+vi.mock('node:fs/promises', () => {
+  const actual = process.getBuiltinModule('node:fs/promises');
+  return { ...actual, default: actual, readFile: vi.fn() };
+});
+```
+
+The rule is the same for `child_process` and other built-in modules. An original from `process.getBuiltinModule()` is
+the module of Node itself, without the guard for file writes.
+
+The guard (`tests/setup/no-real-home-writes.ts`) is not exposed: it loads its originals with static imports before it
+registers its mocks. It also checks every function that it wraps, when it is set up, and stops the test file with
+`[test-guard] <module> has no function <name>` when one is missing. `tests/unit/setup/fs-guard-original.test.ts` proves
+both.
+
 ### Reads after the component is gone (PAN-7920)
 
 A `refetch()` from a timer still sends its request after the component unmounted: it belongs to the query observer, not
@@ -267,6 +305,11 @@ the error code, record it in the listener and settle only after `child.stdin` em
 because the child's own `'close'` event does not wait for stdin. See `runShim` in
 `src/lib/semgrep/__tests__/edit-hook.test.ts`.
 
+A script that stands in for a harness (a file named `claude`, say) starts with `#!/bin/bash`, never with
+`#!/usr/bin/env bash`. Overdeck knows a harness by the name of its process. With `#!/bin/bash` the process
+keeps the name of the script; with `env` it is named `bash`, which Overdeck counts as the launcher shell, so
+the stand-in reads as dead and a message can restart its session (PAN-8358).
+
 ### Hook fixtures (PAN-8130)
 
 `tests/fixtures/hooks/<Event>-<case>.json` holds one recorded input for a hook: the payload, the environment, the files
@@ -279,6 +322,13 @@ that exist, the answers of the dashboard, and what the hook must print, send and
   everything and fails when an event or a program has no fixture.
 - The `hooks-windows` workflow (`.github/workflows/hooks-windows.yml`) runs `--all` on Windows for a pull request that
   changes a hook. Only Node is on `PATH` there, so a hook that needs bash, `jq` or `curl` fails.
+
+### The agent `gh` wrapper on Bash 3.2
+
+`src/cli/commands/__tests__/fixgh-*.test.ts` run the generated wrapper under `/bin/bash` and `/bin/sh` against a stub
+`gh`. The `gh-shim-macos` workflow (`.github/workflows/gh-shim-macos.yml`) runs them on macOS, where both are Bash 3.2,
+for a pull request that changes the wrapper. On Linux, set `OVERDECK_TEST_BASH` to a Bash 3.2 binary to run the same
+cases under it. See [the agent `gh` wrapper on Bash 3.2](agent-fleets/fixgh.md).
 
 ### Real-time waits
 
@@ -684,13 +734,15 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - Use `getByText` only for content verification, not for clicking
 - `getByRole(role, { name })` in Playwright is a case-insensitive **substring** match. Pass `exact: true` for short names that can appear inside other labels: `{ name: 'Yes' }` also matches a button whose text ends in "yesterday" (PAN-4757).
 - E2E fixture timestamps that the UI renders as relative time (`5m ago`, `yesterday`) are computed from `Date.now()`, never hard-coded dates; a fixed date changes the rendered text as the calendar moves.
+- When a list sorts equal priorities by newest update, take one timestamp per snapshot. In `seedIssuePlaces`, compute `const updatedAt = minutesAgo(5)` before mapping the rows. After resolving overrides, use `issue: { updatedAt, ...chosen.issue }`. This preserves seed order across clock ticks and keeps explicit dates such as PAN-107's. Otherwise later rows can push PAN-120 past Loop's ten visible Todo rows.
 - Browser specs live in `tests/e2e/browser/<name>.slow.test.ts` and run serially in the `test-browser` CI job (PAN-4733). Each `openRoute()`/`page.goto` in a fresh browser context is a full load of the unbundled Vite dev app, about 5–7 s on a loaded CI runner, so give each route its own `it` and keep an `it` to at most three page loads within its 45 s budget (PAN-4767).
 - Every browser spec that starts its own Vite dev server takes three things (four with Tailwind) from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). A harness that runs Tailwind passes `harnessTailwindConfig` to `tailwindcss({ config })`. That config (`tests/e2e/fixtures/tailwind.config.js`) has absolute content globs. The frontend's own globs are relative to the cwd, so from the repo root they scan all of `src/` and the frontend's `node_modules`, and the first page load took 100 s locally and up to 300 s on CI (PAN-6532). `issue-tree.slow.test.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
 - The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port, never 3011, and accepts health only from its own child's PID, so specs can run under any Playwright worker count. If its child server still loses the port (`EADDRINUSE`), the fixture retries once on a fresh port with the same home. Passing `port` to `startIsolatedDashboard` (a restart on the same port) turns that retry off (PAN-4805).
 - A spec that closes `/ws/rpc` also calls `seedEmptySnapshot(page)` (`src/dashboard/frontend/tests/fixtures/snapshot-cache.ts`) before `goto`, or seeds its own `pan-snapshot-cache-v1` entry when it needs issues or agents in the store. `/popout/…` and `/team` pages do not need it: `BackendConnectionBoundary` does not wrap them (PAN-7049). Without a snapshot, one `/api/health` probe that misses its 3 s timeout, or two failed `/api/version` polls, make `BackendConnectionBoundary` replace the whole route with the first-load screen ("Can't reach the Overdeck server"), and the located elements detach. Before asserting fixture text, wait on the component's own load state, for example the Integrations panel's `data-state` (`loading`, `ready`, `error`, `idle`); do not rely on the default 5 s text wait (PAN-7000).
 - A route handler that proxies the real server never calls `route.fetch()` itself: it calls `fetchForRoute(route, read)` from `src/dashboard/frontend/tests/fixtures/route-teardown.ts` and returns without fulfilling when that gives `null`. A context made with `browser.newContext()` closes with `closeContextQuietly(context)`, and a `{ page }`-fixture spec calls `page.unrouteAll({ behavior: 'ignoreErrors' })` in `afterEach`. Otherwise a close while a handler is in flight throws `Request context disposed` or `Response has been disposed` and fails the test. ESLint rejects any `.fetch(` method call in `tests/**/*.spec.ts` except `route-teardown.spec.ts` (PAN-6626).
 - A spec that changes server state behind UI that is already open (a row menu, a dialog) keeps that change out of the reads its route handler serves, or the next list refetch re-renders the UI before the click lands. The conversation list refetches every 2 s while any row has a non-failed `forkStatus`, every 1 s while a session is spawning, and otherwise when the server announces a change, or every 10 s while it does not (`conversationListPollMs` in `src/dashboard/frontend/src/components/chat/sessionStartSignal.ts`). To prove the stale view survives a refetch, wait for one list request issued after the change (`page.waitForRequest`, then `.response()`) before clicking. Before clicking an item in a conversation row menu, hover the row, wait for `conversation-actions` to reach opacity 1, open the menu and assert it is visible: a click while the actions expand can scroll the list, and the open menu closes on scroll (PAN-6759).
-- A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
+- A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads (and `buildDrift.ts` asks again 5 s after a failed read), so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
+- A spec that waits until several routes have answered uses `recordRouteAnswers(page, names)` from `src/dashboard/frontend/tests/fixtures/route-answers.ts`, called before `goto`, and polls `missing()`. A wait that runs out then names each missing route and what was seen of it: never asked, no answer yet, a network error, a status, or an unreadable body (PAN-8257).
 - A spec that changes rows in the real server's conversation list fetches it with `fetchForRoute()`, which leaves out the page's list mark. Otherwise the server answers with the changed rows only (PAN-7177).
 - A spec that fakes the route of a status that the server pushes (`services/page-status.ts`: sync status, sound control, trackers and others) calls `pollStatusRoutes(page)` first (`tests/fixtures/page-status.ts`). Without it, the real server's combined answer replaces the fake.
 - A spec that changes its fake of an announced route later, or waits for the next read of one while nothing changes, also calls `pollStatusRoutes(page)`: the real server announces only its own changes, so without the call the page never reads that route again. The announced routes are in the table under "The Command Deck's own answers are announced" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md): the conversation list, scheduled messages, system health, machines, the GitHub App, conversation search, merge-train marks, the project list, session trees, the Flywheel status and stack health. A spec whose fake stays the same needs no call: the page reads the fake once and keeps it (PAN-7355).
@@ -732,10 +784,12 @@ Call `nextResponse` before the action that sends the request, then assert the UI
 
 More ready signals (PAN-7031):
 - For a request that a `page.goto` or `page.reload` causes, use `nextLoadResponse` (same file): it ignores the old page's polls. `isGet(pathname)` matches a read. The app shell reads `/api/registered-projects` when it mounts, so that read proves the shell is up.
+- The project list and the other queries of `lib/queryRecovery.ts` ask again by themselves after a failure. A spec that presses **Try again** holds the answer before the press, presses, checks a sign that only the press gives, and then releases the answer (PAN-8278).
 - For a WebSocket frame, a worker, a report or any other event, log it with `createEventLog` and wait with `until` (`tests/fixtures/event-log.ts`). `recordFrames(page)` logs `/ws/rpc` frames; call it before `goto`.
 - For UI that a page timer removes, drive the page's clock: `page.clock.install()` before `goto`, then `page.clock.runFor(ms)`.
 - To compare positions, read them together with `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`). A notice above the top bar can still come between two `boundingBox()` calls and move everything below it. The connection state moves nothing (PAN-7212); wait for it with `connectionSign` (`tests/fixtures/connection-sign.ts`).
 - A seeded conversation with no transcript stays on "Discovering conversation"; seed a transcript and wait for its text.
+- A press that opens Settings starts the load of its code file and its settings, which can take longer than 5 s on a busy runner. Wait with `nextResponse` for the read of the section, not for its text (PAN-8286). To look for such a delay locally (Linux), limit the run to one processor with `taskset -c 0`.
 
 After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.
 
@@ -744,6 +798,15 @@ For a swipe, send `Input.dispatchTouchEvent` over a CDP session (`touchStart`, `
 `page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
 
 A fix adds no new `timeout:` value; removing one is fine.
+
+A test that times something in God View calls `stopAurora(page)` first (`tests/fixtures/god-view.ts`, PAN-8264). The aurora, its WebGL background, is drawn in every frame, and Playwright lets Chromium draw it on the processor where there is no graphics card (CI). The page then draws a few frames a second, and the drawer can come more than 5 s after a click that hit.
+
+To look for such a delay locally (Linux), limit the whole run to two CPUs. CDP throttling slows only the page, not the process that draws WebGL:
+
+```bash
+cd src/dashboard/frontend
+taskset -c 0,1 npx playwright test tests/pan-8027-issue-drawer.spec.ts -g 'god-view-feed at 1440 px' --repeat-each=20 --workers=2
+```
 
 ### Counting the requests of an idle tab (PAN-7355)
 
@@ -871,14 +934,17 @@ a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts
 (works for opted-out specs too). `node scripts/run-playwright-ci.mjs --dry-run`
 prints the current selection as JSON without starting Playwright.
 
-CI runs the selection in four `test-e2e-shard (N/4)` jobs, each with its own
-dashboard server and `~/.overdeck` (PAN-7199). `--shard <i>/<n>` picks one
+CI runs the selection in six `test-e2e-shard (N/6)` jobs, each with its own
+dashboard server and `~/.overdeck` (PAN-7199). The matrix of `test-e2e-shard`
+in `.github/workflows/ci.yml` is the only place with the number: the job name,
+its command and the unit tests read it there. `--shard <i>/<n>` picks one
 group of whole spec files. The runner balances the groups by the seconds in
 `scripts/playwright-ci-durations.json`, longest spec first. A spec without a
-measurement weighs the mean, so a new spec needs no entry. When the shards
-drift apart, refresh the file from the job logs of a few green runs with
-`node scripts/ci/playwright-durations.mjs <log>...`. The check `test` is green only
-when every shard succeeded.
+measurement weighs the mean, so a new spec needs no entry. When a part takes
+more than 12 minutes, refresh the file from the job logs of a few green runs
+with `node scripts/ci/playwright-durations.mjs <log>...`; when that does not
+help, add a part to the matrix (PAN-8304). The check `test` is green only when
+every shard succeeded.
 
 A failed shard keeps what the page showed: the `error-context.md` of each
 failed spec, as the artifact `playwright-failures-<shard>-<attempt>`, for 7 days

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ALL_TOOLS } from '../../../../src/lib/mcp/server.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
+import { BOT_RULE_TOOLS, OWN_RULE_TOOLS } from '../../../../src/lib/mcp/tools-bot-rules.js';
 import { callTool, connectClient, fakeApi, resultJson, resultText } from './harness.js';
 
 const SCOPES = ['read:conversations', 'tell'];
@@ -264,5 +265,47 @@ describe('MCP schedule tools registered in ALL_TOOLS (PAN-4927 WI-7, epic AC-10)
       'update_scheduled',
       'delete_scheduled',
     ]);
+  });
+});
+
+describe('MCP tools for the rules of managed bots (PAN-8192)', () => {
+  const rule = { name: 'Report', trigger: { kind: 'daily', time: '09:00' }, task: 'Write it.' };
+
+  it('previews, saves, edits, changes and lists rules through the typed routes, and sends only the known fields', async () => {
+    const api = fakeApi({
+      'POST /api/managed-bots/mb_1/rules/preview': { status: 200, json: { preview: {} } },
+      'POST /api/managed-bots/mb_1/rules': { status: 201, json: { rule: { id: 'mbr_1' } } },
+      'POST /api/managed-bots/rules/mbr_1/change': { status: 200, json: { rule: { id: 'mbr_1' } } },
+      'GET /api/managed-bots/rules?bot=mb_1': { status: 200, json: { rules: [] } },
+      'GET /api/managed-bots/rules/mbr_1': { status: 200, json: { rule: {} } },
+    });
+    const client = await connectClient(api, ['read:state', 'tell'], false, BOT_RULE_TOOLS);
+    await callTool(client, 'save_bot_rule', { bot: 'mb_1', ...rule, preview: true });
+    await callTool(client, 'save_bot_rule', { bot: 'mb_1', ...rule, operationId: 'operation-1' });
+    await callTool(client, 'save_bot_rule', { bot: 'mb_1', rule: 'mbr_1', version: 1, task: 'More.', operationId: 'operation-2' });
+    await callTool(client, 'change_bot_rule', { rule: 'mbr_1', action: 'pause', version: 2, operationId: 'operation-3' });
+    await callTool(client, 'list_bot_rules', { bot: 'mb_1' });
+    await callTool(client, 'list_bot_rules', { rule: 'mbr_1' });
+    expect(api.calls).toEqual([
+      { method: 'POST', path: '/api/managed-bots/mb_1/rules/preview', body: rule },
+      { method: 'POST', path: '/api/managed-bots/mb_1/rules', body: { ...rule, operationId: 'operation-1' } },
+      { method: 'POST', path: '/api/managed-bots/rules/mbr_1/change', body: { task: 'More.', action: 'edit', version: 1, operationId: 'operation-2' } },
+      { method: 'POST', path: '/api/managed-bots/rules/mbr_1/change', body: { action: 'pause', version: 2, operationId: 'operation-3' } },
+      { method: 'GET', path: '/api/managed-bots/rules?bot=mb_1' },
+      { method: 'GET', path: '/api/managed-bots/rules/mbr_1' },
+    ]);
+  });
+
+  it('lets the session of a bot propose for itself only, and passes on that the operator has to confirm', async () => {
+    const api = fakeApi({
+      'POST /api/managed-bots/me/rules': { status: 201, json: { rule: { id: 'mbr_1', state: 'draft' } } },
+      'POST /api/managed-bots/rules/mbr_1/change': { status: 403, json: { error: 'The operator confirmed this rule.', code: 'confirmed-rule' } },
+    });
+    const session = await connectClient(api, ['read:state', 'tell'], true, OWN_RULE_TOOLS, true, false, true);
+    await callTool(session, 'propose_rule', { ...rule, bot: 'mb_2', project: 'secret', operationId: 'operation-1' });
+    expect(api.calls).toEqual([{ method: 'POST', path: '/api/managed-bots/me/rules', body: { ...rule, operationId: 'operation-1' } }]);
+    const refused = await callTool(session, 'pause_my_rule', { rule: 'mbr_1', version: 1, operationId: 'operation-2' });
+    expect(refused.isError).toBe(true);
+    expect(resultText(refused)).toContain('confirmed-rule');
   });
 });

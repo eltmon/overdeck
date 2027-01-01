@@ -28,9 +28,10 @@ import { Effect } from 'effect';
 
 import { withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
-import { createJiraTrackerForIssue, createTracker } from '../../../lib/tracker/factory.js';
+import { createTracker } from '../../../lib/tracker/factory.js';
 import { ISSUES_PER_REQUEST, readGitHubIssueBatch, type GitHubIssueRef } from '../../../lib/tracker/github-issue-batch.js';
-import type { Issue, IssueTracker, TrackerType } from '../../../lib/tracker/interface.js';
+import type { Issue, TrackerType } from '../../../lib/tracker/interface.js';
+import { trackerForIssue } from '../../../lib/tracker/issue-tracker.js';
 import type { LinearTracker } from '../../../lib/tracker/linear.js';
 import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
@@ -87,26 +88,6 @@ const turns = new Map<TrackerType, Promise<unknown>>();
 export function _resetIssueLookupsForTests(): void {
   for (const memo of [resolvedIssues, failedLookups, unanswered, inFlight.foreground, inFlight.background, holds, refused, turns]) memo.clear();
   changesWaitEnds = null;
-}
-
-/**
- * Build a tracker bound to the repo/project the issue belongs to.
- * createTracker({ type }) alone is not enough for trackers whose config is
- * per-repo: GitHub needs owner/repo (resolved from the issue prefix), and
- * without them the factory throws — which silently broke this fallback for
- * every GitHub-tracked issue (PAN-3659).
- */
-function trackerForIssue(issueId: string): IssueTracker | null {
-  const trackerType = resolveTrackerType(issueId);
-  if (!trackerType) return null;
-  if (trackerType === 'github') {
-    const resolution = resolveGitHubIssue(issueId);
-    if (!resolution.isGitHub) return null;
-    return createTracker({ type: 'github', owner: resolution.owner, repo: resolution.repo });
-  }
-  // PAN-5152: a Jira tracker is bound to the issue's project (key, site, status map).
-  if (trackerType === 'jira') return createJiraTrackerForIssue(issueId);
-  return createTracker({ type: trackerType });
 }
 
 /** One issue through its tracker door. Rejects when the tracker gives no answer. */

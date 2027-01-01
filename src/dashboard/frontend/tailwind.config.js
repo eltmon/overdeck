@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
@@ -199,5 +201,11 @@ export default {
   plugins: [
     require('@tailwindcss/typography'),
     require('@tailwindcss/container-queries'),
+    // PAN-8265 — the issue scrolls as a whole: in every window below 640 px, and in a shell that followQuestionRoom
+    // marks because a question leaves its tab too little room.
+    plugin(({ addVariant }) => addVariant('whole-scroll', [
+      '@media not all and (min-width: 640px)',
+      '&:where([data-whole-scroll], [data-whole-scroll] *)',
+    ])),
   ],
 };

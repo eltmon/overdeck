@@ -17,6 +17,7 @@ import {
 function targetText(trigger: TriggerRow): string {
   const target = trigger.target;
   if (target.kind === 'conversation') return `Messages conversation ${target.conversation}`;
+  if (target.kind === 'bot-rule') return 'Starts a rule of a managed bot';
   if (target.kind === 'jira') {
     const people = target.allowedActors.length;
     return `Runs Jira issues of ${target.projectKey} labelled ${target.startLabel} · ${people} ${people === 1 ? 'person' : 'people'}`;

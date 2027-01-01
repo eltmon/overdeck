@@ -1,0 +1,335 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:43:41.000Z",
+    "updated": "2026-12-31T17:46:21.249Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8207: Agents Directory: curated capability tags for local roles and remote agents, with registry import"
+  },
+  "plan": {
+    "id": "pan-8207",
+    "title": "Agents Directory: curated capability tags for local roles and remote agents, with registry import",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:43:41.000Z",
+    "updated": "2026-12-31T17:46:21.249Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8207",
+        "label": "PAN-8207",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8205",
+        "label": "Prerequisite PAN-8205",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8186",
+        "label": "Prerequisite PAN-8186",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-fleets"
+    ],
+    "narratives": {
+      "Problem": "Maintain one authoritative capability directory for all delegation targets. A card is descriptive evidence only. Reachability, authorization and specialization are independent.",
+      "Proposal": "Prerequisites: PAN-8205 (client), PAN-8186 (identity). Follow .pan/drafts/pan-8207.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "Do not publish a release or broaden credentials. Respect the original issue scope."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "catalog",
+          "expected": "An owner changes a local and a remote tag with attributable history. A renamed bot preserves the same ID.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Agents Directory: curated capability tags for local roles and remote agents, with registry import"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "catalog",
+            "criterion": "catalog.ac1"
+          }
+        },
+        {
+          "id": "import",
+          "expected": "Two identical imports produce one revision and keep manual tags. Removing a registry tag removes only the imported association.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Agents Directory: curated capability tags for local roles and remote agents, with registry import"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "import",
+            "criterion": "import.ac1"
+          }
+        },
+        {
+          "id": "discover",
+          "expected": "A matching CLI and MCP query returns the same visible set. A listed but unauthorized specialist shows why it is unavailable.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Agents Directory: curated capability tags for local roles and remote agents, with registry import"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "discover",
+            "criterion": "discover.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The shared contract and all exposed clients need identical access checks and field names in the first release. The additional trees contain documentation and skill references that describe the same behavior.",
+      "canonicalFilename": "2026-12-30-PAN-8207-agents-directory-curated-capability-tags-for-local-roles-and-remote-agents-with-registry-import.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "catalog",
+        "title": "Curate capability tags",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:43:41.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8207",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/agent-directory.ts",
+            "src/dashboard/server/services/agent-directory.ts",
+            "src/dashboard/server/services/agent-directory-external.ts",
+            "src/lib/fleet/tags-catalog.ts",
+            "src/lib/fleet/__tests__/tags-catalog.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/tags-catalog.test.ts"
+          ],
+          "expected_outputs": [
+            "An owner changes a local and a remote tag with attributable history. A renamed bot preserves the same ID.",
+            "The catalog test shows that an untrusted card adds no capability. An ungranted or offline agent is never selectable even if visible."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Index local roles, managed bots, registered specialists and published agents by canonical target ID and host. Reference the PAN-8186 bot record rather than making a second identity. Store normalized tags, revision, author, origin and before and after values. Require owner or operator grants, reject collisions and reserve write:<vendor> for PAN-8213. Seed descriptions only from cards. Keep inventory visibility separate from reachable and caller-authorized. Follow FR-1. In `src/lib/fleet/tags-catalog.ts` add `catalogTags`. Integrate with `packages/contracts/src/agent-directory.ts`, `src/dashboard/server/services/agent-directory.ts`, `src/dashboard/server/services/agent-directory-external.ts`. Cover both outcomes in `src/lib/fleet/__tests__/tags-catalog.test.ts`. See WI-1 of .pan/drafts/pan-8207.md."
+        },
+        "items": [
+          {
+            "id": "catalog.ac1",
+            "title": "An owner changes a local and a remote tag with attributable history. A renamed bot preserves the same ID.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog.ac2",
+            "title": "The catalog test shows that an untrusted card adds no capability. An ungranted or offline agent is never selectable even if visible.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import",
+        "title": "Synchronize a trusted registry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:43:41.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8207",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agent-directory.ts",
+            "src/lib/mcp/tools-sign-in.ts",
+            "src/lib/fleet/tags-import.ts",
+            "src/lib/fleet/__tests__/tags-import.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/tags-import.test.ts"
+          ],
+          "expected_outputs": [
+            "The import test shows that two identical imports produce one revision and keep manual tags. Removing a registry tag removes only the imported association.",
+            "The import test shows that duplicate names, reserved tags, invalid data or a network failure preserve the last accepted state with a visible reason."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Use an operator-approved registry URL and a bounded list of name, description and capabilities. Resolve names to unambiguous known identities. Quarantine unknown targets and invalid rows, report conflicts, preview changes and reconcile only registry-owned tags with an atomic version check. Do not auto-grant or auto-publish. Support explicit refresh and periodic conditional fetch with backoff. Follow FR-2. In `src/lib/fleet/tags-import.ts` add `importTags`. Integrate with `src/dashboard/server/routes/agent-directory.ts`, `src/lib/mcp/tools-sign-in.ts`. Cover both outcomes in `src/lib/fleet/__tests__/tags-import.test.ts`. See WI-2 of .pan/drafts/pan-8207.md."
+        },
+        "items": [
+          {
+            "id": "import.ac1",
+            "title": "The import test shows that two identical imports produce one revision and keep manual tags. Removing a registry tag removes only the imported association.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import.ac2",
+            "title": "The import test shows that duplicate names, reserved tags, invalid data or a network failure preserve the last accepted state with a visible reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "discover",
+        "title": "Find eligible agents by capability",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:43:41.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8207",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx",
+            "src/lib/mcp/server.ts",
+            "src/cli/index.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/tags-discover.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/tags-discover.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Agents/directory/__tests__/tags-discover.test.tsx"
+          ],
+          "expected_outputs": [
+            "A matching CLI and MCP query returns the same visible set. A listed but unauthorized specialist shows why it is unavailable.",
+            "A stale editor receives a revision conflict. A member cannot edit tags or discover a private agent through filtering."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add pan agents list --capability and list_agents with the same filters, caller-scoped results, display name, description, tag set, host, reachability and grant state. Add editing, conflict recovery and history to Agents Directory. Do not expose hidden target IDs through counts or error text. Follow FR-3. In `src/dashboard/frontend/src/components/Agents/directory/tags-discover.tsx` add `DiscoverTags`. Integrate with `src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx`, `src/lib/mcp/server.ts`, `src/cli/index.ts`. Cover both outcomes in `src/dashboard/frontend/src/components/Agents/directory/__tests__/tags-discover.test.tsx`. See WI-3 of .pan/drafts/pan-8207.md."
+        },
+        "items": [
+          {
+            "id": "discover.ac1",
+            "title": "A matching CLI and MCP query returns the same visible set. A listed but unauthorized specialist shows why it is unavailable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discover.ac2",
+            "title": "A stale editor receives a revision conflict. A member cannot edit tags or discover a private agent through filtering.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:43:41.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8207",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/agents-directory.mdx",
+            "cli/agent-commands.mdx",
+            "docs/agent-fleets/tags.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "reference/agents-directory.mdx shows how to curate capability tags with prerequisites, a refusal and a recovery path.",
+            "docs/agent-fleets/tags.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to curate capability tags in reference/agents-directory.mdx and cli/agent-commands.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/agent-fleets/tags.md record state ownership, authorization checks and the test evidence for catalog, import, discover. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "reference/agents-directory.mdx shows how to curate capability tags with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/agent-fleets/tags.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "catalog",
+        "to": "import",
+        "type": "blocks"
+      },
+      {
+        "from": "import",
+        "to": "discover",
+        "type": "blocks"
+      },
+      {
+        "from": "discover",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

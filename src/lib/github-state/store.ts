@@ -195,7 +195,7 @@ export class GitHubStateStore {
     if (!checks) return [];
     return [
       ...[...checks.runs.values()].filter((run) => isAdvisoryCheckName(run.name) === advisory)
-        .map(({ name, status, conclusion, startedAt, completedAt }) => ({ name, status, conclusion, startedAt, completedAt })),
+        .map(({ suiteId, name, status, conclusion, startedAt, completedAt }) => ({ suiteId, name, status, conclusion, startedAt, completedAt })),
       ...[...checks.statuses.values()].filter((status) => isAdvisoryCheckName(status.context) === advisory)
         .map(({ context, state, targetUrl }) => ({ context, state, ...(targetUrl ? { targetUrl } : {}) })),
     ];

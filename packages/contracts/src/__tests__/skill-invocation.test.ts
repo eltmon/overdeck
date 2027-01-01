@@ -23,6 +23,12 @@ describe("leadingSkillToken (PAN-7868)", () => {
     expect(message.slice(token!.start, token!.end)).toBe("/docx")
   })
 
+  it("skips the lines of files uploaded on Windows", () => {
+    const message = '@"C:/Users/Jörg Test/a.png"\n@C:/Users/me/c.txt\n/review it'
+    expect(leadingSkillToken(message)?.name).toBe("review")
+    expect(rewriteLeadingSkill(message, "dollar")).toBe('@"C:/Users/Jörg Test/a.png"\n@C:/Users/me/c.txt\n$review it')
+  })
+
   it("skips the blank line a removed image leaves behind", () => {
     expect(leadingSkillToken("@/home/me/c.txt\n\n/docx go")?.name).toBe("docx")
   })

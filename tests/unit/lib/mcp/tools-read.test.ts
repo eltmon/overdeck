@@ -147,6 +147,18 @@ describe('MCP read tools (PAN-4649 W-5)', () => {
     expect((result.content[1] as { text: string }).text).toContain('in 10 indexed transcript chunks from 2 transcripts');
   });
 
+  it('PAN-2649: search_conversations names the harnesses it could not fully search, beside hits and without hits', async () => {
+    const text = "Not fully searched: Pi (folder can't be read).";
+    const contentFor = async (conversations: unknown[]) => {
+      const api = fakeApi({ 'GET /api/palette/search?q=cache&limit=20': { status: 200, json: { conversations, conversationCoverage: { text, missing: [] } } } });
+      return callTool(await connectClient(api, SCOPES), 'search_conversations', { query: 'cache' });
+    };
+    const found = await contentFor([{ conversationId: 'conv-b' }]);
+    expect(JSON.parse(resultText(found))).toHaveLength(1);
+    expect(found.content.slice(1)).toEqual([{ type: 'text', text }]);
+    expect((((await contentFor([])).content[1]) as { text: string }).text).toContain(text);
+  });
+
   it('PAN-3771: zero hits with no conversationIndex gives the bare no-match sentence', async () => {
     const api = fakeApi({
       'GET /api/palette/search?q=zzqqxx&limit=20': { status: 200, json: { conversations: [] } },

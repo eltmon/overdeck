@@ -7,11 +7,17 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
-const tmux = vi.hoisted(() => ({ sessions: [] as string[], commands: [] as string[] }));
+import * as gitBash from '../../../../lib/windows/git-bash.js';
+
+const tmux = vi.hoisted(() => ({ sessions: [] as string[], commands: [] as string[], envs: [] as unknown[] }));
 vi.mock('../../../../lib/tmux.js', async () => {
   const { Effect } = await import('effect');
   return {
-    createSession: (name: string, _cwd: string, command: string) => Effect.sync(() => { tmux.sessions.push(name); tmux.commands.push(command); }),
+    createSession: (name: string, _cwd: string, command: string, options: { env: unknown }) => Effect.sync(() => {
+      tmux.sessions.push(name);
+      tmux.commands.push(command);
+      tmux.envs.push(options.env);
+    }),
     sessionExists: () => Effect.succeed(true),
     listSessionNames: () => Effect.succeed(tmux.sessions),
   };
@@ -45,5 +51,15 @@ describe('startAuthTerminal', () => {
     expect(reauth.existing).toBeUndefined();
     expect(reauth.sessionName).not.toBe(sessionName);
     expect(tmux.commands.at(-1)).toMatch(/^codex login/);
+  });
+
+  it('names the Git Bash that Overdeck found on Windows, and nothing on another system (PAN-8132)', async () => {
+    await startAuthTerminal('claude auth login --claudeai');
+    expect(tmux.envs.at(-1)).toEqual({ PATH: process.env.PATH });
+
+    const programEnv = { CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Git\\bin\\bash.exe' };
+    vi.spyOn(gitBash, 'claudeProgramEnv').mockResolvedValueOnce(programEnv);
+    await startAuthTerminal('claude auth login --claudeai');
+    expect(tmux.envs.at(-1)).toEqual({ PATH: process.env.PATH, ...programEnv });
   });
 });

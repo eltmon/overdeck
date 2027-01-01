@@ -13,7 +13,7 @@
  */
 import { access, appendFile, mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix, win32 } from 'node:path';
 
 import { findExecutableOnPath, panCliShimDir } from './pan-cli-shim.js';
 import { detectShell, type Shell } from './shell.js';
@@ -41,12 +41,13 @@ export type PanShellPathResult =
 const NODE_MODULES_BIN_RE = /(^|[\\/])node_modules[\\/]\.bin[\\/]?$/;
 
 /** PATH without segments that end in node_modules/.bin. */
-export function persistentPathEnv(pathEnv: string | undefined): string {
+export function persistentPathEnv(pathEnv: string | undefined, platform: NodeJS.Platform = process.platform): string {
   if (!pathEnv) return '';
+  const { delimiter } = platform === 'win32' ? win32 : posix;
   return pathEnv
-    .split(':')
+    .split(delimiter)
     .filter((segment) => !NODE_MODULES_BIN_RE.test(segment))
-    .join(':');
+    .join(delimiter);
 }
 
 /** `export PATH="$PATH:<shimDir>"`: the line shown to a person. */

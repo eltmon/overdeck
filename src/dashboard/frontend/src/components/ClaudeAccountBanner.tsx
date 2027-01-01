@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { decisionSubjectPath, navigateToDecisionSubject, type DecisionSubjectTarget } from '../lib/navigateToDecision';
 import { usePageStatusPolling } from '../lib/pageStatusPush';
-import { openPath } from './home/advanced/homeLinks';
+import { openPath } from './home/homeLinks';
 import { TAB_PATHS } from '../App/routes';
 
 /**
- * ClaudeAccountBanner (PAN-6352) — shown while any live Claude Code pane is
- * still on the sign-in Overdeck launched it under, after a later `/login`
- * switched to another account. GET /api/plan-usage/accounts/stranded is the
- * same detection the Move action re-reads before acting; this just surfaces
+ * ClaudeAccountBanner (PAN-6352) — shown while Claude Code has refused the
+ * newest turn of any live pane because it belongs to another account than the
+ * current sign-in. A session that was only started on the old account is not
+ * listed: it takes the new sign-in by itself (PAN-8182).
+ * GET /api/plan-usage/accounts/stranded is the same detection the Move action
+ * re-reads before acting; this just surfaces
  * it so the operator does not have to grep transcripts to find it. PAN-6359:
  * each listed row links to its conversation, its issue, or the agent's own
  * conversation. PAN-6362: renders as the app bar's `Old account · N`
@@ -20,7 +22,7 @@ import { TAB_PATHS } from '../App/routes';
  */
 
 export type StrandedKind = 'conversation' | 'work' | 'plan' | 'review' | 'test' | 'uat' | 'runner' | 'agent';
-export type StrandedReason = 'launched-on-old-account' | 'refused' | 'move-failed';
+export type StrandedReason = 'refused' | 'move-failed';
 
 export interface StrandedSession {
   key: string;
@@ -30,10 +32,8 @@ export interface StrandedSession {
   conversationId: number | null;
   agentId: string | null;
   reason: StrandedReason;
-  busy: boolean;
   lastError: string | null;
   live: boolean;
-  queued: boolean;
 }
 
 export interface StrandedSessionsStatus {
@@ -44,7 +44,6 @@ export interface StrandedSessionsStatus {
 
 export interface MoveStrandedResult {
   moved: string[];
-  busy: string[];
   gone: string[];
   failed: { key: string; error: string }[];
 }
@@ -58,10 +57,7 @@ function sessionRowLabel(session: StrandedSession): string {
 }
 
 function sessionRowStatus(session: StrandedSession): string | null {
-  if (session.lastError) return `failed: ${session.lastError}`;
-  if (session.queued) return 'busy — moves when idle';
-  if (session.busy) return 'busy';
-  return null;
+  return session.lastError ? `failed: ${session.lastError}` : null;
 }
 
 /** Where a row opens (PAN-6359): its conversation, its agent's issue, or the agent's own conversation pane. Null: the Agents page. */
@@ -92,7 +88,6 @@ function openStrandedSession(event: MouseEvent<HTMLAnchorElement>, session: Stra
 function moveResultMessage(result: MoveStrandedResult): string {
   const parts: string[] = [];
   if (result.moved.length > 0) parts.push(`moved ${result.moved.length}`);
-  if (result.busy.length > 0) parts.push(`${result.busy.length} busy`);
   if (result.failed.length > 0) parts.push(`${result.failed.length} failed`);
   if (result.gone.length > 0) parts.push(`${result.gone.length} already gone`);
   return parts.length > 0 ? `Account move: ${parts.join(', ')}.` : 'No sessions needed to move.';
@@ -100,17 +95,17 @@ function moveResultMessage(result: MoveStrandedResult): string {
 
 /**
  * PAN-6360: the banner is passive. Each session moves the next time it is
- * used (a composer send, a `pan tell`, a resume, or a refusal). "Move now"
- * moves one row and "Move all now" is a secondary action.
+ * used (a composer send, a `pan tell` or a resume). "Move now"
+ * moves one row; nothing here moves several sessions at once (PAN-8182).
  */
 function bannerText(count: number): string {
   return count === 1
-    ? '1 session is on the old account. It moves the next time it is used.'
-    : `${count} sessions are on the old account. Each moves the next time it is used.`;
+    ? '1 session is blocked on the old account. It moves the next time it is used.'
+    : `${count} sessions are blocked on the old account. Each moves the next time it is used.`;
 }
 
 function useStrandedSessions() {
-  /** `'all'`, one row's key, or null when no move is running. */
+  /** The key of the row being moved, or null when no move is running. */
   const [moving, setMoving] = useState<string | null>(null);
 
   const { data: status, refetch } = useQuery({
@@ -125,36 +120,37 @@ function useStrandedSessions() {
 
   const sessions = status?.sessions ?? [];
 
-  const move = async (key: string | null) => {
+  const moveOne = async (key: string) => {
     // No try/finally: the React Compiler cannot lower a TryStatement with a
     // finally clause, so moving/refetch run unconditionally after try/catch instead.
-    setMoving(key ?? 'all');
+    setMoving(key);
     try {
-      const res = await fetch('/api/plan-usage/accounts/move-stranded', key === null
-        ? { method: 'POST' }
-        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys: [key] }) });
+      const res = await fetch('/api/plan-usage/accounts/move-stranded', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keys: [key] }),
+      });
       const body = await res.json().catch(() => ({})) as Partial<MoveStrandedResult> & { error?: string };
       if (res.status === 409) {
         toast.error(body.error ?? 'A move is already running');
       } else if (!res.ok) {
-        toast.error(body.error ?? `Could not move stranded sessions (${res.status})`);
+        toast.error(body.error ?? `Could not move the session (${res.status})`);
       } else {
         toast.success(moveResultMessage(body as MoveStrandedResult));
       }
     } catch {
-      toast.error('Could not move stranded sessions');
+      toast.error('Could not move the session');
     }
     setMoving(null);
     await refetch();
   };
 
-  return { sessions, moving, moveAll: () => move(null), moveOne: (key: string) => move(key) };
+  return { sessions, moving, moveOne };
 }
 
-function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigate }: {
+function StrandedSessionList({ sessions, moving, onMoveOne, onNavigate }: {
   sessions: StrandedSession[];
   moving: string | null;
-  onMoveAll: () => void;
   onMoveOne: (key: string) => void;
   onNavigate: () => void;
 }) {
@@ -165,7 +161,7 @@ function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigat
         <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>{bannerText(count)}</span>
       </p>
-      <ul className="mb-3 flex max-h-64 flex-col gap-1 overflow-y-auto text-xs">
+      <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto text-xs">
         {sessions.map((session) => {
           const rowStatus = sessionRowStatus(session);
           return (
@@ -192,21 +188,12 @@ function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigat
           );
         })}
       </ul>
-      <button
-        type="button"
-        onClick={onMoveAll}
-        disabled={moving !== null}
-        className="flex w-full items-center justify-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2 py-1.5 text-xs font-medium text-warning-foreground transition-colors hover:border-warning disabled:opacity-50"
-      >
-        {moving === 'all' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
-        {moving === 'all' ? 'Moving…' : 'Move all now'}
-      </button>
     </>
   );
 }
 
 export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }) {
-  const { sessions, moving, moveAll, moveOne } = useStrandedSessions();
+  const { sessions, moving, moveOne } = useStrandedSessions();
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -235,7 +222,7 @@ export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }
   if (sessions.length === 0) return null;
   const count = sessions.length;
   const list = (onNavigate: () => void) => (
-    <StrandedSessionList sessions={sessions} moving={moving} onMoveAll={() => void moveAll()} onMoveOne={(key) => void moveOne(key)} onNavigate={onNavigate} />
+    <StrandedSessionList sessions={sessions} moving={moving} onMoveOne={(key) => void moveOne(key)} onNavigate={onNavigate} />
   );
 
   if (variant === 'section') {
@@ -255,7 +242,7 @@ export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="claude-account-popover"
-        title={`${count} session${count === 1 ? ' is' : 's are'} still on the old Claude account. Click to see them.`}
+        title={`${count} session${count === 1 ? ' is' : 's are'} blocked on the old Claude account. Click to see them.`}
         className="chrome-control inline-flex items-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:border-warning"
         data-testid="claude-account-chip"
       >

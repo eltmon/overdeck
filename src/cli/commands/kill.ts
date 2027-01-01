@@ -12,6 +12,9 @@ import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { appendOperatorInterventionEvent } from '../../lib/operator-interventions.js';
 import { AGENTS_DIR } from '../../lib/paths.js';
+import { isWorkerId } from '../../lib/agents/worker/ids.js';
+import { isFollowedHere, readRemoteStandIn } from '../../lib/agents/worker/remote-standin.js';
+import { callDashboard, errorText } from './dashboard-call.js';
 
 interface KillOptions {
   force?: boolean;
@@ -66,6 +69,18 @@ async function hasLivePane(agentId: string): Promise<boolean> {
   }
 }
 
+/** PAN-8205: a task at an external agent has no pane; the dashboard follows it and asks the agent to cancel it. */
+async function stopExternalRun(id: string): Promise<string> {
+  try {
+    const response = await callDashboard(`/api/workers/${encodeURIComponent(id)}/stop`, { method: 'POST', body: {}, signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) return chalk.yellow(`  ${id}: not stopped: ${await errorText(response)}`);
+    const { stopped } = await response.json() as { stopped?: boolean };
+    return stopped ? chalk.green(`  ${id}: stopped`) : chalk.gray(`  ${id}: it had ended before`);
+  } catch (error) {
+    return chalk.yellow(`  ${id}: not stopped, the dashboard did not answer: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export async function killCommand(id: string, options: KillOptions): Promise<void> {
   let issueId: string;
   let agentIds: string[];
@@ -108,6 +123,14 @@ export async function killCommand(id: string, options: KillOptions): Promise<voi
   let killedAny = false;
 
   for (const agentId of agentIds) {
+    const receipt = isWorkerId(agentId) ? await readRemoteStandIn(agentId) : null;
+    if (receipt && isFollowedHere(receipt)) {
+      if (receipt.state === 'running') {
+        // No agent of this computer ended, so the workspace's containers stay.
+        console.log(await stopExternalRun(agentId));
+      }
+      continue;
+    }
     // Remote (fly.io) agents persist remote-state.json, not state.json —
     // without this fallback the remote teardown branch below never fires.
     const state = (getAgentState(agentId) ?? loadRemoteAgentState(agentId)) as any;
