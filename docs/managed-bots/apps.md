@@ -39,6 +39,7 @@ another case, so look at them first with a real account:
 | Google | Whether the file picker for desktop apps gives back `state`, and takes PKCE. Without `state` the sign-in for **Chosen files** is refused as foreign. |
 | Google | The class of the two `calendar.events.owned` scopes. Google shows it beside the scope on the page of the consent screen. |
 | Composio | The names of the marks on tools (`readOnlyHint`, `destructiveHint`). Without them every tool asks each time. |
+| Composio | Whether a 403 at the call of a tool is about that tool. Overdeck takes it so, and the connection goes on. |
 | Composio | The list and the deletion of webhook subscriptions, and the form of `GET /webhook_subscriptions`. |
 
 ## Who receives which data
@@ -61,7 +62,7 @@ Telemetry gets the name of the MCP tool `ask_for_account` and nothing of an acco
 | --- | --- | --- |
 | The Google client, the Composio key | `<OVERDECK_HOME>/secrets/apps/google` and `composio`, written by `src/lib/overdeck/managed-bot-app-secrets.ts` | Mode 0600, for all bots of this computer. `secrets/` is on the read-deny list of isolated agents. |
 | The sign-in of one connection | `<OVERDECK_HOME>/secrets/apps/<connection>` | The refresh token of Google. The short token is only in memory. Composio keeps its sign-ins itself. |
-| `managed_bot_apps` | `src/lib/overdeck/managed-bot-app-records.ts` | Bot, project, kind, access, account, limits, state. `epoch` grows when it reaches more. `cursor` says how far its events were taken. |
+| `managed_bot_apps` | `src/lib/overdeck/managed-bot-app-records.ts` | Bot, project, kind, access, account, limits, state. `epoch` grows when it reaches more. `cursor` says how far its events were taken. For Composio it names the account of an open sign-in, and the accounts that are still to be deleted there. |
 | `managed_bot_app_history` | the same | Each change with its operation id, without names of labels or files. |
 | `managed_bot_app_drafts` | the same | Ids of the drafts that the bot wrote. It can send no other one. |
 | `managed_bot_app_accounts` | the same | Which connection an account of a tool grant belongs to. |
@@ -89,7 +90,7 @@ A call of a tool passes these checks, each at the time of the call:
 2. The vendor has no other owner ([One writer for a vendor](../agent-fleets/owner.md)). Google counts as `google`. A toolkit of Composio counts as the vendor behind it
    (`vendorOfToolkit`) and as Composio. For a program of this computer, its name, command, arguments and the names of its variables count. The two Google accesses that only read need no owner.
 3. `prepare` looks the target up and refuses what is outside the limits. It gives the step its real arguments: the mail as Gmail has it, the event before and after, the text around a change, who can
-   open the file. The operator reads those.
+   open the file. The operator reads those. The description of an event is shown with its markup, and a mail with the addresses behind its links, because the words of a link can name another address.
 4. `revision` names that state, with the recipients or readers in it. It is computed again before the call, and another one ends the step.
 5. The call does what was shown. A mail goes out as the bytes that were read. A document is written with `requiredRevisionId`, an event with its etag.
 6. A time-out after a write is `unknown`, and Overdeck does not repeat it.
@@ -100,7 +101,8 @@ An error has a code and no word of the request or the answer. What goes to the A
 
 | What you see | What happened | What to do |
 | --- | --- | --- |
-| `signed-out` | The service refused the sign-in. Only this connection stands still. | **Sign in again** with the same account. Its grants count again. |
+| `signed-out` | The service refused the sign-in. Only this connection stands still. | **Sign in again** with the same account. At Google its grants count again. At Composio each tool is allowed again, because Composio does not say whose account it is; the events are made anew for the new account, and the old account is deleted there. |
+| The note that Composio did not make the events | The new sign-in works, but a trigger could not be made for it. The list of events is empty now. | Name the events again. |
 | `other-account` | Somebody signed in with another account. | Sign in with the first one, or disconnect and connect the other. |
 | `scope-missing`, `scope-more` | Google gave less or more than was asked for. Nothing was kept. | Check each box. For more: take the access of the client away at Google, then start again. |
 | `no-client`, `no-key` | Nothing is saved for the service. | Save it under **Services**. |
@@ -110,7 +112,7 @@ An error has a code and no word of the request or the answer. What goes to the A
 | `webhook-taken` | The Composio project has a webhook already. | Use another project for Overdeck. |
 | `stale-version` | Another window changed the connection. | Look at it again. |
 | A step is `unknown` | The call went out and no answer came. | Look at the service first. |
-| The note about mail that could not be counted | The cursor was too old for Gmail (HTTP 404). Overdeck goes on from now. | Look at the mail of that time. |
+| The note about mail that could not be counted | The cursor was too old for Gmail (HTTP 404). Overdeck goes on from now. The note goes after a week. | Look at the mail of that time. |
 
 ## Code
 
