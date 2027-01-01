@@ -177,8 +177,8 @@ export type AgentDirectoryResponse = typeof AgentDirectoryResponse.Type
 export const DelegationTargetKind = Schema.Literals(["role", "bot", "a2a"])
 export type DelegationTargetKind = typeof DelegationTargetKind.Type
 
-/** Who a tag or a description comes from. `card` and `profile` give descriptions only, never a tag. */
-export const TargetOrigin = Schema.Literals(["operator", "registry", "card", "profile"])
+/** Who a tag or a description comes from. `card` and `profile` give descriptions only, never a tag. `assignment` gives `write:<vendor>` only (PAN-8213). */
+export const TargetOrigin = Schema.Literals(["operator", "registry", "card", "profile", "assignment"])
 export type TargetOrigin = typeof TargetOrigin.Type
 
 export const TargetReachability = Schema.Literals(["reachable", "connecting", "unreachable", "not-linked"])
@@ -186,7 +186,7 @@ export type TargetReachability = typeof TargetReachability.Type
 
 export const TargetTag = Schema.Struct({
   tag: Schema.String,
-  /** `operator`, `registry` or both. */
+  /** `operator`, `registry` or both; `assignment` alone for `write:<vendor>`. */
   origins: Schema.Array(TargetOrigin),
 })
 export type TargetTag = typeof TargetTag.Type
@@ -262,6 +262,58 @@ export const TargetChange = Schema.Struct({
   after: TargetValues,
 })
 export type TargetChange = typeof TargetChange.Type
+
+/** What a key can do at its vendor. `read`: the vendor itself refuses every write with it. */
+export const VendorAccess = Schema.Literals(["read", "write"])
+export type VendorAccess = typeof VendorAccess.Type
+
+/** `draining`: nobody writes until the writes of the old owner have ended. `free`: nobody owns it, and no rule holds. */
+export const VendorOwnerState = Schema.Literals(["active", "draining", "free"])
+export type VendorOwnerState = typeof VendorOwnerState.Type
+
+export const VendorOwnerParty = Schema.Struct({ id: Schema.String, name: Schema.String })
+export type VendorOwnerParty = typeof VendorOwnerParty.Type
+
+/** The one agent that writes at a vendor for an account, whatever the project (PAN-8213). It never holds a key. */
+export const VendorOwnership = Schema.Struct({
+  /** The one id of the vendor, as in `write:<vendor>`. */
+  vendor: Schema.String,
+  label: Schema.String,
+  account: Schema.String,
+  state: VendorOwnerState,
+  /** Goes up with each change. Another revision voids every grant of before. */
+  revision: Schema.Number,
+  /** While it drains, the old one. */
+  owner: Schema.NullOr(VendorOwnerParty),
+  next: Schema.NullOr(VendorOwnerParty),
+  /** How many connected keys it has. Without one for reading, other agents get none. */
+  writeKeys: Schema.Number,
+  readKeys: Schema.Number,
+  changedAt: Schema.String,
+})
+export type VendorOwnership = typeof VendorOwnership.Type
+
+/** A connected server with a key, for the operator to say which account it belongs to. */
+export const VendorConnection = Schema.Struct({
+  projectKey: Schema.String,
+  /** The name it has in the project. */
+  name: Schema.String,
+  host: Schema.String,
+  /** Every vendor it can stand for, by its address and by its name. */
+  vendors: Schema.Array(Schema.String),
+  /** The account that has this key already. */
+  account: Schema.NullOr(Schema.Struct({ vendor: Schema.String, account: Schema.String, access: VendorAccess })),
+})
+export type VendorConnection = typeof VendorConnection.Type
+
+/** `GET /api/agent-directory/vendors`, for the operator only. */
+export const VendorOwnersResponse = Schema.Struct({
+  ownerships: Schema.Array(VendorOwnership),
+  connections: Schema.Array(VendorConnection),
+  /** The bots of this computer, which alone can own an account. */
+  bots: Schema.Array(VendorOwnerParty),
+})
+export type VendorOwnersResponse = typeof VendorOwnersResponse.Type
 
 export const RegistryIssueCode = Schema.Literals([
   // The row changed nothing, and what was imported for its target before stays.

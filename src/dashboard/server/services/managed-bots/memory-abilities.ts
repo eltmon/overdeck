@@ -374,7 +374,7 @@ function projectRoot(projectKey: string): string | null {
 }
 
 /** The https servers of the project and of the skill packs that are on for it, with their credentials filled in. */
-async function connectedServers(projectKey: string): ReturnType<ManagedBotAbilitiesDeps['servers']> {
+export async function connectedServers(projectKey: string): ReturnType<ManagedBotAbilitiesDeps['servers']> {
   const cwd = projectRoot(projectKey);
   if (!cwd) return { servers: [], problems: [] };
   // The two resolvers explain what they leave out, and never write a value into it.

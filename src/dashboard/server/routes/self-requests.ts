@@ -29,6 +29,8 @@
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
+import { ownedVendorRefusal } from '../../../lib/fleet/owner-assign.js';
+import { canonicalVendor, vendorsNamedIn } from '../../../lib/fleet/owner-vendors.js';
 import { hasLocalLink, localLinkRefusal, publicAddress } from '../../../lib/local-links.js';
 import { jsonResponse } from '../http-helpers.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
@@ -127,7 +129,10 @@ function machineLinkWaitAnswer(view: AgentRequestView): Record<string, unknown> 
   return { requestId: view.id, status: view.status };
 }
 
-/** `POST /api/self/secret-requests` with `{ name, prompt, url?, timeoutMs? }`. `url` is the public page that shows the secret (PAN-7838). */
+/**
+ * `POST /api/self/secret-requests` with `{ name, prompt, url?, timeoutMs? }`. `url` is the public page that shows the secret (PAN-7838).
+ * A key for a vendor that has one writer (PAN-8213), by its name or its page, answers 409 `vendor-owned`.
+ */
 export function handleSecretRequestCreate(
   credential: DashboardCredential | null,
   bodyText: string,
@@ -162,6 +167,10 @@ export function handleSecretRequestCreate(
     }
     timeoutMs = rawTimeout;
   }
+
+  const keyOf = url === undefined ? null : canonicalVendor(url);
+  const owned = ownedVendorRefusal([...vendorsNamedIn(name), ...(keyOf === null ? [] : [keyOf])]);
+  if (owned !== null) return { status: 409, body: { error: owned, code: 'vendor-owned' } };
 
   const created = (deps.requests ?? agentRequests).createSecret(caller, { name, prompt, timeoutMs, label: requestLabel(caller), ...(url === undefined ? {} : { url }) });
   if (!created.ok) return { status: 429, body: TOO_MANY };

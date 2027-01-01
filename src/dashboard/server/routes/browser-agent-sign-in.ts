@@ -13,6 +13,8 @@
  * (`beforeBrowser`): a plain link needs neither the agent's browser use nor a tab. The other two take only a person's session (`isPersonCredential`): an
  * agent outside the sandbox can read the internal token, and must not end its own sign-in.
  *
+ * A site whose vendor has one writer (PAN-8213) gets no sign-in from any agent: the session could write there.
+ *
  * No answer names more of the page than the agent gave itself (NFR-1): of the tab's address only
  * the origin is stored, and of `doneUrl` only its origin and path. A `url` is stored whole, because
  * the page needs its query, so no log line and no activity entry may hold it.
@@ -27,6 +29,8 @@ import { BrowserAgentError } from '../../../lib/browser/agent-refs.js';
 import { ownSignInMessage, type OwnSignInOutcome } from '../../../lib/browser/sign-in/own.js';
 import { ServerBrowser } from '../../../lib/browser/server-browser.js';
 import { signInMessage } from '../../../lib/browser/sign-in/watch.js';
+import { ownedVendorRefusal } from '../../../lib/fleet/owner-assign.js';
+import { canonicalVendor, vendorsNamedIn } from '../../../lib/fleet/owner-vendors.js';
 import { hasLocalLink, localLinkRefusal, publicAddress } from '../../../lib/local-links.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -108,6 +112,12 @@ export function signInOwner(
   };
 }
 
+/** The refusal for a site whose vendor belongs to one agent, by its name and by every address that is known. */
+function vendorRefusal(site: string, addresses: ReadonlyArray<string | null>): AgentAnswer | null {
+  const message = ownedVendorRefusal([...vendorsNamedIn(site), ...addresses.map(canonicalVendor).filter((vendor): vendor is string => vendor !== null)]);
+  return message === null ? null : { status: 409, body: { error: 'vendor_owned', message } };
+}
+
 const fieldsOf = (body: unknown) => (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
 
 const next = (requestId: string) => ({ tool: 'sign_in_wait', arguments: { requestId } });
@@ -145,6 +155,8 @@ const createOwn: BeforeBrowser = async ({ caller: anyCaller, body }) => {
   }
   const site = textField(input.site, 'site', SIGN_IN_SITE_MAX_LENGTH);
   const reason = textField(input.reason, 'reason', SIGN_IN_REASON_MAX_LENGTH);
+  const owned = vendorRefusal(site, [address.url]);
+  if (owned) return owned;
   const created = agentRequests.createOwnSignIn(signInOwner(caller), { site, reason, label: caller.label, url: address.url });
   if (!created.ok) return TOO_MANY;
   ownSignIns.resume();
@@ -174,6 +186,8 @@ const create: Operation = async ({ caller: anyCaller, runtime, body }) => {
   }
   const startOrigin = pageOrigin(snapshot);
   if (startOrigin === null) return NO_PAGE;
+  const owned = vendorRefusal(site, [startOrigin, doneUrl]);
+  if (owned) return owned;
 
   const created = agentRequests.createSignIn(owner, { site, reason, label: caller.label, tabId, startOrigin, doneUrl, why });
   if (!created.ok) return TOO_MANY;
