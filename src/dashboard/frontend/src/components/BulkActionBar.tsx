@@ -12,6 +12,7 @@ export function BulkActionBar({ count, onCloseOut, onCancel }: BulkActionBarProp
 
   return (
     <div
+      inert={!visible}
       className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 ease-out ${
         visible
           ? 'translate-y-0 opacity-100 pointer-events-auto'
