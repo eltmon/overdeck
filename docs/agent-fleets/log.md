@@ -36,6 +36,7 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
    database, also a success up to a day after a reported failure, marks a dead worker `lost` or `stopped`, and deletes what is over.
 
 `refuse` closes a row that got no worker. It leaves the row of a launched local worker alone, whichever door calls it, because the worker runs. Before `admit` the outcome is `refused`, after it `failed`, `rejected` or `unknown-delivery`.
+A step of a [playbook](./playbooks.md) has `playbook` in its row: the id, the version, the run and the step. `?playbookRun=` reads the rows of one run. Only the service of the playbooks sets it, never a body.
 The same request within `RETRY_JOIN_MS` after a refusal reopens its row; the fingerprint covers the caller, issue, target, capabilities and task.
 Reopening sets route, target and selection back to the request and clears `reason`. How the earlier try ended stays in `decisions`, and its decision by capabilities in `selection.earlier` (the last five).
 

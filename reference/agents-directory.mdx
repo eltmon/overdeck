@@ -197,6 +197,8 @@ pan worker run --issue PAN-42 --model glm-5.4 --read-only --prompt "List every c
 3. When the worker reports, the row says **Done**, **Failed** or **Needs an answer**. When it reports again after a failure
    or an answer, the same row changes; none is added.
 
+The jobs of one run of a [playbook](/configuration/fleet-playbooks) stand together, in the order of its steps and with its version.
+
 Click a row for the rest: the issue, how the target was chosen and what was passed over, capabilities,
 time, tokens, cost, and **Open the worker**, which goes to its transcript or reply in History.
 

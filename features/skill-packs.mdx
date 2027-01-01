@@ -181,6 +181,20 @@ skills:
 
 See `skills.pack_groups` in [Skill settings](/configuration/skills) for the format.
 
+### Playbooks in a pack
+
+A pack can bring [playbooks](/configuration/fleet-playbooks): jobs in several steps, each for an agent with the right capabilities. They count where the whole pack is turned on. A value for a single skill does not bring them.
+
+If you write a pack:
+
+- Put each playbook into a folder `playbooks` at the root of the pack, as one `.yaml` or `.yml` file. For a pack with a plugin root, the folder is inside that root.
+- Name capabilities, such as `mobile-qa`, and not agents. Your users have other agents than you. Write into the README of the pack which tags it needs, because a tag that nobody has is an error for them.
+- Give the playbook an `id` that others will not use, for example with the name of the pack in front.
+- Write no password, no address of your own computer and no link to a file outside the folder. Overdeck does not follow such links.
+
+A playbook from a pack gives no rights. It starts nothing by itself, it cannot approve a step, and each step needs the access of whoever starts it. Overdeck reads it at the commit that you trusted, and shows that pack and commit as its origin. An update of the
+pack to another commit is another version. A pack of npm packages brings no playbooks.
+
 ## Trust and safety
 
 ### Adding a pack
@@ -232,7 +246,7 @@ An agent adds packs through the Overdeck MCP tools `list_skill_packs`, `preview_
 
 ### What is not applied
 
-Overdeck mounts skill directories only. If a pack also carries hooks, commands, agents, context injection, git hooks, or scripts, the preview and the dashboard list them as **Not applied**, and none of them reach the agent. Scripts inside a skill directory are copied with the skill but never run by Overdeck.
+Overdeck mounts skill directories only. If a pack also carries hooks, commands, agents, context injection, git hooks, or scripts, the preview and the dashboard list them as **Not applied**, and none of them reach the agent. [Playbooks](#playbooks-in-a-pack) are not mounted either: Overdeck reads them itself. Scripts inside a skill directory are copied with the skill but never run by Overdeck.
 
 Extraction never downloads Git LFS objects. A skill directory that holds LFS pointer files shows `LFS objects (<n>)` under **Not applied**: the mounted skill gets the small pointer text, not the file content.
 
