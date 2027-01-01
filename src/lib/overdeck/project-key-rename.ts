@@ -55,6 +55,8 @@ export const PROJECT_KEY_COLUMNS: readonly KeyColumn[] = [
   { table: 'managed_bot_items', column: 'project_key', where: 'host_local = 1' },
   // PAN-8191: the project of work that was sent to such a bot.
   { table: 'managed_bot_work', column: 'project_key', where: 'host_local = 1' },
+  // PAN-8192: the project a rule of such a bot works on.
+  { table: 'managed_bot_rules', column: 'project_key', where: 'host_local = 1' },
   // PAN-8189: the connected tools of bots, whose servers are those of a project of this computer.
   { table: 'managed_bot_accounts', column: 'project_key' },
   { table: 'managed_bot_tool_grants', column: 'project_key' },

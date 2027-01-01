@@ -29,6 +29,8 @@
  * project and the thread that the owner saw. Both decide with `plan`, as `start` and `steer` do, so the
  * card and the work cannot differ. Nobody but the owner is ever asked for a project.
  *
+ * PAN-8192: a message that passed is also handed to the rules of the managed bots (`chat-rule-events.ts`), beside what it does here.
+ *
  * The files of a message (PAN-7891) are loaded on the thread's chain, just before it goes to the conversation
  * or the agent, and forgotten when that work is over. The thread hears which ones did not go along.
  *
@@ -50,8 +52,10 @@ import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import type { ChatPlaceRef, offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import type { ManagedBotIncomingEvent } from './managed-bots/automation-event-port.js';
 import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
+import { noteChatForRules, tellManagedBotRules } from './chat-rule-events.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { allLeft, chatFileKey, chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import {
@@ -218,6 +222,8 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   createConversation(body: { readonly message: string; readonly projectKey: string; readonly draftId?: string; readonly attachments?: readonly string[] }): Promise<DoorAnswer>;
   messageConversation(name: string, message: string): Promise<DoorAnswer>;
   conversationLastMessageId(name: string): Promise<string | null>;
+  /** PAN-8192: tells the rules of the managed bots. Rejects when that could not be stored; absent: no rule hears of a chat. */
+  noteEvent?(event: ManagedBotIncomingEvent): Promise<void>;
   now(): number;
   newId(): string;
   log(line: string): void;
@@ -246,6 +252,7 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
     createConversation: defaultCreateConversation,
     messageConversation: defaultMessageConversation,
     conversationLastMessageId,
+    noteEvent: tellManagedBotRules,
     now: Date.now,
     newId: randomUUID,
     log: (line) => console.info(line),
@@ -345,6 +352,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (plan.kind === 'drop') return this.done(ask, 'dropped');
     // For example `no-model`: no model would have read it, and something changed since. The event comes again.
     if (ask.passed?.by !== 'owner' && ask.passed?.by !== 'approval') throw new Error('this message has to wait for the owner');
+    await noteChatForRules(this.deps, this.port.provider, ask, plan);
     switch (plan.kind) {
       case 'issue':
         await this.claim(ask, null, (startId) => this.startIssue(ask, plan.issueId, startId));

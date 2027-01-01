@@ -24,6 +24,8 @@
  * answer is given up after 20 such failures. A provider that is not reached at all counts as no failure
  * and ends the pass, so an unreachable one gets one try per pass.
  *
+ * What a rule of a managed bot answers in a thread goes through `chat-rooms.ts`, with the same `post` (PAN-8192).
+ *
  * A pass does nothing with the opt-in off or while the provider is `resting`. Answers pass
  * `safeAnswer` and are never logged. One is stored only when the owner wants to see it first: `holdAnswer`
  * then keeps it in "To approve" (PAN-7881), and the fixed texts are never held. Log lines are `[<log tag>] <thread key> <outcome>`.

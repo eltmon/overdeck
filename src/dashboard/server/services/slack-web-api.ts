@@ -158,6 +158,8 @@ export interface SlackWebApi {
   postEphemeral(teamId: string, message: { readonly channel: string; readonly threadTs: string | null; readonly user: string; readonly text: string }): Promise<void>;
   /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
   readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
+  /** Whether the app has posted something with these words in the thread since `sinceMs`. Rejects when there is more than it can look at. */
+  hasPosted(teamId: string, thread: InThread & { readonly words: string; readonly sinceMs: number }): Promise<boolean>;
   /** The text of one message as Slack has it now; null when it was deleted. */
   readMessage(teamId: string, message: InThread & { readonly ts: string }): Promise<string | null>;
   /** The channel's name without `#`; null when it has none. */
@@ -406,6 +408,23 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
         const body = await callSlack(fetchFn, token.accessToken, 'conversations.replies', { write: false, form });
         const messages = Array.isArray(body['messages']) ? body['messages'] : [];
         return { messages: messages.flatMap((value: unknown) => threadMessage(value, token.appUserId)), more: body['has_more'] === true };
+      });
+    },
+
+    hasPosted(teamId, { channel, threadTs, words, sinceMs }) {
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        let cursor = '';
+        for (let page = 0; page < SLACK_LIST_MAX_PAGES; page += 1) {
+          const form = { channel, ts: threadTs, oldest: String(sinceMs / 1_000), limit: String(SLACK_THREAD_LIMIT), ...(cursor === '' ? {} : { cursor }) };
+          const body = await callSlack(fetchFn, token.accessToken, 'conversations.replies', { write: false, form });
+          if (!Array.isArray(body['messages'])) throw new SlackApiError('unavailable', 'Slack answered a malformed thread');
+          if (body['messages'].flatMap((value: unknown) => threadMessage(value, token.appUserId)).some(({ fromBot, text }) => fromBot && text.includes(words))) return true;
+          const metadata = body['response_metadata'];
+          const next = isRecord(metadata) ? metadata['next_cursor'] : undefined;
+          if (typeof next !== 'string' || next === '') return false;
+          cursor = next;
+        }
+        throw new SlackApiError('unavailable', 'the thread has too many messages to look through');
       });
     },
 

@@ -616,6 +616,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/:id/items`
 - `/api/managed-bots/:id/memory`
 - `/api/managed-bots/:id/requests`
+- `/api/managed-bots/:id/rules`
+- `/api/managed-bots/:id/rules/preview`
 - `/api/managed-bots/:id/work`
 - `/api/managed-bots/abilities`
 - `/api/managed-bots/abilities/skill`
@@ -640,6 +642,10 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/jobs/:id/stop`
 - `/api/managed-bots/memory/:id`
 - `/api/managed-bots/memory/:id/change`
+- `/api/managed-bots/rules`
+- `/api/managed-bots/rules/:id`
+- `/api/managed-bots/rules/:id/change`
+- `/api/managed-bots/rules/rooms`
 - `/api/managed-bots/suggestions`
 - `/api/managed-bots/suggestions/:id/decide`
 - `/api/managed-bots/tools/:id/revoke`
@@ -1045,6 +1051,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `browser_storage`
 - `browser_tabs`
 - `browser_wait`
+- `change_bot_rule`
 - `claim_bot_task`
 - `create_order_book`
 - `delegate_task`
@@ -1065,10 +1072,12 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `list_agents`
 - `list_bot_abilities`
 - `list_bot_items`
+- `list_bot_rules`
 - `list_bot_tasks`
 - `list_bots`
 - `list_conversations`
 - `list_machines`
+- `list_my_rules`
 - `list_order_book_candidates`
 - `list_order_books`
 - `list_pending_input`
@@ -1079,9 +1088,11 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `match_capability`
 - `memory_add`
 - `memory_search`
+- `pause_my_rule`
 - `prepare_chat_message`
 - `preview_order_book_brief`
 - `preview_skill_pack`
+- `propose_rule`
 - `read_bot_skill`
 - `read_bot_work`
 - `read_conversation`
@@ -1091,6 +1102,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `request_sign_in`
 - `resolve_question`
 - `resume_conversation`
+- `save_bot_rule`
 - `schedule_message`
 - `schedule_recurring`
 - `search_conversations`

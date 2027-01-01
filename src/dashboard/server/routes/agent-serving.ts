@@ -39,7 +39,7 @@ import { directCallerIp, isTrustedLocalCaller, rejectUnauthorizedDashboardReques
 import { httpHandler } from './http-handler.js';
 import { managedBotServedDoor } from './managed-bots.js';
 import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './origin-validation.js';
-import { readCappedTriggerBody } from './trigger-hooks.js';
+import { readCappedBody } from '../capped-body.js';
 
 export interface AgentServingDeps extends ServePublishDeps, ServeReceiveDeps {
   editor: TargetDirectory['editor'];
@@ -123,7 +123,7 @@ export function makeAgentServingRouteLayer(deps: AgentServingDeps) {
       const header = (name: string) => getHeaderFromMap(request.headers as HeaderMap, name);
       const { status, body, retryAfterSeconds } = yield* Effect.promise(() => receiveServe({
         servedId, version: header('a2a-version'), token: /^Bearer +(\S+)$/i.exec(header('authorization') ?? '')?.[1] ?? null,
-        read: () => Effect.runPromise(readCappedTriggerBody(request, SERVED_BODY_MAX_BYTES)),
+        read: () => Effect.runPromise(readCappedBody(request, SERVED_BODY_MAX_BYTES)),
       }, deps));
       return answer(body, status, {
         ...(retryAfterSeconds === undefined ? {} : { 'Retry-After': String(retryAfterSeconds) }),

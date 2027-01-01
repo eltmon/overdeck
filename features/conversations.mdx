@@ -1318,7 +1318,8 @@ MCP clients and managed agents manage schedules with the `schedule_recurring`,
 [MCP](/configuration/mcp).
 
 Choose **Schedule…** from the row's overflow menu or the tab menu to manage a
-conversation's schedules without the CLI. The dialog lists every schedule and
+conversation's schedules without the CLI. **Rules for bots** at its end leads to
+[work for a managed bot](#work-at-a-time-or-when-something-happens). The dialog lists every schedule and
 lets you create, edit, pause, resume, or delete one. Repeat offers Hourly,
 Daily, Weekdays, Weekly, and Custom cron; Custom cron takes the same 5-field
 expression `--cron` does, and editing a schedule always pre-fills Custom cron
@@ -1929,6 +1930,32 @@ approval still has to be decided. To stop new items of a bot, clear its box unde
 | `That bot does not exist, does not work now, or may not be used …` (`cannot-assign`) | Let the person ask that bot first, or choose another one. |
 | `This question was already answered or closed.` | Somebody was faster. Your answer was not sent. |
 | `These items may be old` | Overdeck does not answer. The page tries again by itself. |
+
+### Work at a time, or when something happens
+
+A *rule* starts a bot without a message from you: every weekday at 09:00, once next Friday, when checks fail, or when a webhook arrives.
+It belongs to you and the bot, not to one conversation, so it goes on when a conversation is archived. A
+[scheduled run](#scheduled-runs) is different: it sends a prompt to one conversation, at a time only.
+
+**Before you start:** you have a managed bot on this computer that uses Claude Code, and [you may ask it](/configuration/bots#who-may-ask-it-and-who-approves).
+
+You want a report from `Release Echo` every morning.
+
+1. Open **Bots**, click **Show rules**, then **New rule**. Or ask the bot in your private chat with it: "Write me a report on weekdays at 9."
+   It proposes the rule, and you find it in the same list.
+2. Choose the bot, write the task, and choose **Weekdays** at 09:00 with your time zone. Leave **Where it answers** on **Home**.
+3. Click **Save as draft**. Open **More**, and read the next times, who reads the answers, what a run may do, and what it costs.
+4. Click **Confirm and switch on**. Only the operator can do this, and every edit needs it again.
+
+Each run is a message from Overdeck in the chat you chose. It waits while the bot works on something else. **Home** is your private chat. **A new chat for
+each run** keeps the runs apart. An answer can also go to a thread in Slack or Google Chat.
+
+Under **More** you can run the rule now, pause, edit and remove it, and open the chat of each run. **Cancel the run** stops one run, and **Run again** does
+one that is over once more. When your computer was off, the bot makes up for the last time it missed, if that is less than a day ago, and the others are
+shown as skipped.
+
+If a run was skipped, or its answer did not arrive, the run says why. What can start a rule, every refusal and what to do about it are in
+[Rules for managed bots](/configuration/triggers#rules-for-managed-bots).
 
 ### When something goes wrong
 

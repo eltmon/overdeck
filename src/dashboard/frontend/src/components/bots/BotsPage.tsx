@@ -4,6 +4,7 @@
  * PAN-8186: above them, the bots Overdeck keeps itself (`identity-create.tsx`).
  * PAN-8187: and who may ask them, with the steps that wait for the operator (`authority-review.tsx`).
  * PAN-8190: and what the bots promised to do (`items-board.tsx`), at `/bots?view=items`.
+ * PAN-8192: and the rules that give them work by themselves (`automation-history.tsx`), at `/bots?view=rules`.
  * PAN-8191: and the way to send them an issue or a pull request (`work-send.tsx`), at `/bots?send=<address>`.
  *
  * Every query uses the same key and query function Settings → Anywhere and Needs you use
@@ -55,6 +56,7 @@ import { BOT_ROW_KIND, machineFacts, parseBotsLink, statusItems, type BotsLink, 
 import { BotRow } from './BotRow';
 import { markBotsHintSeen } from './botsHint';
 import { otherRowActive, useBotsFlowStore } from './botsFlowStore';
+import { HistoryManagedBotAutomation, ManagedBotRulesEntry } from './automation-history';
 import { ReviewManagedBotAuthority } from './authority-review';
 import { InboxManagedBotChats } from './chats-inbox';
 import { SaveConversationAsBot } from './chats-save';
@@ -105,6 +107,7 @@ export function BotsPage() {
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
   if (send !== null) return <SendManagedBotWork key={send} target={send} />;
   if (view === 'items') return <BoardManagedBotItems />;
+  if (view === 'rules') return <HistoryManagedBotAutomation />;
   if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
   return bot === null ? <ManageBots isAtApprovals={view === 'approvals'} /> : <InboxManagedBotChats />;
 }
@@ -218,6 +221,7 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
       />
       <SendManagedBotWorkEntry />
       <ManagedBotItemsEntry />
+      <ManagedBotRulesEntry />
       <ReviewManagedBotAuthority takeFocus={isAtApprovals} />
 
       <h2 ref={connectHeadingRef} tabIndex={-1} className="mt-8 text-base font-medium text-foreground">Connect a bot to this machine</h2>

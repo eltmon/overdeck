@@ -1,5 +1,5 @@
 /**
- * Conversation schedule sweep (PAN-4640).
+ * Conversation schedule sweep (PAN-4640). The rules of managed bots are apart from it: `managed-bots/automation-runs.ts`.
  *
  * A dashboard-resident service, started only on the primary dashboard (never
  * a peer, never the deacon child: resume and delivery are in-process calls).

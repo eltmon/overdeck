@@ -35,7 +35,7 @@ const AVAILABILITY: Record<ManagedBotEntry['availability'], string> = {
   'not-linked': 'unavailable (computer not linked)',
 };
 
-function table(deps: BotCliDeps, header: string[], rows: string[][]): void {
+export function table(deps: BotCliDeps, header: string[], rows: string[][]): void {
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
   for (const cells of [header, ...rows]) deps.stdout(cells.map((c, i) => c.padEnd(widths[i]!)).join('  ').trimEnd());
 }
@@ -122,7 +122,7 @@ export async function runBotList(deps: BotCliDeps, options: { all?: boolean; jso
   return 0;
 }
 
-async function findBot<T extends BotDirectoryEntry>(deps: BotCliDeps, bot: string, managedOnly: boolean): Promise<T | 1> {
+export async function findBot<T extends BotDirectoryEntry>(deps: BotCliDeps, bot: string, managedOnly: boolean): Promise<T | 1> {
   const response = await callBot(deps, `/api/managed-bots/find?bot=${encodeURIComponent(bot)}${managedOnly ? '&kind=managed' : ''}`, { method: 'GET' });
   return response === 1 ? 1 : (await response.json() as { bot: T }).bot;
 }

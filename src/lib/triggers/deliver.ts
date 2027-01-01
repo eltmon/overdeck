@@ -17,6 +17,7 @@
  *    `deps.delegateJira` with the raw body, whose answer is returned unchanged
  *    (503 "Jira delegation is not running" when the dep is absent); it never
  *    builds an envelope.
+ *    The same goes for a rule of a managed bot (PAN-8192) and `deps.startBotRule`: 60 an hour.
  * 4. Envelope (envelope.ts).
  * 5. Conversation target: refuse while the conversation has pending input, so a
  *    trigger can never answer a question or approve a permission; then the
@@ -68,6 +69,8 @@ export interface TriggerDeliveryDeps {
   replayGuard: SignedReplayGuard;
   /** PAN-6508: Jira delegation on the primary dashboard; absent elsewhere. */
   delegateJira?(target: JiraTriggerTarget, rawBody: Buffer): Promise<TriggerDeliveryResult>;
+  /** PAN-8192: the rules of the managed bots on the primary dashboard; absent elsewhere. */
+  startBotRule?(ruleId: string, event: { signature: TriggerEnvelopeSource; eventType: string | null; rawBody: Buffer }): Promise<TriggerDeliveryResult>;
 }
 
 export interface TriggerDeliveryResult {
@@ -245,6 +248,12 @@ async function deliverVerified(
   // PAN-6508: a Jira delivery holds ids only; Jira delegation reads the facts back from Jira.
   if (record.target.kind === 'jira') {
     return deps.delegateJira ? deps.delegateJira(record.target, input.rawBody) : held('Jira delegation is not running');
+  }
+
+  // PAN-8192: the rule holds the task, so it gets the event and no message.
+  if (record.target.kind === 'bot-rule') {
+    if (!deps.startBotRule) return held('bot rules are not running');
+    return deps.startBotRule(record.target.ruleId, { signature: source, eventType: eventLabels(source, input).eventType, rawBody: input.rawBody });
   }
 
   // Step 4: envelope.
