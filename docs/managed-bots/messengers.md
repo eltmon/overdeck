@@ -89,6 +89,7 @@ whom the operator also names keeps their access without the role.
 | --- | --- | --- |
 | `bad-token`, `token-refused` | The text is no token, or the service does not know it. | Copy it again, or make a new one. |
 | 409 `webhook-set` when connecting | The service sends the messages to an address. Nothing was changed. | Confirm its host, or use another bot. |
+| 409 `checked-other` when connecting | The token names another bot than the check showed. Nothing was changed. | Check again. |
 | Health `webhook-set` or `other-receiver` | Another program took the messages later. | Stop it, or give the bot a new token. |
 | Health `token-refused` | The token was revoked at the service, or its file is gone. | **New token**. People, routes and chats stay. |
 | Health `offline` | The service was not reached. | Nothing. The pause between two tries grows to a minute. |
@@ -125,8 +126,9 @@ Run from the repository root, except where noted. All of them use temporary home
 
 | Item | Test | Proves |
 | --- | --- | --- |
-| telegram | `src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts` | Two forum topics keep apart chats, also after a restart; a repeated update makes one item; an update is forgotten only after its message is stored; nobody outside the list is heard; a webhook stays until its host is confirmed; the token is nowhere; a disconnect ends everything; no blind second post; a file that is too large. |
+| telegram | `src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts` | Two forum topics keep apart chats, also after a restart; a repeated update makes one item; an update is forgotten only after its message is stored; nobody outside the list is heard; a webhook stays until its host is confirmed, and when the token names another bot than the check showed; the token is nowhere; a disconnect ends everything; no blind second post; a file that is too large. |
+| telegram, discord | `src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts` | After a disconnect and a new connection of the same account, no further file, part or fixed text of the old one goes out; a new token stops nothing; `idle()` waits for a text that no caller waits for. |
 | discord | `src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts` | A role gives the right to ask and nothing more; without the role the next request is refused, also in the same thread and at the approval; an event that comes again after a resume gives one answer; a direct chat and a server thread share no file, approval or history; the bot of a server and of a channel; a rate limit. |
-| manage | `src/dashboard/frontend/src/components/bots/__tests__/messengers-manage.test.tsx` (from `src/dashboard/frontend`) | The page says that approval stays with the operator; disconnect and its words; a file that was too large in the chat, without a path; the check before the connect; the token in no cache and no address; the link, the test and the invitation. |
+| manage | `src/dashboard/frontend/src/components/bots/__tests__/messengers-manage.test.tsx` (from `src/dashboard/frontend`) | The page says that approval stays with the operator; disconnect and its words; a file that was too large in the chat, without a path; the check before the connect, which sends the account that was checked; the token in no cache and no address; the link, the test and the invitation. |
 | manage | `src/dashboard/frontend/tests/pan-8195-bot-messengers.spec.ts` (Playwright, after `npm run build`) | The page in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. The answers that Telegram and Discord would give are made up. |
 | reply | `src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` | The line in the thread and the delivery beside the chat for a file that is too large. |

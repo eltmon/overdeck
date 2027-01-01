@@ -186,7 +186,7 @@ function turns(): Turn[] {
   inManagedBotChatTransaction(() => undefined);
   return managedBotRouteDatabase().prepare('SELECT chat_id AS chat, bot_id AS bot, author_id AS who, text FROM managed_bot_chat_messages ORDER BY seq').all<Turn>();
 }
-const connect = (mode: 'self' | 'separate', more: object = {}): ReturnType<typeof call> => call('POST', '/api/managed-bots/messengers', { provider: 'imessage', token: `consent:${mode}`, replaceWebhook: null, version: null, operationId: op(), ...more });
+const connect = (mode: 'self' | 'separate', more: object = {}): ReturnType<typeof call> => call('POST', '/api/managed-bots/messengers', { provider: 'imessage', token: `consent:${mode}`, installationId: ID, replaceWebhook: null, version: null, operationId: op(), ...more });
 const routeTo = (botId: string, who: string): ReturnType<typeof call> => call('POST', `/api/managed-bots/${botId}/routes`, {
   provider: 'imessage', installationId: ID, places: [], anywhere: true, projectKey: 'overdeck', identity: null, requesters: [{ id: who, label: who }], operationId: op(),
 });
@@ -579,6 +579,15 @@ describe('which chats count', () => {
 });
 
 describe('the setup', () => {
+  it('refuses another account than the checked one', async () => {
+    const { json } = await call('POST', '/api/managed-bots/messengers/check', { provider: 'imessage', token: 'consent:self' });
+    expect(json['installationId']).toBe(ID);
+    // Somebody signed this Mac in to another Apple account after the check.
+    accounts = ['99999999-0000-4000-8000-00000000BBBB'];
+    expect(await connect('self')).toMatchObject({ status: 409, json: { code: 'checked-other', error: 'Messages names another account than the one you checked. Nothing was changed. Check again.' } });
+    expect((await call('GET', '/api/managed-bots/messengers')).json['messengers']).toEqual([]);
+  });
+
   it('shows the account and both permissions before it stores anything, and sends the test only to the operator', async () => {
     const { json } = await call('POST', '/api/managed-bots/messengers/check', { provider: 'imessage', token: 'consent:separate' });
     expect(json).toMatchObject({ installationId: ID, username: ME, hostLabel: 'Studio Mac', binding: { mode: 'separate', account: { id: ID, label: ME } } });

@@ -171,7 +171,7 @@ describe('the setup', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Stop sending them to bots.example.com' }));
     await click('Connect');
     expect(await facts()).toContain('YouNot linked yet');
-    expect(posts[1]!.body).toEqual({ provider: 'telegram', token: TOKEN, replaceWebhook: 'bots.example.com', version: null, operationId: expect.any(String) });
+    expect(posts[1]!.body).toEqual({ provider: 'telegram', token: TOKEN, installationId: '42', replaceWebhook: 'bots.example.com', version: null, operationId: expect.any(String) });
     expect(window.location.search).toBe('?view=accounts&messenger=telegram%3A42');
     expect(JSON.stringify(client.getQueryCache().getAll().map(({ state }) => state.data)) + window.location.href + document.body.innerHTML).not.toContain(TOKEN);
   });

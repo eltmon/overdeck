@@ -210,7 +210,7 @@ async function link(who: typeof ADA, purpose: 'owner' | 'person'): Promise<strin
 
 /** Connected, Ada is the owner, and @ops answers her and the role. */
 async function ready(): Promise<void> {
-  expect((await call('POST', '/api/managed-bots/messengers', { provider: 'discord', token: TOKEN, replaceWebhook: null, version: null, operationId: op() })).status).toBe(201);
+  expect((await call('POST', '/api/managed-bots/messengers', { provider: 'discord', token: TOKEN, installationId: BOT, replaceWebhook: null, version: null, operationId: op() })).status).toBe(201);
   messengers.start();
   await until(() => expect(getManagedBotMessenger(REF)?.health).toBe('receiving'));
   await link(ADA, 'owner');

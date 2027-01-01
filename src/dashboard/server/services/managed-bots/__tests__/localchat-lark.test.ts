@@ -234,7 +234,7 @@ function turns(): Turn[] {
   return managedBotRouteDatabase().prepare('SELECT id, chat_id AS chat, bot_id AS bot, author_id AS who, text FROM managed_bot_chat_messages ORDER BY seq').all<Turn>();
 }
 
-const connect = (region: LarkRegion, more: object = {}): ReturnType<typeof call> => call('POST', '/api/managed-bots/messengers', { provider: region, token: TOKEN[region], replaceWebhook: null, version: null, operationId: op(), ...more });
+const connect = (region: LarkRegion, more: object = {}): ReturnType<typeof call> => call('POST', '/api/managed-bots/messengers', { provider: region, token: TOKEN[region], installationId: APP[region], replaceWebhook: null, version: null, operationId: op(), ...more });
 const routeTo = (region: LarkRegion, botId: string, more: object = {}): ReturnType<typeof call> => call('POST', `/api/managed-bots/${botId}/routes`, {
   provider: region, installationId: APP[region], places: [], anywhere: true, projectKey: 'overdeck', identity: null, requesters: [{ id: ADA, label: 'Ada' }], operationId: op(), ...more,
 });

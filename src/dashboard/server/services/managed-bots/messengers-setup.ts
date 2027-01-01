@@ -210,9 +210,10 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
 
     async connect(credential, body) {
       if (!await inPerson(credential)) return refusals.operatorInPerson;
-      const input = objectWith(body, ['provider', 'token', 'replaceWebhook', 'version', 'operationId']);
-      if (!input) return refusals.badRequest('a connection has only these fields: provider, token, replaceWebhook, version, operationId');
-      const { replaceWebhook, version, operationId } = input;
+      const input = objectWith(body, ['provider', 'token', 'installationId', 'replaceWebhook', 'version', 'operationId']);
+      if (!input) return refusals.badRequest('a connection has only these fields: provider, token, installationId, replaceWebhook, version, operationId');
+      const { installationId, replaceWebhook, version, operationId } = input;
+      if (typeof installationId !== 'string' || installationId === '') return refusals.badRequest('installationId must be the account that the check showed. Reload the page and check again.');
       if (replaceWebhook !== null && typeof replaceWebhook !== 'string') return refusals.badRequest('replaceWebhook must be the host that you read, or null');
       if (version !== null && !Number.isInteger(version)) return refusals.badRequest('version must be the version you looked at, or null for a new connection');
       if (!isOperationId(operationId)) return BAD_OPERATION;
@@ -222,6 +223,7 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
       const { provider } = adapter;
       try {
         const { identity, webhook } = await adapter.inspect(token);
+        if (identity.installationId !== installationId) return chatAnswer(409, 'checked-other', `${NAME_OF[provider]} names another account than the one you checked. Nothing was changed. Check again.`);
         const operation = { id: operationId, fingerprint: sha256([provider, identity.installationId, replaceWebhook, version]) };
         const conflict = managedBotMessengerConflict(identity, version as number | null, operation);
         if (conflict) return conflict.kind === 'saved' ? saved(conflict, 200) : refusalOf(conflict);
