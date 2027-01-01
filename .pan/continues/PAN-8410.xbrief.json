@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8410",
+  "created": "2027-01-01T14:43:39.312Z",
+  "updated": "2027-01-01T14:43:39.312Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "outgoing-facts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8410",
+      "claimedAt": "2027-01-01T14:43:39.312Z"
+    }
+  }
+}
