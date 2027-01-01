@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8402",
   "created": "2027-01-01T16:50:54.675Z",
-  "updated": "2027-01-01T18:04:50.269Z",
+  "updated": "2027-01-01T18:04:51.183Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,38 @@
       "doneAt": "2027-01-01T16:52:37.430Z"
     },
     "operator-yes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8402",
-      "claimedAt": "2027-01-01T18:04:50.269Z"
+      "claimedAt": "2027-01-01T18:04:50.269Z",
+      "doneAt": "2027-01-01T18:04:51.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Operator answered od-df1e02d4 on 2027-01-01: Words and deploy. Approved: the words in the comment https://github.com/eltmon/overdeck/issues/8402#issuecomment-8286175974 (also P127, P128, P130), and on release day migration 0017 and then the connect Worker from commit 8aa501a87861f53643233d2533f44f6eca7d3b8d. overdeck-account is not part of it. Nothing is deployed by this ticket."
+      }
+    },
+    "operator-yes.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:04:51.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Operator answered od-df1e02d4 on 2027-01-01: Words and deploy. Approved: the words in the comment https://github.com/eltmon/overdeck/issues/8402#issuecomment-8286175974 (also P127, P128, P130), and on release day migration 0017 and then the connect Worker from commit 8aa501a87861f53643233d2533f44f6eca7d3b8d. overdeck-account is not part of it. Nothing is deployed by this ticket."
+      }
+    },
+    "operator-yes.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:04:51.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Operator answered od-df1e02d4 on 2027-01-01: Words and deploy. Approved: the words in the comment https://github.com/eltmon/overdeck/issues/8402#issuecomment-8286175974 (also P127, P128, P130), and on release day migration 0017 and then the connect Worker from commit 8aa501a87861f53643233d2533f44f6eca7d3b8d. overdeck-account is not part of it. Nothing is deployed by this ticket."
+      }
+    },
+    "operator-yes.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:04:51.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Operator answered od-df1e02d4 on 2027-01-01: Words and deploy. Approved: the words in the comment https://github.com/eltmon/overdeck/issues/8402#issuecomment-8286175974 (also P127, P128, P130), and on release day migration 0017 and then the connect Worker from commit 8aa501a87861f53643233d2533f44f6eca7d3b8d. overdeck-account is not part of it. Nothing is deployed by this ticket."
+      }
     }
   }
 }
