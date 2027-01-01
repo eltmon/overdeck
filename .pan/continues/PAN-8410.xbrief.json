@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8410",
   "created": "2027-01-01T14:43:39.312Z",
-  "updated": "2027-01-01T14:56:27.125Z",
+  "updated": "2027-01-01T14:56:28.117Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "outgoing-core.ac7": {
       "status": "completed",
       "doneAt": "2027-01-01T14:56:27.125Z"
+    },
+    "card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8410",
+      "claimedAt": "2027-01-01T14:56:28.116Z"
     }
   }
 }
