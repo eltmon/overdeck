@@ -4,8 +4,7 @@
  * Terminal transition helpers are intentionally private to keep the public
  * API constrained to store actions/selectors.
  *
- * VENDORED from t3code (apps/web/src/terminalStateStore.ts) for PAN-1561 — kept
- * as verbatim as possible so upstream t3code fixes merge cleanly. The only
+ * VENDORED from t3code (apps/web/src/terminalStateStore.ts) for PAN-1561. The only
  * deviations from upstream are the three seams marked `PAN-1561 SEAM` below:
  *   1. `ThreadId` is sourced locally (plain string) rather than @t3tools/contracts.
  *   2. storage uses window.localStorage with an in-memory fallback instead of

@@ -7,8 +7,9 @@
 // through `PreviewAutomationSnapshotMetadata` with `PreviewAutomation` renamed
 // to `BrowserAutomation`. Dropped: the V1 operation list, recording, host,
 // broker, request/response, stream and error-class types, the
-// `environment-port` navigate target (P11) and `profileId` on open (agents
-// never pick a profile, PRD D-9).
+// `environment-port` navigate target (P11) and `profileId` on open (by
+// default an agent gets the separate `agents` profile without the operator's
+// sign-ins, or the profile bound to its project or workspace, PRD D-9).
 // Adaptations (PRD §5.1): one element target union `{ref} | {selector} |
 // {find} | {x,y}` replaces t3code's `selector` / `locator` / `x` / `y` fields,
 // and drag's `source` and `target` are both that union; 22 actions instead of

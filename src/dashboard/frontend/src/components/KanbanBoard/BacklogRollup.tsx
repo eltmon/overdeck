@@ -3,8 +3,8 @@
  *
  * A column of hundreds of backlog cards is worthless as a view (and expensive
  * to render). The rollup groups backlog by project — count + the first items
- * of the column's order — with per-group expand to reach every card. Backlog stays a
- * filter problem, never a wall.
+ * of the column's order — with per-group expand to reach every card. By default it
+ * is folded, so that the backlog does not hide the active work.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Issue } from '../../types';

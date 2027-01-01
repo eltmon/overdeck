@@ -4,8 +4,9 @@
  * `docs/design/workstreams.md`, approach A.
  *
  * It reads `GET /api/epics/:key` every 3 s while Overdeck still looks for pull
- * requests, else every 30 s, and asks for nothing per ticket. It never changes a
- * tracker and never merges. When the tracker cannot be read, the last answer
+ * requests, else every 30 s, and asks for nothing per ticket. By default the
+ * tracker keeps the status of a ticket, and Merge opens the pull request on its forge:
+ * merging from this page is not built yet. When the tracker cannot be read, the last answer
  * stays, with its time. A panel opens inside the page; this file owns which one.
  */
 import { useEffect, useState, type ReactNode } from 'react';

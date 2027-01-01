@@ -1,7 +1,6 @@
 /**
  * Stats tab (PAN-3964 FR-10): substrate-bug discovery rate (c1) and P0 count
  * (c2), computed by the server from the tracker and the forge on every read.
- * The v1 c3–c7 criteria read deleted run telemetry and do not come back.
  */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';

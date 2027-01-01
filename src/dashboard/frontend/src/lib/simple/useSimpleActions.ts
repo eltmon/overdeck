@@ -3,8 +3,9 @@
  *
  * Thin wrappers over the EXISTING endpoints (no new server routes). Every
  * mutation refreshes the dashboard state on success and surfaces errors via
- * the global alert dialog. Destructive actions (stop/wipe/reset…) deliberately
- * do not exist here.
+ * the global alert dialog. Wipe and reset are left out by
+ * default, because they throw work away. Stopping or pausing an agent is not
+ * built here yet.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { refreshDashboardState } from '../refresh-dashboard-state';

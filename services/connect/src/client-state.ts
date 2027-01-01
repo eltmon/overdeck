@@ -3,9 +3,10 @@
  *
  * A client registers with `hello-client` and never counts as a machine: its row lives in
  * `state.clients`, and it never touches `state.machines`. Phones are capped at `CLIENT_LIMIT` and
- * connectors (`platform: "node"`) at `CONNECTOR_LIMIT`, on every plan, counted apart from each
- * other. This module imports from directory-state.ts and is never imported by it (PAN-4829 D-5), so
- * the graph stays acyclic. The Durable Object glue picks this reducer for client events.
+ * connectors (`platform: "node"`) at `CONNECTOR_LIMIT`, counted apart from each other. The caps
+ * bound abuse of one account (PAN-4823 NFR-3) and are the same on every plan by default. This
+ * module imports from directory-state.ts and is never imported by it (PAN-4829 D-5), so the graph
+ * stays acyclic. The Durable Object glue picks this reducer for client events.
  */
 import {
   CLIENT_LIMIT,
