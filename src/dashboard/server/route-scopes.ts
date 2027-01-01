@@ -395,6 +395,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/managed-bots', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/find', scope: 'read:state' },
   // PAN-8200: how the operator arranged the bots. The service keeps one for each person.
+  { method: 'GET', path: '/api/managed-bots/habits', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/layout', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/layout', scope: 'tell' },
   // PAN-8187: a scope only opens the door. Who may ask is a grant of the operator, and who may approve is the operator

@@ -10,7 +10,7 @@ import { useNeedsYouItems } from '../../../lib/selectors/needsYou';
 import { DialogProvider } from '../../DialogProvider';
 import { MobileNeedsYou } from '../../mobile/MobileNeedsYou';
 import { InboxManagedBotChats } from '../chats-inbox';
-import { BoardManagedBotItems, HandedManagedBotItems } from '../items-board';
+import { BoardManagedBotItems, HandedManagedBotItems, useItemDrafts } from '../items-board';
 import { UNREACHABLE } from '../managedBotsApi';
 
 const AT = '2026-12-31T12:00:00.000Z';
@@ -82,7 +82,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   bots = bots.map(({ itemsOff: _off, ...entry }) => (pathname.includes(entry.id) && !on ? { ...entry, itemsOff: true } : entry));
   return json({ bot: bots.find((entry) => pathname.includes(entry.id)) });
 }
-const CHAT = { id: 'mbc_1', botId: 'mb_ops', kind: 'side', title: 'March report', projectKey: null, runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, revision: 1 };
+const CHAT = { id: 'mbc_1', botId: 'mb_ops', kind: 'side', title: 'March report', projectKey: null, runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, session: null, revision: 1 };
 const MESSAGE = { id: 'mbm_1', seq: 1, from: 'person', author: 'You', mine: true, text: 'Please send it', files: [], status: 'waiting', code: 'quota', attempt: 0, at: AT };
 
 let client: QueryClient;
@@ -96,6 +96,7 @@ const section = (name: string) => screen.findByRole('region', { name });
 const more = async (name: string) => fireEvent.click(await screen.findByRole('button', { name: `Details of ${name}` }));
 
 beforeEach(() => {
+  useItemDrafts.setState({ drafts: {} });
   bots = [bot('mb_ops', 'Ops'), bot('mb_docs', 'Docs')];
   items = []; questions = []; posts = []; waiting = []; mayManage = true; down = false; refusal = null; loseAnswer = false;
   history = [{ seq: 1, version: 1, action: 'create', from: null, to: 'planned', by: 'Ops', text: null, at: AT }];

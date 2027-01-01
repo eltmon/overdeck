@@ -22,7 +22,7 @@
  * dialog, and a turn-on would claim a Public MCP that was already on). An unknown id shows a
  * notice and starts nothing (D-12).
  */
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNeedsYouPolling } from '../../lib/needsYouPush';
 
@@ -75,7 +75,11 @@ import { ListManagedBotRooms, ManagedBotRoomsEntry } from './rooms-list';
 import { PeopleManagedBotRooms } from './rooms-people';
 import { RoomManagedBotRooms } from './rooms-room';
 import { ManagedBotUpkeepPage } from './upkeep-page';
+import { ActivityManagedBotSurfaces } from './surfaces-activity';
+import { DetailManagedBotSurfaces } from './surfaces-detail';
+import { HomeManagedBotSurfaces } from './surfaces-home';
 import { NavigationManagedBotSurfaces } from './surfaces-navigation';
+import { WorkManagedBotSurfaces } from './surfaces-work';
 import { SendManagedBotWork, SendManagedBotWorkEntry } from './work-send';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
@@ -113,7 +117,7 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
   ok: 'bg-success',
 };
 
-/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=apps` the accounts connected for it (PAN-8197), `&view=upkeep` what it may spend (PAN-8193), `&view=job` where it comes from (PAN-8199), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
+/** `/bots?bot=<id>` are the chats with that bot, inside its page (`surfaces-detail.tsx`) with `&view=home`, `work`, `activity` and `automations`, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=apps` the accounts connected for it (PAN-8197), `&view=upkeep` what it may spend (PAN-8193), `&view=job` where it comes from (PAN-8199), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
   return <NavigationManagedBotSurfaces><BotsPageOfAddress /></NavigationManagedBotSurfaces>;
 }
@@ -127,12 +131,23 @@ function BotsPageOfAddress() {
   if (view === 'rooms') return room === null ? <ListManagedBotRooms /> : <RoomManagedBotRooms key={room} room={{ id: room, host }} />;
   if (view === 'rules') return <HistoryManagedBotAutomation />;
   if (view === 'accounts') return <ConnectionsManagedBotRoutes />;
-  if (view === 'library' || view === 'import' || (bot !== null && view === 'job')) return <GalleryManagedBotLibrary />;
-  if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
-  if (bot !== null && view === 'apps') return <CardsManagedBotApps key={bot} botId={bot} chatId={chat} />;
-  if (bot !== null && view === 'upkeep') return <ManagedBotUpkeepPage key={bot} botId={bot} />;
-  if (bot !== null && view === 'people') return <PeopleManagedBotRooms key={bot} botId={bot} />;
-  return bot === null ? <ManageBots view={view} /> : <InboxManagedBotChats />;
+  if (view === 'library' || view === 'import') return <GalleryManagedBotLibrary />;
+  return bot === null ? <ManageBots view={view} /> : <DetailManagedBotSurfaces botId={bot}>{pageOfBot(bot, view, chat)}</DetailManagedBotSurfaces>;
+}
+
+function pageOfBot(bot: string, view: string | null, chat: string | null): ReactNode {
+  switch (view) {
+    case 'home': return <HomeManagedBotSurfaces key={bot} botId={bot} />;
+    case 'work': return <WorkManagedBotSurfaces key={bot} botId={bot} />;
+    case 'activity': return <ActivityManagedBotSurfaces key={bot} botId={bot} />;
+    case 'automations': return <HistoryManagedBotAutomation key={bot} botId={bot} />;
+    case 'job': return <GalleryManagedBotLibrary key={bot} />;
+    case 'memory': return <EditorManagedBotMemory key={bot} botId={bot} />;
+    case 'apps': return <CardsManagedBotApps key={bot} botId={bot} chatId={chat} />;
+    case 'people': return <PeopleManagedBotRooms key={bot} botId={bot} />;
+    case 'upkeep': return <ManagedBotUpkeepPage key={bot} botId={bot} />;
+    default: return <InboxManagedBotChats />;
+  }
 }
 
 function showHeading(heading: HTMLElement | null): void {

@@ -23,7 +23,7 @@ const bot = (id: string, name: string, over: Partial<ManagedBotEntry> = {}): Man
   runtime: RUNTIME, projects: ['overdeck'], skills: [], status: 'active', revision: 1, createdAt: AT, updatedAt: AT, pausedAt: null, archivedAt: null, availability: 'available', inFlight: 0, ...over,
 });
 const chat = (id: string, botId: string, title: string, over: Partial<ManagedBotChatView> = {}): ManagedBotChatView => ({
-  id, botId, kind: 'side', title, projectKey: null, runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, revision: 1, ...over,
+  id, botId, kind: 'side', title, projectKey: null, runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, session: null, revision: 1, ...over,
 });
 
 let bots: ManagedBotEntry[];

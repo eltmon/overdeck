@@ -24,6 +24,8 @@ export interface BotDecision {
 }
 
 export const stepTarget = (effectId: string): BotsTarget => ({ view: 'approvals', step: effectId });
+/** One job on the page of its bot, with its chat, its workers, its evidence and what it waits for. */
+export const jobTarget = (bot: string, job: { work: string } | { item: string }): BotsTarget => ({ bot, view: 'work', ...job });
 export const itemTarget = (itemId: string): BotsTarget => ({ view: 'items', item: itemId });
 
 /** What a person has to answer, decide or do, each once. A step often waits in an item as well. */
@@ -64,7 +66,7 @@ export interface Findable {
   readonly isOperator: boolean;
 }
 
-const ITEM_WORDS: Record<ManagedBotItem['state'], string> = { planned: 'planned', working: 'at work', waiting: 'waiting', 'needs-you': 'needs a decision', done: 'done', canceled: 'canceled' };
+export const ITEM_WORDS: Record<ManagedBotItem['state'], string> = { planned: 'planned', working: 'at work', waiting: 'waiting', 'needs-you': 'needs a decision', done: 'done', canceled: 'canceled' };
 
 /** Bots first, then jobs, then conversations. Every word has to be in it. */
 export function find(words: string, { directory, items, chats, rooms, work, isOperator }: Findable): Found[] {
@@ -79,16 +81,16 @@ export function find(words: string, { directory, items, chats, rooms, work, isOp
     if (bot.kind === 'connected') {
       if (fits(bot.name, bot.product)) found.push({ key: `client:${bot.id}`, title: plain(bot.name), about: 'Connected bot', target: { client: bot.id } });
     } else if (fits(bot.name, `@${bot.handle}`, bot.purpose, bot.hostLabel)) {
-      found.push({ key: `bot:${bot.id}`, title: bot.name, about: `Bot on ${plain(bot.hostLabel)}${bot.status === 'active' ? '' : `, ${bot.status}`}`, target: { bot: bot.id, host: bot.hostId } });
+      found.push({ key: `bot:${bot.id}`, title: bot.name, about: `Bot on ${plain(bot.hostLabel)}${bot.status === 'active' ? '' : `, ${bot.status}`}`, target: { bot: bot.id, host: bot.hostId, view: 'home' } });
     }
   }
   for (const item of items) {
     if (!names.has(item.botId) || !fits(searchTextOf(item, isOperator))) continue;
     found.push({ key: `item:${item.id}`, title: plain(item.detail === 'full' ? item.title : item.summary), about: `Item of ${names.get(item.botId)}, ${ITEM_WORDS[item.state]}`, target: itemTarget(item.id) });
   }
-  for (const { work: { id, botId, target, issueId, chatId }, state } of work) {
+  for (const { work: { id, botId, target, issueId }, state } of work) {
     if (!names.has(botId) || !fits(target.ref, target.url, issueId, names.get(botId))) continue;
-    found.push({ key: `work:${id}`, title: plain(target.ref), about: `Work of ${names.get(botId)}, ${state}`, target: { bot: botId, ...(chatId === null ? {} : { chat: chatId }) } });
+    found.push({ key: `work:${id}`, title: plain(target.ref), about: `Work of ${names.get(botId)}, ${state}`, target: jobTarget(botId, { work: id }) });
   }
   for (const chat of chats) {
     if (!names.has(chat.botId) || chat.kind === 'home' || !fits(chat.title)) continue;

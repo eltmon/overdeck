@@ -9,6 +9,7 @@ import type { ManagedBotAdoptionPreview, ManagedBotChatAction, ManagedBotChatFil
 
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { answerOf, type ManagedBotAnswer, UNREACHABLE, unreachable } from './managedBotsApi';
+import { stateForVisit } from './surfaces-back';
 
 export const MANAGED_BOT_CHATS_QUERY_KEY = ['managed-bot-chats'] as const;
 
@@ -110,18 +111,18 @@ export const previewManagedBotAdoption = (botId: string, conversation: string) =
 export const adoptConversation = (botId: string, preview: Pick<ManagedBotAdoptionPreview, 'conversation' | 'token'>) =>
   post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats/adopt`, 'chat', { conversation: preview.conversation, token: preview.token, kind: 'home' });
 
-const ADDRESS_FIELDS = ['bot', 'chat', 'host', 'room', 'item', 'step', 'client', 'view', 'save', 'send', 'rule', 'route', 'account', 'messenger', 'job'] as const;
-type BotsView = 'memory' | 'apps' | 'upkeep' | 'people' | 'rooms' | 'new-room' | 'items' | 'approvals' | 'rules' | 'accounts' | 'library' | 'import' | 'job' | 'create' | 'connect';
+const ADDRESS_FIELDS = ['bot', 'chat', 'host', 'room', 'item', 'work', 'step', 'client', 'view', 'save', 'send', 'rule', 'route', 'account', 'messenger', 'job'] as const;
+type BotsView = 'home' | 'work' | 'activity' | 'automations' | 'memory' | 'apps' | 'upkeep' | 'people' | 'rooms' | 'new-room' | 'items' | 'approvals' | 'rules' | 'accounts' | 'library' | 'import' | 'job' | 'create' | 'connect';
 export type BotsTarget = { [Field in Exclude<(typeof ADDRESS_FIELDS)[number], 'view'>]?: string } & { view?: BotsView };
 
-/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `view=apps` the accounts that were connected for it, with `chat` for the one to go back to (PAN-8197), `view=upkeep` what it may spend and how it keeps itself in order (PAN-8193), `view=people` who may use it and which bots it may ask, `/bots?view=rooms` the rooms, with `room=<id>` and `host=<computer>` for one (PAN-8198), `/bots?view=items` what the bots promised to do, `/bots?view=approvals` the steps that wait for the operator (PAN-8190), `/bots?view=rules` what gives them work by itself, with `rule=new` or `rule=<id>` for the form (PAN-8192), `/bots?view=accounts` the accounts they answer in, with `route` for the form (PAN-8194) and `messenger=new` or `messenger=<provider>:<id>` for a bot of Telegram or Discord (PAN-8195), `/bots?send=<address>` sends an issue or a pull request to a bot (PAN-8191), and `/bots?view=library` are the ready-made jobs, with `job=<id>` for one, `view=import` takes over a bot from another tool, and `view=job` with a bot is where that bot comes from (PAN-8199). `replace`: Back does not come here again. `host` is the computer of the bot or the room, `view=items&item=` one item, `view=approvals&step=` one step that waits, or what became of it, and `client=` a bot that was connected (PAN-8200). */
+/** `/bots?bot=<id>&chat=<id>`. `view=home`, `work` (with `work` or `item` for one job), `activity` and `automations` are the other pages of a bot (PAN-8200). `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `view=apps` the accounts that were connected for it, with `chat` for the one to go back to (PAN-8197), `view=upkeep` what it may spend and how it keeps itself in order (PAN-8193), `view=people` who may use it and which bots it may ask, `/bots?view=rooms` the rooms, with `room=<id>` and `host=<computer>` for one (PAN-8198), `/bots?view=items` what the bots promised to do, `/bots?view=approvals` the steps that wait for the operator (PAN-8190), `/bots?view=rules` what gives them work by itself, with `rule=new` or `rule=<id>` for the form (PAN-8192), `/bots?view=accounts` the accounts they answer in, with `route` for the form (PAN-8194) and `messenger=new` or `messenger=<provider>:<id>` for a bot of Telegram or Discord (PAN-8195), `/bots?send=<address>` sends an issue or a pull request to a bot (PAN-8191), and `/bots?view=library` are the ready-made jobs, with `job=<id>` for one, `view=import` takes over a bot from another tool, and `view=job` with a bot is where that bot comes from (PAN-8199). `replace`: Back does not come here again. `host` is the computer of the bot or the room, `view=items&item=` one item, `view=approvals&step=` one step that waits, or what became of it, and `client=` a bot that was connected (PAN-8200). */
 export const botsPath = (target: BotsTarget): string => {
   const query = new URLSearchParams(Object.entries(target).filter(([, value]) => value !== undefined)).toString();
   return `/bots${query === '' ? '' : `?${query}`}`;
 };
 
 export function goToBots(target: BotsTarget, { replace = false } = {}): void {
-  window.history[replace ? 'replaceState' : 'pushState']({ tab: 'bots' }, '', botsPath(target));
+  window.history[replace ? 'replaceState' : 'pushState'](stateForVisit(replace), '', botsPath(target));
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 

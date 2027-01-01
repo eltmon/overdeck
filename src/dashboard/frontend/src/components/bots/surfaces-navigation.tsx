@@ -28,6 +28,7 @@ import { BotDirectoryError, loadBotDirectory, MANAGED_BOTS_QUERY_KEY } from './m
 import { MANAGED_BOT_WORK_QUERY_KEY } from './managedBotWorkApi';
 import { useRooms } from './rooms-list';
 import { type BotDecision, decisionsOf, find, type Found, forgetAll, forgetLost, roomPlace, roomTarget } from './surfaces-find';
+import { useKeptScroll } from './surfaces-back';
 import { BotIcon, IconForm } from './surfaces-icon';
 import { addFolder, deleteFolder, foldFolder, folderKey, folderOf, type LayoutChange, moveBy, movePinBy, pin, pinBeside, putBeside, putInto, renameFolder, setIcon, shownIn, unpin, useBotLayout } from './surfaces-layout';
 
@@ -75,7 +76,7 @@ function thingsOf({ directory, chats, rooms }: Sources, decisions: readonly BotD
     if (bot.status === 'archived' && !isCurrent && !decisions.some(({ botId }) => botId === bot.id)) continue;
     const note = bot.status !== 'active' ? bot.status : bot.availability === 'available' ? null : bot.availability === 'connecting' ? 'connecting' : 'offline';
     things.push({
-      key: `bot:${bot.id}`, name: bot.name, note, icon: <BotAvatar avatar={bot.avatar} />, target: { bot: bot.id, host: bot.hostId }, isCurrent, botId: bot.id,
+      key: `bot:${bot.id}`, name: bot.name, note, icon: <BotAvatar avatar={bot.avatar} />, target: { bot: bot.id, host: bot.hostId, view: 'home' }, isCurrent, botId: bot.id,
       unread: (chats.data ?? []).some(({ botId, unread }) => botId === bot.id && unread > 0),
     });
   }
@@ -423,6 +424,8 @@ export function NavigationManagedBotSurfaces({ children }: { children: ReactNode
   const [isListOpen, setIsListOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const listButton = useRef<HTMLButtonElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const onPageScroll = useKeptScroll(pageRef);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -463,7 +466,7 @@ export function NavigationManagedBotSurfaces({ children }: { children: ReactNode
       </div>
       <div className={`min-h-0 min-w-0 flex-1 flex-col ${isWide || !isListOpen ? 'flex' : 'hidden'}`}>
         {!isWide && <div className="shrink-0 border-b border-border px-3 py-2"><button ref={listButton} type="button" className={BUTTON} onClick={() => setIsListOpen(true)}>Bots, rooms and folders</button></div>}
-        <div data-testid="bots-page-scroll" className="min-h-0 flex-1 overflow-y-auto">{page}</div>
+        <div ref={pageRef} data-testid="bots-page-scroll" onScroll={onPageScroll} className="min-h-0 flex-1 overflow-y-auto">{page}</div>
       </div>
     </div>
   );

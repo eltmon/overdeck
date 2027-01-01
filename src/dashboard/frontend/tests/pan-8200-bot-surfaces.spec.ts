@@ -1,5 +1,5 @@
 /**
- * PAN-8200: the bots, rooms and folders beside every page of Bots, at desktop and phone width, from the keyboard.
+ * PAN-8200: the bots, rooms and folders beside every page of Bots, and the page of one bot, at desktop and phone width, from the keyboard.
  *
  * `npm run build` first: the fixture serves the *built* frontend and runs the *built* server on a throwaway `OVERDECK_HOME`. That server
  * is a peer, so it wakes no bot and no agent starts. The test writes bots, a step that waits and items into that home through the records
@@ -29,7 +29,7 @@ test.afterAll(async () => {
 const idOf = (name: string): string => `mb_${Buffer.from(name.toLowerCase().padEnd(16, '-')).toString('hex').slice(0, 32)}`;
 
 /** Two bots. The first one waits for an approval, and has two items. */
-async function seed(name: string): Promise<{ step: string; item: string }> {
+async function seed(name: string): Promise<{ step: string; item: string; job: string; hostId: string }> {
   const { insertManagedBot } = await import('../../../lib/overdeck/managed-bot-records.js');
   const { confirmManagedBotBoundary, insertManagedBotGrant, startManagedBotJob } = await import('../../../lib/overdeck/managed-bot-authority-records.js');
   const { insertManagedBotItem, OVERDECK_ITEM_ACTOR } = await import('../../../lib/overdeck/managed-bot-item-records.js');
@@ -65,8 +65,32 @@ async function seed(name: string): Promise<{ step: string; item: string }> {
     }, OVERDECK_ITEM_ACTOR, { id: `seed-${slug}-item-${index}`, fingerprint: title }, Date.now());
     return id;
   });
-  return { step: (asked.body as { effect: { id: string } }).effect.id, item: items[0]! };
+  return { step: (asked.body as { effect: { id: string } }).effect.id, item: items[0]!, job, hostId };
 }
+
+const LINES = 30;
+/** A job of the bot: a chat with a long history whose step waits, the work that was sent for it, and a worker. */
+async function seedJob(name: string): Promise<{ chat: string; work: string; step: string }> {
+  const { step, job, hostId } = await seed(name);
+  const chats = await import('../../../lib/overdeck/managed-bot-chat-records.js');
+  const works = await import('../../../lib/overdeck/managed-bot-work-records.js');
+  const slug = name.toLowerCase();
+  const botId = idOf(name);
+  const owner = { kind: 'operator' as const, id: hostId, label: 'You' };
+  const runtime = { harness: 'claude-code' as const, model: 'claude-haiku-5-5', effort: 'high' as const };
+  const { chat } = chats.openManagedBotChat({ id: `mbc_${botId.slice(3)}`, botId, hostId, hostIsLocal: true, kind: 'side', owner, installation: hostId, source: 'dashboard', title: 'Repair the login', projectKey: null, threadKey: `seed-${slug}`, runtime }, Date.now());
+  chats.bindManagedBotChat(chat.id, { conversation: `mbot-${slug}`, jobId: job });
+  for (let line = 1; line <= LINES; line += 1) chats.noteInManagedBotChat(job, 'reply', `Line ${line} of the answer. It says what was looked at and what comes next.`, `mbm_${slug}-${line}`, Date.now());
+  const work = `mbw_${botId.slice(3)}`;
+  works.insertManagedBotWork({
+    id: work, botId, hostId, hostIsLocal: true, owner, targetKey: `seed-${slug}`, target: { kind: 'issue', ref: 'acme/site#12', url: 'https://github.com/acme/site/issues/12', repository: 'acme/site', number: 12 },
+    projectKey: 'site', issueId: 'ZBW-12', mode: 'change', route: 'chat', agentId: null, workers: true, track: true, jobId: job,
+  } as Parameters<typeof works.insertManagedBotWork>[0], { id: `seed-${slug}-work`, fingerprint: slug }, Date.now());
+  works.markManagedBotWorkSent(work, chat.id, Date.now());
+  works.insertManagedBotWorkTasks(work, job, [{ name: 'page', brief: 'Made up' }, { name: 'check', brief: 'Made up', kind: 'review', after: ['page'] }], Date.now());
+  return { chat: chat.id, work, step };
+}
+
 
 const isTooWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
@@ -170,6 +194,93 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await page.goto(`${dashboard!.baseUrl}/bots?bot=${idOf('nobody')}`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'This bot is not here' })).toBeFocused({ timeout: 30_000 });
     await shot('missing');
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+for (const { name, width } of [{ name: 'Deep', width: 1280 }, { name: 'Slim', width: 390 }]) {
+  test(`${name}: the page of a bot, a job and the way back at ${width} px`, async ({ browser }) => {
+    const { chat, work, step } = await seedJob(name);
+    const context = await browser.newContext({ viewport: { width, height: 800 } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    const shot = (shown: string) => page.screenshot({ path: join(SHOT_DIR, `${width}-bot-${shown}.png`) });
+    const tabs = page.getByRole('navigation', { name: `Pages of ${name}`, exact: true });
+    const tab = (label: string) => tabs.getByRole('button', { name: label, exact: true });
+    const fits = async () => expect(await isTooWide(page)).toBeLessThanOrEqual(0);
+
+    await page.goto(`${dashboard!.baseUrl}/bots?bot=${idOf(name)}&view=home`, { waitUntil: 'domcontentloaded' });
+    await expect(tab('Home')).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
+    await expect(page.getByRole('list', { name: 'Needs you', exact: true })).toBeVisible();
+    await expect(page.getByRole('form', { name: `For ${name}` })).toBeVisible();
+    await fits();
+    await shot('home');
+    await page.screenshot({ path: join(SHOT_DIR, `${width}-bot-home-full.png`), fullPage: true });
+    if (width < 768) for (const button of await page.getByTestId('bot-detail').getByRole('button').all()) if (await button.isVisible()) expect((await button.boundingBox())!.height, await button.textContent() ?? '').toBeGreaterThanOrEqual(44);
+
+    // Each tab is reached from the keyboard, shows its page, and stays inside the row of tabs.
+    for (const label of ['Work', 'Activity', 'Automations', 'Connections', 'Memory', 'Access', 'Usage']) {
+      await tab(label).press('Enter');
+      await expect(tab(label)).toHaveAttribute('aria-current', 'page');
+      await expect(tab(label)).toBeInViewport({ ratio: 0.9 });
+      await expect(page.getByTestId('bot-detail').locator('h1').first()).toBeVisible({ timeout: 15_000 });
+      await fits();
+      await shot(label.toLowerCase());
+    }
+
+    // The job has its chat, its workers and the step that waits.
+    await tab('Work').press('Enter');
+    await page.locator(`[data-job="${work}"]`).press('Enter');
+    const job = page.getByTestId('bot-job');
+    await expect(job.getByTestId('bot-work-task')).toHaveCount(2, { timeout: 15_000 });
+    await expect(job.getByRole('heading', { level: 1 })).toBeFocused();
+    await fits();
+    await shot('job');
+    await job.getByRole('list', { name: 'Needs you', exact: true }).getByRole('button').press('Enter');
+    await expect(page.locator(`[data-step="${step}"]`)).toBeFocused({ timeout: 15_000 });
+    await page.goBack();
+    await job.getByRole('button', { name: 'Open the chat “Repair the login”' }).press('Enter');
+
+    // Back brings the place in the chat and the text that was begun.
+    const log = page.getByRole('log', { name: 'Messages' });
+    await expect(log.getByText(`Line ${LINES} of`)).toBeInViewport({ timeout: 15_000 });
+    await page.getByLabel('Message', { exact: true }).fill('Half a thought');
+    await log.evaluate((box) => { box.scrollTop = 300; });
+    await expect.poll(() => log.evaluate((box) => box.scrollTop)).toBe(300);
+    await shot('chat');
+    await tab('Home').press('Enter');
+    await expect(page.getByTestId('bot-home')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Half a thought');
+    await expect.poll(() => log.evaluate((box) => box.scrollTop)).toBe(300);
+    expect(new URL(page.url()).searchParams.get('chat')).toBe(chat);
+    await fits();
+
+    // A paused bot says so and starts nothing. The text stays.
+    await tab('Home').press('Enter');
+    await page.getByRole('textbox', { name: 'Start something' }).fill('Look at the logs');
+    await page.getByRole('button', { name: `Pause ${name}`, exact: true }).press('Enter');
+    await expect(page.getByTestId('bot-last-known')).toContainText('is paused', { timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
+    await expect(page.getByRole('textbox', { name: 'Start something' })).toHaveValue('Look at the logs');
+    await shot('paused');
+    await page.getByRole('button', { name: `Resume ${name}`, exact: true }).press('Enter');
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled({ timeout: 15_000 });
+
+    // Without Overdeck the last known state stays.
+    await context.setOffline(true);
+    await expect(page.getByTestId('bot-last-known')).toContainText('Overdeck does not answer. Last known at', { timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
+    await shot('offline');
+    await context.setOffline(false);
+    await expect(page.getByTestId('bot-last-known')).toBeHidden({ timeout: 20_000 });
+
+    // The quick start makes one chat and goes to it. No bot wakes in this home, so the message waits.
+    await page.getByRole('button', { name: 'Start', exact: true }).press('Enter');
+    await expect(log.getByText('Look at the logs')).toBeVisible({ timeout: 15_000 });
+    await shot('started');
     expect(errors).toEqual([]);
     await context.close();
   });

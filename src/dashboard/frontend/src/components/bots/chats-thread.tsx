@@ -19,6 +19,7 @@ import { plain, touchable } from './bot-text';
 import { useManagedBotAuthority } from './managedBotAuthorityApi';
 import { actOnManagedBotChat, computerOf, goToBots, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
 import { STATE_WORDS, useManagedBotChatDeliveries, WHAT_WORDS } from './managedBotRoutesApi';
+import { keep, recall, restoreScroll } from './surfaces-back';
 import { ManagedBotWorkOfChat, WithTrackerTexts } from './work-progress';
 
 const OPEN_POLL_MS = 2000;
@@ -313,9 +314,27 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
     // Only when the chat opens: later the person has put the keyboard somewhere.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Back leads to the place somebody left, also when messages came in meanwhile (PAN-8200).
+  const place = `chat/${chatId}`;
+  const isRestoring = useRef(false);
+  useEffect(() => {
+    const top = recall(place);
+    if (typeof top !== 'number' || !scroller.current) return;
+    atEnd.current = false;
+    isRestoring.current = true;
+    return restoreScroll(scroller.current, top, () => { isRestoring.current = false; });
+  }, [place]);
   useEffect(() => {
     if (atEnd.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [lastSeq]);
+  // The card of the work and a longer draft take room from the messages. The newest one stays in sight.
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    const observer = new ResizeObserver(() => { if (atEnd.current) box.scrollTop = box.scrollHeight; });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     if (!visible || chatId === null || unread === 0 || document.visibilityState !== 'visible') return;
     void actOnManagedBotChat(chatId, { action: 'seen', seq: lastSeq }).then(() => queryClient.invalidateQueries({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY, exact: true }));
@@ -402,7 +421,11 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
         aria-label="Messages"
         tabIndex={0}
         className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
-        onScroll={({ currentTarget: box }) => { atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80; }}
+        onScroll={({ currentTarget: box }) => {
+          if (isRestoring.current) return;
+          atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+          keep(place, atEnd.current ? null : box.scrollTop);
+        }}
       >
         {isGone && <p className="text-center text-sm text-muted-foreground">This chat is not here, or you are not in it any more.</p>}
         {chatId !== null && query.isPending && <p className="text-center text-sm text-muted-foreground">Loading the chat…</p>}

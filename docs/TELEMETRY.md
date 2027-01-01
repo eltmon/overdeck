@@ -645,6 +645,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/files/:id`
 - `/api/managed-bots/find`
 - `/api/managed-bots/grants/:id/revoke`
+- `/api/managed-bots/habits`
 - `/api/managed-bots/handoffs`
 - `/api/managed-bots/handoffs/:id`
 - `/api/managed-bots/handoffs/:id/cancel`

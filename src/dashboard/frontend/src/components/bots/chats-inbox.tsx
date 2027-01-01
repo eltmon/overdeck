@@ -7,7 +7,7 @@
  * stays in the list. Where there is no room for both, one is shown: the list, or the chat that `chat=` names.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type InfiniteData, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
 import { create } from 'zustand';
 
@@ -15,16 +15,20 @@ import { UnreadMark } from '../CommandDeck/UnreadMark';
 import formStyles from '../shared/ModalForm.module.css';
 import { type ChatDraft, ManagedBotChatThread, touchable } from './chats-thread';
 import {
+  actOnManagedBotChat,
   addManagedBotChatFile,
   computerOf,
   goToBots,
   loadManagedBotChats,
+  type ManagedBotChatPage,
   MANAGED_BOT_CHATS_QUERY_KEY,
   openManagedBotChat,
   sendManagedBotChatMessage,
   useBotsAddress,
 } from './managedBotChatsApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY } from './managedBotsApi';
+import { useHabitsOf } from './managedBotSurfacesApi';
+import { useKept } from './surfaces-back';
 
 const LIST_POLL_MS = 5000;
 /** The list and a readable chat. The side columns of the page take their part of the window, so the window says nothing. */
@@ -49,13 +53,13 @@ function storeLastChats(last: Record<string, string>): void {
 }
 
 /** The first change of a draft gives it an id of its own, so two new chats never share one. */
-const BLANK_DRAFT: ChatDraft = { text: '', files: [], project: '', operationId: '' };
+export const BLANK_DRAFT: ChatDraft = { text: '', files: [], project: '', operationId: '' };
 
 /** What is written and not sent yet, by bot and chat. It outlives the page: a person looks something up under "Manage bots" and comes back. */
 export const useChatDrafts = create<{ drafts: Record<string, ChatDraft> }>(() => ({ drafts: {} }));
-const setDrafts = (change: (drafts: Record<string, ChatDraft>) => Record<string, ChatDraft>): void => useChatDrafts.setState(({ drafts }) => ({ drafts: change(drafts) }));
+export const setDrafts = (change: (drafts: Record<string, ChatDraft>) => Record<string, ChatDraft>): void => useChatDrafts.setState(({ drafts }) => ({ drafts: change(drafts) }));
 
-const without = (drafts: Record<string, ChatDraft>, key: string): Record<string, ChatDraft> => Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
+export const without = (drafts: Record<string, ChatDraft>, key: string): Record<string, ChatDraft> => Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
 const byNewest = (a: ManagedBotChatView, b: ManagedBotChatView): number => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '');
 
 /** The arrow keys go through the rows of the list; Enter opens one, as every button. */
@@ -68,10 +72,14 @@ function moveFocus(event: KeyboardEvent<HTMLElement>): void {
   rows[at + step]?.focus();
 }
 
+/** Whether the bot works on a message of this chat, as the page last saw it. */
+const isAtWork = (queryClient: QueryClient, chatId: string): boolean =>
+  (queryClient.getQueryData<InfiniteData<ManagedBotChatPage>>([...MANAGED_BOT_CHATS_QUERY_KEY, chatId])?.pages ?? []).some(({ messages }) => messages.some(({ status }) => status === 'running'));
+
 export function InboxManagedBotChats() {
   const queryClient = useQueryClient();
   const address = useBotsAddress();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useKept('chats/search', '');
   const drafts = useChatDrafts((state) => state.drafts);
   const [sending, setSending] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ key: string; error: string } | null>(null);
@@ -94,6 +102,7 @@ export function InboxManagedBotChats() {
   const sides = chats.filter(({ kind }) => kind === 'side').sort(byNewest);
   const remembered = sides.find(({ id }) => id === last[bot?.id ?? '']);
   const wanted = address.chat ?? remembered?.id ?? 'home';
+  const { steering } = useHabitsOf(bot?.id);
   const isHome = wanted === 'home' || wanted === home?.id;
   const chatId = isHome ? home?.id ?? null : wanted === 'new' ? null : wanted;
   const draftKey = `${bot?.id}/${isHome ? 'home' : wanted}`;
@@ -160,6 +169,8 @@ export function InboxManagedBotChats() {
     }
     const sent = await sendManagedBotChatMessage(target, draft.text, files);
     if (!sent.ok) return fail(sent.failure.error);
+    // When it cannot go into the turn that runs, it waits for its own, as without this habit.
+    if (steering === 'now' && isAtWork(queryClient, target)) await actOnManagedBotChat(target, { action: 'steer', message: sent.value.id });
     setDrafts((current) => without(current, draftKey));
     await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY });
     // Not when the person has gone somewhere else meanwhile.

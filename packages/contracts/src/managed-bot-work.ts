@@ -107,9 +107,9 @@ export interface ManagedBotWorkInput {
   /** Texts of comments the person picked. */
   readonly comments?: readonly string[]
   readonly files?: readonly { readonly name: string; readonly type: string; readonly contentBase64: string }[]
-  /** Whether the bot may ask for workers. Default true. */
+  /** Whether the bot may ask for workers. Left out, the habits of the bot say it. */
   readonly workers?: boolean
-  /** Whether Overdeck keeps an item for it once its issue is started. Default true. */
+  /** Whether Overdeck keeps an item for it once its issue is started. Left out, the habits of the bot say it. */
   readonly track?: boolean
   readonly operationId: string
 }

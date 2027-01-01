@@ -308,6 +308,11 @@ describe('binding.ac2', () => {
     expect((await call(ADA, 'GET', '/api/managed-bots/chats')).json['chats'][0]).toMatchObject({ id: chat, mine: false, unread: 0, adoptedConversation: null });
     expect((await send(ADA, chat, 'Hello from Ada')).status).toBe(202);
     await started(2);
+    // The session holds every command, so its name is for the operator alone.
+    const sessionFor = async (who: DashboardCredential) => (await call(who, 'GET', '/api/managed-bots/chats')).json['chats'].find(({ id }: { id: string }) => id === chat).session;
+    expect(await sessionFor(OWNER)).toBe(getManagedBotChat(chat)!.conversation);
+    expect(await sessionFor(OWNER)).toMatch(/^mbot-/);
+    expect(await sessionFor(ADA)).toBeNull();
     expect(getManagedBotChat(chat)!.conversation).not.toBe(conversation);
     expect(await texts(ADA, chat)).toEqual(['Hello from Ada']);
     expect(await texts(OWNER, chat)).toEqual(['The password hint is blue', 'Noted', 'Hello from Ada']);

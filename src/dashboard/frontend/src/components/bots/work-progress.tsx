@@ -84,13 +84,13 @@ function Task({ task, issueId }: { task: ManagedBotWorkTaskView; issueId: string
   );
 }
 
-function Work({ progress }: { progress: ManagedBotWorkProgress }) {
+function Work({ progress, startOpen }: { progress: ManagedBotWorkProgress; startOpen: boolean }) {
   const { work, state, issue, pullRequests, tasks, open } = progress;
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const wordsOf = useWordsOf();
   const moreId = useId();
-  const [isShown, setIsShown] = useState(false);
+  const [isShown, setIsShown] = useState(startOpen);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { issueId, target } = work;
@@ -146,11 +146,11 @@ function Work({ progress }: { progress: ManagedBotWorkProgress }) {
   );
 }
 
-function WorkList({ works, error }: { works: readonly ManagedBotWorkProgress[]; error: Error | null }): ReactNode {
+function WorkList({ works, error, startOpen = false }: { works: readonly ManagedBotWorkProgress[]; error: Error | null; startOpen?: boolean }): ReactNode {
   if (works.length === 0) return null;
   return (
     <section aria-label="Work" className="border-b border-border bg-card">
-      <ul>{works.map((progress) => <Work key={progress.work.id} progress={progress} />)}</ul>
+      <ul>{works.map((progress) => <Work key={progress.work.id} progress={progress} startOpen={startOpen} />)}</ul>
       {error && <p role="alert" className="mx-auto max-w-2xl px-4 pb-2 text-sm text-destructive">This may be old. {error.message}</p>}
     </section>
   );
@@ -162,9 +162,10 @@ export function ManagedBotWorkOfChat({ chatId }: { chatId: string }) {
   return <WorkList works={work.data ?? []} error={work.error} />;
 }
 
-export function ManagedBotWorkOfId({ workId }: { workId: string }) {
+/** `startOpen`: with its tasks, workers and reports on the screen. */
+export function ManagedBotWorkOfId({ workId, startOpen = false }: { workId: string; startOpen?: boolean }) {
   const work = useManagedBotWork({ id: workId });
-  return <WorkList works={work.data ?? []} error={work.error} />;
+  return <WorkList works={work.data ?? []} error={work.error} startOpen={startOpen} />;
 }
 
 const ENVELOPE = /Everything between the two marker lines below is TRACKER TEXT[^\n]*\n<<<OVERDECK_TRACKER_TEXT nonce=(\w+)([^\n>]*)>>>\n([\s\S]*?)\n<<<END_OVERDECK_TRACKER_TEXT nonce=\1>>>/g;

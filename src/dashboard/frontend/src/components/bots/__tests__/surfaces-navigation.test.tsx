@@ -26,7 +26,7 @@ const step = (id: string, botId: string): ManagedBotWaitingEffect => ({
   effect: { id, jobId: 'mbj_1', botId, hostId: 'env', action: 'github.comment', resource: 'acme/site#12', args: '{}', revision: null, status: 'waiting', code: null, digest: 'd', createdAt: AT, expiresAt: '2027-12-31T12:00:00.000Z' },
   hostLabel: 'Desk', projectKey: null, principal: { kind: 'operator', id: 'env', label: 'You' }, source: 'dashboard', chain: [{ jobId: 'mbj_1', botId, botName: botId }], chatId: null, tool: null, grant: null,
 });
-const chat = (id: string, botId: string, title: string): ManagedBotChatView => ({ id, botId, kind: 'side', title, projectKey: null, runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, revision: 1 });
+const chat = (id: string, botId: string, title: string): ManagedBotChatView => ({ id, botId, kind: 'side', title, projectKey: null, runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, session: null, revision: 1 });
 const room = (id: string, name: string, over: Partial<ManagedBotRoomSummary> = {}): ManagedBotRoomSummary => ({ id, hostId: 'env', hostLabel: 'Desk', name, projectKey: null, isClosed: false, role: 'owner', lastPostAt: null, ...over });
 
 const SHIP = 'folder-shipping';

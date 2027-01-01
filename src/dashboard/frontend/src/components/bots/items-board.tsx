@@ -12,6 +12,7 @@
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { create } from 'zustand';
 import {
   MANAGED_BOT_ITEM_TEXT_MAX,
   type IssueState,
@@ -36,6 +37,8 @@ import { plain } from './authority-review';
 import { OutsideLinks } from './BotTaskList';
 import { touchable } from './chats-thread';
 import { goToBots, useBotsAddress } from './managedBotChatsApi';
+import { useWhyNotReady } from './managedBotSurfacesApi';
+import { useKept } from './surfaces-back';
 import { changeManagedBotItem, MANAGED_BOT_ITEMS_QUERY_KEY, moveManagedBotItem, useManagedBotItem, useManagedBotItems } from './managedBotItemsApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY, type ManagedBotAnswer, setManagedBotState } from './managedBotsApi';
 
@@ -161,6 +164,10 @@ interface Draft {
   to: string;
 }
 const OPERATOR = 'operator';
+
+/** By item. What somebody writes outlives the page, as the drafts of a chat do. */
+export const useItemDrafts = create<{ drafts: Readonly<Record<string, Draft | null>> }>(() => ({ drafts: {} }));
+const NO_IDS: readonly string[] = [];
 
 /** Who else can have the item. */
 const targetsOf = ({ assignee }: ManagedBotItem, bots: readonly ManagedBotEntry[], isOperator: boolean) => [
@@ -294,7 +301,9 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
   // The question and the approval are on the screen already.
   const live = over ? [] : item.dependencies.filter(({ kind }) => decision === null || (kind !== 'question' && kind !== 'consent'));
   const has = assignee.kind === 'bot' ? `${assignee.name} has it` : isOperator ? 'You have it' : 'The operator has it';
-  const button = (label: string, run: () => void) => <button type="button" className={BUTTON} aria-label={`${label}: ${name}`} onClick={run}>{label}</button>;
+  const button = (label: string, run: () => void, isOff = false) => <button type="button" className={BUTTON} disabled={isOff} aria-label={`${label}: ${name}`} onClick={run}>{label}</button>;
+  const notReady = useWhyNotReady(assignee.kind === 'bot' ? assignee.id : '');
+  const canGoOn = assignee.kind === 'bot' && decision === null && item.state !== 'working';
 
   const show = (kind: FormKind) => onDraft({ kind, text: '', to: targetsOf(item, bots, isOperator)[0]?.value ?? '' });
 
@@ -338,7 +347,9 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
                 {pullRequest.state ?? 'state not known now'}, commit {pullRequest.head.slice(0, 7)}{pullRequest.superseded ? '. It has another commit now, so its checks say nothing about this one.' : pullRequest.checks ? `, checks ${pullRequest.checks}` : ''}
               </Fact>
             )}
-            {item.workers.length > 0 && <Fact name="Workers">{item.workers.map(({ ref, status }) => `${plain(ref)} (${status === 'unknown' ? 'not known now' : status})`).join(', ')}</Fact>}
+            {item.workers.length > 0 && <Fact name="Workers">{item.workers.map(({ ref, status }, index) => (
+              <span key={ref}>{index > 0 && ', '}{issue && !isPhonePage() && !ref.startsWith('mbj_') ? <IssueAnchor issueId={issue.id} tab="conversation" agentId={ref} aria-label={`Open the worker ${plain(ref)}`} className="text-primary underline-offset-2 hover:underline">{plain(ref)}</IssueAnchor> : plain(ref)} ({status === 'unknown' ? 'not known now' : status})</span>
+            ))}</Fact>}
             {chat && <Fact name="Chat">{isPhonePage() ? plain(chat.title) : <button type="button" className={BUTTON} aria-label={`Open the chat ${plain(chat.title)}`} onClick={() => goToBots({ bot: item.botId, chat: chat.id })}>{plain(chat.title)}</button>}</Fact>}
             {item.evidence.length > 0 && <Fact name="Evidence"><OutsideLinks label="Evidence" links={item.evidence.map(plain)} /></Fact>}
             <Fact name="Added">{when(item.createdAt)}, to the items of {item.botName}</Fact>
@@ -347,11 +358,12 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
             <div className="mt-3 flex flex-wrap gap-2">
               {button('Write', () => show('write'))}
               {button('Hand over', () => show('assign'))}
-              {assignee.kind === 'bot' && decision === null && item.state !== 'working' && button('Go on now', () => void onRun(() => moveManagedBotItem(id, { action: 'start', version }), `${assignee.name} goes on with it now.`))}
+              {canGoOn && button('Go on now', () => void onRun(() => moveManagedBotItem(id, { action: 'start', version }), `${assignee.name} goes on with it now.`), notReady !== null)}
               {(isOperator || item.dependencies.length === 0) && button('Mark done', finish)}
               {button('Cancel item', () => void cancel())}
             </div>
           )}
+          {!over && canGoOn && notReady && <p className="mt-1 text-xs text-muted-foreground">{notReady} It can go on after that.</p>}
           {draft && !over && <ItemForm key={draft.kind} draft={draft} item={item} bots={bots} isOperator={isOperator} onRun={onRun} onDraft={onDraft} onClose={() => { onDraft(null); more.current?.focus(); }} />}
           <History item={item} />
         </div>
@@ -367,12 +379,12 @@ function useItems(named: string | null = null) {
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: 5000, retry: false, networkMode: 'always' });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
-  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft | null>>>({});
+  const [openIds, setOpenIds] = useKept('items/open', NO_IDS);
+  const drafts = useItemDrafts((state) => state.drafts);
   const [shownFor, setShownFor] = useState<string | null>(null);
   if (named !== shownFor) {
     setShownFor(named);
-    if (named !== null) setOpenIds((ids) => new Set([...ids, named]));
+    if (named !== null) setOpenIds((ids) => [...ids, named]);
   }
   const headingRef = useRef<HTMLHeadingElement>(null);
   const isBusy = useRef(false);
@@ -406,12 +418,16 @@ function useItems(named: string | null = null) {
   return {
     items, notice, wordsOf,
     /** What the list keeps for a row. */
-    kept: (id: string) => ({
-      isOpen: openIds.has(id),
-      onToggle: () => setOpenIds((ids) => new Set(ids.has(id) ? [...ids].filter((other) => other !== id) : [...ids, id])),
-      draft: drafts[id] ?? null,
-      onDraft: (draft: Draft | null) => setDrafts((all) => ({ ...all, [id]: draft })),
-    }),
+    kept: (id: string) => {
+      const draft = drafts[id] ?? null;
+      // A text that is not sent yet is never behind a closed row.
+      const isOpen = openIds.includes(id) || draft !== null;
+      return {
+        isOpen, draft,
+        onToggle: () => setOpenIds((ids) => (isOpen ? ids.filter((other) => other !== id) : [...ids, id])),
+        onDraft: (next: Draft | null) => useItemDrafts.setState((state) => ({ drafts: { ...state.drafts, [id]: next } })),
+      };
+    },
     error, headingRef, setNotice, setError,
     run: ((change, done) => (isBusy.current ? Promise.resolve(false) : run(change, done))) as Run,
     bots: (directory.data?.bots ?? []).filter((bot): bot is ManagedBotEntry => bot.kind === 'managed'),
@@ -440,7 +456,7 @@ export function BoardManagedBotItems() {
   const { item: named } = useBotsAddress();
   const { items, notice, error, headingRef, setNotice, setError, run, bots, isOperator, wordsOf, kept } = useItems(named);
   const now = useNow();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useKept('items/search', '');
   const [lookedFor, setLookedFor] = useState(named);
   if (lookedFor !== named) {
     setLookedFor(named);
@@ -540,6 +556,21 @@ export function ManagedBotItemsEntry() {
         </p>
         <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'items' })}>Show items</button>
       </div>
+    </section>
+  );
+}
+
+/** One item with all it links to, on the page of its job (PAN-8200). Nothing when this person may only read its summary. */
+export function ManagedBotItemOfId({ itemId }: { itemId: string }) {
+  const { items, notice, error, headingRef, run, bots, isOperator, wordsOf, kept } = useItems(itemId);
+  const now = useNow();
+  const item = items.data?.find((entry): entry is ManagedBotItem => entry.detail === 'full' && entry.id === itemId);
+  if (!item) return null;
+  return (
+    <section aria-labelledby="bot-job-item" className="mt-6">
+      <h2 id="bot-job-item" ref={headingRef} tabIndex={-1} className="text-base font-medium text-foreground">{stateName(item.state, isOperator)}</h2>
+      <Notices items={items} notice={notice} error={error} />
+      <ul aria-label="Item" className="mt-2 rounded-lg border border-border"><ItemRow item={item} bots={bots} isOperator={isOperator} wordsOf={wordsOf} now={now} onRun={run} {...kept(item.id)} /></ul>
     </section>
   );
 }

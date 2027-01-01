@@ -23,13 +23,13 @@ export const useManagedBotWorkChoices = (target: string) =>
     enabled: target !== '', refetchInterval: 10_000, retry: false, networkMode: 'always',
   });
 
-/** The work of a chat, or one piece of work. A chat that has none can get some: the bot asks for a start, and the operator allows it. */
-export const useManagedBotWork = (of: { chat: string } | { id: string }) =>
+/** The work of a chat or of a bot, or one piece of work. A chat that has none can get some: the bot asks for a start, and the operator allows it. */
+export const useManagedBotWork = (of: { chat: string } | { bot: string } | { id: string }) =>
   useQuery({
     queryKey: [...MANAGED_BOT_WORK_QUERY_KEY, of],
     queryFn: async (): Promise<readonly ManagedBotWorkProgress[]> => {
       if ('id' in of) return [(await read<{ work: ManagedBotWorkProgress }>(`/api/managed-bots/work/${encodeURIComponent(of.id)}`)).work];
-      const { work } = await read<{ work?: ManagedBotWorkProgress[] }>(`/api/managed-bots/work?chat=${encodeURIComponent(of.chat)}`);
+      const { work } = await read<{ work?: ManagedBotWorkProgress[] }>(`/api/managed-bots/work?${new URLSearchParams(of).toString()}`);
       return Array.isArray(work) ? work : [];
     },
     refetchInterval: ({ state: { data, error } }) => (error || data?.some(({ state }) => state === 'open') ? OPEN_POLL_MS : QUIET_POLL_MS),

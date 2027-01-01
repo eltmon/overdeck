@@ -93,3 +93,48 @@ export function parseManagedBotLayout(value: unknown): ManagedBotLayout | string
   if (!input.pins.every(isKey) || new Set(input.pins).size !== input.pins.length) return "pins name bots, clients, rooms and folders, each once"
   return { folders, places, pins: input.pins }
 }
+
+/**
+ * How a bot works with the operator, unless a request says otherwise. None of it allows anything: a step that needs an approval still
+ * needs it, a budget still holds, and a bot that adds no items adds none.
+ */
+export interface ManagedBotHabits {
+  /** A message the operator sends while the bot works: it waits for its turn, or goes into the one that runs. */
+  readonly steering: "wait" | "now"
+  /** Whether Overdeck keeps an item for work that is sent to the bot. */
+  readonly tracking: boolean
+  /** Whether the bot may ask for workers for that work. */
+  readonly delegation: boolean
+}
+
+/** Null leaves it to the computer, and there to Overdeck. */
+export type ManagedBotHabitChoices = { readonly [Habit in keyof ManagedBotHabits]: ManagedBotHabits[Habit] | null }
+
+export const MANAGED_BOT_HABITS: ManagedBotHabits = { steering: "wait", tracking: true, delegation: true }
+export const NO_MANAGED_BOT_HABIT_CHOICES: ManagedBotHabitChoices = { steering: null, tracking: null, delegation: null }
+
+/** `GET /api/managed-bots/habits?bot=<id>`. Without a bot, the choices are those of the computer. */
+export interface ManagedBotHabitsView {
+  readonly choices: ManagedBotHabitChoices
+  /** 0 before the first change. */
+  readonly revision: number
+  /** What counts where `choices` says nothing. */
+  readonly fallback: ManagedBotHabits
+  /** What counts. */
+  readonly habits: ManagedBotHabits
+}
+
+/** The first of `choices` that says something, and what Overdeck does without one. */
+export function managedBotHabitsFrom(...choices: readonly ManagedBotHabitChoices[]): ManagedBotHabits {
+  const first = <Habit extends keyof ManagedBotHabits>(habit: Habit): ManagedBotHabits[Habit] =>
+    (choices.find((choice) => choice[habit] !== null)?.[habit] ?? MANAGED_BOT_HABITS[habit]) as ManagedBotHabits[Habit]
+  return { steering: first("steering"), tracking: first("tracking"), delegation: first("delegation") }
+}
+
+/** Null when it is not one. */
+export function parseManagedBotHabitChoices(value: unknown): ManagedBotHabitChoices | null {
+  if (typeof value !== "object" || value === null || Object.keys(value).sort().join() !== "delegation,steering,tracking") return null
+  const { steering, tracking, delegation } = value as Record<string, unknown>
+  const isSwitch = (entry: unknown): entry is boolean | null => entry === null || typeof entry === "boolean"
+  return (steering === null || steering === "wait" || steering === "now") && isSwitch(tracking) && isSwitch(delegation) ? { steering, tracking, delegation } : null
+}

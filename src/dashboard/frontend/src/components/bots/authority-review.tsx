@@ -71,7 +71,7 @@ const RECEIPT_TEXT: Record<string, (who: string, bot: string, step: string) => s
   'effect:changed': (_who, bot, step) => `${step} of ${bot} was stopped, because its target had changed.`,
 };
 
-function receiptText(receipt: ManagedBotReceipt, bot: string): string {
+export function receiptText(receipt: ManagedBotReceipt, bot: string): string {
   const who = receipt.principal.kind === 'operator' ? 'You' : nameOf(receipt.principal);
   const [, kind, access] = /^app\.(google|composio|host) (.+)$/.exec(receipt.action ?? '') ?? [];
   const step = kind && access ? appWords(kind, access).title : !receipt.action || receipt.action === 'other' ? 'an unknown step' : receipt.action;
@@ -183,7 +183,7 @@ function GrantForm({ principal, bot, onClose, onSaved }: { principal: ManagedBot
   );
 }
 
-function grantText(grant: ManagedBotGrant): string {
+export function grantText(grant: ManagedBotGrant): string {
   return [
     grant.rights.includes('reply') ? 'the bot may answer them by itself' : 'each answer needs your approval',
     grant.projects === null ? "all the bot's projects" : grant.projects.length === 0 ? 'no projects' : grant.projects.join(', '),

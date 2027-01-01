@@ -176,6 +176,8 @@
  * How the operator arranged the bots (PAN-8200, `services/managed-bots/surfaces-layout.ts`). It gives access to nothing:
  *
  * - `GET /api/managed-bots/layout` (`read:state`) `ManagedBotLayoutView`: folders, order, pins and icons.
+ * - `GET /api/managed-bots/habits?bot=` (`read:state`) and `POST /api/managed-bots/habits` (`admin`, the operator in person): what counts for a request
+ *   that does not say how to steer, track or delegate (`services/managed-bots/surfaces-habits.ts`).
  * - `POST /api/managed-bots/layout` (`tell`) `{ layout, revision, operationId }`: 409 `stale-revision` with the layout there is now.
  *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
@@ -239,6 +241,7 @@ import { threadManagedBotRoutes } from '../services/managed-bots/routes-thread.j
 import { defaultManagedBotReplyDeps, MANAGED_BOT_THREAD_FILE, replyManagedBotRoutes } from '../services/managed-bots/routes-reply.js';
 import { sayOnGitHub } from '../services/managed-bots/routes-rooms.js';
 import { defaultTrackerManagedBotRoutesDeps, trackerManagedBotRoutes } from '../services/managed-bots/routes-tracker.js';
+import { habitsManagedBotSurfaces, type ManagedBotHabitsService } from '../services/managed-bots/surfaces-habits.js';
 import { layoutManagedBotSurfaces, type ManagedBotLayoutService } from '../services/managed-bots/surfaces-layout.js';
 import { type ManagedBotSuggestions, suggestManagedBotUpkeep } from '../services/managed-bots/upkeep-suggest.js';
 import { type ManagedBotTidying, tidyManagedBotUpkeep } from '../services/managed-bots/upkeep-tidy.js';
@@ -538,6 +541,13 @@ export function makeManagedBotSpecialistsRouteLayer(specialists: ManagedBotSpeci
   );
 }
 
+export function makeManagedBotHabitsRouteLayer(habits: ManagedBotHabitsService) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/habits', read((credential, query) => habits.read(credential, query))),
+    HttpRouter.add('POST', '/api/managed-bots/habits', write((credential, _id, body) => habits.save(credential, body))),
+  );
+}
+
 export function makeManagedBotLayoutRouteLayer(layout: ManagedBotLayoutService) {
   return Layer.mergeAll(
     HttpRouter.add('GET', '/api/managed-bots/layout', read((credential) => layout.read(credential))),
@@ -629,6 +639,7 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotTidyRouteLayer(managedBotTidying),
   makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, defaultManagedBotRouteSetupDeps(managedBotChatResume.stopMessage))),
   makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: managedBotMessengers, now: Date.now, host: defaultMessengerHost, stopMessage: managedBotChatResume.stopMessage, forgetWaiting: (ref) => forgetMessengerAccount(approvalGate, ref) })),
+  makeManagedBotHabitsRouteLayer(habitsManagedBotSurfaces(admission)),
   makeManagedBotLayoutRouteLayer(layoutManagedBotSurfaces(admission)),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

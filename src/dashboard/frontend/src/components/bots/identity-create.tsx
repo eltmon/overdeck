@@ -19,7 +19,7 @@ import { ManagedBotForm } from './ManagedBotForm';
 import { goToBots } from './managedBotChatsApi';
 import { loadBotDirectory, type ManagedBotAction, MANAGED_BOTS_QUERY_KEY, setManagedBotState } from './managedBotsApi';
 
-const AVAILABILITY: Record<ManagedBotEntry['availability'], string | null> = {
+export const AVAILABILITY: Record<ManagedBotEntry['availability'], string | null> = {
   available: null,
   connecting: 'connecting',
   unavailable: 'offline',
@@ -28,7 +28,7 @@ const AVAILABILITY: Record<ManagedBotEntry['availability'], string | null> = {
 
 const CHOICE_CLASS = 'flex flex-col items-start rounded-lg border border-border bg-card px-4 py-3 text-left hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60';
 
-const tasksText = (count: number): string => `${count} task${count === 1 ? '' : 's'}`;
+export const tasksText = (count: number): string => `${count} task${count === 1 ? '' : 's'}`;
 
 /** The states a bot has in this list. Its items have a page of their own (`items-board.tsx`). */
 type BotLineAction = Exclude<ManagedBotAction, 'items-off' | 'items-on'>;
@@ -82,6 +82,7 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
         <p className="break-words text-xs text-muted-foreground">{meta.join(' · ')}</p>
       </div>
       <div className="flex flex-wrap gap-2">
+        {mayManage && button('Open', () => goToBots({ bot: bot.id, view: 'home' }))}
         {mayManage && bot.status !== 'archived' && button('Chat with', () => goToBots({ bot: bot.id }))}
         {button('Memory and tools', () => goToBots({ bot: bot.id, view: 'memory' }), `Memory and tools of ${bot.name}`)}
         {mayManage && button('Budget and upkeep', () => goToBots({ bot: bot.id, view: 'upkeep' }), `Budget and upkeep of ${bot.name}`)}
@@ -99,18 +100,50 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
   );
 }
 
+/** Pause, resume, archive and restore, with what came of it in words. `onMoved`: the bot went to the archived ones or came back. */
+export function useManagedBotActions(onMoved: () => void = () => {}) {
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  async function act(bot: ManagedBotEntry, action: BotLineAction) {
+    if (action === 'archive') {
+      const inFlight = bot.inFlight === 0 ? '' : ` It still has ${tasksText(bot.inFlight)} in flight.`;
+      const yes = await confirm({
+        title: `Archive ${bot.name}?`,
+        message: `It stops taking work.${inFlight} Overdeck keeps its profile, its handle and its task history, and you can restore it. Your connected bots do not change.`,
+        confirmLabel: 'Archive',
+      });
+      if (!yes) return;
+    }
+    setBusy(bot.id);
+    setError(null);
+    setNotice('');
+    const result = await setManagedBotState(bot, action);
+    await queryClient.invalidateQueries({ queryKey: MANAGED_BOTS_QUERY_KEY });
+    setBusy(null);
+    if (!result.ok) {
+      setError(`Could not ${action} ${bot.name}: ${result.failure.error}`);
+      return;
+    }
+    setNotice(doneText(result.value, action));
+    if (action === 'archive' || action === 'restore') onMoved();
+  }
+
+  return { busy, notice, error, act, setNotice, setError };
+}
+
 /** `onConnect` is null for a viewer who may not connect bots; a choice the viewer cannot use is not shown. `startOpen`: with the form for a new bot. */
 export function CreateManagedBotIdentity({ onConnect, startOpen = false }: { onConnect: (() => void) | null; startOpen?: boolean }) {
   const queryClient = useQueryClient();
-  const confirm = useConfirm();
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Always: a browser without a network still reaches an Overdeck on the same computer, and when it does not, the page must say so.
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: 5000, retry: false, networkMode: 'always' });
   const [open, setOpen] = useState<{ bot: ManagedBotEntry | null; opened: number } | null>(startOpen ? { bot: null, opened: 0 } : null);
   const [showArchived, setShowArchived] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const { busy, notice, error, act, setNotice, setError } = useManagedBotActions(() => headingRef.current?.focus());
 
   const bots = (directory.data?.bots ?? []).filter((bot): bot is ManagedBotEntry => bot.kind === 'managed');
   const mayManage = directory.data?.mayManage === true;
@@ -128,30 +161,6 @@ export function CreateManagedBotIdentity({ onConnect, startOpen = false }: { onC
     setOpen(null);
     headingRef.current?.focus();
   };
-
-  async function act(bot: ManagedBotEntry, action: BotLineAction) {
-    if (action === 'archive') {
-      const inFlight = bot.inFlight === 0 ? '' : ` It still has ${tasksText(bot.inFlight)} in flight.`;
-      const yes = await confirm({
-        title: `Archive ${bot.name}?`,
-        message: `It stops taking work.${inFlight} Overdeck keeps its profile, its handle and its task history, and you can restore it. Your connected bots do not change.`,
-        confirmLabel: 'Archive',
-      });
-      if (!yes) return;
-    }
-    setBusy(bot.id);
-    setError(null);
-    setNotice('');
-    const result = await setManagedBotState(bot, action);
-    await refresh();
-    setBusy(null);
-    if (!result.ok) {
-      setError(`Could not ${action} ${bot.name}: ${result.failure.error}`);
-      return;
-    }
-    setNotice(doneText(result.value, action));
-    if (action === 'archive' || action === 'restore') headingRef.current?.focus();
-  }
 
   return (
     <>

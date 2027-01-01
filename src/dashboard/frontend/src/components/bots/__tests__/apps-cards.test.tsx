@@ -61,7 +61,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (pathname === '/api/managed-bots/authority') return json(authority);
     if (third === 'apps') return status === 200 ? json({ apps, projects: ['site'], providers: { google: { saved: saved.google }, composio: { saved: saved.composio, events: false, reachable: false } }, hostServers: [], problems: [], mayConnect: true }) : json({ error: 'No', code: 'operator-in-person' }, status);
     if (third === 'abilities') return json({ skills: [], tools: [], accounts: apps.map(({ id, title, host, state }) => ({ id: `mba_${id}`, projectKey: 'site', vendor: title, host, app: id, state })), problems: [], mayGrant: true });
-    const chat = { id: 'ops-a', botId: 'mb_ops', kind: 'side', title: 'Mail', projectKey: 'site', runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, revision: 1 };
+    const chat = { id: 'ops-a', botId: 'mb_ops', kind: 'side', title: 'Mail', projectKey: 'site', runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, session: null, revision: 1 };
     if (pathname === '/api/managed-bots/chats') return json({ chats: [chat] });
     if (second === 'chats' && last === undefined) return json({ chat, hasMore: false, members: [], messages: messages.map((text, index) => ({ id: `mbm_${index}`, seq: index + 1, from: index % 2 === 0 ? 'bot' : 'person', author: 'Ops', mine: false, text, files: [], status: 'answered', code: null, attempt: 0, at: AT })) });
     return json({ error: `no route ${pathname}` }, 404);
