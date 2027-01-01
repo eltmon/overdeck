@@ -163,7 +163,7 @@ function rowHoverProblems({ issue }: RowProblemsArgs): string[] {
     && box.top >= cardBox.top - 0.5 && box.bottom <= cardBox.bottom + 0.5;
   const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
   const actionButtons = [...row.querySelectorAll('button')]
-    .filter((button) => /^(Run (one at a time|in parallel)|Options|Remove):/.test(button.getAttribute('aria-label') ?? ''));
+    .filter((button) => /^(Move (up|down)|Run (one at a time|in parallel)|Options|Remove):/.test(button.getAttribute('aria-label') ?? ''));
   if (actionButtons.length !== 3) found.push(`${issue} shows ${actionButtons.length} actions, expected 3`);
   const actionsWrapper = actionButtons[0]?.parentElement ?? null;
   if (actionsWrapper) {

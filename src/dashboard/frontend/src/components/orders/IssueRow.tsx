@@ -7,7 +7,7 @@
  */
 import { useRef, useState, type DragEvent } from 'react';
 import type { OrderBookItem } from '@overdeck/contracts';
-import { GripVertical, MoreHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal } from 'lucide-react';
 
 import { IssuePeek } from '../issue-detail/IssuePeek';
 import { IssueAnchor } from '../issue-link/IssueAnchor';
@@ -42,6 +42,9 @@ interface IssueRowProps {
   readOnly?: boolean;
   onDragStart?: (issueId: string) => void;
   onDrop?: (event: DragEvent, lane: OrderBookItem['lane'], order: number) => void;
+  /** One place up or down among the rows that show; left out at an end. */
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onSwapLane?: (item: OrderBookItem) => void;
   onRemove?: (issueId: string) => void;
   onSaveOptions?: (issueId: string, requirements: IssueRequirements) => Promise<void>;
@@ -61,6 +64,8 @@ export function IssueRow({
   readOnly = false,
   onDragStart,
   onDrop,
+  onMoveUp,
+  onMoveDown,
   onSwapLane,
   onRemove,
   onSaveOptions,
@@ -131,6 +136,21 @@ export function IssueRow({
         <div className="relative ml-auto flex max-w-[60%] shrink-0 @[640px]/book-issues:max-w-[210px] @[760px]/book-issues:max-w-[45%]">
           {hasActions && (
             <div className="[@media(any-pointer:coarse)]:hidden pointer-events-none absolute right-0 top-full z-[1] flex items-center gap-1 whitespace-nowrap bg-card py-0.5 pl-2 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 @[640px]/book-issues:right-full @[640px]/book-issues:top-1/2 @[640px]/book-issues:-translate-y-1/2 @[640px]/book-issues:pr-2">
+              {([['up', 'Move up', onMoveUp, ArrowUp], ['down', 'Move down', onMoveDown, ArrowDown]] as const).map(([by, name, move, Icon]) => (
+                // Not `disabled` at an end: that would throw away the focus of the last move.
+                <button
+                  key={by}
+                  type="button"
+                  data-move={by}
+                  onClick={move}
+                  aria-disabled={move === undefined}
+                  title={name}
+                  className="rounded-md border border-border p-1 text-muted-foreground hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-40"
+                  aria-label={`${name}: ${item.issue}`}
+                >
+                  <Icon className="h-3 w-3" aria-hidden="true" />
+                </button>
+              ))}
               <button
                 type="button"
                 onClick={() => onSwapLane?.(item)}
@@ -167,6 +187,7 @@ export function IssueRow({
               ref={menuButton}
               type="button"
               aria-label={`More: ${item.issue}`}
+              data-more=""
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((shown) => !shown)}
@@ -185,6 +206,8 @@ export function IssueRow({
                   anchorSide="bottom-end"
                   className="fixed z-[1000] w-[220px]"
                 >
+                  {onMoveUp && <MenuItemButton onClick={pick(onMoveUp)}>Move up</MenuItemButton>}
+                  {onMoveDown && <MenuItemButton onClick={pick(onMoveDown)}>Move down</MenuItemButton>}
                   <MenuItemButton onClick={pick(() => onSwapLane?.(item))}>{laneAction}</MenuItemButton>
                   <MenuItemButton onClick={pick(toggleOptions)}>Options</MenuItemButton>
                   <MenuItemButton destructive onClick={pick(() => onRemove?.(item.issue))}>Remove</MenuItemButton>
