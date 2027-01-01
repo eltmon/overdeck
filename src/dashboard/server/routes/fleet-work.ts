@@ -63,6 +63,7 @@ import type { ConversationStartOrigin } from '../../../lib/overdeck/conversation
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { DelegationCanceledError, ledgerLog } from '../../../lib/fleet/log-ledger.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { applyPolicy, briefFor, FleetPolicyError, policyRefusalResponse, type PolicySnapshot, receiptOf, requireAllowed } from '../../../lib/fleet/policy-apply.js';
 import { getProjectSync, resolveProjectFromIssue } from '../../../lib/projects.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
@@ -351,7 +352,7 @@ async function placeWorker(
       const { id } = await deps.startLocal({ ...worker, parentId, delegationId });
       return jsonResponse({ id, machine: machineOf(target), reason: target.reason, remote: false });
     } catch (error) {
-      const refusal = budgetRefusalResponse(error);
+      const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
       if (refusal) return jsonResponse(refusal.body, { status: refusal.status });
       return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
     }
@@ -359,14 +360,24 @@ async function placeWorker(
   if (!project || gitOrigin === null) {
     return jsonResponse({ code: 'project-has-no-origin', error: `${issueId}'s project has no github_repo or gitlab_repo here, so ${target.label} cannot find it` }, { status: 409 });
   }
+  // The other computer adds its own rules. Those of the operator here go along with them (PAN-8209).
+  let policy: PolicySnapshot;
+  try {
+    policy = await applyPolicy({ issueId });
+    requireAllowed(policy, `${target.environmentId}/role:worker`);
+  } catch (error) {
+    if (!(error instanceof FleetPolicyError)) throw error;
+    return jsonResponse({ code: error.code, error: error.message }, { status: 409 });
+  }
   const localId = await deps.allocate(issueId);
   if (!ledgerLog.admit(delegationId, localId)) {
     await deps.dropStandIn(localId).catch(() => undefined);
     const canceled = new DelegationCanceledError();
     return jsonResponse({ code: canceled.code, error: canceled.message }, { status: 409 });
   }
+  ledgerLog.governed(delegationId, receiptOf(policy, 'machine'));
   const { parentId: _ignored, ...door } = worker;
-  const answer = await postWorkDoor(deps, target.link, '/api/machines/work/workers', { ...door, gitOrigin, parentId }, caller);
+  const answer = await postWorkDoor(deps, target.link, '/api/machines/work/workers', { ...door, prompt: briefFor(policy, worker.prompt, 'machine'), gitOrigin, parentId }, caller);
   const remoteId = (answer.json as { id?: unknown } | null)?.id;
   if (answer.status !== 200 || typeof remoteId !== 'string') {
     await deps.dropStandIn(localId).catch(() => undefined);

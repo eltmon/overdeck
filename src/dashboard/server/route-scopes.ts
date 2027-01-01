@@ -107,6 +107,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agent-directory/targets', scope: 'read:state' },
   // PAN-8208: the same targets, and which one gets the work. Allowing an exception (/api/agent-directory/log/:id/allow) needs admin, so it has no row.
   { method: 'GET', path: '/api/agent-directory/match', scope: 'read:state' },
+  // PAN-8209: the policy behind it, without the names that the caller may not see.
+  { method: 'GET', path: '/api/agent-directory/policy', scope: 'read:state' },
   // PAN-8211: the delegation log names people, tasks and costs. The route then decides whose delegations a credential reaches.
   { method: 'GET', path: '/api/agent-directory/log', scope: 'read:costs' },
   { method: 'GET', path: '/api/agent-directory/log/summary', scope: 'read:costs' },
@@ -416,6 +418,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/managed-bots/:id/items', scope: 'tell' },
   { method: 'POST', path: '/api/managed-bots/items/:id/change', scope: 'tell' },
   { method: 'POST', path: '/api/managed-bots/items/:id/state', scope: 'tell' },
+  // PAN-8191: an issue or a pull request for a bot. The service decides who may send it and where it goes.
+  { method: 'POST', path: '/api/managed-bots/:id/work', scope: 'tell' },
+  { method: 'GET', path: '/api/managed-bots/work/targets', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/work', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/work/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/work/:id/stop', scope: 'operate' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
   // PAN-7797: Done or Decline for a sign-in; the handler takes only a person's session. Phones: PHONE_BROWSER_ROUTES.
   { method: 'POST', path: '/api/agent-requests/:id/sign-in', scope: 'admin' },

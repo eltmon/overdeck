@@ -163,6 +163,7 @@
               "configuration/computer-use",
               "configuration/browser",
               "configuration/context-layers",
+              "configuration/fleet-policy",
               "configuration/docs-rag",
               "configuration/skills",
               "configuration/memory",

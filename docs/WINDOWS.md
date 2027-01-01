@@ -228,9 +228,39 @@ The wait of 60 to 125 s before a fresh install unpacked anything is gone:
 An update unpacks after 36 to 47 s. Until then the uninstaller of the old version
 runs, and it moves the old files to the Temp folder before it deletes them.
 
+## `npx @overdeck/core`
+
+This is the dashboard in your own browser, without the desktop app. On Windows
+you see, in this order:
+
+1. The terminal prints `Overdeck Dashboard` and `Starting server on port 3011
+   (Node …)...`, then the log of the server. The log stays in that terminal as
+   long as the dashboard runs.
+2. When the dashboard answers, the terminal prints `http://localhost:3011` and
+   your default browser opens it, signed in. If the dashboard has not answered
+   after 60 s, the browser opens all the same.
+3. The first page is Home.
+
+[Run 53049963972](https://github.com/eltmon/overdeck/actions/runs/53049963972) of 2026-12-31
+(`windows-smoke`, `windows-2022`) proves this in PowerShell, in Git Bash and with
+`core.autocrlf=false`:
+
+- Step 1c: `GET /` answers 200, and so does every file that the page names,
+  its scripts and style sheet among them.
+- Step 1d: a process of Microsoft Edge, the default browser of the runner, holds
+  the address with the sign-in token.
+- The pictures in the results show Home. A second, headless Edge takes them; no
+  run sees the window that `pan serve` opened.
+
+A run of `windows-smoke` is red when step 1c does not pass in one of the three.
+
+Up to and including version 0.104.0 every page answered 404, and the browser
+opened before the dashboard listened
+([#4420](https://github.com/eltmon/overdeck/issues/4420)).
+
 ## What is missing
 
-Conversations with Claude Code and with Antigravity run. The notice that the app shows at its first
+Conversations with Claude Code and with Google Antigravity run. The notice that the app shows at its first
 start says so, and it names the parts that are not there yet
 (`apps/desktop/src/windows-notice.ts`): other coding agents, the sandbox for
 agents, Docker stacks and tmux.
@@ -283,6 +313,7 @@ changed; the list stands in the workflow, with the step or question of each file
 | `windows-conversation.yml` | `installer`, `packed-app` | yes | yes | yes |
 | `windows-terminal.yml` | `terminal` | yes | no | yes |
 | `google-conversation.yml` | `pack`, `conversation` (also macOS and Linux) | yes | no | yes |
+| `windows-smoke.yml` | `pack`, `fixture`, `windows`, `wsl`, `summary` | yes | no | yes |
 
 A push to a branch starts none of them, so a merge of `main` into a branch starts
 nothing. To try a branch without a pull request, start a workflow by hand:
@@ -291,6 +322,7 @@ nothing. To try a branch without a pull request, start a workflow by hand:
 gh workflow run windows-conversation.yml --ref <branch>
 gh workflow run windows-terminal.yml --ref <branch>
 gh workflow run google-conversation.yml --ref <branch>
+gh workflow run windows-smoke.yml --ref <branch>
 ```
 
 A newer push to a pull request cancels its older run. A run on `main` goes on.

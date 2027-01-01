@@ -689,12 +689,10 @@ it, were not verified.
   `crlf.txt` byte for byte; with `false`, both arrived byte for byte. `run.sh` arrived as mode
   100644, not 100755, because `core.filemode` is `false`. `link-to-lf` arrived as a real
   symlink (`core.symlinks=true` on the runner).
-- **Dashboard on native Windows:** `npx @overdeck/core` starts the server and its API answers,
-  but every page returns 404, because the static root is built from a URL path
-  ([#4420](https://github.com/eltmon/overdeck/issues/4420)). Starting a conversation fails
-  with "Terminal backend 'herdr' is selected but unavailable: … Run `pan install` … or set
-  terminal.backend: tmux in ~/.overdeck/config.yaml". Whether `pan install` provides Herdr
-  on Windows was not tested.
+- **Dashboard on native Windows:** `npx @overdeck/core` starts the server, the browser opens
+  when it answers, and its pages load with their files
+  ([run 53049963972](https://github.com/eltmon/overdeck/actions/runs/53049963972), steps 1c and 1d). See
+  [WINDOWS.md](WINDOWS.md#npx-overdeckcore).
 
 To check a fix, run the workflow again (Actions → windows-smoke → Run workflow). Otherwise it
 runs only on a pull request that changes one of its paths, such as `scripts/windows-smoke/**`; see

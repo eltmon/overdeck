@@ -320,6 +320,8 @@ describe('the Windows workflows start only for what they cover (PAN-8242)', () =
     ['src/lib/terminal-backends/herdr.ts', [TERMINAL]],
     ['apps/desktop/src/main.ts', [TRIAL]],
     ['src/lib/managed-tools/pins.ts', [TRIAL]],
+    ['src/dashboard/server/static-root.ts', ['windows-smoke.yml']],
+    ['src/cli/commands/serve.ts', ['windows-smoke.yml']],
   ])('a change of %s starts %j', (path, files) => {
     expect(tracked).toContain(path);
     expect(starts(path)).toEqual(files);

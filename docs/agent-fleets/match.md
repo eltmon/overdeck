@@ -15,7 +15,7 @@ A request says what the work needs. One target must have all of it, or nothing s
 | The decision: `selection.match`, `selection.candidates`, `selection.earlier` | the delegation log ([log](./log.md)) | `ledgerLog.place`; a retry moves the old one to `earlier` |
 | Tags | [the catalog](./tags.md) | the operator or an import |
 | Who the caller sees, and who takes work from them | nobody; it is derived on read | `src/dashboard/server/services/agent-directory-targets.ts` |
-| Preferences (`MatchPolicy`) | PAN-8209 | nothing yet: `NO_PREFERENCES`, version 0 |
+| Preferences (`MatchPolicy`) | the fleet policy ([policy](./policy.md)) | `matchPolicyOf`, from the snapshot of the request |
 
 The shapes are in `packages/contracts/src/delegation-log.ts`.
 
@@ -23,7 +23,7 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 
 1. `requiredTags` gives each tag one spelling and refuses `write` and `write:<vendor>`.
 2. Only targets that the caller may see come in. A tag that only a hidden target has is answered like one that nobody has.
-3. Of the targets with all tags that take work, the lowest rank in the policy wins, then the lowest id. The order of the list never counts.
+3. Of the targets with all tags that take work, and that the policy does not forbid, the lowest rank in the policy wins, then the earlier tag of `tie_break`, then the lowest id. The order of the list never counts.
 4. A named target is checked for access first and for tags second, so an exception for a tag never looks like a way around a grant.
 
 A request with a target and no tags gets the rule `by-description` and an empty tag list. It never counts as a match. Raise `MATCH_RULE_VERSION` with every change of these rules.
@@ -34,6 +34,9 @@ A request with a target and no tags gets the rule `by-description` and an empty 
 
 `startMatchedWorker` (`src/dashboard/server/routes/workers.ts`) serves `POST /api/workers` (the CLI), `POST /api/fleet/workers` (`start_worker`) and `POST /api/self/workers`
 (`delegate_task`). `parseStartWorkerBody` refuses `capabilities`, `target` and `taskType`, so a door that does not match, such as the one for a linked machine, cannot start the work as if nothing was required.
+
+The workers of a managed bot come through it too (`work-launch.ts`, PAN-8191). They start later and without a credential, so `onBehalf` names the session of the bot for the log and the job for the
+digest. The target is always the worker here. See [Managed bot work](../managed-bots/work.md).
 
 The second match is `confirm`. `startWorker` awaits it after the budget and before `ledger.admit`; `sendClient` before `ledgerLog.admit`. It reads the targets again with the
 credential of the request. When it throws `MatchRefusedError`, the door answers 409 and nothing was launched or sent.

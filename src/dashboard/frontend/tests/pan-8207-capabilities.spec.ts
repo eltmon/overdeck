@@ -55,7 +55,7 @@ for (const [name, size, role] of [['desktop', { width: 1280, height: 800 }, 'wor
     await expect(row(page, 'worker')).toContainText('Can take work', { timeout: 15_000 });
     await expect(row(page, 'review')).toContainText('Overdeck starts this role itself');
     await noSideScroll(page);
-    // The fourth view leaves Start agent on its line.
+    // The fifth view leaves Start agent on its line.
     const tops = await Promise.all([page.getByTestId('agents-view-link-live'), page.getByRole('button', { name: 'Start agent' })].map(async (part) => { const box = (await part.boundingBox())!; return box.y + box.height / 2; }));
     expect(Math.abs(tops[0]! - tops[1]!)).toBeLessThan(12);
     await page.screenshot({ path: info.outputPath('list.png') });

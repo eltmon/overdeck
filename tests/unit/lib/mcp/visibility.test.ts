@@ -163,7 +163,7 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
   });
 
   it('the session of a managed bot sees its own tools and no other, and nobody else sees them (PAN-8189)', async () => {
-    const own = ['list_bot_abilities', 'read_bot_skill', 'use_connected_tool', 'suggest_bot_note', 'list_bot_items', 'add_bot_item', 'update_bot_item'];
+    const own = ['list_bot_abilities', 'read_bot_skill', 'use_connected_tool', 'suggest_bot_note', 'list_bot_items', 'add_bot_item', 'update_bot_item', 'start_bot_issue', 'start_bot_workers', 'read_bot_work'];
     const refusal = { status: 'refused', effect: { status: 'refused', code: 'tool-not-allowed' }, reason: 'The person who runs you can allow it on the Bots page.' };
     const api = fakeApi({ 'POST /api/managed-bots/effects': { status: 403, json: refusal } });
     const session = await connectClient(api, AGENT_TOKEN_SCOPES.work, true, undefined, true, false, true);

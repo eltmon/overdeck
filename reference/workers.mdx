@@ -41,7 +41,7 @@ conversations and not workers.
 
 ```bash
 pan worker run --issue <id> (--prompt <text> | --brief <file>)
-               [--model <m>] [--harness <h>] [--effort <level>] [--read-only] [--cwd <path>]
+               [--model <m>] [--harness <h>] [--effort <level>] [--read-only] [--cwd <path> | --repo <key>]
                [--parent <id>] [--name <label>]
                [--detach] [--timeout <seconds>] [--stop-after-report] [--chrome]
                [--machine <label|environment-id|auto>] [--needs <tag,…>] [--push-first | --ignore-unpushed]
@@ -52,7 +52,7 @@ pan worker run --issue <id> (--capability <tag,…> | --target <agent-id>) (--pr
                [--parent <id>] [--name <label>] [--detach] [--timeout <seconds>]
 pan worker wait <worker-id> [--after <seq>] [--timeout <seconds>]
 pan worker report <worker-id> (--file <path> | --stdin) [--status done|blocked|failed]
-pan worker list [--issue <id>] [--parent <id>] [--json]
+pan worker list [--issue <id>] [--parent <id>] [--work <id>] [--json]
 pan worker a2a add <card-url> [--gateway <name>] [--private-host]
 pan worker a2a list [--json]
 pan worker a2a remove <agent>
@@ -63,7 +63,7 @@ pan worker a2a remove <agent>
 | `run` | Starts a worker and waits for its first report. `--detach` prints only the worker id and returns once the pane exists. `--stop-after-report` stops the worker after its first report (its worktree stays; see below). |
 | `wait` | Waits for a report. With no `--after` it returns the newest report the worker has written, whenever it was written. With `--after <seq>` it returns the next report after `<seq>`. |
 | `report` | Records a report. The worker runs this itself; its brief ends with the exact command. An agent can record a report only for itself (`OVERDECK_AGENT_ID` must be the worker's id); a shell with no agent id counts as the operator. |
-| `list` | Lists workers with their issue, parent, live state (`running`, `stopped`, `unknown`), and newest report. |
+| `list` | Lists workers with their issue, parent, live state (`running`, `stopped`, `unknown`), and newest report. `--work <id>` shows only those that a [managed bot](#workers-of-a-managed-bot) asked for. |
 
 Worker ids are `agent-<issue>-worker-<n>`, for example `agent-pan-123-worker-2`.
 
@@ -198,8 +198,8 @@ pan agents list --capability mobile-qa
 pan worker run --issue PAN-123 --capability mobile-qa,screenshots --prompt "Check the sign-in page on a phone."
 ```
 
-`--target <id>` names the agent, by its id from `pan agents list`. With `--capability` it must have the tags too. `--task-type review` says what kind of work it is, for a
-preference that depends on it. There are no such preferences yet, so today it changes nothing. `--model`, `--harness`, `--effort` and `--read-only` are for a worker here, so with one of them no external agent is chosen.
+`--target <id>` names the agent, by its id from `pan agents list`. With `--capability` it must have the tags too. `--task-type review` says what kind of work it is. The
+[fleet policy](/configuration/fleet-policy) can then ask for more tags, prefer an agent or forbid one. `--model`, `--harness`, `--effort` and `--read-only` are for a worker here, so with one of them no external agent is chosen.
 
 When nobody fits, `run` ends with exit 1, says what is missing, and starts nothing. What to do then, and how the operator allows one job, is in
 [Give work to whoever has the capabilities](/reference/agents-directory#give-work-to-whoever-has-the-capabilities).
@@ -265,6 +265,7 @@ written in the turn that just ended is **done**.
 | --- | --- |
 | none | Its own git worktree at `<workspace>/.swarm/worker-<n>/`, on branch `<feature-branch>-worker-<n>`. |
 | `--read-only` | The issue workspace, behind a git guard in read-only mode. |
+| `--repo <key>` | In a project with several repositories: a worktree of that one, at `<workspace>/<repository>/.swarm/worker-<n>/`. With `--read-only`, its folder in the workspace. It cannot be combined with `--cwd`, `--machine`, `--needs` or `--chrome`. |
 | `--cwd <path>` | That directory. It must be inside the issue workspace, symlinks resolved; anything else is refused. A read-write worker whose `--cwd` resolves (symlinks followed) to a project's primary checkout is refused with `--cwd <path> is the primary checkout of <project>; use a worktree`. `--read-only` workers are not checked. |
 
 In **Workspace** and **Auto-review**, a writable Codex worker can commit
@@ -336,6 +337,42 @@ more work, run `pan tell <worker-id> "<message>"` and then
 `pan worker wait <worker-id> --after <n>`, where `<n>` is the last report you
 read. Without `--after` you would get report `<n>` again.
 
+## Workers of a managed bot
+
+A [managed bot](/configuration/bots#send-it-an-issue-or-a-pull-request) cannot start a worker itself. It asks for one to six at a time, you read
+the briefs, and they start after your yes.
+
+**Before you start:** you have a managed bot that may work on the project, and the project has the issue.
+
+1. **Send the issue.** Choose **Send to bot** in the **Actions** menu of `WEB-42`, choose the bot and click **Send**.
+   - *A new job:* nobody works on `WEB-42`. A chat with the bot opens.
+   - *A job that exists:* an agent works on `WEB-42` already. That agent gets your note, and no bot, chat or second agent starts.
+2. **Allow the start.** Workers need the workspace of the issue. If there is none, the bot asks for the start of `WEB-42` first. Without it, the bot is
+   refused: "The issue has no workspace yet." (`no-workspace`).
+3. **Allow the workers.** The bot asks for two tasks: `page` fixes the sign-in page, and `check` reviews that change. `check` names `page` in `after`, so it
+   starts when `page` is done. Read both briefs under **Requests and approvals** on the Bots page, and click **Approve once**. Only you can do that.
+4. **Follow them** in the chat, or in a shell:
+
+```bash
+pan worker list --work mbw_60e38cd005cbc2e98a798e85369cc30a
+```
+
+The id of the work is in the first message of the chat.
+
+The bot is also refused when it asks for more than six tasks at once (`too-many-tasks`), when the issue is held (`issue-held`), or when you cleared
+**The bot may ask for workers** (`workers-off`). Nothing starts then, and the bot reads the reason. For these workers:
+
+- The parent is the agent of the issue. It gets the report of each finished change and takes the branch over.
+- At most three of one piece of work run at the same time, and 18 can belong to it.
+- Overdeck stops a worker after its final report. Its worktree and its branch stay.
+- A report approves nothing. The issue still needs its review and its checks.
+- A task can name capabilities, as [everywhere else](#whoever-has-the-capabilities). The worker must have all of them. If it lacks one, nothing starts until you allow this one job on the
+  Agents page, under **Delegations**, or the worker has it. After a day the task has failed. **Approve once** alone does not allow it.
+- Each start is in the [delegation log](/reference/agents-directory#delegations), with the bot as the one who asked.
+
+**When one fails,** tasks that wait for it do not start. A worker that is gone without a final report is opened again once. To try a failed task again, tell the bot; it
+asks you anew. **To stop them all,** click **Stop** in the chat, or run `pan kill <worker-id>` for one.
+
 ## Waiting from each harness
 
 - **Claude Code:** run `pan worker run …` with the Bash tool's
@@ -373,14 +410,15 @@ unmerged commit count. A branch still checked out in a kept worktree is kept.
 
 Overdeck does not add `.swarm/` to your project's ignore files. Add `.swarm/`
 to the project's `.gitignore` so `git add -A` in a workspace never stages an
-embedded worktree.
+embedded worktree. For a worker with `--repo`, Overdeck hides `.swarm/` in that
+repository through its local exclude file, which is not committed.
 
 ## Where the files are
 
 | Path | Contents |
 | --- | --- |
 | `~/.overdeck/agents/<id>/state.json` | The agent state: role `worker`, `parentId`, `startedBy: pan-worker`. |
-| `~/.overdeck/agents/<id>/worker.json` | Write-once launch facts: issue, parent, read-only, cwd, branch, name, start time. |
+| `~/.overdeck/agents/<id>/worker.json` | Write-once launch facts: issue, parent, read-only, cwd, branch, name, start time, and the work of a managed bot it belongs to. |
 | `~/.overdeck/agents/<id>/reports/<seq>.json` | The reports. |
 | `~/.overdeck/agents/<id>/remote.json` | For a worker on another machine or at an external agent, in the place of the first two: where it runs and how it stands. |
 | `~/.overdeck/agents/<id>/files/` | Files that an external agent sent with its reply. |
