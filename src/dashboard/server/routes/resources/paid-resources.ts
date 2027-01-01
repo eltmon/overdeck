@@ -10,8 +10,8 @@
  * (`RemoteAgentState`), or a legacy remote VM (`~/.overdeck/workspaces/*.yaml`).
  * Other machines on the same Fly app are not this host's to report.
  *
- * Prices go through one seam, `priceFlyMachine()`. Fly prices are PAN-5841's
- * work; until it lands every price is null and the band reads "not measured".
+ * Prices go through one seam, `priceFlyMachine()`. It returns null for
+ * every price today, so the band reads "not measured".
  */
 import { listFlyMachines, type FlyMachineRecord } from '../../../../lib/anywhere/fly/machine-store.js';
 import { loadConfig, type OverdeckConfig } from '../../../../lib/config.js';
@@ -66,8 +66,8 @@ export interface PaidResourcesSnapshot {
 }
 
 /**
- * Fly compute prices belong to PAN-5841. Until it lands every price is
- * null and the band renders "not measured"; PAN-5841 replaces this body.
+ * Not connected to the price table (`src/lib/costs/compute-pricing.ts`), so
+ * every price is null and the band renders "not measured".
  */
 export function priceFlyMachine(_machine: FlyMachine, _now: Date): { usdPerHour: number | null; usdMonthToDate: number | null } {
   return { usdPerHour: null, usdMonthToDate: null };

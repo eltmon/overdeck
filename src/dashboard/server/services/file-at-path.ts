@@ -23,7 +23,7 @@ export { isInsidePath } from './file-roots.js';
  * The file-at-path door (PAN-3260): `readFileAtPath` and `writeFileAtPath`
  * read or write one markdown file by absolute path, with no issueId. Reads
  * accept the home root + the write roots and report `writable`; writes
- * accept only the write roots and never create files (PAN-4583). Containment
+ * accept only the write roots, and creating a file is not built yet (PAN-4583). Containment
  * is always evaluated on the realpath, never the lexical path.
  *
  * A read of any other path needs a person's permission and goes through
@@ -71,8 +71,8 @@ function countLines(text: string): number {
 /**
  * Shared read+write validation: absolute path, markdown or JSON extension, resolves
  * (via realpath, so symlink escapes are caught) inside an allowlisted root,
- * and is an existing regular file. The write door never creates files
- * (PAN-3260 NonGoal) — this same existing-file check gates both. Containment
+ * and is an existing regular file. Creating a file
+ * is not built for this editor yet — this same existing-file check gates both. Containment
  * depends on `door`: a write must land inside a write root; a read may also
  * land inside the home root (PAN-4583). A read anywhere else is answered with
  * `outside: true`, and only `openAllowedFile` may open it.

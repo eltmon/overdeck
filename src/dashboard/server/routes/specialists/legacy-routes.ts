@@ -382,7 +382,6 @@ const postSpecialistsDoneRoute = HttpRouter.add(
               await messageAgent(workAgentId, rebaseMsg);
               console.log(`[specialists/done] Sent rebase instructions to ${workAgentId}`);
             } else {
-              // Agent is stopped — start fresh (don't resume, sessions may be corrupted: PAN-612)
               console.log(`[specialists/done] Work agent ${workAgentId} not running — will need manual restart or next pan start dispatch`);
             }
           } catch (err: any) {

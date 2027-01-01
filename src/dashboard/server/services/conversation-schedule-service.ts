@@ -12,7 +12,9 @@
  * caller that wins the claim fires, so a fire is at most once, a crash mid-fire
  * loses that run rather than duplicating it, and a backlog of occurrences
  * missed while the dashboard was down collapses into one fire. A failed fire is
- * recorded and waits for the next occurrence (no retries). A schedule whose cron
+ * recorded and by default waits for the next occurrence: trying again at every
+ * sweep would mean 1,440 tries a day for a blocked schedule (PAN-4640 D3). Two
+ * or three tries are not built yet. A schedule whose cron
  * croner refuses is switched off with its error and recorded `failed`, so it
  * cannot stop the others (PAN-7813). A schedule whose
  * conversation is archived is advanced and recorded `skipped`, never fired.

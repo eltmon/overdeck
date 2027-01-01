@@ -346,8 +346,9 @@ const postConversationRoute = HttpRouter.add(
 //
 // Stop the agent for a conversation: kill the tmux session and mark the
 // conversation ended. The conversation row is preserved — it stays in the list
-// (with a gray dot) and can be resumed later. Conversations are NEVER deleted;
-// the only removal verb is `archive`.
+// (with a gray dot) and can be resumed later. Removing
+// one archives it by default, so no agent or clean-up job loses history;
+// deleting one on a person's request is not built yet.
 const postConversationStopRoute = HttpRouter.add(
   'POST',
   '/api/conversations/:name/stop',

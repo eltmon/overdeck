@@ -618,8 +618,8 @@ function holderOf(id: string, index: ActiveOrderBookIndex): HolderRead {
  * The start door for `pan start`, `POST /api/agents`, the autonomous work decision and every
  * `spawnRun` of a plan or work agent. It finds the one current book that holds the qualified issue
  * across every book owner, recomputes that book's progress from fresh issue states, reads fresh
- * release evidence and asks `evaluateOrderDispatchEligibility`. There is no override: `--off-book`
- * and `--force` do not pass a waiting prerequisite or a paused (DRAIN) book.
+ * release evidence and asks `evaluateOrderDispatchEligibility`. The book decides when the issue
+ * starts, because its items build on each other. Starting it anyway (`--off-book`, `--force`) is not built yet.
  *
  * PAN-7353: every prerequisite the issue cache calls open is read live from its tracker, and an
  * ordinary one that is still open releases the item when it is merged, nothing else of it is open and

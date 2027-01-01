@@ -10,8 +10,7 @@ const SYSCTL_FIX = "echo 'fs.inotify.max_user_watches = 2097152' | sudo tee /etc
  * per-user inotify file-watcher budget crosses the warning/critical band.
  * Exhaustion makes any new file-watching process (Vite dev servers, test
  * watchers) die with ENOSPC while everything else looks healthy, so the
- * banner carries the numbers and a copyable operator fix — Overdeck never
- * runs sudo itself.
+ * banner carries the numbers and a copyable fix.
  */
 export function InotifyPressureBanner() {
   const { data } = useSystemHealth();

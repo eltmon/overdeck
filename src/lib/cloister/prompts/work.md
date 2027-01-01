@@ -323,7 +323,7 @@ No planner ran. The spec you have is a provisional spec. Before you edit any cod
 2. **FIRST:** Check the per-issue record for completion status (see above)
 3. If not complete, continue implementing the planned work using the per-item workflow below
 
-## MANDATORY: One Item At A Time
+## One Item At A Time
 
 Every completed item's commit carries an `Item: <item-id>` trailer in its body.
 `pan task done` verifies that trailer against the pushed commit before recording

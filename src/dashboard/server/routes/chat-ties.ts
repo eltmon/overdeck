@@ -2,9 +2,9 @@
  * `/api/anywhere/chat-ties` (PAN-7880 WI-3): which conversation answers in a Slack channel or a Google Chat
  * space. Settings, the conversation and `pan integrations` call these routes.
  *
- * Admin only (no `route-scopes.ts` row, D-15) and never from a channel, like `anywhere-integrations.ts`: a
- * tie opens the way into a conversation, so no agent may make one. A peer dashboard changes nothing,
- * because the ties live in the memory of the main one.
+ * Admin only (no `route-scopes.ts` row, D-15) and by default not over a channel, like
+ * `anywhere-integrations.ts`: a tie opens the way into a conversation, so no agent may make one. A peer
+ * dashboard changes nothing, because the ties live in the memory of the main one.
  *
  * `GET` lists the ties with the conversation each one means now and the messages that wait for it (PAN-8249); it is empty while this machine is not
  * signed in to overdeck.ai. `POST` makes one, on the installation's target machine. `conversation` is a name

@@ -355,7 +355,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       return jsonResponse({ error: `Remote workspaces are not enabled for ${issueId}: run pan admin remote setup, or start it locally with pan start ${issueId} --local` }, { status: 422 });
     }
 
-    // PAN-6944: the book that holds the issue must release it (prerequisites, release waits, pause); no override.
+    // PAN-6944: the order book that holds the issue decides when it starts, because its items build on each other. Starting it anyway is not built yet.
     { const bookRefusal = yield* Effect.promise(() => bookStartRefusal(String(issueId))); if (bookRefusal) return jsonResponse({ error: bookRefusal, issueId }, { status: 409 }); }
 
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);

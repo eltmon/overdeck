@@ -496,7 +496,7 @@ async function installCommand(options: InstallOptions): Promise<void> {
   }
 
   // Step 5f: Ollama — detection and guidance for local-GPU agents (PAN-1641).
-  // Never fails the install; never runs an installer on the operator's behalf.
+  // A failure here does not fail the install.
   await setupOllamaForInstall({
     skip: options.skipOllama,
     platform: await Effect.runPromise(detectPlatform()),

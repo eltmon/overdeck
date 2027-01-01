@@ -1,11 +1,11 @@
 /**
- * The gate in front of every door (PAN-7881): what somebody other than the owner writes waits here
- * until the owner approves it. No model reads it before that, not even one that makes a title.
+ * The gate in front of every door (PAN-7881): what somebody other than the owner writes waits here until the owner
+ * approves it ("a special queue where the owner can see", operator, 2026-12-28). No model reads it before that, not
+ * even for a title. Letting a trusted person pass without a wait is not built yet.
  *
- * A door is a place that hands words from a service to an agent or a conversation. It registers a
- * `GateDoor` and asks `admit` before it runs anything. `admit` answers with a `Passed`, or keeps the
- * message and says that it waits. Only this module can make a `Passed`, and the doors' run functions
- * take one, so code that skips the gate does not compile.
+ * A door is a place that hands words from a service to an agent or a conversation. It registers a `GateDoor` and asks
+ * `admit` before it runs anything. `admit` answers with a `Passed`, or keeps the message and says that it waits. Only
+ * this module can make a `Passed`, and the doors' run functions take one, so code that skips the gate does not compile.
  *
  * Who the owner is, is decided by id and never by name. When the service does not say it, or it could
  * not be read, everybody waits, the owner too.
@@ -261,7 +261,7 @@ export interface ApprovalGateDeps {
   log(line: string): void;
 }
 
-/** What the writer reads. The texts name the owner, and never say that a message was edited. */
+/** What the writer reads. The texts name the owner. Telling the writer that the owner edited the message is not built yet. */
 export const WRITER_TEXT = {
   waits: (owner: string) => `Your message waits for ${owner}'s approval. No model has read it.`,
   approved: (owner: string) => `${sentence(owner)} approved your message. Overdeck works on it now.`,

@@ -9,8 +9,7 @@
  * has a real owner:
  *
  *   - `operator-gate`  a parked label, or a line in
- *                      `<planHome>/.pan/parked.md`. Only a human set it, so
- *                      only a human clears it.
+ *                      `<planHome>/.pan/parked.md`.
  *   - `zombie-session` a live backend pane on an issue that is already closed
  *                      or merged — it holds a session and a slot for nothing.
  *   - `idle-running`   the `stuck` attention: idle past the threshold with

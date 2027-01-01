@@ -6,8 +6,9 @@
  * `readChatRequest` decides from the message of the person who asked, never from the thread or from a
  * message they quote:
  * 1. Issue ids come from the words without the links, plus the issue links. An id counts only when a
- *    project claims its prefix, so "utf-8" is none. Two different issues start nothing, and neither
- *    does a link to an issue that no project owns.
+ *    project claims its prefix, so "utf-8" is none. Two different issues start nothing by default,
+ *    because starting both, or asking which one, is not built yet. A link to an issue that no project
+ *    owns starts nothing either.
  * 2. A message that asks for nothing, such as "thanks", is `nothing`.
  * 3. Else the project: one the text names, then the default of the place. `unresolved` when neither
  *    gives a registered project; the handler then asks with buttons.
