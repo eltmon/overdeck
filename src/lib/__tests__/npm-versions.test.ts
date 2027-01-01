@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../tests/helpers/eventually.js';
 import { setDataModeState } from '../network/data-mode.js';
 import { resetNetworkCallsForTests } from '../network/network-call.js';
 import {
@@ -37,9 +38,9 @@ function registry(versions: readonly string[] = LISTED) {
 
 const deps = (fetchImpl: typeof fetch) => ({ fetchImpl, cachePath });
 
-/** The watch reads and writes a real file, so wait for the work rather than for fake time. */
+/** The watch reads and writes a real file, so wait for the work and leave the fake clock where it is. */
 async function settle(check: () => void): Promise<void> {
-  await vi.waitFor(check);
+  await eventually(check, { advanceFakeTimers: false });
 }
 
 beforeEach(async () => {
