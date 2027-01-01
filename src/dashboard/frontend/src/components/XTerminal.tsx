@@ -983,11 +983,11 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
           outline: 'none',
         }}
       />
-      {/* At the top, left of the buttons: the agent's prompt is at the bottom. */}
+      {/* At the top, left of the buttons here and of the terminal drawer: the agent's prompt is at the bottom. */}
       <div
         aria-hidden
         data-testid="terminal-exit-hint"
-        className={`pointer-events-none absolute top-2 z-10 hidden rounded border border-border bg-card px-2 py-1 text-xs text-muted-foreground peer-focus-within:block ${embedded ? 'right-12' : 'right-20'}`}
+        className="pointer-events-none absolute top-2 right-24 z-10 hidden rounded border border-border bg-card px-2 py-1 text-xs text-muted-foreground peer-focus-within:block"
       >
         {TERMINAL_EXIT_HINT}
       </div>
