@@ -1,0 +1,180 @@
+{
+  "version": "1",
+  "issueId": "PAN-8329",
+  "created": "2026-12-31T23:24:14.122Z",
+  "updated": "2027-01-01T00:19:18.191Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T00:19Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-01T00:19:18.191Z"
+    }
+  ],
+  "items": {
+    "choose-way": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8329",
+      "claimedAt": "2026-12-31T23:24:14.122Z",
+      "doneAt": "2026-12-31T23:24:16.966Z",
+      "evidence": {
+        "kind": "result",
+        "text": "The operator chose way 2, the download link, on 2026-12-31 (pan ask od-d03e0447). The dialog showed the six privacy blocks P154, P168, P169, P170, P158 and P161 word for word, and said that this answer approves them; the operator changed no word. ac3 did not occur: neither the Google sign-in nor 'Neither' was chosen. The Worker deploy is not approved yet and gets its own question."
+      }
+    },
+    "choose-way.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:24:16.966Z",
+      "evidence": {
+        "kind": "result",
+        "text": "The operator chose way 2, the download link, on 2026-12-31 (pan ask od-d03e0447). The dialog showed the six privacy blocks P154, P168, P169, P170, P158 and P161 word for word, and said that this answer approves them; the operator changed no word. ac3 did not occur: neither the Google sign-in nor 'Neither' was chosen. The Worker deploy is not approved yet and gets its own question."
+      }
+    },
+    "choose-way.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:24:16.966Z",
+      "evidence": {
+        "kind": "result",
+        "text": "The operator chose way 2, the download link, on 2026-12-31 (pan ask od-d03e0447). The dialog showed the six privacy blocks P154, P168, P169, P170, P158 and P161 word for word, and said that this answer approves them; the operator changed no word. ac3 did not occur: neither the Google sign-in nor 'Neither' was chosen. The Worker deploy is not approved yet and gets its own question."
+      }
+    },
+    "choose-way.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:24:16.966Z",
+      "evidence": {
+        "kind": "result",
+        "text": "The operator chose way 2, the download link, on 2026-12-31 (pan ask od-d03e0447). The dialog showed the six privacy blocks P154, P168, P169, P170, P158 and P161 word for word, and said that this answer approves them; the operator changed no word. ac3 did not occur: neither the Google sign-in nor 'Neither' was chosen. The Worker deploy is not approved yet and gets its own question."
+      }
+    },
+    "file-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8329",
+      "claimedAt": "2026-12-31T23:24:20.255Z",
+      "doneAt": "2026-12-31T23:32:46.009Z"
+    },
+    "file-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:46.009Z"
+    },
+    "file-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:46.009Z"
+    },
+    "file-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:46.009Z"
+    },
+    "file-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:46.009Z"
+    },
+    "file-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:46.009Z"
+    },
+    "send-link": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8329",
+      "claimedAt": "2026-12-31T23:32:47.587Z",
+      "doneAt": "2026-12-31T23:36:45.022Z"
+    },
+    "send-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:36:45.022Z"
+    },
+    "send-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:36:45.022Z"
+    },
+    "send-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:36:45.022Z"
+    },
+    "send-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:36:45.022Z"
+    },
+    "send-link.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:36:45.022Z"
+    },
+    "any-kind": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8329",
+      "claimedAt": "2026-12-31T23:36:45.824Z",
+      "doneAt": "2026-12-31T23:38:56.274Z"
+    },
+    "any-kind.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:38:56.274Z"
+    },
+    "any-kind.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:38:56.274Z"
+    },
+    "any-kind.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:38:56.274Z"
+    },
+    "any-kind.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:38:56.274Z"
+    },
+    "any-kind.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:38:56.274Z"
+    },
+    "card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8329",
+      "claimedAt": "2026-12-31T23:39:32.065Z",
+      "doneAt": "2026-12-31T23:43:20.019Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8329",
+      "claimedAt": "2026-12-31T23:43:10.723Z",
+      "doneAt": "2026-12-31T23:43:20.908Z"
+    },
+    "card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:43:20.019Z"
+    },
+    "card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:43:20.019Z"
+    },
+    "card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:43:20.019Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:43:20.908Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:43:20.908Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:43:20.908Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:43:20.908Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T00:19:18Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8329\n\nPull request: https://github.com/eltmon/overdeck/pull/8386 (head `c50552d7`)\n\nSource: check_suite\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164306323810/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53058004364/job/164306323810  \n```\njob passed\"; exit 1; }\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"true\",\n      \"packages\": \"false\",\n      \"macos\": \"true\"\n    }\n  }\n}\n  EVENT: pull_request\n##[endgroup]\ntest-shard: cancelled\ntest-frontend: cancelled\ntest-e2e-shard: cancelled\ntest-browser: cancelled\nmobile-android: success\nintegrations: success\n##[error]not every test job passed\n##[error]Process completed with exit code 1.\n##[group]Run script=\"$RUNNER_TEMP/cut-off-jobs.mjs\"\n\u001b[36;1mscript=\"$RUNNER_TEMP/cut-off-jobs.mjs\"\u001b[0m\n\u001b[36;1msource=\"repos/$GITHUB_REPOSITORY/contents/scripts/ci/cut-off-jobs.mjs?ref=$GITHUB_SHA\"\u001b[0m\n\u001b[36;1m{ gh api -H 'Accept: application/vnd.github.raw+json' \"$source\" > \"$script\" && node \"$script\"; } \\\u001b[0m\n\u001b[36;1m  || echo \"::warning::Could not read which job was cut off.\"\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"true\",\n      \"packages\": \"false\",\n      \"macos\": \"true\"\n    }\n  }\n}\n  GH_TOKEN: ***\n##[endgroup]\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

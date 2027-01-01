@@ -32,6 +32,9 @@ export const NO_ANSWER_TO_HOLD = refuse(400, 'no-answer-first', 'No answer to th
 export const NOTHING_TO_SEND = refuse(409, 'nothing-to-send', 'The message has no words, and none of its files can be passed on. Add a text, or decline it.');
 export const NO_FILE = refuse(404, 'unknown-file', 'There is no such file. The files of a message are deleted when it was decided.');
 
+/** The yes of a page that says of a download link that it goes out as text (PAN-8329). */
+export const LINKS_NOT_SHOWN = refuse(409, 'files-not-shown', 'This page is too old to show how a file goes out. Reload the page or update the app, or press Send without the files.');
+
 /** The yes of a page that cannot show the files. `count` is the number that its card names. */
 export function filesNotShown(count: number, hasText: boolean): GateResult {
   const [files, them] = count === 1 ? ['1 file', 'it'] : [`${count} files`, 'them'];

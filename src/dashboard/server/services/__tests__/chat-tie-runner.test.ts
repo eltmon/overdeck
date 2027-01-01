@@ -322,17 +322,18 @@ describe('files with the answer (PAN-8250)', () => {
     expect(message).not.toContain(INSTEAD);
   });
 
-  it('tells the conversation in Google Chat which files go out as text, and what to do with the others', async () => {
+  it('tells the conversation in Google Chat which files go out as text, and that the others become a link', async () => {
     await tie('google-chat');
     await say('may I have the patch?', 'google-chat');
     await passes(1);
     const { message } = delivered[0]!;
     expect(message).toContain(
-      'You can send text files with this answer: a patch, a diff, txt, md, json, csv or source code, each up to about 25 KB and at most 10. ' +
-        `To send them, before your turn ends, call the tool attach_chat_files with message "${(await only()).id}" and the paths. ` +
-        'Each one goes out as a message of its own with its whole content in a code block, so do not repeat it in your answer. A path in your text sends nothing.',
+      `You can send files with this answer, of any kind: before your turn ends, call the tool attach_chat_files with message "${(await only()).id}" and the paths. ` +
+        'It takes at most 10 files of 5 MB each. A text file up to about 25 KB goes out as a message with its whole content, so do not repeat it. ' +
+        'Any other file goes out as a link on overdeck.ai, which everybody who has it can download for 7 days. A path in your text sends nothing.',
     );
-    expect(message).toContain(`Any other file, such as a picture or a PDF, and a longer text cannot go. If somebody needs one, or the tool refuses a file, ${INSTEAD} ${NO_CLAIM}`);
+    expect(message).toContain('Your operator decides whether they go out, so do not write that they arrived.');
+    expect(message).toContain(`If the tool refuses a file, ${INSTEAD} ${NO_CLAIM}`);
   });
 
   it.each<[string, string, () => void, Partial<TieSaid>]>([

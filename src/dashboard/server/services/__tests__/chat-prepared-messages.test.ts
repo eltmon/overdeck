@@ -174,7 +174,7 @@ describe('what goes along', () => {
     await connect(TEAM, 'Team');
   });
 
-  it('refuses the same files as the tool for an answer, and names them in the text', async () => {
+  it('keeps and refuses the same files as the tool for an answer', async () => {
     // Built here: the push protection of GitHub would take it for a real one.
     const token = ['ghp', 'a1B2'.repeat(9)].join('_');
     await put('budget.csv', 'a,b');
@@ -183,11 +183,10 @@ describe('what goes along', () => {
     await put('shot.png', 'picture');
     await writeFile(join(dir, 'plan.md'), 'the plan');
     expect(await prepare({ files: ['budget.csv', '.env', 'token.txt', 'shot.png', '../plan.md'] })).toMatchObject({
-      ok: true, kept: [{ name: 'budget.csv', size: 3 }], folders: [join(dir, 'project')],
-      left: [{ name: '.env', why: 'secret' }, { name: 'token.txt', why: 'secret' }, { name: 'shot.png', why: 'service_kind' }, { name: 'plan.md', why: 'outside' }],
+      ok: true, kept: [{ name: 'budget.csv', size: 3 }, { name: 'shot.png', size: 7 }], folders: [join(dir, 'project')],
+      left: [{ name: '.env', why: 'secret' }, { name: 'token.txt', why: 'secret' }, { name: 'plan.md', why: 'outside' }],
     });
-    expect(kept[0]!.files).toMatchObject({ names: ['budget.csv', '.env', 'token.txt', 'shot.png', 'plan.md'], kept: ['budget.csv'] });
-    expect(kept[0]!.text).toContain('Not attached: shot.png (Google Chat takes only text files from Overdeck).');
+    expect(kept[0]!.files).toMatchObject({ names: ['budget.csv', 'shot.png', '.env', 'token.txt', 'plan.md'], kept: ['budget.csv', 'shot.png'] });
     expect(kept[0]!.text).not.toMatch(/\.env|token\.txt|plan\.md/);
     expect(kept[0]!.secret).toBe(true);
   });

@@ -34,6 +34,8 @@ interface Kept {
   readonly person?: { readonly id: string; readonly name: string | null } | null;
   /** The content of the one file; null: none, which only a prepared message can be. */
   readonly file?: string | null;
+  /** The file is an archive of Google Chat. With a zero byte in it, it goes out as a download link. */
+  readonly link?: true;
   readonly secret?: true;
   readonly mixed?: true;
   readonly place?: string;
@@ -93,15 +95,16 @@ async function writes(person: { readonly id: string; readonly name: string | nul
 }
 
 /** Overdeck has a message for somebody. Gives the id of its entry. */
-async function keep(kind: Kind, { person = MIA, file = 'a,b', secret, mixed, place = '#web', text, tie }: Kept = {}): Promise<string> {
+async function keep(kind: Kind, { person = MIA, file = 'a,b', link, secret, mixed, place = '#web', text, tie }: Kept = {}): Promise<string> {
   const n = (count += 1);
   const before = new Set((await feed()).entries.map(({ id }) => id));
   let kept;
   if (file !== null) {
     const key = chatFileKey('slack', 'T1', `answer:${n}`);
-    const path = join(dir, 'budget.csv');
+    const name = link ? 'budget.zip' : 'budget.csv';
+    const path = join(dir, name);
     await writeFile(path, file);
-    kept = keptFiles(key, await files.load(key, [{ name: 'budget.csv', type: null, size: null, ref: path }], loaderFor('slack', [dir])));
+    kept = keptFiles(key, await files.load(key, [{ name, type: null, size: null, ref: path }], loaderFor(link ? 'google-chat' : 'slack', [dir])));
   }
   const why = { ...(secret ? { secret } : {}), ...(kept === undefined ? {} : { files: kept }) };
   if (kind === 'prepared') {
@@ -208,6 +211,18 @@ describe.each(KINDS)('a message of Overdeck (%s)', (kind) => {
     await pass(60);
     expect(posts).toHaveLength(2);
     expect(await entry(id)).toMatchObject({ outgoing: { waits: 'The check for keys and passwords found something, so it waits for you.' }, automatic: { rule: { seconds: 30 }, countdown: null, stopped: null } });
+  });
+
+  it('a file that goes out as a download link keeps it waiting for the press of the owner (PAN-8329)', async () => {
+    await switchOn(await keep(kind));
+    const id = await keep(kind, { link: true, file: 'PK\0', text: 'The archive.' });
+    await pass(60);
+    expect(posts).toHaveLength(2);
+    expect(await entry(id)).toMatchObject({
+      status: 'waiting', outgoing: { waits: 'A file goes out as a download link, which also works outside this space, so it waits for you.' }, automatic: { rule: { seconds: 30 }, countdown: null, stopped: null },
+    });
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true, linksShown: true })).status).toBe(200);
+    expect(posts.slice(2)).toEqual(['budget.zip: PK\0', 'The archive.']);
   });
 
   it.each([['changed', () => writeFile(join(dir, 'budget.csv'), 'a,b,c')], ['is gone', () => rm(join(dir, 'budget.csv'))]])(

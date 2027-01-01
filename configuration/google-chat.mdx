@@ -184,33 +184,45 @@ Google Chat folds the replies of a thread away. So the answer to a new question 
 
 ### Files with an answer
 
-The conversation can send text files with its answer, for example a finished patch. Ask for it in your message: "@Overdeck send me the patch". **Each file goes out as text:** a message of its own with the name of the file and its whole content in one code block. Then the answer follows. Google does not let Overdeck attach files.
+The conversation can send files of any kind with its answer, for example a finished patch, a picture, a PDF or an archive. Ask for it in your message: "@Overdeck send me the patch". Each file is a message of its own, and then the answer follows.
+
+- **A text file up to about 25 KB goes out as text:** a message with the name of the file and its whole content in one code block.
+- **Any other file goes out as a download link:** a card with the name, the size and the button **Download**. Google does not let Overdeck attach files, so overdeck.ai keeps an encrypted copy for 7 days.
+
+<Warning>
+Everybody who has a download link can load the file, without an account and also outside the space. Overdeck does not record who does. Send only what may leave your computer.
+</Warning>
 
 **An answer with files waits in [To approve](/configuration/to-approve#an-answer-with-files), also when the question was yours.** You see each file there and press **Send with 2 files** or **Send without the files**.
 
 | | What the conversation can send |
 | --- | --- |
-| Kinds | Text files: patches, diffs, `.txt`, `.md`, `.json`, `.csv` and source code |
-| Size and number | Up to about 25 KB for a file, and 10 files. A file is never cut into two messages. |
+| Kinds | Every kind |
+| Size and number | Up to 5 MB for a file, and 10 files with 20 MB in all |
+| As text | Patches, diffs, `.txt`, `.md`, `.json`, `.csv` and source code up to about 25 KB. A file is never cut into two messages. |
+| As a download link | Pictures, PDF files, archives, every other kind, and longer texts |
+| As a download link, because a message would change it | A text file with Windows line breaks, with control characters, or with a text that Google reads as a mention |
 | Folders | Files in the conversation's own folder, in its project, and in its scratch folder |
 | Left out | A file that may hold a key, a password or a sign-in, such as `.env`, and a patch that changes such a file |
-| Left out, because a message would change it | A file with Windows line breaks, with control characters, or with a text that Google reads as a mention |
+| Left out for now | A file above 100 that are online for your connection. Each one ends after 7 days. |
 
 **To use a patch,** copy the content of the code block into a file with the name above it, and end the file with a line break. If the message says "no line break at the end of the file", end it without one.
 
-Everybody in the space can read the files. Overdeck copies each file when the conversation names it, so you send what the card shows, also when the file on the disk changes later. The check for keys and passwords finds the usual forms and not every one, so look at each file yourself.
+Everybody in the space can read the files. Overdeck copies each file when the conversation names it, so you send what the card shows, also when the file on the disk changes later. The check for keys and passwords finds the usual forms and not every one, so look at each file yourself. Overdeck cannot look into a picture, a PDF or an archive, and the card says so.
 
-For one person in this space, you can let such answers [go out after a countdown](/configuration/to-approve#let-messages-of-overdeck-go-out-after-a-countdown) unless you stop them. It is off until you switch it on. Google Chat does not tell Overdeck who is from outside your organization, so look who is in the space first.
+For one person in this space, you can let such answers [go out after a countdown](/configuration/to-approve#let-messages-of-overdeck-go-out-after-a-countdown) unless you stop them. It is off until you switch it on. Google Chat does not tell Overdeck who is from outside your organization, so look who is in the space first. An answer with a download link always waits for you.
 
-For a picture, a PDF or a longer text, the conversation names the file and says where you find it: a link if the file is online already, or its path in the project on the computer of the person who connected Google Chat. Files that you attach to your own message [go along](#pictures-and-files) as before.
+**A download link ends after 7 days.** It ends at once when you press **Disconnect** in Settings → Anywhere → Integrations. The page then says "This link has ended"; ask for the file again. In rare cases a file stays after Disconnect until its 7 days are over. The [privacy policy](https://overdeck.ai/privacy) says what overdeck.ai stores.
 
-In [Slack](/configuration/slack#files-with-an-answer), a conversation can also send pictures, PDF files and longer texts, as real attachments.
+When a file cannot go, the conversation names it and says where you find it: a link if the file is online already, or its path in the project on the computer of the person who connected Google Chat. Files that you attach to your own message [go along](#pictures-and-files) as before.
+
+In [Slack](/configuration/slack#files-with-an-answer), files are real attachments, and only pictures, PDF files and text files can go.
 
 ### Messages that the conversation prepares
 
-Sometimes a result comes later than the answer. The conversation can then prepare a message for the space by itself, with text, text files or both. Nobody has to ask again. It waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until you press **Send**, and the space reads nothing about it before that. Only a reply to a person for whom you switched on [a countdown](/configuration/to-approve#let-messages-of-overdeck-go-out-after-a-countdown) can go out by itself. A message that starts a new one in the space always waits.
+Sometimes a result comes later than the answer. The conversation can then prepare a message for the space by itself, with text, files or both. Nobody has to ask again. It waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until you press **Send**, and the space reads nothing about it before that. Only a reply to a person for whom you switched on [a countdown](/configuration/to-approve#let-messages-of-overdeck-go-out-after-a-countdown) can go out by itself. A message that starts a new one in the space always waits, and so does one with a download link.
 
-The message starts a new one at the bottom of the space, or it goes into the thread of an earlier message. The card says which. Google Chat folds the replies of a thread away, so a new message is easier to see. Its files follow the same rules as [files with an answer](#files-with-an-answer), so each one goes out as text.
+The message starts a new one at the bottom of the space, or it goes into the thread of an earlier message. The card says which. Google Chat folds the replies of a thread away, so a new message is easier to see. Its files follow the same rules as [files with an answer](#files-with-an-answer), so each one goes out as text or as a download link.
 
 **Example.** Mia asks in the space `Launch`: "@Overdeck can we have the budget as a table?" The conversation answers: "I am working on it. The table comes later."
 
@@ -243,7 +255,7 @@ While the space is connected:
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the space's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them.
 - **The text of a message that you quote goes along** with the name of its writer, as background, also when somebody else wrote it. When another person quotes a message, the card in To approve shows it, and it goes along only after you approve. A mention with a quote and no other word is a request about the quoted message.
-- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to. The conversation [can send text files back](#files-with-an-answer).
+- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to. The conversation [can send files back](#files-with-an-answer).
 - **Questions and permission requests of the conversation never go to the space.** The line of your message in the thread only says that the conversation waits for its operator. Answer in Overdeck. Then the same line says that the conversation still works on it.
 
 **When the conversation is busy**, your message waits for its turn, in order of arrival. The space gets no line about that; the answer comes when it is ready. To see what waits, open the conversation: the line above the message box lists each waiting message with its writer and its age. `pan integrations connections` prints how many wait and when the oldest came. At most 20 messages wait for a space, each for at most a day. Write "stop" in the thread to drop your messages that wait there. When you or anything else writes in the conversation while it works on a message from the space, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer by itself. The answer waits in [To approve](/configuration/to-approve#show-me-the-answer-first), and the space hears that you look at it first. Read the whole text, because it may be about something else, then press **Send it to the space** or **Do not send**.

@@ -7,7 +7,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
@@ -53,6 +53,7 @@ import {
 } from "./session-runtime.js";
 import { AcpTranscriptWriter, readOwedAcpPrompts, withUsageAccountKey } from "./transcript.js";
 import { accountKeyForAntigravityMethod, type AccountKey } from "../costs/account-key.js";
+import { hostSocketPath, listenOnHostSocket } from "../runtimes/host-transport.js";
 import { ACP_TRANSCRIPT_FILE } from "../runtimes/storage/acp.js";
 import { acpCaptureProtocolLogging } from "../protocol-capture/acp-logging.js";
 import { protocolCaptureFromEnv } from "../protocol-capture/capture.js";
@@ -144,7 +145,7 @@ export class AcpHost {
 
   async start(): Promise<void> {
     await mkdir(this.agentDir(), { recursive: true });
-    await mkdir(this.socketDir(), { recursive: true });
+    await mkdir(dirname(this.socketPath()), { recursive: true });
     await rm(this.sessionIdPath(), { force: true });
     await rm(this.errorPath(), { force: true });
     await rm(this.socketPath(), { force: true });
@@ -688,14 +689,7 @@ export class AcpHost {
         else response.end();
       });
     });
-    await new Promise<void>((resolve, reject) => {
-      this.server!.once("error", reject);
-      this.server!.listen(this.socketPath(), () => {
-        this.server!.off("error", reject);
-        resolve();
-      });
-    });
-    await chmod(this.socketPath(), FILE_MODE);
+    await listenOnHostSocket(this.server, this.socketPath());
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -736,12 +730,8 @@ export class AcpHost {
     return join(this.overdeckHome, "agents", this.options.agentId);
   }
 
-  private socketDir(): string {
-    return join(this.overdeckHome, "sockets");
-  }
-
   private socketPath(): string {
-    return join(this.socketDir(), `acp-${this.options.agentId}.sock`);
+    return hostSocketPath(this.options.agentId, "acp", this.overdeckHome);
   }
 
   private tokenPath(): string {

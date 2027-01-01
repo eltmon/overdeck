@@ -16,7 +16,7 @@
  *   Google's name of the message (PAN-7719). `updateText` does the same for a text, with its first part only (PAN-8249).
  * - `file` loads one file of a message piece by piece (PAN-7891): the directory's socket takes no large frames.
  *
- * - `postFile` brings one file in pieces and then posts it as a message of its own (PAN-8250). It waits when it is
+ * - `postFile` brings one file in pieces and then posts the link to it as a message of its own (PAN-8250, PAN-8329). It waits when it is
  *   told to, until its `signal` stops it. A second try uploads the file again and posts it with the same id.
  *
  * Every failure is a `GoogleChatPostError` with a fixed reason, never with text of the message.
@@ -99,10 +99,9 @@ export interface GoogleChatApi {
   /** Resolves when every part is posted. */
   post(installationId: string, to: GoogleChatTarget, post: GoogleChatPost, options?: GoogleChatCallOptions): Promise<void>;
   /**
-   * Resolves when the file stands in the space: a text file as one message with its whole content, any other as an
-   * attachment. Google takes attachments only from the app of a Google Workspace organization, and ours was made with a
-   * personal account: a trial on 2026-12-31 was refused (docs/GOOGLE-CHAT-LIVE-CHECK.md). So `chat-answer-files.ts`
-   * lets only text files come here. `google-chat-live-check.ts upload` shows whether Google agrees to another app.
+   * Resolves when the file stands in the space: a text file as one message with its whole content, any other as a card
+   * with a download link (PAN-8329). The Worker keeps an encrypted copy for that link, because Google refuses the
+   * attachments of our app (docs/GOOGLE-CHAT-LIVE-CHECK.md).
    */
   postFile(installationId: string, to: GoogleChatTarget, file: GoogleChatFilePost, options: { readonly signal: AbortSignal }): Promise<void>;
   /** Resolves with the thread that the card is in, when Google named one. */

@@ -9,7 +9,7 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
  * own start began shows here too. The types mirror that file.
  */
 
-export type SetupInstallTarget = 'tools' | 'herdr' | 'tmux' | 'gh' | 'socat' | 'claude' | 'codex' | 'pi' | 'opencode';
+export type SetupInstallTarget = 'tools' | 'herdr' | 'tmux' | 'gh' | 'socat' | 'claude' | 'codex' | 'pi' | 'opencode' | 'agy';
 export type SetupInstallBlock = 'unsupported-platform';
 export interface SetupInstallMissing {
   names: string[];

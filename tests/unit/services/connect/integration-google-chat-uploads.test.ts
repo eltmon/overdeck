@@ -1,11 +1,13 @@
-/** PAN-8250 WI-1: a file from a machine to a Google Chat space, through the connection's object. */
+/** PAN-8250, PAN-8329 WI-2: a file from a machine to a Google Chat space, through the connection's object, as a link. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IntegrationChatCall } from '../../../../packages/contracts/src/connect.ts';
 import { INTEGRATION_CHAT_LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import { googleChatForwardBody } from '../../../../packages/contracts/src/google-chat.ts';
 import { INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
+import { SHARED_FILE_KEPT_MS } from '../../../../services/connect/src/integrations/google-chat-shared-file.ts';
+import { handle } from '../../../../services/connect/src/routes.ts';
 import { FILE_TEXT_MAX_BYTES, googleChatFileText } from '../../../../src/dashboard/server/services/google-chat-file-text.js';
-import { ACCOUNT_A, ADA, chatServiceAccount, CY, ENV_1, googleChatApi, googleChatWorld, messageEvent, SPACE } from './google-chat-harness.ts';
+import { ACCOUNT_A, ADA, chatServiceAccount, CY, ENV_1, googleChatApi, googleChatWorld, messageEvent, NOW, SPACE } from './google-chat-harness.ts';
 
 type Json = Record<string, unknown>;
 type Result = { status: number; body: Json };
@@ -35,7 +37,7 @@ const fileOf = (size: number): Buffer => Buffer.from(Array.from({ length: size }
 
 /** Ada and Cy are connected; Ada in two spaces, Cy in one of them. */
 async function connected(env: Json = {}) {
-  const t = googleChatWorld({ fetch: google.fetch, env: { GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: serviceAccount, INTEGRATION_TOKEN_KEYS: KEYS, ...env } });
+  const t = googleChatWorld({ fetch: google.fetch, env: { GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: serviceAccount, INTEGRATION_TOKEN_KEYS: KEYS, FILES_BASE_URL: 'https://files.test', ...env } });
   await t.connect(ADA, 'Ada Lovelace');
   await t.connect(CY, 'Cy');
   for (const [person, space] of [[ADA, SPACE], [ADA, OTHER], [CY, SPACE]] as const) {
@@ -74,51 +76,98 @@ describe('a text file as a message', () => {
 });
 
 describe('the call `upload`', () => {
-  it('sends 700 KiB in three pieces and posts one message with the file and no text (AC-1)', async () => {
-    const t = await connected();
-    const file = fileOf(700 * 1_024);
+  /** Sends a whole file; the ticket of the last piece. */
+  const upload = async (t: Awaited<ReturnType<typeof connected>>, file: Buffer): Promise<string> => {
     let ticket: string | null = null;
-    const done: unknown[] = [];
     for (let offset = 0; offset < file.length; offset += PIECE) {
       const answer = answerOf(await t.piece(file, offset, ticket));
+      expect(answer['done']).toBe(offset + PIECE >= file.length);
       ticket = answer['ticket'] as string;
-      done.push(answer['done']);
     }
-    expect(done).toEqual([false, false, true]);
-    expect(google.uploads).toHaveLength(1);
-    expect(google.uploads[0]).toMatchObject({ space: SPACE, name: NAME, size: file.length });
-    expect(google.uploads[0]!.bytes.equals(file)).toBe(true);
-    expect(google.messages()).toEqual([]);
+    return ticket!;
+  };
+  /** The link of the only button on every card in the space. */
+  const links = (): string[] => google.messages().map(({ body }) => /"openLink":\{"url":"([^"]+)"/.exec(JSON.stringify(body))![1]!);
+  const open = (t: Awaited<ReturnType<typeof connected>>, url: string) => handle(new Request(url), t.env, t.deps);
 
-    expect(answerOf(await t.postFile(ticket!, { thread: 't_1' }))).toEqual({ op: 'post', thread: 't_1' });
+  it('three pieces become one card with a link that gives the same bytes (AC-1)', async () => {
+    const t = await connected();
+    const file = fileOf(700 * 1_024);
+    google.requests.length = 0;
+    const ticket = await upload(t, file);
+    // Nothing goes to Google before the post.
+    expect(google.requests).toEqual([]);
+
+    expect(answerOf(await t.postFile(ticket, { thread: 't_1' }))).toEqual({ op: 'post', thread: 't_1' });
     // The same post again shows nothing twice.
-    await t.postFile(ticket!, { thread: 't_1' });
-    expect(google.messages()).toEqual([{
-      id: expect.stringMatching(/^client-[0-9a-f]{32}$/), space: SPACE,
-      body: { attachment: [{ attachmentDataRef: { attachmentUploadToken: google.uploads[0]!.token } }], thread: { name: `spaces/${SPACE}/threads/t_1` } },
-    }]);
+    await t.postFile(ticket, { thread: 't_1' });
+    expect(google.messages()).toHaveLength(1);
+    const [{ space, body }] = google.messages() as [{ space: string; body: Json }];
+    expect([space, body['thread']]).toEqual([SPACE, { name: `spaces/${SPACE}/threads/t_1` }]);
+    for (const part of [`"title":"${NAME}"`, '700 KB. Everybody who has this link can download the file for 7 days.', '"text":"Download"']) expect(JSON.stringify(body)).toContain(part);
+    const [link] = links() as [string];
+    expect(link).toMatch(/^https:\/\/files\.test\/f\/[0-9a-f]{64}\/[\w-]{43}$/);
+    expect(await (await open(t, link)).text()).toContain(NAME);
+    expect(Buffer.from(await (await open(t, `${link}/file`)).arrayBuffer()).equals(file)).toBe(true);
   });
 
-  it('refuses a ticket of another connection, space or purpose, without a request to Google (AC-2)', async () => {
+  it('refuses a ticket of another connection, space or purpose, and makes no message (AC-2)', async () => {
     const t = await connected();
     const large = fileOf(PIECE + 5);
-    const small = fileOf(5);
-    const session = answerOf(await t.piece(large, 0, null))['ticket'] as string;
-    const attachment = answerOf(await t.piece(small, 0, null))['ticket'] as string;
-    const file = answerOf(await t.piece(large, PIECE, session))['ticket'] as string;
+    const running = answerOf(await t.piece(large, 0, null))['ticket'] as string;
+    const finished = await upload(t, fileOf(5));
     google.requests.length = 0;
 
-    expect(await t.piece(large, PIECE, session, { space: OTHER })).toEqual(no('unknown_message'));
-    expect(await t.piece(large, PIECE, session, {}, { from: CY })).toEqual(no('unknown_message'));
-    for (const wrong of [attachment, file, `${session.slice(0, -6)}AAAA==`, 'x']) expect(await t.piece(large, PIECE, wrong), wrong).toEqual(no('unknown_message'));
-    // The size belongs to the upload.
-    expect(await t.piece(fileOf(PIECE + 6), PIECE, session)).toEqual(no('refused'));
+    expect(await t.piece(large, PIECE, running, { space: OTHER })).toEqual(no('unknown_message'));
+    expect(await t.piece(large, PIECE, running, {}, { from: CY })).toEqual(no('unknown_message'));
+    for (const wrong of [finished, `${running.slice(0, -6)}AAAA==`, 'x']) expect(await t.piece(large, PIECE, wrong), wrong).toEqual(no('unknown_message'));
+    // The size and the name belong to the upload.
+    expect(await t.piece(fileOf(PIECE + 6), PIECE, running)).toEqual(no('refused'));
+    expect(await t.piece(large, PIECE, running, { name: 'other.patch' })).toEqual(no('refused'));
 
-    expect(await t.postFile(attachment, { space: OTHER })).toEqual(no('unknown_message'));
-    expect(await t.postFile(attachment, {}, { from: CY })).toEqual(no('unknown_message'));
-    expect(await t.postFile(session)).toEqual(no('unknown_message'));
-    expect(await t.chat({ op: 'file', space: SPACE, ticket: attachment, offset: 0 })).toEqual(no('unknown_message'));
+    expect(await t.postFile(finished, { space: OTHER })).toEqual(no('unknown_message'));
+    expect(await t.postFile(finished, {}, { from: CY })).toEqual(no('unknown_message'));
+    expect(await t.postFile(running)).toEqual(no('unknown_message'));
+    expect(await t.chat({ op: 'file', space: SPACE, ticket: finished, offset: 0 })).toEqual(no('unknown_message'));
     expect(google.requests).toEqual([]);
+    // None of these tries changed the upload; the same piece twice does not go in.
+    expect(answerOf(await t.piece(large, PIECE, running))['done']).toBe(true);
+    expect(await t.piece(large, PIECE, running)).toEqual(no('unknown_message'));
+  });
+
+  it('the hundred and first file waits until one has ended (AC-3)', async () => {
+    const t = await connected();
+    for (let i = 0; i < 99; i++) await upload(t, fileOf(1));
+    t.clock.now += 1;
+    const last = await upload(t, fileOf(1));
+    expect(await t.piece(fileOf(1), 0, null)).toEqual(no('too_many_files'));
+    expect(t.files()).toHaveLength(100);
+    // Another connection has its own hundred.
+    expect(answerOf(await t.piece(fileOf(1), 0, null, {}, { from: CY }))['done']).toBe(true);
+
+    t.clock.now = NOW + SHARED_FILE_KEPT_MS;
+    expect(answerOf(await t.piece(fileOf(1), 0, null))['done']).toBe(true);
+    expect(t.rows(`google-chat:${ADA}`, 'chat_links')).toHaveLength(2);
+    expect(answerOf(await t.postFile(last))['op']).toBe('post');
+    t.clock.now += 1;
+    expect(await t.postFile(last, { postId: 'f2' })).toEqual(no('unknown_message'));
+  });
+
+  it('a file whose object does not answer leaves nothing that cannot be found', async () => {
+    const t = await connected();
+    const unavailable = { status: 502, body: { error: 'upstream_unavailable' } };
+    const links = () => t.rows(`google-chat:${ADA}`, 'chat_links').length;
+    const fails = (...paths: string[]) => { t.intercept.object = (call) => (paths.includes(call.path) ? Response.json({}, { status: 500 }) : null); };
+    fails('/open');
+    expect(await t.piece(fileOf(5), 0, null)).toEqual(unavailable);
+    expect(links()).toBe(0);
+    // It may have stored the file, so the row stays for the end of the connection.
+    fails('/open', '/delete');
+    expect(await t.piece(fileOf(5), 0, null)).toEqual(unavailable);
+    expect(links()).toBe(1);
+    fails('/piece');
+    expect(await t.piece(fileOf(5), 0, null)).toEqual(unavailable);
+    expect(links()).toBe(2);
   });
 
   it('refuses another machine and an unknown space, without a request to Google', async () => {
@@ -128,70 +177,13 @@ describe('the call `upload`', () => {
     expect(google.requests).toEqual([]);
   });
 
-  it.each([400, 403, 404, 413])('answers files_refused for a %i of an upload and of a post, and keeps the space (AC-3)', async (status) => {
-    const t = await connected();
-    const refusal = () => Response.json({ error: { code: status, status: 'PERMISSION_DENIED' } }, { status });
-    const large = fileOf(PIECE + 5);
-    const session = answerOf(await t.piece(large, 0, null))['ticket'] as string;
-    const attachment = answerOf(await t.piece(fileOf(5), 0, null))['ticket'] as string;
-    google.intercept.answer = refusal;
-    expect(await t.piece(large, 0, null)).toEqual(no('files_refused'));
-    expect(await t.piece(large, PIECE, session)).toEqual(no('files_refused'));
-    expect(await t.postFile(attachment)).toEqual(no('files_refused'));
-    google.intercept.answer = () => new Response('no', { status });
-    expect(await t.postFile(attachment)).toEqual(no('files_refused'));
-    google.intercept.answer = null;
-    expect(answerOf(await t.chat({ op: 'spaces' }))['spaces']).toHaveLength(2);
-    expect(answerOf(await t.chat({ op: 'post', postId: 'p1', space: SPACE, thread: null, viewer: null, message: { kind: 'text', text: 'Done.' } }))['op']).toBe('post');
-  });
-
-  it('answers a fault in our own Google project like trouble at Google, for an upload and for a post', async () => {
-    const t = await connected();
-    const attachment = answerOf(await t.piece(fileOf(5), 0, null))['ticket'] as string;
-    google.intercept.answer = () => Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED', domain: 'googleapis.com' }] } }, { status: 403 });
-    for (const result of [await t.piece(fileOf(5), 0, null), await t.postFile(attachment)]) expect(result).toEqual({ status: 502, body: { error: 'upstream_unavailable' } });
-  });
-
   it.each<[number, Result]>([
-    [401, { status: 502, body: { error: 'upstream_unavailable' } }], [429, no('try_later', 2)], [500, { status: 502, body: { error: 'upstream_unavailable' } }],
-  ])('answers a %i like the other calls', async (status, expected) => {
+    [401, { status: 502, body: { error: 'upstream_unavailable' } }], [403, no('unknown_space')], [429, no('try_later', 2)], [500, { status: 502, body: { error: 'upstream_unavailable' } }],
+  ])('answers a %i of Google to the card like to any other post', async (status, expected) => {
     const t = await connected();
-    const attachment = answerOf(await t.piece(fileOf(5), 0, null))['ticket'] as string;
+    const ticket = await upload(t, fileOf(5));
     google.intercept.answer = () => Response.json({ error: { code: status } }, { status });
-    expect(await t.piece(fileOf(5), 0, null)).toEqual(expected);
-    expect(await t.postFile(attachment)).toEqual(expected);
-  });
-
-  it('logs which step of a file Google refused, and how, and nothing else of its answer', async () => {
-    const t = await connected();
-    const large = fileOf(PIECE + 5);
-    const session = answerOf(await t.piece(large, 0, null))['ticket'] as string;
-    const attachment = answerOf(await t.piece(fileOf(5), 0, null))['ticket'] as string;
-    const steps = async (answer: () => Response): Promise<string[]> => {
-      logs = [];
-      google.intercept.answer = answer;
-      await t.piece(large, 0, null);
-      await t.piece(large, PIECE, session);
-      await t.postFile(attachment);
-      return logs.map((line) => JSON.parse(line) as Json).filter(({ frame }) => String(frame).startsWith('google-chat-file-')).map(({ frame, env, outcome }) => {
-        expect(env).toBeNull();
-        return `${String(frame).slice('google-chat-file-'.length)} ${String(outcome)}`;
-      });
-    };
-    const all = (outcome: string) => ['open', 'piece', 'post'].map((step) => `${step} ${outcome}`);
-    const error = (status: number, more: Json) => () => Response.json({ error: { code: status, message: NAME, ...more } }, { status });
-    expect(await steps(error(403, { status: 'PERMISSION_DENIED' }))).toEqual(all('403 PERMISSION_DENIED'));
-    expect(await steps(error(403, { status: 'PERMISSION_DENIED', details: [{ domain: 'googleapis.com' }] }))).toEqual(all('403 PERMISSION_DENIED our-project'));
-    expect(await steps(error(400, { status: NAME }))).toEqual(all('400 other'));
-    expect(await steps(() => new Response(NAME, { status: 404 }))).toEqual(all('404 no-json'));
-    // Opened, but without an address or a token that can be used.
-    expect(await steps(() => new Response(null, { status: 200 }))).toEqual(all('200 no-json'));
-    expect(await steps(() => { throw new Error(NAME); })).toEqual(all('0 no-json'));
-
-    google.intercept.answer = null;
-    logs = [];
-    await t.postFile(answerOf(await t.piece(large, PIECE, answerOf(await t.piece(large, 0, null))['ticket'] as string))['ticket'] as string);
-    expect(logs.join()).not.toContain('google-chat-file-');
+    expect(await t.postFile(ticket)).toEqual(expected);
   });
 
   it('counts pieces by themselves, so a message still goes out', async () => {
@@ -204,23 +196,30 @@ describe('the call `upload`', () => {
     expect(answerOf(await t.chat({ op: 'post', postId: 'p1', space: SPACE, thread: null, viewer: null, message: { kind: 'text', text: 'Done.' } }))['op']).toBe('post');
   });
 
-  it('gives no ticket without a key', async () => {
-    const t = await connected({ INTEGRATION_TOKEN_KEYS: undefined });
+  it.each([{ INTEGRATION_TOKEN_KEYS: undefined }, { FILES_BASE_URL: undefined }])('has no answer and stores nothing without %j', async (env) => {
+    const t = await connected(env);
     expect(await t.piece(fileOf(5), 0, null)).toEqual({ status: 502, body: { error: 'upstream_unavailable' } });
+    expect([t.files(), t.rows(`google-chat:${ADA}`, 'chat_links')]).toEqual([[], []]);
   });
 
-  it('leaves no name, ticket or byte in a log line or a table (AC-5)', async () => {
+  it('no name, key, link or byte in a log line, an answer or a row (AC-5)', async () => {
     const t = await connected();
     const file = Buffer.concat([Buffer.from('salary list '.repeat(4)), fileOf(PIECE)]);
-    const session = answerOf(await t.piece(file, 0, null))['ticket'] as string;
-    const attachment = answerOf(await t.piece(file, PIECE, session))['ticket'] as string;
-    await t.postFile(attachment);
-    google.intercept.answer = () => Response.json({ error: { code: 403, message: NAME } }, { status: 403 });
-    expect(await t.piece(file, 0, null)).toEqual(no('files_refused'));
+    const answers = [await t.piece(file, 0, null)];
+    const running = answerOf(answers[0]!)['ticket'] as string;
+    answers.push(await t.piece(file, PIECE, running));
+    const finished = answerOf(answers[1]!)['ticket'] as string;
+    answers.push(await t.postFile(finished));
+    t.intercept.object = (call) => (call.path === '/open' ? Response.json({}, { status: 500 }) : null);
+    answers.push(await t.piece(file, 0, null), await t.piece(file, PIECE, running), await t.postFile('x'));
 
-    expect(logs.filter((line) => line.includes('google-chat-upload')).map((line) => (JSON.parse(line) as Json)['outcome'])).toEqual(['ok', 'ok', 'files_refused']);
-    for (const [where, kept] of [['the log', logs.join('\n')], ['the tables', t.stored()]] as const) {
-      for (const part of [NAME, 'payroll', session, attachment, 'upload_id', 'upload-token', 'salary list', file.subarray(0, 30).toString('base64')]) expect(kept, where).not.toContain(part);
+    expect(logs.filter((line) => line.includes('google-chat-upload')).map((line) => (JSON.parse(line) as Json)['outcome'])).toEqual(['ok', 'ok', 'upstream_unavailable', 'unknown_message']);
+    const [link] = links() as [string];
+    const [id, key] = link.split('/').slice(-2) as [string, string];
+    for (const [where, kept] of [['the log', logs.join('\n')], ['the answers', JSON.stringify(answers)], ['the tables', t.stored()]] as const) {
+      for (const part of [NAME, 'payroll', key, Buffer.from(key, 'base64url').toString('latin1'), link, 'salary list', file.subarray(0, 30).toString('base64')]) expect(kept, where).not.toContain(part);
+      if (where !== 'the answers') for (const ticket of [running, finished]) expect(kept, where).not.toContain(ticket);
+      if (where !== 'the tables') expect(kept, where).not.toContain(id);
     }
   });
 });

@@ -6,7 +6,7 @@ are installed, how to raise a version, and how to publish a new Git for Linux.
 
 A normal Linux with glibc, macOS and Windows need nothing installed before the desktop app.
 `npx @overdeck/core` runs on Node.js, so that way needs Node.js 22.16 or later first. On Windows Overdeck
-gets Node.js, Git, Herdr, GitHub CLI and CLIProxyAPI, and needs no administrator rights for it
+gets Node.js, Git, Herdr, GitHub CLI, CLIProxyAPI and Antigravity, and needs no administrator rights for it
 ([PAN-8131](https://github.com/eltmon/overdeck/issues/8131), see "On Windows" below).
 
 ## Where they live
@@ -17,6 +17,7 @@ gets Node.js, Git, Herdr, GitHub CLI and CLIProxyAPI, and needs no administrator
 | `<OVERDECK_HOME>/tools/bin/` | Links to the tools. This folder is first on PATH for the dashboard, the CLI and every local agent launcher (`src/lib/managed-tools/path.ts`). |
 | `~/.local/bin/herdr` | Herdr on Linux and macOS, where its own installer puts it, so `herdr update` keeps working (`src/lib/herdr-setup/binary.ts`). |
 | `~/.local` | Coding agents the user picks, from npm (`src/lib/coding-agent-install.ts`). |
+| `~/.local/bin/agy` | Antigravity, Google's program for a Google account, on Windows `agy.exe` (`src/lib/antigravity-install.ts`). It updates itself there. |
 
 `tools/bin` holds a tool only when the computer has none that is good enough. Each start of the dashboard
 checks again, and points a tool in the folder at the user's own one when the user installed a good one in the
@@ -40,10 +41,10 @@ Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
 - **At the first start:** Node.js, Git and tmux (not on Windows) as one job, then Herdr when it is the terminal backend.
   This runs only in the default home, as a user other than root, outside `CI`, Vitest and peer dashboards
   (`automaticInstallAllowed`).
-- **With a button on Home:** GitHub CLI and, except on Windows, socat ([MANAGED-SOCAT.md](MANAGED-SOCAT.md)), Claude Code, Codex, Pi and
-  OpenCode, and a new try of everything above.
+- **With a button on Home:** GitHub CLI and, except on Windows, socat ([MANAGED-SOCAT.md](MANAGED-SOCAT.md)), Claude Code, Codex, Pi,
+  OpenCode and Antigravity, and a new try of everything above.
 - **By sending a message:** a message to an agent that is missing starts the install of that agent, when it is Claude
-  Code, Codex, Pi or OpenCode. The message is kept, and the conversation starts by itself afterwards. Where
+  Code, Codex, Pi, OpenCode or Antigravity. The message is kept, and the conversation starts by itself afterwards. Where
   `automaticInstallAllowed` is false, and on a metered connection, the conversation shows the Install button instead
   ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#messages-kept-until-a-conversation-can-start-pan-8169)).
 - **With the feature that needs it:** GitLab CLI, mkcert, ttyd and CLIProxyAPI.
@@ -124,6 +125,11 @@ folder that every user may make, and one folder for each tool goes on PATH:
 | CLIProxyAPI | 8.0.71 | MIT | darwin-x64 | 25,841,121 | `0f225d9c93e7790bcfac434f49fa9bd091c53c699ff6e373bb41d7192cc04c2a` | [file](https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.71/CLIProxyAPI_8.0.71_darwin_amd64.tar.gz) |
 | CLIProxyAPI | 8.0.71 | MIT | darwin-arm64 | 23,836,464 | `7e6bb4a0342c96f309cd740471d5d91632b3c92144fa71d7e95a76dd3b4e6f5a` | [file](https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.71/CLIProxyAPI_8.0.71_darwin_aarch64.tar.gz) |
 | CLIProxyAPI | 8.0.71 | MIT | win32-x64 | 26,161,733 | `2abb04e065b2c399b3610a6bc19e155589dd704d6d8ea63c129917d8ebd08ca9` | [file](https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.71/CLIProxyAPI_8.0.71_windows_amd64.zip) |
+| Antigravity | 1.6.7 | Google Terms of Service | linux-x64 | 134,345,772 | `5b977614001ccb9463753b89073c78ad2a38cb1f28f411512f9f1764e8d7f597` | [file](https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_linux_x64.tar.gz) |
+| Antigravity | 1.6.7 | Google Terms of Service | linux-arm64 | 123,202,706 | `64e6b4a11b351e6b9a7bdd17763671cc0ed1bb49a439c2d0395d6057981b1200` | [file](https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_linux_arm64.tar.gz) |
+| Antigravity | 1.6.7 | Google Terms of Service | darwin-x64 | 123,151,297 | `b3849ce9db530a0191da8c5ff6c4a4c58e2a31bb1fe3631dba3af107ac4c8dd5` | [file](https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_mac_x64.tar.gz) |
+| Antigravity | 1.6.7 | Google Terms of Service | darwin-arm64 | 114,588,436 | `b73ec87ea168deea833c903494dfb0db6b5cbf8c0611f9525ccaabd604d801b8` | [file](https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_mac_arm64.tar.gz) |
+| Antigravity | 1.6.7 | Google Terms of Service | win32-x64 | 114,195,538 | `e2b0df191173af0652a2afe3e7007a5c191b1099f50161a0f724c10c0f40663c` | [file](https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_windows_x64.zip) |
 
 ## How the bytes are checked
 
@@ -131,7 +137,9 @@ folder that every user may make, and one folder for each tool goes on PATH:
 refuses one whose size or sha256 differs. Nothing is unpacked or run before that. The hashes are in the
 code, so a changed file on the server cannot reach a user without a pull request here.
 
-Coding agents have no row: npm checks the integrity of the packages it downloads.
+The coding agents from npm have no row: npm checks the integrity of the packages it downloads. Antigravity has
+rows, because it comes as a release file from Google. Overdeck starts the checked file once before it puts it in
+place, and never runs Google's install script. An agy that is already on the computer and starts is left alone.
 
 ## Raise a version
 
@@ -143,6 +151,11 @@ Coding agents have no row: npm checks the integrity of the packages it downloads
 A computer that has the old Node.js, Git or tmux gets the new one at the next dashboard start. The old
 folder stays. On Linux and macOS the Herdr pin is only for a first install; later updates are `herdr update`.
 On Windows the pin is the only way to a new Herdr.
+
+The Antigravity pin is only for a first install too: agy replaces its own file when it updates itself. Take a new
+row from the `digest` of each `agy_cli_*` asset in `gh api repos/google-antigravity/antigravity-cli/releases/latest`.
+The pull request then runs `google-conversation.yml`, which installs that build on Linux, macOS and Windows and holds
+a conversation with it.
 
 For Git on Windows, also raise the build number (`windowsGitAsset(2, …)` is `v2.56.1.windows.2`). `SOURCE.txt`
 takes its links from the same number, so check that they open. Then run the job `packed-app` on Windows:

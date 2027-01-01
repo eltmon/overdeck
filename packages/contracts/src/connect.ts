@@ -90,7 +90,7 @@ export interface IntegrationInstallView {
 }
 /**
  * PAN-7717: the limits of a Google Chat message a machine asks the Worker to post. `messageBytes` counts Google's whole
- * request body. `uploadPieceBytes` is what one `upload` call brings (PAN-8250); Google takes multiples of 256 KiB.
+ * request body. `uploadPieceBytes` is what one `upload` call brings (PAN-8250), and how the Worker stores a file.
  */
 export const INTEGRATION_CHAT_LIMITS = {
   textChars: 32_000, titleChars: 200, buttons: 50, labelChars: 100, valueChars: 256, messageBytes: 32_000,
@@ -108,7 +108,7 @@ export interface IntegrationChatCard {
 export type IntegrationChatMessage =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "card"; readonly card: IntegrationChatCard }
-/** PAN-8250: one uploaded file, without text. `ticket` is the one that the last `upload` answer brought. */
+/** PAN-8250: one uploaded file, without text; the space gets a card with a link to it (PAN-8329). `ticket` is the one that the last `upload` answer brought. */
 export interface IntegrationChatFile { readonly kind: "file"; readonly ticket: string }
 /**
  * PAN-7717: what a machine may ask the Worker to do in Google Chat. Ids are bare, as in
@@ -157,8 +157,11 @@ export type IntegrationChatAnswer =
   | { readonly op: "file"; readonly size: number; readonly data: string }
   /** With `done` the ticket is for a post with an `IntegrationChatFile`, and otherwise for the next piece. */
   | { readonly op: "upload"; readonly ticket: string; readonly done: boolean }
-/** `files_refused`: Google does not take this file, or no file of the app, in this space (PAN-8250). */
-export type IntegrationChatError = "try_later" | "unknown_space" | "not_allowed" | "unknown_message" | "refused" | "files_refused"
+/**
+ * `too_many_files`: the connection has as many files online as it may have; each ends after 7 days (PAN-8329).
+ * `files_refused`: only from a Worker before PAN-8329, which gave the file to Google and heard a no.
+ */
+export type IntegrationChatError = "try_later" | "unknown_space" | "not_allowed" | "unknown_message" | "refused" | "files_refused" | "too_many_files"
 /** The outcome of one call. `retryAfterSeconds` is a number for `try_later` and null for every other error. */
 export type IntegrationChatResult =
   | { readonly ok: true; readonly answer: IntegrationChatAnswer }

@@ -9,6 +9,7 @@ import { eventually } from '../../../tests/helpers/eventually.js';
 const mocks = vi.hoisted(() => ({
   ensureHerdr: vi.fn(),
   ensureSocatInstalled: vi.fn(),
+  installedHarnessProgram: vi.fn(),
 }));
 
 vi.mock('../herdr-setup/ensure.js', async (original) => ({
@@ -18,6 +19,11 @@ vi.mock('../herdr-setup/ensure.js', async (original) => ({
 vi.mock('../isolation-prereqs/socat.js', async (original) => ({
   ...(await original<typeof import('../isolation-prereqs/socat.js')>()),
   ensureSocatInstalled: mocks.ensureSocatInstalled,
+}));
+
+vi.mock('../coding-agent-install.js', async (original) => ({
+  ...(await original<typeof import('../coding-agent-install.js')>()),
+  installedHarnessProgram: mocks.installedHarnessProgram,
 }));
 
 import type { ManagedToolDeps } from '../managed-tools/install.js';
@@ -54,7 +60,7 @@ function harness(overrides: Partial<SetupInstallerDeps> = {}) {
         }),
     );
   const run = { tools: runner('tools'), herdr: runner('herdr'), tmux: runner('tmux'), gh: runner('gh'), socat: runner('socat'),
-    claude: runner('claude'), codex: runner('codex'), pi: runner('pi'), opencode: runner('opencode') };
+    claude: runner('claude'), codex: runner('codex'), pi: runner('pi'), opencode: runner('opencode'), agy: runner('agy') };
   const onSettled = vi.fn();
   const warn = vi.fn();
   const installer = createSetupInstaller({
@@ -213,15 +219,15 @@ describe('createSetupInstaller without a network (PAN-8103)', () => {
 
 describe('createSetupInstaller blocks (PAN-6557)', () => {
   it('Linux and macOS need neither Homebrew nor an administrator', () => {
-    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null, claude: null, codex: null, pi: null, opencode: null };
+    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null, claude: null, codex: null, pi: null, opencode: null, agy: null };
     expect(harness({ platform: 'linux' }).blocks()).toEqual(none);
     expect(harness().blocks()).toEqual({ ...none, socat: 'unsupported-platform' });
   });
 
-  it('Windows gets its tools, Herdr, gh and Claude Code (PAN-8132), and starting a blocked target runs nothing', async () => {
+  it('Windows gets its tools, Herdr, gh, Claude Code (PAN-8132) and Antigravity (PAN-8321), and starting a blocked target runs nothing', async () => {
     const h = harness({ platform: 'win32' });
     const free = Object.entries(h.blocks()).filter(([, block]) => block === null).map(([target]) => target);
-    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude']);
+    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude', 'agy']);
     expect(h.installer.start('gh', 'button').job.state).toBe('running');
     expect(h.installer.start('tmux', 'button')).toEqual({ block: 'unsupported-platform', job: { state: 'idle' } });
     await flush();
@@ -377,6 +383,22 @@ describe('defaultSetupInstallRunners (PAN-6557)', () => {
     await expect(run('socat')).rejects.toThrow(/^No download$/);
     mocks.ensureSocatInstalled.mockResolvedValueOnce({ status: 'not-needed', message: '' });
     await expect(run('socat')).rejects.toThrow('socat could not be installed.');
+  });
+});
+
+describe('Antigravity (PAN-8321)', () => {
+  it('names Antigravity and its size', async () => {
+    mocks.installedHarnessProgram.mockResolvedValue(null);
+    const h = harness({ platform: 'win32', missing: (target) => setupInstallMissing(target, { platform: 'win32', arch: 'x64' }) });
+    h.installer.start('agy', 'button');
+    await flush();
+    expect(h.job('agy')).toMatchObject({ state: 'running', missing: { names: ['Antigravity'], bytes: 114_195_538 } });
+    expect(mocks.installedHarnessProgram).toHaveBeenCalledWith('antigravity');
+  });
+
+  it('needs nothing when an agy is there that starts', async () => {
+    mocks.installedHarnessProgram.mockResolvedValue('/home/op/.local/bin/agy');
+    expect(await setupInstallMissing('agy', { platform: 'linux', arch: 'x64' })).toBeNull();
   });
 });
 

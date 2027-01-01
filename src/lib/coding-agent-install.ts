@@ -2,6 +2,7 @@
  * Installs a coding agent the user picked, from the npm registry into `~/.local` (PAN-8103). That
  * needs no admin rights and no `curl`, npm checks the integrity of what it downloads, and Overdeck
  * already searches `~/.local/bin`. Two npm runs in one folder can break each other, so they queue.
+ * Antigravity is no npm package: `antigravity-install.ts`.
  */
 import { access, constants, readdir, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -22,13 +23,18 @@ export const CODING_AGENT_PACKAGES = {
 } as const;
 export type InstallableCodingAgent = keyof typeof CODING_AGENT_PACKAGES;
 
+/** Whether Overdeck has an install for the coding agent with this catalog id, from npm or from Google. */
+export function canInstallCodingAgent(id: string): id is InstallableCodingAgent | 'agy' {
+  return id === 'agy' || Object.hasOwn(CODING_AGENT_PACKAGES, id);
+}
+
 /**
  * The program of a harness, or null when it is not installed. One that does not start counts as not
  * installed only when Overdeck can install it again (PAN-8238).
  */
 export async function installedHarnessProgram(harness: RuntimeName): Promise<string | null> {
   const path = await resolveHarnessBinary(harness);
-  if (!path || !Object.hasOwn(CODING_AGENT_PACKAGES, harnessBinaryName(harness))) return path;
+  if (!path || !canInstallCodingAgent(harnessBinaryName(harness))) return path;
   return await programStarts(path) ? path : null;
 }
 

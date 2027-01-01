@@ -27,6 +27,23 @@ describe('managed tool pins', () => {
     expect(asset?.archive).toBe(tool === 'git' ? '7z-exe' : 'zip');
   });
 
+  // Google publishes these hashes with its release (PAN-8321).
+  it.each([
+    ['linux', 'x64', 'linux_x64.tar.gz', 134_345_772, '5b977614001ccb9463753b89073c78ad2a38cb1f28f411512f9f1764e8d7f597'],
+    ['linux', 'arm64', 'linux_arm64.tar.gz', 123_202_706, '64e6b4a11b351e6b9a7bdd17763671cc0ed1bb49a439c2d0395d6057981b1200'],
+    ['darwin', 'x64', 'mac_x64.tar.gz', 123_151_297, 'b3849ce9db530a0191da8c5ff6c4a4c58e2a31bb1fe3631dba3af107ac4c8dd5'],
+    ['darwin', 'arm64', 'mac_arm64.tar.gz', 114_588_436, 'b73ec87ea168deea833c903494dfb0db6b5cbf8c0611f9525ccaabd604d801b8'],
+    ['win32', 'x64', 'windows_x64.zip', 114_195_538, 'e2b0df191173af0652a2afe3e7007a5c191b1099f50161a0f724c10c0f40663c'],
+  ] as const)('Antigravity has its build for %s-%s', (platform, arch, file, bytes, sha256) => {
+    expect(managedToolAsset(MANAGED_TOOLS.agy, platform, arch)).toEqual({
+      url: `https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_${file}`,
+      bytes,
+      sha256,
+      archive: platform === 'win32' ? 'zip' : 'tar.gz',
+      links: { agy: platform === 'win32' ? 'antigravity.exe' : 'antigravity' },
+    });
+  });
+
   it('only PortableGit comes with an offer of its source', () => {
     const rows = Object.values(MANAGED_TOOLS).flatMap((spec) => Object.values(spec.assets)).filter((asset) => asset.sourceOffer);
     expect(rows).toEqual([MANAGED_TOOLS.git.assets['win32-x64']]);

@@ -6,7 +6,8 @@
  * - The person is an id that Overdeck stored itself when it kept the message: the writer of what it answers. A name in a
  *   text never counts, and a message without a certain person always waits.
  * - What the owner would stop waits with a sentence for the card: a secret, a turn in which something else spoke, an
- *   answer that they wanted to see first.
+ *   answer that they wanted to see first, a file that goes out as a download link (PAN-8329). Everybody who has such a link
+ *   can load the file, also outside the place, and the switch says only that everybody in the place can read it.
  * - At most `OUTGOING_PER_HOUR` in 60 minutes for each person, in all places of an account. One above that waits until
  *   the owner decides, also after the hour, or a loop would go on with nobody looking.
  * - At zero the last look (`approval-last-look.ts`) decides.
@@ -45,6 +46,7 @@ const WAITS = {
   mixed: 'Something else was written in the conversation during this turn,',
   answerFirst: 'You wanted to see this answer first,',
   fileMissing: 'Not every file is on this computer any more,',
+  link: 'A file goes out as a download link, which also works outside this space,',
   mayHaveArrived: 'An earlier try to send it may have arrived,',
   limit: (person: string) => `Within an hour, ${OUTGOING_PER_HOUR} messages for ${person} went out by themselves or count now,`,
 } as const;
@@ -114,6 +116,7 @@ export function makeOutgoing(deps: OutgoingDeps) {
     if (parentId !== null && getForeignMessage(parentId)?.answerFirst) return WAITS.answerFirst;
     const set = answerFiles === undefined ? null : deps.files.view(answerFiles.key);
     if (set !== null && answerFiles!.kept.some((name) => !set.kept.some((file) => file.name === name))) return WAITS.fileMissing;
+    if (set !== null && set.kept.some(({ link }) => link !== undefined)) return WAITS.link;
     if (autoOff === 'failed' && lastError === null) return WAITS.mayHaveArrived;
     return autoOff === 'limit' ? WAITS.limit(outgoing.person.name ?? 'this person') : null;
   }

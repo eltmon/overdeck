@@ -10,7 +10,7 @@ vi.mock('../../harness-binary.js', async (importOriginal) => ({ ...await importO
 import { findSetupBlocker, setupRefusal, type SetupBlocker, type SetupBlockerDeps } from '../conversation-resume-setup.js';
 
 const targets = (blocked: string[] = []) => ({
-  targets: Object.fromEntries(['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode']
+  targets: Object.fromEntries(['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy']
     .map((target) => [target, { block: blocked.includes(target) ? 'unsupported-platform' : null, job: { state: 'idle' } }])),
 }) as unknown as ReturnType<SetupBlockerDeps['installs']>;
 
@@ -60,6 +60,7 @@ describe('findSetupBlocker', () => {
   it('does not wait for a coding agent that Overdeck cannot install here', async () => {
     const program = async () => null;
     expect(await find({ program }, 'codex')).toEqual({ blocker: 'coding-agent', agent: 'codex' });
+    expect(await find({ program }, 'antigravity')).toEqual({ blocker: 'coding-agent', agent: 'agy' });
     expect(await find({ program, installs: () => targets(['codex']) }, 'codex')).toBeNull();
     expect(await find({ program }, 'grok')).toBeNull();
   });

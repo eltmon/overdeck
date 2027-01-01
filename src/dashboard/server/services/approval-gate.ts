@@ -33,7 +33,8 @@
  * intake takes one event at a time. Until they are there the entry cannot be approved, because the owner approves
  * the bytes that the card shows. A yes sends them with `withFiles`, which an older page does not know. So a yes
  * without it is refused once with a text that such a page shows (PAN-7966), and a second one from the same sign-in
- * within 10 minutes sends the text alone. What ends an entry deletes the files; after a yes, whoever delivers the
+ * within 10 minutes sends the text alone. A file that goes out as a download link (PAN-8329) needs a yes with
+ * `linksShown`, because an older page says that it goes out as text. What ends an entry deletes the files; after a yes, whoever delivers the
  * message does.
  *
  * The gate remembers which tracker comment a message came from, also of one it refused for lack of room
@@ -113,7 +114,7 @@ import { makeKeptAnswers } from './approval-kept-answers.js';
 import { makeLastLook, type PlacePeople } from './approval-last-look.js';
 import { automaticOf, forgetRecipients, isOutgoing, makeOutgoing, recipientsNow } from './approval-outgoing.js';
 import { placePeople } from './approval-place-people.js';
-import { BAD_PEOPLE, BAD_SECONDS, DECIDED, FILES_LOADING, filesNotShown, GOES_ON_ALREADY, isSeconds, NO_ANSWER_TO_HOLD, NO_FILE, NO_PERSON, NOT_OWNER, NOTHING_TO_SEND, OLD_REVISION, refuse, serviceOff, UNKNOWN, type GateResult } from './approval-refusals.js';
+import { BAD_PEOPLE, BAD_SECONDS, DECIDED, FILES_LOADING, filesNotShown, GOES_ON_ALREADY, isSeconds, LINKS_NOT_SHOWN, NO_ANSWER_TO_HOLD, NO_FILE, NO_PERSON, NOT_OWNER, NOTHING_TO_SEND, OLD_REVISION, refuse, serviceOff, UNKNOWN, type GateResult } from './approval-refusals.js';
 import { allLeft, type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
@@ -286,6 +287,8 @@ interface Delivery {
   readonly projectKey: string | null;
   readonly answerFirst?: boolean;
   readonly withFiles: boolean;
+  /** The card said how the files with a `link` go out. */
+  readonly linksShown?: boolean;
   /** Only for an answer, and only by a press. */
   readonly withoutFiles?: boolean;
   readonly by: { readonly press: string | null } | { readonly automaticAtMs: number };
@@ -515,7 +518,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     if (set === null) return { state: 'loading' };
     // What an earlier Send already brought does not go again.
     const arrived = record.kind === 'answer' ? record.passedOn?.kept ?? [] : [];
-    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)).map(({ n, name, type, size }) => ({ n, name, type, size })), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
+    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)).map(({ n, name, type, size, link }) => ({ n, name, type, size, ...(link === undefined ? {} : { link }) })), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
   }
 
   /** An issue's agent posts no answer. */
@@ -638,20 +641,21 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   async function approve(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): Promise<GateResult> {
     const record = decidable(credential, id, body);
     if (isResult(record)) return record;
-    const { text, projectKey = null, answerFirst, withFiles = false, withoutFiles = false } = body;
+    const { text, projectKey = null, answerFirst, withFiles = false, linksShown = false, withoutFiles = false } = body;
     if (text !== undefined && (typeof text !== 'string' || text.trim() === '' || text.length > TO_APPROVE_TEXT_MAX)) {
       return refuse(400, 'bad-decision', `text must be 1 to ${TO_APPROVE_TEXT_MAX} characters`);
     }
     if (answerFirst !== undefined && typeof answerFirst !== 'boolean') return refuse(400, 'bad-decision', 'answerFirst must be true or false');
     if (typeof withFiles !== 'boolean') return refuse(400, 'bad-decision', 'withFiles must be true or false');
+    if (typeof linksShown !== 'boolean') return refuse(400, 'bad-decision', 'linksShown must be true or false');
     if (typeof withoutFiles !== 'boolean' || (withoutFiles && (withFiles || record.kind !== 'answer'))) return refuse(400, 'bad-decision', 'withoutFiles is for an answer, and not together with withFiles');
     return deliver(record, {
-      text: text as string | undefined, projectKey: projectKey as string | null, answerFirst, withFiles, withoutFiles, by: { press: credentialKey(credential) },
+      text: text as string | undefined, projectKey: projectKey as string | null, answerFirst, withFiles, linksShown, withoutFiles, by: { press: credentialKey(credential) },
     });
   }
 
   /** The one way on for an entry, after a press and at the end of a countdown. Nothing waits before the claim. */
-  async function deliver(record: ForeignMessageRecord, { text, projectKey, answerFirst, withFiles, withoutFiles = false, by }: Delivery): Promise<GateResult> {
+  async function deliver(record: ForeignMessageRecord, { text, projectKey, answerFirst, withFiles, linksShown = false, withoutFiles = false, by }: Delivery): Promise<GateResult> {
     const { id } = record;
     const { projects } = record.target;
     if (projectKey !== null && !projects.some(({ key }) => key === projectKey)) return refuse(400, 'unknown-project', 'Pick one of the projects in the list.');
@@ -669,6 +673,11 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const hasText = (editedText ?? record.text).trim() !== '';
     // A quoted message is something to send too (PAN-8019).
     if (withFiles && loaded === 0 && !hasText && !record.context.quoted) return NOTHING_TO_SEND;
+    const shown = withFiles && !linksShown ? attachmentsOf(record) : null;
+    if (shown?.state === 'ready' && shown.kept.some(({ link }) => link !== undefined)) {
+      log(id, 'links_not_shown');
+      return LINKS_NOT_SHOWN;
+    }
     // Last of the checks, so a yes that fails for another reason does not count as the first one.
     if ('press' in by && !withFiles && !withoutFiles && loaded) {
       const mark = `${record.revision}:${by.press}`;

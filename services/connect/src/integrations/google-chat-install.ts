@@ -29,27 +29,31 @@
  * A message's files stay with Google (PAN-7891). The sealed event carries a ticket for each instead of
  * Google's name, and the machine reads a file piece by piece with the call `file` (google-chat-files.ts).
  *
- * A file of an answer goes the other way with the call `upload` (PAN-8250, google-chat-upload.ts), and a post
- * then names it by its ticket. Google's no to a file is about files, so the space stays on the list.
+ * A file of an answer goes the other way with the call `upload` (PAN-8250). Google refuses the files of our app, so each
+ * becomes an object of its own behind a link (PAN-8329, google-chat-shared-file.ts), and a post then names it by its
+ * ticket. `chat_links` has the id of every such file, but never its key or name, so that the end of the connection
+ * can delete them all.
  *
  * Logs carry outcome codes only.
  */
 import type { IntegrationChatCall, IntegrationChatError, IntegrationChatResult, IntegrationChatSpace } from '../../../../packages/contracts/src/connect.ts';
+import { INTEGRATION_CHAT_LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import type { DelegationEnvelopeV2 } from '../../../../packages/contracts/src/factory-bridge.ts';
 import { decodeDelegation } from '../../../../packages/contracts/src/factory-bridge.ts';
 import type { GoogleChatInbound } from '../../../../packages/contracts/src/google-chat.ts';
 import { googleChatThreadKey, parseGoogleChatThreadKey, readGoogleChatEvent } from '../../../../packages/contracts/src/google-chat.ts';
 import type { Deps, Env } from '../env.ts';
-import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, parseConfig, parseGoogleChatConfig } from '../env.ts';
+import { filesBaseUrl, HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, parseConfig, parseGoogleChatConfig } from '../env.ts';
 import { json } from '../http.ts';
 import { bytesToBase64 } from '../inbox.ts';
 import { logFrame } from '../log.ts';
+import { base64UrlBytes } from '../push/jwt.ts';
 import { plain } from './google-chat-api.ts';
 import { chatCallOf } from './google-chat-call.ts';
 import { openTicket, sealFiles, sealTicket } from './google-chat-files.ts';
 import type { ChatFailure, ChatRest, PostContent } from './google-chat-rest.ts';
 import { downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
-import { startUpload, uploadPiece } from './google-chat-upload.ts';
+import { callSharedFile, SHARED_FILE_KEPT_MS, sharedFileUrl } from './google-chat-shared-file.ts';
 import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
 import { cleanName } from './linear-routes.ts';
@@ -59,6 +63,8 @@ export const GOOGLE_CHAT_SCHEMA: readonly string[] = [
   'CREATE TABLE IF NOT EXISTS chat_spaces (space TEXT PRIMARY KEY, name TEXT, person TEXT, at INTEGER NOT NULL)',
   // Everybody who wrote or clicked while they were allowed (D-7).
   'CREATE TABLE IF NOT EXISTS chat_people (person TEXT PRIMARY KEY)',
+  // The files sent to spaces, by the id of their object (PAN-8329).
+  'CREATE TABLE IF NOT EXISTS chat_links (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)',
 ];
 export const GOOGLE_CHAT_ROUTE_SCHEMA = 'CREATE TABLE IF NOT EXISTS chat_route (id INTEGER PRIMARY KEY CHECK (id = 1), install TEXT NOT NULL)';
 
@@ -72,10 +78,12 @@ export const GOOGLE_CHAT_OBJECT_PATHS = { routeGone: '/route-gone', get: '/route
 const APP_USER_ID = 'app';
 const PERSON_RE = /^\d{1,64}$/;
 const ROUTE_RE = /^(?:space|user)-[0-9A-Za-z_-]{1,64}$/;
-/** How many routes the end of a connection clears at a time. */
+/** How many routes, and then files, the end of a connection clears at a time. */
 const CLEAR_BATCH = 50;
 /** The most spaces a `spaces` call answers. */
 const SPACES_MAX = 500;
+/** The most files of one connection at a time: a stolen machine key must not make overdeck.ai a file host (PAN-8329 D-10). */
+const LINKS_MAX = 100;
 /** What a machine over the limit is told to wait: INTEGRATION_LIMIT counts per minute. */
 const LIMIT_RETRY_SECONDS = 60;
 /** Google allows one write per second in a space, so a notice that meets a 429 waits this long and tries once more. */
@@ -89,6 +97,14 @@ interface SpaceRow extends Record<string, SqlStorageValue> {
   /** The person whose direct messages these are; null for every other space. */
   person: string | null;
   at: number;
+}
+
+/** What the ticket of a shared file holds. */
+interface SharedFile {
+  readonly id: string;
+  readonly key: string;
+  readonly name: string;
+  readonly size: number;
 }
 
 export type GoogleChatRouteName = `space-${string}` | `user-${string}`;
@@ -115,7 +131,7 @@ function callObject(env: Env, provider: string, id: string, path: string, body: 
 
 export class GoogleChatInstallHost extends InstallHostBase {
   protected readonly provider = PROVIDER;
-  /** The events being handled; the end of a connection waits for them. */
+  /** The events and calls being handled; the end of a connection waits for them. */
   private readonly running = new Set<Promise<unknown>>();
   /** True while the connection ends. In memory on purpose: after a crash it is still there and can be removed again. */
   private ending = false;
@@ -144,7 +160,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
         case INSTALL_PATHS.event: return await this.track(this.event(await readBody(req)));
         case INSTALL_PATHS.status: return this.status(caller);
         case INSTALL_PATHS.allowlist: return this.allowlist(caller, await readBody(req));
-        case INSTALL_PATHS.chat: return await this.chat(caller, await readBody(req));
+        case INSTALL_PATHS.chat: return await this.track(this.chat(caller, await readBody(req)));
         case INSTALL_PATHS.expired: return await this.expired(caller, await readBody(req));
         case GOOGLE_CHAT_OBJECT_PATHS.routeGone: return this.routeGone(await readBody(req));
         // `/token` too: no machine ever gets a token for Google Chat (D-5).
@@ -159,7 +175,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
 
   protected override wipe(): void {
     super.wipe();
-    for (const table of ['chat_routes', 'chat_spaces', 'chat_people']) this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
+    for (const table of ['chat_routes', 'chat_spaces', 'chat_people', 'chat_links']) this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
   }
 
   private async track<T>(running: Promise<T>): Promise<T> {
@@ -173,7 +189,8 @@ export class GoogleChatInstallHost extends InstallHostBase {
 
   /**
    * Ends the connection of `row` (PAN-7794 D-2). An event that was accepted can still be on its way to
-   * the account object, so the end returns only after it. `beforeClear` can still stop the end: when
+   * the account object, so the end returns only after it. The same holds for a file that is being uploaded, or its
+   * object would stay behind (PAN-8329). `beforeClear` can still stop the end: when
    * it throws, the connection goes on untouched.
    */
   private async end(row: InstallRow, beforeClear?: () => Promise<void>): Promise<void> {
@@ -182,6 +199,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
       await Promise.allSettled([...this.running]);
       await beforeClear?.();
       await this.clearRoutes(row);
+      await this.clearLinks(row);
       this.wipe();
     } finally {
       this.ending = false;
@@ -328,6 +346,29 @@ export class GoogleChatInstallHost extends InstallHostBase {
     }
   }
 
+  /** Deletes every file that this connection sent. One that does not answer now ends by its own alarm. */
+  private async clearLinks(row: InstallRow): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    for (;;) {
+      const ids = sql.exec<{ id: string }>('SELECT id FROM chat_links LIMIT ?', CLEAR_BATCH).toArray().map((r) => r.id);
+      if (ids.length === 0) return;
+      const cleared = await Promise.all(ids.map((id) => this.deleteLink(id)));
+      if (cleared.includes(false)) logFrame('google-chat-shared-file', row.environment_id, 'clear_failed');
+      for (const id of ids) sql.exec('DELETE FROM chat_links WHERE id = ?', id);
+    }
+  }
+
+  /** False when the object did not answer. */
+  private async deleteLink(id: string): Promise<boolean> {
+    try {
+      const res = await callSharedFile(this.env, this.env.INSTALLS.idFromString(id), 'delete');
+      await res.body?.cancel();
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
   /** One route call; false when it failed. */
   private async tellRoute(route: GoogleChatRouteName, path: string, body: unknown): Promise<boolean> {
     try {
@@ -379,6 +420,8 @@ export class GoogleChatInstallHost extends InstallHostBase {
   /** The checks in their order (D-1), then Google; null when Google, or our own project there, is in trouble. */
   private async answerCall(row: InstallRow, call: IntegrationChatCall): Promise<IntegrationChatResult | null> {
     if (call.op === 'spaces') return { ok: true, answer: { op: 'spaces', spaces: this.spaces() } };
+    // Asked before the first await: the end waits for every call that was running when it began, and for no later one.
+    if (call.op === 'upload' && this.ending) return refusal('refused');
     const space = call.op === 'direct' ? null : this.openSpace(row, call.space);
     if (typeof space === 'string') return refusal(space);
     const reader = call.op === 'post' ? call.viewer : call.op === 'direct' ? call.person : null;
@@ -394,10 +437,14 @@ export class GoogleChatInstallHost extends InstallHostBase {
     switch (call.op) {
       case 'post': {
         if (call.message.kind !== 'file') return this.post(rest, { ...call, message: call.message }, space);
-        const token = await openTicket(this.env, 'google-chat-attachment', call.message.ticket, { workspaceId: row.workspace_id, space: call.space });
-        return token === null ? refusal('unknown_message') : this.post(rest, { ...call, message: { kind: 'attachment', token } }, space);
+        const files = filesBaseUrl(this.env);
+        if (files === null) return null;
+        const file = await this.sharedFile('google-chat-attachment', call.message.ticket, { workspaceId: row.workspace_id, space: call.space });
+        // A link that has ended, or whose connection was made again meanwhile, helps nobody.
+        if (file === null || !this.isKept(file.id)) return refusal('unknown_message');
+        return this.post(rest, { ...call, message: { kind: 'link', name: file.name, size: file.size, url: sharedFileUrl(files, file.id, file.key) } }, space);
       }
-      case 'upload': return this.upload(rest, call);
+      case 'upload': return this.upload(row, call);
       case 'update': {
         const res = await updateMessage(rest, call);
         // Google does not say whether an app may change a private message, so a 403 is about this one message
@@ -426,29 +473,66 @@ export class GoogleChatInstallHost extends InstallHostBase {
   }
 
   /**
-   * One piece of a file (PAN-8250). The first one also opens the upload at Google. Nothing is stored: the
-   * address of the upload, with the size it was opened for, and at the end Google's token are the tickets.
+   * One piece of a file (PAN-8250), into the file's own object (PAN-8329). The first one also makes that object. Its id
+   * and key travel as the ticket and are never stored together. Null when this Worker cannot share files, or the
+   * object did not answer.
    */
-  private async upload(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'upload' }>): Promise<IntegrationChatResult | null> {
-    const place = { workspaceId: rest.workspaceId, space: call.space };
-    let session: string;
+  private async upload(row: InstallRow, call: Extract<IntegrationChatCall, { op: 'upload' }>): Promise<IntegrationChatResult | null> {
+    const place = { workspaceId: row.workspace_id, space: call.space };
+    if (filesBaseUrl(this.env) === null) return null;
+    const file = call.ticket === null
+      ? { id: this.env.INSTALLS.newUniqueId().toString(), key: base64UrlBytes(this.deps.randomBytes(32)), name: call.name, size: call.size }
+      : await this.sharedFile('google-chat-upload', call.ticket, place);
+    if (file === null) return refusal('unknown_message');
+    if (file.size !== call.size || file.name !== call.name) return refusal('refused');
+
+    const bytes = Uint8Array.from(atob(call.data), (char) => char.charCodeAt(0));
+    const done = call.offset + bytes.length === call.size;
+    // Before anything is stored: without a key there is no ticket, and nobody could send the rest or post the file.
+    const ticket = await sealTicket(this.env, this.deps, done ? 'google-chat-attachment' : 'google-chat-upload', JSON.stringify(file), place);
+    if (ticket === null) return null;
     if (call.ticket === null) {
-      const started = await startUpload(rest, call);
-      if (!started.ok) return this.refused(started, {});
-      session = started.session;
-    } else {
-      const opened = await openTicket(this.env, 'google-chat-upload', call.ticket, place);
-      if (opened === null) return refusal('unknown_message');
-      const [size, address] = opened.split(' ') as [string, string];
-      if (size !== String(call.size)) return refusal('refused');
-      session = address;
+      const failed = await this.openLink(file);
+      if (failed !== 'open') return failed;
     }
-    const res = await uploadPiece(rest, session, { offset: call.offset, size: call.size, bytes: Uint8Array.from(atob(call.data), (char) => char.charCodeAt(0)) });
-    if (!res.ok) return this.refused(res, {});
-    const ticket = res.token !== null
-      ? await sealTicket(this.env, this.deps, 'google-chat-attachment', res.token, place)
-      : await sealTicket(this.env, this.deps, 'google-chat-upload', `${call.size} ${session}`, place);
-    return ticket === null ? null : { ok: true, answer: { op: 'upload', ticket, done: res.token !== null } };
+    const stored = await this.tellFile(file, 'piece', bytes, `?n=${call.offset / INTEGRATION_CHAT_LIMITS.uploadPieceBytes}&last=${done ? 1 : 0}`);
+    if (stored !== 'ok') return stored === 'refused' ? refusal('unknown_message') : null;
+    return { ok: true, answer: { op: 'upload', ticket, done } };
+  }
+
+  /** Makes the object of a new file. Its row comes first, so there is no file that the end of the connection cannot find. */
+  private async openLink(file: SharedFile): Promise<IntegrationChatResult | null | 'open'> {
+    const sql = this.ctx.storage.sql;
+    const now = this.deps.now();
+    sql.exec('DELETE FROM chat_links WHERE expires_at <= ?', now);
+    if (sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM chat_links').toArray()[0]!.count >= LINKS_MAX) return refusal('too_many_files');
+    const expiresAt = now + SHARED_FILE_KEPT_MS;
+    sql.exec('INSERT INTO chat_links (id, expires_at) VALUES (?, ?)', file.id, expiresAt);
+    if ((await this.tellFile(file, 'open', JSON.stringify({ name: file.name, size: file.size, expiresAt }))) === 'ok') return 'open';
+    // Only the answer can be lost, so the row stays until the object says that it holds nothing.
+    if (await this.deleteLink(file.id)) sql.exec('DELETE FROM chat_links WHERE id = ?', file.id);
+    return null;
+  }
+
+  private async tellFile(file: SharedFile, call: 'open' | 'piece', body: BodyInit, query = ''): Promise<'ok' | 'refused' | 'failed'> {
+    try {
+      const res = await callSharedFile(this.env, this.env.INSTALLS.idFromString(file.id), call, { key: file.key, query, body });
+      await res.body?.cancel();
+      return res.ok ? 'ok' : res.status < 500 ? 'refused' : 'failed';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  /** The file in a ticket of this Worker; null for any other ticket. */
+  private async sharedFile(purpose: 'google-chat-upload' | 'google-chat-attachment', ticket: string, place: { workspaceId: string; space: string }): Promise<SharedFile | null> {
+    const text = await openTicket(this.env, purpose, ticket, place);
+    return text === null ? null : (parseJsonObject(text) as unknown as SharedFile);
+  }
+
+  /** Whether this connection still has the file. */
+  private isKept(id: string): boolean {
+    return this.ctx.storage.sql.exec<{ id: string }>('SELECT id FROM chat_links WHERE id = ? AND expires_at > ?', id, this.deps.now()).toArray().length > 0;
   }
 
   private async post(rest: ChatRest, call: Omit<Extract<IntegrationChatCall, { op: 'post' }>, 'message'> & { readonly message: PostContent }, space: SpaceRow | null): Promise<IntegrationChatResult | null> {
@@ -490,7 +574,6 @@ export class GoogleChatInstallHost extends InstallHostBase {
   private refused(failure: ChatFailure, on: { gone?: SpaceRow | null; missing?: SpaceRow | 'unknown_message' | null }): IntegrationChatResult | null {
     if (failure.reason === 'unavailable') return null;
     if (failure.reason === 'try_later') return refusal('try_later', failure.retryAfterSeconds);
-    if (failure.reason === 'files_refused') return refusal('files_refused');
     const meaning = failure.reason === 'refused' ? null : on[failure.reason];
     if (meaning == null) return refusal('refused');
     if (meaning === 'unknown_message') return refusal('unknown_message');

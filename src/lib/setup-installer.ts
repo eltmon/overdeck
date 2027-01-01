@@ -12,16 +12,18 @@
  * - `socat` is the managed build agent isolation uses on Linux (PAN-6073).
  * - `claude`, `codex`, `pi` and `opencode` come from npm, only when the user presses the button
  *   (`coding-agent-install.ts`).
+ * - `agy` is Google's program for a Google account, from Google's own release (`antigravity-install.ts`).
  *
  * On Windows (PAN-8131) the first start gets Node.js, Git and Herdr, and Herdr waits for Git, because its
- * server needs Git Bash. `gh` works there too; the other targets have no build (coding agents: #8132).
+ * server needs Git Bash. `gh`, Claude Code and Antigravity work there too; the other targets have no build.
  *
  * Nothing here runs `sudo`, Homebrew or `curl`. A job starts from a button (`button`) or when the
  * dashboard starts (`boot`, only when `automaticInstallAllowed`). Without a network a job waits and
  * tries again by itself; every other failure ends it, and the page offers Try again.
  */
 import { isPeerDashboardProcess } from './boot-gates.js';
-import { CODING_AGENT_PACKAGES, installCodingAgent, type InstallableCodingAgent } from './coding-agent-install.js';
+import { installAntigravity } from './antigravity-install.js';
+import { CODING_AGENT_PACKAGES, installCodingAgent, installedHarnessProgram, type InstallableCodingAgent } from './coding-agent-install.js';
 import { ensureHerdr, isHerdrSetupSkipped } from './herdr-setup/ensure.js';
 import { installHerdrBinary } from './herdr-setup/binary.js';
 import { ensureSocatInstalled } from './isolation-prereqs/socat.js';
@@ -31,7 +33,7 @@ import { isConnectionFailure } from './network/failure.js';
 import { setupOutputTracker } from './piped-run.js';
 import { DEFAULT_HERDR_SESSION_NAME, probeHerdrAvailability } from './terminal-backends/select.js';
 
-export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode'] as const;
+export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy'] as const;
 export type SetupInstallTarget = (typeof SETUP_INSTALL_TARGETS)[number];
 export type SetupInstallTrigger = 'button' | 'boot';
 /** Why Overdeck cannot install a target on this machine. */
@@ -104,7 +106,7 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
 
   const isSupported = (target: SetupInstallTarget): boolean => {
     // The npm packages of the other agents bring no .exe that Overdeck could start (PAN-8132).
-    if (deps.platform === 'win32') return target === 'tools' || target === 'herdr' || target === 'gh' || target === 'claude';
+    if (deps.platform === 'win32') return ['tools', 'herdr', 'gh', 'claude', 'agy'].includes(target);
     return deps.platform === 'linux' || (deps.platform === 'darwin' && target !== 'socat');
   };
   const blockOf = (target: SetupInstallTarget): SetupInstallBlock | null => (isSupported(target) ? null : 'unsupported-platform');
@@ -258,6 +260,7 @@ export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): Setup
     codex: (onLine) => installCodingAgent('codex', onLine),
     pi: (onLine) => installCodingAgent('pi', onLine),
     opencode: (onLine) => installCodingAgent('opencode', onLine),
+    agy: async (onLine) => void await installAntigravity(onLine),
   };
 }
 
@@ -270,6 +273,11 @@ export async function setupInstallMissing(target: SetupInstallTarget, managed: M
     const asset = managedToolAsset(MANAGED_TOOLS.herdr, managed.platform, managed.arch);
     if (!asset || (await probeHerdrAvailability()).binary !== null) return null;
     return { names: [MANAGED_TOOLS.herdr.label], bytes: asset.bytes };
+  }
+  if (target === 'agy') {
+    const asset = managedToolAsset(MANAGED_TOOLS.agy, managed.platform, managed.arch);
+    if (!asset || await installedHarnessProgram('antigravity') !== null) return null;
+    return { names: [MANAGED_TOOLS.agy.label], bytes: asset.bytes };
   }
   const { missing, bytes } = await planManagedTools(target === 'tools' ? firstStartTools(managed) : [target], managed);
   return missing.length === 0 ? null : { names: missing.map((tool) => MANAGED_TOOLS[tool].label), bytes };
