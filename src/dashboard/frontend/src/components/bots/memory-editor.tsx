@@ -470,6 +470,7 @@ export function EditorManagedBotMemory({ botId }: { botId: string }) {
       setGoal('opener');
     }),
     leave: () => afterDraft(() => goToBots({})),
+    toApps: () => afterDraft(() => goToBots({ bot: botId, view: 'apps' })),
     mayDrop,
   };
   const showWaiting = () => {

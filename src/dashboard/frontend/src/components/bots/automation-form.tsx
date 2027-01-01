@@ -21,6 +21,7 @@ import {
   type ManagedBotRule,
   type ManagedBotRuleAction,
   type ManagedBotRuleDestination,
+  type ManagedBotRuleEventSource,
   managedBotRuleEventText,
   type ManagedBotRuleInput,
   type ManagedBotRulePrecheck,
@@ -46,13 +47,18 @@ const PRIMARY = `${formStyles.primaryButton} ${touchable}`;
 const INPUT = `${formStyles.input} ${touchable}`;
 const SELECT = `${formStyles.select} ${touchable}`;
 
-type EventWhen = 'github' | 'webhook' | 'chat';
+type EventWhen = ManagedBotRuleEventSource;
 type When = RepeatMode | 'interval' | 'once' | EventWhen;
 const WHENS: readonly (readonly [value: When, label: string])[] = [
   ...REPEAT_OPTIONS.map(({ value, label }) => [value, label] as const),
   ['interval', 'Every few hours'], ['once', 'Once'],
   ['github', 'When something happens on GitHub'], ['webhook', 'When something calls its address (webhook)'], ['chat', 'When somebody writes to Overdeck in a connected chat'],
+  ['mail', 'When a mail arrives'], ['calendar', 'Before a meeting'], ['app', 'When a connected app reports something'],
 ];
+/** What has to be connected first (PAN-8197). */
+const NEEDS: Partial<Record<When, string>> = {
+  mail: 'This needs the access Read mail of Google.', calendar: 'This needs the access Read calendars of Google. How long before a meeting, you choose there.', app: 'This needs an app of Composio, with its events turned on.',
+};
 const DAYS: Record<string, string> = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
 
 const ISSUE_LABELS: Record<IssueState, string> = {
@@ -101,7 +107,7 @@ const placeOf = (destination: ManagedBotRuleDestination): string =>
 
 function whenOf(trigger: ManagedBotRule['trigger']): Partial<Form> {
   switch (trigger.kind) {
-    case 'event': return { when: trigger.source as EventWhen, events: trigger.events, actors: trigger.actors.join(', '), branches: trigger.branches.join(', ') };
+    case 'event': return { when: trigger.source, events: trigger.events, actors: trigger.actors.join(', '), branches: trigger.branches.join(', ') };
     case 'interval': return { when: 'interval', hours: String(trigger.minutes / 60) };
     case 'once': {
       const at = new Date(trigger.at);
@@ -138,7 +144,8 @@ function triggerOf({ when, time, day, cron, timeZone, at, hours, events, actors,
     case 'once': return { kind: when, at: at === '' ? '' : new Date(at).toISOString() };
     case 'github': return { kind: 'event', source: when, events, actors: wordsIn(actors), branches: wordsIn(branches) };
     case 'webhook': return { kind: 'event', source: when, actors: wordsIn(actors), branches: wordsIn(branches) };
-    case 'chat': return { kind: 'event', source: when, actors: wordsIn(actors) };
+    case 'chat': case 'mail': return { kind: 'event', source: when, actors: wordsIn(actors) };
+    case 'calendar': case 'app': return { kind: 'event', source: when };
   }
 }
 
@@ -246,7 +253,8 @@ interface PartProps {
 function WhenFields({ form, set }: PartProps) {
   const { when } = form;
   const isAtTime = when === 'daily' || when === 'weekdays' || when === 'weekly';
-  const isEvent = when === 'github' || when === 'webhook' || when === 'chat';
+  const hasActors = when === 'github' || when === 'webhook' || when === 'chat' || when === 'mail';
+  const isOptional = when === 'webhook' || when === 'mail';
   return (
     <>
       <Field label="When">
@@ -271,14 +279,16 @@ function WhenFields({ form, set }: PartProps) {
       {when === 'interval' && <Field label="Hours between two runs" hint="From 1 to 168, which is a week."><input type="number" required min={1} max={168} step="any" className={INPUT} value={form.hours} onChange={(event) => set({ hours: event.target.value })} /></Field>}
       {when === 'once' && <Field label="Day and time" hint="On the clock of this browser."><input type="datetime-local" required className={INPUT} value={form.at} onChange={(event) => set({ at: event.target.value })} /></Field>}
       {when === 'github' && <Boxes legend="What starts it" options={MANAGED_BOT_RULE_EVENTS.github.map((event) => [event, managedBotRuleEventText(event)] as const)} chosen={MANAGED_BOT_RULE_EVENTS.github.filter((event) => form.events.includes(event))} onChange={(events) => set({ events })} />}
-      {isEvent && (
+      {NEEDS[when] && <p className={formStyles.hint}>{NEEDS[when]} Connect it for the bot and the project of this rule, under Memory and tools, Accounts and apps.</p>}
+      {hasActors && (
         <Field
-          label={when === 'webhook' ? 'Who can start it (optional)' : 'Who can start it'}
+          label={when === 'mail' ? 'Only mail from (optional)' : isOptional ? 'Who can start it (optional)' : 'Who can start it'}
           hint={when === 'github' ? 'GitHub logins, with commas between them. What others do starts nothing.'
             : when === 'chat' ? 'Such as slack:U0123, google-chat:users/123, telegram:42 or lark:ou_1a2b, with commas between them.'
-              : 'GitHub logins. They need a webhook that GitHub signs. Empty is anybody who has its address. After you save it, `pan triggers add --bot-rule` gives the address.'}
+              : when === 'mail' ? 'Addresses, with commas between them. Only mail whose sender Gmail has proved counts then. Empty is all mail with the labels you chose.'
+                : 'GitHub logins. They need a webhook that GitHub signs. Empty is anybody who has its address. After you save it, `pan triggers add --bot-rule` gives the address.'}
         >
-          <input required={when !== 'webhook'} className={INPUT} value={form.actors} onChange={(event) => set({ actors: event.target.value })} />
+          <input required={!isOptional} className={INPUT} value={form.actors} onChange={(event) => set({ actors: event.target.value })} />
         </Field>
       )}
       {(when === 'github' || when === 'webhook') && <Field label="Branches (optional)" hint="Only for events on these. feature/* takes all that begin so."><input className={INPUT} placeholder="main, feature/*" value={form.branches} onChange={(event) => set({ branches: event.target.value })} /></Field>}

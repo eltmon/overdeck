@@ -12,7 +12,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { ManagedBotOperationOffer } from '@overdeck/contracts';
+import { MANAGED_BOT_COMPOSIO_HOST, type ManagedBotOperationOffer } from '@overdeck/contracts';
 
 import { isOpenEndedTool } from '../../../../lib/mcp/open-ended-tools.js';
 import type { RemoteToolList, RemoteToolResult } from '../../../../lib/mcp/remote-tools.js';
@@ -20,8 +20,7 @@ import { redactSensitiveText } from '../../../../lib/secret-redaction.js';
 import { messengerRequest } from './messengers-http.js';
 import { MessengerError } from './messengers-door.js';
 
-export const COMPOSIO_HOST = 'backend.composio.dev';
-const BASE = `https://${COMPOSIO_HOST}/api/v3.1`;
+const BASE = `https://${MANAGED_BOT_COMPOSIO_HOST}/api/v3.1`;
 const LIMIT_MS = 30_000;
 const MAX_TOOLS = 300;
 const PAGE = 100;

@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import { MANAGED_BOT_APP_LIMIT_MAX } from '@overdeck/contracts';
+import { MANAGED_BOT_APP_LIMIT_MAX, MANAGED_BOT_COMPOSIO_HOST } from '@overdeck/contracts';
 
 import { vendorOfToolkit, vendorsNamedIn, vendorsOfServer } from '../../../../lib/fleet/owner-vendors.js';
 import type { HostServer } from '../../../../lib/mcp/host-servers.js';
@@ -12,7 +12,7 @@ import type { CallableMcpServer, RemoteToolList, RemoteToolResult } from '../../
 import { listManagedBotAppTriggers, type ManagedBotAppRecord, noteManagedBotApp, setManagedBotAppTriggers } from '../../../../lib/overdeck/managed-bot-app-records.js';
 import { readAppSecret } from '../../../../lib/overdeck/managed-bot-app-secrets.js';
 import { objectWith } from './authority-admission.js';
-import { COMPOSIO_HOST, ComposioClient, ComposioError, isComposioToolkit } from './apps-composio.js';
+import { ComposioClient, ComposioError, isComposioToolkit } from './apps-composio.js';
 import type { ManagedBotAppProvider, Refused } from './apps-provider.js';
 import { chatAnswer as answer } from './chats-binding.js';
 
@@ -113,7 +113,7 @@ export function composioAppProvider(fetchFn: typeof fetch): ManagedBotAppProvide
       ? refuse(400, 'unknown-app', 'Give the name of one app as Composio writes it, such as github or notion. The tools of Composio itself are not for a bot.')
       : await readAppSecret('composio') ? { limits: {} } : NO_KEY),
     title: (toolkit) => `${toolkit} through Composio`,
-    host: () => COMPOSIO_HOST,
+    host: () => MANAGED_BOT_COMPOSIO_HOST,
     scopes: () => [],
     signIn: (app) => withClient(async (client) => {
       const { account, url } = await client.connect(app.access, userOf(app));
@@ -163,10 +163,10 @@ export function composioAppProvider(fetchFn: typeof fetch): ManagedBotAppProvide
       const { account } = app;
       const vendor = vendorOfToolkit(app.access);
       return {
-        appId: app.id, projectKey: app.projectKey, vendor: `composio/${app.access}`, host: COMPOSIO_HOST, accountKey: JSON.stringify([app.id, app.epoch, account]),
+        appId: app.id, projectKey: app.projectKey, vendor: `composio/${app.access}`, host: MANAGED_BOT_COMPOSIO_HOST, accountKey: JSON.stringify([app.id, app.epoch, account]),
         blocked: !secret ? 'The API key of Composio is gone. Save it again under Services.' : app.state === 'signed-out' ? SIGN_IN_AGAIN : null,
         // Nothing of the key counts here: one key opens the accounts of all bots, and only the app says where a call goes.
-        writesAs: { name: app.access, url: `https://${COMPOSIO_HOST}`, headers: {}, vendors: [...new Set([vendor, 'composio.dev'])].filter((name): name is string => name !== null) },
+        writesAs: { name: app.access, url: `https://${MANAGED_BOT_COMPOSIO_HOST}`, headers: {}, vendors: [...new Set([vendor, 'composio.dev'])].filter((name): name is string => name !== null) },
         list: () => client.tools(app.access),
         call: (operation, definition, args) => client.execute(app.access, account, userOf(app), operation, definition, args),
       };

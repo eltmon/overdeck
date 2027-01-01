@@ -414,6 +414,19 @@ describe('google.ac2', () => {
     expect(Buffer.from(g.sent[0]!.raw, 'base64url').toString('utf8')).toContain(to);
   });
 
+  it('a no sends nothing, leaves the draft, and keeps a record without a word of the mail', async () => {
+    const { asked, bot, send } = await draftAsked();
+    const before = g.drafts.get('draft-1');
+    expect(await flat(effects.decide(OWNER, asked.effect.id, { decision: 'deny', digest: getManagedBotEffect(asked.effect.id)!.digest }))).toMatchObject({ status: 200, effect: { status: 'denied' } });
+    expect([g.sent, g.drafts.get('draft-1')]).toEqual([[], before]);
+    const receipts = JSON.stringify(authority.listManagedBotReceipts(50));
+    expect(receipts).toContain('denied');
+    expect(receipts).not.toMatch(/ada@example|Report|Here it is/);
+    expect(getManagedBotEffect(asked.effect.id)!.args).toBeNull();
+    // The draft can be asked for again.
+    expect(await call(bot, send, { draft: 'draft-1' })).toMatchObject({ status: 202 });
+  });
+
   it('sends no draft that the bot did not write', async () => {
     const { bot, send } = await draftAsked();
     g.drafts.set('draft-of-the-person', { version: 1, raw: b64('To: a@example.com\r\n\r\nx') });

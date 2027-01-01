@@ -35,7 +35,7 @@ const EDIT_DOC = ownOffer({
   name: 'docs_edit', readOnly: false, description: 'Asks to replace one piece of text in a chosen Google document. The person sees the old and the new text and who can open the document.',
   inputSchema: { type: 'object', properties: { file: FILE_FIELD, find: { type: 'string', description: 'The text as docs_read shows it. It has to be there exactly once, within one paragraph.' }, replace: { type: 'string', description: 'The new text. Empty to delete.' } }, required: ['file', 'find', 'replace'] },
 });
-const APPEND_DOC = ownOffer({ name: 'docs_append', readOnly: false, description: 'Asks to add text at the end of a chosen Google document.', inputSchema: { type: 'object', properties: { file: FILE_FIELD, text: { type: 'string' } }, required: ['file', 'text'] } });
+const APPEND_DOC = ownOffer({ name: 'docs_append', readOnly: false, description: 'Asks to add text at the end of a chosen Google document. It goes right behind the last letter, so begin it with a line break for a new paragraph.', inputSchema: { type: 'object', properties: { file: FILE_FIELD, text: { type: 'string' } }, required: ['file', 'text'] } });
 const RANGE_FIELD = { type: 'string', description: "Such as Sheet1!A1:C10, or 'My sheet'!A1:C10." };
 const READ_SHEET = ownOffer({ name: 'sheets_read', readOnly: true, description: 'Reads the cells of a range of a chosen Google sheet, with their formulas.', inputSchema: { type: 'object', properties: { file: FILE_FIELD, range: RANGE_FIELD }, required: ['file', 'range'] } });
 const WRITE_SHEET = ownOffer({

@@ -60,9 +60,6 @@ const FIRST_LIMITS: Readonly<Record<ManagedBotGoogleAccess, ManagedBotAppLimits>
   'mail.read': { labels: [] }, 'mail.draft': {}, files: { files: [] },
   'calendar.read': { calendars: ['primary'], leadMinutes: MANAGED_BOT_APP_LEAD_MINUTES.usual }, 'calendar.write': { calendars: ['primary'] },
 };
-const HOSTS: Readonly<Record<ManagedBotGoogleAccess, string>> = {
-  'mail.read': 'gmail.googleapis.com', 'mail.draft': 'gmail.googleapis.com', 'calendar.read': 'www.googleapis.com', 'calendar.write': 'www.googleapis.com', files: 'www.googleapis.com, docs.googleapis.com, sheets.googleapis.com',
-};
 /** Google keeps these two from changing anything, so they need no owner of a vendor. */
 const ONLY_READS: ReadonlySet<ManagedBotGoogleAccess> = new Set(['mail.read', 'calendar.read']);
 const STARTS: Partial<Readonly<Record<ManagedBotGoogleAccess, ManagedBotRuleEventSource>>> = { 'mail.read': 'mail', 'calendar.read': 'calendar' };
@@ -151,7 +148,7 @@ export function googleManagedBotApps(deps: GoogleManagedBotAppsDeps = defaultGoo
     const access = accessOf(app);
     const work = WORK[access];
     return {
-      appId: app.id, projectKey: app.projectKey, vendor: `google/${access}`, host: HOSTS[access], accountKey: JSON.stringify([app.id, app.epoch, app.account]),
+      appId: app.id, projectKey: app.projectKey, vendor: `google/${access}`, host: MANAGED_BOT_GOOGLE_ACCESS[access].host, accountKey: JSON.stringify([app.id, app.epoch, app.account]),
       blocked: !hasClient ? 'The Google client is gone. Save it again under Services.' : app.state === 'signed-out' ? 'The sign-in of this account does not work any more. Sign in again on the Bots page.' : null,
       writesAs: ONLY_READS.has(access) ? null : { name: 'google', url: 'https://www.googleapis.com', headers: {}, vendors: ['google'] },
       list: async () => ({ kind: 'tools', tools: work.offers }),
@@ -192,7 +189,7 @@ export function googleManagedBotApps(deps: GoogleManagedBotAppsDeps = defaultGoo
     kind: 'google',
     offers: async (access) => (!isAccess(access) ? refuse(400, 'unknown-app', `access must be one of ${Object.keys(MANAGED_BOT_GOOGLE_ACCESS).join(', ')}`) : await readAppSecret('google') ? { limits: FIRST_LIMITS[access] } : NO_CLIENT),
     title: (access) => `Google: ${isAccess(access) ? MANAGED_BOT_GOOGLE_ACCESS[access].label : access}`,
-    host: (app) => HOSTS[accessOf(app)],
+    host: (app) => MANAGED_BOT_GOOGLE_ACCESS[accessOf(app)].host,
     scopes: (access) => (isAccess(access) ? MANAGED_BOT_GOOGLE_ACCESS[access].scopes : []),
     async signIn(app) {
       const client = await readAppSecret('google');

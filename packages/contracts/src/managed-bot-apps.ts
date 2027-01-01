@@ -13,26 +13,29 @@
 export const MANAGED_BOT_GOOGLE_ACCESS = {
   "mail.read": {
     label: "Read mail", does: "Search and read mail with the labels you choose, and start a rule when such a mail arrives.",
-    scopes: ["https://www.googleapis.com/auth/gmail.readonly"], check: "restricted",
+    host: "gmail.googleapis.com", scopes: ["https://www.googleapis.com/auth/gmail.readonly"], check: "restricted",
   },
   "mail.draft": {
     label: "Write drafts", does: "Write drafts, and send one after you have approved exactly that mail.",
-    scopes: ["https://www.googleapis.com/auth/gmail.compose"], check: "restricted",
+    host: "gmail.googleapis.com", scopes: ["https://www.googleapis.com/auth/gmail.compose"], check: "restricted",
   },
   "calendar.read": {
     label: "Read calendars", does: "Look up events in your own calendars that you choose, and start a rule before a meeting.",
-    scopes: ["https://www.googleapis.com/auth/calendar.events.owned.readonly"], check: "sensitive",
+    host: "www.googleapis.com", scopes: ["https://www.googleapis.com/auth/calendar.events.owned.readonly"], check: "sensitive",
   },
   "calendar.write": {
     label: "Change calendars", does: "Create, change and delete events in your own calendars that you choose, each after your approval.",
-    scopes: ["https://www.googleapis.com/auth/calendar.events.owned"], check: "sensitive",
+    host: "www.googleapis.com", scopes: ["https://www.googleapis.com/auth/calendar.events.owned"], check: "sensitive",
   },
   files: {
     label: "Chosen files", does: "Read the Drive files you choose, and change Docs and Sheets among them, each after your approval.",
-    scopes: ["https://www.googleapis.com/auth/drive.file"], check: "none",
+    host: "www.googleapis.com, docs.googleapis.com, sheets.googleapis.com", scopes: ["https://www.googleapis.com/auth/drive.file"], check: "none",
   },
-} as const satisfies Record<string, { readonly label: string; readonly does: string; readonly scopes: readonly string[]; readonly check: "none" | "sensitive" | "restricted" }>
+} as const satisfies Record<string, { readonly label: string; readonly does: string; readonly host: string; readonly scopes: readonly string[]; readonly check: "none" | "sensitive" | "restricted" }>
 export type ManagedBotGoogleAccess = keyof typeof MANAGED_BOT_GOOGLE_ACCESS
+
+/** Where Composio is reached. It passes what a bot sends on to the app. */
+export const MANAGED_BOT_COMPOSIO_HOST = "backend.composio.dev"
 
 export const MANAGED_BOT_APP_KINDS = ["google", "composio", "host"] as const
 export type ManagedBotAppKind = (typeof MANAGED_BOT_APP_KINDS)[number]

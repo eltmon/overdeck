@@ -33,6 +33,8 @@ export interface EditorActions {
   close: () => void;
   /** The same question, and then the Bots page. */
   leave: () => void;
+  /** The same question, and then the accounts that were connected for this bot (PAN-8197). */
+  toApps: () => void;
   /** Asks only when the changed text belongs to one of these. */
   mayDrop: (ids: string[]) => Promise<boolean>;
 }
