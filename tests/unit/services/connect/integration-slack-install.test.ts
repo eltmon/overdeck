@@ -7,11 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import { IntegrationInstallHost } from '../../../../services/connect/src/integrations/install.ts';
+import { SLACK_THREAD_TTL_MS } from '../../../../services/connect/src/integrations/install-expiry.ts';
 import { SLACK_API_BASE } from '../../../../services/connect/src/integrations/slack-api.ts';
 import {
   installHostFor,
   SLACK_STATUS_TEXT,
-  SLACK_THREAD_TTL_MS,
   SLACK_THREADS_MAX,
   SLACK_TOKEN_LEASE_MS,
   SlackInstallHost,
@@ -60,7 +60,7 @@ function setup(envOver: Record<string, unknown> = {}) {
   const db = new DatabaseSync(':memory:');
   const sql = sqlShim(db);
   const waits: Array<Promise<unknown>> = [];
-  const ctx = { storage: { sql }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as DurableObjectState;
+  const ctx = { storage: { sql, setAlarm: async () => {} }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as DurableObjectState;
   const clock = { now: NOW };
   const accountCalls: AccountCall[] = [];
   /** Every account DO and Slack request, in order. */

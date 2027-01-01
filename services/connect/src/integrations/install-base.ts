@@ -3,7 +3,8 @@
  * only. `IntegrationInstallHost` (install.ts) and `SlackInstallHost` (slack-install.ts) extend it.
  *
  * It owns the install schema, the record, ownership checks, the allowlist and its view, the dedupe
- * table, the queue of installs and uninstalls and the calls back to the owning account Durable Object.
+ * table (its ids are deleted by the object's alarm, install-expiry.ts), the queue of installs and uninstalls and the calls
+ * back to the owning account Durable Object.
  * Everything that talks to a provider stays in the subclass, so this file names no provider.
  *
  * `adopt` stores an install after the account has its index row, because that row is the only way to
@@ -16,6 +17,7 @@ import type { Deps, Env } from '../env.ts';
 import { INTERNAL } from '../env.ts';
 import { json } from '../http.ts';
 import { logFrame } from '../log.ts';
+import { expireRows } from './install-expiry.ts';
 
 export const INSTALL_SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS install (
@@ -133,6 +135,8 @@ export abstract class InstallHostBase {
   }
 
   protected status(caller: string | null): Response {
+    // Rows stored before they had an alarm get one here (PAN-7696).
+    void expireRows(this.ctx, this.deps.now());
     const row = this.owned(caller);
     return row === null ? json({ error: 'unknown_install' }, 404) : json(this.view(row));
   }
@@ -169,8 +173,10 @@ export abstract class InstallHostBase {
     return this.ctx.storage.sql.exec<{ user_id: string }>('SELECT user_id FROM allowlist WHERE user_id = ?', actor).toArray().length > 0;
   }
 
+  /** Notes a handled event and sets the alarm that deletes its id. Synchronous: callers read on in the same step. */
   protected recordSeen(key: string, now: number): void {
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO seen_deliveries (key, at) VALUES (?, ?)', key, now);
+    void expireRows(this.ctx, now);
   }
 
   protected view(row: InstallRow): IntegrationInstallView {

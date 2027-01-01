@@ -9,7 +9,8 @@ import { DirectoryHost } from './directory.ts';
 import type { Env } from './env.ts';
 import { HDR_PROVIDER, productionDeps } from './env.ts';
 import { GOOGLE_CHAT_ROUTE, GoogleChatInstallHost, GoogleChatRouteHost } from './integrations/google-chat-install.ts';
-import { endSharedFile, GOOGLE_CHAT_SHARED_FILE, GoogleChatSharedFileHost } from './integrations/google-chat-shared-file.ts';
+import { GOOGLE_CHAT_SHARED_FILE, GoogleChatSharedFileHost } from './integrations/google-chat-shared-file.ts';
+import { installAlarm } from './integrations/install-alarm.ts';
 import { IntegrationInstallHost } from './integrations/install.ts';
 import { JiraInstallHost } from './integrations/jira-install.ts';
 import { installHostFor, SlackInstallHost } from './integrations/slack-install.ts';
@@ -53,7 +54,8 @@ export class AccountDirectory extends DurableObject<Env> {
  * Linear's objects never get their tables. A Jira object is one person's grant, not a workspace.
  * Google Chat has two kinds of object (integrations/google-chat-install.ts, PAN-7672): one person's
  * connection (`google-chat`) and a route to one (`google-chat-route`). A file sent to a space is a third
- * kind (`google-chat-shared-file`, PAN-8329) with a made-up id instead of a name, and the only one with an alarm.
+ * kind (`google-chat-shared-file`, PAN-8329) with a made-up id instead of a name. The alarm ends a shared file, and in
+ * the others deletes the expired ids of handled events and bound threads (PAN-7696).
  */
 export class IntegrationInstall extends DurableObject<Env> {
   private readonly linear: IntegrationInstallHost;
@@ -82,7 +84,7 @@ export class IntegrationInstall extends DurableObject<Env> {
   }
 
   override alarm(): Promise<void> {
-    return endSharedFile(this.ctx);
+    return installAlarm(this.ctx, productionDeps);
   }
 }
 

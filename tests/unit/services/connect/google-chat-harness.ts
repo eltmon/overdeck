@@ -10,7 +10,8 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import { GOOGLE_CHAT_ROUTE, GoogleChatInstallHost, GoogleChatRouteHost } from '../../../../services/connect/src/integrations/google-chat-install.ts';
-import { endSharedFile, GoogleChatSharedFileHost } from '../../../../services/connect/src/integrations/google-chat-shared-file.ts';
+import { installAlarm } from '../../../../services/connect/src/integrations/install-alarm.ts';
+import { GoogleChatSharedFileHost } from '../../../../services/connect/src/integrations/google-chat-shared-file.ts';
 
 export const NOW = Date.UTC(2026, 11, 27, 12);
 export const ACCOUNT_A = 'a'.repeat(64);
@@ -244,7 +245,7 @@ export function googleChatWorld(options: { account?: (call: ObjectCall, init: Re
     files: (): string[] => [...fileIds].filter((id) => databases.has(id)),
     /** Runs `alarm()` of every object as index.ts does; without `all` only where its time has come. */
     async runAlarms({ all = false } = {}): Promise<void> {
-      for (const { ctx, alarm } of storages.values()) if (all || (alarm.at !== null && alarm.at <= clock.now)) await endSharedFile(ctx);
+      for (const { ctx, alarm } of storages.values()) if (all || (alarm.at !== null && alarm.at <= clock.now)) await installAlarm(ctx, deps);
     },
     rows: (name: string, table: string): Json[] => (databases.get(name)?.prepare(`SELECT * FROM ${table}`).all() ?? []) as Json[],
     /** Every value stored in every object, as one text. */
