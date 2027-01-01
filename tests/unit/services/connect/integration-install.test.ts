@@ -51,7 +51,7 @@ function setup() {
   const db = new DatabaseSync(':memory:');
   const sql = sqlShim(db);
   const waits: Array<Promise<unknown>> = [];
-  const ctx = { storage: { sql }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as DurableObjectState;
+  const ctx = { storage: { sql, setAlarm: async () => {} }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as DurableObjectState;
   const clock = { now: NOW };
   const accountCalls: AccountCall[] = [];
   /** Every account DO and Linear request, in order. */

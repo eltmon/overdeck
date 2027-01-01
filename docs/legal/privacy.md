@@ -102,7 +102,7 @@ The service reads a request once while it receives it. After that only your mach
 
 **How long.** The record stays until the connection is removed. A waiting request is deleted after 24 hours at the latest. <!-- P43 -->
 
-The ids of handled requests are deleted when the first request after 24 hours arrives. An installation that you started and did not finish is valid for 15 minutes. It can hold your Linear name, and it is deleted at the next installation step in your account. <!-- P44 -->
+The ids of handled requests are deleted after 24 hours. An installation that you started and did not finish is valid for 15 minutes and is then deleted. Until then it can hold your Linear name. <!-- P44 -->
 
 **Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Linear receives the status replies. When you use Overdeck from Linear, your machine also sends Linear the state of the work, the steps of the plan, short descriptions of what the agent is doing, the questions of the agents, the link of the pull request and the answers, with the names of files that your bots send and the content of text files. Your machine passes the request to the model provider that you chose. <!-- P45 -->
 
@@ -130,7 +130,7 @@ The service reads a message once while it receives it. After that only your mach
 
 **How long.** The record stays until the connection is removed. A waiting message is deleted after 24 hours at the latest. <!-- P56 -->
 
-A thread counts for 30 days after its last message to Overdeck. Its ids are deleted the next time Overdeck accepts a request from a channel of the same Slack workspace. The ids of handled messages are deleted when the first message after 24 hours arrives. <!-- P57 -->
+A thread counts for 30 days after its last message to Overdeck. Then its ids are deleted. The ids of handled messages are deleted after 24 hours. <!-- P57 -->
 
 **Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Slack receives short status lines, the link of the pull request, the answers and the messages that a conversation prepared and that you sent or let go out after a countdown. When work that was started from Slack needs a decision, your machine also sends the question or the permission request, with its command, to you, the person who installed the app, as a direct message in Slack, also when somebody else started the work. When it is answered, that message keeps the question or the command and shows the answer, also one that was given in Overdeck. <!-- P58 -->
 
@@ -178,7 +178,7 @@ Everybody who has the link can download the file, without an account. We do not 
 
 **How long.** The record stays until the connection is removed. A waiting message is deleted after 24 hours at the latest. <!-- P155 -->
 
-The spaces and the ids of people stay as long as the connection, also when you take a person off the list. A space can go earlier, when Overdeck is removed from it. The ids of handled messages and clicks are deleted when you or a person you allow next uses Overdeck through your connection after 24 hours. A sign-in to Google Chat that you did not finish is valid for 15 minutes and holds no name. It is deleted the first time you connect a service after those 15 minutes. <!-- P156 -->
+The spaces and the ids of people stay as long as the connection, also when you take a person off the list. A space can go earlier, when Overdeck is removed from it. The ids of handled messages and clicks are deleted after 24 hours. A sign-in to Google Chat that you did not finish is valid for 15 minutes and holds no name. It is then deleted. <!-- P156 -->
 
 The copy of a file that you send to a space is deleted after 7 days, or when you press Disconnect. In rare cases a copy stays after Disconnect until the 7 days are over, because the part of our service that keeps it did not answer. <!-- P170 -->
 

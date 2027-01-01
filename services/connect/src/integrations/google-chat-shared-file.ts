@@ -81,15 +81,17 @@ export function callSharedFile(env: Env, id: DurableObjectId, call: SharedFileCa
 }
 
 /**
- * Deletes the file of this object; `alarm()` of IntegrationInstall runs it. An alarm does not say which kind of object
+ * Deletes the file of this object; `installAlarm` (install-alarm.ts) runs it. An alarm does not say which kind of object
  * it belongs to, and this would wipe a connection of Slack or Google Chat, so an object without the table is left alone.
+ * Answers whether the object was a shared file.
  */
-export async function endSharedFile(ctx: DurableObjectState): Promise<void> {
+export async function endSharedFile(ctx: DurableObjectState): Promise<boolean> {
   const sql = ctx.storage.sql;
-  if (sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'shared_file'").toArray().length === 0) return;
+  if (sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'shared_file'").toArray().length === 0) return false;
   await ctx.storage.deleteAll();
   // The object can live on, and its next call expects the tables.
   for (const statement of SHARED_FILE_SCHEMA) sql.exec(statement);
+  return true;
 }
 
 export class GoogleChatSharedFileHost {

@@ -30,7 +30,8 @@ import { GOOGLE_CHAT_ROUTE_SCHEMA, GOOGLE_CHAT_SCHEMA } from '../../../services/
 import { SHARED_FILE_KEPT_MS, SHARED_FILE_SCHEMA } from '../../../services/connect/src/integrations/google-chat-shared-file.ts';
 import { INSTALL_SCHEMA } from '../../../services/connect/src/integrations/install-base.ts';
 import { JIRA_META_SCHEMA } from '../../../services/connect/src/integrations/jira-install.ts';
-import { SLACK_THREADS_MAX, SLACK_THREADS_SCHEMA, SLACK_THREAD_TTL_MS } from '../../../services/connect/src/integrations/slack-install.ts';
+import { SLACK_THREAD_TTL_MS } from '../../../services/connect/src/integrations/install-expiry.ts';
+import { SLACK_THREADS_MAX, SLACK_THREADS_SCHEMA } from '../../../services/connect/src/integrations/slack-install.ts';
 import { TURN_MINT_WINDOW_MS } from '../../../services/connect/src/turn-mints.ts';
 import { FLOW_TTL_MS } from '../../../services/mcp-relay/src/gateway/flows.ts';
 import { HOST_RECONNECT_WINDOW_MS } from '../../../services/share/src/room-state.ts';

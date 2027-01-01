@@ -14,7 +14,8 @@
  * - `/uninstall` calls `apps.uninstall` when asked to revoke (D-12).
  * - `/revoked` (a signed `app_uninstalled` or bot `tokens_revoked`, D-10) deletes the install unless
  *   the event is older than it.
- * - `slack_threads` holds the bound threads (D-18); `wipe()` empties it with the rest.
+ * - `slack_threads` holds the bound threads (D-18); `wipe()` empties it with the rest, and the object's alarm deletes a
+ *   thread at its limit (install-expiry.ts).
  * - `/event` (WI-6) answers before any Slack call (NFR-3): it checks the install, drops a thread
  *   reply in a thread Overdeck is not working in, dedupes by message (D-4), authorizes the actor,
  *   forwards the sealed version 2 envelope to the account DO, binds the thread, and only then, when
@@ -50,6 +51,7 @@ import {
   secret,
   user,
 } from './install-base.ts';
+import { SLACK_THREAD_TTL_MS } from './install-expiry.ts';
 import type { IntegrationInstallHost } from './install.ts';
 import type { JiraInstallHost } from './jira-install.ts';
 import type { SlackApiContext } from './slack-api.ts';
@@ -72,8 +74,6 @@ const PROVIDER = 'slack';
 export const SLACK_TOKEN_LEASE_MS = 3_600_000;
 
 export const SLACK_THREADS_SCHEMA = 'CREATE TABLE IF NOT EXISTS slack_threads (key TEXT PRIMARY KEY, at INTEGER NOT NULL)';
-/** D-18: a bound thread is forgotten this long after its last forwarded message. */
-export const SLACK_THREAD_TTL_MS = 30 * 86_400_000;
 /** D-18: at most this many bound threads per workspace; the newest are kept. */
 export const SLACK_THREADS_MAX = 5_000;
 
@@ -418,7 +418,10 @@ export class SlackInstallHost extends InstallHostBase {
       .toArray().length > 0;
   }
 
-  /** Binds a thread, or refreshes its time; drops expired bindings and keeps the newest 5,000 (D-18). */
+  /**
+   * Binds a thread, or refreshes its time; drops expired bindings and keeps the newest 5,000 (D-18). It sets no alarm:
+   * it runs right after `recordSeen` in the same step, and that alarm comes within 24 hours and counts both tables.
+   */
   private bind(threadKey: string, now: number): void {
     const sql = this.ctx.storage.sql;
     sql.exec('INSERT OR REPLACE INTO slack_threads (key, at) VALUES (?, ?)', threadKey, now);
