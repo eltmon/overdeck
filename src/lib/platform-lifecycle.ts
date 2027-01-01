@@ -261,6 +261,11 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
+/** Wait until none of the processes lives, or until `deadline`. */
+async function waitForPidsGone(pids: readonly number[], deadline: number): Promise<void> {
+  while (pids.some(isPidAlive) && Date.now() < deadline) await sleep(100);
+}
+
 async function waitForPortFree(
   port: number,
   timeoutMs: number,
@@ -433,10 +438,13 @@ async function stopDashboardBody(
   // Record the stop intent first so the dashboard stamps `cleanExitCause: 'operator'` (PAN-6465).
   await writeStopIntent([...allPids]);
   killPidsSync([...allPids], 'SIGTERM');
+  const graceEnd = Date.now() + graceMs;
 
-  // 2. Wait for ports to free. A process that closes its listener but survives
-  // SIGTERM is still part of this teardown, so include it in the SIGKILL set.
+  // 2. Wait for ports to free, then for the processes to end: the server closes its ports first and still
+  // saves its state (PAN-8411). Both waits share the one grace after SIGTERM. A process that outlives it is
+  // still part of this teardown, so include it in the SIGKILL set.
   const freed = await Promise.all(ports.map((p) => waitForPortFree(p, graceMs, portOwnerProbe)));
+  await waitForPidsGone([...allPids], graceEnd);
   const stubbornPids = new Set([...allPids].filter(isPidAlive));
   if (!freed.every(Boolean)) {
     for (const p of ports) {

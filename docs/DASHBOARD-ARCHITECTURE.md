@@ -3120,6 +3120,15 @@ server tells its pages first.
 `src/dashboard/frontend/tests/pan-8411-planned-restart.spec.ts` restarts an isolated dashboard after the
 notice.
 
+**Shutdown (PAN-8411).** The shutdown handler of `server/main.ts` ends the process, not Effect's `runMain`,
+whose own signal listeners would call `process.exit(130)` at the handler's first `await`.
+`server/shutdown-exit.ts` holds that rule: `runMain` gets `shutdownTeardown`, which does nothing once the
+handler began and is Effect's default teardown otherwise (a failed port bind, a signal before the handler is
+registered). The handler logs `[overdeck] shutdown finished in <n> ms` and exits with code 0, and after 4 s
+(`SHUTDOWN_LIMIT_MS`) it exits anyway with a warning. The stop door (`lib/platform-lifecycle.ts`) gives the
+process 5 s from SIGTERM: it waits for the ports and then for the process, and only then sends SIGKILL. So a
+restart now waits for the shutdown, at most those 5 s.
+
 **Where it shows (PAN-7212).** Nothing that comes and goes by itself may move the page, because a click
 or a drag at that moment lands in the wrong place. So the state takes the place of the health dot, which
 is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1500 px, stand one or

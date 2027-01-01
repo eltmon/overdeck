@@ -100,6 +100,7 @@ import { readDashboardBlockerLandings } from './services/blocker-landings.js';
 import { startProjectSleep } from './services/project-sleep.js';
 import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
+import { beginShutdown, shutdownTeardown } from './shutdown-exit.js';
 import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
@@ -246,10 +247,10 @@ await remoteAgentFolders; // PAN-7188: no request or service lists remote agents
 const main = runServer.pipe(Effect.provide(ServerConfigLayer)) as Effect.Effect<never, unknown>;
 if (typeof Bun !== 'undefined') {
   const { runMain } = await import('@effect/platform-bun/BunRuntime');
-  runMain(main as never);
+  runMain(main as never, { teardown: shutdownTeardown }); // PAN-8411: the shutdown handler ends the process
 } else {
   const { runMain } = await import('@effect/platform-node/NodeRuntime');
-  runMain(main as never);
+  runMain(main as never, { teardown: shutdownTeardown });
 }
 await whenDashboardListening();
 await networkBoot.ready; // PAN-7396: every poller and the Deacon start with the data mode known
@@ -605,7 +606,9 @@ let shuttingDown = false;
 const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   if (shuttingDown) return;
   shuttingDown = true;
-  stampDashboardRunCleanExit(); // PAN-5803: synchronous, before Effect runMain's teardown exits
+  beginShutdown(); // PAN-8411: this handler ends the process, at the latest after its limit
+  const startedAt = Date.now();
+  stampDashboardRunCleanExit(); // PAN-5803: synchronous, so the stamp holds also when the limit ends the process
   console.log(`[overdeck] received ${signal} (pid=${process.pid} ppid=${process.ppid}) — shutting down`);
   try {
     const notifiedClients = broadcastServerRestarting();
@@ -614,7 +617,8 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
     console.warn('[overdeck] failed to notify terminal clients of restart:', err);
   }
   emitShutdownActivity();
-  const forkGrace = await waitForInFlightForkPipelines(10_000);
+  await Promise.all([flushKeptAnswers(), flushLedgerWrites()]); // PAN-8411: saved before a slower step can reach the limit
+  const forkGrace = await waitForInFlightForkPipelines(2_000);
   if (forkGrace.count > 0) {
     if (forkGrace.completed) {
       console.log(`[overdeck] Waited for ${forkGrace.count} in-flight fork pipeline(s) before shutdown`);
@@ -692,6 +696,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   closeConversationSearchService();
   closeMemoryFtsDatabases();
   await flushLedgerWrites(); // PAN-7705: nobody waits for it while the server runs, so the last requests would be lost
+  console.log(`[overdeck] shutdown finished in ${Date.now() - startedAt} ms`);
   process.exit(0);
 };
 process.once('SIGTERM', () => void handleShutdownSignal('SIGTERM'));

@@ -39,6 +39,14 @@ const noPortOwners = async (): Promise<number[]> => [];
 // A fake-timer test injects this: the restart notice's own request would end its wait for the first health
 // request before the health wait starts (PAN-8411).
 const noNotice = async (): Promise<void> => {};
+/**
+ * `process.kill` for a stop that cannot pass `graceTimeoutMs`: kill(0) says the process is gone, so the stop does
+ * not wait out its 5 s grace. What survived is then what `pidSurvivorProbe` says.
+ */
+const killedAtOnce = (_pid: number, signal?: string | number): true => {
+  if (signal === 0) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+  return true;
+};
 
 describe('pidsOnPort', () => {
   afterEach(() => {
@@ -167,6 +175,60 @@ describe('stopDashboard pid death verification', () => {
   });
 });
 
+describe('stopDashboard waits for the process within its grace (PAN-8411)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(0);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** PID 9401 frees its ports at once and ends `endsAfterMs` after SIGTERM, or only on SIGKILL. */
+  function stopSlowProcess(endsAfterMs: number | null) {
+    const signals: Array<[NodeJS.Signals, number]> = [];
+    let alive = true;
+    vi.spyOn(process, 'kill').mockImplementation(((_pid: number, signal: NodeJS.Signals | 0) => {
+      if (signal === 0) {
+        if (!alive) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+        return true;
+      }
+      signals.push([signal, Date.now()]);
+      if (signal === 'SIGTERM' && endsAfterMs !== null) setTimeout(() => { alive = false; }, endsAfterMs);
+      if (signal === 'SIGKILL') alive = false;
+      return true;
+    }) as typeof process.kill);
+
+    const stopped = stopDashboard(baseConfig, {
+      graceTimeoutMs: 1_000,
+      portOwnerProbe: vi.fn().mockResolvedValueOnce([9401]).mockResolvedValue([]),
+      pidSurvivorProbe: async () => null,
+      writeStopIntent: async () => {},
+    });
+    return { signals, stopped };
+  }
+
+  it('sends no SIGKILL to a process that ends within the grace', async () => {
+    const { signals, stopped } = stopSlowProcess(600);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await stopped;
+
+    expect(signals.map(([signal]) => signal)).toEqual(['SIGTERM']);
+  });
+
+  it('sends SIGKILL to a process that outlives the grace', async () => {
+    const { signals, stopped } = stopSlowProcess(null);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await stopped;
+
+    expect(signals).toEqual([['SIGTERM', 0], ['SIGKILL', 1_000]]);
+  });
+});
+
 describe('planned restart notice (PAN-8411)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -181,7 +243,7 @@ describe('planned restart notice (PAN-8411)', () => {
       .mockResolvedValue([]);
     vi.spyOn(process, 'kill').mockImplementation(((pid, signal) => {
       calls.push(`kill:${pid}:${signal}`);
-      return true;
+      return killedAtOnce(pid, signal);
     }) as typeof process.kill);
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       calls.push(`fetch:${url}`);
@@ -314,7 +376,7 @@ describe('restartDashboard — scope contract', () => {
     const portOwnerProbe = vi.fn()
       .mockResolvedValueOnce([9161])
       .mockResolvedValue([]);
-    vi.spyOn(process, 'kill').mockImplementation((() => true) as typeof process.kill);
+    vi.spyOn(process, 'kill').mockImplementation(killedAtOnce as typeof process.kill);
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const startHook = vi.fn().mockResolvedValue(undefined);
 
