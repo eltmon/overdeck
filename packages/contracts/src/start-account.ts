@@ -16,6 +16,11 @@ export interface StartAccountReport {
   readonly asks: boolean
   /** The accounts whose program is here, or can be installed here. */
   readonly offered: readonly StartAccount[]
+  /**
+   * The only account that is signed in, while nobody chose a default model and the built-in one belongs to
+   * another account (PAN-8322). Home then makes it the default.
+   */
+  readonly becomesDefault?: StartAccount
 }
 
 export function isStartAccount(value: unknown): value is StartAccount {

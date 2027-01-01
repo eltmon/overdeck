@@ -19,6 +19,7 @@ import { jiraBindingsSnapshot } from '../tracker/jira-bindings.js';
 import { TRACKER_VARIABLES, userAccess } from '../user-access.js';
 import { getSetting, setSetting } from './control-settings.js';
 import { getOverdeckDatabase } from './infra.js';
+import { isLongAbsence, newestActivityMs } from './long-absence.js';
 
 /** `app_settings` key; the value is JSON, `{ "view", "at" }`. */
 export const HOME_VIEW_CHOICE_SETTING = 'home.view_choice';
@@ -78,6 +79,11 @@ async function readFacts(): Promise<HomeViewFacts> {
   return { ...none, hasTracker: await hasTracker() };
 }
 
+function isLongAway(choice: HomeViewState['choice']): boolean {
+  const nowMs = Date.now();
+  return isLongAbsence({ lastActivityMs: newestActivityMs(nowMs), choiceMs: choice && Date.parse(choice.at), nowMs });
+}
+
 /** Never throws: what cannot be read gives `everything`. */
 export async function readHomeViewState(): Promise<HomeViewState> {
   let choice: HomeViewState['choice'] = null;
@@ -85,10 +91,11 @@ export async function readHomeViewState(): Promise<HomeViewState> {
   try {
     choice = readChoice();
     answered = hasConversation('total_tokens > 0');
-    return { view: choice ? choice.view : decideHomeView(await readFacts(), null), choice, answered };
+    const view = choice ? choice.view : decideHomeView(await readFacts(), null);
+    return { view, choice, answered, offerSimple: view === 'everything' && isLongAway(choice) };
   } catch (error) {
     console.warn('[home-view] could not be read; Home shows everything:', error instanceof Error ? error.message : error);
-    return { view: choice?.view ?? 'everything', choice, answered };
+    return { view: choice?.view ?? 'everything', choice, answered, offerSimple: false };
   }
 }
 

@@ -219,6 +219,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by_environment_id` text');
   // PAN-5673: when the operator stopped the conversation on purpose (epoch ms); null = not stopped on purpose.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `stopped_on_purpose_at` integer');
+  // PAN-8422: when the post this session of a bot answered was deleted (epoch ms). Such a session is in no list or search.
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `content_deleted_at` integer');
   // PAN-5849: who started the row. PAN-7135: when the operator last looked at it. PAN-8315: whether it began in the simple view.
   for (const sql of [...CONVERSATION_STARTED_BY_TOP_UPS, ...CONVERSATION_READ_STATE_TOP_UPS, ...HOME_VIEW_TOP_UPS]) runSchemaTopUp(db, sql);
   ensureConversationRowsToken(db); // PAN-7189: last, after every column top-up.

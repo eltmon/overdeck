@@ -105,6 +105,18 @@ describe('RightColumn', () => {
     expect(screen.getByTestId('right-column')).toHaveStyle({ width: expected });
   });
 
+  it('the arrow keys on the handle save a step (PAN-8431)', () => {
+    localStorage.setItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY, '320');
+    render(<RightColumn selectedProjectKey="p" onClose={vi.fn()} />);
+    const handle = screen.getByRole('separator', { name: 'Resize activity feed' });
+    expect(handle.tabIndex).toBe(0);
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('right-column').style.width).toBe('336px');
+    expect(localStorage.getItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY)).toBe('336');
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(localStorage.getItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY)).toBe('640');
+  });
+
   it('stops drag on cancel and unmount', () => {
     const view = render(<RightColumn selectedProjectKey={null} onClose={vi.fn()} />);
     fireEvent.pointerDown(screen.getByTestId('right-column-resize'), { pointerId: 1, clientX: 500 });

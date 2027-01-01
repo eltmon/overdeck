@@ -147,11 +147,13 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
     label: 'Codex',
     shortLabel: 'Codex',
     signIn: async (ctx) => {
-      const { status } = classifyNativeCodexAuth(await ctx.deps.readCodexAuth());
+      const auth = classifyNativeCodexAuth(await ctx.deps.readCodexAuth());
       // The launch goes on with a file that nobody can read, so this is no "not signed in" either (PAN-8316).
-      if (status === 'unknown') return null;
-      const ok = status === 'valid';
-      return { ok, detail: ok ? 'Signed in' : 'Not signed in', commands: ['codex login'], hint: null };
+      if (auth.status === 'unknown') return null;
+      const ok = auth.status === 'valid';
+      // Only a ChatGPT sign-in has an access token that expires; an API key counts as signed in too.
+      const signedIn = auth.expiresAt ? 'Signed in with ChatGPT' : 'Signed in';
+      return { ok, detail: ok ? signedIn : 'Not signed in', commands: ['codex login'], hint: null };
     },
   },
   { harness: 'pi', prerequisiteId: 'pi', label: 'Pi', shortLabel: 'Pi', signIn: piSignIn },

@@ -1,0 +1,796 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T15:44:56.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8322: First hour: a ChatGPT account works on Windows with one button",
+    "updated": "2027-01-01T15:50:54.193Z"
+  },
+  "plan": {
+    "id": "pan-8322",
+    "title": "First hour: a ChatGPT account works on Windows with one button",
+    "status": "running",
+    "uid": "9fc08df3-363a-48e4-b789-103f3963a9e1",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T15:44:56.000Z",
+    "updated": "2027-01-01T15:50:54.193Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8322",
+        "label": "PAN-8322",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "first-hour",
+      "codex",
+      "windows",
+      "setup"
+    ],
+    "narratives": {
+      "Problem": "On Windows Overdeck does not offer Codex, its Codex host cannot listen there, and a standard user cannot get a working Codex home or sandbox.",
+      "Proposal": "Install Codex through npm, move its host to a named pipe, keep a copied sign-in in step, use the sandbox that needs no administrator, and prove a whole conversation in the installed app in CI.",
+      "NonGoals": "- The account screen of the mockup and the choice of a model for each account (#8316)\n- New words or behavior for the Codex row on macOS and Linux\n- Updating an old Codex on Windows\n- The native Codex terminal on Windows\n- Keeping the sign-in in step while a conversation runs with codex.transport tui\n- Titles and summaries that Claude Code writes, on an account without Claude Code\n- Other programs on Windows: Pi, OpenCode, Grok, Kimi Code\n- Packing Codex into Overdeck's installer, or running OpenAI's install script\n- A new setting or flag\n- Release 0.104.0"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Codex comes from npm, as Claude Code does, and not from the release archive.",
+        "rationale": "The issue leaves the source open; npm is OpenAI's own release with a checksum for each package (PRD D-1)."
+      },
+      {
+        "summary": "The sign-in of a conversation on Windows is a copy kept in step, not a link.",
+        "rationale": "A standard user may not make symbolic links, and a hard link splits at the first refresh (PRD D-4)."
+      },
+      {
+        "summary": "Codex runs with its unelevated sandbox on Windows.",
+        "rationale": "Without it every command needs an approval, and the other mode needs an administrator (PRD D-5)."
+      },
+      {
+        "summary": "The words \"Continue with ChatGPT\" show on Windows only.",
+        "rationale": "The issue says that macOS and Linux stay as they are (PRD D-9)."
+      },
+      {
+        "summary": "The Codex trial is a third row of packed-app on an account without Claude Code.",
+        "rationale": "The issue asks for a clean account and for the same workflow (PRD D-7)."
+      },
+      {
+        "summary": "No native Codex terminal on Windows.",
+        "rationale": "It needs a Unix socket that Node cannot open there; the conversation works without it (PRD D-3)."
+      },
+      {
+        "summary": "Codex on Windows starts without CLIProxy; macOS and Linux keep the call.",
+        "rationale": "Codex never uses it, and a first start would download it (PRD D-6)."
+      },
+      {
+        "summary": "The work agent makes no real sign-in; those cells say \"not tried\" until the operator fills them.",
+        "rationale": "The issue asks for a true account of what was tried, and agents may not use a user's sign-in (WI-6)."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for one result: a button whose conversation works. Install, host, sign-in and sandbox each block that conversation, and only the trial proves them, so a split would offer a button before its conversation is proved. Almost half of the files are tests and docs, and most source files change in one line.",
+      "expectedBehaviors": [
+        {
+          "id": "one-button-codex",
+          "expected": "On a clean Windows account one button brings Codex, and codex --version answers.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On a clean Windows account, one button brings Codex, and `codex --version` answers."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "codex-trial",
+            "criterion": "codex-trial.ac1"
+          }
+        },
+        {
+          "id": "from-openai-checked",
+          "expected": "The program is OpenAI's own release, is checked, and needs no administrator.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "use that, with its checksum and without an administrator."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-codex",
+            "criterion": "install-codex.ac1"
+          }
+        },
+        {
+          "id": "whole-conversation",
+          "expected": "On Windows a Codex conversation starts, answers, asks a question, stops and resumes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it starts, answers, asks a question, stops and resumes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "codex-trial",
+            "criterion": "codex-trial.ac4"
+          }
+        },
+        {
+          "id": "ci-stand-in",
+          "expected": "windows-conversation.yml holds that conversation with a stand-in behind the real Codex.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`windows-conversation.yml` also holds a conversation with Codex and a stand-in behind it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "codex-trial",
+            "criterion": "codex-trial.ac2"
+          }
+        },
+        {
+          "id": "no-button-into-error",
+          "expected": "If Codex cannot work on Windows, there is no button and the pull request says why.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nobody meets a button that ends in an error."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "codex-trial",
+            "criterion": "codex-trial.ac5"
+          }
+        },
+        {
+          "id": "other-systems-unchanged",
+          "expected": "macOS and Linux behave as before.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "macOS and Linux stay as they are."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "codex-home-windows",
+            "criterion": "codex-home-windows.ac5"
+          }
+        },
+        {
+          "id": "plain-row",
+          "expected": "The set-up card on Windows has the button as a row with the mockup's plain words.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "until then the button is a row in today's set-up card."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "chatgpt-row",
+            "criterion": "chatgpt-row.ac1"
+          }
+        },
+        {
+          "id": "pictures",
+          "expected": "The pull request shows every state at 1440 and 390 px beside the mockup.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It carries pictures at 1440 and 390 px of every state named here"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pr",
+            "criterion": "docs-and-pr.ac4"
+          }
+        },
+        {
+          "id": "stays-draft",
+          "expected": "Nobody ends the draft before the operator has seen it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request stays a draft until the operator has seen it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pr",
+            "criterion": "docs-and-pr.ac5"
+          }
+        },
+        {
+          "id": "real-account-evidence",
+          "expected": "The pull request says what a real account proved, paid or free, and what not.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request says what was tried with a real account, and what was not."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pr",
+            "criterion": "docs-and-pr.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8322-first-hour-a-chatgpt-account-works-on-windows-with-one-button.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "install-codex",
+        "title": "Overdeck installs and finds codex.exe on Windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:44:56.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8322",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/executable-search.ts",
+            "src/lib/harness-binary.ts",
+            "src/lib/coding-agent-install.ts",
+            "src/lib/setup-installer.ts",
+            "src/lib/__tests__/harness-binary.test.ts",
+            "src/lib/__tests__/coding-agent-install.test.ts",
+            "src/lib/__tests__/setup-installer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/harness-binary.test.ts src/lib/__tests__/coding-agent-install.test.ts src/lib/__tests__/setup-installer.test.ts"
+          ],
+          "expected_outputs": [
+            "The three named test files pass, with the new cases for nested, hoisted, arm64 and OpenAI's installer"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "NFR-2"
+          ],
+          "owns": [
+            "offer and install Codex on Windows"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8322.md: unblock the codex target on win32 and find the codex.exe that npm or OpenAI's own installer leaves."
+        },
+        "items": [
+          {
+            "id": "install-codex.ac1",
+            "title": "On win32 the install of codex runs npm, which checks each package against its published checksum, with the prefix ~/.local and no administrator rights, and returns success only when the codex.exe of the platform package answers --version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-codex.ac2",
+            "title": "Given the platform package nested below @openai/codex or hoisted beside it, for x64 or arm64, the program search returns the codex.exe of the computer's own architecture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-codex.ac3",
+            "title": "Given only OpenAI's own installer has run, the program search returns the codex.exe in %LOCALAPPDATA%\\Programs\\OpenAI\\Codex\\bin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-codex.ac4",
+            "title": "The set-up report returns no block for codex on win32, and the blocks of every target on macOS and Linux stay the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-host-pipe",
+        "title": "The Codex host and its clients talk over a named pipe on Windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:44:56.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8322",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/codex/app-server-manager.ts",
+            "src/lib/codex/app-server-client.ts",
+            "src/lib/agents/delivery.ts",
+            "src/lib/agents/runtime-command.ts",
+            "src/lib/agents/provider-env.ts",
+            "src/lib/runtimes/codex.ts",
+            "src/lib/overdeck/conversation-delivery.ts",
+            "src/lib/overdeck/companion-terminal/codex-adapter.ts",
+            "src/lib/plan-usage/codex-account-rpc.ts",
+            "src/lib/codex/__tests__/app-server-host.test.ts",
+            "src/lib/codex/__tests__/app-server-manager.test.ts",
+            "src/lib/overdeck/companion-terminal/__tests__/codex-adapter.test.ts",
+            "tests/unit/lib/agents/provider-env-codex.test.ts",
+            "src/lib/fleet/harness-update-plan.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/app-server-host.test.ts src/lib/codex/__tests__/app-server-manager.test.ts src/lib/overdeck/companion-terminal/__tests__/codex-adapter.test.ts tests/unit/lib/agents/provider-env-codex.test.ts",
+            "npm run lint:circular",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "lint:circular reports no new cycle",
+            "lint:file-size accepts app-server-host.ts, delivery.ts and conversation-runtime.ts"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ],
+          "owns": [
+            "carry messages between Overdeck and the Codex host on Windows"
+          ],
+          "excludes": [
+            "keep the sign-in copy in step"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8322.md: listen with listenOnHostSocket, connect with hostEndpoint, and take the native terminal and CLIProxy out of a Codex start on Windows. It is parallel-safe in wave 0, because install-codex and chatgpt-row touch none of its files."
+        },
+        "items": [
+          {
+            "id": "codex-host-pipe.ac1",
+            "title": "On win32 the Codex host listens on the named pipe called after its socket path, creates a marker file at that path, and removes the marker when it closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-host-pipe.ac2",
+            "title": "On win32 a request of each of the five clients (message, status, host operations, interrupt, conversation delivery) returns the host's answer over hostEndpoint(path), and a missing file at the plain path still returns \"no host\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-host-pipe.ac3",
+            "title": "On win32 the host uses stdio, and the Terminal tab shows that the native Codex CLI cannot attach on Windows instead of asking for a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-host-pipe.ac4",
+            "title": "On win32 a signed-in OpenAI model with harness codex returns an empty provider environment and starts no CLIProxy; on Linux and macOS it returns what it returns today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-host-pipe.ac5",
+            "title": "The app-server that the dashboard starts and every codex --version call, the one before each launch included, creates no window on Windows, and a version call there returns its answer after up to 20 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-home-windows",
+        "title": "A standard Windows user gets a Codex home with a shared sign-in and a sandbox",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:44:56.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8322",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/codex/auth-sync.ts",
+            "src/lib/anywhere/fly/codex-auth.ts",
+            "src/lib/remote/fly-machine-loops.ts",
+            "src/lib/runtimes/codex.ts",
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/codex/__tests__/auth-sync.test.ts",
+            "src/lib/anywhere/fly/__tests__/codex-auth.test.ts",
+            "src/lib/runtimes/__tests__/codex.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/auth-sync.test.ts src/lib/anywhere/fly/__tests__/codex-auth.test.ts src/lib/runtimes/__tests__/codex.test.ts tests/unit/lib/agents/codex-agent-home-golden.test.ts",
+            "npm run typecheck",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "The four named test files pass, the golden test without a changed snapshot",
+            "typecheck ends without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "keep the sign-in copy in step"
+          ],
+          "foundationFor": [
+            "codex-trial"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8322.md: copy and sync auth.json on win32, use junctions, and write the sandbox setting of Windows. It is parallel-safe after codex-host-pipe, because no other open item then touches its files."
+        },
+        "items": [
+          {
+            "id": "codex-home-windows.ac1",
+            "title": "On win32 initCodexHome creates a Codex home without any symbolic link: the folders are junctions and auth.json is a real file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-home-windows.ac2",
+            "title": "Given the copy has a newer last_refresh of the same account, the sync writes it to ~/.codex/auth.json; given the native file is newer or has another account, the sync writes it to the copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-home-windows.ac3",
+            "title": "While the host runs, a change of either file persists in the other file within one second, and a file that Windows holds preserves its content until a later try",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-home-windows.ac4",
+            "title": "On win32 config.toml contains sandbox = \"unelevated\" below [windows] when the sandbox mode is workspace-write, and contains no [windows] table for danger-full-access",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-home-windows.ac5",
+            "title": "On Linux and macOS initCodexHome creates the same links and the same config.toml as before, and no log line or error contains a token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chatgpt-row",
+        "title": "The set-up card on Windows offers the ChatGPT account",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:44:56.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8322",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/lib/coding-agent-readiness.ts",
+            "src/dashboard/server/routes/codex-auth.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "tests/unit/lib/coding-agent-readiness.test.ts",
+            "src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts",
+            "src/dashboard/frontend/tests/pan-8322-chatgpt-setup.spec.ts",
+            "docs/design/pan-8322/pictures/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts tests/unit/lib/coding-agent-readiness.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8322-chatgpt-setup.spec.ts"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "The Playwright spec passes and writes 14 pictures"
+          ],
+          "traces": [
+            "FR-5"
+          ],
+          "owns": [
+            "the words of the ChatGPT row"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8322.md: give the codex row the words of the mockup on win32 and take pictures of its seven states."
+        },
+        "items": [
+          {
+            "id": "chatgpt-row.ac1",
+            "title": "On win32 the card shows \"Continue with ChatGPT\" with the note \"The account you use for ChatGPT\" for the install and for the sign-in, and \"You are signed in with ChatGPT\" when it is done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-row.ac2",
+            "title": "On macOS and Linux the card renders the same rows with \"Codex\" and \"Sign in to Codex\" as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-row.ac3",
+            "title": "When codex is blocked, the row shows the existing line for an unsupported system and renders no button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-row.ac4",
+            "title": "On win32 the sign-in from Settings creates a window whose PATH starts with the folder of codex.exe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-row.ac5",
+            "title": "An isolated Playwright browser with its own context renders the states offered, installing, no network, failed, not offered, sign in and signed in at 1440 and 390 px, and one picture of each is saved in docs/design/pan-8322/pictures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-trial",
+        "title": "CI holds a whole conversation with the real Codex in the installed Windows app",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:44:56.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-8322",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/windows-conversation.yml",
+            "scripts/windows/installed-app.ps1",
+            "scripts/windows/trial-kit.mjs",
+            "scripts/windows/first-conversation.mjs",
+            "scripts/windows/codex-conversation.mjs",
+            "scripts/windows/stand-in-openai.mjs",
+            "tests/unit/scripts/stand-in-openai.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "src/lib/setup-installer.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "sequential",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/stand-in-openai.test.ts tests/unit/scripts/stand-in-api.test.ts tests/unit/ci-workflow.test.ts",
+            "pan pr wait PAN-8322 --until checks"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "A windows-conversation run on the pull request is green in all three packed-app rows, with its link in the pull request"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7"
+          ],
+          "reviews": [
+            "offer and install Codex on Windows",
+            "carry messages between Overdeck and the Codex host on Windows",
+            "keep the sign-in copy in step"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8322.md: add the Codex trial as a third matrix row with a stand-in for OpenAI's API, and apply D-8 if it stays red."
+        },
+        "items": [
+          {
+            "id": "codex-trial.ac1",
+            "title": "On a new standard Windows user without Claude Code, one install request creates codex.exe, and codex --version returns its version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-trial.ac2",
+            "title": "The run keeps the first message, opens a sign-in window with an address at auth.openai.com, and answers the message once after the made-up sign-in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-trial.ac3",
+            "title": "The conversation without a project writes a file into its folder without an approval and without a request to the reviewer model, and the answer given in the dashboard to its question reaches the stand-in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-trial.ac4",
+            "title": "Stop exits every codex.exe, and resume preserves the same thread with all earlier answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-trial.ac5",
+            "title": "Both rows of the Claude trial still pass with the same steps; if D-8 applies instead, codex is blocked on win32, its row leaves the matrix, and the pull request names the failing step and its cause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-pr",
+        "title": "The docs, the changelog and the draft pull request say what works on Windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:44:56.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8322",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WINDOWS.md",
+            "docs/CODEX-APP-SERVER-PROTOCOL.md",
+            "docs/MANAGED-TOOLS.md",
+            "configuration/harnesses.mdx",
+            "features/desktop-app.mdx",
+            "quickstart.mdx",
+            "README.md",
+            "changelog.d/pan-8322.md",
+            "apps/desktop/src/windows-notice.ts",
+            "apps/desktop/tests/windows-notice.test.ts",
+            "apps/desktop/tests/main-windows-notice.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "verify_commands": [
+            "npm run lint:docs",
+            "cd apps/desktop && npx vitest run tests/windows-notice.test.ts tests/main-windows-notice.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs ends without errors",
+            "Both notice test files pass with revision 3",
+            "changelog.d/pan-8322.md has one bullet under New"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8322.md: write the outcome of the trial into the docs, the notice and the changelog, and the evidence into the draft pull request."
+        },
+        "items": [
+          {
+            "id": "docs-and-pr.ac1",
+            "title": "docs/WINDOWS.md contains the steps and the run of the Codex trial, the sign-in copy, the sandbox and what no job proves, and no longer says that npm brings no .exe for Codex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac2",
+            "title": "The dialog of the first start on Windows shows Codex for a ChatGPT account among what works, and appears once more for a user who saw revision 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac3",
+            "title": "README.md, quickstart.mdx and features/desktop-app.mdx each contain Claude Code, Codex and Google Antigravity as what runs on Windows, and a search for \"only Claude Code\" on Windows returns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac4",
+            "title": "The draft pull request shows the pictures of every state at 1440 and 390 px beside the mockup's picture, and a table that marks each step as proved with the stand-in, a paid account, a free account, or not tried, without an account name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac5",
+            "title": "The pull request stays a draft, and pan done, which marks it ready, runs only after the operator has answered the question that shows the pictures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "codex-host-pipe",
+        "to": "codex-home-windows",
+        "type": "blocks"
+      },
+      {
+        "from": "install-codex",
+        "to": "codex-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-host-pipe",
+        "to": "codex-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-home-windows",
+        "to": "codex-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "chatgpt-row",
+        "to": "docs-and-pr",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-trial",
+        "to": "docs-and-pr",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -1,9 +1,9 @@
 # PAN-8131: what one Windows user does: install Overdeck without administrator rights, update it, then use it.
 #
-# $Subject holds the installer, a node.exe that is not on PATH, and first-conversation.mjs as one bundled
-# file. The workflow runs this as the user in question. It starts
+# $Subject holds the installer, a node.exe that is not on PATH, and each trial as one bundled file; $Trial is
+# the name of the one to run. The workflow runs this as the user in question. It starts
 # from the environment of a new sign-in, not from that of the CI job.
-param([Parameter(Mandatory)] [string] $Subject, [Parameter(Mandatory)] [string] $Out)
+param([Parameter(Mandatory)] [string] $Subject, [Parameter(Mandatory)] [string] $Out, [Parameter(Mandatory)] [string] $Trial)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
 
@@ -92,5 +92,5 @@ Install-App 'updated' '--updated'
 if (Test-Path -LiteralPath $oldOnly) { throw "the update left $oldOnly" }
 if ($count -lt $installed) { throw "the update has $count files, the install had $installed" }
 
-& "$Subject\node.exe" "$Subject\first-conversation.mjs" $app $Out
+& "$Subject\node.exe" "$Subject\$Trial" $app $Out
 exit $LASTEXITCODE

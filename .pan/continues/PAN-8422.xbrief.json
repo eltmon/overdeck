@@ -1,0 +1,142 @@
+{
+  "version": "1",
+  "issueId": "PAN-8422",
+  "created": "2027-01-01T20:25:08.332Z",
+  "updated": "2027-01-01T21:48:35.949Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T21:48Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-01T21:48:35.949Z"
+    }
+  ],
+  "items": {
+    "delete-post": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8422",
+      "claimedAt": "2027-01-01T20:25:08.332Z",
+      "doneAt": "2027-01-01T20:39:47.681Z"
+    },
+    "delete-post.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:39:47.681Z"
+    },
+    "delete-post.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:39:47.681Z"
+    },
+    "delete-post.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:39:47.681Z"
+    },
+    "delete-post.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:39:47.681Z"
+    },
+    "delete-post.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:39:47.681Z"
+    },
+    "linked-copies": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8422",
+      "claimedAt": "2027-01-01T20:39:52.884Z",
+      "doneAt": "2027-01-01T20:44:49.359Z"
+    },
+    "linked-copies.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:44:49.359Z"
+    },
+    "linked-copies.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:44:49.359Z"
+    },
+    "linked-copies.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:44:49.359Z"
+    },
+    "linked-copies.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:44:49.359Z"
+    },
+    "linked-copies.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:44:49.359Z"
+    },
+    "delete-room": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8422",
+      "claimedAt": "2027-01-01T20:44:50.042Z",
+      "doneAt": "2027-01-01T20:50:40.460Z"
+    },
+    "delete-room.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:50:40.460Z"
+    },
+    "delete-room.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:50:40.460Z"
+    },
+    "delete-room.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:50:40.460Z"
+    },
+    "delete-room.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:50:40.460Z"
+    },
+    "words-approval": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8422",
+      "claimedAt": "2027-01-01T20:50:41.619Z",
+      "doneAt": "2027-01-01T20:58:17.441Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Answer od-3b7c8502 on 2027-01-01: Yes, these words (Recommended). Old and new words with proof: https://github.com/eltmon/overdeck/issues/8422#issuecomment-8290650788"
+      }
+    },
+    "words-approval.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:58:17.441Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Answer od-3b7c8502 on 2027-01-01: Yes, these words (Recommended). Old and new words with proof: https://github.com/eltmon/overdeck/issues/8422#issuecomment-8290650788"
+      }
+    },
+    "words-approval.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:58:17.441Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Answer od-3b7c8502 on 2027-01-01: Yes, these words (Recommended). Old and new words with proof: https://github.com/eltmon/overdeck/issues/8422#issuecomment-8290650788"
+      }
+    },
+    "privacy-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8422",
+      "claimedAt": "2027-01-01T20:58:18.117Z",
+      "doneAt": "2027-01-01T20:58:44.265Z"
+    },
+    "privacy-words.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:58:44.265Z"
+    },
+    "privacy-words.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:58:44.265Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-01T21:48:35Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8422\n\n# Review — PAN-8422\n\n## Verdict: CHANGES REQUESTED — a deleted post's file name and search words stay in `events.payload` and `agents/<session>/activity.jsonl`, so delete-post.ac1 and linked-copies.ac1 are not met\n\n## Context\n\n- Run ID: agent-pan-8422-review-92cd10ef\n- Manifest: `.pan/review/agent-pan-8422-review-92cd10ef/context.json`\n- Branch / workspace: `feature/pan-8422`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8422`\n- HEAD reviewed: 92cd10ef3c552deb11dbab172a5945275021e7ec\n- Base / prior cycle SHA: f4fe96b58cfd86081cc5f4b5000a70a2f4c97724 / none (first cycle)\n- PR: https://github.com/eltmon/overdeck/pull/8449\n- No CodeRabbit, Semgrep or policy findings, and no author replies, were in the context.\n\n## Blocking Findings\n\n### [requirements] The tool activity of the bot's session survives the deletion — `src/lib/overdeck/managed-bot-delete-records.ts:216`\n\n- Severity: !\n- Classification / requirement scope: implementation defect with a specification gap behind it; in_pr_scope (delete-post.ac1, linked-copies.ac1). The hook and the event log existed before. The promise that nothing is left is new in this PR, and `emptySession` is where the traces of the session are removed.\n- Trigger and changed-code connection:\n  1. Somebody posts `@docs look at this` with the file `salary-list.txt`. `placeManagedBotChatFiles` stores it for the session as `<uuid>-salary-list.txt` (`storeAttachmentUpload`; only PNG, JPEG, GIF and WebP lose their name).\n  2. The bot opens it with `Read`, one of its three built-in tools. Bot sessions are launched with `--setting-sources user`, so the Overdeck hooks of the user settings run.\n  3. `sync-sources/hooks/events/post-tool-use.ts` appends the first 100 characters of the tool input to `<OVERDECK_HOME>/agents/conv-<name>/activity.jsonl`. It also sends `toolDescription`, which is the file name for `Read` and the pattern for `Grep` and `Glob`.\n  4. `POST /api/agents/:id/heartbeat` → `emitAgentRuntimeEvent` → `bodyToEvent` → `AgentStateService.emit` → `appendAsync` stores it in `events.payload` of `overdeck.db`.\n  5. The post is deleted. `emptySession` cleans scheduled messages, bookmarks, origins, favorites, titles, discovered sessions and previews, but neither `events` nor the agent folder.\n- Expected: after the deletion \"no text column of overdeck.db and no file under OVERDECK_HOME except transcripts contains a marker word of the post, its file name or the answer\".\n- Observed: the file name, and each word of the post that the bot searched for, stay in `events.payload` until the 7-day compaction, and in `activity.jsonl` with no time limit by default. If the dashboard did not answer, `agents/conv-<name>/pending-events.jsonl` holds them too. The same happens on a linked computer.\n- Impact: the operator, a teammate or the operator of a linked computer is told that the post and its files are gone, and the file name is still there. `docs/managed-bots/rooms.md` (\"What stays\") and the approved P185 do not name this copy. The damage is limited: the full transcript stays on the same computer by design, and these are short fragments. It blocks because an explicit criterion of this issue fails in the criterion's own scenario, a post with a file.\n- Evidence:\n  - Runtime, hook: `postToolUse` run with a temporary `OVERDECK_HOME` and a `Grep` for `zebrafink` left the word in `agents/conv-mbot-probe/activity.jsonl` and, as no dashboard answered, in `pending-events.jsonl`.\n  - Runtime, deletion: a copy of the author's test `leaves no word of a deleted post in the database or the folders`, outside the repository, with one added `events` row built by the real `activityBody` and `bodyToEvent` for a `Read` of the attached file. After the deletion: `expected [ 'events.payload' ] to deeply equal []`.\n  - Limit: I inserted that row directly. The heartbeat route and the launch settings are a static trace; no real bot session was started.\n  - Why the tests are green: `seedSession` has no `events` row, and `traces` in `rooms-delete.test.ts:40` skips every `*.jsonl`, not only transcripts, so `activity.jsonl` cannot be seen.\n- Fix:\n  1. In `emptySession`, delete the activity events of the session by its `tmux_session` (`type = 'agent.activity_changed'` with that `agentId` uses the index on `type`), and check the other event types that carry text, such as `agent.waiting_started` with `message`.\n  2. Delete `activity.jsonl` and `pending-events.jsonl` in the agent folder of each session of the chat, beside `cleanupConversationAttachments` in `deleteManagedBotChat`. Leave `sessions.json` and the transcripts alone. Events are written in batches and hooks can come late, so do this after the agent has stopped, and make sure a repeat cleans again.\n  3. Seed both places in `seedSession`, and let `traces` skip only the transcript paths.\n  4. Add both copies to the table in `docs/managed-bots/rooms.md` and in the PRD.\n  - An alternative is to record no tool text at all for sessions that answer a request (`isManagedBotRequestSession`), as the PR already does for project memory. Sessions from before the change would still need step 1 and 2.\n  - P185 needs no new words when the copies are deleted. Keeping them and naming them on the page would need the operator's yes again.\n\n## Non-blocking Findings\n\n- **~ [correctness] A context can be stored again for a deleted chat** — `src/dashboard/server/services/managed-bots/chats-host.ts:144`. Implementation defect, in scope, static trace. `turn` calls `keepManagedBotHostContext` before `insertManagedBotChatMessage` can refuse the message as `closed`, and the refusal is returned, so the transaction is not rolled back. What is stored is the bot's instructions and notes, not the post. Move the call behind the insert.\n- **~ [correctness] An orphan folder after a deletion in a narrow moment** — `src/dashboard/server/services/managed-bots/chats-binding.ts:165`. `startManagedBotChatSession` copies the files to `conversation-attachments/<new name>` before it binds the job. If the chat is deleted between the two, the binding is refused and nothing knows that folder. Static trace, not reproduced. Remove the folder when `started.ok` is false.\n- **? [correctness] A file that is uploaded while its room is deleted** may stay on disk. Hypothesis: `addFile` would have to write between the removal of the folder and the transaction. A test with a paused write would settle it.\n- **? [requirements] One ask keeps its first cause.** If one later request quoted two posts and both are deleted, only the line of the first names the computer that has not confirmed. The copy itself is still asked for.\n- **Evidence limit, stated by the author:** nothing was tried between two real computers. The link and the agents in the tests are fakes.\n\n## Coverage\n\n### Changed files (51)\n\n| Files | Result |\n| --- | --- |\n| `services/managed-bots/rooms-delete.ts`, `rooms-posts.ts`, `rooms-handoff.ts`; `lib/overdeck/managed-bot-delete-records.ts` | read in full; the blocking finding |\n| `services/managed-bots/chats-host.ts`, `chats-files.ts`, `rooms-unlink.ts` | diff read; one advisory in `chats-host.ts` |\n| `routes/managed-bots.ts`, `route-scopes.ts`, `team-member-fence.ts` | diff read; no finding |\n| `services/conversation/transcript-index.ts`, `lib/memory/conversation-identity.ts` | diff read; no finding |\n| `lib/overdeck/conversation-archive.ts`, `discovered-sessions.ts`, `sessions-feed.ts`, `infra.ts`, `managed-bot-room-records.ts`; `cli/commands/conversations/cost.ts`; `0000_overdeck_init.sql` | diff read; no finding |\n| `packages/contracts/src/managed-bot-rooms.ts`, `telemetry.ts` | diff read; no finding |\n| Frontend `rooms-delete.ts`, `rooms-list.tsx`, `rooms-room.tsx`, `managedBotRoomsApi.ts` | diff read; no finding |\n| Tests: `rooms-delete.test.ts` in full; diffs of `chats-away`, `rooms-handoff`, `transcript-index`, `discovered-sessions`, `sessions-feed`, the three fence tests, `no-loss-matrix.ts`, `rooms-room`, `surfaces-navigation`, `pan-8198-bot-rooms.spec.ts` | reviewed; the gap in `traces` is part of the blocking finding |\n| `rooms-posts.test.ts`, `rooms-two-computers.ts` | the setup was moved; the test titles before and after are the same |\n| `linked-machines.mdx`, `CONNECT-SERVICE.md`, `TELEMETRY.md`, `EVIDENCE.md`, `privacy.md`, `chats.md`, `changelog.d/pan-8422.md` | diff read; no finding |\n| `docs/managed-bots/rooms.md` | diff read; its table lacks the two copies of the blocking finding |\n| PRD, spec and continue file | PRD read in full; the record of the approval checked |\n\n### Dimensions\n\n- **Correctness:** traced a request made during the deletion, a late answer, a planned post, quotes in later requests, a failed stop, repeated asks, an ask that arrives first, unlinking and a third computer. An answer that waits for approval is cleared too: ending the job revokes its waiting steps and empties their text.\n- **Security:** the credential is checked before anything is forwarded. A teammate, the internal token, a connector and an agent are refused, and nothing is sent. A linked computer reaches only copies that it sent itself.\n- **Performance:** the new lookups by session use the index on `conversation_files.locator`. The list filter builds one list for each query and adds no query per row.\n- **Requirements and UX:** one question with the limits, focus on Cancel, and a line that names each computer that has not confirmed. No stub UI.\n\n### Acceptance criteria\n\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| delete-post.ac1 no word is left here | **unmet** | blocking finding |\n| delete-post.ac2 who may delete | met | `rooms-delete.test.ts`, fence tests |\n| delete-post.ac3 card and line | met | `rooms-room.test.tsx` |\n| delete-post.ac4 called off, late answer dropped | met | `rooms-delete.test.ts` |\n| delete-post.ac5 in no list, cost stays, no memory | met | `discovered-sessions`, `sessions-feed`, `transcript-index`, `rooms-delete` tests |\n| linked-copies.ac1 no word is left there | **unmet** | same cause as delete-post.ac1 |\n| linked-copies.ac2 off or older computer | met with fakes | `rooms-delete.test.ts` |\n| linked-copies.ac3 the ask arrives first | met | `rooms-delete.test.ts` |\n| linked-copies.ac4 third computer, foreign request | met with fakes, apart from the traces above | `rooms-delete.test.ts`, `chats-away.test.ts` |\n| linked-copies.ac5 unlinked | met | `rooms-delete.test.ts` |\n| delete-room.ac1 the room goes, another stays | met for what it names | `rooms-delete.test.ts` |\n| delete-room.ac2 the card | met | `rooms-room.test.tsx` |\n| delete-room.ac3 open room and refusals | met | `rooms-delete.test.ts` |\n| delete-room.ac4 the ask outlives the room | met | `rooms-delete.test.ts` |\n| words-approval.ac1 old and new words with proof | comment met; the text of the `pan ask` question was not seen | `pan review discussion 8422` |\n| words-approval.ac2 the result names the answer | met by the record (`od-3b7c8502`, 2027-01-01, \"Yes, these words\"); the answer itself was not looked up | continue file; `4e145fe1743` is later than the comment |\n| privacy-words.ac1 the exact words, evidence rows | met | P185 compared with the comment by program: equal |\n| privacy-words.ac2 release list, renderer | met | steps 4 and 6 of `CONNECT-SERVICE.md`; `render-legal.mjs` ran without an error |\n\n## Verification\n\nAll on the reviewed HEAD. The worktree stayed clean.\n\n| Check | Result |\n| --- | --- |\n| Vitest: `rooms-delete`, `rooms-posts`, `rooms-handoff`, `chats-away`, `transcript-index`, `discovered-sessions`, `sessions-feed` | 90 passed |\n| Vitest: three fence tests | 67 passed |\n| Vitest, frontend: `rooms-room`, `surfaces-navigation` | 35 passed |\n| Vitest: `no-loss-matrix` and the four other files that use it | 36 passed |\n| `npm run lint:changed` | passed |\n| `npm run lint:effect-diagnostics` | passed, 207 known, none new |\n| `node scripts/render-legal.mjs docs/legal/privacy.md` | passed |\n| Two probes in a temporary folder outside the repository | both show the blocking finding |\n| CI, looked at twice | `dist` and `integrations` passed; lint, test, e2e, build and bare-host jobs pending: unverified |\n| Playwright `pan-8198-bot-rooms.spec.ts`, `npm run typecheck` | not run by me; the author reports both green: unverified |\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8422/.pan/review/agent-pan-8422-review-92cd10ef/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8422 -m \"Fixed review issues\"`"
+    }
+  ]
+}

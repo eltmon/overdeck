@@ -46,6 +46,17 @@ describe('useTypeToFocus', () => {
     expect(screen.getByTestId('target')).toHaveValue('h');
   });
 
+  it('a letter does nothing while single-key shortcuts are off (PAN-8431)', () => {
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: false }));
+    render(<Harness />);
+    document.body.focus();
+    const event = createEvent.keyDown(document, { key: 'h' });
+    fireEvent(document, event);
+    localStorage.removeItem('overdeck.ui.preferences');
+    expect(onType).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it('Ctrl+K does not', () => {
     render(<Harness />);
     document.body.focus();

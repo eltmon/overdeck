@@ -193,10 +193,20 @@ function arrayIndexCondition(target: ArrayIndexTarget, sessionIdExpression: stri
   };
 }
 
-export function buildFilterSql(filter: ConversationFilter, tableAlias?: string): { where: string; params: unknown[] } {
-  const conditions: string[] = [];
-  const params: unknown[] = [];
+/** The sessions whose content was deleted with a post of a bot room (PAN-8422). They are in no list, search or count. */
+const DELETED_LOCATORS = 'SELECT cf.locator FROM conversations c JOIN conversation_files cf ON cf.conversation_id = c.id WHERE c.content_deleted_at IS NOT NULL';
+const NOT_DELETED = (sessionId: string): string => `(${sessionId} IS NULL OR ${sessionId} NOT IN (${DELETED_LOCATORS}))`;
+
+/** Whether the content of this session was deleted (PAN-8422). */
+export function isSessionContentDeleted(sessionId: string, db = getOverdeckDatabase()): boolean {
+  return db.prepare(`${DELETED_LOCATORS} AND cf.locator = ?`).get(sessionId) !== undefined;
+}
+
+/** `withDeleted`: also sessions whose content was deleted. Only the sums of cost want them, so that no money disappears. */
+export function buildFilterSql(filter: ConversationFilter, tableAlias?: string, withDeleted = false): { where: string; params: unknown[] } {
   const col = (name: string) => tableAlias ? `${tableAlias}.${name}` : name;
+  const conditions: string[] = withDeleted ? [] : [NOT_DELETED(col('session_id'))];
+  const params: unknown[] = [];
 
   if (filter.harness !== undefined) { conditions.push(`${col('harness')} = ?`); params.push(filter.harness); }
   if (filter.workspacePath !== undefined) { conditions.push(`${col('workspace_path')} = ?`); params.push(filter.workspacePath); }
@@ -270,9 +280,9 @@ export function getDiscoveredSessionById(id: number): DiscoveredSession | null {
   return row ? attachConversationRefs([rowToSession(row)])[0]! : null;
 }
 
-export function findDiscoveredSessions(filter: ConversationFilter = {}): DiscoveredSession[] {
+export function findDiscoveredSessions(filter: ConversationFilter = {}, withDeleted = false): DiscoveredSession[] {
   const db = overdeckDb();
-  const { where, params } = buildFilterSql(filter);
+  const { where, params } = buildFilterSql(filter, undefined, withDeleted);
   const safeLimit = Number.isFinite(filter.limit) && filter.limit! >= 0 ? filter.limit! : undefined;
   const safeOffset = Number.isFinite(filter.offset) && filter.offset! >= 0 ? filter.offset! : undefined;
   const limit = safeLimit !== undefined ? `LIMIT ${safeLimit}` : '';
@@ -307,7 +317,7 @@ export function aggregateDiscoveredSessionCost(filter: ConversationFilter = {}):
   totalTokensOut: number;
 } {
   const db = overdeckDb();
-  const { where, params } = buildFilterSql(filter);
+  const { where, params } = buildFilterSql(filter, undefined, true);
   const row = db.prepare(
     `SELECT COUNT(*) AS sessionCount,
             COALESCE(SUM(estimated_cost), 0) AS totalCost,
@@ -329,7 +339,7 @@ export function aggregateDiscoveredSessionCostBy(
   totalTokensOut: number;
 } {
   const db = overdeckDb();
-  const { where, params } = buildFilterSql({ ...filter, limit: undefined, offset: undefined });
+  const { where, params } = buildFilterSql({ ...filter, limit: undefined, offset: undefined }, undefined, true);
   const keyExpr = (() => {
     switch (groupBy) {
       case 'workspace': return `COALESCE(workspace_path, '(unknown)')`;
@@ -360,10 +370,11 @@ export function getDiscoveredStats(): {
   embeddingModels: Array<{ model: string; embedded: number }>;
 } {
   const db = overdeckDb();
-  const total = (db.prepare(`SELECT COUNT(*) AS n FROM discovered_sessions`).get() as { n: number }).n;
-  const enriched = (db.prepare(`SELECT COUNT(*) AS n FROM discovered_sessions WHERE enrichment_level > 0`).get() as { n: number }).n;
+  const visible = NOT_DELETED('session_id');
+  const total = (db.prepare(`SELECT COUNT(*) AS n FROM discovered_sessions WHERE ${visible}`).get() as { n: number }).n;
+  const enriched = (db.prepare(`SELECT COUNT(*) AS n FROM discovered_sessions WHERE enrichment_level > 0 AND ${visible}`).get() as { n: number }).n;
   const embedded = (db.prepare(`SELECT COUNT(DISTINCT session_id) AS n FROM session_embeddings`).get() as { n: number }).n;
-  const managedCount = (db.prepare(`SELECT COUNT(*) AS n FROM discovered_sessions WHERE overdeck_managed = 1`).get() as { n: number }).n;
+  const managedCount = (db.prepare(`SELECT COUNT(*) AS n FROM discovered_sessions WHERE overdeck_managed = 1 AND ${visible}`).get() as { n: number }).n;
   const embeddingModels = db.prepare(
     `SELECT model, COUNT(DISTINCT session_id) AS embedded FROM session_embeddings GROUP BY model ORDER BY embedded DESC, model ASC`,
   ).all() as Array<{ model: string; embedded: number }>;
@@ -578,7 +589,8 @@ export function upsertDiscoveredSession(opts: UpsertDiscoveredSessionOpts): Disc
     opts.tokenOutput ?? 0,
     opts.estimatedCost ?? 0,
     JSON.stringify(opts.toolsUsed ?? []),
-    JSON.stringify(opts.filesTouched ?? []),
+    // The name of a deleted file must not come back with the next scan.
+    JSON.stringify(opts.sessionId && isSessionContentDeleted(opts.sessionId, db) ? [] : opts.filesTouched ?? []),
     JSON.stringify(opts.tags ?? []),
     opts.overdeckManaged ? 1 : 0,
     opts.panIssueId ?? null,
@@ -615,6 +627,9 @@ export function updateEnrichment(
   },
 ): void {
   const db = overdeckDb();
+  // The post behind it was deleted while the model wrote the summary.
+  const sessionId = db.prepare(`SELECT session_id FROM discovered_sessions WHERE id = ?`).get<{ session_id: string | null }>(id)?.session_id;
+  if (sessionId && isSessionContentDeleted(sessionId, db)) return;
   const oldRow = getFtsRow(id);
   db.prepare(
     `UPDATE discovered_sessions SET
@@ -643,6 +658,17 @@ export function updateEnrichment(
     replaceSessionArrayIndex({ table: 'discovered_session_tags', column: 'tag' }, id, opts.tags);
   }
   replaceFtsRow(id, oldRow);
+}
+
+/** Empties what was read out of the transcript of a session whose post was deleted (PAN-8422). Its numbers stay. */
+export function forgetDiscoveredSessionContent(sessionId: string): void {
+  const db = overdeckDb();
+  for (const { id } of db.prepare('SELECT id FROM discovered_sessions WHERE session_id = ?').all(sessionId) as { id: number }[]) {
+    const oldRow = getFtsRow(id);
+    db.prepare(`UPDATE discovered_sessions SET summary = NULL, summary_detailed = NULL, tags = '[]', files_touched = '[]', enrichment_level = 0, enrichment_model = NULL, enriched_at = NULL WHERE id = ?`).run(id);
+    replaceFtsRow(id, oldRow);
+    for (const table of ['discovered_session_tags', 'discovered_session_files', 'session_embeddings']) db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(id);
+  }
 }
 
 /**

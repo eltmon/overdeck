@@ -1,0 +1,521 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T15:46:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8326: First hour: back to the simple view at any time, a trial of the first day, and an offer after a long time away",
+    "updated": "2027-01-01T15:50:55.213Z"
+  },
+  "plan": {
+    "id": "pan-8326",
+    "title": "First hour: back to the simple view at any time, a trial of the first day, and an offer after a long time away",
+    "status": "running",
+    "uid": "24eb8291-522d-4398-bf87-aa188e74a5bf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T15:46:00Z",
+    "updated": "2027-01-01T15:50:55.213Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8326",
+        "label": "PAN-8326",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "first-hour",
+      "home",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "Only somebody who chose a view before can go back to the simple Home, and nobody who returns after a long time is offered it.",
+      "Proposal": "Open the existing choice to everybody, show waiting questions in the simple view, and let the server offer the simple view after 60 days without activity; the trial follows as the second pull request of the ticket.",
+      "NonGoals": "- No part of the trial of the first day is built, shown or announced in this pull request; its design is in the PRD, and it is the second pull request of this ticket\n- No view changes by itself, and no timer ends or starts the simple view\n- No new stored value: the date of the last activity is read and kept in memory only\n- No new setting, flag or environment variable, also not for the 60 days\n- No choice between accounts on the simple Home; that is #8316\n- No change to who sees the button \"Back to the simple view\" beside the heading of Home\n- No entry in the phone app's own menus"
+    },
+    "autoDecisions": [
+      {
+        "summary": "This plan covers parts 1 and 3; the trial is the second pull request of the ticket and gets its own plan after the first merge",
+        "rationale": "PRD D-1. The ticket names this option for a large plan, and a pull request cannot pass verification while its plan has open items."
+      },
+      {
+        "summary": "Somebody who never chose a view can get the offer",
+        "rationale": "PRD D-9. Most existing Overdecks have no stored choice, and the offer is meant for them."
+      },
+      {
+        "summary": "The entry stores nothing while the view is simple already",
+        "rationale": "PRD D-2. A stored choice would keep the simple view after the first project."
+      },
+      {
+        "summary": "The newest activity is read again when the last read is a day old",
+        "rationale": "PRD D-8. A server that runs for months notices the absence, and work that a start resumed does not hide the offer at once."
+      },
+      {
+        "summary": "A question is an open question of a conversation or an agent, not work that is ready for approval",
+        "rationale": "PRD D-4. The ticket speaks of questions that wait, and the shared selector already has them."
+      },
+      {
+        "summary": "In the trial, Google and gh on every system and Claude on macOS are never signed in, also when the computer has no sign-in yet",
+        "rationale": "PRD T-5. Their sign-in belongs to the computer, so a new one would stay after the trial."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "entry-for-everybody",
+          "expected": "The Help menu and the search window lead everybody back to the simple view",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One entry in the Help menu, and the same words in the search window."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "way-back",
+            "criterion": "way-back.ac1"
+          }
+        },
+        {
+          "id": "nothing-changes",
+          "expected": "Going to the simple view and back changes nothing but the choice",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nothing is deleted or changed: conversations, folders, projects, sign-ins and settings stay."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "way-back",
+            "criterion": "way-back.ac3"
+          }
+        },
+        {
+          "id": "one-click-back",
+          "expected": "Show everything leads back with one click",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Show everything\" leads back with one click."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "show-and-hand-over",
+            "criterion": "show-and-hand-over.ac1"
+          }
+        },
+        {
+          "id": "question-not-hidden",
+          "expected": "A waiting question shows in the simple view and opens the full one",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One line says \"2 questions wait for you\" and opens the full view."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "way-back",
+            "criterion": "way-back.ac4"
+          }
+        },
+        {
+          "id": "signed-in-not-asked",
+          "expected": "Somebody signed in is not asked for an account, and the default model stays",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Somebody who is signed in is not asked for an account, and their default model stays as it is."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "way-back",
+            "criterion": "way-back.ac5"
+          }
+        },
+        {
+          "id": "offer-after-60-days",
+          "expected": "After 60 days without activity and choice, Home offers the simple view",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The offer shows when both that date and the time of the last choice are 60 days old."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "absence-offer",
+            "criterion": "absence-offer.ac1"
+          }
+        },
+        {
+          "id": "offer-ends",
+          "expected": "Each button and a new message end the offer, and the view never changes by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "So each of the two buttons ends it, and so does a new message."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "absence-offer",
+            "criterion": "absence-offer.ac2"
+          }
+        },
+        {
+          "id": "busy-not-asked",
+          "expected": "Work that runs by itself counts as use",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Work that runs by itself counts as use, so nobody whose agents are busy is asked."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "absence-offer",
+            "criterion": "absence-offer.ac3"
+          }
+        },
+        {
+          "id": "trial-first-day",
+          "expected": "A second, empty Overdeck opens where the first day happens for real",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A second entry beside it opens a second, empty Overdeck in a window of its own"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Second pull request of this ticket, as its section Order says: \"parts 1 and 3 go first, and the trial becomes a second pull request of this ticket\". The design is in the last section of the PRD, the ticket stays open, and `pan plan PAN-8326` makes that plan after the first merge."
+          }
+        },
+        {
+          "id": "trial-touches-nothing",
+          "expected": "A trial leaves sign-ins, programs, files and running work of the person as they were",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It never signs the person out and never removes or replaces a program or a sign-in of theirs."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Second pull request of this ticket, as its section Order says: \"parts 1 and 3 go first, and the trial becomes a second pull request of this ticket\". The design is in the last section of the PRD, the ticket stays open, and `pan plan PAN-8326` makes that plan after the first merge."
+          }
+        },
+        {
+          "id": "trial-ends",
+          "expected": "End the trial stops everything and asks, and a crash leaves no program and no half-deleted folder",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"End the trial\" stops it, and then asks: \"Delete the trial\" or \"Keep it\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Second pull request of this ticket, as its section Order says: \"parts 1 and 3 go first, and the trial becomes a second pull request of this ticket\". The design is in the last section of the PRD, the ticket stays open, and `pan plan PAN-8326` makes that plan after the first merge."
+          }
+        }
+      ],
+      "sizeJustification": "The two parts share the answer of /api/home-view and the same pages. The files are mostly small: about 750 changed lines, and a third of the files are tests, docs or pictures.",
+      "canonicalFilename": "2027-01-01-PAN-8326-first-hour-back-to-the-simple-view-at-any-time-a-trial-of-the-first-day-and-an-offer-after-a-long-time-away.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "way-back",
+        "title": "Back to the simple view for everybody, and no hidden question",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:46:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/HelpMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumnFooter.test.tsx",
+            "src/dashboard/frontend/src/components/palette-home-actions.ts",
+            "src/dashboard/frontend/src/components/palette-module-actions.ts",
+            "src/dashboard/frontend/src/components/__tests__/palette-home-actions.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/WaitingQuestions.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/WaitingQuestions.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SimpleHome.test.tsx",
+            "src/dashboard/frontend/src/lib/homeView.ts",
+            "src/dashboard/server/routes/__tests__/home-view-route.test.ts",
+            "features/dashboard-views.mdx",
+            "quickstart.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/LeftColumnFooter.test.tsx src/components/__tests__/palette-home-actions.test.tsx src/components/home/simple/__tests__/WaitingQuestions.test.tsx src/components/home/simple/__tests__/SimpleHome.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/home-view-route.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "LeftColumnFooter.test.tsx, palette-home-actions.test.tsx, WaitingQuestions.test.tsx and SimpleHome.test.tsx pass",
+            "home-view-route.test.ts passes, with the test that compares the data before and after",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8326.md: open the entry of the Help menu to everybody, put the same words into the search window, and show waiting questions in the simple Home."
+        },
+        "items": [
+          {
+            "id": "way-back.ac1",
+            "title": "Given an Overdeck in which nobody has chosen a view, when the Help menu opens, then it shows \"Back to the simple view\", and a click stores `simple` and opens Home; when the view is simple already, the click opens Home and sends no PUT",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "way-back.ac2",
+            "title": "Given the search window, when somebody types \"simple view\" or \"first day\", then a row \"Back to the simple view\" appears and does the same as the entry of the Help menu, and a failed PUT shows \"That did not work. Try again.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "way-back.ac3",
+            "title": "Given an Overdeck with projects, conversations, sign-in files and a default model, when the view goes to simple and back to everything, then the database preserves every row except `home.view_choice`, and the hash of every file in the stand-in home except overdeck.db with its -wal and -shm stays the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "way-back.ac4",
+            "title": "Given the simple Home, when 0, 1 or 2 questions wait, then it shows no line, \"1 question waits for you\" or \"2 questions wait for you\", and a click on the line opens the full view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "way-back.ac5",
+            "title": "Given somebody who is signed in, when the simple Home opens, then it shows \"You are signed in\" and no request for an account",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "absence-offer",
+        "title": "The offer after 60 days away",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:46:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/home-view.ts",
+            "src/lib/overdeck/long-absence.ts",
+            "src/lib/overdeck/__tests__/long-absence.test.ts",
+            "src/lib/overdeck/home-view.ts",
+            "src/lib/overdeck/__tests__/home-view.test.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/conversation-message-door.ts",
+            "src/dashboard/server/routes/agents/messaging.ts",
+            "src/dashboard/server/routes/__tests__/home-view-route.test.ts",
+            "src/dashboard/frontend/src/lib/homeView.ts",
+            "src/dashboard/frontend/src/components/home/SimpleViewOffer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/SimpleViewOffer.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "apps/desktop/tests/first-questions.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/long-absence.test.ts src/lib/overdeck/__tests__/home-view.test.ts src/dashboard/server/routes/__tests__/home-view-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/SimpleViewOffer.test.tsx src/pages/HomePage.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "long-absence.test.ts passes with fake timers for 59 and 60 days",
+            "home-view.test.ts, home-view-route.test.ts, SimpleViewOffer.test.tsx and HomePage.test.tsx pass",
+            "typecheck ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8326.md: read the newest activity before anything resumes, answer `offerSimple` with the home view, and show the offer on the full Home."
+        },
+        "items": [
+          {
+            "id": "absence-offer.ac1",
+            "title": "Given a last activity and a last choice of 60 days ago, when Home opens in the full view, then it shows \"It has been a while. Would you like to start simple?\" with \"Simple view\" and \"Keep everything\"; with either date 59 days ago it shows nothing, and without any choice the missing choice counts as old",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "absence-offer.ac2",
+            "title": "Given the offer, when somebody presses either button or a person sends a new message, then `GET /api/home-view` returns `offerSimple: false` and the offer disappears on every open page; a reminder sent with the internal token preserves the offer, and the view changes only after \"Simple view\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "absence-offer.ac3",
+            "title": "Given an agent that was active yesterday and no message from a person for 60 days, when the server starts, then it returns `offerSimple: false`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "absence-offer.ac4",
+            "title": "Given a conversation that a start resumes, when its transcript gets a new date after the start, then the offer survives that day, because main.ts reads the newest activity before startBackendRestartRecovery runs; and given a date from a read that stopped early, when it becomes 60 days old, then the server reads again and returns `offerSimple: false` until it has the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "absence-offer.ac5",
+            "title": "Given activity within the last 60 days that the conversation table shows, when the server starts, then it reads no transcript; and given a read that fails or takes longer than 5 seconds, then the start goes on and returns `offerSimple: false`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "show-and-hand-over",
+        "title": "Browser check, pictures for the operator, and a pull request that is part of the ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:46:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8326-simple-view.spec.ts",
+            "src/dashboard/frontend/tests/pan-8326-pictures.spec.ts",
+            "docs/design/pan-8158/back/README.md",
+            "docs/design/pan-8158/back/*.png",
+            "changelog.d/pan-8326.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8326-simple-view.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8326-pictures.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8326-simple-view.spec.ts passes",
+            "eight pictures exist in docs/design/pan-8158/back",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 and Delivery of .pan/drafts/PAN-8326.md: check both journeys in a real browser, take the pictures, write the changelog entry, and open the draft as a part of #8326."
+        },
+        "items": [
+          {
+            "id": "show-and-hand-over.ac1",
+            "title": "Given an isolated dashboard with a project, when the browser test goes to the simple view by the Help menu and by the search window, then \"Show everything\" opens the full view again with one click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-and-hand-over.ac2",
+            "title": "Given an isolated dashboard whose transcript, conversation row and choice are 61 days old, when Home opens, then the offer shows, and after either button it stays away after a reload and after a restart of the server",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-and-hand-over.ac3",
+            "title": "docs/design/pan-8158/back/ shows, at 1440 and 390 px each, the entry of the Help menu, the row of the search window, the line about questions and the offer, and its README.md names what the operator sees for the first time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-and-hand-over.ac4",
+            "title": "changelog.d/pan-8326.md shows one New and one Improved entry, and neither says that a trial exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-and-hand-over.ac5",
+            "title": "Given the draft that the work agent opens before `pan done`, then its body shows `Part of #8326.` and the pictures, says that the trial follows, and contains neither `**Issue:** #8326` nor a closing word before the number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "way-back",
+        "to": "absence-offer",
+        "type": "blocks"
+      },
+      {
+        "from": "absence-offer",
+        "to": "show-and-hand-over",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

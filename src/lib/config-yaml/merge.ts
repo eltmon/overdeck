@@ -892,7 +892,8 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     if (config.codex && (config.codex.permissionMode === 'read-only' || config.codex.permissionMode === 'workspace' || config.codex.permissionMode === 'auto-review' || config.codex.permissionMode === 'full-access')) {
       result.codex.permissionMode = config.codex.permissionMode;
     }
-    if (config.codex && (config.codex.transport === 'app-server' || config.codex.transport === 'tui')) {
+    // On Windows only the app-server host keeps the sign-in of a conversation in step (PAN-8322), so `tui` counts as not set.
+    if (config.codex && (config.codex.transport === 'app-server' || (config.codex.transport === 'tui' && process.platform !== 'win32'))) {
       result.codex.transport = config.codex.transport;
     }
 

@@ -42,10 +42,10 @@ Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
 - **At the first start:** Node.js, Git and tmux (not on Windows) as one job, then Herdr when it is the terminal backend.
   This runs only in the default home, as a user other than root, outside `CI`, Vitest and peer dashboards
   (`automaticInstallAllowed`).
-- **With a button on Home:** GitHub CLI and, except on Windows, socat ([MANAGED-SOCAT.md](MANAGED-SOCAT.md)), Claude Code, Codex, Pi,
-  OpenCode and Antigravity, and a new try of everything above.
+- **With a button on Home:** GitHub CLI, Claude Code, Codex, Antigravity and, except on Windows, socat
+  ([MANAGED-SOCAT.md](MANAGED-SOCAT.md)), Pi and OpenCode, and a new try of everything above.
 - **By sending a message:** a message to an agent that is missing starts the install of that agent, when it is Claude
-  Code, Codex, Pi, OpenCode or Antigravity. The message is kept, and the conversation starts by itself afterwards. Where
+  Code, Codex or Antigravity, or, except on Windows, Pi or OpenCode. The message is kept, and the conversation starts by itself afterwards. Where
   `automaticInstallAllowed` is false, and on a metered connection, the conversation shows the Install button instead
   ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#messages-kept-until-a-conversation-can-start-pan-8169)).
 - **With the feature that needs it:** GitLab CLI, mkcert, ttyd and CLIProxyAPI.

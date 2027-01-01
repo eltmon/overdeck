@@ -7,7 +7,7 @@
  * Selection is persisted to localStorage.
  */
 
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Lock, Search, LayoutGrid, AlertCircle } from 'lucide-react';
 import { EFFORT_LEVELS, compareEffort } from '@overdeck/contracts';
@@ -20,6 +20,7 @@ import { MODEL_STORAGE_KEY } from './retiredChoice';
 import { isGatewayModel } from '../../../../../lib/fleet/gateway-model-id.js';
 import { launchModelId } from '../../../../../lib/model-retirements.js';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
+import { wrapTab } from '../../lib/focusables';
 import { shortModelLabel } from '../../lib/model-names';
 import { gatewaysPending, onGatewayDiscoveryEnd, onModelCatalogChange, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../lib/modelCatalogRead';
 import { readSettings } from '../../lib/settingsRead';
@@ -306,13 +307,14 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   const [providerFilter, setProviderFilter] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const liveConversationRef = useRef(liveConversation);
   liveConversationRef.current = liveConversation;
   /** The props of the last render, for a load or a discovery that ends later. */
   const latestRef = useRef({ value, onChange, onModelsRead });
   useEffect(() => { latestRef.current = { value, onChange, onModelsRead }; });
-  const { style: dropdownStyle } = useFloatingPickerPosition(open, ref, dropdownRef);
+  const { style: dropdownStyle, placed } = useFloatingPickerPosition(open, ref, dropdownRef);
 
   // Reset search when dropdown closes
   useEffect(() => {
@@ -493,10 +495,29 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     return () => document.removeEventListener('mousedown', handleClick);
   }, [open]);
 
-  // Focus the search input without scrolling the clipped conversation column (PAN-4266)
+  // Focus the search input without scrolling the clipped conversation column (PAN-4266).
+  // A locked picker has no search input: the list with the reason takes the focus (PAN-8431).
   useEffect(() => {
-    if (open) searchRef.current?.focus({ preventScroll: true });
-  }, [open]);
+    if (open && placed) (searchRef.current ?? dropdownRef.current)?.focus({ preventScroll: true });
+  }, [open, placed]);
+
+  function closeToTrigger() {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }
+
+  function closeOnEscape(event: KeyboardEvent) {
+    if (!open || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeToTrigger();
+  }
+
+  /** In the capture phase: the search field stops every key. */
+  function onListKeyDown(event: KeyboardEvent) {
+    closeOnEscape(event);
+    if (dropdownRef.current) wrapTab(event, dropdownRef.current);
+  }
 
   // Filtered model groups — respects both provider filter and search query
   const filteredGroups = useMemo(() => {
@@ -589,7 +610,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
       onChange(model.id, model.effortLevels);
     }
     localStorage.setItem(MODEL_STORAGE_KEY, model.id);
-    setOpen(false);
+    closeToTrigger();
   }
 
   const label = (rowNamesOtherHarness ? selectedModel?.baseName : undefined) ?? selectedModel?.label ?? value;
@@ -598,8 +619,12 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     <div ref={ref} className={styles.pickerContainer}>
       {/* ── Trigger button ── */}
       <button
+        ref={triggerRef}
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
+        onKeyDown={closeOnEscape}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         disabled={disabled}
         title={collapsible ? `Model: ${label}` : label}
         type="button"
@@ -643,7 +668,16 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
 
       {/* ── Locked: the reason, and no model rows (D2-13) ── */}
       {open && lockedReason && createPortal(
-        <div ref={dropdownRef} data-testid="model-picker-dropdown" className={styles.pickerDropdown} style={dropdownStyle}>
+        <div
+          ref={dropdownRef}
+          role="dialog"
+          aria-label="Choose a model"
+          tabIndex={-1}
+          onKeyDownCapture={onListKeyDown}
+          data-testid="model-picker-dropdown"
+          className={styles.pickerDropdown}
+          style={dropdownStyle}
+        >
           <p data-testid="model-picker-locked-reason" className="max-w-xs px-3 py-2 text-xs text-muted-foreground">
             {lockedReason}
           </p>
@@ -655,6 +689,10 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
       {open && !lockedReason && createPortal(
         <div
           ref={dropdownRef}
+          role="dialog"
+          aria-label="Choose a model"
+          tabIndex={-1}
+          onKeyDownCapture={onListKeyDown}
           data-testid="model-picker-dropdown"
           className={styles.pickerDropdown}
           style={dropdownStyle}
