@@ -53,7 +53,7 @@ A linked machine, a member and the session of a managed bot have no access (403)
 
 A caller that is no person, such as a trigger, may choose a playbook and give inputs. It gets the access of its own credential and nothing more.
 
-A template (PAN-8199) uses `POST /api/playbooks/preview` with `text`. That is the validator of a real run on a text that is not saved, and it starts nothing. No template of PAN-8199 uses it yet.
+A template (PAN-8199) uses `POST /api/playbooks/preview` with `text`. That is the validator of a real run on a text that is not saved, and it starts nothing. Three starter jobs of managed bots carry such a text. Their page shows it with who would get each step, and a person saves it as `~/.overdeck/context/playbooks/<id>.yaml` and starts it on the page below. See [Managed bot library](../managed-bots/library.md).
 
 Problems go to an agent without the path of the file. Telemetry has only the names of the routes and the tools. Inputs and evidence are refused when they look like a credential, and reasons pass through `redactSensitiveText`.
 

@@ -218,7 +218,7 @@ describe('POST /api/vault/sessions/by-conversation/:name/settle (PAN-4455)', () 
   it('does not hand off the conversation of a managed bot, which would go on without the limits of the bot (PAN-8189)', async () => {
     const res = await post('/api/vault/sessions/by-conversation/mbot-0123456789abcdef/settle', {}, asRootSession());
     expect(res.status).toBe(409);
-    expect(res.json).toMatchObject({ result: 'managed-bot', error: expect.stringContaining('make one on the other computer') });
+    expect(res.json).toMatchObject({ result: 'managed-bot', error: expect.stringContaining('export it on the Bots page here and import it there') });
     expect(handoffMock).not.toHaveBeenCalled();
   });
 

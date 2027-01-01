@@ -520,6 +520,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/managed-bots/items/:id/state': 'handler',
   // PAN-8191: a caller with a grant; the session of a bot is refused.
   'POST /api/managed-bots/:id/work': 'handler',
+  'POST /api/managed-bots/:id/specialist': 'handler', // PAN-8199: the same
   'POST /api/managed-bots/work/:id/stop': 'handler',
   // PAN-8192: the session of a bot is judged before, and reaches them.
   'POST /api/managed-bots/:id/rules/preview': 'fenced',

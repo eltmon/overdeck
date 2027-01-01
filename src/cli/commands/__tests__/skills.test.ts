@@ -221,6 +221,14 @@ describe('pan skills list', () => {
     expect(logs.join('\n')).toMatch(/grilling\s+off\s+global/);
   });
 
+  it('PAN-8199: names the starter jobs of managed bots that use a skill, and nothing when none does', async () => {
+    await run('list');
+    expect(logs.join('\n')).not.toContain('managed bots');
+    mocks.listSkillStates.mockResolvedValue({ project: null, issue: null, skills: [grilling, { ...grilling, id: 'bug-fix', name: 'bug-fix' }] });
+    await run('list');
+    expect(logs.join('\n')).toMatch(/For the starter jobs of managed bots\s+bug-fix\s+Bug investigation/);
+  });
+
   it('prints an override error and exits 1', async () => {
     mocks.listSkillStates.mockRejectedValue(new mocks.SkillOverrideError('unknown-project', 'unknown project: nope'));
     await expect(run('list', '--project', 'nope')).rejects.toThrow('exit 1');

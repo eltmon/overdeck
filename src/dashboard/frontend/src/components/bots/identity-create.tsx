@@ -85,6 +85,7 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
         {mayManage && bot.status !== 'archived' && button('Chat with', () => goToBots({ bot: bot.id }))}
         {button('Memory and tools', () => goToBots({ bot: bot.id, view: 'memory' }), `Memory and tools of ${bot.name}`)}
         {mayManage && button('Budget and upkeep', () => goToBots({ bot: bot.id, view: 'upkeep' }), `Budget and upkeep of ${bot.name}`)}
+        {mayManage && bot.status !== 'archived' && button('Job and imports', () => goToBots({ bot: bot.id, view: 'job' }), `Job and imports of ${bot.name}`)}
         {mayManage && bot.status !== 'archived' && button('People and other bots', () => goToBots({ bot: bot.id, view: 'people' }), `People and other bots of ${bot.name}`)}
         {mayManage && (bot.status === 'archived' ? button('Restore', () => onAction('restore')) : (
             <>
@@ -158,6 +159,14 @@ export function CreateManagedBotIdentity({ onConnect }: { onConnect: (() => void
         {(mayManage || !directory.data) && <button type="button" className={CHOICE_CLASS} disabled={!mayManage} aria-label="Create a bot" aria-describedby="create-bot-text" onClick={() => openForm(null)}>
           <span className="block text-sm font-medium text-foreground">Create a bot</span>
           <span id="create-bot-text" className="block text-sm text-muted-foreground">Overdeck keeps it for you, on a computer you choose.</span>
+        </button>}
+        {(mayManage || !directory.data) && <button type="button" className={CHOICE_CLASS} disabled={!mayManage} aria-label="Start from a ready-made job" aria-describedby="library-bot-text" onClick={() => goToBots({ view: 'library' })}>
+          <span className="block text-sm font-medium text-foreground">Start from a ready-made job</span>
+          <span id="library-bot-text" className="block text-sm text-muted-foreground">24 jobs and five Overdeck specialists. See the first result before you make the bot.</span>
+        </button>}
+        {(mayManage || !directory.data) && <button type="button" className={CHOICE_CLASS} disabled={!mayManage} aria-label="Take over a bot" aria-describedby="import-bot-text" onClick={() => goToBots({ view: 'import' })}>
+          <span className="block text-sm font-medium text-foreground">Take over a bot</span>
+          <span id="import-bot-text" className="block text-sm text-muted-foreground">From OpenClaw, Hermes, OpenBot, or Overdeck on another computer.</span>
         </button>}
         {onConnect && <button type="button" className={CHOICE_CLASS} aria-label="Connect a bot" aria-describedby="connect-bot-text" onClick={onConnect}>
           <span className="block text-sm font-medium text-foreground">Connect a bot</span>

@@ -96,6 +96,8 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'GET', pattern: '/api/managed-bots/work', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/work/:id', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/work/:id/stop', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/:id/specialist', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/:id/specialist', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/rules', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/rules/rooms', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/rules/:id', action: 'principal' },
