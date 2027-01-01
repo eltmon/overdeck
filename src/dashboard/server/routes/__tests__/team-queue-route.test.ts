@@ -12,6 +12,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../../lib/access-tokens.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { AgentState } from '../../../../lib/agents/agent-state-read.js';
@@ -175,7 +176,7 @@ describe('shared-queue routes (PAN-6520)', () => {
     const refused = await request('POST', ANSWER, viewer, { agentId: 'agent-alp-1', decisionId: 'toolu_1', ownerRevision: 0, answers: ['Yes'] });
     expect(refused.status).toBe(403);
     expect(refused.json).toEqual({ error: 'team-forbidden', reason: 'role-too-low' });
-    await vi.waitFor(() => expect(audit).toHaveLength(1));
+    await eventually(() => expect(audit).toHaveLength(1));
     expect(audit[0]).toMatchObject({ outcome: 'denied', reason: 'role-too-low', agentId: 'agent-alp-1', issueId: 'ALP-1' });
     expect(answerDoor).not.toHaveBeenCalled();
   });
@@ -209,7 +210,7 @@ describe('shared-queue routes (PAN-6520)', () => {
     expect((await approvalGate.approve({ kind: 'root-session' } as never, entry!.id, { revision: entry!.revision })).status).toBe(200);
     expect(answerDoor).toHaveBeenCalledExactlyOnceWith('agent-alp-1', { answers: ['Yes'], toolUseId: 'toolu_1' }, { exactToolUseId: true, answeredBy: 'Teammate mate, approved by the owner of this Overdeck,' });
     expect(store.get('ALP-1')).toMatchObject({ owner: { kind: 'member', userId: EDITOR }, revision: 1 });
-    await vi.waitFor(() => expect(audit).toHaveLength(3));
+    await eventually(() => expect(audit).toHaveLength(3));
     expect(audit.map(({ action, outcome, actor }) => [action, outcome, actor.kind]).sort()).toEqual([['queue.answer', 'allowed', 'member'], ['queue.answer', 'pending', 'member'], ['queue.owner', 'allowed', 'member']]);
   });
 

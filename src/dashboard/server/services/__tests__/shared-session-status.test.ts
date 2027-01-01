@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import type { RoomSnapshot, ToApproveFeed } from '@overdeck/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+
 vi.mock('../approval-gate-facts.js', () => ({
   describeTarget: (target: object) => ({ ...target, issueTitle: null, issueUrl: null, conversationTitle: null, projectName: null, ended: false, model: null, plan: null }),
   othersCanWrite: async () => true,
@@ -155,7 +157,7 @@ it('a held prompt arrives in the viewer as waiting, and after the yes the same p
   await gate.idle();
   const approved = { ...waits, state: 'approved', text: 'Ed approved your message. Overdeck works on it now.' };
   expect(seen).toEqual([waits, approved]);
-  await vi.waitFor(() => expect(delivered).toEqual(['Run the tests']), { timeout: 5_000 });
+  await eventually(() => expect(delivered).toEqual(['Run the tests']));
 
   hub.onSnapshot(room(false));
   await openPage();

@@ -19,10 +19,8 @@
 import { randomUUID } from 'node:crypto';
 import type http from 'node:http';
 import type { Socket } from 'node:net';
-import { Effect } from 'effect';
 import { WebSocket } from 'ws';
 
-import { sessionExists } from '../../lib/tmux.js';
 import { appendTeamAudit, type TeamAuditEntry } from '../../lib/teams/team-audit.js';
 import type { ChannelMarker } from './channel-peer.js';
 import { PTY_WS_HIGH_WATER_BYTES } from './pty-hub.js';
@@ -92,9 +90,8 @@ function memberBridgeDeps(): TerminalBridgeDeps {
     ...productionTerminalBridgeDeps(),
     async resolveTarget(sessionName) {
       const terminalId = await resolveHerdrTerminalId(sessionName);
-      if (terminalId) return { kind: 'herdr', terminalId };
-      const exists = await Effect.runPromise(sessionExists(sessionName)).catch(() => false);
-      return exists ? { kind: 'tmux', sessionName } : { kind: 'missing' };
+      // The tmux hub looks for the session itself, and a missing one ends as `terminal_not_found`.
+      return terminalId ? { kind: 'herdr', terminalId } : { kind: 'tmux', sessionName };
     },
   };
 }

@@ -292,11 +292,6 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     setMyDraftState('');
   }, [cancelDraftTimer]);
 
-  const changePrompts = useCallback((next: readonly PromptStatus[]) => {
-    promptsRef.current = next;
-    setPrompts(next);
-  }, []);
-
   const resetContent = useCallback(() => {
     setPeerPhase('waiting');
     setMessages([]);
@@ -354,14 +349,16 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
           if (row) {
             // The host said yes, and then the delivery failed. In every other state the row says it better.
             if (row.state === 'approved' && ack.status === 'rejected') {
-              changePrompts(withPromptStatus(promptsRef.current, { ...row, state: 'ended', text: submitReasonText(ack.reason) }));
+              promptsRef.current = withPromptStatus(promptsRef.current, { ...row, state: 'ended', text: submitReasonText(ack.reason) });
+              setPrompts(promptsRef.current);
             }
           } else if (ack.status === 'rejected' || !listedRef.current.has(ack.clientId)) setSubmitStatus(ack);
         },
         onPromptStatus: (status) => {
           if (viewerRef.current !== created || !aliveRef.current) return;
           listedRef.current.add(status.clientId);
-          changePrompts(withPromptStatus(promptsRef.current, status));
+          promptsRef.current = withPromptStatus(promptsRef.current, status);
+          setPrompts(promptsRef.current);
           setSubmitStatus((prev) => (prev?.clientId === status.clientId ? null : prev));
         },
         onDraftSent: () => {
@@ -386,7 +383,8 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
         onIdentity: (githubId) => {
           if (viewerRef.current !== created || !aliveRef.current) return;
           setSelfGithubId(githubId);
-          changePrompts(promptsRef.current.filter(({ state }) => state !== 'waits'));
+          promptsRef.current = promptsRef.current.filter(({ state }) => state !== 'waits');
+          setPrompts(promptsRef.current);
         },
         onCommandAck: (ack) => {
           if (viewerRef.current !== created) return;
@@ -402,7 +400,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     viewerRef.current = created;
     if (terminalListenerRef.current) created.setTerminalWatch(true);
     return created;
-  }, [changePrompts, clearMyDraft, code]);
+  }, [clearMyDraft, code]);
 
   const setMyDraft = useCallback((text: string) => {
     myDraftRef.current = text;
@@ -511,7 +509,8 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     closeLive();
     resetContent();
     clearMyDraft();
-    changePrompts([]);
+    promptsRef.current = [];
+    setPrompts([]);
     apiRef.current.leaveJoin(code).then(
       () => {
         if (!aliveRef.current) return;
@@ -524,7 +523,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
         setPhase('error');
       },
     );
-  }, [changePrompts, clearMyDraft, closeLive, code, resetContent]);
+  }, [clearMyDraft, closeLive, code, resetContent]);
 
   const reconnect = useCallback(() => {
     // A new event stream is a new subscriber; the viewer server restarts the socket so the host

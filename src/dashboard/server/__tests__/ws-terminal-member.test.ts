@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket as WsClient, WebSocketServer, type WebSocket } from 'ws';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import type { TerminalFrame } from '../../../lib/terminal-backends/types.js';
 import type { PtyHub } from '../pty-hub.js';
 import { addClientToHub, PTY_WS_HIGH_WATER_BYTES } from '../pty-hub.js';
@@ -105,13 +106,18 @@ it('shows the snapshot, the output and the size of a Herdr terminal, and closes 
   source.push(snapshot);
   source.push({ kind: 'output', data: 'more' });
   source.push({ kind: 'size', cols: 100, rows: 30 });
-  await vi.waitFor(() => expect(got).toEqual([SNAPSHOT, 'more', control({ type: 'size', cols: 100, rows: 30 })]));
+  await eventually(() => expect(got).toEqual([SNAPSHOT, 'more', control({ type: 'size', cols: 100, rows: 30 })]));
   source.push({ kind: 'exit', code: 0 });
   expect(await closed).toEqual([1000, 'Session ended']);
 });
 
 it('closes with 4404 for an unknown session', async () => {
   expect(await (await open({})).closed).toEqual([4404, 'session-not-found']);
+});
+
+it('closes with 4404 on the real route when neither Herdr nor tmux has the session', async () => {
+  setupTerminalWebSocket(server);
+  expect(await (await connect('/ws/terminal?session=agent-gone-7885')).closed).toEqual([4404, 'session-not-found']);
 });
 
 it('closes when the terminal cannot be opened, without the cause', async () => {
@@ -122,9 +128,9 @@ it('stops the stream when the member leaves', async () => {
   const source = stream();
   const { client, got } = await open({ resolveTarget: async () => ({ kind: 'herdr', terminalId: 't' }), observeHerdr: () => source.observation as never });
   source.push(snapshot);
-  await vi.waitFor(() => expect(got).toHaveLength(1));
+  await eventually(() => expect(got).toHaveLength(1));
   client.close();
-  await vi.waitFor(() => expect(source.closed()).toBe(true));
+  await eventually(() => expect(source.closed()).toBe(true));
 });
 
 it('closes a client that falls too far behind, and sends it nothing more', async () => {
@@ -132,7 +138,7 @@ it('closes a client that falls too far behind, and sends it nothing more', async
   const source = stream();
   const { got, closed, served } = await open({ resolveTarget: async () => ({ kind: 'herdr', terminalId: 't' }), observeHerdr: () => source.observation as never });
   source.push(snapshot);
-  await vi.waitFor(() => expect(got).toHaveLength(1));
+  await eventually(() => expect(got).toHaveLength(1));
   Object.defineProperty(served(), 'bufferedAmount', { value: PTY_WS_HIGH_WATER_BYTES });
   source.push({ kind: 'output', data: 'x' });
   expect((await closed)[0]).toBe(1006);
@@ -151,7 +157,7 @@ describe('what a member types', () => {
     const spawn = vi.fn();
     const deps: TmuxHubDeps = { hubs, sessionExists: async () => true, clientSize: async () => ({ cols: 80, rows: 24 }), captureViewport: async () => 'hello', spawn };
     const { client, got } = await open({ resolveTarget: async () => ({ kind: 'tmux', sessionName: 'agent-alp-1' }), subscribeTmux: (name, onFrame) => subscribeToTmuxHub(name, onFrame, deps) });
-    await vi.waitFor(() => expect(got).toEqual([SNAPSHOT]));
+    await eventually(() => expect(got).toEqual([SNAPSHOT]));
     for (const key of KEYS) client.send(key);
     client.send(Buffer.from([3]), { binary: true });
     await roundTrip(client);
@@ -172,7 +178,7 @@ describe('what a member types', () => {
     setupTerminalWebSocket(server);
     const { client, got, closed } = await connect('/ws/terminal?session=agent-alp-1');
     source.push(snapshot);
-    await vi.waitFor(() => expect(got).toEqual([SNAPSHOT]));
+    await eventually(() => expect(got).toEqual([SNAPSHOT]));
     for (const key of KEYS) client.send(key);
     await roundTrip(client);
     await settle();
