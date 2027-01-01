@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fakes = vi.hoisted(() => ({
   bin: '/home/u/.local/bin/agy' as string | null,
   signedIn: true,
+  inTrial: false,
   setting: undefined as string | undefined,
   apiKeys: {} as Record<string, string>,
   checkAgySignIn: vi.fn(),
@@ -79,6 +80,11 @@ vi.mock('../routes/origin-validation.js', async (importOriginal) => ({
   validateOrigin: fakes.validateOrigin,
 }));
 
+vi.mock('../../../lib/trial/identity.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/trial/identity.js')>()),
+  isTrialProcess: () => fakes.inTrial,
+}));
+
 const { antigravityAuthRouteLayer } = await import('../routes/antigravity-auth.js');
 const { agyCommandEnv, agySignInCommand, ANTIGRAVITY_SIGN_IN_REQUIRED } = await import('../../../lib/antigravity-auth.js');
 
@@ -101,6 +107,7 @@ async function call<T = Record<string, unknown>>(method: string, path: string, b
 beforeEach(() => {
   fakes.bin = '/home/u/.local/bin/agy';
   fakes.signedIn = true;
+  fakes.inTrial = false;
   fakes.setting = undefined;
   fakes.apiKeys = {};
   fakes.checkAgySignIn.mockReset();
@@ -221,6 +228,15 @@ describe('Antigravity auth routes (PAN-6434 D12)', () => {
     expect(fakes.execFile).toHaveBeenCalledWith('/home/u/.local/bin/agy', ['logout'], { timeout: 10_000, env: await agyCommandEnv(), windowsHide: true }, expect.any(Function));
     expect(fakes.invalidateAgySignInCache).toHaveBeenCalledTimes(1);
     expect(response).toMatchObject({ status: 200, body: { installed: true, signedIn: false, ready: false } });
+  });
+
+  it.each(['sign-in', 'sign-out'])('a trial refuses %s and only asks who is signed in (PAN-8467)', async (step) => {
+    fakes.inTrial = true;
+    expect(await call('POST', `/api/settings/antigravity-auth/${step}`, {})).toMatchObject({
+      status: 409, body: { error: 'You are signed in on this computer already. A trial cannot show this step here.' },
+    });
+    expect(fakes.execFile.mock.calls.map(([, args]) => args)).toEqual([['login', '--status']]);
+    expect(fakes.startAuthTerminal).not.toHaveBeenCalled();
   });
 
   it('sign-out calls invalidateAntigravityServedModels once on success (ac4)', async () => {

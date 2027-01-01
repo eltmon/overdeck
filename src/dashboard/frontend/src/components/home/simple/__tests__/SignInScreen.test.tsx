@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SignInProgram, SignInRun, SignInState } from '@overdeck/contracts';
+import { HOME_VIEW_FAILED } from '../../../../lib/homeView';
 import type { SignIn } from '../../../../lib/signIn';
 import { SignInScreen } from '../SignInScreen';
 
@@ -25,7 +26,7 @@ interface Case { way?: SignInState['way']; run?: Partial<SignInRun> | null; prog
 
 function show({ way = 'browser', run = null, program = 'claude', saved = true, more = {} }: Case) {
   const state: SignInState = { way, run: run && { state: 'open', offline: false, page: null, ...run } };
-  const signIn: SignIn = { state, reading: false, busy: false, failed: false, openedAgain: false, windowUntil: null, act, ...more };
+  const signIn: SignIn = { state, reading: false, busy: false, failure: null, openedAgain: false, windowUntil: null, act, ...more };
   const { container } = render(<SignInScreen program={program} signIn={signIn} saved={saved} another={{ busy: false, failed: false, onClick: other }} />);
   // The address of OpenAI's own page has the name of its program in it.
   expect(container.textContent!.replace(PAGE.address, '')).not.toMatch(BANNED);
@@ -88,7 +89,7 @@ describe('SignInScreen', () => {
   });
 
   it('says plainly that a click did not work, and gives the new heading the focus', () => {
-    show({ run: {}, more: { failed: true } });
+    show({ run: {}, more: { failure: HOME_VIEW_FAILED } });
     expect(screen.getByRole('alert')).toHaveTextContent(/^That did not work\. Try again\.$/);
     expect(screen.getByRole('heading')).toHaveFocus();
   });

@@ -10,9 +10,12 @@ import { invalidateAntigravityServedModels } from '../../../lib/antigravity-serv
 import { resolveExecutable } from '../../../lib/harness-binary.js';
 import { bubblewrapInstallCommand, BUBBLEWRAP_GENERIC_STEP } from '../../../lib/isolation-prereqs/bubblewrap.js';
 import { shellQuote } from '../../../lib/shell-quote.js';
+import { isTrialProcess } from '../../../lib/trial/identity.js';
+import { TRIAL_CANNOT_SHOW } from '../../../lib/trial/shared-things.js';
 import { bashPathEntry } from '../../../lib/windows/git-bash.js';
 import { isHeadlessAuthHost, startAuthTerminal } from '../routes/codex-auth.js';
 import { signInCommand } from '../routes/plan-usage-accounts.js';
+import { trialSignInRefusal } from './trial-sign-in.js';
 
 export const SETUP_TERMINALS = ['claude', 'codex', 'grok', 'agy', 'pi', 'gh', 'bubblewrap'] as const;
 export type SetupTerminal = (typeof SETUP_TERMINALS)[number];
@@ -23,7 +26,11 @@ export interface SetupTerminalDeps {
   open: typeof startAuthTerminal;
   headless: () => boolean;
   platform: NodeJS.Platform;
+  refusal: typeof trialSignInRefusal;
 }
+
+/** `inTrial`: a trial does not do this, and `error` is what the person reads (PAN-8467). */
+export type SetupTerminalError = { error: string; inTrial?: true };
 
 const defaultDeps: SetupTerminalDeps = {
   resolve: (binary) => resolveExecutable(binary),
@@ -31,6 +38,7 @@ const defaultDeps: SetupTerminalDeps = {
   open: startAuthTerminal,
   headless: isHeadlessAuthHost,
   platform: process.platform,
+  refusal: trialSignInRefusal,
 };
 
 /**
@@ -52,13 +60,16 @@ function loginArguments(id: Exclude<SetupTerminal, 'bubblewrap' | 'agy'>, headle
 }
 
 /** The command line of one button, for a dashboard terminal. */
-async function commandOf(id: SetupTerminal, deps: SetupTerminalDeps): Promise<{ command: string } | { error: string }> {
+async function commandOf(id: SetupTerminal, deps: SetupTerminalDeps): Promise<{ command: string } | SetupTerminalError> {
   if (id === 'bubblewrap') {
+    if (isTrialProcess()) return { error: TRIAL_CANNOT_SHOW, inTrial: true };
     const command = await deps.bubblewrapCommand();
     return command === BUBBLEWRAP_GENERIC_STEP ? { error: `Overdeck does not know this system's package manager. Please ${command}.` } : { command };
   }
   const path = await deps.resolve(id);
   if (path === null) return { error: `${id} is not installed` };
+  const refused = await deps.refusal(id, path, { platform: deps.platform });
+  if (refused !== null) return { error: refused, inTrial: true };
   if (id === 'agy') {
     invalidateAntigravityServedModels();
     try {
@@ -76,7 +87,7 @@ export function signInCommandOf(
   id: SignInProgram,
   options: { headless: boolean },
   overrides: Partial<SetupTerminalDeps> = {},
-): Promise<{ command: string } | { error: string }> {
+): Promise<{ command: string } | SetupTerminalError> {
   return commandOf(id, { ...defaultDeps, ...overrides, headless: () => options.headless });
 }
 
@@ -87,7 +98,7 @@ const keepFailureOpen = (command: string): string =>
 export async function openSetupTerminal(
   id: SetupTerminal,
   overrides: Partial<SetupTerminalDeps> = {},
-): Promise<{ sessionName: string; cookie: string } | { error: string }> {
+): Promise<{ sessionName: string; cookie: string } | SetupTerminalError> {
   const deps = { ...defaultDeps, ...overrides };
   const result = await commandOf(id, deps);
   return 'error' in result ? result : deps.open(keepFailureOpen(result.command));

@@ -45,6 +45,7 @@ import type { AntigravityAuthSetting } from './config-yaml/schema.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { getOverdeckHome } from './paths.js';
 import { shellQuote } from './shell-quote.js';
+import { isSignInHiddenFromTrial } from './trial/shared-things.js';
 import { bashPathEntry } from './windows/git-bash.js';
 
 export type AntigravityAuthMethod = 'google-sign-in' | 'gemini-api-key' | 'agent-platform';
@@ -223,7 +224,8 @@ export function runAgyCommand(binaryPath: string, args: readonly string[], timeo
   });
 }
 
-function runAgyLoginStatus(binaryPath: string): Promise<boolean> {
+/** What agy itself says, now. A trial of the first day asks it for its words; `checkAgySignIn` is for everything else. */
+export function agySaysSignedIn(binaryPath: string): Promise<boolean> {
   // Exit code only: stdout names the account and is never parsed or stored (R1).
   return runAgyCommand(binaryPath, ['login', '--status'], AGY_STATUS_TIMEOUT_MS).then((result) => result.code === 0);
 }
@@ -232,13 +234,15 @@ function runAgyLoginStatus(binaryPath: string): Promise<boolean> {
  * Whether agy is signed in with Google: `true` only when `agy login --status` exits 0.
  * A missing binary, non-zero exit or timeout is `false`. Results are cached per binary
  * for `AGY_SIGN_IN_TTL_MS`, a `false` for `AGY_SIGNED_OUT_TTL_MS`; concurrent callers share one run. `fresh` re-runs it now.
+ * In a trial it is always `false`: the sign-in is the person's own, and a trial does not use it (PAN-8467).
  */
 export async function checkAgySignIn(options: { binaryPath?: string; fresh?: boolean } = {}): Promise<boolean> {
+  if (isSignInHiddenFromTrial('agy')) return false;
   const binaryPath = options.binaryPath ?? await resolveHarnessBinary('antigravity');
   if (!binaryPath) return false;
   const cached = signInCache.get(binaryPath);
   if (!options.fresh && cached && Date.now() - cached.at < cached.ttl) return cached.value;
-  const entry = { at: Date.now(), ttl: AGY_SIGN_IN_TTL_MS, value: runAgyLoginStatus(binaryPath) };
+  const entry = { at: Date.now(), ttl: AGY_SIGN_IN_TTL_MS, value: agySaysSignedIn(binaryPath) };
   signInCache.set(binaryPath, entry);
   if (!await entry.value) entry.ttl = AGY_SIGNED_OUT_TTL_MS;
   return entry.value;

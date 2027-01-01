@@ -168,6 +168,7 @@ import { mcpOAuthAdminRouteLayer } from './routes/mcp-oauth-admin.js'
 import { mcpPublicRouteLayer } from './routes/mcp-public.js';
 import { mcpRelayRouteLayer } from './routes/mcp-relay.js';
 import { remoteRequestGateLayer } from './remote-request-gate.js'
+import { trialGuardLayer } from './routes/trial-guard.js';
 import { linkedConversationProxyLayer } from './linked-conversation-proxy.js';
 import { publicMcpFunnelLayer } from './public-mcp-funnel.js';
 import { settingsRouteLayer } from './routes/settings.js'
@@ -524,6 +525,8 @@ export const makeRoutesLayer = Layer.mergeAll(
   channelCompressionLayer,
   // PAN-3762: global middleware; requires a credential for non-local /api and /events requests.
   remoteRequestGateLayer,
+  // PAN-8467: a trial of the first day refuses what acts on the whole computer.
+  trialGuardLayer,
   // PAN-4947 D-5: rate limit and audit public MCP requests through Tailscale Funnel.
   publicMcpFunnelLayer,
   // PAN-7396: what a person asks for with a non-GET request goes ahead of background network work.

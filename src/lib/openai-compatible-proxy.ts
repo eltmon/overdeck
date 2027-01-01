@@ -1,5 +1,8 @@
 import http from 'http';
 
+import { isTrialProcess } from './trial/identity.js';
+import { TRIAL_CANNOT_SHOW } from './trial/shared-things.js';
+
 const HOST = '127.0.0.1';
 /** The key proxy's loopback port; the browser navigation policy blocks it (PAN-6042 D-8). */
 export const OPENAI_COMPATIBLE_PROXY_PORT = 12436;
@@ -37,8 +40,12 @@ export function getProxyPathname(url: string | undefined): string {
   return new URL(url ?? '/', `http://${HOST}:${PORT}`).pathname;
 }
 
-/** Start the OpenAI-compatible proxy sidecar if it is not already running. */
+/**
+ * Start the OpenAI-compatible proxy sidecar if it is not already running. A trial would find the one of the person
+ * on this port, so it does not even ask (PAN-8467).
+ */
 export async function ensureOpenAICompatibleProxyRunning(): Promise<void> {
+  if (isTrialProcess()) throw new Error(TRIAL_CANNOT_SHOW);
   if (started && server?.listening) return;
   if (await isPortOpen()) {
     started = true;

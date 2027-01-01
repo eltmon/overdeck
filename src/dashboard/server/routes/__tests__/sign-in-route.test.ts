@@ -13,7 +13,7 @@ vi.stubEnv('OVERDECK_HOME', TEST_HOME);
 vi.stubEnv('OVERDECK_INTERNAL_TOKEN', 'sign-in-internal');
 vi.stubEnv('OVERDECK_DASHBOARD_SESSION_TOKEN', 'sign-in-session');
 
-const host = vi.hoisted(() => ({ headless: false, missing: false, commands: [] as string[], screens: new Map<string, string>() }));
+const host = vi.hoisted(() => ({ headless: false, missing: false, inTrial: false, commands: [] as string[], screens: new Map<string, string>() }));
 vi.mock('../../../../lib/harness-binary.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/harness-binary.js')>()),
   resolveExecutable: async (binary: string) => (host.missing ? null : `/opt/${binary}`),
@@ -25,6 +25,10 @@ vi.mock('../../../../lib/terminal-backends/dashboard-terminal.js', () => ({
   closeDashboardTerminal: async (name: string) => host.screens.delete(name),
   listDashboardTerminals: async () => [...host.screens.keys()],
   dashboardTerminalExists: async (name: string) => host.screens.has(name),
+}));
+vi.mock('../../../../lib/trial/identity.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/trial/identity.js')>()),
+  isTrialProcess: () => host.inTrial,
 }));
 vi.mock('node:dns/promises', () => ({ lookup: async () => ({ address: '127.0.0.1', family: 4 }) }));
 vi.mock('../codex-auth.js', async (importOriginal) => ({
@@ -75,7 +79,7 @@ beforeEach(() => {
   _setAgentIsolationEnabledForTests(false);
   from = HERE;
   getOverdeckDatabase().exec('DELETE FROM conversation_scheduled_messages; DELETE FROM conversations;');
-  Object.assign(host, { headless: false, missing: false, commands: [] });
+  Object.assign(host, { headless: false, missing: false, inTrial: false, commands: [] });
 });
 afterEach(async () => {
   await sharedSignIns().stopAll();
@@ -150,6 +154,16 @@ describe('Help', () => {
       const refused = await call('POST', HELP, { do: action });
       expect(refused).toMatchObject({ status: 409, json: { code: 'not-installed' } });
       expect(JSON.stringify(refused.json)).not.toMatch(/claude|\/opt/);
+    }
+    expect(host.commands).toEqual([]);
+  });
+
+  it('gives the words of a trial for a sign-in of the computer, and runs nothing (PAN-8467)', async () => {
+    host.inTrial = true;
+    for (const action of ['open', 'again', 'window']) {
+      expect(await call('POST', '/api/sign-in/agy', { do: action })).toMatchObject({
+        status: 409, json: { code: 'trial', error: 'A trial cannot show this step here.' },
+      });
     }
     expect(host.commands).toEqual([]);
   });

@@ -17,6 +17,7 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
+import { peerWords } from '../../../lib/trial/shared-things.js';
 import { jsonResponse } from '../http-helpers.js';
 import {
   RedeemLoginError,
@@ -66,7 +67,7 @@ const redeemRoute = HttpRouter.add(
       return jsonResponse({ error: 'idempotencyKey must be a UUID' }, { status: 400 });
     }
     if (!isPlanUsageServiceRunning() && !isPlanUsageFixtureMode()) {
-      return jsonResponse({ error: 'Plan usage runs on the primary dashboard only' }, { status: 409 });
+      return jsonResponse({ error: peerWords('Plan usage runs on the primary dashboard only') }, { status: 409 });
     }
     const attempt: RedeemAttempt = yield* Effect.promise(() => redeemCodexResetCredit(idempotencyKey).then(
       (result): RedeemAttempt => ({ ok: true, result }),

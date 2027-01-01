@@ -10,7 +10,7 @@
  * The body of a POST is `{ "do": "open" | "again" | "stop" | "window" }`, and every answer is a `SignInState`.
  * `window` adds `sessionName` and the one-time cookie that `/ws/terminal` wants, and needs `admin` at both
  * addresses, as `/api/prereqs/terminals/:id` does. 400 for another body, 404 for an unknown program or
- * conversation, 409 with `code` `not-waiting` or `not-installed`.
+ * conversation, 409 with `code` `not-waiting`, `not-installed` or `trial`, whose `error` is for the person.
  */
 import {
   isSignInProgram,
@@ -26,7 +26,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { readStartWait } from '../../../lib/overdeck/start-wait-registry.js';
 import { jsonResponse } from '../http-helpers.js';
-import { sharedSignIns, type SignInPlace } from '../services/setup-sign-in.js';
+import { sharedSignIns, type SignInPlace, type SignInRefusal } from '../services/setup-sign-in.js';
 import { isHeadlessAuthHost } from './codex-auth.js';
 import {
   credentialScopes,
@@ -50,7 +50,8 @@ interface Subject {
 
 const answerState = (state: SignInState): Answer => jsonResponse(state, { headers: NO_STORE });
 const refuse = (status: number, error: string, code?: string): Answer => jsonResponse({ error, ...(code ? { code } : {}) }, { status });
-const notInstalled = (): Answer => refuse(409, 'This sign-in cannot start on this computer yet', 'not-installed');
+const refusal = (result: SignInRefusal): Answer =>
+  result.refused === 'trial' ? refuse(409, result.words, 'trial') : refuse(409, 'This sign-in cannot start on this computer yet', 'not-installed');
 
 const subjectOfProgram = (program: string): Subject | Answer =>
   isSignInProgram(program) ? { program, conversation: null } : refuse(404, 'Unknown sign-in');
@@ -83,7 +84,7 @@ async function showWindow(request: Request, { program }: Subject): Promise<Answe
   if (!credential || !credentialScopes(credential).includes('admin')) return refuse(403, 'Only the operator can open a terminal window');
   const place = placeOf(request);
   const opened = await sharedSignIns().showWindow(program, place);
-  if ('refused' in opened) return notInstalled();
+  if ('refused' in opened) return refusal(opened);
   const body: SignInWindowState = { ...sharedSignIns().state(program, place), sessionName: opened.sessionName };
   return jsonResponse(body, { headers: { ...NO_STORE, 'Set-Cookie': opened.cookie } });
 }
@@ -99,7 +100,7 @@ async function act(request: Request, subject: Subject, action: SignInAction): Pr
       return answerState(signIns.state(program, place));
     }
     const result = await signIns[action](program, place, conversation);
-    return 'refused' in result ? notInstalled() : answerState(result);
+    return 'refused' in result ? refusal(result) : answerState(result);
   } catch {
     // The reason can hold the command or a path, so nobody gets it.
     console.error(`[sign-in] ${action} failed for ${program}`);

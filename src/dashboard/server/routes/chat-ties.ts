@@ -25,6 +25,7 @@ import { GOOGLE_CHAT_SPACE_ID_RE, SLACK_CHANNEL_ID_RE } from '../../../lib/confi
 import { conversationStoppedSince } from '../../../lib/overdeck/conversation-stop-marks.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { getConversationById, getConversationByName, isAgentConversationName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { peerWords } from '../../../lib/trial/shared-things.js';
 import { readTieAnswers, type TieAnswerRow } from '../services/chat-tie-resend.js';
 import { currentChatTies, type ChatTieRunner, type Resent } from '../services/chat-tie-runner.js';
 import { firstWords } from '../services/chat-tie-text.js';
@@ -141,7 +142,7 @@ async function isDirectMessage({ provider, installationId, place }: TiePlace): P
 
 /** The refusal of a write in a peer dashboard or while signed out, else the running ties. */
 function writable(): ChatTieRunner | HttpServerResponse.HttpServerResponse {
-  if (isPeerDashboardProcess()) return json({ error: 'Change this on the main dashboard', code: 'peer' }, 503);
+  if (isPeerDashboardProcess()) return json({ error: peerWords('Change this on the main dashboard'), code: 'peer' }, 503);
   return currentChatTies() ?? json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
 }
 
