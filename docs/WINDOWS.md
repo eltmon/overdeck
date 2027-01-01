@@ -167,6 +167,10 @@ The closes of the first start passed for both users in
 | with that dialog open | 0.4 s | 0.3 s |
 | at the end of the conversation | 0.4 s | 0.4 s |
 
+The sign-in without a window passed for both users in
+[run 53186627245](https://github.com/eltmon/overdeck/actions/runs/53186627245) of
+2027-01-01.
+
 Before attachments were repaired (#8238), the upload of the first message failed
 for both users with `500 {"error":"Invalid attachment path"}`, in
 [run 52868979587](https://github.com/eltmon/overdeck/actions/runs/52868979587) of
@@ -202,6 +206,11 @@ All steps passed in
 [run 52990256142](https://github.com/eltmon/overdeck/actions/runs/52990256142) of
 2026-12-31, 39 s after the start of the trial. The runner had Git and Node.js, its
 Microsoft Defender was not turned on, and nobody signed in.
+
+The sign-in without a window passed on Windows and macOS in
+[run 53190097849](https://github.com/eltmon/overdeck/actions/runs/53190097849) of
+2027-01-01. The Linux job of that run failed before its first step, because the
+trial called `ps`, which its container lacks.
 
 ## How long the install takes
 
