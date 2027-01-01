@@ -4,17 +4,17 @@
     "created": "2027-01-01T17:37:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7927: Accessibility review of the whole app",
-    "updated": "2027-01-01T17:38:17.760Z"
+    "updated": "2027-01-01T17:38:53.408Z"
   },
   "plan": {
     "id": "pan-7927",
     "title": "Accessibility review of the whole app: keyboard, screen reader, contrast in all themes, size, color alone",
-    "status": "proposed",
+    "status": "running",
     "uid": "a2f11f58-c5a1-4ce6-a55f-6cc1d9886155",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T17:37:56Z",
-    "updated": "2027-01-01T17:38:17.760Z",
+    "updated": "2027-01-01T17:38:53.408Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7927",
@@ -826,5 +826,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
