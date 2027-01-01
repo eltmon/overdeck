@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8200",
   "created": "2027-01-01T16:36:34.343Z",
-  "updated": "2027-01-01T17:21:40.640Z",
+  "updated": "2027-01-01T17:44:40.620Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,9 +38,18 @@
       "doneAt": "2027-01-01T17:21:39.704Z"
     },
     "phone": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8200",
-      "claimedAt": "2027-01-01T17:21:40.639Z"
+      "claimedAt": "2027-01-01T17:21:40.639Z",
+      "doneAt": "2027-01-01T17:44:40.619Z"
+    },
+    "phone.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:44:40.619Z"
+    },
+    "phone.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:44:40.619Z"
     }
   }
 }
