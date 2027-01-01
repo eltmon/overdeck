@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8405",
   "created": "2027-01-01T10:01:35.384Z",
-  "updated": "2027-01-01T10:07:47.722Z",
+  "updated": "2027-01-01T10:08:57.863Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -61,6 +61,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8405",
       "claimedAt": "2027-01-01T10:07:47.721Z"
+    },
+    "lark-groups-threads": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8405",
+      "claimedAt": "2027-01-01T10:08:57.863Z"
     }
   }
 }
