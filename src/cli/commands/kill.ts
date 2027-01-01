@@ -13,6 +13,7 @@ import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { appendOperatorInterventionEvent } from '../../lib/operator-interventions.js';
 import { AGENTS_DIR } from '../../lib/paths.js';
 import { isWorkerId } from '../../lib/agents/worker/ids.js';
+import { stillQueued } from '../../lib/agents/worker/queued.js';
 import { isFollowedHere, readRemoteStandIn } from '../../lib/agents/worker/remote-standin.js';
 import { callDashboard, errorText } from './dashboard-call.js';
 
@@ -129,6 +130,11 @@ export async function killCommand(id: string, options: KillOptions): Promise<voi
         // No agent of this computer ended, so the workspace's containers stay.
         console.log(await stopExternalRun(agentId));
       }
+      continue;
+    }
+    // It waits for a place at its target, so there is no process to end (PAN-8212).
+    if (isWorkerId(agentId) && !receipt && await stillQueued(agentId) && !getAgentState(agentId)) {
+      console.log(await stopExternalRun(agentId));
       continue;
     }
     // Remote (fly.io) agents persist remote-state.json, not state.json —

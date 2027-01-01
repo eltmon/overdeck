@@ -49,6 +49,7 @@ import {
 import { isAlive } from '../../../../lib/agents/liveness.js';
 import { readWorkerFacts, type WorkerWork } from '../../../../lib/agents/worker/facts.js';
 import { listWorkers } from '../../../../lib/agents/worker/list.js';
+import { stillQueued } from '../../../../lib/agents/worker/queued.js';
 import { latestWorkerReport, type WorkerReport } from '../../../../lib/agents/worker/report.js';
 import { endWithoutReport, WAIT_STARTUP_GRACE_MS, workerTranscriptPath } from '../../../../lib/agents/worker/wait.js';
 import { MatchRefusedError } from '../../../../lib/fleet/match-guard.js';
@@ -762,10 +763,10 @@ export function defaultManagedBotWorkSuperviseDeps(wakeChat: (chatId: string) =>
     },
     launchWorker: async (request) => (await import('./work-launch.js')).launchManagedBotWorker(request),
     findWorker: async (issueId, { id, task }) =>
-      (await listWorkers({ issueId, workId: id, parentId: `agent-${issueId.toLowerCase()}` })).find(({ facts }) => facts?.work?.task === task)?.id ?? null,
+      (await listWorkers({ issueId, workId: id, parentId: `agent-${issueId.toLowerCase()}` })).find(({ facts, queued }) => (facts ?? queued)?.work?.task === task)?.id ?? null,
     async worker(id) {
-      const [report, facts, end, { alive }] = await Promise.all([latestWorkerReport(id), readWorkerFacts(id), endWithoutReport(id), isAlive(id)]);
-      return { report, branch: facts?.branch ?? null, status: end ?? (alive ? 'running' : 'unknown') };
+      const [report, facts, end, { alive }, queued] = await Promise.all([latestWorkerReport(id), readWorkerFacts(id), endWithoutReport(id), isAlive(id), stillQueued(id)]);
+      return { report, branch: facts?.branch ?? null, status: queued ? 'running' : end ?? (alive ? 'running' : 'unknown') };
     },
     async stopWorker(id) {
       const [{ Effect }, { stopAgent }] = await Promise.all([import('effect'), import('../../../../lib/agents/termination.js')]);

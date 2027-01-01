@@ -9,6 +9,7 @@
  *   only win before that, so a canceled delegation never starts and a started one is never `canceled`.
  * - A change at a vendor with one owner (PAN-8213) keeps its whole chain here: `write` says at which account and for which
  *   owner, and `step` adds each question, decision, grant and result. `owner-route.ts` and the broker write them.
+ * - While every place at the target is taken, the row stays `queued` and `waits` says so (PAN-8212, `queue-admit.ts`).
  * - A report or a receipt finds the row by the worker id. The same one twice changes nothing.
  * - The same request again within an hour after it was refused goes on with the same row (`attempts`).
  *
@@ -268,6 +269,15 @@ function place(id: string | null, route: DelegationRoute | null, target: Delegat
   });
 }
 
+/** Every place at the target was taken, so it stands in line (PAN-8212, `queue-admit.ts`). Call it in the transaction that puts it there. */
+function waits(id: string | null, reason: string): void {
+  if (id === null) return;
+  quietly('record a wait', undefined, () => {
+    const now = Date.now();
+    delegationDatabase().prepare(`UPDATE delegation_log SET decisions = ${ADD_DECISION}, revision = revision + 1 WHERE id = ? AND state = 'queued'`).run(decision(now, 'waiting', 'target-busy', oneLine(reason, REASON_MAX)), id);
+  });
+}
+
 /** The policy that the brief goes out with (PAN-8209). Call it after `admit`: a delegation that was canceled sends none. */
 function governed(id: string | null, receipt: DelegationPolicyReceipt): void {
   if (id === null) return;
@@ -501,7 +511,7 @@ function receivedOverA2a(): string[] {
     .all<{ worker_id: string }>().map(({ worker_id: id }) => id);
 }
 
-export const ledgerLog = { open, place, governed, admit, write, step, launched, refuse, reported, ended, cancel, get, list, pages, textOf, settle, receivedOverA2a };
+export const ledgerLog = { open, place, waits, governed, admit, write, step, launched, refuse, reported, ended, cancel, get, list, pages, textOf, settle, receivedOverA2a };
 export type LedgerLog = typeof ledgerLog;
 
 /** Somebody canceled the delegation before it started. */

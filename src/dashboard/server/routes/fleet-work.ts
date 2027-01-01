@@ -45,7 +45,7 @@
  * `operator` for any other token, derived from the resolved credential, never
  * from a header.
  */
-import type { LoadSample } from '@overdeck/contracts';
+import type { DelegationQueueTicket, LoadSample } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
@@ -65,11 +65,13 @@ import { DelegationCanceledError, ledgerLog } from '../../../lib/fleet/log-ledge
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 import { requireNoCredential, VendorBoundaryError } from '../../../lib/fleet/owner-restrict.js';
 import { applyPolicy, briefFor, FleetPolicyError, policyRefusalResponse, type PolicySnapshot, receiptOf, requireAllowed } from '../../../lib/fleet/policy-apply.js';
+import type { QueueGrant } from '../../../lib/fleet/queue-admit.js';
 import { getProjectSync, resolveProjectFromIssue } from '../../../lib/projects.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
 import { jsonResponse } from '../http-helpers.js';
 import { actorForSender, SENDER_HEADER, tokenLinkActor } from '../linked-conversation-proxy.js';
+import { grantOf } from '../queue-grant.js';
 import type { FlySpawn } from '../services/fleet-fly-target.js';
 import { defaultFleetTargetDeps, type FleetTarget, type FleetTargetDeps, placeAuto, resolveTargetMachine } from '../services/fleet-target.js';
 import { currentLinkedConversationsSync } from '../services/linked-conversations-sync.js';
@@ -124,18 +126,20 @@ export interface FleetCaller {
   askedBy?: string;
   /** PAN-8211: the row of the door before this one in the delegation log; set by the self worker route only. */
   delegationId?: string | null;
+  /** PAN-8212: the credential that is looked at again when a worker here has to wait for a place. */
+  grant?: QueueGrant | null;
 }
 
 export function fleetCaller(credential: DashboardCredential | null, sender: string | undefined): FleetCaller | null {
   // PAN-4950 D-5: a connector acts as the operator within its own scopes, on this machine only.
-  if (credential?.kind === 'connector') return { actor: 'operator', ceiling: [...credential.scopes], mayCreateFly: false, viaToken: true, localOnly: true };
+  if (credential?.kind === 'connector') return { actor: 'operator', ceiling: [...credential.scopes], mayCreateFly: false, viaToken: true, localOnly: true, grant: grantOf(credential) };
   const mayCreateFly = credential !== null && credentialScopes(credential).includes('admin');
   if (credential?.kind === 'token') {
     const askedBy = tokenActor(credential);
-    return { actor: tokenLinkActor(credential), ceiling: credentialScopes(credential).filter((scope): scope is AccessTokenScope => scope !== 'admin') as AccessTokenScope[], mayCreateFly, viaToken: true, ...(askedBy === null ? {} : { askedBy }) };
+    return { actor: tokenLinkActor(credential), ceiling: credentialScopes(credential).filter((scope): scope is AccessTokenScope => scope !== 'admin') as AccessTokenScope[], mayCreateFly, viaToken: true, grant: grantOf(credential), ...(askedBy === null ? {} : { askedBy }) };
   }
   const actor = actorForSender(sender);
-  return actor === null ? null : { actor, mayCreateFly };
+  return actor === null ? null : { actor, mayCreateFly, grant: grantOf(credential) };
 }
 
 /** A work door gets this long to create the conversation or worker on the owner. */
@@ -287,7 +291,7 @@ export async function handleFleetConversation(raw: unknown, caller: FleetCaller,
 
 export interface FleetWorkerDeps extends FleetSpawnDeps {
   issueOrigin: (issueId: string) => Promise<{ gitOrigin: string | null; projectKey: string } | null>;
-  startLocal: (options: StartWorkerOptions) => Promise<{ id: string }>;
+  startLocal: (options: StartWorkerOptions) => Promise<{ id: string; queue?: DelegationQueueTicket }>;
   allocate: (issueId: string) => Promise<string>;
   writeStandIn: (localId: string, standIn: RemoteStandIn) => Promise<void>;
   dropStandIn: (localId: string) => Promise<void>;
@@ -350,8 +354,8 @@ async function placeWorker(
   ledgerLog.place(delegationId, target.self ? 'local' : 'machine', target.self ? null : { kind: 'machine', ...chosen }, [{ ...chosen, reason: null }, ...passedOver]);
   if (target.self) {
     try {
-      const { id } = await deps.startLocal({ ...worker, parentId, delegationId });
-      return jsonResponse({ id, machine: machineOf(target), reason: target.reason, remote: false });
+      const { id, queue } = await deps.startLocal({ ...worker, parentId, delegationId, ...(caller.grant ? { recheck: { grant: caller.grant } } : {}) });
+      return jsonResponse({ id, machine: machineOf(target), reason: target.reason, remote: false, ...(queue ? { queue } : {}) });
     } catch (error) {
       const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
       if (refusal) return jsonResponse(refusal.body, { status: refusal.status });
@@ -380,7 +384,8 @@ async function placeWorker(
   ledgerLog.governed(delegationId, receiptOf(policy, 'machine'));
   const { parentId: _ignored, ...door } = worker;
   const answer = await postWorkDoor(deps, target.link, '/api/machines/work/workers', { ...door, prompt: briefFor(policy, worker.prompt, 'machine'), gitOrigin, parentId }, caller);
-  const remoteId = (answer.json as { id?: unknown } | null)?.id;
+  // The line of that computer, when its workers are all busy. Its own limit holds there (PAN-8212).
+  const { id: remoteId, queue } = (answer.json ?? {}) as { id?: unknown; queue?: unknown };
   if (answer.status !== 200 || typeof remoteId !== 'string') {
     await deps.dropStandIn(localId).catch(() => undefined);
     const refusal = ownerRefusal(answer.status, answer.json, target.link, { thisLabel: await deps.thisLabel(), projectKey: null });
@@ -394,7 +399,7 @@ async function placeWorker(
     createdAt: deps.now().toISOString(), state: 'running', lastSeq: 0, lastSeenAt: null, lastAssistantMessage: null, idleAgeMs: null, unreachableSince: null,
   });
   deps.follow(localId);
-  return jsonResponse({ id: localId, machine: machineOf(target), reason: target.reason, remote: true });
+  return jsonResponse({ id: localId, machine: machineOf(target), reason: target.reason, remote: true, ...(queue ? { queue } : {}) });
 }
 
 export interface FleetIssueStartDeps<R> extends FleetWorkerDeps {

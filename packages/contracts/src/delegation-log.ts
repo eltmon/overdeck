@@ -120,12 +120,13 @@ export interface DelegationLogDetail {
 
 /**
  * One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker.
+ * `waiting`: every place at the target was taken, so it stands in line (PAN-8212).
  * The others belong to a change at a vendor with one owner (PAN-8213): `asked`, the operator has to decide; `decided`, a
  * person did; `granted`, the owner got the account for one step; `wrote`, how that step ended.
  */
 export interface DelegationDecision {
   readonly at: string
-  readonly kind: "admitted" | "refused" | "failed" | "canceled" | "asked" | "decided" | "granted" | "wrote"
+  readonly kind: "waiting" | "admitted" | "refused" | "failed" | "canceled" | "asked" | "decided" | "granted" | "wrote"
   readonly code: string | null
   readonly reason: string | null
   /** Who decided, as a role and never as a sign-in. Absent when Overdeck did. */

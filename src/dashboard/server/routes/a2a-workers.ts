@@ -25,13 +25,15 @@ import { listClientAgents } from '../../../lib/fleet/client-register.js';
 import { DelegationCanceledError } from '../../../lib/fleet/log-ledger.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 import { MatchRefusedError } from '../../../lib/fleet/match-guard.js';
-import { policyRefusalResponse, type PolicySnapshot } from '../../../lib/fleet/policy-apply.js';
+import { policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
+import { ticketText } from '../../../lib/fleet/queue-admit.js';
 import { contentDisposition, DOWNLOAD_CSP } from '../../../lib/http/download-headers.js';
 import { requireIssueProjectPath, requireStartableIssue } from '../../../lib/issue-home.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { IssueHomeMissingError } from '../../../lib/workspace-manager/issue-members.js';
 import { admissionManagedBotAuthority, type ManagedBotCaller } from '../services/managed-bots/authority-admission.js';
 import { jsonResponse } from '../http-helpers.js';
+import { grantOf } from '../queue-grant.js';
 import type { DashboardCredential } from './dashboard-auth.js';
 import type { SelfRouteResult } from './self-jobs.js';
 import { type SelfCallerDeps, selfCallerFromCredential, workerParentOf } from '../self-caller.js';
@@ -89,10 +91,11 @@ export async function handleA2aWorkerStart(
   overrides: A2aWorkerDeps = {},
   /** The row of the door before this one in the delegation log. */
   openedAs?: string | null,
-  /** Whether the agent may still get this work, for a request that was matched by capabilities (PAN-8208). */
-  confirm?: () => Promise<void>,
-  /** The policy that it was matched with (PAN-8209). */
-  policy?: PolicySnapshot,
+  /**
+   * For a request that was matched by capabilities (PAN-8208): whether the agent may still get this work, the policy that it was
+   * matched with (PAN-8209), and what is asked again when it has to wait for a place (PAN-8212).
+   */
+  matched: Pick<SendClientRequest, 'confirm' | 'policy' | 'recheck'> = {},
 ): Promise<SelfRouteResult> {
   const deps = { ...defaults, ...overrides };
   const bad = (error: string): SelfRouteResult => ({ status: 400, body: { error } });
@@ -108,7 +111,7 @@ export async function handleA2aWorkerStart(
 
   const caller = await deps.identify(credential);
   const delegationId = openedAs !== undefined ? openedAs : await openDelegation({ issueId, parentId, stranger: strangerOf(caller), task: prompt, a2a });
-  const run: A2aStart = { agentId: a2a, task: prompt, issueId, parentId, freshContext, delegationId, ...(name ? { name } : {}), ...(confirm ? { confirm } : {}), ...(policy ? { policy } : {}) };
+  const run: A2aStart = { agentId: a2a, task: prompt, issueId, parentId, freshContext, delegationId, ...(name ? { name } : {}), recheck: { grant: grantOf(credential) }, ...matched };
   return recordAnswer(delegationId, () => startA2aRun(caller, run, deps), (answer) => answer);
 }
 
@@ -128,13 +131,13 @@ async function startA2aRun(caller: ManagedBotCaller | null, run: A2aStart, deps:
   }
   try {
     deps.requireIssue(issueId);
-    const { id, agentId } = await deps.send({
+    const { id, agentId, queue } = await deps.send({
       ...run,
       caller: { kind: caller.principal.kind, id: caller.principal.id, source: caller.source },
       knownParentId: parentId !== null && deps.parentExists(parentId) ? parentId : null,
     });
-    emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Sent worker ${id} to the external agent ${agentId}`, issueId: issueId.toUpperCase(), details: JSON.stringify({ workerId: id }) });
-    return { status: 200, body: { id, a2a: agentId, state: 'waiting', message: `sent to ${agentId}, waiting` } };
+    emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: queue ? `Worker ${id} ${ticketText(queue)}` : `Sent worker ${id} to the external agent ${agentId}`, issueId: issueId.toUpperCase(), details: JSON.stringify({ workerId: id }) });
+    return { status: 200, body: { id, a2a: agentId, state: 'waiting', message: queue ? ticketText(queue) : `sent to ${agentId}, waiting`, ...(queue ? { queue } : {}) } };
   } catch (error) {
     const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return { status: refusal.status, body: { ...refusal.body } };
