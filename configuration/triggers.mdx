@@ -303,8 +303,14 @@ pan bot rule add ops --name "Red checks" --task "Find out why the checks fail." 
 | GitHub | One or more events, such as `review.changes-requested`, `check.failed`, `issue.labeled` or `pull-request.opened`, and the logins that can cause them. The repository must belong to the project of the rule. |
 | Webhook | An address of its own. Without names, everybody who has the address can start it. |
 | A connected chat | A message to Overdeck from people you name, such as `slack:U0123`. The approval of the chat comes first. |
+| New mail | The senders, or nobody for all. It needs an [account with **Read mail**](/configuration/mcp#accounts-and-apps-of-a-managed-bot) for this bot and project. Only mail with the labels you chose there counts. |
+| A meeting | Nothing. It starts some minutes before each meeting in the calendars you chose at the account with **Read calendars**. |
+| A connected app | An event of an app that is connected through Composio. You name the events at the account. |
 
-A branch filter means the branch of the pull request, not the one it goes to. An event without a branch does not pass it. Mail and calendars cannot start a rule.
+Overdeck looks for mail and meetings every two minutes, and only while a rule that is switched on waits for them. Mail that came before is not taken up. A named sender
+counts only when Gmail has proved the address.
+
+A branch filter means the branch of the pull request, not the one it goes to. An event without a branch does not pass it.
 
 For a webhook rule, save the rule first. Then make its address:
 

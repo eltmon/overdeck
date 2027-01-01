@@ -16,8 +16,8 @@ session of a bot and a worker it started cannot, and no grant is derived from an
 ## What exists and what does not
 
 - A rule lives on the computer that keeps the bot's profile. There is no remote write: a rule for a bot of a linked computer is made there.
-- Mail and calendars are named as sources without events, so no rule can wait for one. What takes them in later adds its events to
-  `MANAGED_BOT_RULE_EVENTS` and hands a `ManagedBotIncomingEvent` to `receive`.
+- Mail, meetings and events of Composio (`mail`, `calendar`, `app`) come from the accounts that the operator connected for the bot
+  ([Accounts and apps](apps.md)). Each names its bot and project in `place`, so it starts no rule of another one.
 - The schedules of conversations (`conversation-schedule-service.ts`) are as they were. A rule is not one of them.
 - The branch filter is about the head branch of a pull request, not its base.
 - The text of an event is dropped when its run begins. A run that is done again is told what the event was about, and that its text is gone.

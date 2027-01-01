@@ -2736,7 +2736,8 @@ Open **Bots** and click **Memory and tools** beside the bot. One search goes ove
   has an example with private and shared notes.
 - **Skills:** the names in the profile of the bot. The bot reads a skill when it needs it. It has no shell, so a step that runs a
   command does not work. A skill that this computer does not have is marked.
-- **Connected tools:** what the bot can do with an account, such as reading an issue.
+- **Connected tools:** what the bot can do with an account, such as reading an issue. **Accounts and apps** connects
+  [Google, an app or an MCP server of this computer](/configuration/mcp#accounts-and-apps-of-a-managed-bot) for this bot alone.
 - **What the bot is told:** the whole text a session starts with, in a chat with you alone or with other people.
 
 #### Let a bot use a connected tool
@@ -2765,6 +2766,6 @@ answer.
 | `The account was removed or has another sign-in now.` | Somebody renewed the key or removed the server. Click **Reconnect**, check the account, and allow the tool again. |
 | `tracker refused the sign-in of this account.` | Renew the key in the secrets file of the project, or under Skills → Skill packs. Then click **Load again**. |
 | `This tool is not the one you looked at any more.` | The server describes it in another way now. Load the list again and read it. |
-| **Servers a bot cannot use** | Each line says why. A server that is a program on this computer cannot be used by a bot. |
+| **Servers a bot cannot use** | Each line says why. A server of the project that is a program on this computer cannot be used here. Add it to Claude Code for all projects, and connect it under **Accounts and apps**. |
 
 The bot asks for a tool, and only you can allow it. Bo, who may ask the bot, cannot allow a tool and cannot approve a call.

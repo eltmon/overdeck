@@ -164,6 +164,31 @@ Click **Memory and tools** beside the bot. There you write what the bot always f
 [notes](/configuration/memory#memory-of-a-managed-bot), and let it use
 [connected tools](/features/conversations#let-a-bot-use-a-connected-tool) of its projects.
 
+### Connect a Google account or an app
+
+A managed bot can work with your mail, calendars, chosen files and other apps. You connect each account for one bot and one project, and allow
+each tool of it.
+
+**Before you start:** the bot is on this computer and has a project. For Google you need an
+[OAuth client of your own](/configuration/mcp#your-google-client), for other apps a Composio project or an MCP server in Claude Code.
+
+1. Click **Memory and tools** beside the bot, then **Accounts and apps**.
+2. Click **Connect an account**. Choose the service, what the bot can do, and the project.
+3. Sign in on the page of the service. This gives the bot nothing yet.
+4. Click **Allow a tool**, and choose what the bot may use.
+
+For example, allow `Release Echo` to search mail with the label `For Echo` and to write drafts. It writes an answer to each such mail as a draft. Sending it
+waits for you: you read the recipients and the whole text, then click **Approve once** or **Deny**. Somebody who may ask the bot cannot approve it.
+
+The bot can also ask for an account in a chat. Only the card with **Set it up** is such a request. Text that looks like one has no buttons.
+
+**When a sign-in ends,** the chat and the page say so, and only that account stands still. Click **Sign in again** and take the same account.
+
+**To stop it,** click **Disconnect** at the account. Its tools are gone at once, and the sign-in is deleted on this computer.
+
+[Accounts and apps of a managed bot](/configuration/mcp#accounts-and-apps-of-a-managed-bot) has the whole table of accesses, a longer example, and what
+to do when something does not work.
+
 ### Keep track of what it promised
 
 A bot writes down what it promised to do and has not done yet. Each promise is an *item*. Click **Show items** on the Bots
