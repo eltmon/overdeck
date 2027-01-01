@@ -1,18 +1,21 @@
 /**
- * PAN-2908 · C-SIMPLE §3.1.6 — simple-mode string catalog + banned-words lint.
+ * PAN-2908 · C-SIMPLE §3.1.6 — the plain string catalog + banned-words lint.
  *
- * Simple-mode UI copy must live in this catalog (or in userFacingState.ts) and
+ * The copy of Home and the words of an issue must live in this catalog (or in userFacingState.ts) and
  * must not contain internal jargon. The lint test
  * (src/lib/__tests__/simple-foundations.test.ts) scans both this catalog and
- * the simple components' source. Internal terms belong to Advanced mode only.
+ * the source of the plain components.
  */
 import { PLANNED_NOT_STARTED } from '../issueStateWords';
+
+/** The button of an issue whose agent got stuck, the same in the drawer, on Home and on the Board. */
+export const RECOVER_LABEL = 'Recover agent';
 
 /** The button of an issue whose review found problems, and the message that it sends to the agent. */
 export const FIX_FINDINGS_LABEL = 'Tell the agent to fix them';
 export const FIX_FINDINGS_MESSAGE = 'Please address the review findings and get this back to green.';
 
-/** Internal jargon that must never appear in simple-mode user-facing strings. */
+/** Internal jargon that must never appear in these user-facing strings. */
 export const BANNED_WORDS: RegExp[] = [
   /\bconvoy\b/i,
   /\bspecialists?\b/i,
@@ -39,7 +42,7 @@ export function findBannedWords(text: string): string[] {
 }
 
 /**
- * Simple-mode chrome strings (section titles, hints, empty states).
+ * Chrome strings of Home and set-up (section titles, hints, empty states).
  * State-specific labels live in ./userFacingState.ts and are linted too.
  */
 export const SIMPLE_STRINGS = {
@@ -54,6 +57,14 @@ export const SIMPLE_STRINGS = {
     chipNoProject: 'Not in a project',
     chipAddProject: 'Add a project…',
     nothingNeedsYou: 'Nothing needs you right now. Nice.',
+    // PAN-8034 — one project on Home. `{project}` is its name, `{n}` the number outside it.
+    nothingNeedsYouIn: 'Nothing in {project} needs you.',
+    nothingKnownNeedsYouIn: 'Nothing known in {project} needs you.',
+    oneWaitsOutside: '{n} more waits outside {project}.',
+    moreWaitOutside: '{n} more wait outside {project}.',
+    showAllProjects: 'Show all projects',
+    readingProjects: 'Reading your projects…',
+    projectChoice: 'Project shown on Home',
     quietEmpty: 'Nothing here yet.',
     everythingElseMoving: 'Everything else is moving on its own.',
     othersWaitingSub: 'Some work below is waiting to start or has hit a problem.',
@@ -69,6 +80,7 @@ export const SIMPLE_STRINGS = {
     sheetTitle: 'How can I help you?',
     statusNeedYou: 'need you',
     statusWorking: 'being worked on',
+    statusPaused: 'paused',
     statusReady: 'ready to merge',
     statusFinished: 'finished this week',
     readyWhenYouAreTitle: 'Ready when you are',
@@ -82,13 +94,9 @@ export const SIMPLE_STRINGS = {
     workingSheetSub: 'Nothing for you to answer. A row that hit a problem has a button to nudge it.',
     hitAProblem: 'Hit a problem',
     pausedByYou: 'Paused by you',
-    resume: 'Resume',
+    resume: 'Let agent continue',
     finishedThisWeekTitle: 'Finished this week',
     /** `{n}` is replaced by the number of hidden rows. */
-    showMore: 'Show {n} more',
-    showFewer: 'Show fewer',
-    allowOnce: 'Allow once',
-    fixThem: 'Tell it to fix them',
     welcome: 'Welcome to Overdeck.',
     firstProjectTitle: 'Add your first project',
     firstProjectBody: 'A project is a code folder or a GitHub repo. Agents work inside it, on their own branch, so your checkout stays untouched.',
@@ -117,10 +125,6 @@ export const SIMPLE_STRINGS = {
     // PAN-7797 — the issue's tabs in Overdeck's browser.
     browserTabsTitle: 'Open browser tabs',
     browserTabLabel: 'Browser tab',
-  },
-  mode: {
-    simple: 'Simple',
-    advanced: 'Advanced',
   },
   setup: {
     title: 'Get set up',

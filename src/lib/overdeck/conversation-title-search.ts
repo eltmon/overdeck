@@ -1,5 +1,6 @@
+import { normalizeHarnessName, type RuntimeName } from '@overdeck/contracts';
 import { queryTerms } from '../conversation-search/match-context.js';
-import type { TitleMatchedConversation } from '../conversation-search/group-hits.js';
+import { isExactTitle, type TitleMatchedConversation } from '../conversation-search/group-hits.js';
 import { getOverdeckDatabase } from './infra.js';
 import { isConversationStartedBy, type ConversationStartedBy } from './conversation-started-by.js';
 
@@ -9,7 +10,8 @@ const DEFAULT_LIMIT = 50;
 
 /** A title match plus who started the conversation (PAN-5849 D8). */
 export interface TitleSearchMatch extends TitleMatchedConversation {
-  startedBy: ConversationStartedBy;
+  harness: RuntimeName | null;
+  model: string | null;
   /** The starter's title (else name), for agent rows only. */
   startedFrom: string | null;
 }
@@ -37,6 +39,8 @@ interface TitleSearchRow {
   title: string;
   project_key: string | null;
   cwd: string;
+  harness: string | null;
+  model: string | null;
   archived_at: number | null;
   created_at: number;
   last_attached_at: number | null;
@@ -51,10 +55,13 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
 
   const likeClauses = terms.map(() => `lower(c.title) LIKE ? ESCAPE '\\'`).join(' AND ');
   const params = terms.map((term) => `%${escapeLikeTerm(term)}%`);
+  // Longer words first, so that no word is taken out of the middle of another.
+  const byLength = [...terms].sort((a, b) => b.length - a.length);
+  const withoutTerms = byLength.reduce((title) => `replace(${title}, ?, '')`, 'lower(c.title)');
 
   const rows = getOverdeckDatabase()
     .prepare(
-      `SELECT c.name, c.title, c.project_key, c.cwd, c.archived_at, c.created_at, c.last_attached_at,
+      `SELECT c.name, c.title, c.project_key, c.cwd, c.harness, c.model, c.archived_at, c.created_at, c.last_attached_at,
         c.started_by AS started_by, COALESCE(s.title, s.name) AS started_from,
         (SELECT cf.locator FROM conversation_files cf
           WHERE cf.conversation_id = c.id AND cf.harness = 'claude-code'
@@ -62,12 +69,13 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
        FROM conversations c
        LEFT JOIN conversations s ON s.id = COALESCE(c.started_by_conversation_id, c.parent_conversation_id, c.critic_of_conversation_id)
        WHERE c.title IS NOT NULL AND c.title <> ''
-         AND c.name NOT LIKE 'agent-%' AND c.name NOT LIKE 'planning-%' AND c.name NOT LIKE 'specialist-%'
+         AND c.name NOT LIKE 'agent-%' AND c.name NOT LIKE 'planning-%' AND c.name NOT LIKE 'specialist-%' AND c.name NOT LIKE 'mbot-%'
          AND ${likeClauses}
-       ORDER BY COALESCE(c.last_attached_at, c.created_at) DESC
+       ORDER BY ${withoutTerms} GLOB '*[a-z0-9]*' ASC, COALESCE(c.last_attached_at, c.created_at) DESC
        LIMIT ${SQL_CANDIDATE_LIMIT}`,
     )
-    .all(...params) as TitleSearchRow[];
+    // Titles with no other word than those of the query come first, however old they are (PAN-2649).
+    .all(...params, ...byLength) as TitleSearchRow[];
 
   const matches: TitleSearchMatch[] = [];
   for (const row of rows) {
@@ -81,10 +89,12 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
       sessionId: row.claude_session_id,
       cwd: row.cwd,
       lastActivityAt: toIso(row.last_attached_at ?? row.created_at),
+      harness: normalizeHarnessName(row.harness),
+      model: row.model,
       startedBy,
       startedFrom: startedBy === 'agent' ? row.started_from : null,
     });
-    if (matches.length >= limit) break;
   }
-  return matches;
+  // The sort keeps the order of equal rows, so this only takes exact titles to the front.
+  return matches.sort((a, b) => Number(isExactTitle(b.title, query)) - Number(isExactTitle(a.title, query))).slice(0, limit);
 }

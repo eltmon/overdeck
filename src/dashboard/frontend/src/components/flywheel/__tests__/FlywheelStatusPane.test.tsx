@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { FlywheelInFlightRow } from '@overdeck/contracts';
 
+import { FlywheelLaneBoard } from '../FlywheelLaneBoard';
 import { FlywheelStatusPane, freshnessLabel } from '../FlywheelStatusPane';
 import { formatDuration } from '../../../lib/flywheelApi';
 import { NOW, flywheelStatus } from './fixtures';
@@ -351,7 +352,7 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
         base.inFlight[1]!,
       ],
     });
-    render(<FlywheelStatusPane status={status} unreachable={false} nowMs={NOW} onNavigateIssue={onNavigateIssue} />);
+    render(<FlywheelLaneBoard layout="list" status={status} nowMs={NOW} onNavigateIssue={onNavigateIssue} />);
     const card = screen.getByTestId('flywheel-card-PAN-3964');
     expect(card).toHaveTextContent('Restore the Flywheel page');
     expect(card).toHaveTextContent('PR #4001');
@@ -371,30 +372,30 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
     }
 
     it('renders the title with the full text as its tooltip (ac1)', () => {
-      render(<FlywheelStatusPane status={rowStatus({ title: 'Fix the thing' })} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={rowStatus({ title: 'Fix the thing' })} nowMs={NOW} />);
       const title = screen.getByTestId('flywheel-title-PAN-1');
       expect(title).toHaveTextContent('Fix the thing');
       expect(title).toHaveAttribute('title', 'Fix the thing');
     });
 
     it('marks a row no tracker answered for (ac2)', () => {
-      render(<FlywheelStatusPane status={rowStatus({ trackerUnknown: true })} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={rowStatus({ trackerUnknown: true })} nowMs={NOW} />);
       expect(screen.getByTestId('flywheel-tracker-unknown-PAN-1')).toHaveTextContent('tracker unknown');
     });
 
     it('renders neither marker for a titleless row the tracker knows (ac3)', () => {
-      render(<FlywheelStatusPane status={rowStatus({})} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={rowStatus({})} nowMs={NOW} />);
       expect(screen.queryByTestId('flywheel-title-PAN-1')).toBeNull();
       expect(screen.queryByTestId('flywheel-tracker-unknown-PAN-1')).toBeNull();
     });
 
     it('marks a row that folds a strike workspace onto its base issue (PAN-4752)', () => {
-      render(<FlywheelStatusPane status={rowStatus({ strike: true })} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={rowStatus({ strike: true })} nowMs={NOW} />);
       expect(screen.getByTestId('flywheel-strike-PAN-1')).toHaveTextContent('strike');
     });
 
     it('renders no strike marker for a plain row (PAN-4752)', () => {
-      render(<FlywheelStatusPane status={rowStatus({})} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={rowStatus({})} nowMs={NOW} />);
       expect(screen.queryByTestId('flywheel-strike-PAN-1')).toBeNull();
     });
   });
@@ -409,28 +410,28 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
     }
 
     it('says no agent on a card nobody drives, and only that card (ac1)', () => {
-      render(<FlywheelStatusPane status={rowsStatus([{ liveAgents: 0 }, { liveAgents: 1 }])} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={rowsStatus([{ liveAgents: 0 }, { liveAgents: 1 }])} nowMs={NOW} />);
       expect(screen.getByTestId('flywheel-agentline-PAN-1')).toHaveTextContent('no agent');
       expect(screen.getByTestId('flywheel-agentline-PAN-2')).toHaveTextContent('1 live agent');
     });
 
     it('shows no blocker line on a card the server found no blocker for', () => {
-      render(<FlywheelStatusPane status={rowsStatus([{ state: 'in-review', liveAgents: 0, blocker: null }])} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={rowsStatus([{ state: 'in-review', liveAgents: 0, blocker: null }])} nowMs={NOW} />);
       expect(screen.queryByTestId('flywheel-blocker-PAN-1')).toBeNull();
     });
 
     it('marks the cards the loop named in its tick with the Flywheel owner (ac2)', () => {
-      render(<FlywheelStatusPane status={rowsStatus([{ inTick: true }, { inTick: false }])} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={rowsStatus([{ inTick: true }, { inTick: false }])} nowMs={NOW} />);
       expect(screen.getByTestId('flywheel-owner-PAN-1')).toHaveTextContent('Flywheel');
       expect(screen.queryByTestId('flywheel-owner-PAN-2')).toBeNull();
     });
 
-    it('exposes each card\'s attention so the reveal can scroll to it', () => {
-      render(<FlywheelStatusPane status={rowsStatus([{ attention: 'needs-you' }])} unreachable={false} nowMs={NOW} />);
+    it('exposes each card\'s attention', () => {
+      render(<FlywheelLaneBoard layout="list" status={rowsStatus([{ attention: 'needs-you' }])} nowMs={NOW} />);
       expect(screen.getByTestId('flywheel-card-PAN-1')).toHaveAttribute('data-attention', 'needs-you');
     });
 
-    it('heads the board with every in-flight card and the shipped count, whatever the source (D17)', () => {
+    it('heads the section with every in-flight card and the shipped count, whatever the source (D17)', () => {
       const { unmount } = render(
         <FlywheelStatusPane status={rowsStatus([{ inTick: true }, { inTick: false }], { inFlightSource: 'tick' })} unreachable={false} nowMs={NOW} />,
       );
@@ -454,7 +455,7 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
     }
 
     it('shows each card\'s agent role, model, and state (ac1)', () => {
-      render(<FlywheelStatusPane status={agentStatus()} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={agentStatus()} nowMs={NOW} />);
       expect(screen.getByTestId('flywheel-agentline-PAN-3964')).toHaveTextContent('work · claude-opus-5-5 · working');
       expect(screen.getByTestId('flywheel-agentline-PAN-3920')).toHaveTextContent('review · gpt-5.5 · blocked');
       expect(screen.queryByRole('region', { name: 'Live agents' })).toBeNull();
@@ -462,16 +463,27 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
 
     it('navigates to the issue from the card that shows the agent (ac2)', () => {
       const onNavigateIssue = vi.fn();
-      render(<FlywheelStatusPane status={agentStatus()} unreachable={false} nowMs={NOW} onNavigateIssue={onNavigateIssue} />);
+      render(<FlywheelLaneBoard layout="list" status={agentStatus()} nowMs={NOW} onNavigateIssue={onNavigateIssue} />);
       fireEvent.click(screen.getByTestId('flywheel-agentline-PAN-3920'));
       expect(onNavigateIssue).toHaveBeenCalledWith('PAN-3920');
     });
 
     it('says so plainly when nothing drives a card (ac3)', () => {
       const base = flywheelStatus();
-      render(<FlywheelStatusPane status={flywheelStatus({ inFlight: [{ ...base.inFlight[1]!, agent: null }] })} unreachable={false} nowMs={NOW} />);
+      render(<FlywheelLaneBoard layout="list" status={flywheelStatus({ inFlight: [{ ...base.inFlight[1]!, agent: null }] })} nowMs={NOW} />);
       expect(screen.getByTestId('flywheel-agentline-PAN-3920')).toHaveTextContent('no agent');
     });
+  });
+
+  it('shows the count and the link to the steps in Work, and no card (PAN-8035)', () => {
+    render(<FlywheelStatusPane status={flywheelStatus()} unreachable={false} nowMs={NOW} />);
+    expect(screen.getByRole('region', { name: 'In-flight issues' })).toHaveTextContent('2 in flight · 0 shipped today');
+    const link = screen.getByRole('link', { name: 'Show the steps in Work' });
+    expect(link).toHaveAttribute('href', '/work/board?show=flywheel');
+    fireEvent.click(link);
+    expect(window.location.pathname + window.location.search).toBe('/work/board?show=flywheel');
+    window.history.replaceState(null, '', '/');
+    expect(document.querySelector('[data-testid^="flywheel-card-"], [data-testid^="flywheel-lane-"]')).toBeNull();
   });
 
   describe('board composition (PAN-5283 WI-16)', () => {
@@ -487,7 +499,7 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
       render(<FlywheelStatusPane status={flywheelStatus({ health, shipped: { merges: [], events: [] } })} unreachable={false} nowMs={NOW} />);
       expect(screen.getByTestId('flywheel-health-strip')).toBeInTheDocument();
       expect(screen.getByTestId('flywheel-shipped-today')).toHaveTextContent('Nothing shipped yet today.');
-      expect(screen.getByTestId('flywheel-lane-board')).toBeInTheDocument();
+      expect(screen.queryByTestId('flywheel-lane-board')).toBeNull();
     });
   });
 

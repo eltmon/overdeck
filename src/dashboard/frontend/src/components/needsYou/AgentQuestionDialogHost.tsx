@@ -1,4 +1,4 @@
-/** PAN-7201: the question a Needs-you list without room for a card opens (the top bar's menu, the Loop). Mounted once in main.tsx. */
+/** PAN-7201: the question a Needs-you list without room for a card opens (the top bar's menu). Mounted once in main.tsx. */
 import { useEffect } from 'react';
 
 import { useAgentQuestionDialogStore } from '../../lib/agentQuestionDialogStore';

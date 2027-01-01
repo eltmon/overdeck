@@ -80,6 +80,8 @@ export interface PackManifest {
    * servers a known pack's entry declares, whatever its adapter (PAN-7837 D-5).
    */
   mcpServers?: Record<string, PackMcpServer>;
+  /** The files in `playbooks/` (PAN-8214). They count while the pack is on. */
+  playbooks?: string[];
 }
 
 /** An MCP server a pack declares that Overdeck applies (PAN-5165 D-2): remote https only, no ${} references. */
@@ -767,12 +769,14 @@ export async function readPackManifest(
     mcpServers[name] = { type: 'http', url: server.url, headers: {} };
   }
   const pluginName = typeof plugin?.['name'] === 'string' ? plugin['name'] : null;
+  const playbooks = npm ? [] : (await readdir(join(base, 'playbooks')).catch(() => [])).filter((name) => /\.ya?ml$/i.test(name)).sort();
   const manifest: PackManifest = {
     skills,
     capabilities,
     license: npm ? await snapshotLicense(base) : ((await readLicense(base, plugin)) ?? opts.licenseNote ?? null),
     pluginName,
     ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
+    ...(playbooks.length > 0 ? { playbooks } : {}),
   };
   return gstack ? { ...manifest, excluded: gstack.excluded } : manifest;
 }

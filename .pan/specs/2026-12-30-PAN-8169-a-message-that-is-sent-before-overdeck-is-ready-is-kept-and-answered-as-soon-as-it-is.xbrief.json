@@ -1,0 +1,752 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T19:16:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8169: A message that is sent before Overdeck is ready is kept, and answered as soon as it is",
+    "updated": "2026-12-30T19:30:09.509Z"
+  },
+  "plan": {
+    "id": "pan-8169",
+    "title": "A message that is sent before Overdeck is ready is kept, and answered as soon as it is",
+    "status": "running",
+    "uid": "5466ce2d-0fbb-4b61-bf3d-1a9b16fba6b1",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-30T19:16:00Z",
+    "updated": "2026-12-30T19:30:09.509Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8169",
+        "label": "PAN-8169",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "setup",
+      "first-run"
+    ],
+    "narratives": {
+      "Problem": "A message that is sent while a coding agent, a sign-in or a tool is missing is lost or shown as a failed start.",
+      "Proposal": "Store every first message before anything is launched, and let a server-side driver start the conversation and deliver its messages exactly once as soon as everything is there.",
+      "NonGoals": "- No new screens for the first start (PAN-8158)\n- No install or sign-in work for Windows or macOS (PAN-8132, PAN-8131); this issue only adds no platform branch\n- No change for lanes, workers, planning or work agents, forks and handoffs\n- No keeping of messages to conversations that already started or ended\n- No handling of a sign-in that expires during a conversation (PAN-7429)\n- No new sign-in check for OpenCode, Kimi Code, Muse, Prime Agent, ACP and omp\n- No change of the model or agent of a waiting conversation\n- No feature flag, environment variable or setting for this behavior\n- No second message store and no new HTTP route\n- No idempotency key for a create request whose answer was lost"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Kept messages reuse the scheduled-messages table",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Every new conversation takes the kept path, also when all is ready",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Several kept messages go out as one first message, joined in order",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "When delivery cannot be proven, the message stays with Try again and is not sent again",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Sending to a missing agent starts its install, except on a metered link",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Try again uses the resume route",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "An agent's message to a waiting conversation is refused as retryable",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "No idempotency key for create",
+        "rationale": "The issue names two windows and crashes; two windows on one conversation are covered by PRD D-2, and a lost create answer is a different problem"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One contract: a message that is stored but not started, or started without the crash rule, loses or doubles messages. The file count comes from the one-line guards at every place that ends or launches a conversation and from their tests; no part can ship alone.",
+      "expectedBehaviors": [
+        {
+          "id": "kept-and-visible",
+          "expected": "A message sent while the coding agent, the sign-in or a tool is missing stays in its conversation with one plain line about what Overdeck does now.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the conversation shows it with one plain line about what Overdeck is doing right now"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-conversation-ui",
+            "criterion": "waiting-conversation-ui.ac1"
+          }
+        },
+        {
+          "id": "one-thing-to-do",
+          "expected": "When only the person can go on, the line has a button for it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the one thing that the person has to do"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-conversation-ui",
+            "criterion": "waiting-conversation-ui.ac1"
+          }
+        },
+        {
+          "id": "goes-by-itself",
+          "expected": "When everything is there, the message goes out without a click.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When everything is there, the message goes out"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-driver",
+            "criterion": "start-driver.ac1"
+          }
+        },
+        {
+          "id": "exactly-once",
+          "expected": "It arrives once, also after a crash or restart at any step, and with two windows open.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "exactly once"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-driver",
+            "criterion": "start-driver.ac2"
+          }
+        },
+        {
+          "id": "change-cancel-add",
+          "expected": "While it waits, the person can change it, cancel it or add more messages, and the order stays.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "several messages keep their order"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-driver",
+            "criterion": "start-driver.ac5"
+          }
+        },
+        {
+          "id": "failure-keeps-message",
+          "expected": "When set-up fails for good, the message stays, with Try again, and without Spawn failed, a command or the name of an internal part.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the set-up fails for good, the message stays"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-conversation-ui",
+            "criterion": "waiting-conversation-ui.ac3"
+          }
+        },
+        {
+          "id": "agent-check-first",
+          "expected": "A missing agent is what the person reads about.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the check for the coding agent comes before the check for the approval hook"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "kept-message-store",
+            "criterion": "kept-message-store.ac5"
+          }
+        },
+        {
+          "id": "every-agent",
+          "expected": "The same holds for every agent.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "every supported coding agent, not only Claude Code"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-driver",
+            "criterion": "start-driver.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "attempt token",
+          "owner": "start-driver",
+          "check": "kept-start-crash.test.ts runs an old and a new driver on one database; only the new token writes and one message arrives"
+        },
+        {
+          "interface": "start wait payload",
+          "owner": "waiting-conversation-ui",
+          "check": "StartWaitNotice.test.tsx renders every action kind of the contract type with the line of the text table"
+        },
+        {
+          "interface": "kept message row",
+          "owner": "waiting-conversation-ui",
+          "check": "The Playwright spec adds a message with forStart on a waiting conversation and sees the stored row in a second page"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8169-a-message-that-is-sent-before-overdeck-is-ready-is-kept-and-answered-as-soon-as-it-is.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "kept-message-store",
+        "title": "Kept messages live in the database, and nothing ends or launches a waiting conversation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:16:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8169",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/conversation-lifecycle-rows.ts",
+            "src/lib/overdeck/conversation-scheduled-messages.ts",
+            "src/lib/overdeck/scheduled-message-delivery.ts",
+            "src/lib/overdeck/kept-start.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-pi-readiness.ts",
+            "src/lib/overdeck/conversation-restart-all.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/dashboard/server/services/conversation-lifecycle.ts",
+            "src/dashboard/server/services/conversation-row-repair.ts",
+            "src/dashboard/server/routes/conversation-scheduled-messages.ts",
+            "src/lib/harness-resolve.ts",
+            "src/lib/overdeck/__tests__/kept-start.test.ts",
+            "src/lib/overdeck/__tests__/conversation-scheduled-messages.test.ts",
+            "src/lib/overdeck/__tests__/conversation-lifecycle-rows.test.ts",
+            "src/lib/overdeck/__tests__/conversation-runtime-launch.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-row-repair.test.ts",
+            "src/dashboard/server/routes/__tests__/conversation-scheduled-messages-route.test.ts",
+            "src/lib/__tests__/harness-resolve.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/kept-start.test.ts src/lib/overdeck/__tests__/conversation-scheduled-messages.test.ts src/lib/overdeck/__tests__/conversation-lifecycle-rows.test.ts src/lib/overdeck/__tests__/conversation-runtime-launch.test.ts src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts src/dashboard/server/services/__tests__/conversation-row-repair.test.ts src/dashboard/server/routes/__tests__/conversation-scheduled-messages-route.test.ts src/lib/__tests__/harness-resolve.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "All eight named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "start-driver",
+            "waiting-conversation-ui"
+          ],
+          "owns": [
+            "store, change, cancel and order kept messages",
+            "keep pollers and doors away from waiting conversations"
+          ],
+          "excludes": [
+            "launch a waiting conversation and deliver its messages"
+          ],
+          "interfaces": [
+            {
+              "name": "attempt token",
+              "expects": "awaiting_start is NULL, waiting, failed or an attempt token; every write of an attempt names its token and writes nothing when the token was replaced"
+            },
+            {
+              "name": "kept message row",
+              "expects": "a kept message is a conversation_scheduled_messages row with reset_source 'start'; POST scheduled-messages with forStart: true adds one or answers 409 already-started"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8169.md: add the awaiting_start column, the start rows, the kept-start.ts transitions and the door changes; create keeps launching as today until start-driver."
+        },
+        "items": [
+          {
+            "id": "kept-message-store.ac1",
+            "title": "Given a new conversation with a message, when createKeptConversation commits, then the database holds the row with awaiting_start 'waiting' and one pending start row; when either insert throws, it holds neither",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-message-store.ac2",
+            "title": "Given an attempt whose token was replaced, or whose conversation was stopped or archived, when it calls claim, finish, release or fail, then nothing changes in the database and ownsStartAttempt returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-message-store.ac3",
+            "title": "Given a waiting conversation, when the lifecycle poller, the boot repair and the scheduled-message tick run one hour after its creation, then it stays active, its message stays pending and no session is launched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-message-store.ac4",
+            "title": "Given a waiting conversation, when the operator sends a second message through the message door or with forStart, then the server returns 2xx and persists it after the first; an agent's message returns 409 with retryable, and a conversation that already started returns 409 already-started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-message-store.ac5",
+            "title": "Given no Claude Code and no approval hook, when a conversation launches, then the error names the missing agent and not the hook; and resolveHarness with deferReadiness returns the picked harness when its program is missing, still falls back to Claude Code where it does so today, and finds the program once it is installed without a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-readiness",
+        "title": "Overdeck knows what a conversation still needs, says it in one line and installs what it can",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:16:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8169",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/start-wait.ts",
+            "packages/contracts/src/index.ts",
+            "src/lib/overdeck/start-readiness.ts",
+            "src/lib/coding-agent-readiness.ts",
+            "src/lib/setup-installer.ts",
+            "src/lib/workspace-manager/worktree-ops.ts",
+            "src/lib/overdeck/__tests__/start-readiness.test.ts",
+            "tests/unit/lib/workspace-manager/pretrust-directory.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/start-readiness.test.ts tests/unit/lib/workspace-manager/pretrust-directory.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-8",
+            "NFR-2"
+          ],
+          "owns": [
+            "decide what is missing and the text for it"
+          ],
+          "interfaces": [
+            {
+              "name": "start wait payload",
+              "expects": "conversation row field startWait: null, or { state: starting|working|needs-you|failed, line, action } as typed in packages/contracts/src/start-wait.ts"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8169.md: add the start-wait contract, checkStartReadiness with its table of 11 harnesses and its texts, and the onboarding key."
+        },
+        "items": [
+          {
+            "id": "start-readiness.ac1",
+            "title": "Given each of the 11 harnesses with its program missing, when checkStartReadiness runs, then it returns the line and the button of the text table and starts the install only where Overdeck can install the agent, automatic installs are allowed and the link is not metered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-readiness.ac2",
+            "title": "Given a missing agent, missing tools and a missing sign-in together, when checkStartReadiness runs, then it returns the agent's line first and both installs run at the same time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-readiness.ac3",
+            "title": "Given claude auth status returns JSON with loggedIn false, then checkStartReadiness returns needs-you with the Sign in to Claude action; given it times out, exits without JSON or says true, then it returns ready",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-readiness.ac4",
+            "title": "Given any gap of the text table, then the returned line contains no command and none of the names Herdr, tmux, jq, Node.js or hook",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-readiness.ac5",
+            "title": "Given a home folder without a Claude Code configuration, or with a cached trust entry, when Overdeck prepares a launch, then ~/.claude.json persists hasCompletedOnboarding true and keeps its other keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-driver",
+        "title": "A waiting conversation starts by itself and delivers its messages exactly once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:16:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8169",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/kept-start-driver.ts",
+            "src/lib/overdeck/kept-start-evidence.ts",
+            "src/lib/overdeck/start-wait-registry.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/dashboard/server/services/kept-start-service.ts",
+            "src/dashboard/server/main.ts",
+            "src/lib/overdeck/__tests__/kept-start-driver.test.ts",
+            "src/lib/overdeck/__tests__/kept-start-crash.test.ts",
+            "src/lib/overdeck/__tests__/kept-start-evidence.test.ts",
+            "src/lib/overdeck/__tests__/conversation-runtime-start.test.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/kept-start-driver.test.ts src/lib/overdeck/__tests__/kept-start-crash.test.ts src/lib/overdeck/__tests__/kept-start-evidence.test.ts src/lib/overdeck/__tests__/conversation-runtime-start.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npx vitest run src/lib/overdeck/__tests__/conversation-create-draft.test.ts src/lib/overdeck/__tests__/conversation-create-started-by.test.ts tests/unit/lib/overdeck/conversation-runtime-shutdown-refusal.test.ts src/lib/__tests__/gemini-antigravity-starts.test.ts"
+          ],
+          "expected_outputs": [
+            "All named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "waiting-conversation-ui",
+            "clean-machine-and-docs"
+          ],
+          "acJustification": "The proof for each harness is its own criterion, because review would otherwise accept evidence that works only for Claude Code.",
+          "owns": [
+            "launch a waiting conversation and deliver its messages"
+          ],
+          "excludes": [
+            "decide what is missing and the text for it"
+          ],
+          "interfaces": [
+            {
+              "name": "attempt token",
+              "expects": "awaiting_start is NULL, waiting, failed or an attempt token; every write of an attempt names its token and writes nothing when the token was replaced"
+            },
+            {
+              "name": "start wait payload",
+              "expects": "conversation row field startWait: null, or { state: starting|working|needs-you|failed, line, action } as typed in packages/contracts/src/start-wait.ts"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8169.md: build the driver, the transcript evidence and the service, and make create store first and wake the driver."
+        },
+        "items": [
+          {
+            "id": "start-driver.ac1",
+            "title": "Given a missing agent, when its install succeeds, or a person signs in after ten minutes, then the driver spawns the session without a click, within 5 seconds after the install and within 30 seconds after the sign-in, and sends the messages in order; without a sign-in it spawns nothing and the messages stay pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac2",
+            "title": "Given the driver is killed after any step of an attempt and a new one starts on the same database, then the transcript holds each message exactly once, also when the old driver is still alive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac3",
+            "title": "Given a claimed message and a transcript that cannot be read or holds other user rows, when the attempt is settled, then nothing is sent again, the message stays and the row returns the retry action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac4",
+            "title": "Given the transcript fixture of each of the 11 harnesses with the first message in it, when the evidence is read, then it returns delivered; a harness whose format cannot prove it is named in the test with its reason and returns unknown, never absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac5",
+            "title": "Given the person edits, cancels or adds a message while the download runs, then the delivery contains the changed text, not the cancelled one, and the added one last; when all are cancelled the conversation starts empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac6",
+            "title": "Given a launch that fails three times with everything ready, then the conversation returns state failed with its messages still pending, and one Try again or one new message starts a new attempt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "waiting-conversation-ui",
+        "title": "The conversation shows its kept messages, one line and one button",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:16:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8169",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/StartWaitNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/chat/scheduledMessages.ts",
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/ScheduledMessageRow.tsx",
+            "src/dashboard/frontend/src/components/chat/useFirstMessage.ts",
+            "src/dashboard/frontend/src/components/chat/sessionStartSignal.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationStatus.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.tsx",
+            "src/dashboard/frontend/tests/pan-8169-kept-start.spec.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/StartWaitNotice.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.schedule.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ScheduledMessageRow.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/useFirstMessage.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts",
+            "src/dashboard/frontend/src/components/chat/sessionStartSignal.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run src/components/chat/__tests__/StartWaitNotice.test.tsx src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx src/components/chat/__tests__/ComposerFooter.schedule.test.tsx src/components/chat/__tests__/ScheduledMessageRow.test.tsx src/components/chat/__tests__/useFirstMessage.test.tsx src/components/CommandDeck/__tests__/conversationStatus.test.ts src/components/chat/sessionStartSignal.test.ts src/components/issue-view/IssueMessageDock.test.tsx"
+          ],
+          "expected_outputs": [
+            "All eight named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "owns": [
+            "show what a waiting conversation needs"
+          ],
+          "interfaces": [
+            {
+              "name": "start wait payload",
+              "expects": "conversation row field startWait: null, or { state: starting|working|needs-you|failed, line, action } as typed in packages/contracts/src/start-wait.ts"
+            },
+            {
+              "name": "kept message row",
+              "expects": "a kept message is a conversation_scheduled_messages row with reset_source 'start'; POST scheduled-messages with forStart: true adds one or answers 409 already-started"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8169.md: render startWait and the kept rows, keep the composer usable, and drop the failed-start views for these rows."
+        },
+        "items": [
+          {
+            "id": "waiting-conversation-ui.ac1",
+            "title": "Given a row with startWait, when the conversation opens, then it renders the kept messages, the line and exactly one button for a tool, a sign-in, a settings page or Try again, and no button when the action is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-conversation-ui.ac2",
+            "title": "Given a waiting conversation, when the person edits, cancels or adds a message, then the list shows the change in order; a send that is answered 409 already-started goes out through the ordinary send",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-conversation-ui.ac3",
+            "title": "Given a waiting conversation with a spawnError, or one that is older than ten minutes, then neither the conversation nor its list row renders Spawn failed, Failed to start or an ended text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-conversation-ui.ac4",
+            "title": "Given a kept first message that was edited or cancelled, when the page reloads, then the browser copy of the old text is not shown again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-conversation-ui.ac5",
+            "title": "Given two isolated browser pages on one waiting conversation, when one adds a message, then the other renders it, and after the start each message shows once in both (Playwright spec tests/pan-8169-kept-start.spec.ts, its own isolated dashboard)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clean-machine-and-docs",
+        "title": "The clean-machine check proves it, and the docs explain it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T19:16:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8169",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/clean-machine-smoke/in-container.mjs",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/MANAGED-TOOLS.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-8169.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/clean-machine-smoke/in-container.mjs",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The script parses",
+            "The docs lint ends without errors",
+            "The CI job clean-machine-linux is green on the pull request"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8169.md: extend the clean-machine script, and write the four doc files."
+        },
+        "items": [
+          {
+            "id": "clean-machine-and-docs.ac1",
+            "title": "Given a machine without tools, when the script creates a conversation before the tools are there, then the conversation list returns the installing line, and after the tools the Sign in to Claude action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clean-machine-and-docs.ac2",
+            "title": "Given two kept messages and a dashboard that is killed with SIGKILL and started again, when the fake agent is signed in, then its transcript holds each text exactly once and in order, else the script exits with an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clean-machine-and-docs.ac3",
+            "title": "features/conversations.mdx and docs/MANAGED-TOOLS.md explain that a message sent before set-up is finished waits, how to change or cancel it, and that sending installs the agent; docs/DASHBOARD-ARCHITECTURE.md lists the awaiting_start states and the crash rule; changelog.d/pan-8169.md produces one New and one Fixed entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "kept-message-store",
+        "to": "start-driver",
+        "type": "blocks"
+      },
+      {
+        "from": "start-readiness",
+        "to": "start-driver",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-message-store",
+        "to": "waiting-conversation-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "start-readiness",
+        "to": "waiting-conversation-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "start-driver",
+        "to": "waiting-conversation-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "start-driver",
+        "to": "clean-machine-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

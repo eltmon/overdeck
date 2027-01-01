@@ -3,7 +3,8 @@
  * A socket's role decides which frames it may send; `decodeFrame` takes that role.
  *
  * Input is untrusted. Binary frames, strings over 64 KiB, non-JSON, non-objects, unknown types
- * and wrong field types are all `bad_frame`. Each frame is rebuilt from its known keys only, so an
+ * and wrong field types are all `bad_frame`. Only a machine's `upload` call for Google Chat may be larger
+ * (PAN-8250), because it carries a piece of a file. Each frame is rebuilt from its known keys only, so an
  * unlisted field is never stored or forwarded.
  */
 import { ACTIVITY_COUNT_MAX, CONNECT_PROTOCOL_VERSION, PREFS_BOX_MAX_CHARS, PUSH_SEALED_MAX_CHARS } from '../../../packages/contracts/src/connect.ts';
@@ -14,6 +15,8 @@ import { chatCallOf } from './integrations/google-chat-call.ts';
 
 /** 64 KiB, counted in UTF-16 code units (`string.length`). */
 export const MAX_FRAME_CHARS = 65_536;
+/** PAN-8250: a frame with a piece of a file: 349,528 characters of base64, a name, a ticket and the ids. */
+export const MAX_UPLOAD_FRAME_CHARS = 360_000;
 export const MAX_LABEL_CHARS = 64;
 export const MAX_ENDPOINTS = 16;
 export const MAX_ENDPOINT_URL_CHARS = 256;
@@ -385,16 +388,22 @@ function buildClient(obj: Obj): ClientToDirectoryFrame {
   }
 }
 
+/** The one frame that may be longer than MAX_FRAME_CHARS. */
+function isUpload(obj: Obj): boolean {
+  return obj['type'] === 'integration-chat' && isObject(obj['call']) && obj['call']['op'] === 'upload';
+}
+
 /** Size, JSON and object checks shared by every role; `null` means `bad_frame`. */
-function parse(raw: string | ArrayBuffer): Obj | null {
-  if (typeof raw !== 'string' || raw.length > MAX_FRAME_CHARS) return null;
+function parse(raw: string | ArrayBuffer, role: SocketRole | null): Obj | null {
+  if (typeof raw !== 'string' || raw.length > (role === 'machine' ? MAX_UPLOAD_FRAME_CHARS : MAX_FRAME_CHARS)) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
     return null;
   }
-  return isObject(parsed) ? parsed : null;
+  if (!isObject(parsed)) return null;
+  return raw.length <= MAX_FRAME_CHARS || isUpload(parsed) ? parsed : null;
 }
 
 /** Runs a builder, mapping its throws to a decode failure. */
@@ -414,7 +423,7 @@ function attempt<T>(builder: () => T): { ok: true; frame: T } | { ok: false; rea
  * machine and any other first frame keeps today's `hello required` close.
  */
 export function decodeFrame(raw: string | ArrayBuffer, role: SocketRole | null): FrameDecodeResult {
-  const obj = parse(raw);
+  const obj = parse(raw, role);
   if (obj === null) return { ok: false, reason: 'bad_frame' };
   const asClient = role === 'client' || (role === null && obj['type'] === 'hello-client');
   if (asClient) {
@@ -426,7 +435,7 @@ export function decodeFrame(raw: string | ArrayBuffer, role: SocketRole | null):
 }
 
 export function decodeMachineFrame(raw: string | ArrayBuffer): DecodeResult {
-  const obj = parse(raw);
+  const obj = parse(raw, 'machine');
   if (obj === null) return { ok: false, reason: 'bad_frame' };
   return attempt(() => build(obj));
 }

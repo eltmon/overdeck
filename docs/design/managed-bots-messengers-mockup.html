@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- PAN-8195 WI-3: clickable mockup of the Telegram and Discord bots on "Connected accounts": check a token, connect it, link yourself, test, invite, revoke.
+     Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up. ?state=empty | error | offline | webhook. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram and Discord bots mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--success:#166534;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:12px 0 0}h2{font-size:15px;font-weight:500;margin:0}p{margin:4px 0 0}.muted{color:var(--muted-foreground);font-size:12px}
+section{margin-top:24px}ul{border:1px solid var(--border);border-radius:var(--radius);margin:8px 0 0;padding:0;list-style:none}li{padding:12px 16px;border-top:1px solid var(--border)}li:first-child{border-top:0}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}input,select,textarea{width:100%}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+form,.panel{border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:8px}label{display:block;margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font:12px/1.5 ui-monospace,monospace}
+ins{display:block;color:var(--success);text-decoration:none}del{display:block;color:var(--destructive);text-decoration:none}ins::before{content:"+ "}del::before{content:"− "}.err{color:var(--destructive)}
+.badge{border:1px solid var(--border);border-radius:var(--radius);padding:0 6px;font-size:12px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.b{font-weight:500}
+@media(max-width:560px){main{padding:20px 16px}button,select,input{min-height:44px}}
+dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;margin:8px 0 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}h3{font-size:13px;font-weight:500;margin:16px 0 0}
+.check{display:flex;gap:8px;align-items:center}.check input{width:auto;min-height:0}fieldset{border:0;padding:0;margin:12px 0 0}legend{font-weight:500;padding:0}
+code{font:12px ui-monospace,monospace;overflow-wrap:anywhere}
+</style></head><body><main id="main"></main>
+<script>
+const mode=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s);let page='list',at=null,notice='',checked=null,code=null,renew=false;
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(Boolean));return e},p=(t,c='')=>el('p',{textContent:t,className:c});
+const btn=(t,l,f,c='')=>{const b=el('button',{textContent:t,className:c,onclick:f,type:'button'});b.setAttribute('aria-label',l);return b};
+const facts=(list)=>{const d=el('dl');for(const [n,v] of list)d.append(el('dt',{textContent:n}),el('dd',{},v));return d};
+const bot=(s,name,u,more={})=>({s,name,u,owner:null,people:[],roles:[],problem:null,bots:'None yet',...more});
+let bots=mode==='empty'?[]:[bot('Telegram','Desk helper','@desk_helper_bot',{owner:'Ada',people:['Grace'],bots:'Ops'}),bot('Discord','Lab helper','@lab-helper',{problem:'Needs a new token',roles:['@Team (Lab)']})];
+const CHECKS={Telegram:['Read direct messages and answer them','Can be added to groups','In groups it gets only mentions, commands and replies to it'],Discord:['Read direct messages and answer them','In servers it reads only messages that mention it','Only you can add it to a server']};
+const go=(to,bot=null,say='')=>{page=to;at=bot;notice=say;checked=code=null;renew=false;draw();($('h1'))?.focus()};
+const field=(l,c,h)=>el('div',{},el('label',{},l,c),h&&p(h,'muted'));
+function tokenForm(was){const service=el('select',{},...['Telegram','Discord'].map((t)=>el('option',{textContent:t}))),token=el('input',{type:'password',required:true,autocomplete:'off'}),steps=p('','muted'),shown=el('div');if(was)service.value=was.s;
+ const fill=()=>{checked=null;shown.replaceChildren();steps.textContent=service.value==='Telegram'?'In Telegram, write /newbot to @BotFather. It gives you the token.':'In the Discord Developer Portal, make an application, open Bot and press Reset Token.'};service.onchange=fill;token.oninput=()=>shown.replaceChildren();fill();
+ const look=()=>{const s=service.value,b=was??bot(s,s==='Telegram'?'New helper':'New lab helper',s==='Telegram'?'@new_helper_bot':'@new-lab-helper'),box=mode==='webhook'&&el('input',{type:'checkbox',required:true});
+  shown.replaceChildren(el('div',{className:'panel'},p('Nothing was changed yet. This token belongs to:','muted'),p(`${b.name} (${b.u}) in ${s}`,'b'),el('ul',{},...CHECKS[s].map((t)=>el('li',{textContent:`OK: ${t}`}))),box&&p(`${s} sends the messages of this bot to bots.example.com now. That program gets none any more once you connect it here.`,'err'),box&&el('label',{className:'check'},box,'Stop sending them to bots.example.com'),p('Received on: Desk. Nobody can write to it until you link yourself.')),
+   el('div',{className:'actions'},btn(was?'Use this token':'Connect',was?'Use this token':'Connect',()=>{if(box&&!box.checked)return box.reportValidity();if(was)was.problem=null;else bots.push(b);go('bot',b,was?'The new token is in use.':`${b.name} is connected. Link your own account next.`)},'p')))};
+ return el('form',{onsubmit:(e)=>{e.preventDefault();look()}},!was&&field('Service',service),field('Token',token,'It stays on this computer and is never shown again.'),steps,el('div',{className:'actions'},el('button',{textContent:'Check the token'}),btn('Cancel','Cancel',()=>was?(renew=false,draw()):go('list'))),shown)}
+const codeBox=(b,who)=>el('div',{className:'panel'},p(who==='me'?'For you. It works once, within 15 minutes.':'For one person. It works once, within a day. Send it only to them.'),el('code',{textContent:b.s==='Telegram'?`https://t.me/${b.u.slice(1)}?start=k3x…`:'link k3x…'}),b.s==='Discord'&&p('To be sent to the bot as a direct message.','muted'),el('div',{className:'actions'},btn('(Mockup) somebody opened it','Somebody opened it',()=>{if(who==='me')b.owner='Ada';else b.people.push('Grace');code=null;notice=who==='me'?'You are linked as Ada.':'Grace is on the list.';draw()})));
+function one(b){const canTest=b.owner!==null;return [
+ b.problem&&p('Discord does not accept the token any more. Nothing arrives and nothing is sent until it has a new one.','err'),
+ facts([['There',`${b.name} (${b.u})`],['Receives','On Desk'],['You',b.owner?`Linked as ${b.owner}`:'Not linked yet, so nobody can write to it'],['Can write',b.people.join(', ')||'Nobody else'],['Bots',b.bots],['Approves','Only you, in Overdeck. Who can write can only ask. Nothing that is written there approves a step, and a group never sees what waits.']]),
+ el('h3',{textContent:'Set it up'}),el('ul',{},
+  el('li',{},p('1. Link your own account','b'),el('div',{className:'actions'},btn(b.owner?'Link another account':'Link my account','Link my account',()=>{code='me';draw()})),code==='me'&&codeBox(b,'me')),
+  el('li',{},p('2. Send a test to yourself','b'),p(canTest?'One sentence, only to you.':'Link your account first.','muted'),el('div',{className:'actions'},Object.assign(btn('Send me a test','Send me a test',()=>{notice=`The test was sent to ${b.owner}, and to nobody else.`;draw()}),{disabled:!canTest}))),
+  el('li',{},p('3. Say which bot answers','b'),el('div',{className:'actions'},btn('Connect a bot','Connect a bot',()=>alert('The form of PAN-8194, with this account chosen'))))),
+ el('h3',{textContent:'People'}),el('ul',{},...b.people.map((who)=>el('li',{className:'row'},el('span',{textContent:who}),btn('Take off',`Take ${who} off the list`,()=>{b.people=b.people.filter((x)=>x!==who);notice=`${who} cannot write to it any more.`;draw()}))),el('li',{},btn('Invite somebody','Invite somebody',()=>{code='other';draw()}),code==='other'&&codeBox(b,'other'))),
+ b.roles.length>0&&p(`Roles you can give a bot to: ${b.roles.join(', ')}. Who loses the role cannot ask any more.`,'muted'),
+ el('h3',{textContent:'Connection'}),renew?tokenForm(b):el('div',{className:'actions'},btn('New token','New token',()=>{renew=true;draw()}),btn('Disconnect',`Disconnect ${b.name}`,()=>{if(confirm(`Disconnect ${b.name}?\n\nNothing is received or sent any more, also not what waits. The token is deleted here. The chats stay.`)){bots=bots.filter((x)=>x!==b);go('list',null,`${b.name} is disconnected. The token was deleted here. To make it useless everywhere, send /revoke to @BotFather.`)}}))]}
+function draw(){const m=$('#main'),back=page==='list'?'Back to Bots':'Back to Connected accounts';m.replaceChildren(btn(back,back,()=>page==='list'?alert('Bots'):go('list')),el('h1',{tabIndex:-1,textContent:page==='new'?'Connect a Telegram or Discord bot':at?`${at.name} in ${at.s}`:'Connected accounts'}),el('p',{role:'status',textContent:notice}));
+ if(page==='new'){m.append(p('Overdeck talks to the service from this computer. It needs no public address.','muted'),tokenForm(null));return}
+ if(page==='bot'){m.append(...one(at).filter(Boolean));return}
+ m.append(el('h2',{textContent:'Telegram and Discord bots'}));if(mode==='error'||mode==='offline')m.append(el('p',{role:'alert',className:'err',textContent:(mode==='error'?'Could not load these bots.':'This list may be old.')+' Overdeck does not answer.'}));if(mode==='error')return;
+ m.append(bots.length?el('ul',{},...bots.map((b)=>el('li',{},el('div',{className:'row'},el('span',{className:'b',textContent:`${b.name} in ${b.s}`}),(b.problem||!b.owner)&&el('span',{className:'badge',textContent:b.problem??'Link yourself'})),p(`${b.u} · received on Desk`,'muted'),el('div',{className:'actions'},btn('Set up',`Set up ${b.name}`,()=>go('bot',b)))))):p('None is connected.','muted'),el('div',{className:'actions'},btn('Connect a Telegram or Discord bot','Connect a Telegram or Discord bot',()=>go('new'),'p')))}
+draw();
+</script></body></html>

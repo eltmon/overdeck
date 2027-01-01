@@ -84,10 +84,17 @@ describe('assertWorkspaceStackHealthyForSpawn on a stack with no containers (PAN
       'Automatic rebuild failed: failed to create network overdeck-feature-pan-1_devnet: '
       + 'Error response from daemon: all predefined address pools have been fully subnetted',
     );
-    expect(detail).toContain("Docker's bridge network pool is full");
-    expect(detail).toContain('found no stopped workspace stack');
-    expect(detail).toContain('default-address-pools');
+    expect(detail).toContain('Docker has no free network, and no stopped workspace could give one back. Stop a workspace that you do not need.');
+    expect(detail).not.toMatch(/daemon\.json|default-address-pools|docker compose/);
     expect((err as Error).message).toContain('all predefined address pools have been fully subnetted');
+  });
+
+  it('keeps the full pool as the reason when the eviction failed too (PAN-8174)', async () => {
+    mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({
+      success: false,
+      error: `${COMPOSE_FAILURE}\nNo stopped workspace stack could be brought down to free a network (down-failed: Resource is still in use).`,
+    }));
+    expect(stackSpawnRefusalDetail(await refusal('PAN-67489'))).toContain('all predefined address pools have been fully subnetted');
   });
 
   it('a pool-exhausted rebuild spends no attempt and no cooldown, so the call after a network frees rebuilds', async () => {

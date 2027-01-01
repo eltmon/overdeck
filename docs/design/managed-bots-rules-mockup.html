@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- PAN-8192 WI-3: clickable mockup of "Rules", what gives a managed bot work by itself: the list with its runs, and the form.
+     Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up. ?state=empty | error | offline. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot rules mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--success:#166534;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:12px 0 0}h2{font-size:15px;font-weight:500;margin:0}p{margin:4px 0 0}.muted{color:var(--muted-foreground);font-size:12px}
+section{margin-top:24px}ul{border:1px solid var(--border);border-radius:var(--radius);margin:8px 0 0;padding:0;list-style:none}li{padding:12px 16px;border-top:1px solid var(--border)}li:first-child{border-top:0}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}input,select,textarea{width:100%}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+form,.panel{border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:8px}label{display:block;margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font:12px/1.5 ui-monospace,monospace}
+ins{display:block;color:var(--success);text-decoration:none}del{display:block;color:var(--destructive);text-decoration:none}ins::before{content:"+ "}del::before{content:"− "}.err{color:var(--destructive)}
+.badge{border:1px solid var(--border);border-radius:var(--radius);padding:0 6px;font-size:12px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.b{font-weight:500}
+@media(max-width:560px){main{padding:20px 16px}button,select,input{min-height:44px}}
+dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;margin:8px 0 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}h3{font-size:13px;font-weight:500;margin:16px 0 0}
+.check{display:flex;gap:8px;align-items:center}.check input{width:auto;min-height:0}fieldset{border:0;padding:0;margin:12px 0 0}legend{font-weight:500;padding:0}
+</style></head><body><main id="main"></main>
+<script>
+const mode=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s);let open=null,page='list',notice='';
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(Boolean));return e},p=(t,c='')=>el('p',{textContent:t,className:c});
+const btn=(t,l,f,c='')=>{const b=el('button',{textContent:t,className:c,onclick:f,type:'button'});b.setAttribute('aria-label',l);return b};
+let rules=mode==='empty'?[]:[
+ {n:'Morning report',s:'Waits for your yes',bot:'Ops',when:'Monday to Friday at 09:00 (Europe/Berlin)',next:'Mon, Jan 4, 09:00; Tue, Jan 5, 09:00; Wed, Jan 6, 09:00',may:'Answer in its chat',where:'Home, read by you',cost:'About 5 runs a week, $0.25 each so far',task:'Write what changed since yesterday.',runs:[]},
+ {n:'Look at red checks',s:'On',bot:'Ops',when:'When checks fail (GitHub), by ada, on feature/*',next:'When it happens',may:'Answer in its chat; Write down and update items',where:'A thread in #dev in Slack, read by everybody who can read #dev in Slack',cost:'As often as it happens',task:'Find out why the checks fail.',runs:[
+  {t:'Dec 31, 10:12',s:'Finished',about:'example/site#7 at commit 4f1c2ab',d:'Answer to #dev in Slack: delivered'},{t:'Dec 31, 09:40',s:'Works on it',about:'example/site#9 at commit 81aa0c2',live:true},
+  {t:'Dec 30, 17:02',s:'Canceled',d:'Answer to #dev in Slack: nothing was sent'},{t:'Dec 30, 09:00',s:'Skipped',why:'The pull request had another commit before this run began.'}]}];
+const say=(t)=>{notice=t;page='list';draw();$('h1').focus()};
+function run(r,x){return el('li',{},el('div',{className:'row'},el('span',{className:'b',textContent:x.s}),el('span',{className:'muted',textContent:x.t})),x.about&&p('About '+x.about,'muted'),x.why&&p(x.why),x.d&&p(x.d),
+ el('div',{className:'actions'},x.s!=='Skipped'&&btn('Open chat',`Open the chat of ${x.t}`,()=>alert('Chat')),x.live?btn('Cancel run',`Cancel the run of ${x.t}`,()=>{x.live=false;x.s='Canceled';x.d='Answer to #dev in Slack: nothing was sent';say('The run is stopped.')}):btn('Run again',`Run again: ${x.t}`,()=>{r.runs.unshift({t:'now',s:'Waits to begin',live:true});say('It runs once more.')})))}
+function row(r){const more=open===r.n,b=btn(more?'Less':'More','Details of '+r.n,()=>{open=more?null:r.n;draw()});b.setAttribute('aria-expanded',more);
+ const k=[el('div',{className:'row'},el('span',{className:'b',textContent:r.n}),el('span',{className:'badge',textContent:r.s})),p(`${r.bot} · for you`,'muted'),p(r.when),p(r.s==='On'?'Next: '+r.next.split(';')[0]:'It does nothing until you switch it on.','muted'),el('div',{className:'actions'},b)];
+ if(more){const d=el('dl');for(const [n,v] of [['Next times',r.next],['May',r.may],['Answers in',r.where],['Cost',r.cost],['Task',r.task]])d.append(el('dt',{textContent:n}),el('dd',{textContent:v}));
+  const on=r.s==='On';k.push(d,el('div',{className:'actions'},on?btn('Run now','Run now: '+r.n,()=>{r.runs.unshift({t:'now',s:'Waits to begin',live:true});say('It runs now.')}):btn('Confirm and switch on','Confirm and switch on: '+r.n,()=>{r.s='On';say(`“${r.n}” is on.`)},'p'),on&&btn('Pause','Pause: '+r.n,()=>{r.s='Paused';say('It is paused.')}),btn('Edit','Edit: '+r.n,()=>{page='form';draw()}),btn('Remove','Remove: '+r.n,()=>{if(confirm('Remove it?')){rules=rules.filter((x)=>x!==r);say('It is removed.')}})),
+   el('h3',{textContent:'Runs'}),r.runs.length?el('ul',{},...r.runs.map((x)=>run(r,x))):p('It has not run yet.','muted'))}
+ return el('li',{},...k)}
+function field(l,c){return el('label',{},l,c)}
+const sel=(...o)=>el('select',{},...o.map((t)=>el('option',{textContent:t})));
+function form(){const f=el('form',{onsubmit:(e)=>{e.preventDefault();rules.unshift({...rules[0],n:name.value||'New rule',s:'Waits for your yes',runs:[]});open=name.value;say('Saved as a draft. Read it, then switch it on.')}});
+ const name=el('input',{required:true}),kind=sel('Every day','Monday to Friday','Every week','Every hour','Every few hours','Once','Cron','When something happens on GitHub','When its webhook is called','When somebody writes to Overdeck in a chat'),box=el('div'),shown=el('div');
+ const fill=()=>{const g=kind.value.includes('GitHub');box.replaceChildren(...(g?[el('fieldset',{},el('legend',{textContent:'What starts it'}),...['a review asks for changes','checks fail','a pull request is opened'].map((t)=>el('label',{className:'check'},el('input',{type:'checkbox'}),t))),field('Who can start it',el('input',{placeholder:'ada, grace'})),field('Branches (optional)',el('input',{placeholder:'main, feature/*'}))]:[field('Time',el('input',{type:'time',value:'09:00'})),field('Time zone',el('input',{value:'Europe/Berlin'}))]))};
+ kind.onchange=fill;fill();
+ f.append(field('Bot',sel('Ops','Docs')),field('Name',name),field('Task',el('textarea',{rows:4,required:true})),p('The bot reads this in every run. Nobody can answer a question of it then.','muted'),field('When',kind),box,field('Project',sel('site','No project')),field('Where it answers',sel('Home','A new chat for each run','March report (chat)','#dev in Slack · PAN-12 · used 2 hours ago')),
+  el('fieldset',{},el('legend',{textContent:'What a run may do beside answering'}),...['Write down and update items','Use the connected tools it is allowed to use','Ask for the start of an issue','Ask for workers on an issue'].map((t)=>el('label',{className:'check'},el('input',{type:'checkbox'}),t))),
+  field('Only if',sel('Always','The bot has an open item for me','An issue is in a state','A pull request is in a state')),shown,
+  el('div',{className:'actions'},el('button',{className:'p',textContent:'Save as draft'}),btn('Show what it would do','Show what it would do',()=>shown.replaceChildren(el('div',{className:'panel'},p('Monday to Friday at 09:00 (Europe/Berlin)','b'),p('Next: Mon, Jan 4, 09:00; Tue, Jan 5, 09:00; Wed, Jan 6, 09:00'),p('About 5 runs a week, $0.25 each so far')))),btn('Cancel','Cancel',()=>say(''))));return f}
+function draw(){const m=$('#main'),h=el('h1',{textContent:page==='form'?'Rule':'Rules',tabIndex:-1});
+ m.replaceChildren(btn(page==='form'?'Back to Rules':'Back to Bots',page==='form'?'Back to Rules':'Back to Bots',()=>page==='form'?say(''):alert('Bots')),h);
+ if(page==='form'){m.append(p('It is saved as a draft and does nothing until you switch it on.','muted'),form());m.querySelector('select').focus();return}
+ m.append(p('What gives your bots work at a time or when something happens. A rule gives a bot no permission.','muted'),el('p',{role:'status',textContent:notice}),el('div',{className:'actions'},btn('New rule','New rule',()=>{page='form';draw()},'p')));
+ if(mode==='error'||mode==='offline')m.append(el('p',{role:'alert',className:'err',textContent:(mode==='error'?'Could not load the rules.':'These rules may be old.')+' Overdeck does not answer.'}));if(mode==='error')return;
+ m.append(rules.length?el('ul',{},...rules.map(row)):p('No rules yet. Make one to give a bot work every morning, or when checks fail.','muted'))}
+draw();
+</script></body></html>

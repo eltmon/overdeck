@@ -3,7 +3,7 @@
  *
  * Agent subjects go through the agent-scoped route; conversations through the
  * conversation route (PAN-1520 FR-4). Shared by the plan approval dialog
- * (`usePendingInputDialogs`) and the Loop page's Queue column.
+ * (`usePendingInputDialogs`) and the cards (`DecisionAnswer`).
  */
 import { fetchWithTimeout } from './apiFetch';
 

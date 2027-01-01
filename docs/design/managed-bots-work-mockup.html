@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- PAN-8191 WI-3: clickable mockup of "Send to bot" and of the work card in the chat of the job. Broadsheet light tokens copied
+     from src/dashboard/frontend/src/index.css. All data is made up. ?state=empty | error | offline | running | investigate. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send to bot mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--cost:#0e7490;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:12px 0 0}h2{font-size:15px;font-weight:500;margin:0}p{margin:4px 0 0}.muted{color:var(--muted-foreground);font-size:12px}
+fieldset{border:0;margin:20px 0 0;padding:0}legend{font-weight:500;padding:0}.group{border:1px solid var(--border);border-radius:var(--radius);margin-top:4px}.group label{display:flex;gap:10px;padding:10px 14px;margin:0;border-top:1px solid var(--border)}.group label:first-child{border-top:0}
+input[type=radio],input[type=checkbox]{width:16px;height:16px;margin:2px 0 0;flex:none}label{display:block;margin-top:16px}label.c{display:flex;gap:10px;margin-top:8px}
+button,textarea,input[type=text]{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}textarea,input[type=text]{width:100%}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}a{color:var(--primary)}
+.err{color:var(--destructive)}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.card{border:1px solid var(--border);border-radius:var(--radius);background:var(--card);padding:12px 16px;margin-top:16px}
+ul.t{list-style:none;margin:8px 0 0;padding:0}ul.t li{border-top:1px solid var(--border);padding:8px 0}.mono{font-family:ui-monospace,monospace;font-size:12px}.cost{color:var(--cost)}.pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:560px){main{padding:20px 16px}button,input[type=text],.group label,label.c{min-height:44px}}
+</style></head><body><main id="m"></main>
+<script>
+const mode=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s);
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e},p=(t,c='')=>el('p',{textContent:t,className:c}),btn=(t,f,c='')=>el('button',{textContent:t,type:'button',className:c,onclick:f});
+const BOTS=[['Bots on Desk','ops','Ops',''],['Bots on Desk','docs','Docs','This bot may not work on the project site.'],['Bots on Laptop','lab','Lab','The computer of this bot is offline.'],['Connected clients','grok','Grok Bot','']];
+let bot='ops',note='',files=[],workers=true,track=true,shown=false,stopped=false;
+const link=()=>el('a',{href:'#',textContent:'LIN-12',onclick:(e)=>{e.preventDefault();alert('The drawer of LIN-12 opens over this page')}});
+function form(error=''){const m=$('#m');m.replaceChildren(btn('Back',()=>history.back()),el('h1',{textContent:'Send to bot',tabIndex:-1}));
+ const say=el('p',{className:'err'},error);say.setAttribute('role','alert');m.append(say);
+ if(mode==='error'){say.textContent='Two projects use this address, so Overdeck does not know which one is meant.';m.append(btn('Try again',()=>form()));return}
+ if(mode==='offline')say.textContent='This may be old. Overdeck does not answer.';
+ m.append(el('p',{},'Sends the issue ',link(),' to a bot.'));
+ if(mode==='empty'){m.append(p('You have no bot yet.'),btn('Create a bot',()=>alert('Bots')));return}
+ const f=el('form',{onsubmit:(e)=>{e.preventDefault();if(bot==='grok')return alert('"Send a task to Grok Bot" opens with the address filled in: 4 files, full paths, an expiry.');mode==='offline'?form('Overdeck does not answer. Check that it runs, then try again.'):chat()}});
+ const set=el('fieldset',{},el('legend',{textContent:'Bot'}));
+ for(const g of [...new Set(BOTS.map(([n])=>n))]){const box=el('div',{className:'group'});box.setAttribute('role','group');box.setAttribute('aria-label',g);
+  for(const [,id,n,why] of BOTS.filter(([h])=>h===g))box.append(el('label',{},el('input',{type:'radio',name:'bot',checked:bot===id,disabled:!!why,onchange:()=>{bot=id;form()}}),el('span',{},n,...(why?[p(why,'muted')]:[]))));
+  set.append(p(g,'muted'),box)}
+ f.append(set);
+ if(bot==='grok')f.append(p('A connected client gets a task with the address. You write it, choose up to 4 files and set when it expires.','muted'));
+ else{f.append(el('label',{},'Note (optional)',el('textarea',{rows:4,value:note,oninput:(e)=>{note=e.target.value}})));
+  if(mode!=='running')f.append(el('div',{className:'actions'},btn('Add files',()=>{files.push('log-'+(files.length+1)+'.txt');form()}),...files.map((n,i)=>btn('Remove '+n,()=>{files.splice(i,1);form()}))));
+  if(!mode)f.append(el('label',{className:'c'},el('input',{type:'checkbox',checked:workers,onchange:(e)=>{workers=e.target.checked}}),'The bot may ask for workers'),el('label',{className:'c'},el('input',{type:'checkbox',checked:track,onchange:(e)=>{track=e.target.checked}}),'Keep an item for it on the list of the bot'));
+  f.append(p(mode==='running'?'An agent works on LIN-12 already, so it gets this. No second one starts.':mode==='investigate'?'Opens a new chat with the bot. No issue of Overdeck stands behind it, so the bot reads and reports, and changes no code.':'Opens a new chat with the bot. A change goes through LIN-12 and its review. The bot asks you before it starts.','muted'))}
+ f.append(el('div',{className:'actions'},el('button',{type:'submit',className:'p',textContent:bot==='grok'?'Write the task…':mode==='running'?'Send to the agent':'Send'}),btn('Cancel',()=>history.back())));m.append(f)}
+function chat(){const m=$('#m');m.replaceChildren(btn('Chats',()=>form()),el('h1',{textContent:'LIN-12 · Fix the sign-in page',tabIndex:-1}));
+ const c=el('section',{className:'card'});c.setAttribute('aria-label','Work');
+ const more=btn(shown?'Hide progress':'Show progress',()=>{shown=!shown;chat()});more.setAttribute('aria-expanded',shown);
+ c.append(el('p',{},'Sent from ',link(),stopped?' · stopped':' · In progress · 1 of 2 workers done'),el('p',{},el('a',{href:'#',textContent:'example/site#7'}),' open, checks pending'),el('div',{className:'actions'},more,...(stopped?[]:[btn('Stop work',()=>{if(confirm('Stop the work on LIN-12? The workers are told to stop. Branches and pull requests stay.')){stopped=true;chat()}})])));
+ if(shown)c.append(el('ul',{className:'t'},el('li',{},'api · done · ',el('span',{className:'cost',textContent:'$0.42'}),p('feature/lin-12-api','mono'),p('Changed the check. All 14 tests pass.','pre')),el('li',{},'review · waits',p('It starts when api is done.','muted'))),p('Not over yet: LIN-12, in progress; example/site#7, open','muted'));
+ m.append(c,p('You','muted'),p('You were asked to work on the issue LIN-12.'),el('details',{},el('summary',{textContent:'Text of the issue'}),p('Fix the sign-in page','pre')),p('Your note: '+(note||'(none)')));$('h1').focus()}
+form();
+</script></body></html>

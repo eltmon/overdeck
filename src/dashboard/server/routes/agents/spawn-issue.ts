@@ -45,6 +45,7 @@ import { isOverdeckWorkspaceSyncPath } from '../../../../lib/workspace-sync-path
 import { assertWorkspaceStackHealthyForSpawn, stackSpawnRefusalDetail } from '../../../../lib/agents/spawn-prep.js';
 import { resolveIssueStackDiskHold } from '../../../../lib/workspace/disk-cost.js';
 import { getWorkspaceStackHealth } from '../../../../lib/workspace/stack-health.js';
+import { workMayRunWithoutContainers } from '../../../../lib/workspace/stack-idle-config.js';
 import { restoreReclaimedStackForSpawn } from '../../../../lib/workspace/stack-restore.js';
 import { writeAutoStartXBrief } from '../../../../lib/xbrief/auto-synthesize.js';
 import { findPlan, readPlan } from '../../../../lib/xbrief/io.js';
@@ -514,6 +515,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       }, { status: 429 });
     }
 
+    const mayGoWithoutContainers = workMayRunWithoutContainers(projectConfig); // PAN-8174: not `allowHost`, which is saved on the agent
     if (!isRemote && !remoteRequested) {
       emitStartAgentPhase(issueId, 'stackHealthGate', 'start', 'checking workspace docker stack health', { workspacePath });
       // PAN-5623: start a reclaimed stack before the disk-floor hold can refuse the spawn.
@@ -522,6 +524,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       // PAN-6748: why the automatic rebuild could not bring the stack up, so
       // the refusal names it instead of only "No Docker containers found".
       let stackRefusal: string | undefined;
+      let goesWithoutContainers = false;
       if (!stackHealth.healthy && !allowHost) {
         // PAN-4961: a rebuild that would breach the disk floor is held, not attempted.
         const diskHold = yield* Effect.promise(() => resolveIssueStackDiskHold(issueId));
@@ -546,7 +549,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
         emitStartAgentPhase(issueId, 'stackHealthGate', 'start', 'stack unhealthy — attempting workspace stack rebuild', { workspacePath });
         stackRefusal = yield* Effect.promise(() =>
           assertWorkspaceStackHealthyForSpawn(issueId, 'work', false, workspacePath).then(
-            () => undefined,
+            () => { goesWithoutContainers = mayGoWithoutContainers; return undefined; },
             (err: unknown) => stackSpawnRefusalDetail(err),
           ));
         // PAN-7059: the rebuild just changed the containers, so an older listing cannot decide this start.
@@ -558,7 +561,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
           reasons: stackHealth.reasons,
           lastObserved: stackHealth.lastObserved,
         }));
-        if (!allowHost) {
+        if (!allowHost && !goesWithoutContainers) {
           emitStartAgentPhase(issueId, 'stackHealthGate', 'failure', stackHealth.reasons.join('; '), {
             workspacePath,
             lastObserved: stackHealth.lastObserved,
@@ -581,7 +584,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
             stackHealth,
           }, { status: 422 });
         }
-        emitStartAgentPhase(issueId, 'stackHealthGate', 'skipped', 'stack unhealthy but host override confirmed', {
+        emitStartAgentPhase(issueId, 'stackHealthGate', 'skipped', goesWithoutContainers ? 'stack unhealthy, and the project allows work without containers' : 'stack unhealthy but host override confirmed', {
           workspacePath,
           reasons: stackHealth.reasons,
         });
@@ -872,7 +875,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       role,
       effectiveHarness,
       startedBy,
-      allowHost,
+      allowHost: allowHost || mayGoWithoutContainers,
       explicitModel,
       effort: bodyEffort,
       spawnGuardrails,

@@ -331,7 +331,7 @@ async function isDirAt(path: string): Promise<boolean> {
  * Repo-relative paths an archive-path extraction always adds when they exist (PAN-5464 D-6), so the
  * preview still detects hooks, MCP servers, commands, agents and the license.
  */
-export const CAPABILITY_PROBE_PATHS: readonly string[] = ['.claude-plugin', 'hooks', '.mcp.json', 'commands', 'agents', 'LICENSE', 'LICENSE.md'];
+export const CAPABILITY_PROBE_PATHS: readonly string[] = ['.claude-plugin', 'hooks', '.mcp.json', 'commands', 'agents', 'playbooks', 'LICENSE', 'LICENSE.md'];
 
 /**
  * `archivePaths` plus the capability-probe paths, deduplicated and filtered to the paths that exist at

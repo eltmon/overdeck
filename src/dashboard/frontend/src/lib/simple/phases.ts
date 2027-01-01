@@ -6,7 +6,7 @@
  * timeline, cockpit stepper) must derive from this module. The conformance
  * gate (tests/unit/ux-vocabulary.test.ts) greps for the legacy sets.
  *
- * Simple Home does NOT show these words — it shows USER_FACING_STATES from
+ * Home does NOT show these words — it shows USER_FACING_STATES from
  * ./userFacingState.ts, which is a projection over the same machine state.
  */
 import type { DerivedIssueState } from '@overdeck/contracts';

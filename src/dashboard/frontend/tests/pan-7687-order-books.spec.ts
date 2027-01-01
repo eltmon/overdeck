@@ -122,7 +122,7 @@ async function openOrders(page: Page, baseUrl: string, query: string, theme: 'li
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
-  await page.goto(`${baseUrl}/orders?${query}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseUrl}/backlog/orders?${query}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: OPEN_BOOK.name })).toBeVisible({ timeout: 30_000 });
 }
 

@@ -57,28 +57,29 @@ const READING = {
 const NO_NEWS: ReadonlyMap<string, ProjectNews> = new Map();
 const indexed = ({ asOf, projects }: ProjectNewsBody) => ({ nowMs: asOf, byKey: new Map(projects.map((news) => [news.key, news])) });
 
-/** All projects, for a list, in one request. `nowMs` is the server's time of the answer. */
-export function useProjectNews(enabled: boolean): { byKey: ReadonlyMap<string, ProjectNews>; nowMs: number } {
-  const { data } = useQuery({
+/** All projects, for a list, in one request. `nowMs` is the server's time of the answer. `answered`: also after an error. */
+export function useProjectNews(enabled: boolean): { byKey: ReadonlyMap<string, ProjectNews>; nowMs: number; answered: boolean } {
+  const { data, isFetched } = useQuery({
     ...READING,
     queryKey: PROJECT_NEWS_QUERY_KEY,
     queryFn: ({ signal }) => readNews(NEWS_URL, signal),
     select: indexed,
     enabled,
   });
-  return data ?? { byKey: NO_NEWS, nowMs: 0 };
+  return { ...(data ?? { byKey: NO_NEWS, nowMs: 0 }), answered: isFetched };
 }
 
-/** One project, for its page, with its pull requests. */
-export function useOneProjectNews(key: string): { news: ProjectNews | undefined; nowMs: number } {
-  const { data } = useQuery({
+/** One project, for its page, with its pull requests. Without a key it asks nothing. `answered`: also after an error. */
+export function useOneProjectNews(key: string | undefined): { news: ProjectNews | undefined; nowMs: number; answered: boolean } {
+  const { data, isFetched } = useQuery({
     ...READING,
     queryKey: [...PROJECT_NEWS_QUERY_KEY, key],
-    queryFn: ({ signal }) => readNews(`${NEWS_URL}?project=${encodeURIComponent(key)}`, signal),
+    queryFn: ({ signal }) => readNews(`${NEWS_URL}?project=${encodeURIComponent(key ?? '')}`, signal),
+    enabled: key !== undefined,
     // Each answer is a new object, also when it says the same: a look at it keeps the visit going.
     structuralSharing: false,
   });
-  return { news: data?.projects[0], nowMs: data?.asOf ?? 0 };
+  return { news: data?.projects[0], nowMs: data?.asOf ?? 0, answered: isFetched };
 }
 
 function failingMain(news: ProjectNews, record: ProjectCiSnapshot | undefined, redRows: readonly FeedRow[]): NewsPart | null {

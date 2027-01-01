@@ -11,7 +11,9 @@ import {
   paneChoiceMenuSignature,
   buildChoiceKeystrokes,
   paneHasBlockingChoiceMenu,
+  resumeSummaryChoiceIndex,
 } from '../../src/lib/pane-choice-menu.js'
+import { CLAUDE_RESUME_QUESTION_NEW, CLAUDE_RESUME_QUESTION_OLD } from '../fixtures/claude-resume-question.js'
 import { CLAUDE_TRUST_DIALOG_BACKSTOP, CLAUDE_TRUST_DIALOG_PLAIN } from '../fixtures/claude-trust-dialog.js'
 import {
   CLAUDE_ACCOUNT_DIALOG,
@@ -450,5 +452,37 @@ describe('permission prompts of a named session (PAN-7875)', () => {
     expect(menu).not.toBeNull()
     expect(menu!.options.map((o) => o.label)).toEqual(['Yes', 'No'])
     expect(menu!.selectedIndex).toBe(0)
+  })
+})
+
+describe('resumeSummaryChoiceIndex (PAN-8357)', () => {
+  const index = (lines: string[]) => resumeSummaryChoiceIndex(parsePaneChoiceMenu(lines.join('\n'))!)
+  const footer = ['', 'Enter to confirm · Esc to cancel']
+
+  it.each([
+    ['old', CLAUDE_RESUME_QUESTION_OLD, "Don't ask me again"],
+    ['new', CLAUDE_RESUME_QUESTION_NEW, "Don't ask again"],
+  ])('knows the question with the %s words and strips the whole bracket', (_words, screen, third) => {
+    const menu = parsePaneChoiceMenu(screen)!
+    expect(menu.confidence).toBe('high')
+    expect(menu.options.map((o) => [o.label, o.recommended])).toEqual([
+      ['Resume from summary', true],
+      ['Resume full session as-is', false],
+      [third, false],
+    ])
+    expect(resumeSummaryChoiceIndex(menu)).toBe(0)
+  })
+
+  it('does not depend on the number or the words of the other options', () => {
+    expect(index(['❯ 1. Resume from summary (recommended)', '  2. Resume full session as-is', ...footer])).toBe(0)
+  })
+
+  it.each([
+    ['no full-session option', ['❯ 1. Resume from summary (recommended)', "  2. Don't ask again", ...footer]],
+    ['no recommended summary', ['❯ 1. Resume from summary', '  2. Resume full session as-is (recommended)', ...footer]],
+    ['two summary options', ['❯ 1. Resume from summary (recommended)', '  2. Resume from summary of today', '  3. Resume full session as-is', ...footer]],
+    ['no cursor', ['  1. Resume from summary (recommended)', '  2. Resume full session as-is', ...footer]],
+  ])('gives null for a menu with %s', (_case, lines) => {
+    expect(index(lines)).toBeNull()
   })
 })

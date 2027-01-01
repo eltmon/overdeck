@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DialogProvider } from '../DialogProvider';
+import { StartWaitDialogHost } from '../StartWaitDialogHost';
+import { pickupStateAnswer } from '../../test-utils/pickupStateAnswer';
 import { ISSUE_ACTIONS } from '../../lib/issueActions';
 import { useDashboardStore } from '../../lib/store';
 import { useMenuOpen } from '../../lib/menuOpenState';
@@ -10,6 +12,7 @@ import { OFFLINE_ACTION_REASON, useConnectionState } from '../../lib/connectionS
 import type { Agent, Issue } from '../../types';
 import { IssueTopBand } from '../issue-view/IssueTopBand';
 import { IssueActionMenu } from './IssueActionMenu';
+import { useIssueActions } from './useIssueActions';
 
 vi.mock('../PanOpenInPicker', () => ({
   PanOpenInPicker: ({ openInCwd }: { openInCwd: string | null }) => <div data-testid="pan-open-picker">Open {openInCwd ?? ''}</div>,
@@ -50,7 +53,7 @@ function renderMenu(ui: React.ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DialogProvider>{ui}</DialogProvider>
+      <DialogProvider>{ui}<StartWaitDialogHost /></DialogProvider>
     </QueryClientProvider>,
   );
 }
@@ -70,12 +73,14 @@ function mockStore({ currentIssue = issue(), currentAgent, derived = {} as Recor
   } as Parameters<typeof useDashboardStore.setState>[0]);
 }
 
-function mockFetch() {
+/** `marks`: what the server says about the issue, for example `parked`. */
+function mockFetch(marks: Record<string, unknown> = {}) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes('/api/dashboard/session')) {
       return Response.json({ csrfToken: 'test-csrf-token' });
     }
+    if (url.startsWith('/api/backlog/issue-state')) return pickupStateAnswer({}, marks);
     if (url.includes('/planning-state')) {
       return Response.json({ hasPlan: false, hasTasks: false, tasksCount: 0, planningComplete: false });
     }
@@ -714,11 +719,16 @@ describe('IssueActionMenu', () => {
         expect(has('plan')).toBe(false);
       });
 
-      it.each(modes)('%s offers no Start work for an epic', async (_name, ui) => {
-        mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false, labels: ['epic'] }), derived: planned });
+      it.each(modes.flatMap(([name, ui]) => [
+        [name, 'with a plan in its row', { hasPlan: true, hasTasks: true }, planned, ui],
+        [name, 'with a plan on its branch', { hasPlan: false }, planned, ui],
+        [name, 'without a plan', { hasPlan: false }, {}, ui],
+      ] as const))('%s offers no start for an epic %s (PAN-8078)', async (_name, _plan, row, derived, ui) => {
+        mockStore({ currentIssue: issue({ state: 'in_progress', labels: ['epic'], ...row }), derived });
         renderMenu(ui);
         await settled();
         expect(has('startAgent')).toBe(false);
+        expect(has('plan')).toBe(false);
       });
 
       it('Start work posts to /api/agents and never to start-planning', async () => {
@@ -746,9 +756,10 @@ describe('IssueActionMenu', () => {
         expect(menu.queryByTestId('issue-action-plan')).not.toBeInTheDocument();
         fireEvent.click(menu.getByTestId('issue-action-startAgent'));
 
-        const yes = await screen.findByRole('button', { name: 'Start anyway' });
+        const question = await screen.findByRole('alertdialog', { name: 'Start PAN-1?' });
+        expect(question).toHaveTextContent('It was set aside, so nothing starts it by itself. It keeps that mark.');
         expect(posted()).not.toContain('/api/agents');
-        fireEvent.click(yes);
+        fireEvent.click(within(question).getByRole('button', { name: 'Start anyway' }));
         await waitFor(() => expect(posted()).toContain('/api/agents'));
         expect(screen.queryByRole('button', { name: 'Start anyway' })).not.toBeInTheDocument();
       });
@@ -758,6 +769,40 @@ describe('IssueActionMenu', () => {
         const menu = openMenu();
         expect(menu.getByTestId('issue-action-plan')).toHaveTextContent('Plan and start…');
         expect(menu.queryByTestId('issue-action-startAgent')).not.toBeInTheDocument();
+      });
+    });
+
+    describe('Rebuild & start (PAN-8078)', () => {
+      const REBUILD = '/api/workspaces/PAN-1/rebuild-and-start';
+      const posts = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => String(url)).filter((url) => url === REBUILD);
+      function Rebuild() {
+        const view = useIssueActions('PAN-1').all.find(({ action }) => action.key === 'rebuildAndStart')!;
+        return <button type="button" disabled={!view.enabled || view.isPending} onClick={view.invoke}>Rebuild</button>;
+      }
+      const press = (marks: Record<string, unknown>) => {
+        vi.stubGlobal('fetch', mockFetch(marks));
+        mockStore({ currentIssue: issue({ hasPlan: true, hasTasks: true, workspacePath: '/tmp/pan-1' }), derived: { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } } });
+        renderMenu(<Rebuild />);
+        fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }));
+      };
+
+      it('starts at once when nothing holds the issue back', async () => {
+        press({});
+        await waitFor(() => expect(posts()).toHaveLength(1));
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
+
+      it.each([['Cancel', 0], ['Start anyway', 1]] as const)('asks once for an issue that the server knows as ruled out: %s', async (answer, sent) => {
+        press({ vetoed: true });
+        const question = await screen.findByRole('alertdialog', { name: 'Start PAN-1?' });
+        expect(question).toHaveTextContent('It was ruled out, so nothing starts it by itself. It keeps that mark.');
+        // Pending while it asks, so a second press sends nothing.
+        expect(screen.getByText('Rebuild')).toBeDisabled();
+        expect(posts()).toEqual([]);
+        fireEvent.click(within(question).getByRole('button', { name: answer }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Rebuild' })).toBeEnabled());
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(posts()).toHaveLength(sent);
       });
     });
 
@@ -776,6 +821,22 @@ describe('IssueActionMenu', () => {
         renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
         fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
         expect(screen.queryByTestId('issue-action-getHelp')).not.toBeInTheDocument();
+      });
+    });
+
+    describe('Send to bot (PAN-8191)', () => {
+      afterEach(() => window.history.replaceState(null, '', '/'));
+
+      it.each([
+        ['https://linear.app/example/issue/PAN-1/a-title', 'https://linear.app/example/issue/PAN-1/a-title'],
+        // The server knows no such page, so the id says which issue it is.
+        ['https://example.test/PAN-1', 'PAN-1'],
+      ])('opens the page that sends %s', (url, target) => {
+        mockStore({ currentIssue: issue({ url }) });
+        renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
+        fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+        fireEvent.click(screen.getByTestId('issue-action-sendToBot'));
+        expect(window.location.pathname + window.location.search).toBe(`/bots?${new URLSearchParams({ send: target })}`);
       });
     });
 

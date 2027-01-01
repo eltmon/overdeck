@@ -910,6 +910,7 @@ const postProjectsResolveRoute = HttpRouter.add(
       repos?: unknown;
       tracker?: unknown;
       jiraSite?: unknown;
+      issuesRepo?: unknown;
     };
 
     // Validate mode
@@ -933,6 +934,7 @@ const postProjectsResolveRoute = HttpRouter.add(
       // PAN-5152: the Add-project dialog's issue-tracker choice.
       tracker: body.tracker === 'jira' ? 'jira' : undefined,
       jiraSite: typeof body.jiraSite === 'string' ? body.jiraSite : undefined,
+      issuesRepo: typeof body.issuesRepo === 'string' ? body.issuesRepo : undefined,
       repos:
         Array.isArray(body.repos) && body.repos.every((repo) => typeof repo === 'string')
           ? (body.repos as string[])

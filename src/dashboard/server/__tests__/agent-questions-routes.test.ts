@@ -39,6 +39,7 @@ const app = Layer.mergeAll(remoteRequestGateLayer, makeAgentQuestionsRouteLayer(
   asker: async () => ({ issueId: null, label: 'Flywheel', ended: false }),
   deliver,
   landed: async () => false,
+  routes: { forList: () => async () => ({ wakes: false, issueId: null, flywheel: false }), send: async () => null },
 })));
 
 async function send(method: 'GET' | 'POST', path: string, token: string | { internal: string }, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {

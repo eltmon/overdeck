@@ -81,6 +81,7 @@ import { BrowserAgentError } from '../../../lib/browser/agent-refs.js';
 import { AgentSessions } from '../../../lib/browser/agent-sessions.js';
 import type { SignInWatch } from '../../../lib/browser/sign-in/watch.js';
 import { defaultNavigationPolicyInput } from '../../../lib/browser/navigation-policy.js';
+import { noteOwnerDenial } from '../../../lib/fleet/owner-log.js';
 import { ServerBrowser, type ServerBrowserError } from '../../../lib/browser/server-browser.js';
 import { onControlTaken } from '../../../lib/browser/tab-control.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
@@ -400,7 +401,14 @@ export function agentRoute(
               return answerResponse(await operation({ caller, runtime: runtimeFor(service, deps), body, query, params }));
             } catch (error) {
               const answer = agentErrorAnswer(error);
-              const failed = answer.body as { error?: unknown; reason?: unknown; message?: unknown } | null;
+              const failed = answer.body as { error?: unknown; reason?: unknown; message?: unknown; vendor?: unknown } | null;
+              if (caller.kind === 'agent' && failed?.error === 'browser_vendor_owned') {
+                const issue = caller.scopes.find((scope) => scope.kind === 'issue');
+                await noteOwnerDenial({
+                  actorId: caller.agentKind === 'conversation' ? `conv-${callerConversationName(caller) ?? caller.agentId}` : caller.agentId,
+                  issueId: issue?.kind === 'issue' ? issue.issueId : null, vendors: [String(failed.vendor)], what: 'A page', code: 'vendor-owned', reason: String(failed.message),
+                });
+              }
               // §5.9: an agent on a machine without an engine learns that no home connected its browser.
               if (caller.kind === 'agent' && failed?.error === 'browser_unavailable' && ENGINE_MISSING.has(String(failed.reason)) && typeof failed.message === 'string') {
                 return answerResponse({ status: answer.status, body: { ...failed, message: `${failed.message} ${NO_BRIDGE_SENTENCE}` } });

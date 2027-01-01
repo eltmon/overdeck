@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 import { ConversationPanel } from '../ConversationPanel';
 import { DialogProvider } from '../../DialogProvider';
+import { refreshScheduledMessages } from '../scheduledMessages';
 import { MESSAGES_HTTP_FALLBACK_MS } from '../useMessagesHttpFallback';
 import { readFirstMessage, rememberFirstMessage, resetFirstMessages } from '../../../lib/firstMessage';
 
@@ -95,6 +96,8 @@ let fetchControl: ReturnType<typeof installStrictFetchMock>;
 let queryClients: QueryClient[] = [];
 let heldReads: Array<(response: Response) => void> = [];
 let messagePosts: string[] = [];
+/** PAN-8169: the queue of a conversation that waits for its start. */
+let keptTexts: string[] | null = null;
 
 function conversation(overrides: Partial<PanelConversation> = {}): PanelConversation {
   return {
@@ -138,14 +141,21 @@ function respond(method: string, url: string): Response | Promise<Response> | un
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/questions$/.test(url)) return Response.json({ complete: true, tracksSeen: true, rows: [] });
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/bookmarks$/.test(url)) return Response.json({ bookmarks: [] });
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/scheduled-messages$/.test(url)) {
-    return Response.json({ supported: true, limit: null, messages: [] });
+    return Response.json({ supported: true, limit: null, awaitingStart: keptTexts !== null, messages: (keptTexts ?? []).map((text, index) => ({
+      id: index + 1, conversationName: 'test-conv', text, status: 'pending', resetSource: 'start', limitWindow: null, attempts: 0, lastError: null,
+      notBefore: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), sentAt: null, deliveredAt: null,
+    })) });
   }
   if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
+  if (method === 'GET' && url === '/api/questions') return Response.json({ questions: [], endedIds: [] });
   if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   // PAN-7880: the bar above the composer reads the connected chat spaces.
   if (method === 'GET' && url === '/api/anywhere/chat-ties') return Response.json({ ties: [] });
+  // PAN-8208: the line about the newest delegation of the conversation.
+  if (method === 'GET' && url.startsWith('/api/agent-directory/log?callerId=')) return Response.json({ records: [], nextCursor: null });
   // ChatMarkdown reads the experimental renderer flag.
   if (method === 'GET' && url === '/api/settings') return Response.json({});
+  if (method === 'GET' && url === '/api/prereqs/installs') return Response.json({ starting: false, targets: {} });
   return undefined;
 }
 
@@ -195,6 +205,7 @@ describe('ConversationPanel first message (PAN-7143)', () => {
     queryClients = [];
     heldReads = [];
     messagePosts = [];
+    keptTexts = null;
     streamTransportMock.listeners.clear();
     streamTransportMock.initialEvents.clear();
     streamTransportMock.initialEvents.set('next-conv', { kind: 'messages', snapshot: true, messages: [], workLog: [], streaming: false });
@@ -205,6 +216,8 @@ describe('ConversationPanel first message (PAN-7143)', () => {
   });
 
   afterEach(async () => {
+    keptTexts = null;
+    await refreshScheduledMessages('test-conv'); // the queue store outlives the panel
     for (const resolve of heldReads) resolve(Response.json({ messages: [], workLog: [], streaming: false }));
     cleanup();
     vi.useRealTimers();
@@ -253,6 +266,28 @@ describe('ConversationPanel first message (PAN-7143)', () => {
     expect(heldReads.length).toBe(1);
     expect(screen.getByTestId('first-message-row').textContent).toContain(UNIQUE);
     expect(screen.queryByLabelText('Loading conversation')).toBeNull();
+  });
+
+  // PAN-8169
+  it.each([
+    ['is new', {}],
+    ['is older than the spawn window', { createdAt: '2026-01-01T00:00:00Z' }],
+    ['has the raw reason of a failed try', { spawnError: 'claude exited: unknown model' }],
+  ])('while the conversation waits and %s, shows the kept rows once, the line and the composer', async (_case, fields) => {
+    rememberFirstMessage({ name: 'test-conv' }, { text: TEXT });
+    keptTexts = [TEXT, 'and the sign-up page'];
+    renderPanel(conversation({ ...fields, startWait: { state: 'needs-you', line: 'Your message goes out as soon as you are signed in', action: { kind: 'sign-in', terminal: 'claude', label: 'Sign in to Claude' } } }));
+    expect(copiesOnPage()).toBe(1);
+    deliver('test-conv', []);
+    await flush(10);
+    expect(copiesOnPage()).toBe(1);
+    expect(screen.queryByTestId('first-message-row')).toBeNull();
+    expect(screen.getByText('and the sign-up page')).toBeInTheDocument();
+    expect(screen.getByTestId('start-wait-notice')).toHaveTextContent('Your message goes out as soon as you are signed in');
+    expect(screen.getByRole('button', { name: 'Sign in to Claude' })).toBeInTheDocument();
+    expect(screen.getByTestId('composer-footer')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/failed to start|Starting…|unknown model|How can I help|no saved history/i);
+    expect(screen.queryByRole('button', { name: 'Resume Session' })).toBeNull();
   });
 
   it('after a failed start shows the text, the reason and Copy', () => {

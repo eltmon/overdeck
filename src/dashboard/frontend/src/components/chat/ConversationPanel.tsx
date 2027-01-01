@@ -1,12 +1,12 @@
 import { useComposerEchoes, type TranscriptSource } from './useComposerEchoes';
 import { inputTargetNotice } from '../../lib/subagentRouting';
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } from 'react';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
 import { useDashboardStore } from '../../lib/store';
 import { useConversationUiState } from '../../hooks/useConversationUiState';
 import { markTerminalClick, useNeedsTerminalAutoSwitch, type ViewMode } from './useNeedsTerminalAutoSwitch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Terminal, FileCode, Search, Globe, Wrench, Zap, RotateCcw, ArrowRight } from 'lucide-react';
+import { Loader2, RotateCcw, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConversationTerminalView } from './ConversationTerminalView';
 import { ConversationAboutDrawer } from './ConversationAboutDrawer';
@@ -32,7 +32,7 @@ import { PendingAgentRequestCards } from './PendingAgentRequestCard';
 import { ConversationPermissionCard } from './ConversationPermissionCard';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { useConversationViewRequest } from '../../lib/conversationViewRequest';
-import { ConversationHeader } from './header/ConversationHeader';
+import { ConversationHeader, type ConversationHeaderProps } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
 import { ConversationQuestionsProvider } from './questions/ConversationQuestions';
@@ -47,7 +47,7 @@ import { useConversationReadReports } from '../../lib/conversationReadReports';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
 import { conversationMessagesQueryKey, useConversationMessagesStream } from './useConversationMessagesStream';
-import { buildMessagesQueryFn, type MessagesResponse } from './messagesQuery';
+import { buildMessagesQueryFn, retryHistoryRead, type MessagesResponse } from './messagesQuery';
 import { useOlderHistory } from './useOlderHistory';
 import { ToolBodyLoaderContext, toolBodyLoaderFor } from './messagesTimeline/toolBodyLoader';
 import { useMessagesHttpFallback } from './useMessagesHttpFallback';
@@ -57,6 +57,7 @@ import { ForkProgressView } from './ForkProgressView';
 import { HeldHandoffView, HeldKickoffLookupFailedView } from './HeldHandoffView';
 import { HistoryFetchFailedView, SpawnFailedView } from './ConversationPlaceholders';
 import { FirstMessageNotice } from './FirstMessageNotice';
+import { StartWaitNotice } from './StartWaitNotice';
 import { useFirstMessage } from './useFirstMessage';
 import { useHeldKickoff } from './heldKickoff';
 import { scheduledToChatMessages, useScheduledLimitRefresh, useScheduledMessages } from './scheduledMessages';
@@ -64,6 +65,7 @@ import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { ForeignFilesContext } from './foreignFiles';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
 import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
+import { PHASE_ICONS } from '../CommandDeck/ConversationStatusSlot';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 import { useRenderClock } from '../../lib/useRenderClock';
@@ -71,26 +73,15 @@ import { UsageLimitConversationContext } from './UsageLimitActions';
 import { BackgroundTasksContext, WorkEntryRevealContext, useWorkEntryRevealState } from './messagesTimeline/backgroundTaskOutput';
 import { BackgroundTaskWaitingStrip } from './messagesTimeline/BackgroundTaskWaitingStrip';
 import { ChatTieBar } from './chatTies/ChatTieBar';
+import { ExplainMatch } from '../Agents/directory/match-explain';
+import { TracePlaybooks } from '../Agents/directory/playbooks-trace';
+import { ControlsQueue } from '../Agents/directory/queue-controls';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
 // /compact here ran ~128s before any follow-up); finite so a prompt that was
 // eaten by submit-time compaction can't strand the spinner forever.
 // Now lives in lib/workingPhase.ts alongside isConversationWorking (PAN-3770).
-
-// ─── Phase icon map ───────────────────────────────────────────────────────────
-
-const PHASE_ICONS = {
-  init:       Zap,
-  thinking:   Loader2,
-  bash:       Terminal,
-  file:       FileCode,
-  search:     Search,
-  web:        Globe,
-  agent:      Loader2,
-  tool:       Wrench,
-  processing: Loader2,
-} as const;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -134,6 +125,8 @@ interface ConversationPanelProps {
   onOpenTerminal?: () => void;
   /** PAN-6195: the host has no terminal at all (the phone); the permission card then says to answer from a computer. */
   noTerminal?: boolean;
+  /** PAN-8340: the host draws the header and the About drawer (null while closed) itself, inside this panel's contexts. */
+  renderHeader?: (header: ConversationHeaderProps, about: ReactNode) => ReactNode;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -161,6 +154,7 @@ export function ConversationPanel({
   subagentRailCollapsed,
   onOpenTerminal,
   noTerminal,
+  renderHeader,
 }: ConversationPanelProps) {
   // PAN-5805: leave "Starting…" on the SessionStart hook, not the next list response.
   const conversation = useSessionStartedConversation(listedConversation);
@@ -242,6 +236,7 @@ export function ConversationPanel({
   const { data: messagesData, isLoading: messagesLoading } = useQuery({
     queryKey: messagesQueryKey,
     queryFn: messagesQueryFn,
+    retry: retryHistoryRead,
     enabled: !streamMessagesEnabled || Boolean(agentId) || httpFallbackDue,
     refetchInterval: streamMessagesEnabled || agentId ? false : (conversation.sessionAlive ? 2000 : false),
   });
@@ -427,6 +422,27 @@ export function ConversationPanel({
   const isSpawningHeader = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && isWithinSpawnWindow(conversation.createdAt, now);
   const { color: statusColor, label: statusLabel, hollow: statusHollow } = conversationHeaderStatus(conversation, { forking: isForkingHeader, spawning: isSpawningHeader, failed: isForkFailedHeader || isSpawnFailed }, now);
   const machineState = conversationMachineState(conversation); // PAN-4650: which machine runs it (D-6 title bar states)
+  const header: ConversationHeaderProps = {
+    conversation, agentId, viewMode, effectiveViewMode: viewMode, onViewMode: handleViewMode, showTerminal, isWorking,
+    working: { label: workingLabel, Icon: WorkingIcon, iconClass: workingIconClass },
+    status: { color: statusColor, label: statusLabel, hollow: statusHollow },
+    machineState, aboutOpen, onToggleAbout: () => setAboutOpen(v => !v),
+    hideToolCalls, onToggleHideToolCalls: toggleHideToolCalls,
+    convMutations, archivePending, onArchive: onArchived ? handleArchive : undefined,
+    subagentCount: subagents.length, onToggleSubagents: () => setRailToggle(n => n + 1),
+  };
+  const about = aboutOpen ? (
+    <ConversationAboutDrawer
+      originalParentConversationId={conversation.originalParentConversationId}
+      originalParentLabel={conversation.originalParentLabel}
+      loading={aboutQuery.isLoading || refreshAboutMutation.isPending}
+      error={aboutQuery.isError}
+      summary={aboutQuery.data?.summary ?? null}
+      messageCount={aboutQuery.data?.messageCount ?? 0}
+      refreshing={refreshAboutMutation.isPending}
+      onRefresh={() => refreshAboutMutation.mutate()}
+    />
+  ) : null;
   return (
     <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationQuestionsProvider conversationName={conversation.name} agentId={agentId} messages={headerMessages} workLog={headerWorkLog} isWorking={isWorking} onOpen={showMessages}><ConversationChangesScope conversation={conversation}><div
       ref={panelRootRef}
@@ -441,38 +457,12 @@ export function ConversationPanel({
         streaming={isWorking}
         canAdd={!native && !selectedSubagent && (viewMode === 'conversation' || !showTerminal)}
       />
-      {!embedded && (
-        <ConversationHeader
-          conversation={conversation} agentId={agentId}
-          viewMode={viewMode} effectiveViewMode={viewMode} onViewMode={handleViewMode}
-          showTerminal={showTerminal} isWorking={isWorking}
-          working={{ label: workingLabel, Icon: WorkingIcon, iconClass: workingIconClass }}
-          status={{ color: statusColor, label: statusLabel, hollow: statusHollow }}
-          machineState={machineState}
-          aboutOpen={aboutOpen} onToggleAbout={() => setAboutOpen(v => !v)}
-          hideToolCalls={hideToolCalls} onToggleHideToolCalls={toggleHideToolCalls}
-          convMutations={convMutations} archivePending={archivePending}
-          onArchive={onArchived ? handleArchive : undefined}
-          subagentCount={subagents.length}
-          onToggleSubagents={() => setRailToggle(n => n + 1)}
-        />
-      )}
+      {!embedded && (renderHeader ? renderHeader(header, about) : <ConversationHeader {...header} />)}
       {!embedded && <ConversationMachineBanner conversation={conversation} />}
       <PendingAgentRequestCards owner={{ kind: 'conversation', name: conversation.name }} />
 
       {/* "About this conversation" drawer — collapsible summary beneath the header */}
-      {!embedded && aboutOpen && (
-        <ConversationAboutDrawer
-          originalParentConversationId={conversation.originalParentConversationId}
-          originalParentLabel={conversation.originalParentLabel}
-          loading={aboutQuery.isLoading || refreshAboutMutation.isPending}
-          error={aboutQuery.isError}
-          summary={aboutQuery.data?.summary ?? null}
-          messageCount={aboutQuery.data?.messageCount ?? 0}
-          refreshing={refreshAboutMutation.isPending}
-          onRefresh={() => refreshAboutMutation.mutate()}
-        />
-      )}
+      {!embedded && !renderHeader && about}
 
       {embedded && <EmbeddedBookmarksBar />}
       <BookmarksDrawer />
@@ -495,7 +485,7 @@ export function ConversationPanel({
           ) : (
             <ConversationView
               conversation={conversation}
-              onResume={!acceptsInput(conversation) ? undefined : onEmbeddedResume ?? (!embedded && !showTerminal && !isSpawningHeader ? handleResume : undefined)}
+              onResume={!acceptsInput(conversation) || conversation.startWait ? undefined : onEmbeddedResume ?? (!embedded && !hideComposer && !showTerminal && !isSpawningHeader ? handleResume : undefined)}
               onArchive={!embedded && !native ? handleArchive : undefined}
               archivePending={archivePending}
               resumePending={resumeMutation.isPending}
@@ -692,7 +682,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const visibleOptimistic = useComposerEchoes(conversation.name, serverMessages, data?.subagents ?? [], data?.streaming ?? false, transcriptSource);
   const scheduled = useScheduledMessages(conversation.name, !agentId);
   // PAN-7355: a usage limit ends a turn, opens the limit menu or starts a hold, so one of these changes with it.
-  useScheduledLimitRefresh(conversation.name, JSON.stringify([conversation.isWorking, conversation.pendingInputKinds?.includes('usageLimit'), usageLimitEntry?.since]));
+  useScheduledLimitRefresh(conversation.name, JSON.stringify([conversation.isWorking, conversation.pendingInputKinds?.includes('usageLimit'), usageLimitEntry?.since, conversation.startWait?.state]));
   const messages = [...serverMessages, ...visibleOptimistic, ...scheduledToChatMessages(scheduled.messages), ...commandResults];
 
   // PAN-4268: only Claude Code's agent selector says where typed input goes.
@@ -714,14 +704,16 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   // PAN-5852: Edit from here and Fork from here share the citation gate plus a harness that can rewind.
   const rewindEnabled = !hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)
     && getHarnessBehavior(conversation.harness ?? 'claude-code').capabilities.conversationRewind !== 'none';
-  const isSpawnFailed = !!conversation.spawnError;
+  const startWait = conversation.startWait ?? null; // PAN-8169: the kept rows, one line and the composer, in place of every placeholder
+  const isSpawnFailed = !startWait && !!conversation.spawnError;
   // PAN-3744: before this subscription emits, the transcript is loading rather
   // than empty. Keep this signal hook-local because query-cache entries survive
   // conversation switches and could flash a stale empty state.
   const awaitingFirstPayload = streamMessagesEnabled && !receivedFirstPayload && messages.length === 0 && !data?.error;
   const isDiscovering = streamMessagesEnabled && data?.discovering === true && messages.length === 0;
   // PAN-7143: the browser's copy of a first message the transcript does not have yet.
-  const firstMessage = useFirstMessage(conversation, serverMessages, { hasOlder: data?.history?.hasOlder ?? false, readPending: isLoading || isDiscovering || awaitingFirstPayload });
+  const firstMessage = useFirstMessage(conversation, serverMessages, { hasOlder: data?.history?.hasOlder ?? false, readPending: isLoading || isDiscovering || awaitingFirstPayload, kept: scheduled });
+  const showTimeline = firstMessage !== null || startWait !== null;
   const timelineMessages = firstMessage ? [firstMessage, ...messages] : messages;
   // Zero chat messages ≠ zero activity for agent sessions (PAN-3544). Since
   // the CLIProxy 7.2 upgrade (2026-08-03) GPT-harness sessions emit only
@@ -738,12 +730,12 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   // (5.4 min on the 2026-08-05 boot), and for that whole window a day-old conversation showed
   // "Starting…" while its transcript sat on disk. Past the spawn window, or with any transcript
   // content parsed, the row is interrupted, not starting.
-  const isSpawning = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && !isForking
+  const isSpawning = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && !isForking && !startWait
     && isWithinSpawnWindow(conversation.createdAt) && !hasTimelineActivity;
   // PAN-4596: an ended empty conversation may be a --hold successor whose kickoff was
   // never sent. Until the kickoff lookup answers { held: false } it is not orphaned.
-  const heldKickoff = useHeldKickoff(conversation.name, { enabled: !conversation.sessionAlive && !hasTimelineActivity, pollAlways: true });
-  const heldLookupOpen = data != null && !data.error && !conversation.sessionAlive && !hasTimelineActivity
+  const heldKickoff = useHeldKickoff(conversation.name, { enabled: !startWait && !conversation.sessionAlive && !hasTimelineActivity, pollAlways: true });
+  const heldLookupOpen = !startWait && data != null && !data.error && !conversation.sessionAlive && !hasTimelineActivity
     && !isSpawning && !isSpawnFailed && !isForkInProgress;
   const heldLookupPending = heldLookupOpen && heldKickoff.status === 'loading';
   const heldLookupFailed = heldLookupOpen && heldKickoff.status === 'error';
@@ -768,7 +760,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const messagesFetchFailed =
     !isLoading && !isDiscovering && !awaitingFirstPayload && !streamMessagesEnabled && data == null &&
     !isSpawning && !isSpawnFailed && !isForking;
-  const isOrphaned = !isLoading && !isDiscovering && !awaitingFirstPayload && data != null && !hasTimelineActivity && !conversation.sessionAlive && !isSpawnFailed && !isSpawning
+  const isOrphaned = !startWait && !isLoading && !isDiscovering && !awaitingFirstPayload && data != null && !hasTimelineActivity && !conversation.sessionAlive && !isSpawnFailed && !isSpawning
     && !heldLookupPending && !heldLookupFailed && !isHeldUnsent && !kickoffStartPending;
 
   // Spin unless truly idle: idle = last message is a completed assistant turn (completedAt set).
@@ -794,9 +786,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
 
   return (
     <div className={styles.conversationView}>
-      {!firstMessage && (isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending) ? (
+      {!showTimeline && (isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending) ? (
         <TranscriptLoadingSkeleton discovering={isDiscovering} />
-      ) : !firstMessage && data?.error ? (
+      ) : !showTimeline && data?.error ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
             ⚠ Session could not be resolved
@@ -805,9 +797,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
             {data.error}{data.checked && data.checked.length > 0 ? ` Checked: ${data.checked.join(', ')}` : ''}
           </p>
         </div>
-      ) : !firstMessage && messagesFetchFailed ? (
+      ) : !showTimeline && messagesFetchFailed ? (
         <HistoryFetchFailedView onRetry={retryMessagesRead} />
-      ) : !firstMessage && (isSpawning || kickoffStartPending) ? (
+      ) : !showTimeline && (isSpawning || kickoffStartPending) ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>
             <Loader2 size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6, animation: 'spin 1s linear infinite' }} />
@@ -815,7 +807,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           </p>
           <p className={styles.conversationEmptyStateSubtitle}>Waiting for the session to start.</p>
         </div>
-      ) : !firstMessage && isSpawnFailed ? (
+      ) : !showTimeline && isSpawnFailed ? (
         <SpawnFailedView error={conversation.spawnError} onArchive={onArchive} archivePending={archivePending} />
       ) : isHeldUnsent ? (
         <HeldHandoffView
@@ -839,9 +831,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           forkError={conversation.forkError}
           parentTitle={parentTitle}
         />
-      ) : !firstMessage && heldLookupFailed ? (
+      ) : !showTimeline && heldLookupFailed ? (
         <HeldKickoffLookupFailedView onRetry={heldKickoff.refresh} onArchive={onArchive} archivePending={archivePending} />
-      ) : !firstMessage && isOrphaned ? (
+      ) : !showTimeline && isOrphaned ? (
         <div className={styles.conversationEmptyState}>
           {conversation.transcriptMissing ? (
             <>
@@ -874,7 +866,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
             </button>
           </div>
         </div>
-      ) : !firstMessage && isFirstMessage ? (
+      ) : !showTimeline && isFirstMessage ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>How can I help you?</p>
           <p className={styles.conversationEmptyStateSubtitle}>
@@ -938,7 +930,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           turnActive={isWorking}
           onReveal={workEntryReveal.reveal}
         />
-        {firstMessage && (
+        {startWait ? <StartWaitNotice conversation={conversation} wait={startWait} /> : firstMessage && (
           <FirstMessageNotice
             spawnError={conversation.spawnError ?? null} starting={isSpawning} historyError={data?.error ?? null} fetchFailed={messagesFetchFailed}
             ended={isOrphaned} transcriptMissing={conversation.transcriptMissing ?? false} onRetry={retryMessagesRead} onArchive={onArchive} archivePending={archivePending}
@@ -951,6 +943,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
       <EditFromHereHost conversationName={conversation.name} />
       {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}
       <ConversationPermissionCard conversationName={conversation.name} onOpenTerminal={permissionOpenTerminal} />
+      <ExplainMatch callerId={agentId ?? conversation.tmuxSession} live={conversation.sessionAlive} />
+      <ControlsQueue callerId={agentId ?? conversation.tmuxSession} live={conversation.sessionAlive} className="shrink-0 px-[16px] pt-[4px]" />
+      <TracePlaybooks callerId={agentId ?? conversation.tmuxSession} issueId={conversation.issueId ?? null} live={conversation.sessionAlive} className="shrink-0 px-[16px] pt-[4px]" />
       <ChatTieBar conversation={conversation} />
       {/* PAN-1458: when this conversation was cleared via Claude Code's /clear, show a
           banner linking to the sibling that continues the work. The composer/resume bar

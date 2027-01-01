@@ -67,7 +67,7 @@ export function MobileToApprove({ entryId }: { entryId: string | null }) {
   }
   return (
     <section ref={root} aria-label="To approve" className="space-y-2 px-3 py-3">
-      <p className="px-1 text-xs text-muted-foreground">Messages of other people. No model reads one before you approve it.</p>
+      <p className="px-1 text-xs text-muted-foreground">Messages of other people, and what Overdeck wants to send. No model reads a message before you approve it or its countdown ends.</p>
       {entryId !== null && !known && <p role="status" className="px-1 text-sm text-foreground">This message is not in the list any more.</p>}
       <ToApproveList feed={feed} entryId={entryId} />
     </section>

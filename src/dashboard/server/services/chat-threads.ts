@@ -103,6 +103,11 @@ export function hasWork(record: ChatThreadRecord | null): boolean {
   return record !== null && (record.starting !== null || record.issue !== null || record.conversation !== null);
 }
 
+/** The id of the person of the last start, as a managed bot knows somebody who writes in a chat (`authority-admission.ts`). */
+export function chatThreadRequester(door: string, { installationId, requestedBy }: Pick<ChatThreadRecord, 'installationId' | 'requestedBy'>): string {
+  return `${door}/${installationId}/${requestedBy}`;
+}
+
 function isLive(record: ChatThreadRecord): boolean {
   return record.starting !== null || record.issue !== null || (record.conversation?.turn ?? null) !== null;
 }

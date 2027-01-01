@@ -77,6 +77,16 @@ import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-p
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
+import { capabilityRegistryRefresh } from './routes/agent-directory.js';
+import { playbookRuns } from './services/playbooks-service.js';
+import { delegationQueue } from './services/queue-drain-service.js';
+import { ownerWrites } from './services/managed-bots/write-route.js';
+import { setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
+import { setCurrentManagedBotRoutes } from './services/managed-bots/routes-port.js';
+import { setCurrentTrackerManagedBotRoutes } from './services/managed-bots/routes-tracker.js';
+import { addScheduleBeat } from './services/conversation-schedule-service.js';
+import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotMessengers, managedBotReply, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
+import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
 import { republishConversationSearchActivity } from './services/conversation-search-activity.js';
@@ -85,6 +95,8 @@ import { startConversationSweeps, stopConversationSweeps } from './services/conv
 import { startVaultService, stopVaultService } from './services/vault-service.js';
 import { startVaultBrowseService } from './services/vault-browse-service.js';
 import { startGitHubQuotaServices } from './services/github-quota-services.js';
+import { setBlockerLandingSource } from '../../lib/orders/blocker-landing-source.js';
+import { readDashboardBlockerLandings } from './services/blocker-landings.js';
 import { startProjectSleep } from './services/project-sleep.js';
 import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
@@ -177,8 +189,9 @@ await initTrackerConfigCache().catch(err => {
 try {
   const overdeckDbPath = getOverdeckDatabasePath();
   if (!existsSync(overdeckDbPath)) {
+    const startedAt = performance.now();
     createOverdeckDatabase({ dbPath: overdeckDbPath });
-    console.log(`[overdeck] Created overdeck.db at ${overdeckDbPath}`);
+    console.log(`[boot-timing] overdeck.db created in ${Math.round(performance.now() - startedAt)}ms at ${overdeckDbPath}`);
   }
 } catch (err) {
   // Non-fatal: dashboard continues with whatever data is in overdeck.db.
@@ -240,6 +253,7 @@ if (typeof Bun !== 'undefined') {
 }
 await whenDashboardListening();
 await networkBoot.ready; // PAN-7396: every poller and the Deacon start with the data mode known
+if (!isPeerDashboardProcess()) void import('../../lib/fleet/client-send.js').then((m) => m.resumeClientRuns()).catch((err) => console.warn('[a2a] open runs not resumed:', err instanceof Error ? err.message : err)); // PAN-8205
 void startAnywhere({ primary: hostsMachineLinks(), startGate: startApprovalGate }).catch((err) => console.warn('[anywhere] boot failed (non-fatal):', err)); // PAN-4645 D-4645-21
 if (hostsMachineLinks()) void getShareManager().resume().catch((err) => console.warn('[share] re-park failed (non-fatal):', err)); // PAN-4479 D-3
 if (hostsMachineLinks()) void fleetUpdateService().boot().catch((err) => console.warn('[fleet-update] boot failed (non-fatal):', err)); // PAN-4654 D-4
@@ -266,6 +280,7 @@ const isPeerDashboard = isPeerDashboardProcess();
 // PAN-7396: before the issue service, whose first poll asks gitHubLocalState() what changed.
 startKeptAnswers({ isPeerDashboard }); // PAN-7419
 const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
+setBlockerLandingSource(readDashboardBlockerLandings); // PAN-8314
 startProjectSleep(); // PAN-7684: also in a peer, whose loops ask the same rule
 if (isPeerDashboard) {
   void startSharedIssueService({ skipPolling: true });
@@ -362,8 +377,8 @@ setAgentStatusChangedNotifier((state, previousStatus, hasLiveTmuxSession) => {
 console.log('[overdeck] Agent stopped/status notifiers → domain events wired');
 
 // PAN-3917: the deacon's 1h merge-ready staleness reminder is gone — deacon-lite
-// runs four routines (FR-11) and this is not one of them. The Awaiting Merge
-// list is derived on read, so it has nothing to be reminded about.
+// runs four routines (FR-11) and this is not one of them. The list in Work,
+// Merge is derived on read, so it has nothing to be reminded about.
 
 // Start background conversation lifecycle polling (10s interval)
 // PAN-3931: a peer dashboard writes no conversation rows — the primary owns them.
@@ -585,6 +600,7 @@ const emitShutdownActivity = () => {
     });
   } catch { /* non-fatal */ }
 };
+const waitingLine = delegationQueue((work) => managedBotWorkSupervision.confirmWaiting(work)); // PAN-8212: started below
 let shuttingDown = false;
 const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   if (shuttingDown) return;
@@ -626,6 +642,23 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopPipelinePatrols();
   stopOutOfBandMergePatrol();
   stopScheduledMessagePatrol();
+  stopKeptStartService();
+  managedBotChatResume.stop();
+  managedBotItemResume.stop();
+  managedBotWorkSupervision.stop();
+  waitingLine.stop();
+  playbookRuns.close();
+  setCurrentManagedBotEvents(null);
+  await Promise.all(managedBotMessengers.map((messenger) => messenger.stop()));
+  setCurrentManagedBotRoutes(null);
+  setCurrentTrackerManagedBotRoutes(null);
+  managedBotRuns.stop();
+  managedBotSuggestions.stop();
+  managedBotTidying.stop();
+  managedBotDelivery.stop();
+  managedBotReply.stop();
+  capabilityRegistryRefresh.stop();
+  ownerWrites.close();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -792,6 +825,32 @@ if (startOutOfBandMergePatrol()) {
 } else {
   console.log('[overdeck] Out-of-band merge patrol SKIPPED — peer dashboard spawns nothing');
 }
+
+// PAN-8169: starts conversations whose messages wait until they can start; a peer starts only its own.
+startKeptStartService();
+
+// PAN-8188: takes the messages of the bot chats to their agents. A peer shares the primary's database and leaves them alone.
+if (!isPeerDashboard) managedBotChatResume.start();
+// PAN-8190: wakes the bots for the items that wait.
+if (!isPeerDashboard) managedBotItemResume.start();
+if (!isPeerDashboard) managedBotWorkSupervision.start();
+if (!isPeerDashboard) waitingLine.start(); // PAN-8212
+if (!isPeerDashboard) playbookRuns.startLooking(); // PAN-8214
+if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
+// PAN-8193: only the server that sweeps the schedules runs them.
+addScheduleBeat(managedBotSuggestions.pass);
+addScheduleBeat(managedBotTidying.pass);
+addScheduleBeat(managedBotRoutes.recover); // PAN-8194
+if (!isPeerDashboard) managedBotDelivery.start();
+if (!isPeerDashboard) managedBotReply.start(); // PAN-8194
+if (!isPeerDashboard) setCurrentManagedBotEvents(managedBotEvents);
+if (!isPeerDashboard) {
+  setCurrentManagedBotRoutes(managedBotRoutes); // PAN-8194
+  setCurrentTrackerManagedBotRoutes(managedBotTracker);
+  for (const messenger of managedBotMessengers) messenger.start(); // PAN-8195
+}
+if (!isPeerDashboard) capabilityRegistryRefresh.start(); // PAN-8207
+if (!isPeerDashboard) ownerWrites.start(); // PAN-8213
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

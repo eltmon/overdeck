@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PipelineJournalEntry } from '../../cloister/pipeline-journal.js';
 import {
   type EvictionDeps,
+  type EvictionPane,
   evictIdleStackForBridgeNetwork,
   selectEvictionCandidates,
 } from '../bridge-pool-eviction.js';
@@ -18,7 +19,11 @@ function container(project: string, service: string, state = 'exited'): ComposeC
 }
 
 function network(project: string): DockerNetworkRow {
-  return { name: `${project}_devnet`, composeProject: project, composeNetwork: 'devnet' };
+  return { name: `${project}_devnet`, composeProject: project, composeNetwork: 'devnet', inPool: true };
+}
+
+function pane(agentId: string, state: EvictionPane['state']): EvictionPane {
+  return { agentId, state };
 }
 
 const workspaceOf = (issueId: string) => `/ws/feature-${issueId.toLowerCase()}`;
@@ -32,13 +37,13 @@ function baseSelectInput() {
     requesterIssueId: 'PAN-1',
     requesterProject: 'overdeck-feature-pan-1',
     containers: [container(OVERDECK, 'dev'), container(MYN, 'dev'), container(MYN, 'postgres')],
-    networkRows: [network(OVERDECK), network(MYN), { name: 'bridge', composeProject: '', composeNetwork: '' }],
+    networkRows: [network(OVERDECK), network(MYN), { name: 'bridge', composeProject: '', composeNetwork: '', inPool: true }],
     finishedAt: new Map([
       [`${OVERDECK}-dev-1`, Date.parse('2026-12-19T01:12:05.000Z')],
       [`${MYN}-dev-1`, Date.parse('2026-12-12T08:00:00.000Z')],
       [`${MYN}-postgres-1`, 0],
     ]),
-    liveAgentIds: [] as string[],
+    liveAgentPanes: [] as EvictionPane[],
     slotHolders: new Set<string>() as ReadonlySet<string>,
     nowMs: NOW,
     workspacePathForIssue: (issueId: string): string | null => workspaceOf(issueId),
@@ -74,6 +79,15 @@ describe('selectEvictionCandidates (PAN-6752)', () => {
     expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);
   });
 
+  it('skips a stack whose network another stack uses and takes the next one (PAN-8269)', () => {
+    const input = baseSelectInput();
+    input.networkRows = [
+      { ...network(OVERDECK), inUseBy: ['overdeck-traefik'] },
+      { ...network(MYN), inUseBy: ['overdeck-traefik', 'open-design-api-1'] },
+    ];
+    expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);
+  });
+
   it('excludes a pinned workspace', () => {
     const input = { ...baseSelectInput(), isPinned: (path: string) => path === workspaceOf('MIN-1209') };
     expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);
@@ -97,9 +111,22 @@ describe('selectEvictionCandidates (PAN-6752)', () => {
     expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);
   });
 
-  it('excludes an issue with a live agent pane, matching the issue token exactly', () => {
-    const live = { ...baseSelectInput(), liveAgentIds: ['agent-min-1209'] };
+  it.each(['working', 'blocked', 'unknown'] as const)('excludes an issue with a pane in state %s (PAN-8174)', (state) => {
+    const live = { ...baseSelectInput(), liveAgentPanes: [pane('agent-min-1209', 'idle'), pane('agent-min-1209-review', state)] };
     expect(projectsOf(selectEvictionCandidates(live))).toEqual([OVERDECK]);
+  });
+
+  it('accepts an issue whose panes are all idle or done (PAN-8174)', () => {
+    const quiet = { ...baseSelectInput(), liveAgentPanes: [pane('agent-min-1209', 'idle'), pane('agent-min-1209-review', 'done')] };
+    expect(projectsOf(selectEvictionCandidates(quiet))).toEqual([MYN, OVERDECK]);
+  });
+
+  it('excludes a stack on a subnet of its own, because its network takes no place in the pool (PAN-8174)', () => {
+    const input = { ...baseSelectInput(), networkRows: [network(OVERDECK), { ...network(MYN), inPool: false }] };
+    expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);
+  });
+
+  it('matches the issue token of a pane exactly', () => {
 
     const input = baseSelectInput();
     input.containers = [container('overdeck-feature-pan-1', 'dev'), container(MYN, 'dev')];
@@ -108,7 +135,7 @@ describe('selectEvictionCandidates (PAN-6752)', () => {
       ...input,
       requesterIssueId: 'PAN-9',
       requesterProject: 'overdeck-feature-pan-9',
-      liveAgentIds: ['agent-pan-12'],
+      liveAgentPanes: [pane('agent-pan-12', 'working')],
       composeProjectFor: (path: string) => (path === workspaceOf('PAN-1') ? 'overdeck-feature-pan-1' : projectOfWorkspace[path] ?? null),
     };
     expect(projectsOf(selectEvictionCandidates(near))).toContain('overdeck-feature-pan-1');
@@ -168,7 +195,7 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
         [`${OVERDECK}-dev-1`, Date.parse('2026-12-19T01:12:05.000Z')],
         [`${MYN}-dev-1`, Date.parse('2026-12-12T08:00:00.000Z')],
       ])),
-      listLiveAgentIds: vi.fn(async () => new Set<string>()),
+      listLiveAgentPanes: vi.fn(async () => []),
       readMergeSlotHolders: vi.fn(() => new Set<string>()),
       readJournal: vi.fn(() => []),
       workspacePathForIssue: vi.fn((issueId: string) => workspaceOf(issueId)),
@@ -176,8 +203,7 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
       pathExists: vi.fn(() => true),
       isPinned: vi.fn(() => false),
       withLock: vi.fn(async <T>(_lockPath: string, fn: () => Promise<T>) => fn()) as EvictionDeps['withLock'],
-      composeDown: vi.fn(async () => ({ ok: true as const })),
-      removeNetworks: vi.fn(async (project: string) => ({ removed: [`${project}_devnet`], remaining: [], steps: [] })),
+      releaseNetworks: vi.fn(async (project: string) => ({ kind: 'released' as const, removed: [`${project}_devnet`], remaining: [] as [] })),
       appendEntry: vi.fn((_path: string, entry: Omit<PipelineJournalEntry, 'at'>) => ({ ...entry, at: '2026-12-19T12:00:00.000Z' })),
       emitActivity: vi.fn(),
       env: {},
@@ -202,11 +228,10 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
   });
 
   it('returns unreadable for a null agent pane inventory and removes nothing', async () => {
-    const d = deps({ listLiveAgentIds: vi.fn(async () => null) });
+    const d = deps({ listLiveAgentPanes: vi.fn(async () => null) });
     const result = await evictIdleStackForBridgeNetwork(requester, d);
     expect(result).toMatchObject({ kind: 'none', reason: 'unreadable' });
-    expect(d.composeDown).not.toHaveBeenCalled();
-    expect(d.removeNetworks).not.toHaveBeenCalled();
+    expect(d.releaseNetworks).not.toHaveBeenCalled();
   });
 
   it('returns unreadable when the network listing throws or FinishedAt is unreadable', async () => {
@@ -214,14 +239,14 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
     expect(await evictIdleStackForBridgeNetwork(requester, throwing)).toMatchObject({ kind: 'none', reason: 'unreadable', detail: 'daemon down' });
     const noInspect = deps({ readFinishedAt: vi.fn(async () => null) });
     expect(await evictIdleStackForBridgeNetwork(requester, noInspect)).toMatchObject({ kind: 'none', reason: 'unreadable' });
-    expect(noInspect.composeDown).not.toHaveBeenCalled();
+    expect(noInspect.releaseNetworks).not.toHaveBeenCalled();
   });
 
   it('returns no-candidates when nothing is stopped', async () => {
     state.containers = [container(OVERDECK, 'dev', 'running'), container(MYN, 'dev', 'paused')];
     const d = deps();
     expect(await evictIdleStackForBridgeNetwork(requester, d)).toEqual({ kind: 'none', reason: 'no-candidates' });
-    expect(d.composeDown).not.toHaveBeenCalled();
+    expect(d.releaseNetworks).not.toHaveBeenCalled();
   });
 
   it('evicts the most idle stack, journals it on the victim and emits a warn activity', async () => {
@@ -236,9 +261,8 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
       networksFreed: true,
     });
     expect(d.withLock).toHaveBeenCalledWith(`${workspaceOf('MIN-1209')}/.overdeck/stack-reclaim.lock`, expect.any(Function));
-    expect(d.composeDown).toHaveBeenCalledTimes(1);
-    expect(d.composeDown).toHaveBeenCalledWith(MYN);
-    expect(d.removeNetworks).toHaveBeenCalledWith(MYN);
+    expect(d.releaseNetworks).toHaveBeenCalledTimes(1);
+    expect(d.releaseNetworks).toHaveBeenCalledWith(MYN, [`${MYN}_devnet`]);
     expect(d.appendEntry).toHaveBeenCalledWith(workspaceOf('MIN-1209'), expect.objectContaining({
       type: 'stack.evicted',
       issueId: 'MIN-1209',
@@ -258,7 +282,7 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
       level: 'warn',
       issueId: 'MIN-1209',
       message: 'stack-evicted: MIN-1209',
-      details: expect.stringContaining('pan workspace rebuild MIN-1209'),
+      details: expect.stringMatching(/Its volumes were kept\. It starts again when somebody needs it\.$/),
     }));
   });
 
@@ -270,8 +294,8 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
     const d = deps({ withLock });
     const result = await evictIdleStackForBridgeNetwork(requester, d);
     expect(result).toMatchObject({ kind: 'evicted', victim: { composeProject: OVERDECK } });
-    expect(d.composeDown).toHaveBeenCalledTimes(1);
-    expect(d.composeDown).toHaveBeenCalledWith(OVERDECK);
+    expect(d.releaseNetworks).toHaveBeenCalledTimes(1);
+    expect(d.releaseNetworks).toHaveBeenCalledWith(OVERDECK, [`${OVERDECK}_devnet`]);
   });
 
   it('skips a victim that is running again inside the lock and evicts the next candidate', async () => {
@@ -283,9 +307,8 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
     const d = deps({ listContainers });
     const result = await evictIdleStackForBridgeNetwork(requester, d);
     expect(result).toMatchObject({ kind: 'evicted', victim: { composeProject: OVERDECK } });
-    expect(d.composeDown).toHaveBeenCalledTimes(1);
-    expect(d.composeDown).toHaveBeenCalledWith(OVERDECK);
-    expect(d.removeNetworks).not.toHaveBeenCalledWith(MYN);
+    expect(d.releaseNetworks).toHaveBeenCalledTimes(1);
+    expect(d.releaseNetworks).toHaveBeenCalledWith(OVERDECK, [`${OVERDECK}_devnet`]);
   });
 
   it('removes nothing when the only victim is running again inside the lock', async () => {
@@ -296,25 +319,28 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
     const d = deps({ listContainers });
     const result = await evictIdleStackForBridgeNetwork(requester, d);
     expect(result).toMatchObject({ kind: 'none', reason: 'all-skipped', detail: expect.stringContaining('a container is running') });
-    expect(d.composeDown).not.toHaveBeenCalled();
-    expect(d.removeNetworks).not.toHaveBeenCalled();
+    expect(d.releaseNetworks).not.toHaveBeenCalled();
   });
 
-  it('skips a victim whose agent pane appeared inside the lock', async () => {
+  it('skips a victim whose idle agent started to work before the lock', async () => {
     state.containers = [container(MYN, 'dev')];
-    const listLiveAgentIds = vi.fn()
-      .mockResolvedValueOnce(new Set<string>())
-      .mockResolvedValueOnce(new Set(['agent-min-1209']));
-    const d = deps({ listLiveAgentIds });
-    expect(await evictIdleStackForBridgeNetwork(requester, d)).toMatchObject({ kind: 'none', reason: 'all-skipped' });
-    expect(d.composeDown).not.toHaveBeenCalled();
+    const listLiveAgentPanes = vi.fn()
+      .mockResolvedValueOnce([pane('agent-min-1209', 'idle')])
+      .mockResolvedValueOnce([pane('agent-min-1209', 'working')]);
+    const d = deps({ listLiveAgentPanes });
+    expect(await evictIdleStackForBridgeNetwork(requester, d)).toMatchObject({
+      kind: 'none', reason: 'all-skipped', detail: expect.stringContaining('an agent is working'),
+    });
+    expect(d.releaseNetworks).not.toHaveBeenCalled();
+    // The check in the lock asks the backend, not the short cache.
+    expect(listLiveAgentPanes.mock.calls).toEqual([[], [{ fresh: true }]]);
   });
 
   it('reports a remaining network as not freed and tries no second candidate', async () => {
-    const d = deps({ removeNetworks: vi.fn(async () => ({ removed: [], remaining: ['x_devnet'], steps: [] })) });
+    const d = deps({ releaseNetworks: vi.fn(async () => ({ kind: 'incomplete' as const, removed: [], remaining: ['x_devnet'], error: 'network x_devnet remains' })) });
     const result = await evictIdleStackForBridgeNetwork(requester, d);
     expect(result).toMatchObject({ kind: 'evicted', networksFreed: false, networksRemaining: ['x_devnet'] });
-    expect(d.composeDown).toHaveBeenCalledTimes(1);
+    expect(d.releaseNetworks).toHaveBeenCalledTimes(1);
     expect(d.appendEntry).toHaveBeenCalledWith(workspaceOf('MIN-1209'), expect.objectContaining({
       type: 'stack.evicted',
       data: expect.objectContaining({ networksRemaining: ['x_devnet'] }),
@@ -322,19 +348,16 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
   });
 
   it('returns down-failed and does not try the second candidate', async () => {
-    const d = deps({ composeDown: vi.fn(async () => ({ ok: false as const, error: 'compose exploded' })) });
+    const d = deps({ releaseNetworks: vi.fn(async () => ({ kind: 'kept' as const, error: 'compose exploded' })) });
     const result = await evictIdleStackForBridgeNetwork(requester, d);
     expect(result).toEqual({ kind: 'none', reason: 'down-failed', detail: `${MYN}: compose exploded` });
-    expect(d.composeDown).toHaveBeenCalledTimes(1);
-    expect(d.removeNetworks).not.toHaveBeenCalled();
+    expect(d.releaseNetworks).toHaveBeenCalledTimes(1);
     expect(d.appendEntry).not.toHaveBeenCalled();
   });
 
-  it('passes composeDown only the project name, never a volume flag', async () => {
-    const d = deps();
-    await evictIdleStackForBridgeNetwork(requester, d);
-    const calls = vi.mocked(d.composeDown!).mock.calls;
-    expect(calls).toEqual([[MYN]]);
-    expect(calls.flat()).not.toContain('-v');
+  it('reports a release that throws as down-failed and tries no second candidate', async () => {
+    const d = deps({ releaseNetworks: vi.fn(async () => { throw new Error('daemon gone'); }) });
+    expect(await evictIdleStackForBridgeNetwork(requester, d)).toEqual({ kind: 'none', reason: 'down-failed', detail: `${MYN}: daemon gone` });
+    expect(d.releaseNetworks).toHaveBeenCalledTimes(1);
   });
 });

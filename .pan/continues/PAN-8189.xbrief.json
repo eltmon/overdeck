@@ -1,0 +1,69 @@
+{
+  "version": "1",
+  "issueId": "PAN-8189",
+  "created": "2026-12-31T13:24:31.028Z",
+  "updated": "2026-12-31T13:59:50.196Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "storage": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8189",
+      "claimedAt": "2026-12-31T13:24:31.028Z",
+      "doneAt": "2026-12-31T13:36:11.359Z"
+    },
+    "storage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:36:11.359Z"
+    },
+    "storage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:36:11.359Z"
+    },
+    "abilities": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8189",
+      "claimedAt": "2026-12-31T13:36:12.275Z",
+      "doneAt": "2026-12-31T13:47:39.898Z"
+    },
+    "abilities.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:47:39.898Z"
+    },
+    "abilities.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:47:39.898Z"
+    },
+    "editor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8189",
+      "claimedAt": "2026-12-31T13:47:40.669Z",
+      "doneAt": "2026-12-31T13:58:24.526Z"
+    },
+    "editor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:58:24.526Z"
+    },
+    "editor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:58:24.526Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8189",
+      "claimedAt": "2026-12-31T13:58:25.082Z",
+      "doneAt": "2026-12-31T13:59:50.196Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:59:50.196Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:59:50.196Z"
+    }
+  }
+}

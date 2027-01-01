@@ -3,8 +3,10 @@
  * facts are the server's (`blockers`, `heldZones`, `line`); this only words
  * them. Pure.
  */
+import { blockerWord } from '../../../../../../lib/orders/blocker-landing.js';
 import type { BacklogGroupKey } from '../list/rowStatus';
 import type { IssueStateWords } from '../../../lib/issueStateWords';
+import type { SequenceNode } from '../sequence';
 import type { BacklogIndex } from './backlogIndex';
 
 export interface WhyInput {
@@ -31,10 +33,21 @@ function lineSentence(slots: WhyInput['slots'], position: number | null): string
     : `Nothing holds it back. It is ${turn} when an agent slot opens.`;
 }
 
+/** PAN-8314: the work before it that is gone from main. An issue that started goes on. */
+export function takenBackNotes(node: Pick<SequenceNode, 'takenBack'> | undefined): string[] {
+  return (node?.takenBack ?? []).map((id) => `${id}, which came before it, was taken back.`);
+}
+
 export function whyNotRunning(input: WhyInput): string[] {
+  const node = input.index.node(input.issueId);
+  // A blocker it still waits for has "taken back" as its word already.
+  const said = input.group === null ? [] : node?.blockers ?? [];
+  return [...reasonsOf(input, node), ...takenBackNotes({ takenBack: node?.takenBack?.filter((id) => !said.includes(id)) })];
+}
+
+function reasonsOf(input: WhyInput, node: SequenceNode | undefined): string[] {
   const { issueId, index, group, bookName, slots, position, wordsFor } = input;
   if (group === null) return [`${input.words.headline}.`, input.words.sentence];
-  const node = index.node(issueId);
   const facts = node?.state;
   if (facts?.vetoed) return ['You ruled it out. It never starts.'];
   if (index.isEpic(issueId)) return ['An epic is never started. Its child issues are built instead.'];
@@ -42,7 +55,7 @@ export function whyNotRunning(input: WhyInput): string[] {
   const dependencies = index.blockers(issueId);
   const first = [...dependencies].sort((a, b) => Number(isStuck(index, b.issueId)) - Number(isStuck(index, a.issueId)));
   const named = (id: string) => {
-    const word = wordsFor(id);
+    const word = (isStuck(index, id) ? null : blockerWord(node?.landings?.[id])) ?? wordsFor(id);
     return word ? `${id} (${word})` : id;
   };
   const waits = first.map((entry) => `${named(entry.issueId)} must land first${entry.viaEpic ? `, because all of ${entry.viaEpic} waits for it` : ''}.`);

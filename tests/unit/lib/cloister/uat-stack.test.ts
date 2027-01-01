@@ -4,6 +4,18 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+
+const execFileMock = vi.hoisted(() => vi.fn<(args: string[]) => Error | null>());
+
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  return {
+    ...actual,
+    execFile: (_file: string, args: string[], _options: unknown, callback: (error: Error | null, result?: unknown) => void) =>
+      callback(execFileMock(args), { stdout: '', stderr: '' }),
+  };
+});
+
 import {
   ensureUatStack,
   teardownUatStack,
@@ -106,6 +118,21 @@ describe('ensureUatStack', () => {
     expect(deps.stackWrites[0]![0]).toBe('uat/pan-otter-0610');
     expect(deps.stackWrites[0]![1]).toBeTruthy();
     expect(result.evicted).toEqual([]);
+  });
+
+  it('starts the stack also when its subnet cannot be prepared (PAN-8174)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    execFileMock.mockImplementation((args) => (args.includes('config') ? new Error('config failed') : null));
+    const { composeUp: _faked, ...deps } = makeDeps();
+
+    const result = await ensureUatStack(gen('uat/pan-otter-0610'), deps);
+
+    expect(result.success).toBe(true);
+    const project = ['-p', 'overdeck-uat-pan-otter-0610'];
+    expect(execFileMock.mock.calls.map(([args]) => args)).toEqual([
+      ['compose', '-f', expect.any(String), ...project, 'config', '--format', 'json'],
+      ['compose', '-f', expect.any(String), ...project, '--profile', 'ui', 'up', '-d', '--build'],
+    ]);
   });
 
   it(`enforces the hard cap of ${MAX_UAT_STACKS}: starting a third tears down the oldest first`, async () => {

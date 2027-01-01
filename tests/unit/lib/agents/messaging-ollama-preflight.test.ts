@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -61,7 +61,8 @@ vi.mock('../../../../src/lib/agents/delivery.js', () => ({
   resilientDeliveryMethod: (method: unknown) => method,
 }));
 
-vi.mock('../../../../src/lib/agents/monitor-transport.js', () => ({
+vi.mock('../../../../src/lib/agents/monitor-transport.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   formatMailFileContent: (message: string) => message,
 }));
 
@@ -118,6 +119,8 @@ import { messageAgent } from '../../../../src/lib/agents/messaging.js';
 describe('messageAgent relaunch fallback runs the Ollama preflight first (PAN-1641 FR-12)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The launcher goes into the mocked agent folder; the mail folder is under OVERDECK_HOME.
+    mkdirSync(join(AGENT_ROOT, 'agent-pan-1641-preflight'), { recursive: true });
     mocks.resumeAgent.mockResolvedValue({ success: false, error: 'session not found' });
     mocks.launchAgentPane.mockResolvedValue({ backend: 'herdr', paneId: 'pane-1' });
   });

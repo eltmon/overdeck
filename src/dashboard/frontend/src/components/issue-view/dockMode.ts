@@ -9,17 +9,23 @@ export interface DockSession {
 }
 
 /**
- * - `none`: the tab has its own input (the transcript's message box, the terminal; also the live terminal in Folder).
+ * - `none`: the tab has its own input (the transcript's message box, the terminal; also the live terminal in Folder,
+ *   which is absent when the folder list failed).
  * - `session`: the message box of the shown session.
  * - `first`: a message starts a new conversation about the issue.
  * - `elsewhere`: a line that says where the session runs.
  */
 export type DockMode = 'none' | 'session' | 'first' | 'elsewhere';
 
-export function dockMode(entry: IssueTabEntryId | null, view: IssueTabView | null, session: DockSession | null): DockMode {
+export function dockMode(
+  entry: IssueTabEntryId | null,
+  view: IssueTabView | null,
+  session: DockSession | null,
+  folderFailed = false,
+): DockMode {
   if (!session) return 'first';
   if (entry === 'session' && (view === 'conversation' || view === 'terminal')) return 'none';
   if (session.elsewhere) return 'elsewhere';
-  if (entry === 'folder' && session.live) return 'none';
+  if (entry === 'folder' && session.live && !folderFailed) return 'none';
   return session.live ? 'session' : 'first';
 }

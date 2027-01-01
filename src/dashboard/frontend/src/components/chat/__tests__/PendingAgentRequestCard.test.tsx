@@ -4,7 +4,7 @@
  * exactly the requests owned by its chrome.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
@@ -14,6 +14,7 @@ vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
 
 import { isOwnedBy, PendingAgentRequestCards } from '../PendingAgentRequestCard';
 import { ANYWHERE_STATUS_QUERY_KEY } from '../../Settings/anywhere/anywhereApi';
+import { AGENT_QUESTIONS_QUERY_KEY, type AgentQuestion } from '../../../lib/agentQuestions';
 import type { AgentRequestRow, Decision } from '../../../lib/useDecisions';
 
 const secretRequest: NonNullable<Decision['agentRequest']> = {
@@ -40,9 +41,10 @@ const row: AgentRequestRow = {
   expiresAt: '2026-11-04T00:10:00.000Z',
 };
 
-function renderFor(owner: Parameters<typeof PendingAgentRequestCards>[0]['owner'], rows: AgentRequestRow[]) {
+function renderFor(owner: Parameters<typeof PendingAgentRequestCards>[0]['owner'], rows: AgentRequestRow[], questions: AgentQuestion[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['agent-requests'], rows);
+  client.setQueryData(AGENT_QUESTIONS_QUERY_KEY, { questions, endedIds: [] });
   client.setQueryData(ANYWHERE_STATUS_QUERY_KEY, { machine: { environmentId: 'env-1', label: 'desk' }, viewer: { kind: 'root-session' } });
   return render(<QueryClientProvider client={client}><PendingAgentRequestCards owner={owner} /></QueryClientProvider>);
 }
@@ -81,5 +83,32 @@ describe('PendingAgentRequestCards (PAN-5541 WI-6)', () => {
   it('renders nothing for a request owned by another conversation (AC2)', () => {
     renderFor({ kind: 'conversation', name: 'beta' }, [row]);
     expect(screen.queryByTestId('pinned-agent-requests')).toBeNull();
+  });
+});
+
+describe('questions from Codex\'s own tool (PAN-8359)', () => {
+  const question: AgentQuestion = {
+    id: 'q-00000001', askerKind: 'conversation', askerId: 'alpha', askerLabel: 'Alpha', askerEnded: false, issueId: null, title: 'Which color?', context: '',
+    choices: [{ label: 'Red', effect: '' }, { label: 'Blue', effect: '' }], recommended: 1, careful: false, link: null, allowFreeAnswer: true,
+    askedAt: '2026-12-31T08:00:00.000Z', status: 'open', answer: null, lastError: null, source: 'codex',
+  };
+  const { source: _source, ...fromPanAsk } = question;
+
+  it('pins an open card in the conversation that asked, with the recommended choice first', () => {
+    renderFor({ kind: 'conversation', name: 'alpha' }, [], [question, { ...question, id: 'q-00000002', askerId: 'beta' }, { ...fromPanAsk, id: 'q-00000003' }]);
+    const cards = within(screen.getByTestId('pinned-agent-questions')).getAllByTestId('agent-question-card');
+    expect(cards.map((card) => card.getAttribute('data-question-id'))).toEqual(['q-00000001']);
+    expect(screen.getAllByTestId('agent-question-choice').map((choice) => choice.textContent)).toEqual(['BlueRecommended', 'Red']);
+    expect(screen.queryByTestId('pinned-agent-requests')).toBeNull();
+  });
+
+  it('renders nothing for a question of another conversation or one from pan ask', () => {
+    const { container } = renderFor({ kind: 'conversation', name: 'beta' }, [], [question, { ...fromPanAsk, id: 'q-00000003', askerId: 'beta' }]);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('pins it for an agent too', () => {
+    renderFor({ kind: 'agent', id: 'AGENT-PAN-7' }, [], [{ ...question, askerKind: 'agent', askerId: 'agent-pan-7' }]);
+    expect(screen.getByTestId('pinned-agent-questions')).toBeInTheDocument();
   });
 });

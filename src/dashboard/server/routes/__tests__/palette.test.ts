@@ -605,8 +605,9 @@ describe('palette conversation search', { timeout: 20_000 }, () => {
       const root = tmpDir!;
       const projectDir = join(root, 'projects', 'overdeck');
       mkdirSync(projectDir, { recursive: true });
+      // An hour apart: relevance halves a score every 30 days (PAN-2649).
       const strongFile = join(projectDir, 'session-strong.jsonl');
-      writeFileSync(strongFile, jsonlMessage('assistant', 'needle needle needle strongest match', '2026-01-01T00:00:00.000Z'));
+      writeFileSync(strongFile, jsonlMessage('assistant', 'needle needle needle strongest match', '2026-11-25T23:00:00.000Z'));
       const newestFile = join(projectDir, 'session-newest.jsonl');
       writeFileSync(newestFile, jsonlMessage('assistant', 'a single needle mention', '2026-11-26T00:00:00.000Z'));
 
@@ -641,7 +642,7 @@ describe('palette conversation search', { timeout: 20_000 }, () => {
 
       const relevance = await runPaletteSearch('needle', 1);
       expect(relevance.conversations).toHaveLength(1);
-      expect(relevance.conversations[0]).toMatchObject({ conversationId: 'session-strong', lastMatchAt: '2026-01-01T00:00:00.000Z' });
+      expect(relevance.conversations[0]).toMatchObject({ conversationId: 'session-strong', lastMatchAt: '2026-11-25T23:00:00.000Z' });
     });
   });
 

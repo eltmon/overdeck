@@ -27,6 +27,7 @@ vi.mock('../../../lib/github-quota/run-gh.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/github-quota/run-gh.js')>()),
   runGh: mocks.runGh,
 }));
+vi.mock('../done-open-questions.js', () => ({ openQuestionNotice: async () => null })); // PAN-8361: no test asks a real dashboard.
 vi.mock('../../exit.js', () => ({ exitCli: async (code: number) => { env.exitCodes.push(code); } }));
 vi.mock('../../../lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/tracker-utils.js')>()),

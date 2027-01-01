@@ -168,26 +168,83 @@ describe('CodexAppServerManager', () => {
     manager.stop();
   });
 
-  it('starts a fresh thread when codex refuses the resume because the thread has an active writer', async () => {
-    // A live host re-prompted for the next review cycle: codex keeps its own
-    // round-one thread open and answers the resume with a thread-store
-    // conflict. The prompt must not be dropped (PAN-3705).
-    const warnings: string[] = [];
-    const fake = createFakeAppServer((message, server) => {
-      if (message.method === 'initialize') server.send({ id: message.id, result: {} });
-      if (message.method === 'thread/resume') {
-        server.send({ id: message.id, error: { message: 'thread-store conflict: thread t1 already has an active writer' } });
-      }
-      if (message.method === 'thread/start') server.send({ id: message.id, result: { thread: { id: 't2' } } });
+  describe('a resume that codex refuses because the thread has an active writer', () => {
+    /** Refuses the first `refusals` resumes. A started thread is `t1`, then `t2`. */
+    async function refusing(refusals: number) {
+      let resumes = 0;
+      let starts = 0;
+      const fake = createFakeAppServer((message, server) => {
+        if (message.method === 'initialize') server.send({ id: message.id, result: {} });
+        if (message.method === 'thread/resume') {
+          resumes += 1;
+          server.send(resumes > refusals
+            ? { id: message.id, result: { thread: { id: 't1' } } }
+            : { id: message.id, error: { message: 'thread-store conflict: thread t1 already has an active writer' } });
+        }
+        if (message.method === 'thread/start') server.send({ id: message.id, result: { thread: { id: `t${++starts}` } } });
+      });
+      const manager = new CodexAppServerManager({ cwd: '/tmp', readVersion: async () => '0.144.1', spawnProcess: () => fake.child });
+      const warnings: string[] = [];
+      manager.on('warning', warning => warnings.push(String(warning)));
+      await manager.start();
+      return { manager, warnings, sent: (method: string) => fake.messages.filter(message => message.method === method).length };
+    }
+
+    it('waits until the old process has let go, and keeps the thread (PAN-8349)', async () => {
+      vi.useFakeTimers();
+      const { manager, warnings, sent } = await refusing(2);
+      const resumed = manager.resumeThread('t1', { model: 'caller-model' });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(sent('thread/resume')).toBe(2);
+      await vi.advanceTimersByTimeAsync(1);
+      await resumed;
+      expect(manager.getState().threadId).toBe('t1');
+      expect(sent('thread/start')).toBe(0);
+      expect(warnings).toEqual([]);
+      manager.stop();
     });
-    const manager = new CodexAppServerManager({ cwd: '/tmp', readVersion: async () => '0.144.1', spawnProcess: () => fake.child });
-    manager.on('warning', warning => warnings.push(String(warning)));
-    await manager.start();
-    await manager.resumeThread('t1', { model: 'caller-model' });
-    expect(fake.messages.map(message => message.method)).toContain('thread/start');
-    expect(manager.getState().threadId).toBe('t2');
-    expect(warnings[0]).toContain('active writer');
-    manager.stop();
+
+    it('starts a fresh thread when the refusal lasts 10 s', async () => {
+      vi.useFakeTimers();
+      const { manager, warnings, sent } = await refusing(Infinity);
+      const resumed = manager.resumeThread('t0', { model: 'caller-model' });
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(sent('thread/start')).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      await resumed;
+      expect(sent('thread/start')).toBe(1);
+      expect(manager.getState().threadId).toBe('t1');
+      expect(warnings[0]).toContain('active writer');
+      manager.stop();
+    });
+
+    it('waits the same way with strict, and then throws', async () => {
+      vi.useFakeTimers();
+      const { manager, sent } = await refusing(Infinity);
+      const refused = expect(manager.resumeThread('t1', { model: 'caller-model' }, { strict: true })).rejects.toThrow('active writer');
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(sent('thread/resume')).toBe(20);
+      await vi.advanceTimersByTimeAsync(1);
+      await refused;
+      expect(sent('thread/start')).toBe(0);
+      manager.stop();
+    });
+
+    it('starts a fresh thread at once when this app-server holds the thread itself', async () => {
+      // A live host re-prompted for the next review cycle: codex keeps its own
+      // round-one thread open and answers the resume with a thread-store
+      // conflict. The prompt must not be dropped (PAN-3705).
+      vi.useFakeTimers();
+      const { manager, warnings, sent } = await refusing(Infinity);
+      await manager.startThread({ model: 'caller-model' });
+      const before = Date.now();
+      await manager.resumeThread('t1', { model: 'caller-model' });
+      expect(Date.now()).toBe(before);
+      expect(sent('thread/resume')).toBe(1);
+      expect(manager.getState().threadId).toBe('t2');
+      expect(warnings[0]).toContain('active writer');
+      manager.stop();
+    });
   });
 
   it('falls back only for missing-thread resume errors', async () => {

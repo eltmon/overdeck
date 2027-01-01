@@ -38,6 +38,13 @@ describe('dockMode', () => {
     expect(modeOn('folder', ELSEWHERE)).toBe('elsewhere');
   });
 
+  it('a failed folder list hides the terminal, so a live session gets the message box (PAN-8079)', () => {
+    const { entry, view } = resolveIssueTab('folder')!;
+    expect(dockMode(entry, view, LIVE, true)).toBe('session');
+    expect(dockMode(entry, view, ENDED, true)).toBe('first');
+    expect(dockMode(entry, view, ELSEWHERE, true)).toBe('elsewhere');
+  });
+
   it('Short has the message box, because it is only read', () => {
     expect(modeOn('short', LIVE)).toBe('session');
     expect(modeOn('short', ENDED)).toBe('first');

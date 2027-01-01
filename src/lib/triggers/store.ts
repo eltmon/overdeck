@@ -4,7 +4,8 @@
  * The single read/write door for `${OVERDECK_HOME}/triggers.json`. A trigger is
  * a secret URL (`/hooks/<id>/<urlSecret>`) whose events either message one
  * existing conversation, start a new conversation in a project, or (PAN-6508)
- * hand a Jira automation delivery to Jira delegation for one project. A Jira
+ * hand a Jira automation delivery to Jira delegation for one project, or (PAN-8192)
+ * start the saved job of one rule of a managed bot. A Jira
  * trigger names the label that starts work and the Jira users who may act; it
  * takes no prompt template and no signature check. An older Overdeck refuses
  * a file that holds a Jira trigger ("unexpected shape").
@@ -46,10 +47,17 @@ export interface JiraTriggerTarget {
   allowedActors: Array<{ id: string; name: string }>;
 }
 
+/** One rule of a managed bot that waits for its webhook (PAN-8192). The rule holds the task and the limits. */
+export interface BotRuleTriggerTarget {
+  kind: 'bot-rule';
+  ruleId: string;
+}
+
 export type TriggerTarget =
   | { kind: 'conversation'; conversation: string }
   | { kind: 'project'; projectKey: string; model?: string; harness?: string; effort?: string }
-  | JiraTriggerTarget;
+  | JiraTriggerTarget
+  | BotRuleTriggerTarget;
 
 export type TriggerVerifyKind = 'none' | 'github' | 'stripe';
 
@@ -130,6 +138,7 @@ function isTarget(value: unknown): value is TriggerTarget {
   if (t.kind === 'project') {
     return typeof t.projectKey === 'string' && isOptionalString(t.model) && isOptionalString(t.harness) && isOptionalString(t.effort);
   }
+  if (t.kind === 'bot-rule') return typeof t.ruleId === 'string';
   if (t.kind === 'jira') {
     return (
       typeof t.projectKey === 'string' &&
@@ -240,7 +249,11 @@ function normalizeTarget(target: TriggerTarget): TriggerTarget {
     return normalized;
   }
   if (target?.kind === 'jira') return normalizeJiraTarget(target);
-  throw new Error("Trigger target kind must be 'conversation', 'project' or 'jira'");
+  if (target?.kind === 'bot-rule') {
+    if (typeof target.ruleId !== 'string' || !/^mbr_[0-9a-f]{32}$/.test(target.ruleId)) throw new Error('Bot rule target needs the id of a rule');
+    return { kind: 'bot-rule', ruleId: target.ruleId };
+  }
+  throw new Error("Trigger target kind must be 'conversation', 'project', 'jira' or 'bot-rule'");
 }
 
 function normalizeJiraTarget(target: JiraTriggerTarget): JiraTriggerTarget {
@@ -282,6 +295,7 @@ export async function createTrigger(input: CreateTriggerInput): Promise<CreatedT
   if (target.kind === 'jira' && (template !== null || verify !== 'none' || signingSecret !== null)) {
     throw new Error('A Jira trigger takes no prompt template and no signature check');
   }
+  if (target.kind === 'bot-rule' && template !== null) throw new Error('A bot rule has its own task; leave out the prompt template');
   if (signingSecret !== null) validateSigningSecret(signingSecret);
   let generatedSigningSecret: string | null = null;
   if (verify === 'github' && signingSecret === null) {
@@ -334,6 +348,20 @@ export function setTriggerInbox(id: string, inbox: TriggerInbox | null): Promise
     const next = [...records];
     next[index] = updated;
     return { records: next, result: toPublicTrigger(updated) };
+  });
+}
+
+/**
+ * Gives a trigger a new address and forgets the old one at once (PAN-8192). The new one is returned here and never again. Returns
+ * null when no record has that id.
+ */
+export function rotateTriggerUrlSecret(id: string): Promise<{ trigger: PublicTrigger; hookPath: string } | null> {
+  const urlSecret = randomBytes(32).toString('hex');
+  return mutate((records) => {
+    const index = records.findIndex((record) => record.id === id);
+    if (index === -1) return { records, result: null };
+    const updated: TriggerRecord = { ...records[index]!, secretHash: hashUrlSecret(urlSecret) };
+    return { records: records.with(index, updated), result: { trigger: toPublicTrigger(updated), hookPath: `/hooks/${id}/${urlSecret}` } };
   });
 }
 

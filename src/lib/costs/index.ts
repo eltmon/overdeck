@@ -8,7 +8,6 @@
 export {
   appendCostEvent,
   readEvents,
-  tailEvents,
   readEventsFromLine,
   getLastEventMetadata,
   replaceEventsFile,

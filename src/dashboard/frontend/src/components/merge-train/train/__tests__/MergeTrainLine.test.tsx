@@ -5,7 +5,9 @@
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MergeTrainLine, hasSomethingToMerge } from '../MergeTrainLine';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { MergeTrainLine } from '../MergeTrainLine';
+import { hasSomethingToMerge } from '../useMergeTrainBoard';
 import { board, callsTo, car, errorResponse, gen, mockFetch, project, renderWithClient, strike } from './fixtures';
 
 vi.mock('../../../DialogProvider', () => ({ useConfirm: () => vi.fn(async () => true) }));
@@ -69,6 +71,15 @@ describe('MergeTrainLine', () => {
     const line = await screen.findByTestId('merge-train-line');
     expect(line.id).toBe('merge-train');
     expect(line).toHaveTextContent('Could not load the merge train.');
+  });
+
+  it('while the page holds its rows, waits without a place and leaves its room when it has one (PAN-8285)', async () => {
+    mockFetch({ [BOARD_URL]: board([project({ cars: [car()] })]) });
+    const { rerender, container, client } = renderWithClient(<MergeTrainLine projectKey="overdeck" active place={{ height: 52 }} />);
+    expect(container.querySelector<HTMLElement>('[aria-hidden] > div')!.style.minHeight).toBe('52px');
+    expect((await screen.findByTestId('merge-train-line')).querySelector<HTMLElement>('[data-place="train"]')!.style.minHeight).toBe('52px');
+    rerender(<QueryClientProvider client={client}><MergeTrainLine projectKey="overdeck" active place={null} /></QueryClientProvider>);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('the switch posts to /api/projects/<key>/merge-train', async () => {

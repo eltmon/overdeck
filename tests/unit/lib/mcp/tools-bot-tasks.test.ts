@@ -90,4 +90,48 @@ describe('bot task tools (PAN-6363)', () => {
     expect(resultText(result)).toContain('"code": "task-ended"');
     expect(resultText(result)).toContain('"status": "done"');
   });
+
+  it('the item tools of a managed bot pick the route by the action, and pass on what is not over (PAN-8190)', async () => {
+    const dependencies = [{ kind: 'worker', ref: 'mbj_1', state: 'running' }];
+    const api = fakeApi({
+      'POST /api/managed-bots/me/items': { status: 201, json: { item: { id: 'mbi_1' } } },
+      'POST /api/managed-bots/items/mbi_1/change': { status: 200, json: { item: { id: 'mbi_1' } } },
+      'POST /api/managed-bots/items/mbi_1/state': { status: 409, json: { error: 'not over', code: 'live-dependency', dependencies } },
+      'GET /api/managed-bots/items/mbi_1': { status: 200, json: { history: [] } },
+    });
+    const session = await connectClient(api, AGENT_SCOPES, true, undefined, true, false, true);
+    await callTool(session, 'add_bot_item', { title: 'Send it', operationId: 'operation-1' });
+    await callTool(session, 'update_bot_item', { item: 'mbi_1', action: 'comment', text: 'Half done', operationId: 'operation-2' });
+    await callTool(session, 'update_bot_item', { item: 'mbi_1', action: 'assign', version: 1, operationId: 'operation-3' });
+    const refused = await callTool(session, 'update_bot_item', { item: 'mbi_1', action: 'done', version: 1, operationId: 'operation-4' });
+    expect(refused.isError).toBe(true);
+    expect(resultText(refused)).toContain('"ref": "mbj_1"');
+    expect(resultJson(await callTool(session, 'list_bot_items', { item: 'mbi_1' }))).toEqual({ history: [] });
+    expect(api.calls.map(({ path, body }) => [path, body])).toEqual([
+      ['/api/managed-bots/me/items', { title: 'Send it', operationId: 'operation-1' }],
+      ['/api/managed-bots/items/mbi_1/change', { action: 'comment', text: 'Half done', operationId: 'operation-2' }],
+      ['/api/managed-bots/items/mbi_1/state', { action: 'assign', to: { kind: 'operator' }, version: 1, operationId: 'operation-3' }],
+      ['/api/managed-bots/items/mbi_1/state', { action: 'done', version: 1, operationId: 'operation-4' }],
+      ['/api/managed-bots/items/mbi_1', undefined],
+    ]);
+  });
+
+  it('the work tools of a managed bot ask the broker, and start nothing themselves (PAN-8191)', async () => {
+    const api = fakeApi({
+      'POST /api/managed-bots/effects': { status: 202, json: { effect: { status: 'waiting' } } },
+      'GET /api/managed-bots/work': { status: 200, json: { work: [] } },
+    });
+    const session = await connectClient(api, AGENT_SCOPES, true, undefined, true, false, true);
+    const tasks = [{ name: 'fix', brief: 'Fix it.', repo: 'api' }];
+    await callTool(session, 'start_bot_issue', { issue: 'pan-12', operationId: 'operation-1' });
+    await callTool(session, 'start_bot_workers', { issue: 'PAN-12', tasks, operationId: 'operation-2' });
+    await callTool(session, 'send_bot_file', { path: 'report.md', operationId: 'operation-3' });
+    expect(resultJson(await callTool(session, 'read_bot_work', {}))).toEqual({ work: [] });
+    expect(api.calls.map(({ path, body }) => [path, body])).toEqual([
+      ['/api/managed-bots/effects', { action: 'issue.start', resource: 'PAN-12', args: {}, operationId: 'operation-1' }],
+      ['/api/managed-bots/effects', { action: 'workers.start', resource: 'PAN-12', args: { tasks }, operationId: 'operation-2' }],
+      ['/api/managed-bots/effects', { action: 'thread.file', resource: 'thread', args: { path: 'report.md' }, operationId: 'operation-3' }],
+      ['/api/managed-bots/work', undefined],
+    ]);
+  });
 });

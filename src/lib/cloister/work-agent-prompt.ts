@@ -10,6 +10,8 @@ import { extractTeamPrefix, findProjectByPath } from '../projects.js';
 import { resolveVerificationTestsMode } from './verification-tests-mode.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
 import { issueStaysLocal } from '../projects/stays-local.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
+import { PRIVATE_TICKET_RULE } from '../projects/ticket-text.js';
 import { inlinePlanPending } from '../planning/inline-plan.js';
 import { getReadableWorkspacePanPaths, readWorkspaceContext, readFeedback, writeWorkspaceContext, resolvePlanningDraftPath } from '../pan-dir/index.js';
 import { findPlanSync, readWorkspacePlanSync, readPlanSync, readWorkspacePlan } from '../xbrief/io.js';
@@ -97,6 +99,8 @@ export async function buildWorkAgentPrompt(ctx: WorkAgentPromptContext): Promise
       OPERATOR_PUSH: issuePushPolicy(issueId) === 'operator',
       // PAN-8021: push_policy: never — also OPERATOR_PUSH, but nobody pushes and pan done starts the review.
       STAYS_LOCAL: issueStaysLocal(issueId),
+      // PAN-8090: a ticket in a repository of its own — what may not be written, and who publishes.
+      PRIVATE_TICKET: splitProjectOf(issueId) ? PRIVATE_TICKET_RULE : '',
       // PAN-7326: the small path — this agent plans the issue itself until its plan is finalized.
       INLINE_PLAN: ctx.env === 'LOCAL' && await inlinePlanPending(ctx.workspacePath),
     },

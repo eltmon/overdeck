@@ -37,6 +37,7 @@ export function rowFromLocal(repository: string, pr: LocalPullRequest): GhPrRow 
     reviewDecision: pr.reviewDecision ?? null,
     author: pr.author === null ? null : { login: pr.author },
     isCrossRepository: pr.fromFork,
+    ...(pr.referenceLines === undefined ? {} : { referenceLines: pr.referenceLines }),
     // The closed listing has never held the fields only an open pull request's status needs.
     ...(open ? {
       mergeable: pr.mergeable === null ? 'UNKNOWN' : pr.mergeable ? 'MERGEABLE' : 'CONFLICTING',

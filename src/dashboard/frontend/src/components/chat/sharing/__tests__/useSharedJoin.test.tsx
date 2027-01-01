@@ -353,6 +353,17 @@ describe('useSharedJoin peer auto-reconnect (PAN-4479 D-8)', () => {
     expect(f.api.openJoinEvents).toHaveBeenCalledTimes(2 + PEER_AUTO_RECONNECT_MAX);
   });
 
+  it('remembers an earlier connection through Reconnect and forgets it on a new join (PAN-8155)', async () => {
+    const { hook, peer } = await lostPeer('admitted');
+    expect(hook.result.current.connectedOnce).toBe(false);
+    act(() => peer.callbacks.onPhase('connected'));
+    act(() => peer.callbacks.onPhase('lost'));
+    act(() => hook.result.current.reconnect());
+    expect(hook.result.current.connectedOnce).toBe(true);
+    await act(async () => { hook.result.current.join(); });
+    expect(hook.result.current.connectedOnce).toBe(false);
+  });
+
   it('no automatic try while host-disconnected or reconnecting', async () => {
     for (const state of ['host-disconnected', 'reconnecting'] as const) {
       const { f, hook } = await lostPeer(state);

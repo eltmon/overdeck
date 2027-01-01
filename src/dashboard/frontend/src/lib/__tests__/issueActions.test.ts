@@ -65,6 +65,7 @@ const preservedActionKeys: readonly IssueActionKey[] = [
   'addToOrderBook',
   'openEpicPage',
   'getHelp',
+  'sendToBot',
 ];
 
 const baseState: IssueActionState = {

@@ -2,11 +2,13 @@
  * PAN-8026: the top of an issue and its message box, in a real browser. The drawer and the full page show the same
  * sentence and the same one button (or question) at 1440 and 390 px, on every tab the message box is inside the window,
  * and nothing is wider than its frame. A failed answer keeps what was typed, in the drawer and in the top bar, and no
- * popup covers the card. A question that was put aside is still in its issue, a narrow window scrolls to the message box
- * under a long question, and a press or an answer says that it was sent.
+ * popup covers the card. A question that was put aside is still in its issue, a narrow window keeps the message box in
+ * view under a long question, and a press or an answer says that it was sent.
  *
  * PAN-8089: the button comes only from the state of the issue. A request of the Flywheel stands below it, also when it
  * arrives late or not at all, and the labels of every animation frame show that no button appears and then goes away.
+ *
+ * PAN-8092: a stopped work agent is known from the store, so a late or failed list of sessions changes no button.
  *
  * On an isolated dashboard with a seeded store, in the browser context of the test; no answer, message or start reaches
  * the server. `npm run build` first. Pictures go to docs/screenshots/pan-8026/ and docs/screenshots/pan-8089/.
@@ -309,18 +311,13 @@ const LONG = {
 };
 
 for (const size of ['drawer', 'page'] as const) {
-  test(`with four explained choices at 390 px, the ${size} scrolls to the message box`, async ({ page }) => {
+  test(`with four explained choices at 390 px, the message box of the ${size} is in the window`, async ({ page }) => {
     const question = stateOf('question');
     await open(page, urlOf(size, 'overview'), [issueOf({ ...question, seed: { ...question.seed, agents: [{ ...asking, pendingAskUserQuestion: LONG }] } })], 390);
     await expect(card(band(page, size)).getByRole('button', { name: /Ask every time/ })).toBeAttached({ timeout: 30_000 });
+    // PAN-8083: it stays at the bottom of the window while the issue above it scrolls.
+    await messageBox(page, size);
     const box = frame(page, size).locator('[contenteditable="true"]');
-    await expect(box).not.toBeInViewport({ ratio: 1 });
-    // The wheel over the sentence, which no inner list scrolls: a person has to get there without the keyboard.
-    await band(page, size).getByTestId('status-narrative').hover();
-    await expect(async () => {
-      await page.mouse.wheel(0, 400);
-      await expect(box).toBeInViewport({ ratio: 1, timeout: 500 });
-    }).toPass({ timeout: 10_000 });
     await box.click();
     await page.keyboard.type('One moment');
     await expect(box).toHaveText('One moment');
@@ -562,6 +559,36 @@ for (const width of WIDTHS) {
       await expect(stepButton(page, button)).toBeEnabled();
       await onlyEverShowed(page, button);
     });
+  }
+
+  // PAN-8092: the store says that the work agent stopped; the list of sessions is never waited for.
+  for (const [state, seed] of [
+    ['working', { issue: { state: 'in_progress' }, agents: stopped, derived: { state: 'working' } }],
+    ['in review', { issue: { state: 'in_review' }, agents: stopped, derived: { state: 'in-review', pr: PR } }],
+  ] as const) {
+    for (const answer of ['late', 'failed'] as const) {
+      test(`a ${answer} list of sessions never swaps Recover agent of an issue ${state}, at ${width} px`, async ({ page }) => {
+        const late = held();
+        await page.addInitScript(noteBandButtons);
+        await open(page, urlOf('drawer', 'overview'), [issueOf({ name: state, seed, sentence: '', button: 'Recover agent' })], width, async () => {
+          await page.route('**/api/command-deck/activity/PAN-1*', async (route) => {
+            await late.arrived;
+            if (answer === 'failed') return route.fulfill({ status: 500, json: { error: 'not now' } });
+            return route.fulfill({ json: {
+              issueId: 'PAN-1', totalCost: 0, aggregateCost: null,
+              sections: [{ type: 'work', sessionId: 'agent-pan-1', model: 'claude-opus-5-6', status: 'stopped', presence: 'ended', startedAt: minutesAgo(40), duration: null }],
+            } });
+          });
+        });
+        await expect(stepButton(page, 'Recover agent')).toBeEnabled({ timeout: 30_000 });
+        const read = page.waitForResponse(/\/api\/command-deck\/activity\/PAN-1/);
+        late.arrive();
+        const response = await read;
+        expect(response.status()).toBe(answer === 'failed' ? 500 : 200);
+        await response.finished();
+        await onlyEverShowed(page, 'Recover agent');
+      });
+    }
   }
 
   test(`an answer to the Flywheel stays on its card, and Start work stays, at ${width} px`, async ({ page }) => {

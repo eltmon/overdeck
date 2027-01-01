@@ -1,0 +1,382 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T01:56:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8234: Narrow issue drawer: the ✕ stays in reach, and the transcript gets more room beside a question",
+    "updated": "2026-12-31T01:53:33.392Z"
+  },
+  "plan": {
+    "id": "pan-8234",
+    "title": "Narrow issue drawer: the ✕ stays in reach, and the transcript gets more room beside a question",
+    "status": "running",
+    "uid": "d6b1e794-4d65-4d9d-9854-0b4c99e4a1b3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T01:56:00Z",
+    "updated": "2026-12-31T01:53:33.392Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8234",
+        "label": "PAN-8234",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-8234.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "narrow-window"
+    ],
+    "narratives": {
+      "Problem": "In a narrow window the ✕ of the issue drawer scrolls away with the header, and with an open question only 107 to 138 px of the transcript are in sight.",
+      "Proposal": "A ✕ at the end of the row of tabs while the header's is out of sight, a Conversation tab as high as the room below that row while a question is open, and a button Question in the row that leads back to the card.",
+      "NonGoals": "- No change at 640 px and wider: no second ✕, no Question button, no other size or place of any part.\n- The question does not fold to one line (option B, measured and rejected).\n- Without an open question the Conversation tab keeps its height and its input stays in the window; only the row of the drawer is 10 px higher.\n- No ✕ on the full page.\n- No ✕ while a long question fills the window between the header and the row of tabs; Escape and a tap beside the drawer close it there.\n- Nothing scrolls by itself: not when a question arrives, not when it is answered.\n- No change to the question card, to how an answer is sent, or to the phone app.\n- No flag and no setting."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The transcript gets the room below the tabs; the question does not fold.",
+        "rationale": "PRD D-1, measured: folding leaves the transcript at 107 and 138 px."
+      },
+      {
+        "summary": "A button Question in the row of tabs, on every tab and in both shells, only while the card is out of sight.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The pane is taller only while a card waits.",
+        "rationale": "PRD D-3: otherwise the input leaves the window."
+      },
+      {
+        "summary": "The full page gets no ✕.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "The new browser tests go into the spec of PAN-8083.",
+        "rationale": "PRD WI-1: its seed and helpers are not exported, and a copy would drift."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "row-close",
+          "expected": "When the ✕ of the header is out of sight, a ✕ at the end of the row of tabs closes the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A small ✕ stays at the end of the row of tabs, which stays in sight."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "row-close",
+            "criterion": "row-close.ac1"
+          }
+        },
+        {
+          "id": "same-close",
+          "expected": "The second ✕ has the function, the name and the Escape behavior of the first.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Same function, name for screen readers and Escape behaviour as the one in the header"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "row-close",
+            "criterion": "row-close.ac2"
+          }
+        },
+        {
+          "id": "close-touch-size",
+          "expected": "The ✕ in the row is at least 44 px wide and high.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "at least 44 px to touch on a phone"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "row-close",
+            "criterion": "row-close.ac1"
+          }
+        },
+        {
+          "id": "never-two",
+          "expected": "While the ✕ of the header is in sight, there is no second one.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "While the header's ✕ is in sight, there are not two."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "row-close",
+            "criterion": "row-close.ac3"
+          }
+        },
+        {
+          "id": "transcript-three-messages",
+          "expected": "With an open question, three messages of the transcript are in sight at 390 px.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It should get at least the height of three messages"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "transcript-room",
+            "criterion": "transcript-room.ac1"
+          }
+        },
+        {
+          "id": "answer-one-press",
+          "expected": "From the transcript, one press leads to the answer to the question.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the answer to the question must stay one press away."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "transcript-room",
+            "criterion": "transcript-room.ac2"
+          }
+        },
+        {
+          "id": "wide-unchanged",
+          "expected": "At 1440 px nothing moves.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At 1440 px nothing moves."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "transcript-room",
+            "criterion": "transcript-room.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "end of the row of tabs",
+          "owner": "transcript-room",
+          "check": "In the drawer at 390 px with a question, scrolled to the end, Question and the ✕ stand side by side without overlap, each found by elementFromPoint, and the row has the same height as before the scroll"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8234-narrow-issue-drawer-the-stays-in-reach-and-the-transcript-gets-more-room-beside-a-question.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "row-close",
+        "title": "A ✕ at the end of the row of tabs while the header's is out of sight",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T01:56:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8234",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/useOutOfSight.ts",
+            "src/dashboard/frontend/src/components/issue-detail/useOutOfSight.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/RowCloseButton.tsx",
+            "src/dashboard/frontend/src/components/drawer/RowCloseButton.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/clearOfSticky.ts",
+            "src/dashboard/frontend/tests/pan-8083-narrow-issue.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8234.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/useOutOfSight.test.tsx src/components/drawer/RowCloseButton.test.tsx src/components/drawer/IssueDrawer.test.tsx src/components/drawer/issueFunctions.noLoss.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8083-narrow-issue pan-8026-issue-top pan-8027-issue-drawer pan-8031-small-panels",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four Vitest files pass",
+            "The four Playwright specs pass, with the new test 'the ✕ stays in reach, at 390 px' in pan-8083-narrow-issue",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "the ✕ at the end of the row of tabs",
+            "the place that the row keeps free for its buttons"
+          ],
+          "interfaces": [
+            {
+              "name": "end of the row of tabs",
+              "expects": "In a narrow window [data-row-end] holds rowEnd of the shell, and endWidth in IssueDetailTabs keeps the width of everything in it free at all times"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8234.md: add useOutOfSight, the place at the end of the row of tabs, and the drawer's second ✕ in it."
+        },
+        "items": [
+          {
+            "id": "row-close.ac1",
+            "title": "Given the drawer at 390 px scrolled to the end of Overview or Conversation, when a person looks at the last line of the row of tabs, then it shows a ✕ of at least 44 x 44 px that nothing covers, and a press on it closes the drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-close.ac2",
+            "title": "Given that scrolled drawer, the ✕ in the row exposes the accessible name 'Close issue drawer', and Escape closes the drawer in the same way as at the top.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-close.ac3",
+            "title": "Given any part of the header's ✕ is in sight, the page contains exactly one button named 'Close issue drawer', and scrolling back to the top removes the one in the row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-close.ac4",
+            "title": "Given the drawer at 390 px, the row of tabs keeps its height and the tab below it keeps its distance to the row when the ✕ appears or goes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-close.ac5",
+            "title": "docs/ISSUE-VIEW.md says when the ✕ in the row shows and why its place is kept free, and changelog.d/pan-8234.md has a bullet for it that lint:docs accepts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transcript-room",
+        "title": "With an open question, the transcript gets the room below the tabs, and Question leads back to the card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T01:56:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8234",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/useAnswerCards.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/followTabRoom.ts",
+            "src/dashboard/frontend/src/components/issue-detail/followTabRoom.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/QuestionButton.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/tests/pan-8083-narrow-issue.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8234.md",
+            "docs/screenshots/pan-8234/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/followTabRoom.test.ts src/components/issue-detail/IssueDetail.test.tsx src/components/issue-view/IssueTopBand.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && PAN_8234_WRITE=1 npx playwright test pan-8083-narrow-issue pan-8026-issue-top",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three Vitest files pass",
+            "Both Playwright specs pass, with the new tests for three messages and for the way back to the question in the drawer and on the page",
+            "docs/screenshots/pan-8234/ has pictures at 390 px in light and dark",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "the height of the Conversation tab while a question is open",
+            "the button Question"
+          ],
+          "interfaces": [
+            {
+              "name": "end of the row of tabs",
+              "expects": "In a narrow window [data-row-end] holds rowEnd of the shell, and endWidth in IssueDetailTabs keeps the width of everything in it free at all times"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8234.md: size the Conversation tab to the room below the row while a card is open, and add the button Question to the end of the row."
+        },
+        "items": [
+          {
+            "id": "transcript-room.ac1",
+            "title": "Given an open question at 390 x 844 and 390 x 664 px, in the drawer and on the page, with one agent and with five, when the Conversation tab is scrolled to its end, then the transcript shows at least the height of its three highest messages together below the row of tabs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-room.ac2",
+            "title": "Given that position or the end of Overview, when a person presses Question in the row of tabs, then the start of the question card shows below the top edge with the focus on its place, the button Question is removed, and an answer sent there goes out exactly once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-room.ac3",
+            "title": "Given no open question at 390 x 844 px, the Conversation tab opens with its whole input inside the window, and the row of tabs contains no button Question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-room.ac4",
+            "title": "Given a window of 1440 px with an open question, the page renders no button Question and no second ✕, also after the tab is scrolled, and the drawer, its header, the row, the tab and the message box keep the places and sizes that main has.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-room.ac5",
+            "title": "docs/ISSUE-VIEW.md says that the Conversation tab takes the room below the row only while a card waits and what Question does, and the pull request shows the comparison with the mockup of PAN-8024 at 390 and 1440 px in light and dark from an isolated browser.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "row-close",
+        "to": "transcript-room",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
