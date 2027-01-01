@@ -42,7 +42,11 @@ export class ChatGptSignInMissingError extends Error {
  * Reads the current API key from settings so resumed/recovered agents
  * always use the latest key.
  */
-export async function getProviderEnvForModel(model: string, harness?: RuntimeName): Promise<Record<string, string>> {
+export async function getProviderEnvForModel(
+  model: string,
+  harness?: RuntimeName,
+  platform: NodeJS.Platform = process.platform,
+): Promise<Record<string, string>> {
   const provider = getProviderForModel(model);
   if (provider.name === 'anthropic') return {};
   // PAN-8204: checked here, exported by getProviderExportsForModel; a caller without a harness means Claude Code.
@@ -91,6 +95,8 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
   if (provider.name === 'openai') {
     const authStatus = await getOpenAIAuthStatus();
     if (authStatus.loggedIn) {
+      // PAN-8322: Codex signs in itself, so on Windows no launch downloads CLIProxy for it.
+      if (harness === 'codex' && platform === 'win32') return {};
       // Route through the local CLIProxyAPI sidecar using the user's
       // ChatGPT subscription OAuth tokens. Claude Code sees a normal
       // Anthropic-compatible endpoint and never needs an API key.

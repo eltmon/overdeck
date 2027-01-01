@@ -27,6 +27,7 @@ import { handleSignInHostOp } from './app-server-host-sign-in.js';
 import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
+import { listenOnHostSocket } from '../runtimes/host-transport.js';
 import { CODEX_APPSERVER_EVENTS_FILE, codexHome } from '../runtimes/storage/codex.js';
 import { calculateCost, getPricing } from '../cost.js';
 import { recordAgentActivity } from '../agents/agent-state.js';
@@ -89,6 +90,7 @@ export interface CodexAppServerHostOptions {
   /** Close this conversation's native CLI companion (test seam; defaults to the companion lifecycle). */
   closeCompanion?: (ownerSession: string) => Promise<void>;
   manager?: AppServerHostManager;
+  platform?: NodeJS.Platform;
   stdin?: Readable;
   stdout?: Writable;
   recordActivity?: (agentId: string, activity: { at?: string; costSoFar?: number }) => boolean;
@@ -106,6 +108,7 @@ interface HostOpResult {
 export class CodexAppServerHost {
   private readonly overdeckHome: string;
   private readonly manager: AppServerHostManager;
+  private readonly platform: NodeJS.Platform;
   private readonly pendingRequests = new Map<string, PendingAppServerRequest>();
   private server: Server | undefined;
   private input: Interface | undefined;
@@ -141,6 +144,7 @@ export class CodexAppServerHost {
 
   constructor(private readonly options: CodexAppServerHostOptions) {
     this.overdeckHome = options.overdeckHome ?? process.env.OVERDECK_HOME ?? join(homedir(), '.overdeck');
+    this.platform = options.platform ?? process.platform;
     this.manager = options.manager ?? new CodexAppServerManager({
       cwd: options.cwd,
       codexHome: options.codexHome ?? codexHome(),
@@ -234,6 +238,8 @@ export class CodexAppServerHost {
     const server = this.server;
     this.server = undefined;
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    // A pipe leaves its marker file; Node removes a socket file itself.
+    if (this.platform === 'win32') await rm(this.socketPath(), { force: true }).catch(() => undefined);
   }
 
   status(): JsonRecord {
@@ -828,14 +834,7 @@ export class CodexAppServerHost {
         sendJson(res, result.status, result.body);
       });
     });
-    await new Promise<void>((resolve, reject) => {
-      this.server!.once('error', reject);
-      this.server!.listen(socketPath, () => {
-        this.server!.off('error', reject);
-        resolve();
-      });
-    });
-    await chmod(socketPath, 0o600);
+    await listenOnHostSocket(this.server, socketPath, this.platform);
   }
 
   private async appendEvent(type: string, data: JsonRecord): Promise<void> {

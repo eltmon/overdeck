@@ -98,6 +98,15 @@ describe('Codex companion adapter', () => {
     if (reason === 'cli-unsupported') expect(target.ok ? '' : target.message).toMatch(/0\.153\.4 or newer \(installed: 0\.150\.0\)/);
   });
 
+  it('says that Windows has no native terminal', async () => {
+    const { adapter } = adapterWith(ok(422, { code: 'native-unavailable', reason: 'unsupported-platform', cliVersion: '0.180.0' }), { files: {} });
+    expect(await adapter.resolveTarget(OWNER)).toEqual({
+      ok: false,
+      reason: 'unsupported',
+      message: 'The native Codex CLI cannot attach to a conversation on Windows. Runtime log stays available.',
+    });
+  });
+
   it('asks for a first message when the conversation has no saved turn yet', async () => {
     const { adapter } = adapterWith(ok(409, { code: 'no-thread', error: 'the conversation has no Codex thread yet' }));
     expect(await adapter.resolveTarget(OWNER)).toMatchObject({ ok: false, reason: 'session-not-started' });

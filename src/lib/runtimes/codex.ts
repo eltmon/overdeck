@@ -42,6 +42,7 @@ import { CODEX_BEHAVIOR } from './behavior.js'
 import { syncCodexSkillsIntoHome } from './codex-skills.js'
 import { codexHookStateToml, mergeCodexHookState, readCodexHookState } from '../codex/hook-trust.js'
 import { tmuxCreateSession, tmuxKillSession, tmuxSessionExists } from './tmux-cli.js'
+import { hostEndpoint } from './host-transport.js'
 import { isRuntimeAgentAlive } from './runtime-liveness.js'
 import { prepareHarnessLaunch } from '../harness-binary.js'
 import { parseCodexSession } from '../cost-parsers/codex-parser.js'
@@ -139,7 +140,7 @@ async function postAppServerInterrupt(agentId: string): Promise<void> {
     }
     const req = httpRequest(
       {
-        socketPath,
+        socketPath: hostEndpoint(socketPath),
         path: '/',
         method: 'POST',
         agent: false,
