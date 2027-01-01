@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7650",
   "created": "2027-01-01T16:20:29.227Z",
-  "updated": "2027-01-01T16:26:34.823Z",
+  "updated": "2027-01-01T16:26:39.285Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "fetch-embedding-package.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "desktop-without-package": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7650",
+      "claimedAt": "2027-01-01T16:26:39.285Z"
     }
   }
 }
