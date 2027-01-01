@@ -317,7 +317,7 @@ describe('files with the answer (PAN-8250)', () => {
     await passes(1);
     const { message } = delivered[0]!;
     expect(message).toContain(`${HOW_TO_ATTACH}${(await only()).id}" and the paths. It takes at most 10 files of 5 MB each. A path in your text sends nothing.`);
-    expect(message).toContain('Your operator looks at the files first, so do not write that they arrived.');
+    expect(message).toContain('Your operator decides whether they go out, so do not write that they arrived.');
     expect(message).toContain(NO_CLAIM);
     expect(message).not.toContain(INSTEAD);
   });
@@ -394,7 +394,7 @@ describe('something that comes later than the answer (PAN-8348)', () => {
     await say('and the budget?', provider);
     await passes(1);
     expect(delivered[0]!.message).toContain(
-      `If something comes later than this answer, do not ask them to write again. When it is ready, call the tool prepare_chat_message with reply_to "${(await only()).id}", or without reply_to for a new message in the ${room}. Your operator reads it first and may not send it, so promise no time.`,
+      `If something comes later than this answer, do not ask them to write again. When it is ready, call the tool prepare_chat_message with reply_to "${(await only()).id}", or without reply_to for a new message in the ${room}. Your operator decides whether it goes out, so promise no time.`,
     );
   });
 
