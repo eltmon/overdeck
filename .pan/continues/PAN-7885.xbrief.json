@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7885",
   "created": "2027-01-01T17:43:29.444Z",
-  "updated": "2027-01-01T17:43:29.444Z",
+  "updated": "2027-01-01T17:45:54.689Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "gate-services": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7885",
-      "claimedAt": "2027-01-01T17:43:29.444Z"
+      "claimedAt": "2027-01-01T17:43:29.444Z",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "gate-services.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "gate-services.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "gate-services.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "gate-services.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:45:54.689Z"
     }
   }
 }
