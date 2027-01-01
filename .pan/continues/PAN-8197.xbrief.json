@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8197",
   "created": "2027-01-01T11:11:21.732Z",
-  "updated": "2027-01-01T11:43:10.611Z",
+  "updated": "2027-01-01T11:43:11.048Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "google.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T11:43:10.611Z"
+    },
+    "cards": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8197",
+      "claimedAt": "2027-01-01T11:43:11.048Z"
     }
   }
 }
