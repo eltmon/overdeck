@@ -30,6 +30,8 @@ const { layoutManagedBotSurfaces } = await import('../surfaces-layout.js');
 const HERE = '11111111-1111-4111-8111-111111111111';
 const BROWSER: DashboardCredential = { kind: 'root-session' };
 const ADA: DashboardCredential = { kind: 'member', tokenId: 't-ada', userId: 'ada', orgId: 'org', login: 'ada', scopes: [] };
+const AGENT: DashboardCredential = { kind: 'token', tokenId: 't-agent', scopes: ['admin', 'approve', 'tell', 'read:state'], agentId: 'agent-x', agentKind: 'agent' };
+const LAPTOP: DashboardCredential = { kind: 'machine', tokenId: 't-laptop', environmentId: 'laptop', scopes: ['tell', 'read:state'], actor: 'operator', access: 'operator' };
 const OPS = `bot:mb_${'a'.repeat(32)}` as const;
 const DOCS = `bot:mb_${'b'.repeat(32)}` as const;
 
@@ -88,7 +90,7 @@ describe('the layout of the bots', () => {
   });
 
   it('is for the operator only', async () => {
-    for (const credential of [null, ADA]) {
+    for (const credential of [null, ADA, AGENT, LAPTOP]) {
       expect((await call(credential)).status).toBe(403);
       expect((await call(credential, { layout: LAYOUT, revision: 0, operationId: 'operation-1' })).status).toBe(403);
     }
