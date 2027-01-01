@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8195",
   "created": "2027-01-01T06:50:23.668Z",
-  "updated": "2027-01-01T07:26:33.978Z",
+  "updated": "2027-01-01T07:26:34.612Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "manage.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T07:26:33.978Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8195",
+      "claimedAt": "2027-01-01T07:26:34.612Z"
     }
   }
 }
