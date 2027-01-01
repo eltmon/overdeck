@@ -6,6 +6,8 @@
 #           in the name. The app gets the tools and then Claude Code, and runs a
 #           conversation with it: a message with files sent at once, sign-in, answer,
 #           command, question, stop, resume. Only the API is a stand-in (PAN-8132).
+#           A third row does the same with Codex for a new standard user who has no
+#           Claude Code (PAN-8322).
 #
 # Runs on a pull request and on a push to `main` that change a path of the list
 # below, and by hand (PAN-8242). The terminal questions are windows-terminal.yml.
@@ -26,9 +28,12 @@ on:
       - .bun-version
       # The trial itself.
       - scripts/windows/first-conversation.mjs
+      - scripts/windows/codex-conversation.mjs
+      - scripts/windows/trial-kit.mjs
       - scripts/windows/installed-app.ps1
       - scripts/windows/visible-windows.ps1
       - scripts/windows/stand-in-api.mjs
+      - scripts/windows/stand-in-openai.mjs
       - scripts/windows/log-check.mjs
       # The installer; 1 (the app starts) and 8 (the app ends).
       - apps/desktop/**
@@ -61,6 +66,11 @@ on:
       - src/dashboard/server/routes/codex-auth.ts
       # 4 and 6: start, stop, resume.
       - src/lib/overdeck/conversation-runtime.ts
+      # Codex: its host, its home with the sign-in, and no CLIProxy for it.
+      - src/lib/codex/**
+      - src/lib/runtimes/codex.ts
+      - src/lib/runtimes/host-transport.ts
+      - src/lib/agents/provider-env.ts
       # 7: CLIProxy is not on the disk.
       - src/lib/cliproxy.ts
       - src/dashboard/server/services/cliproxy-need.ts
@@ -122,7 +132,9 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory subject | Out-Null
           Copy-Item apps/desktop/dist/Overdeck*Setup*.exe, scripts/windows/installed-app.ps1, scripts/windows/visible-windows.ps1 subject
-          bun build --target=node --outfile subject/first-conversation.mjs scripts/windows/first-conversation.mjs
+          foreach ($trial in 'first-conversation.mjs', 'codex-conversation.mjs') {
+            bun build --target=node --outfile "subject/$trial" "scripts/windows/$trial"
+          }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -134,13 +146,16 @@ jobs:
 
   packed-app:
     needs: installer
-    name: packed-app (${{ matrix.user }})
+    name: packed-app (${{ matrix.user }}, ${{ matrix.agent }})
     runs-on: windows-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        user: [runner, Jörg Test]
+        include:
+          - { user: runner, agent: Claude Code, trial: first-conversation.mjs }
+          - { user: Jörg Test, agent: Claude Code, trial: first-conversation.mjs }
+          - { user: Jörg Test, agent: Codex, trial: codex-conversation.mjs }
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -180,10 +195,23 @@ jobs:
           Rename-Item 'C:\Program Files\Git' 'Git.away'
           Rename-Item 'C:\Program Files\nodejs' 'nodejs.away'
 
+      # Overdeck writes the settings of a conversation new at each launch, so the address of the
+      # stand-in for OpenAI stands in the file that Codex reads for the whole computer.
+      - name: Point Codex to the stand-in
+        if: ${{ matrix.agent == 'Codex' }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\ProgramData\OpenAI\Codex | Out-Null
+          Set-Content C:\ProgramData\OpenAI\Codex\config.toml @(
+            'openai_base_url = "http://127.0.0.1:18322/v1"'
+            'chatgpt_base_url = "http://127.0.0.1:18322/backend-api"'
+          )
+
       - name: Install the app and run a conversation in it
         shell: pwsh
         env:
           TEST_USER: ${{ matrix.user }}
+          TRIAL: ${{ matrix.trial }}
         run: |
           New-Item -ItemType Directory C:\probe\out | Out-Null
           icacls C:\probe /grant '*S-1-5-32-545:(OI)(CI)RX' /Q
@@ -197,7 +225,7 @@ jobs:
           }
           $log = 'C:\probe\out\run.log'
           $run = Start-Process -FilePath (Get-Process -Id $PID).Path -WorkingDirectory C:\probe -PassThru @as `
-            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\probe\subject\installed-app.ps1', 'C:\probe\subject', 'C:\probe\out' `
+            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\probe\subject\installed-app.ps1', 'C:\probe\subject', 'C:\probe\out', $env:TRIAL `
             -RedirectStandardOutput $log -RedirectStandardError 'C:\probe\out\run-errors.log'
           $null = $run.Handle
           $ended = $run.WaitForExit(25 * 60 * 1000)
