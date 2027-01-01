@@ -26,7 +26,7 @@ export const MANAGED_BOT_ITEM_CHECK_AFTER_MS = 3 * 86_400_000
 export const MANAGED_BOT_ITEM_CHECK_MAX_MS = 90 * 86_400_000
 
 /** The chat services whose threads an item can name. */
-export const MANAGED_BOT_ITEM_THREAD_DOORS = ["slack", "google-chat", "telegram", "discord"] as const
+export const MANAGED_BOT_ITEM_THREAD_DOORS = ["slack", "google-chat", "telegram", "discord", "feishu", "lark"] as const
 export type ManagedBotItemThreadDoor = (typeof MANAGED_BOT_ITEM_THREAD_DOORS)[number]
 
 /** Who has to do the next step. A bot works on it in a chat; the operator does it in person. */

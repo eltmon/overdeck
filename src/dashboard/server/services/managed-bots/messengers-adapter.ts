@@ -1,4 +1,4 @@
-/** PAN-8195: what the setup of a bot needs from Telegram or Discord, whichever it is, and the loop that both receive with. */
+/** PAN-8195: what the setup of a bot needs from its service, whichever it is, and the loop that all of them receive with. */
 import { randomUUID } from 'node:crypto';
 
 import type { ManagedBotMessengerHealth, ManagedBotMessengerIdentity, ManagedBotMessengerProvider } from '@overdeck/contracts';
@@ -59,7 +59,7 @@ const SWEEP_MS = 6 * 3_600_000;
 const PAUSE_MS = { first: 2_000, most: 60_000, standing: 5 * 60_000 } as const;
 
 const HEALTH_OF: Partial<Record<MessengerError['code'] | 'failed', ManagedBotMessengerHealth>> = {
-  unauthorized: 'token-refused', 'other-receiver': 'other-receiver', 'webhook-set': 'webhook-set',
+  unauthorized: 'token-refused', 'other-receiver': 'other-receiver', 'webhook-set': 'webhook-set', 'account-changed': 'account-changed',
 };
 
 /** Resolves at once when the signal is over. */
@@ -94,8 +94,9 @@ export interface MessengerReceiving {
  * `MessengerError` when the service was not reached or refused; it is called again after a pause.
  *
  * When another program receives, or a webhook does, this one only waits and looks again. It never takes the messages away from it.
+ * The same with `selfId` for a bot that the operator connected on another computer: it stays there until they connect it here.
  */
-export function messengerReceivers(provider: ManagedBotMessengerProvider, receive: (at: MessengerReceiving) => Promise<void>, deps: { readonly now: () => number; readonly log: (line: string) => void }) {
+export function messengerReceivers(provider: ManagedBotMessengerProvider, receive: (at: MessengerReceiving) => Promise<void>, deps: { readonly now: () => number; readonly log: (line: string) => void; readonly selfId?: () => Promise<string> }) {
   const receiver = randomUUID();
   const running = new Map<string, { readonly abort: AbortController; readonly done: Promise<void> }>();
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -106,6 +107,11 @@ export function messengerReceivers(provider: ManagedBotMessengerProvider, receiv
     while (!signal.aborted) {
       const messenger = getManagedBotMessenger(ref);
       if (messenger?.state !== 'active') return;
+      if (deps.selfId !== undefined && messenger.hostId !== await deps.selfId()) {
+        setManagedBotMessengerHealth(ref, 'host-missing');
+        await pauseFor(PAUSE_MS.standing, signal);
+        continue;
+      }
       const renew = (): boolean => !signal.aborted && leaseManagedBotMessenger(ref, receiver, deps.now() + LEASE_MS, deps.now());
       if (!renew()) {
         await pauseFor(SCAN_MS, signal);

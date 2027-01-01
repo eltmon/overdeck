@@ -1,6 +1,6 @@
 /**
- * PAN-8195: the tokens of the connected Telegram and Discord bots: `<overdeck home>/secrets/messengers/<provider>-<id>`, directory
- * 0700, file 0600. Isolated agents cannot read `secrets/` (`OVERDECK_HOME_SECRET_ENTRIES`).
+ * PAN-8195: the tokens of the connected Telegram and Discord bots, and the ids and secrets of the Feishu and Lark apps (PAN-8196):
+ * `<overdeck home>/secrets/messengers/<provider>-<id>`, directory 0700, file 0600. Isolated agents cannot read `secrets/` (`OVERDECK_HOME_SECRET_ENTRIES`).
  *
  * The operator types a token into the dashboard. It goes from there to this file and to the service, and into nothing else: no row of
  * a database, no answer, no error and no log line has it.
@@ -14,16 +14,20 @@ import type { ManagedBotMessengerProvider } from '@overdeck/contracts';
 import { getOverdeckHome } from '../paths.js';
 import type { ManagedBotMessengerRef } from './managed-bot-messenger-records.js';
 
+/** `<app id>:<app secret>`, as the operator copies both from the console of the app. */
+const LARK_APP = /^cli_[A-Za-z0-9]{10,40}:[A-Za-z0-9]{20,80}$/;
 /** What the services give out. Anything else is refused before it goes anywhere. */
 const TOKEN_OF: Record<ManagedBotMessengerProvider, RegExp> = {
   telegram: /^\d{5,20}:[A-Za-z0-9_-]{30,80}$/,
   discord: /^[A-Za-z0-9_-]{20,40}\.[A-Za-z0-9_-]{5,10}\.[A-Za-z0-9_-]{25,80}$/,
+  feishu: LARK_APP,
+  lark: LARK_APP,
 };
 
 const folder = (): string => join(getOverdeckHome(), 'secrets', 'messengers');
 
 function fileOf({ provider, installationId }: ManagedBotMessengerRef): string {
-  if (!/^\d{1,20}$/.test(installationId)) throw new Error('the id of a bot has only digits');
+  if (!/^\w{1,60}$/.test(installationId)) throw new Error('the id of a bot has only letters, digits and underscores');
   return join(folder(), `${provider}-${installationId}`);
 }
 

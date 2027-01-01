@@ -14,7 +14,7 @@ import { type ManagedBotAnswer, unreachable } from './managedBotsApi';
 
 export const MANAGED_BOT_MESSENGERS_QUERY_KEY = ['managed-bot-messengers'] as const;
 const MESSENGERS = '/api/managed-bots/messengers';
-export const SERVICE_NAMES: Record<ManagedBotMessengerProvider, string> = { telegram: 'Telegram', discord: 'Discord' };
+export const SERVICE_NAMES: Record<ManagedBotMessengerProvider, string> = { telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark' };
 
 export const isMessenger = (provider: string): provider is ManagedBotMessengerProvider => (MANAGED_BOT_MESSENGER_PROVIDERS as readonly string[]).includes(provider);
 

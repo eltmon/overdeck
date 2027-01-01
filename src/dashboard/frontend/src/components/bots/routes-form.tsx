@@ -30,9 +30,9 @@ const PRIMARY = `${formStyles.primaryButton} ${touchable}`;
 const INPUT = `${formStyles.input} ${touchable}`;
 const SELECT = `${formStyles.select} ${touchable}`;
 const directOf = ({ provider, postsAs }: ManagedBotRouteConnection): ManagedBotRoutePlace => ({ id: MANAGED_BOT_ROUTE_DIRECT, label: `Direct messages with ${isMessenger(provider) ? postsAs : 'Overdeck'}` });
-const PLACES_WORD = { slack: 'channels', 'google-chat': 'spaces', telegram: 'groups', discord: 'servers and channels' } as const;
+const PLACES_WORD = { slack: 'channels', 'google-chat': 'spaces', telegram: 'groups', discord: 'servers and channels', feishu: 'groups', lark: 'groups' } as const;
 
-export const accountOf = ({ connection, provider }: Pick<ManagedBotRouteView, 'connection' | 'provider'>): string => plain(connection?.label ?? { slack: 'Slack', 'google-chat': 'Google Chat', github: 'GitHub', linear: 'Linear', telegram: 'Telegram', discord: 'Discord' }[provider]);
+export const accountOf = ({ connection, provider }: Pick<ManagedBotRouteView, 'connection' | 'provider'>): string => plain(connection?.label ?? { slack: 'Slack', 'google-chat': 'Google Chat', github: 'GitHub', linear: 'Linear', telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark' }[provider]);
 
 /** Where a bot takes messages, in words. */
 export function takesText({ provider, places, anywhere }: Pick<ManagedBotRouteView, 'provider' | 'places' | 'anywhere'>): string {
@@ -101,7 +101,7 @@ function ChatPlaces({ form, set, connection }: PartProps) {
       </div>
       {listed.isPending && <p className={formStyles.hint}>Loading the {word}…</p>}
       {listed.isError && <p role="status" className={formStyles.hint}>Could not load the {word}. {listed.error.message}</p>}
-      {isMessenger(connection.provider) && listed.data?.places.length === 0 && <p className={formStyles.hint}>It is in no {connection.provider === 'telegram' ? 'group' : 'server'} yet. Add it there first.</p>}
+      {isMessenger(connection.provider) && listed.data?.places.length === 0 && <p className={formStyles.hint}>It is in no {connection.provider === 'discord' ? 'server' : 'group'} yet. Add it there first.</p>}
       {listed.data?.truncated && <p className={formStyles.hint}>Showing only some of them.</p>}
       <label className={`flex items-center gap-2 text-sm text-foreground ${touchable}`}>
         <input type="checkbox" checked={form.anywhere} onChange={(event) => set({ anywhere: event.target.checked })} />

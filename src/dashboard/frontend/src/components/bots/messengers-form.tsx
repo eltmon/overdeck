@@ -18,9 +18,15 @@ const LINK = 'text-primary underline-offset-2 hover:underline';
 
 const outside = (href: string, text: string) => <a className={LINK} href={href} target="_blank" rel="noreferrer">{text}</a>;
 
+function WhereTheAppIs({ service, href }: { service: string; href: string }) {
+  return <>In the {outside(href, `${service} developer console`)}, make an app of your own company and add a <strong className="font-medium">Bot</strong>. <strong className="font-medium">Credentials</strong> shows its id and secret. Use an app for Overdeck alone: {service} gives each message to only one of the programs that receive.</>;
+}
+
 const WHERE_THE_TOKEN_IS: Record<ManagedBotMessengerProvider, React.ReactNode> = {
   telegram: <>In Telegram, write <code>/newbot</code> to {outside('https://t.me/BotFather', '@BotFather')}. It gives you the token. Use a bot for Overdeck alone: only one program can receive its messages.</>,
   discord: <>In the {outside('https://discord.com/developers/applications', 'Discord Developer Portal')}, make an application, open <strong className="font-medium">Bot</strong> and press <strong className="font-medium">Reset Token</strong>. Switch off <strong className="font-medium">Public Bot</strong>, so that only you can add it to a server.</>,
+  feishu: <WhereTheAppIs service="Feishu" href="https://open.feishu.cn/app" />,
+  lark: <WhereTheAppIs service="Lark" href="https://open.larksuite.com/app" />,
 };
 
 export function MessengerChecks({ checks }: { checks: readonly ManagedBotMessengerCheckLine[] }) {

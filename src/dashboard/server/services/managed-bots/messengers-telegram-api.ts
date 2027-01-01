@@ -101,7 +101,7 @@ export function createTelegramApi(fetchFn: typeof fetch = fetch): TelegramApi {
           hint: readsAll ? 'Overdeck acts only on messages that are for the bot. Send /setprivacy to @BotFather and choose Enable, so that it does not get the others.' : null,
         },
       ];
-      return { provider: 'telegram', installationId: id, username: `@${username}`, name: lineOf(me['first_name']) || username, link: `https://t.me/${username}`, checks };
+      return { provider: 'telegram', installationId: id, username: `@${username}`, name: lineOf(me['first_name']) || username, link: `https://t.me/${username}`, checks, binding: null };
     },
 
     async webhook(token) {

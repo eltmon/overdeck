@@ -1,9 +1,10 @@
 /**
- * PAN-8195: the Telegram and Discord bots that the operator connected, in `overdeck.db`. This is the only module that writes its
+ * PAN-8195: the Telegram and Discord bots that the operator connected, and the Feishu and Lark apps (PAN-8196), in `overdeck.db`. This is the only module that writes its
  * tables. See docs/managed-bots/messengers.md.
  *
  * - `managed_bot_messengers`: one bot of a service, with its version, its owner, how its receiver does, and the cursor: how far its
  *   messages were taken. The cursor moves only after a message is stored, and only then the service forgets it.
+ * - `managed_bot_messenger_bindings`: the tenant of an app in Feishu or Lark, as the operator confirmed it.
  * - `managed_bot_messenger_people`: who linked their account with a code. It is a list, and no access to a named bot.
  * - `managed_bot_messenger_places` and `managed_bot_messenger_roles`: where the bot is, and the roles of its servers in Discord. Only for the lists of the setup.
  * - `managed_bot_messenger_codes`: the SHA-256 of a code, which counts once and for a short time.
@@ -19,7 +20,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 
-import type { ManagedBotMessengerCheckLine, ManagedBotMessengerHealth, ManagedBotMessengerIdentity, ManagedBotMessengerPerson, ManagedBotMessengerProvider } from '@overdeck/contracts';
+import type { ManagedBotMessengerBinding, ManagedBotMessengerCheckLine, ManagedBotMessengerHealth, ManagedBotMessengerIdentity, ManagedBotMessengerPerson, ManagedBotMessengerProvider } from '@overdeck/contracts';
 
 import type { SqliteDatabase } from '../database/driver.js';
 import { managedBotAuthorityDatabase } from './managed-bot-authority-records.js';
@@ -53,12 +54,13 @@ export type ManagedBotMessengerOutcome =
 interface Row {
   provider: ManagedBotMessengerProvider; installation: string; username: string; name: string; link: string; checks: string; state: 'active' | 'off'; version: number;
   health: ManagedBotMessengerHealth; host_id: string; host_label: string; owner_id: string | null; owner_label: string | null; cursor: string | null; cursor_at: number | null;
-  received_at: number | null; skipped: number; created_at: number;
+  received_at: number | null; skipped: number; created_at: number; binding: string | null;
 }
 
 const KEY = '`provider` text NOT NULL, `installation` text NOT NULL';
 const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messengers\` (${KEY}, \`username\` text NOT NULL, \`name\` text NOT NULL, \`link\` text NOT NULL, \`checks\` text NOT NULL, \`state\` text NOT NULL, \`version\` integer NOT NULL, \`health\` text NOT NULL, \`host_id\` text NOT NULL, \`host_label\` text NOT NULL, \`owner_id\` text, \`owner_label\` text, \`cursor\` text, \`cursor_at\` integer, \`received_at\` integer, \`skipped\` integer NOT NULL DEFAULT 0, \`receiver\` text, \`receiver_until\` integer, \`created_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`))`,
+  `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_bindings\` (${KEY}, \`binding\` text NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_people\` (${KEY}, \`person\` text NOT NULL, \`label\` text NOT NULL, \`linked_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`person\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_places\` (${KEY}, \`place\` text NOT NULL, \`label\` text NOT NULL, \`seen_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`place\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_roles\` (${KEY}, \`role\` text NOT NULL, \`label\` text NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`role\`))`,
@@ -90,16 +92,19 @@ const fromRow = (row: Row): ManagedBotMessengerRecord => ({
   provider: row.provider, installationId: row.installation, username: row.username, name: row.name, link: row.link, checks: JSON.parse(row.checks) as ManagedBotMessengerCheckLine[],
   state: row.state, version: row.version, health: row.health, hostId: row.host_id, hostLabel: row.host_label, owner: row.owner_id === null ? null : { id: row.owner_id, label: row.owner_label ?? row.owner_id },
   cursor: row.cursor, cursorAtMs: row.cursor_at, lastReceivedAtMs: row.received_at, skipped: row.skipped, createdAtMs: row.created_at,
+  binding: row.binding === null ? null : JSON.parse(row.binding) as ManagedBotMessengerBinding,
 });
 
+const SELECT = 'SELECT m.*, b.binding FROM managed_bot_messengers m LEFT JOIN managed_bot_messenger_bindings b ON b.provider = m.provider AND b.installation = m.installation';
+
 export function getManagedBotMessenger({ provider, installationId }: ManagedBotMessengerRef): ManagedBotMessengerRecord | null {
-  const row = database().prepare('SELECT * FROM managed_bot_messengers WHERE provider = ? AND installation = ?').get<Row>(provider, installationId);
+  const row = database().prepare(`${SELECT} WHERE m.provider = ? AND m.installation = ?`).get<Row>(provider, installationId);
   return row ? fromRow(row) : null;
 }
 
 /** Those that are connected now. */
 export function listManagedBotMessengers(): ManagedBotMessengerRecord[] {
-  return database().prepare("SELECT * FROM managed_bot_messengers WHERE state = 'active' ORDER BY created_at, installation").all<Row>().map(fromRow);
+  return database().prepare(`${SELECT} WHERE m.state = 'active' ORDER BY m.created_at, m.installation`).all<Row>().map(fromRow);
 }
 
 // ---- changes of the operator ----
@@ -129,7 +134,7 @@ export function managedBotMessengerConflict(ref: ManagedBotMessengerRef, version
 }
 
 /**
- * Connects a bot, or gives a connected one its new token (`version`). A bot that is connected again after it was disconnected begins
+ * Connects a bot, or gives a connected one its new token (`version`); `host` receives for it from then on. A bot that is connected again after it was disconnected begins
  * with nobody on its list and without a cursor, so that nothing from before belongs to it.
  */
 export function saveManagedBotMessenger(
@@ -139,7 +144,7 @@ export function saveManagedBotMessenger(
   return db.transaction((): ManagedBotMessengerOutcome => {
     const conflict = managedBotMessengerConflict(identity, version, operation);
     if (conflict) return conflict;
-    const { provider, installationId, username, name, link, checks } = identity;
+    const { provider, installationId, username, name, link, checks, binding } = identity;
     const next = (getManagedBotMessenger(identity)?.version ?? 0) + 1;
     if (version === null) {
       forget(db, identity);
@@ -147,16 +152,17 @@ export function saveManagedBotMessenger(
       db.prepare("INSERT INTO managed_bot_messengers (provider, installation, username, name, link, checks, state, version, health, host_id, host_label, created_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, 'starting', ?, ?, ?)")
         .run(provider, installationId, username, name, link, JSON.stringify(checks), next, host.id, host.label, nowMs);
     } else {
-      db.prepare("UPDATE managed_bot_messengers SET username = ?, name = ?, link = ?, checks = ?, version = ?, health = 'starting' WHERE provider = ? AND installation = ?")
-        .run(username, name, link, JSON.stringify(checks), next, provider, installationId);
+      db.prepare("UPDATE managed_bot_messengers SET username = ?, name = ?, link = ?, checks = ?, version = ?, health = 'starting', host_id = ?, host_label = ? WHERE provider = ? AND installation = ?")
+        .run(username, name, link, JSON.stringify(checks), next, host.id, host.label, provider, installationId);
     }
+    if (binding !== null) db.prepare('INSERT INTO managed_bot_messenger_bindings (provider, installation, binding) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET binding = excluded.binding').run(provider, installationId, JSON.stringify(binding));
     addHistory(db, identity, next, version === null ? 'connected' : 'token-replaced', operation, nowMs);
     return { kind: 'saved', messenger: getManagedBotMessenger(identity)!, replayed: false };
   })();
 }
 
 function forget(db: SqliteDatabase, { provider, installationId }: ManagedBotMessengerRef): void {
-  for (const table of ['people', 'places', 'roles', 'codes', 'events', 'roots', 'posts']) db.prepare(`DELETE FROM managed_bot_messenger_${table} WHERE provider = ? AND installation = ?`).run(provider, installationId);
+  for (const table of ['bindings', 'people', 'places', 'roles', 'codes', 'events', 'roots', 'posts']) db.prepare(`DELETE FROM managed_bot_messenger_${table} WHERE provider = ? AND installation = ?`).run(provider, installationId);
 }
 
 function change(ref: ManagedBotMessengerRef, version: number, action: string, operation: ManagedBotOperation, nowMs: number, run: (db: SqliteDatabase) => void): ManagedBotMessengerOutcome {

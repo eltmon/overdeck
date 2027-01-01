@@ -124,7 +124,7 @@ const answerFirstKey = (door: string, placeKey: string): string => `answer_first
 
 const SERVICE_NAMES: Record<MessageService, string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
-  telegram: 'Telegram', discord: 'Discord',
+  telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark',
 };
 
 declare const passed: unique symbol;

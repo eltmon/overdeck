@@ -103,7 +103,8 @@
  * - `POST /api/managed-bots/:id/routes` `ManagedBotRouteInput`: connect the bot; 409 `place-taken` when another bot has the place.
  * - `POST /api/managed-bots/routes/:id/change` `ManagedBotRouteChange`: edit, switch to another bot, or disconnect; 409 `stale-version`.
  *
- * Telegram and Discord bots that the operator connected with a token of their own (PAN-8195, `services/managed-bots/messengers-setup.ts`), where `:id` is
+ * Telegram and Discord bots that the operator connected with a token of their own (PAN-8195, `services/managed-bots/messengers-setup.ts`), and Feishu and Lark
+ * apps with their id and secret (PAN-8196, `services/managed-bots/localchat-lark.ts`), where `:id` is
  * `<provider>:<id of the bot there>`. The operator in person only, and no answer has a token:
  *
  * - `GET /api/managed-bots/messengers`: the connected ones, how their receivers do, and who is on their lists.
@@ -152,6 +153,7 @@ import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services
 import { defaultManagedBotWorkSuperviseDeps, type ManagedBotWorkSupervision, superviseManagedBotWork, withOpenWork } from '../services/managed-bots/work-supervise.js';
 import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../services/managed-bots/upkeep-limits.js';
 import { defaultMessengerHost, type ManagedBotMessengerSetup, setupManagedBotMessengers } from '../services/managed-bots/messengers-setup.js';
+import { larkManagedBotLocalchat } from '../services/managed-bots/localchat-lark.js';
 import { discordManagedBotMessengers } from '../services/managed-bots/messengers-discord.js';
 import { telegramManagedBotMessengers } from '../services/managed-bots/messengers-telegram.js';
 import { type ManagedBotRouteSetup, setupManagedBotRoutes } from '../services/managed-bots/routes-setup.js';
@@ -380,8 +382,8 @@ const chats = bindingManagedBotChats(admission, chatsDeps);
 export const managedBotRoutes = threadManagedBotRoutes(admission, chatsDeps, managedBotChatResume.stopMessage);
 /** The same for GitHub and Linear. */
 export const managedBotTracker = trackerManagedBotRoutes(defaultTrackerManagedBotRoutesDeps(sayOnGitHub, () => managedBotReply.wake()));
-/** Receive the messages of the connected Telegram and Discord bots; `main.ts` starts them on the one server that may. */
-export const managedBotMessengers = [telegramManagedBotMessengers(), discordManagedBotMessengers()] as const;
+/** Receive the messages of the connected Telegram, Discord, Feishu and Lark bots; `main.ts` starts them on the one server that may. */
+export const managedBotMessengers = [telegramManagedBotMessengers(), discordManagedBotMessengers(), larkManagedBotLocalchat('feishu'), larkManagedBotLocalchat('lark')] as const;
 const items = commitmentsManagedBotItems(admission);
 /** Started in the same place. */
 export const managedBotItemResume = resumeManagedBotItems(admission, items, defaultManagedBotItemResumeDeps(managedBotChatResume.wake));
