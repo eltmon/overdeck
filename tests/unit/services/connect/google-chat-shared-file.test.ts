@@ -170,7 +170,7 @@ describe('a shared file', () => {
     await t.endedPages(file.url);
     expect(t.rows(file.hex, 'shared_file')).toHaveLength(1);
     expect(await file.piece(2, fileOf(5), true)).toBe(409);
-    // A connection has no alarm; one that ran there all the same must delete nothing.
+    // An alarm that runs on a connection must not delete its record, allowlist or routes as a file's alarm does.
     await t.runAlarms({ all: true });
     expect([t.rows(file.hex, 'shared_file'), t.rows(file.hex, 'shared_file_pieces')]).toEqual([[], []]);
     expect(connection()).toEqual(before);

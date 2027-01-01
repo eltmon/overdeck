@@ -89,6 +89,7 @@ function props(overrides: Partial<SharedJoin> = {}): SharedJoin & { code: string
     setMyDraft: vi.fn(),
     submitPrompt: vi.fn(),
     submitStatus: null,
+    prompts: [],
     draftSentNotice: false,
     selfGithubId: null,
     isController: false,
@@ -430,6 +431,20 @@ describe('SharedConversationView composer (PAN-4476 WI-13)', () => {
     expect(screen.getByText('Queued (#3)')).toBeTruthy();
   });
 
+  it('lists what became of the prompts as plain text, and says nothing twice (PAN-7885)', () => {
+    render(<SharedConversationView {...connected({
+      prompts: [
+        { clientId: 'c2', state: 'waits', text: 'It waits for ed.', excerpt: '<b>Run</b> the tests' },
+        { clientId: 'c1', state: 'ended', text: 'Ed declined your message.', excerpt: 'Delete it' },
+      ],
+    }, true)} />);
+    const list = screen.getByRole('status', { name: 'Your prompts' });
+    expect([...list.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
+      '"<b>Run</b> the tests"It waits for ed.', '"Delete it"Ed declined your message.',
+    ]);
+    expect(screen.queryByText(/^(Queued|Sent)/)).toBeNull();
+  });
+
   it('a lobby view renders no textarea', () => {
     render(<SharedConversationView {...props({ view: view('lobby'), messages: MESSAGES, hasHistory: true })} />);
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -468,6 +483,13 @@ describe('SharedConversationView controller (PAN-4478 WI-9)', () => {
     expect(screen.queryByRole('button', { name: /@alice/ })).toBeNull();
     fireEvent.click(button('Admit @bob'));
     expect(sendCommand).toHaveBeenCalledWith({ type: 'admit', githubId: 200 });
+  });
+
+  it.each([[null, null], [0, 'Queued'], [2, 'Queued (#2)']])('after a send with position %s it shows %s beside the button', async (position, shown) => {
+    const sendControllerPrompt = vi.fn(async () => position);
+    render(<SharedConversationView {...controller({ myDraft: 'Run it', sendControllerPrompt })} />);
+    await act(async () => { fireEvent.click(button('Send prompt')); });
+    expect(screen.queryByText(/^Queued/)?.textContent ?? null).toBe(shown);
   });
 
   it('Hand control back sends set-controller with the host\'s id', () => {

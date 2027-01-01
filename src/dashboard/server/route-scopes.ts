@@ -394,6 +394,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-8186: the bot directory. Creating and changing a managed bot has no row: root credentials only.
   { method: 'GET', path: '/api/managed-bots', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/find', scope: 'read:state' },
+  // PAN-8200: how the operator arranged the bots. The service keeps one for each person.
+  { method: 'GET', path: '/api/managed-bots/habits', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/layout', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/layout', scope: 'tell' },
   // PAN-8187: a scope only opens the door. Who may ask is a grant of the operator, and who may approve is the operator
   // in person; the service decides both. Adding a grant has no row (admin).
   { method: 'POST', path: '/api/managed-bots/:id/requests', scope: 'tell' },
@@ -555,6 +559,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-8316: the message that waits on the first screen, and the account it goes to.
   { method: 'GET', path: '/api/waiting-start', scope: 'read:conversations' },
   { method: 'POST', path: '/api/start-account', scope: 'operate' },
+  // PAN-8317: the sign-in of a waiting conversation. Its answer can hold a one-time code, so reading needs `operate` too, and
+  // both agent fences refuse it. `/api/sign-in/:program` is admin only: deliberately absent here.
+  { method: 'GET', path: '/api/conversations/:name/sign-in', scope: 'operate' },
+  { method: 'POST', path: '/api/conversations/:name/sign-in', scope: 'operate' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },

@@ -44,11 +44,18 @@ export async function answerOf<T>(response: Response, key: string | null): Promi
 
 export const unreachable: ManagedBotAnswer<never> = { ok: false, failure: { code: 'unreachable', error: UNREACHABLE } };
 
+/** `status` tells a person who may not see the bots any more from an Overdeck that does not answer (null). */
+export class BotDirectoryError extends Error {
+  constructor(message: string, readonly status: number | null) {
+    super(message);
+  }
+}
+
 export async function loadBotDirectory(): Promise<BotDirectory> {
   const response = await fetch('/api/managed-bots').catch(() => null);
-  if (!response) throw new Error(UNREACHABLE);
+  if (!response) throw new BotDirectoryError(UNREACHABLE, null);
   const body = (await response.json().catch(() => null)) as (BotDirectory & { error?: string }) | null;
-  if (!response.ok || !Array.isArray(body?.bots)) throw new Error(body?.error ?? `Request failed (${response.status})`);
+  if (!response.ok || !Array.isArray(body?.bots)) throw new BotDirectoryError(body?.error ?? `Request failed (${response.status})`, response.status);
   return body;
 }
 

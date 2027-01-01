@@ -220,7 +220,7 @@ Content travels peer-to-peer over WebRTC data channels between the host's dashbo
 
 | Channel | Carries |
 | --- | --- |
-| `control` | The hello exchange and hello errors; slice 5 adds `submit` (viewer → host), `submit-ack` and `draft-sent` (host → viewer), slice 6 the viewer's `terminal-watch`, and slice 7 `identity` and `command-ack` (host → viewer), `command` and `controller-send` (viewer → host). The host reads it with the 64 Ki inbound cap. |
+| `control` | The hello exchange and hello errors; slice 5 adds `submit` (viewer → host), `submit-ack` and `draft-sent` (host → viewer), PAN-7885 `prompt-status` (host → viewer), slice 6 the viewer's `terminal-watch`, and slice 7 `identity` and `command-ack` (host → viewer), `command` and `controller-send` (viewer → host). The host reads it with the 64 Ki inbound cap. |
 | `conversation` | `history` (the stream's full message list, which replaces what the viewer has), then `append` for a new message, `update` for a changed one, or `unavailable` (`transcript_not_found`, `history_too_large`) |
 | `presence` | The roster: the data owner first (`isHost: true`), then every lobby and admitted participant, the host's effective controller (slice 7) and the stream list. Sent when the channel opens and again when a snapshot changes it. The block list and `connected` are never sent. |
 | `drafts` | Draft snapshots both ways (slice 5): viewer → host `DraftUpdate { text }`, host → viewer `DraftPayload` |
@@ -370,11 +370,30 @@ Message text renders through `textContent` with `white-space: pre-wrap`, never `
 
 ## Prompt drafts, contributor submits and the queue (slice 5, PAN-4476)
 
-Slice 5 lets viewers take part. Every viewer can type a **draft** that the other participants see live; the host can pick a draft, edit it and send it. A **contributor** (a viewer with `contributor: true` in the room snapshot, set by **Admit as contributor** or `set-contributor`) can also send prompts directly. Every shared prompt, from a contributor or from the host's share dialog, goes through one host-side queue that delivers one prompt per agent turn.
+Slice 5 lets viewers take part. Every viewer can type a **draft** that the other participants see live; the host can pick a draft, edit it and send it. A **contributor** (a viewer with `contributor: true` in the room snapshot, set by **Admit as contributor** or `set-contributor`) can also send prompts. Since PAN-7885 a prompt of a guest waits in **To approve** first. Every prompt that the data owner sent or approved goes through one host-side queue that delivers one prompt per agent turn.
 
 **Drafts.** A viewer sends its whole draft as `DraftUpdate { text }` on `drafts`, at most every 150 ms (`DRAFT_SEND_MS`, trailing). The host's `DraftBoard` (`src/dashboard/server/sharing/draft-board.ts`) keeps one draft per author, last write wins, and an empty text deletes it. The host sets `authorGithubId` and `authorLogin` from its own peer identity and snapshot, never from the payload, and stamps `updatedAt` with its own clock. It relays each change as a `DraftPayload` to every **other** negotiated peer at most once per 200 ms per author (`DRAFT_RELAY_MS`, leading and trailing edge); the author never gets its own draft echoed. A peer whose `drafts` channel and hello are both ready first receives the current drafts minus its own. A viewer who leaves the snapshot's admitted set loses their draft, and the deletion (`text: ''`) is relayed at once. A draft longer than 8,000 characters, or one that holds a control character (`hasPromptControlCharacter`), is ignored. The viewer re-sends its current draft after every new negotiation, so a reconnect restores it.
 
-**Contributor gate.** A `control` `{ kind: 'submit', clientId, text }` counts only from a negotiated peer that is eligible (host-admitted, `admitted` and `connected`) and whose snapshot entry has `contributor: true`; anyone else gets `submit-ack rejected not_contributor`. `clientId` is 1–64 characters of `[A-Za-z0-9_-]`; a repeated id from the same peer while its item is still queued is ignored. When a snapshot shows the grant gone (contributor false or no longer admitted), the host drops that author's queued items and answers each `rejected grant_revoked`; the viewer's composer loses **Send prompt** as soon as its `JoinView.contributor` turns false.
+**Contributor gate.** A `control` `{ kind: 'submit', clientId, text }` counts only from a negotiated peer that is eligible (host-admitted, `admitted` and `connected`) and whose snapshot entry has `contributor: true`; anyone else gets `submit-ack rejected not_contributor`. `clientId` is 1–64 characters of `[A-Za-z0-9_-]`; a repeated id from the same peer while its item waits or is queued is ignored. When a snapshot shows the grant gone (contributor false or no longer admitted), the host drops that author's queued items and answers each `rejected grant_revoked`; the viewer's composer loses **Send prompt** as soon as its `JoinView.contributor` turns false.
+
+**The approval gate (PAN-7885).** A contributor's `submit` and a controller's `controller-send` pass `sharedPromptRefusal`, and then `PeerHub` asks its required dep `gate.admit` (`guestPromptGate` in `src/dashboard/server/services/shared-session-door.ts`) before the queue sees the prompt. The data owner, known by GitHub id, passes, also as a guest from a second machine; a send from the share dialog never asks. Any other prompt is kept by `approval-gate.ts` (see `docs/DASHBOARD-ARCHITECTURE.md`, "Which doors"). When the gate throws, the prompt is refused (`delivery_refused`); nothing falls back to direct delivery.
+
+- The writer is who pressed Send. When a controller sends another guest's suggestion, the place label ends with "suggested by @login", and the conversation still credits the suggestion's author.
+- An approval asks `standingOf`: a guest who is no longer admitted, or no contributor any more, ends the entry. Before the first snapshot after a restart nobody knows, so the entry waits again.
+- An approved prompt is queued, not awaited, because the queue can wait for a whole agent turn. The agent gets the text that the owner saw. After a countdown (PAN-8246) a first line says who wrote it and that the owner may not have read it.
+- A timelapse share refuses every prompt.
+
+**`prompt-status`.** The host tells the writer on `control` what became of a prompt: `{ kind: 'prompt-status', clientId, state, text, excerpt }`. `text` is the sentence to show, and `excerpt` the first 200 characters of the prompt.
+
+| `state` | Meaning |
+| --- | --- |
+| `waits` | The prompt waits for the data owner, or a countdown runs |
+| `approved` | The data owner approved it, or its countdown ended, and it is in the queue |
+| `ended` | Declined, expired after 7 days, the writer may not send any more, or an approved prompt was not delivered |
+
+Right after `identity`, a viewer gets one `prompt-status` for each of their own prompts that waits and for the last one that ended, so a reconnect loses nothing. A replayed countdown names the time that is left. When the delivery of an approved prompt fails, its entry gets the reason (`failSentForeignMessage`) and becomes the last one that ended: `text` then says that the prompt was not delivered, or may not have reached the agent. A connected controller gets this `prompt-status` at once; a contributor gets `submit-ack rejected`. An older viewer drops the unknown kind and still gets the old acks: `submit-ack queued` without a position, or `command-ack accepted`, while the prompt waits.
+
+**When a share ends, its entries end.** Every way that removes the share record ends them (`endSharedPrompts`): **End share**, host-socket close 4004, a host-socket upgrade that answers 404 or 401, and a new share for a conversation whose record is stale. Their words are deleted, the countdown rules for its guests go with them, and **Decided** says "Ended, because the shared session ended". A lost connection keeps the record, so it ends nothing. At boot, `endPromptsWithoutShare` ends the entries of every share that has no record any more.
 
 **The queue.** `SubmitQueue` (`src/dashboard/server/sharing/submit-queue.ts`) is one strict-FIFO queue per share. Controller sends from the share dialog use it too, so there is one order and one "N queued" count. It delivers through the conversation message door (`handleConversationMessage`, decoded with `decodeDoorResponse`), the same door scheduled messages use. Turn detection is polled: a timer of `QUEUE_TICK_MS` (1 s), re-armed after each tick, reads the transcript's activity (`summarizeConversationActivity`: `isWorking` and `lastMessageId`). The state machine:
 
@@ -391,11 +410,11 @@ A conversation with no readable activity (another harness, or no transcript yet)
 | other 4xx | `rejected delivery_refused` |
 | 5xx or a throw | `rejected delivery_unknown`; never re-delivered (at-most-once) |
 
-Limits: 20 items in total (including the one being delivered), 3 queued items per contributor (controller sends count only toward the total), 8,000 characters per prompt (`SHARED_PROMPT_MAX_CHARS`). Inbound `control` and `drafts` messages are reassembled with a 65,536-character cap (`SHARE_MAX_INBOUND_ENVELOPE_CHARS`) instead of the 32 Mi outbound cap, so one viewer cannot make the host buffer megabytes.
+Limits: 20 items in total (including the one being delivered), 5 prompts of one guest waiting at the gate (`WAITING_PER_WRITER`), 8,000 characters per prompt (`SHARED_PROMPT_MAX_CHARS`). Inbound `control` and `drafts` messages are reassembled with a 65,536-character cap (`SHARE_MAX_INBOUND_ENVELOPE_CHARS`) instead of the 32 Mi outbound cap, so one viewer cannot make the host buffer megabytes.
 
 **Refused prompts.** `sharedPromptRefusal` (in `sharing-wire.ts`) refuses an empty prompt, a prompt whose first non-whitespace character is `/`, `!` or `#`, and a prompt that holds a control character other than tab, newline and carriage return (`invalid_prompt`), and a prompt over 8,000 characters (`too_long`). The door runs composer commands first (`/compact`, the `/pan` namespace), and Claude Code treats a leading `!` as a shell command and `#` as a memory note; a remote participant must reach none of them. The rule also applies to the host's share-dialog sends. The viewer uses the same helper to disable **Send prompt** early.
 
-**Acks.** A contributor submit is answered on `control` with `submit-ack`: `queued` (with a 1-based `position`), then `sent`, or `rejected` with a reason: `not_contributor`, `invalid_prompt`, `too_long`, `queue_full`, `grant_revoked`, `delivery_refused`, `delivery_unknown`. When the host sends a picked draft, its author gets `control` `{ kind: 'draft-sent' }` and the draft is cleared for everyone.
+**Acks.** A contributor submit is answered on `control` with `submit-ack`: `queued` (with a 1-based `position`, or without one while it waits for the data owner), then `sent`, or `rejected` with a reason: `not_contributor`, `invalid_prompt`, `too_long`, `queue_full`, `grant_revoked`, `delivery_refused`, `delivery_unknown`. A controller's prompt gets no `submit-ack` from the queue: when its delivery fails after the approval, the controller gets `prompt-status` `ended`. When the host sends a picked draft, its author gets `control` `{ kind: 'draft-sent' }` and the draft is cleared for everyone.
 
 **Queue status in presence.** Every presence stream carries `agentWorking` and `queued` (the waiting items). Viewers show "Agent is working · N queued", "Agent is working", "N queued" or nothing; the share dialog shows the same line and the queued items. Older viewers ignore the new fields and `control` kinds (`v` stays 1).
 
@@ -403,7 +422,7 @@ Limits: 20 items in total (including the one being delivered), 3 queued items pe
 
 **Host API.** `POST /api/shares/:code/prompts` `{ text, draftGithubId? }` queues a controller send behind the dashboard mutation gate: 202 `{ ok: true, position }`; 400 `invalid_request`, `invalid_prompt` or `too_long`; 404 `share_not_found`; 409 `share_not_live`; 409 `not_controller` while a viewer controls (slice 7); 429 `queue_full`. With `draftGithubId` the draft's author is credited and the draft is taken only after the send is queued; otherwise the data owner is. `GET /api/shares` views carry `drafts` (`ShareDraftView[]`, oldest started first) and `queue` (`ShareQueueView`: `agentWorking`, `delivering`, `items`). The share dialog polls them every second and shows the drafts in a controller-mode `SuggestionList` (**Use**, edit, **Send**).
 
-Drafts and the queue are memory only. A host restart or a share end drops them, and items still queued when the hub closes are dropped.
+Drafts and the queue are memory only; prompts that wait for the data owner are rows of `overdeck.db` and survive a restart. A host restart or a share end drops them, and items still queued when the hub closes are dropped.
 
 ## Read-only terminal (slice 6, PAN-4477)
 
@@ -438,8 +457,8 @@ Slice 7 lets the data owner hand control to an admitted viewer. The **controller
 | --- | --- | --- |
 | `identity` | host → viewer | `githubId`: the viewer's own id, sent right after its hello negotiates and before any presence |
 | `command` | viewer → host | `clientId`, `command`: one of `admit`, `kick`, `revoke`, `set-contributor`, `set-controller` (`SharedControllerCommand`) |
-| `controller-send` | viewer → host | `clientId`, `text`, optional `draftGithubId`: a prompt queued as a controller send, credited to the viewer-controller (or to the picked draft's author) |
-| `command-ack` | host → viewer | `clientId`, `status` (`accepted` or `rejected`), `position` (with an accepted `controller-send`), `reason` (with `rejected`) |
+| `controller-send` | viewer → host | `clientId`, `text`, optional `draftGithubId`: a prompt that waits for the data owner (PAN-7885) and is then queued as a controller send, credited to the viewer-controller (or to the picked draft's author) |
+| `command-ack` | host → viewer | `clientId`, `status` (`accepted` or `rejected`), `position` (with an accepted `controller-send` of the data owner; absent while the prompt waits), `reason` (with `rejected`) |
 
 The host rebuilds each command from its known keys only, relays it through the host socket, and updates its host-admitted set and appointment exactly as for the data owner's own commands. Ack reasons: `not_controller`, `unknown_participant`, `invalid_target` (the viewer named itself), `invalid_command` (malformed, or `unrevoke`), `not_connected` (the host socket cannot send), and the queue's `invalid_prompt`, `too_long` and `queue_full`. The viewer fails a command that gets no ack within 10 s (`COMMAND_ACK_TIMEOUT_MS`) with "The host did not answer.". All four payloads are additive: an older viewer ignores `identity` and `command-ack`, and an older host ignores `command` and `controller-send`, so the viewer's call times out.
 

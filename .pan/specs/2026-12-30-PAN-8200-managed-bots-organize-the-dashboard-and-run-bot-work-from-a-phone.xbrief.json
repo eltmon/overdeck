@@ -1,0 +1,348 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:09:58.000Z",
+    "updated": "2027-01-01T16:36:26.818Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8200: Managed bots: organize the dashboard and run bot work from a phone"
+  },
+  "plan": {
+    "id": "pan-8200",
+    "title": "Managed bots: organize the dashboard and run bot work from a phone",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:09:58.000Z",
+    "updated": "2027-01-01T16:36:26.818Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8200",
+        "label": "PAN-8200",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8199",
+        "label": "Prerequisite PAN-8199",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8198",
+        "label": "Prerequisite PAN-8198",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8195",
+        "label": "Prerequisite PAN-8195",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8196",
+        "label": "Prerequisite PAN-8196",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Bring creation, chat, tasks, approvals, workers, access, connections, usage and schedules together on desktop and phone. Add folders, pins, search, accessible badges and links to the exact decision.",
+      "Proposal": "After PAN-8199 (library), PAN-8198 (rooms), PAN-8195 (messengers), PAN-8196 (localchat), follow .pan/drafts/pan-8200.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "navigation",
+          "expected": "After reload, keyboard reorder and pins persist. A folded folder shows one badge per outstanding decision, including when its bot is pinned.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "navigation",
+            "criterion": "navigation.ac1"
+          }
+        },
+        {
+          "id": "detail",
+          "expected": "A linked job opens its exact thread, worker, evidence and decision. Back navigation restores selection, drafts and scroll position.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "detail",
+            "criterion": "detail.ac1"
+          }
+        },
+        {
+          "id": "phone",
+          "expected": "Phone and desktop opening the same decision can settle it only once. A stale action after reconnection shows the current outcome.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone",
+            "criterion": "phone.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8200-managed-bots-organize-the-dashboard-and-run-bot-work-from-a-phone.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "navigation",
+        "title": "Organize bots and locate work",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/surfaces-navigation.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/surfaces-navigation.test.tsx",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/surfaces-navigation.test.tsx"
+          ],
+          "expected_outputs": [
+            "After reload, keyboard reorder and pins persist. A folded folder shows one badge per outstanding decision, including when its bot is pinned.",
+            "A search opens the exact job across folders. Deleting a folder preserves chats, and access loss invalidates visible rows and cached detail."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add persistent navigation for managed bots, connected clients, group rooms and folders. Provide create and connect, custom icons, drag and keyboard ordering, pins, search across folded folders, counts of distinct unanswered requests and quick review without expanding. Persist layout per person. Resolve deep links with host and bot ID. Removing a folder preserves children. Follow FR-1. In `src/dashboard/frontend/src/components/bots/surfaces-navigation.tsx` add `NavigationManagedBotSurfaces`. Integrate with `src/dashboard/frontend/src/App/AppRoutes.tsx`, `src/dashboard/frontend/src/components/bots/BotsPage.tsx`, `src/dashboard/frontend/src/components/bots/BotRow.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/surfaces-navigation.test.tsx`. See WI-1 of .pan/drafts/pan-8200.md."
+        },
+        "items": [
+          {
+            "id": "navigation.ac1",
+            "title": "After reload, keyboard reorder and pins persist. A folded folder shows one badge per outstanding decision, including when its bot is pinned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "navigation.ac2",
+            "title": "A search opens the exact job across folders. Deleting a folder preserves chats, and access loss invalidates visible rows and cached detail.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "detail",
+        "title": "Review jobs and control a bot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotTaskControls.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/bots/surfaces-detail.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/surfaces-detail.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/surfaces-detail.test.tsx"
+          ],
+          "expected_outputs": [
+            "A linked job opens its exact thread, worker, evidence and decision. Back navigation restores selection, drafts and scroll position.",
+            "A paused or disconnected host shows the last known status and disables unsafe actions. External clients retain pairing, task and revoke controls."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Build a responsive bot page with Home, Chats, Work, Activity, Automations, Connections, Memory, Access and Usage. Offer quick launch without a project, templates, imports, profile and runtime edits, pause and retention-aware removal. Show active model, host and harness, worker tree, PR evidence, command activity, quotas and review cards. Support machine-level defaults and bot overrides for steering, tracking and delegation without relaxing policy. Follow FR-2. In `src/dashboard/frontend/src/components/bots/surfaces-detail.tsx` add `DetailManagedBotSurfaces`. Integrate with `src/dashboard/frontend/src/components/bots/BotTaskControls.tsx`, `src/dashboard/frontend/src/components/chat/ConversationPanel.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/surfaces-detail.test.tsx`. See WI-2 of .pan/drafts/pan-8200.md."
+        },
+        "items": [
+          {
+            "id": "detail.ac1",
+            "title": "A linked job opens its exact thread, worker, evidence and decision. Back navigation restores selection, drafts and scroll position.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detail.ac2",
+            "title": "A paused or disconnected host shows the last known status and disables unsafe actions. External clients retain pairing, task and revoke controls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone",
+        "title": "Manage bots on mobile",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "apps/mobile/src/shell/ShellApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneHome.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneNavigation.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/bots/surfaces-phone.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/surfaces-phone.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/surfaces-phone.test.tsx"
+          ],
+          "expected_outputs": [
+            "Phone and desktop opening the same decision can settle it only once. A stale action after reconnection shows the current outcome.",
+            "Playwright at 390 and 1280 pixels shows reachable controls with visible focus and no clipped replies. Phone pairing and host switching preserve the correct bot scope."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Expose bots in the phone dashboard and paired app. Reuse authorized views for creation, task handoff, groups, files, workers, questions, settings, agent changes, connections and schedules. Route notifications to the exact item after unlock with no private text on the lock screen. Recheck authority and current revision on resume. Preserve drafts offline, never queue stale approvals. Test narrow screens, keyboard, touch and screen readers. Follow FR-3. In `src/dashboard/frontend/src/components/bots/surfaces-phone.tsx` add `PhoneManagedBotSurfaces`. Integrate with `src/dashboard/frontend/src/components/mobile/MobileApp.tsx`, `apps/mobile/src/shell/ShellApp.tsx`, `src/dashboard/frontend/src/components/mobile/PhoneHome.tsx`, `src/dashboard/frontend/src/components/mobile/PhoneNavigation.tsx`, `src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/surfaces-phone.test.tsx`. See WI-3 of .pan/drafts/pan-8200.md."
+        },
+        "items": [
+          {
+            "id": "phone.ac1",
+            "title": "Phone and desktop opening the same decision can settle it only once. A stale action after reconnection shows the current outcome.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone.ac2",
+            "title": "Playwright at 390 and 1280 pixels shows reachable controls with visible focus and no clipped replies. Phone pairing and host switching preserve the correct bot scope.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/phone.mdx",
+            "configuration/phone-app.mdx",
+            "docs/managed-bots/surfaces.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/bots.mdx shows how to organize bots and locate work with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/surfaces.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to organize bots and locate work in configuration/bots.mdx and configuration/phone.mdx and configuration/phone-app.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/surfaces.md record state ownership, authorization checks and the test evidence for navigation, detail, phone. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/bots.mdx shows how to organize bots and locate work with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/surfaces.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "navigation",
+        "to": "detail",
+        "type": "blocks"
+      },
+      {
+        "from": "detail",
+        "to": "phone",
+        "type": "blocks"
+      },
+      {
+        "from": "phone",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

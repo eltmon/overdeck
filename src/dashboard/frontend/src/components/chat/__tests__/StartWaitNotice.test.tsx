@@ -2,9 +2,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConversationStartWait } from '@overdeck/contracts';
+import type { ConversationStartWait, SignInRun, SignInState } from '@overdeck/contracts';
 
 import type { Conversation } from '../../CommandDeck/ConversationList';
+import { noteAccountChoice } from '../../../lib/signIn';
 import { StartWaitNotice } from '../StartWaitNotice';
 
 const popoutTerminal = vi.hoisted(() => vi.fn());
@@ -20,16 +21,33 @@ const idle = { block: null, job: { state: 'idle' } };
 const targets = Object.fromEntries(['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy'].map((id) => [id, idle]));
 let posts: string[];
 let offered: string[];
+let signIn: SignInState;
+let does: string[];
+const SIGN_IN = '/api/conversations/fresh/sign-in';
+const LINE = 'Your message goes out as soon as you are signed in';
+const wait = (terminal = 'claude', label = 'Sign in to Claude'): ConversationStartWait => ({ state: 'needs-you', line: LINE, action: { kind: 'sign-in', terminal, label } });
+const runIn = (way: SignInState['way'], run: Partial<SignInRun> = {}): SignInState => ({ way, run: { state: 'open', offline: false, page: null, ...run } });
+const PAGE = { address: 'https://auth.openai.com/codex/device', code: 'ABCD-12345' };
 
 beforeEach(() => {
   native.on = false;
   posts = [];
+  does = [];
+  signIn = { way: 'browser', run: null };
+  noteAccountChoice(null);
   offered = ['claude', 'chatgpt', 'google'];
   popoutTerminal.mockClear();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (init?.method === 'POST') {
       posts.push(url);
+      if (url === SIGN_IN) {
+        const action = (JSON.parse(String(init.body)) as { do: string }).do;
+        does.push(action);
+        if (action === 'window') return Response.json({ ...signIn, sessionName: 'reauth-1' });
+        signIn = runIn(signIn.way);
+        return Response.json(signIn);
+      }
       if (url.startsWith('/api/prereqs/terminals/')) return Response.json({ sessionName: 'setup-claude' });
       if (url.startsWith('/api/prereqs/installs/')) {
         return Response.json({ block: null, job: { state: 'running', trigger: 'button', startedAt: '', detail: null, missing: null } });
@@ -37,6 +55,7 @@ beforeEach(() => {
       if (url === '/api/start-account') return Response.json({ model: 'gemini-4-carbon', waiting: null });
       return Response.json({ name: 'fresh' });
     }
+    if (url === SIGN_IN) return Response.json(signIn);
     if (url === '/api/prerequisites') return Response.json({ checks: [], startAccount: { account: null, signedIn: false, asks: true, offered } });
     return Response.json(url === '/api/prereqs/installs' ? { starting: false, targets } : {});
   }));
@@ -63,11 +82,59 @@ describe('StartWaitNotice', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('opens the sign-in window', async () => {
-    show({ state: 'needs-you', line: 'Your message goes out as soon as you are signed in', action: { kind: 'sign-in', terminal: 'claude', label: 'Sign in to Claude' } });
+  it('opens the page of the sign-in, and no window', async () => {
+    show(wait());
+    expect(screen.getByRole('status')).toHaveTextContent(LINE);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in to Claude' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Sign in to Claude' }));
-    await waitFor(() => expect(popoutTerminal).toHaveBeenCalledWith('setup-claude', 'Sign in to Claude'));
-    expect(posts).toEqual(['/api/prereqs/terminals/claude']);
+    expect(await screen.findByText('Finish signing in in your browser.')).toBeVisible();
+    expect(screen.getByRole('status')).not.toHaveTextContent(LINE);
+    fireEvent.click(screen.getByRole('button', { name: 'Open the page again' }));
+    await waitFor(() => expect(does).toEqual(['open', 'again']));
+    expect(popoutTerminal).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, SignInState, string, string | null]>([
+    ['a code', runIn('code', { page: PAGE }), `Open this page and type in this code:${PAGE.address}${PAGE.code}Get a new code`, 'again'],
+    ['a code that is not there yet', runIn('code'), 'One moment.Get a new code', 'again'],
+    ['a question', runIn('browser', { state: 'asks' }), 'It needs an answer from you.Open the window', 'window'],
+    ['a refusal', runIn('browser', { state: 'failed' }), 'The sign-in did not work.Open the page again', 'again'],
+    ['ten minutes', runIn('browser', { state: 'timed-out' }), 'Nothing came back from your browser.Open the page again', 'again'],
+    ['no network', runIn('browser', { offline: true }), 'Finish signing in in your browser.Open the page againThere is no internet connection right now. When it is back, open the page again.', 'again'],
+    ['the end', runIn('browser', { state: 'ended' }), 'One moment.', null],
+  ])('shows one line and one button for %s', async (_case, state, text, action) => {
+    signIn = state;
+    show(wait('codex', 'Sign in to ChatGPT'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(text));
+    if (action === null) return expect(screen.queryByRole('button')).toBeNull();
+    fireEvent.click(screen.getByRole('button'));
+    await waitFor(() => expect(does).toEqual([action]));
+    await waitFor(() => expect(popoutTerminal.mock.calls).toEqual(action === 'window' ? [['reauth-1', 'Sign in to ChatGPT']] : []));
+  });
+
+  it('opens the page by itself after the account was chosen here', async () => {
+    noteAccountChoice('google', 'fresh');
+    show(wait('agy', 'Sign in to Google'));
+    expect(await screen.findByText('Finish signing in in your browser.')).toBeVisible();
+    expect(does).toEqual(['open']);
+  });
+
+  it('opens the window of a program without a page of its own', async () => {
+    show(wait('grok', 'Sign in to Grok'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in to Grok' }));
+    await waitFor(() => expect(popoutTerminal).toHaveBeenCalledWith('setup-claude', 'Sign in to Grok'));
+    expect(posts).toEqual(['/api/prereqs/terminals/grok']);
+  });
+
+  it('signs a linked machine in with a link and a code, and opens no window of it', async () => {
+    signIn = { way: 'code', run: null };
+    show(wait('codex', 'Sign in to ChatGPT'), { origin: 'linked' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+    expect(await screen.findByRole('button', { name: 'Get a new code' })).toBeVisible();
+    cleanup();
+    signIn = runIn('code', { state: 'asks' });
+    show(wait('codex', 'Sign in to ChatGPT'), { origin: 'linked' });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(`${LINE}Get a new code`));
   });
 
   it.each([['codex', 'Install'], ['agy', 'Set up']])('installs %s, which Overdeck installs, once', async (id, name) => {
@@ -112,10 +179,14 @@ describe('StartWaitNotice', () => {
   it.each([
     ['a linked machine', () => {}, { origin: 'linked' } as Partial<Conversation>],
     ['the phone app', () => { native.on = true; }, {}],
-  ])('offers on %s only what works there', (_case, prepare, conversation) => {
+  ])('offers on %s only what works there', async (_case, prepare, conversation) => {
     prepare();
-    show({ state: 'needs-you', line: 'Your message goes out as soon as you are signed in', action: { kind: 'sign-in', terminal: 'claude', label: 'Sign in to Claude' } }, conversation);
-    expect(screen.queryByRole('button')).toBeNull();
+    signIn = { way: 'window', run: null };
+    show(wait(), conversation);
+    // The linked machine says that it has only a window; the phone app does not ask.
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => url === SIGN_IN)).toBe(!native.on));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(screen.getByRole('status').textContent).toBe(LINE);
     cleanup();
     show({ state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } }, conversation);
     expect(screen.getByRole('status')).toHaveTextContent(/^Which account do you have\?$/);

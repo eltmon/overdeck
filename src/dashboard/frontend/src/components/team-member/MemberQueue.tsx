@@ -6,6 +6,9 @@
  * its owner), claims an unowned task or one whose owner is inactive, and releases a task they own. A viewer reads
  * only. Another person's active (or not yet checked) task shows "Owned by <login>" with its controls off.
  *
+ * What the teammate asked for waits for the owner of the host (PAN-7885): "Your messages" above the tasks shows what
+ * waits and what was decided, in the words of the host.
+ *
  * Each task row has a Notes button that shows the task's team notes inline (`TaskNotesPanel`, PAN-6521).
  *
  * A refused mutation shows the server's sentence in an alert line and refetches the queue. When a refetch fails after
@@ -47,6 +50,16 @@ export interface QueueTask {
   decisions: QueueDecision[];
 }
 
+/** A request of this teammate at the host's approval gate. */
+export interface QueueMessage {
+  id: string;
+  kind: string;
+  issueId: string;
+  text: string;
+  state: 'waits' | 'approved' | 'ended';
+  status: string;
+}
+
 export interface QueueBody {
   projectKey: string;
   principal: { kind: 'member'; userId: string; login: string } | { kind: 'operator'; login: string | null };
@@ -55,6 +68,7 @@ export interface QueueBody {
   generatedAt: string;
   assignees: Array<{ userId: string; login: string }>;
   tasks: QueueTask[];
+  messages: QueueMessage[];
 }
 
 /**
@@ -259,6 +273,19 @@ export function MemberQueue({ projectKey }: { projectKey: string }) {
       ) : null}
       {data.canAnswer ? null : <span className={MUTED}>Viewers can read the queue but not answer.</span>}
       {alert ? <span role="alert" className="text-[11px] text-destructive">{alert}</span> : null}
+      {data.messages.length > 0 ? (
+        <section className="flex flex-col gap-1 border-b border-border pb-3">
+          <h3 className={MUTED}>Your messages</h3>
+          <ul className="flex flex-col gap-2" aria-label="Your messages">
+            {data.messages.map((message) => (
+              <li key={message.id} className="flex flex-col">
+                <span className={`${TEXT} line-clamp-3 whitespace-pre-wrap break-words`}>{message.text}</span>
+                <span className={MUTED}>{message.issueId} · {message.status}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {data.tasks.length === 0 ? (
         <span className={MUTED}>No open work in this project.</span>
       ) : (

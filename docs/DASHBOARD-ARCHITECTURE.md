@@ -1887,7 +1887,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
 - **"To approve" is a list of its own (PAN-7881).** What somebody other than the owner writes waits there until the owner approves it or a countdown that the owner switched on for the writer ends, and no model reads it before that. It is never an item of "Needs you": `needs-you-list.ts` does not read the feed `toApprove`, so the two numbers do not mix.
   - **The gate.** `services/approval-gate.ts` stands in front of every door that hands words from a service to an agent or a conversation. A door registers a `GateDoor` and asks `admit`. Only this module makes a `Passed`, and `IntegrationHandler.handle` takes one, so code that skips the gate does not compile. The rows are in `overdeck.db` (`src/lib/overdeck/foreign-message-records.ts`).
   - **One status line (PAN-8249).** `GateDoor.status` is optional: a door that has it shows "waits", the countdown (PAN-8246) and "approved" or "went on automatically" as one message, changed in place. Slack and Google Chat have it, through `HandlerDoor.status` and `services/chat-status-line.ts`. A door without it gets each of these texts through `tell`, and `intakeDoor` passes `status` on only when the handler has one. Every other text of the gate is a post of its own.
-  - **Which doors.** All six services (PAN-7892). Slack, Google Chat and Linear pass through the intake, which registers `intakeDoor` for each handler (`factory-intake.ts`). GitHub, Jira and Rally do not, so each registers a door of its own (`githubDoor`, `jiraDoor`, `rallyDoor`) and asks `admit` after the ledger's claim and the access checks. A message for a service without a registered door throws, and nothing runs. Guests, team members, linked machines and apps do not wait yet ([#7885](https://github.com/eltmon/overdeck/issues/7885), [#7886](https://github.com/eltmon/overdeck/issues/7886)).
+  - **Which doors.** All six services (PAN-7892). Slack, Google Chat and Linear pass through the intake, which registers `intakeDoor` for each handler (`factory-intake.ts`). GitHub, Jira and Rally do not, so each registers a door of its own (`githubDoor`, `jiraDoor`, `rallyDoor`) and asks `admit` after the ledger's claim and the access checks. Shared sessions and teams have doors too (PAN-7885): `sharedSessionDoor` (`shared-session-door.ts`, registered by `ShareManager`; its account is the short code, so the end of a share is `forgetAccount`) and `teamDoor` (`team-door.ts`, registered by `routes/team-door-layer.ts`, which keeps the Effect services that a start needs). A message for a service without a registered door throws, and nothing runs. Linked machines and apps do not wait yet ([#7886](https://github.com/eltmon/overdeck/issues/7886)).
   - **Who the owner is.** Always an id, never a name: the installer in Slack, Google Chat and Linear, and `services/gate-owners.ts` for the others. That is the GitHub account of overdeck.ai, else of `gh`; the Jira account of the trigger's project; the user of the Rally key. A Jira or Rally id is kept for one hour. When it cannot be read, everybody waits.
   - **Gate lines.** In GitHub and Jira the gate tells the writer through the status comment (`services/gate-lines.ts`): `gateLines` on the delegation record, one line per writer, at most five. They are no `note`, because the gate tells "approved" after the run has written its note. While `gateLines` is set, the status comment of that request goes on as the comment of the run.
   - **Questions of a run** show in Linear, GitHub and Jira only when `startedByOwner` is true on the run. It is written when the run opens and never changes. Otherwise the tracker says "A decision is waiting in Overdeck.", and that line never counts as a shown question, so a reply to it is a message.
@@ -3043,6 +3043,39 @@ A project can sign Claude Code in by itself, with Bedrock, a gateway token or a 
 `secrets_file`. So `claude auth status` runs in the folder of the conversation with the environment of its launch and the
 sign-in variables of those settings (`src/lib/claude-code/sign-in-status.ts`, PAN-8132). While npm installs an agent,
 its program counts as missing, because npm puts a placeholder at its place first.
+
+**Signing in without a window (PAN-8317).** The sign-ins of Claude Code, Codex and Antigravity on the first screen, in its
+help and in a waiting conversation run in a hidden terminal (`services/setup-sign-in.ts`, name prefix `reauth-hidden-`).
+The program opens its own page in the browser, and nothing shows the terminal. The other sign-in buttons (the **Get set
+up** card, the settings, Plan usage) open a window as before. There are three ways:
+
+| | A screen, and the person sits at it | No screen, or the person is at another computer |
+| --- | --- | --- |
+| Claude Code | `browser`: the program opens the page | `window`: the terminal window of the other buttons |
+| Codex | `browser` | `code`: the page shows an address and a one-time code |
+| Antigravity | `browser` | `window` |
+
+The right column counts when `isHeadlessAuthHost()` is true or the caller is not trusted as local, because the page sends
+the browser back to `localhost`. A pair of program and system in `WINDOW_ONLY` always keeps the window.
+[SIGN-IN-PROGRAMS.md](./SIGN-IN-PROGRAMS.md) says what each program prints and asks, and what proved it.
+
+- **State.** The server reads the terminal once a second. A run is `open`, `asks`, `ended`, `failed` or `timed-out` (10
+  minutes). It `asks` when two reads in a row hold a line that the server does not know, or after 15 s without an
+  address; then "Open the window" shows that same terminal. The exit code ends a run. Only the existing check says
+  "signed in": a run that ended well without a sign-in counts as `failed` 30 s later. `offline` is a failed lookup of the
+  provider's host. It only adds a line.
+- **What leaves the server.** The state, and for `code` the address and the one-time code. The text of the program is
+  never logged, stored or sent. The code is not in `startWait` or the page status, whose readers need only
+  `read:conversations`: with it somebody could sign Overdeck in to an account of their own.
+- **Routes.** `GET` and `POST /api/sign-in/:program` for the help (the operator only), and
+  `GET` and `POST /api/conversations/:name/sign-in` (`operate`; both agent fences refuse it). The body is
+  `{ do: 'open' | 'again' | 'stop' | 'window' }`. `window` needs `admin` and sets the one-time cookie of `/ws/terminal`.
+- **Only a click opens a page.** "Continue with …" counts for 10 minutes in the memory of its tab. So the page opens by
+  itself once the program is installed, but not after a reload, after a restart or in a second tab. "Open the page again"
+  starts the program again, because the address that Claude Code prints is for a code.
+- **End.** One run for each program. It ends with Ctrl+C and then the close of its terminal, because Antigravity lives on
+  without one. Another account, a stopped or archived conversation and the end of the server end it, and a start of the
+  server closes what an earlier process left.
 
 **Driver.** `src/lib/overdeck/kept-start-driver.ts` runs in the dashboard process
 (`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited

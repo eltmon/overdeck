@@ -82,3 +82,16 @@ describe('the note of a given answer (PAN-7905)', () => {
     expect(givenAnswerSince(agentId, 'tu-1', 0)).toBeNull();
   });
 });
+
+it('the agent reads that a teammate answered, and no answer of the operator is noted (PAN-7885)', async () => {
+  const { operatorAnsweredBetween, resetOperatorAnswers } = await import('../../../../lib/push/operator-answers.js');
+  resetOperatorAnswers();
+  mocks.deliverAgentMessage.mockResolvedValue({ ok: true, path: 'tmux' });
+  const given = { answers: ['Postgres'], toolUseId: 'tu-1' };
+  await handlePostAgentAnswerQuestion(agentId, given, { exactToolUseId: true, answeredBy: 'Teammate mate, approved by the owner of this Overdeck,' });
+  expect(mocks.deliverAgentMessage).toHaveBeenLastCalledWith(agentId, 'Teammate mate, approved by the owner of this Overdeck, answered the pending question:\n\nQ: Which DB?\nA: Postgres', 'ask-user-question-answer');
+  expect(operatorAnsweredBetween('auq:tu-1', 0, Number.MAX_SAFE_INTEGER)).toBe(false);
+  await handlePostAgentAnswerQuestion(agentId, given, { exactToolUseId: true });
+  expect(mocks.deliverAgentMessage).toHaveBeenLastCalledWith(agentId, 'Operator answered the pending question:\n\nQ: Which DB?\nA: Postgres', 'ask-user-question-answer');
+  expect(operatorAnsweredBetween('auq:tu-1', 0, Number.MAX_SAFE_INTEGER)).toBe(true);
+});

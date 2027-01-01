@@ -181,6 +181,14 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     expect(stripPendingQuestionForIsolated(rows, false)).toBe(rows);
   });
 
+  it('refuses the sign-in of every conversation, the caller\'s own included, for every method (PAN-8317)', () => {
+    const self = token('lane-a', 'conversation', 'strike');
+    expect(isolatedAgentFence(self, 'GET', '/api/conversations/lane-a/messages', deps())).toBeNull();
+    for (const method of ['GET', 'HEAD', 'POST']) for (const path of ['/api/conversations/lane-a/sign-in', '/api/conversations/lane-a/Sign-In/', '/api/conversations/flywheel/sign-in']) {
+      expect(isolatedAgentFence(self, method, path, deps()), `${method} ${path}`).toBe(ISOLATED_FENCED);
+    }
+  });
+
   it('refuses a malformed conversation spelling on GET, not just a resolvable one (PAN-6231)', () => {
     for (const path of [
       '/api/conversations/%zz/messages',        // an undecodable segment must not pass as "no target"
@@ -522,6 +530,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/managed-bots/items/:id/state': 'handler',
   // PAN-8191: a caller with a grant; the session of a bot is refused.
   'POST /api/managed-bots/:id/work': 'handler',
+  'POST /api/managed-bots/layout': 'handler', // PAN-8200: for the operator only; the service refuses every agent
   'POST /api/managed-bots/:id/specialist': 'handler', // PAN-8199: the same
   'POST /api/managed-bots/work/:id/stop': 'handler',
   // PAN-8192: the session of a bot is judged before, and reaches them.
@@ -539,6 +548,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/epics/:key/answers': 'fenced',
   // PAN-6985: linking a conversation to a ticket; fenced for every target, the caller included.
   'PATCH /api/conversations/:name/issue': 'fenced',
+  // PAN-8317: a sign-in is the operator's.
+  'POST /api/conversations/:name/sign-in': 'fenced',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {

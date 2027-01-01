@@ -1,0 +1,353 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T17:32:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7696: overdeck.ai deletes expired install states, Slack thread keys and event ids only at the next event",
+    "updated": "2027-01-01T17:32:50.460Z"
+  },
+  "plan": {
+    "id": "pan-7696",
+    "title": "overdeck.ai deletes expired install states, Slack thread keys and event ids only at the next event",
+    "status": "running",
+    "uid": "87497748-31eb-4daf-9d2c-c57734288ad0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T17:32:15Z",
+    "updated": "2027-01-01T17:32:50.460Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7696",
+        "label": "PAN-7696",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "connect",
+      "integrations",
+      "privacy",
+      "durable-objects"
+    ],
+    "narratives": {
+      "Problem": "Expired install states, Slack thread ids and ids of handled events stay on overdeck.ai until the next event of the same kind, because no alarm deletes them.",
+      "Proposal": "The account object's alarm also counts and deletes install states, the install object gets an alarm for its two tables with a limit, and the privacy text says so.",
+      "NonGoals": "- No change to turn_mints, approvals or chat_links: the issue does not ask for them under 'Wanted', and the privacy text says truthfully when the first two go.\n- No change to a limit: 15 minutes, 24 hours, 30 days and 5,000 threads stay.\n- No removal of the checks at use: seenBefore, isBound and purgeStates in the state ops stay, because an alarm can be late.\n- No search for install objects with old rows that nobody asks any more: their alarm starts at their next list or event.\n- No change to when a file sent to a space ends, and no weaker check in endSharedFile.\n- No new setting, flag, environment variable, table, column or Durable Object migration.\n- No deploy of a Worker, no change in eltmon/overdeck-landing and no new date in block P1: the Flywheel or the merging conversation does this after the operator's yes."
+    },
+    "autoDecisions": [
+      {
+        "summary": "turn_mints stays as it is.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The install object's alarm is set by recordSeen and by status, so that rows from before this change get one too.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The alarm works by table name, not by provider, and the dispatch lives in a module that the tests can run.",
+        "rationale": "PRD D-1 and WI-2"
+      },
+      {
+        "summary": "The privacy text changes in this pull request and goes online later.",
+        "rationale": "PRD WI-3 and Rollout; docs/legal/EVIDENCE.md asks for the operator's yes before the text goes online."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "install-states-deleted",
+          "expected": "An install that was started and not finished is gone after 15 minutes, also when nothing else happens in the account.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The alarm of the account object also deletes expired install states, and `nextAlarm` counts their expiry."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "account-alarm",
+            "criterion": "account-alarm.ac2"
+          }
+        },
+        {
+          "id": "thread-and-event-ids-deleted",
+          "expected": "Ids of Slack threads are gone after 30 days and ids of handled events after 24 hours, also when no further event comes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The install object gets an alarm that deletes expired `slack_threads` and `seen_deliveries`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-alarm",
+            "criterion": "install-alarm.ac1"
+          }
+        },
+        {
+          "id": "privacy-page-true",
+          "expected": "The privacy text and its proof table say that these rows are deleted at their limit.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/legal/privacy.md` and its proof table change too"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "words",
+            "criterion": "words.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-7696-overdeck-ai-deletes-expired-install-states-slack-thread-keys-and-event-ids-only-at-the-next-event.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "account-alarm",
+        "title": "The account object's alarm deletes an install that was not finished after 15 minutes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T17:32:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7696",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/integration-account.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/integration-removal.test.ts"
+          ],
+          "expected_outputs": [
+            "integration-account.test.ts and integration-removal.test.ts report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7696.md: count the expiry of install states in nextAlarm, set the alarm after every createState, and purge first in integrationAlarm."
+        },
+        "items": [
+          {
+            "id": "account-alarm.ac1",
+            "title": "Given a DirectoryHost with nothing else waiting, when a machine sends integration-install-start, then the storage alarm is set to the expiresAt of the answer; the internal op 'create' sets it too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-alarm.ac2",
+            "title": "Given a state that holds an installer name, when the clock reaches its expiresAt and only host.alarm() runs, then integration_states and integration_state_owners are empty and no alarm is set; one millisecond earlier both rows still exist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-alarm.ac3",
+            "title": "Given two unfinished installs that started at different times, when the alarm of the first runs, then only the first is deleted and the alarm is set to the expiresAt of the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-alarm.ac4",
+            "title": "Given an expired state and an expired held event whose /expired call throws, when the alarm runs, then the state and its owner row are deleted all the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-alarm",
+        "title": "The install object gets an alarm that deletes Slack thread ids after 30 days and event ids after 24 hours",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T17:32:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7696",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/install-expiry.ts",
+            "services/connect/src/integrations/install-alarm.ts",
+            "services/connect/src/integrations/install-base.ts",
+            "services/connect/src/integrations/slack-install.ts",
+            "services/connect/src/integrations/google-chat-shared-file.ts",
+            "services/connect/src/index.ts",
+            "tests/unit/services/connect/install-expiry.test.ts",
+            "tests/unit/services/connect/integration-install.test.ts",
+            "tests/unit/services/connect/integration-slack-install.test.ts",
+            "tests/unit/services/connect/integration-removal.test.ts",
+            "tests/unit/services/connect/google-chat-harness.ts",
+            "tests/unit/services/connect/google-chat-shared-file.test.ts",
+            "tests/unit/docs/legal-pages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/install-expiry.test.ts tests/unit/services/connect/integration-install.test.ts tests/unit/services/connect/integration-slack-install.test.ts tests/unit/services/connect/integration-removal.test.ts tests/unit/services/connect/integration-jira-install.test.ts tests/unit/services/connect/google-chat-shared-file.test.ts tests/unit/services/connect/integration-google-chat-end.test.ts tests/unit/services/connect/integration-google-chat-install.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "every named test file reports no failed test",
+            "typecheck:connect exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7696.md: add expireRows and installAlarm, call expireRows in recordSeen and status, and let index.ts and the test harness run installAlarm."
+        },
+        "items": [
+          {
+            "id": "install-alarm.ac1",
+            "title": "Given a Slack mention that was forwarded, when only installAlarm runs at 24 hours and again at 30 days, then the first run deletes the row of seen_deliveries, keeps the thread and sets the alarm to the thread's end, and the second deletes the row of slack_threads and sets no alarm",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-alarm.ac2",
+            "title": "Given two event ids stored one hour apart, when the alarm of the first runs, then only the first is deleted and the alarm is set to the limit of the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-alarm.ac3",
+            "title": "Given rows of an object that has no alarm, when /status is called, then the expired rows are deleted and the alarm is set to the limit of the oldest row that is left",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-alarm.ac4",
+            "title": "Given connections of Linear, Slack and Google Chat, when installAlarm runs on them after the limits, then the rows of install and allowlist are unchanged, and the Linear object has no table slack_threads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-alarm.ac5",
+            "title": "Given a file that was sent to a space, when installAlarm runs at its end after 7 days, then shared_file and shared_file_pieces are empty and the alarm returns without an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The service doc, the privacy policy and its proof table say that these rows are deleted at their limit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T17:32:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7696",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "changelog.d/pan-7696.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7696.md: change the named sections, the blocks P44, P57 and P156 and their proof rows, and put the old and new words into the pull request."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "docs/legal/privacy.md contains the words of WI-3 for P44, P57 and P156 word for word, and no other block differs from main, also not the date in P1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "docs/legal/EVIDENCE.md contains expireRows in the rows P39, P51, P57 and P148, expireRows and integrationAlarm in P44 and P156, no mention of #7696, and every function it names exists in its file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac3",
+            "title": "docs/CONNECT-SERVICE.md names install-expiry.ts and install-alarm.ts in its file table and says which alarm deletes expired install states, event ids and bound threads, and after how long",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac4",
+            "title": "The pull request body shows the old and new words under '## Words for the operator' and says that they go online only after the connect Worker is deployed and the operator has said yes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac5",
+            "title": "changelog.d/pan-7696.md contains one entry under '#### Fixed' that names the three limits of 15 minutes, 24 hours and 30 days, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "account-alarm",
+        "to": "words",
+        "type": "blocks"
+      },
+      {
+        "from": "install-alarm",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

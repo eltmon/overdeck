@@ -1,7 +1,9 @@
 /**
  * One share's strict-FIFO prompt queue (PRD PAN-4476 WI-4, FR-8, FR-9).
  *
- * Contributor submits and controller sends wait here in arrival order. The queue delivers one prompt,
+ * Prompts of the data owner and the prompts of guests that the owner approved (PAN-7885) wait here in
+ * arrival order; `PeerHub` asks the approval gate before it puts a guest's prompt in, which also limits
+ * how many prompts of one person wait. The queue delivers one prompt,
  * waits for the agent's turn to start and end, then delivers the next, so two shared prompts never
  * land in one turn. Turn detection is polled (D-6): one QUEUE_TICK_MS timer, re-armed after each async
  * tick, reads `activity()`. After a delivery the queue waits for `working`, a changed last message id
@@ -29,7 +31,6 @@ import { resolveClaudeSessionFile } from './conversation-bridge.js';
 export const QUEUE_TICK_MS = 1_000;
 export const TURN_START_TIMEOUT_MS = 30_000;
 export const QUEUE_MAX_ITEMS = 20;
-export const QUEUE_MAX_PER_AUTHOR = 3;
 /** How long production deps reuse a resolved transcript path before looking it up again. */
 export const SESSION_FILE_CACHE_MS = 30_000;
 
@@ -39,8 +40,15 @@ export interface QueuedPrompt {
   readonly source: 'contributor' | 'controller';
   readonly author: ShareIdentity | null;
   readonly text: string;
+  /** Goes in front of the text when nobody may have read the prompt; null for every other one (PAN-7885 D-7). */
+  readonly note: string | null;
   readonly enqueuedAt: number;
+  /** An approved prompt only: the hub calls it when the prompt is not delivered after all (PAN-8439). */
+  readonly onFailed?: (reason: SharedSubmitReason) => void;
 }
+
+/** What the agent gets. The shared view finds the author by the same words. */
+export const deliveredText = ({ note, text }: Pick<QueuedPrompt, 'note' | 'text'>): string => (note === null ? text : `${note}\n\n${text}`);
 
 export type DoorAnswer = { status: number; body: unknown };
 
@@ -88,11 +96,6 @@ export class SubmitQueue {
     const refusal = sharedPromptRefusal(item.text);
     if (refusal) return { ok: false, reason: refusal };
     if (this.closed || this.items.length + (this.delivering ? 1 : 0) >= QUEUE_MAX_ITEMS) return { ok: false, reason: 'queue_full' };
-    if (item.source === 'contributor') {
-      const githubId = item.author?.githubId;
-      const mine = this.items.filter((queued) => queued.source === 'contributor' && queued.author?.githubId === githubId).length;
-      if (mine >= QUEUE_MAX_PER_AUTHOR) return { ok: false, reason: 'queue_full' };
-    }
     this.counter += 1;
     const queued: QueuedPrompt = { ...item, id: `${item.source}-${this.counter}`, enqueuedAt: this.deps.now() };
     this.items.push(queued);
@@ -188,7 +191,7 @@ export class SubmitQueue {
     this.deliveringRevoked = false;
     const undo = this.events.onDelivering(head);
     const answer = await Promise.resolve()
-      .then(() => this.deps.deliver(head.text))
+      .then(() => this.deps.deliver(deliveredText(head)))
       .catch(() => null);
     if (this.closed) return;
     this.delivering = null;

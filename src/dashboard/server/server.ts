@@ -155,6 +155,7 @@ import { accountRouteLayer } from './routes/account.js'
 import { projectTeamRouteLayer } from './routes/project-team.js'
 import { teamMemberRouteLayer } from './routes/team-member.js'
 import { teamQueueRouteLayer } from './routes/team-queue.js'
+import { teamDoorLayer } from './routes/team-door-layer.js'
 import { teamSocialRouteLayer } from './routes/team-social.js'
 import { directoryApprovalRouteLayer } from './routes/directory-approval.js'
 import { pushRouteLayer } from './routes/push.js'
@@ -269,6 +270,7 @@ import { budgetsRouteLayer } from './routes/budgets.js';
 import { notificationsRouteLayer } from './routes/notifications.js';
 import { homeViewRouteLayer } from './routes/home-view.js';
 import { startAccountRouteLayer } from './routes/start-account.js';
+import { signInRouteLayer } from './routes/sign-in.js';
 import { shutdownRouteLayer } from './routes/shutdown.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
 import { telemetryClientConfigRouteLayer } from './routes/telemetry-client-config.js';
@@ -672,6 +674,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   notificationsRouteLayer,
   homeViewRouteLayer,
   startAccountRouteLayer,
+  signInRouteLayer,
   shutdownRouteLayer,
   harnessAutoUpdateRouteLayer,
   telemetryClientConfigRouteLayer,
@@ -753,6 +756,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   projectTeamRouteLayer,
   teamMemberRouteLayer,
   teamQueueRouteLayer,
+  teamDoorLayer, // PAN-7885
   teamSocialRouteLayer,
   directoryApprovalRouteLayer,
   pushRouteLayer,

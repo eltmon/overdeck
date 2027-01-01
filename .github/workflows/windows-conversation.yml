@@ -59,6 +59,9 @@ on:
       - src/dashboard/server/services/conversation-attachments.ts
       - packages/contracts/src/attachment-mentions.ts
       - src/dashboard/server/routes/codex-auth.ts
+      # 4: the sign-in, with a window and without one.
+      - src/dashboard/server/routes/sign-in.ts
+      - src/lib/terminal-backends/dashboard-terminal.ts
       # 4 and 6: start, stop, resume.
       - src/lib/overdeck/conversation-runtime.ts
       # 7: CLIProxy is not on the disk.

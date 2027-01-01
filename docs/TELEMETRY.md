@@ -515,6 +515,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/schedules`
 - `/api/conversations/:name/schedules/:id`
 - `/api/conversations/:name/send-now`
+- `/api/conversations/:name/sign-in`
 - `/api/conversations/:name/skills`
 - `/api/conversations/:name/stop`
 - `/api/conversations/:name/switch-model`
@@ -645,6 +646,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/files/:id`
 - `/api/managed-bots/find`
 - `/api/managed-bots/grants/:id/revoke`
+- `/api/managed-bots/habits`
 - `/api/managed-bots/handoffs`
 - `/api/managed-bots/handoffs/:id`
 - `/api/managed-bots/handoffs/:id/cancel`
@@ -655,6 +657,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/items/:id/state`
 - `/api/managed-bots/jobs/:id`
 - `/api/managed-bots/jobs/:id/stop`
+- `/api/managed-bots/layout`
 - `/api/managed-bots/memory/:id`
 - `/api/managed-bots/memory/:id/change`
 - `/api/managed-bots/rooms`
@@ -948,6 +951,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `shares`
 - `show`
 - `shutdown`
+- `sign-in`
 - `skills`
 - `specialists`
 - `start-account`

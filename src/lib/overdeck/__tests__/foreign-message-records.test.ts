@@ -10,6 +10,7 @@ import {
   countLiveForeignMessages,
   deleteForeignMessagesEndedBefore,
   endForeignMessage,
+  failSentForeignMessage,
   foreignCommentStates,
   foreignWordsOn,
   getForeignMessage,
@@ -19,6 +20,7 @@ import {
   insertPreparedMessage,
   keepForeignComments,
   listEndedForeignMessages,
+  listForeignMessagesOfWriter,
   listLiveForeignMessages,
   livePreparedMessage,
   type NewForeignMessage,
@@ -158,6 +160,15 @@ describe('foreign message records', () => {
     expect(listLiveForeignMessages().map(({ id, status }) => `${id} ${status}`)).toEqual(['a waiting', 'b sending', 'c sending']);
   });
 
+  it('lists what one writer sent to one door, oldest first, also what has ended (PAN-7885)', () => {
+    insertForeignMessage(message('b', { arrivedAtMs: T0 + 1 }));
+    insertForeignMessage(message('a'));
+    insertForeignMessage(message('other-writer', { writerId: 'U3' }));
+    insertForeignMessage(message('other-door', { door: 'team' }));
+    endForeignMessage('a', 1, 'waiting', { status: 'declined', nowMs: T0 });
+    expect(listForeignMessagesOfWriter('slack', 'U2').map(({ id, status }) => `${id} ${status}`)).toEqual(['a declined', 'b waiting']);
+  });
+
   it('deletes ended entries after their time and keeps the waiting ones', () => {
     for (const id of ['a', 'b', 'c']) insertForeignMessage(message(id));
     endForeignMessage('a', 1, 'waiting', { status: 'declined', reason: 'no', nowMs: T0 });
@@ -166,6 +177,17 @@ describe('foreign message records', () => {
     expect(deleteForeignMessagesEndedBefore(T0 + 5)).toBe(1);
     expect(getForeignMessage('a')).toBeNull();
     expect(getForeignMessage('c')).not.toBeNull();
+  });
+
+  it('stores a failed delivery for a sent entry only, which is then the last one that ended (PAN-8439)', () => {
+    insertForeignMessage(message('a'));
+    expect(failSentForeignMessage('slack:T1:a', 'Not delivered.', T0 + 5)).toBe(false);
+    claimForeignMessage('a', 1, CLAIM);
+    expect(failSentForeignMessage('slack:T1:a', 'Not delivered.', T0 + 5)).toBe(false);
+    expect(getForeignMessage('a')).toMatchObject({ status: 'sending', reason: null, endedAtMs: null });
+    endForeignMessage('a', 1, 'sending', { status: 'sent', nowMs: T0 });
+    expect(failSentForeignMessage('slack:T1:a', 'Not delivered.', T0 + 5)).toBe(true);
+    expect(getForeignMessage('a')).toMatchObject({ status: 'sent', reason: 'Not delivered.', endedAtMs: T0 + 5 });
   });
 
   it('keeps what was said of the files, whatever the status, and the last write wins', () => {

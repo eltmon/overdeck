@@ -515,6 +515,25 @@ describe('lint-ratchet-audit.sh', () => {
     expect(runAudit(removed, ['--range', 'HEAD~1..HEAD']).ok).toBe(true);
   });
 
+  it('requires an issue reference to add an a11y lint allowlist path, and removes freely (PAN-7927)', () => {
+    const auditSecondVersion = (paths: string[], message: string) => {
+      const root = setupRepo();
+      const write = (value: string[]) =>
+        writeFileSync(join(root, 'eslint-a11y-allowlist.json'), `${JSON.stringify(value, null, 2)}\n`);
+      write(['src/a.tsx', 'src/b.tsx']);
+      commitAll(root, 'initialize a11y allowlist');
+      write(paths);
+      commitAll(root, message);
+      return runAudit(root, ['--range', 'HEAD~1..HEAD']);
+    };
+
+    const refLess = auditSecondVersion(['src/a.tsx', 'src/b.tsx', 'src/c.tsx'], 'allowlist c');
+    expect(refLess.ok).toBe(false);
+    expect(refLess.output).toContain('a11y allowlist added: src/c.tsx');
+    expect(auditSecondVersion(['src/a.tsx', 'src/b.tsx', 'src/c.tsx'], 'allowlist c PAN-1').ok).toBe(true);
+    expect(auditSecondVersion(['src/a.tsx'], 'fix b').ok).toBe(true);
+  });
+
   it('treats the first React Compiler lint allowlist as an initialization (PAN-4561)', () => {
     const root = setupRepo();
     writeCompilerAllowlist(root, ['src/a.tsx', 'src/b.tsx']);

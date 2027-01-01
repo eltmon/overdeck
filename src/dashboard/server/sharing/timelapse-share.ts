@@ -2,8 +2,8 @@
  * Production PeerHub dependencies for a Shared Sessions timelapse share (PRD PAN-6708 WI-22).
  *
  * A timelapse share is read-only (D14), so the conversation bridge, the submit queue and the
- * terminal are inert: the bridge attaches nothing, the queue refuses every delivery and reports an
- * idle agent, and the terminal answers `terminal_not_found`. The timelapse source is a
+ * terminal are inert: the bridge attaches nothing, the gate and the queue refuse every prompt, the queue
+ * reports an idle agent, and the terminal answers `terminal_not_found`. The timelapse source is a
  * `TimelapseBridge` on the share's target id, and the stream label is `Timelapse · <name>` (D22),
  * or the target id when the name cannot be found.
  */
@@ -36,6 +36,7 @@ export function productionTimelapsePeerHubDeps(
       },
       close: noop,
     },
+    gate: { admit: async () => 'refused', statuses: () => [] },
     timelapse: new TimelapseBridge(targetId, bridgeDeps),
     streamLabel: async () => {
       const target = parseTimelapseTargetId(targetId);

@@ -14,8 +14,8 @@ export const MANAGED_BOT_MESSENGER_PROVIDERS = ["telegram", "discord", "feishu",
 export type ManagedBotMessengerProvider = (typeof MANAGED_BOT_MESSENGER_PROVIDERS)[number]
 export const isManagedBotMessenger = (provider: string): provider is ManagedBotMessengerProvider => (MANAGED_BOT_MESSENGER_PROVIDERS as readonly string[]).includes(provider)
 
-/** Every service whose messages can wait in "To approve". */
-export type MessageService = DelegationProvider | ManagedBotMessengerProvider
+/** Every service whose messages can wait in "To approve". `shared-session`: guests of a shared session. `team`: teammates with a member credential (PAN-7885). */
+export type MessageService = DelegationProvider | ManagedBotMessengerProvider | "shared-session" | "team"
 
 /**
  * How its receiver does. `other-receiver`: another program takes the messages of this bot. `webhook-set`: the service sends them to

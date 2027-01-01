@@ -388,6 +388,11 @@ export function listEndedForeignMessages(limit: number): ForeignMessageRecord[] 
   return rows(`SELECT * FROM foreign_messages WHERE status NOT IN ${LIVE} ORDER BY ended_at DESC, id LIMIT ?`, limit);
 }
 
+/** Everything of one writer at one door, as it arrived (PAN-7885). */
+export function listForeignMessagesOfWriter(door: string, writerId: string): ForeignMessageRecord[] {
+  return rows('SELECT * FROM foreign_messages WHERE door = ? AND writer_id = ? ORDER BY arrived_at, id', door, writerId);
+}
+
 export function listForeignMessagesWaitingSince(beforeMs: number): ForeignMessageRecord[] {
   return rows("SELECT * FROM foreign_messages WHERE status = 'waiting' AND arrived_at <= ? ORDER BY arrived_at, id", beforeMs);
 }
@@ -460,6 +465,15 @@ export function endForeignMessage(
   return database().prepare(
     'UPDATE foreign_messages SET status = ?, reason = ?, ended_at = ?, last_error = NULL WHERE id = ? AND status = ? AND revision = ?',
   ).run(end.status, end.reason ?? null, end.nowMs, id, from, revision).changes === 1;
+}
+
+/**
+ * A sent entry whose delivery failed afterwards (PAN-8439): `reason` is what its writer and the owner read. `ended_at`
+ * moves too, so it is the last one that ended. False: no sent entry has this event key.
+ */
+export function failSentForeignMessage(eventKey: string, reason: string, nowMs: number): boolean {
+  return database().prepare("UPDATE foreign_messages SET reason = ?, ended_at = ? WHERE event_key = ? AND status = 'sent'")
+    .run(reason, nowMs, eventKey).changes === 1;
 }
 
 /**
