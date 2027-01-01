@@ -196,7 +196,7 @@ test('a message from here is kept and does not end the simple view; a conversati
   const asked = ['Show everything', 'A small game with a spaceship', 'Your message is saved', ...QUESTION];
   await expect.poll(() => visibleText(page), { timeout: 60_000 }).toEqual(asked);
   await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
-  expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });
+  expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false, offerSimple: false });
 
   const home = await open(browser, dashboard);
   await expect.poll(() => visibleText(home), { timeout: 60_000 }).toEqual(asked);
@@ -209,7 +209,7 @@ test('a message from here is kept and does not end the simple view; a conversati
   expect(status).toBe(201);
   // Without a reload.
   await expect(frame(home)).toBeVisible({ timeout: 30_000 });
-  expect(await stateOf(dashboard)).toEqual({ view: 'everything', choice: null, answered: false });
+  expect(await stateOf(dashboard)).toEqual({ view: 'everything', choice: null, answered: false, offerSimple: false });
 });
 
 for (const [name, viewport] of [['1440', DESKTOP], ['390', PHONE]] as const) {
@@ -287,7 +287,7 @@ for (const [name, viewport] of [['1440', DESKTOP], ['390', PHONE]] as const) {
     await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
     await closeContextQuietly(page.context());
     expect(await (await fetch(`${dashboard.baseUrl}/api/conversations`)).json()).toEqual([]);
-    expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });
+    expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false, offerSimple: false });
   });
 }
 
@@ -314,7 +314,7 @@ test('a server that stops is said in plain words, and the sentence stays in the 
   await expect(frame(page)).toHaveCount(0);
 });
 
-test('an Overdeck with a project never shows it', async ({ browser }) => {
+test('an Overdeck with a project never shows it by itself', async ({ browser }) => {
   const home = mkdtempSync(join(tmpdir(), 'overdeck-e2e-home-'));
   mkdirSync(join(root, 'shop'), { recursive: true });
   writeFileSync(join(home, 'projects.yaml'), `projects:\n  shop:\n    name: shop\n    path: ${join(root, 'shop')}\n`);
@@ -325,6 +325,7 @@ test('an Overdeck with a project never shows it', async ({ browser }) => {
   await expect(page.getByTestId('home-simple-view')).toHaveCount(0);
   await page.getByTestId('left-menu-help').click();
   await expect(page.getByTestId('left-column-shortcuts')).toBeVisible();
-  await expect(page.getByTestId('left-menu-simple-view')).toHaveCount(0);
+  // The way there is for everybody since PAN-8326; nothing else of the first screen shows.
+  await expect(page.getByTestId('left-menu-simple-view')).toBeVisible();
   await expect(page.locator('html')).not.toHaveAttribute('data-home-view');
 });
