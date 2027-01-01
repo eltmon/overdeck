@@ -1184,6 +1184,11 @@ callers are.
 Each remote step runs through `FlyApiClient.execCommand` with a 60 s deadline; anything
 longer runs detached (`setsid nohup … &`) and is polled.
 
+0. Unless the call gives `--image`, `askNpm(<home version>, 'foreground')`
+   (`src/lib/npm-versions.ts`, PAN-8413): `missing` throws `version-mismatch` before anything is
+   created; `unknown` goes on. `provisionSprite` does the same before `createSprite`, always.
+   `--image` goes around the refusal, because an image may already hold the version; the image
+   in the config and the default image do not count.
 1. `ensureApp`, and a fresh `overdeck-machine-<8 hex>` name.
 2. `createMachine` with the D-3 service, `restart: no`, `metadata.overdeck = machine` and
    `max(remote.fly.vm_memory ?? 1024, 2048)` MB (the server plus Claude Code do not fit in 1 GB).

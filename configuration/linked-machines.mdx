@@ -168,6 +168,10 @@ This one command, which takes a few minutes:
 5. With `--message` (which needs `--project`), starts a Claude Code or Codex conversation (`--harness`) there and
    prints its URL.
 
+For about two hours after a release, npm may not have this machine's version yet. Then
+`add-fly` creates nothing and says `is not on npm yet; try again after the release`. With
+`--image`, npm is not asked, so an image that already holds the version still works.
+
 `pan machines add-fly` also takes `--region` (default `remote.fly.region`, else `iad`),
 `--image` (default `registry.fly.io/<app>:latest`) and `--effort`, which the page does not
 otherwise name; see [`pan machines add-fly`](/cli/machines#add-fly).
@@ -933,7 +937,9 @@ connections. Its operator also loses the bots you shared, and its people and bot
 - **`add-fly` fails with `unreachable`**: the Fly app has no public IPs. Run
   `fly ips allocate-v4 --shared -a <app>` and `fly ips allocate-v6 -a <app>` once, then
   try again. The failed VM was already destroyed.
-- **`add-fly` fails with `version-mismatch`**: the VM could not install this machine's
+- **`add-fly` fails with `version-mismatch`**: if the message says `is not on npm yet`,
+  nothing was created: try again after the release, or pass `--image` with an image that holds
+  the version. Else the VM could not install this machine's
   Overdeck version from npm. The message names both versions; a development build that is
   not published on npm cannot be installed there. With `--harness codex` the message can
   also name `@openai/codex`: the VM could not install this machine's Codex CLI version.
