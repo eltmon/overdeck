@@ -4,17 +4,17 @@
     "created": "2027-01-01T10:01:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8405: CodeRabbit follow-up for PAN-8196 (PR #8404): 16 unsettled finding(s)",
-    "updated": "2027-01-01T10:01:03.255Z"
+    "updated": "2027-01-01T10:01:25.813Z"
   },
   "plan": {
     "id": "pan-8405",
     "title": "CodeRabbit follow-up for PAN-8196 (PR #8404): 16 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "c1f7c1a0-13e7-4331-a15d-60f938899bc5",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T10:01:01Z",
-    "updated": "2027-01-01T10:01:03.255Z",
+    "updated": "2027-01-01T10:01:25.813Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8405",
@@ -682,5 +682,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
