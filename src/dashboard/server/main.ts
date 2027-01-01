@@ -111,7 +111,7 @@ import { primeWorkOwnership } from '../../lib/teams/work-ownership.js';
 import { startSyncAutoService, stopSyncAutoService } from './services/sync-auto-service.js';
 import { startOperatorMemorySyncService, stopOperatorMemorySyncService } from './services/operator-memory-sync-service.js';
 import { startEventLoopMonitor, stopEventLoopMonitor } from './services/event-loop-monitor.js';
-import { formatBootGateState, hostsMachineLinks, isPeerDashboardProcess, resolveBootGates } from '../../lib/boot-gates.js';
+import { formatBootGateState, hostsMachineLinks, isPeerDashboardProcess, resolveBootGates, servesOwnHome } from '../../lib/boot-gates.js';
 import { prependManagedToolsPath } from '../../lib/managed-tools/path.js';
 import { startDeaconChild, stopDeaconChild } from './services/deacon-supervisor.js';
 import { stopAllKnowledgeViewers } from './services/knowledge-viewer.js';
@@ -235,8 +235,8 @@ await (await import('../../lib/overdeck/long-absence.js')).readActivityAtStart((
 await bootConversationEnvironmentOrWarn();
 
 if (!isPeerDashboardProcess() || process.env.OVERDECK_RESTART_RECOVERY_IN_PEER === '1') (await import('./services/backend-restart-recovery.js')).startBackendRestartRecovery(); // PAN-5091: before the read model starts the inventory; PAN-5803: an isolated test server opts in
-if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).startUsageLimitHold(); // PAN-5856
-if (!isPeerDashboardProcess()) (await import('./services/connection-break.js')).startConnectionBreaks(); // PAN-7651
+if (servesOwnHome()) (await import('./services/usage-limit-hold.js')).startUsageLimitHold(); // PAN-5856
+if (servesOwnHome()) (await import('./services/connection-break.js')).startConnectionBreaks(); // PAN-7651
 (await import('../../lib/overdeck/conversation-sign-in-resume.js')).startSignInResumeWatch({ onSignIn: () => wakePageStatus('codexAuth') }); // PAN-7429: does nothing in a peer dashboard
 if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
 if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
@@ -454,8 +454,8 @@ console.log('[overdeck] Memory transcript poller started');
 startCostReconcileService();
 console.log('[overdeck] Cost reconciler started');
 
-startSyncAutoService({ autoRun: !isPeerDashboard });
-console.log(`[overdeck] Sync auto service started${isPeerDashboard ? ' (peer: observe only)' : ''}`);
+startSyncAutoService({ autoRun: servesOwnHome() });
+console.log(`[overdeck] Sync auto service started${servesOwnHome() ? '' : ' (peer: observe only)'}`);
 if (!isPeerDashboard) {
   startOperatorMemorySyncService();
   console.log('[overdeck] Operator memory sync service started (every 15 min, at the earliest 60 s after boot, when synced)');
@@ -470,8 +470,8 @@ startConversationRescanScheduler();
 console.log('[overdeck] Conversation rescan scheduler started (boot pass + 6h interval)');
 
 // PAN-3822 PR sync, PAN-4640 schedules, PAN-4655 idle-settle: they write
-// overdeck.db, so a peer dashboard never runs them.
-if (!isPeerDashboard) startConversationSweeps();
+// overdeck.db, so a peer dashboard never runs them; the service checks it.
+startConversationSweeps();
 // PAN-4436 D-12: OVERDECK_VAULT_IN_PEER=1 is for isolated UAT fixtures that own a throwaway home.
 if (!isPeerDashboard || process.env.OVERDECK_VAULT_IN_PEER === '1') {
   startVaultBrowseService();
@@ -841,7 +841,7 @@ if (startOutOfBandMergePatrol()) {
 
 // PAN-8169: starts conversations whose messages wait until they can start; a peer starts only its own.
 startKeptStartService();
-if (!isPeerDashboard) void sharedSignIns().sweep().catch(() => console.warn('[sign-in] hidden terminals of an earlier process not closed')); // PAN-8317
+if (servesOwnHome()) void sharedSignIns().sweep().catch(() => console.warn('[sign-in] hidden terminals of an earlier process not closed')); // PAN-8317
 
 // PAN-8188: takes the messages of the bot chats to their agents. A peer shares the primary's database and leaves them alone.
 if (!isPeerDashboard) managedBotChatResume.start();

@@ -1,10 +1,11 @@
 /**
  * Conversation housekeeping sweeps of the primary dashboard. Each writes
- * overdeck.db, so main.ts starts this only when it is not a peer dashboard.
+ * overdeck.db, so a peer dashboard starts none. A trial (PAN-8467) starts only those of its own conversations.
  * PAN-3822 PR sync, PAN-7624 looks at the watched PRs, PAN-4640 schedules, PAN-4655 idle-settle, PAN-4927 agent-token sweep,
  * PAN-6497 conversation model backfill (once at boot; never at route-module import),
  * PAN-7712 settle pass, and telling the clients when a conversation woke or settled.
  */
+import { isPeerDashboardProcess, servesOwnHome } from '../../../lib/boot-gates.js';
 import { startPullRequestSyncService, stopPullRequestSyncService } from './pull-request-sync-service.js';
 import { startPullRequestWatchLooks } from './pull-request-watch-looks.js';
 import { startConversationScheduleService, stopConversationScheduleService } from './conversation-schedule-service.js';
@@ -26,14 +27,17 @@ function publishSettleChange(names: readonly string[]): void {
 }
 
 export function startConversationSweeps(): void {
-  startConversationModelBackfill(resolveSessionFile);
+  if (!servesOwnHome()) return;
+  if (!isPeerDashboardProcess()) {
+    startConversationModelBackfill(resolveSessionFile);
+    startPullRequestSyncService();
+    console.log('[pr-sync] started (boot +30s, 60s sweep)');
+    stopWatchLooks ??= startPullRequestWatchLooks();
+    console.log('[pr-watch] started (on change, 5m slow look)');
+    startConversationScheduleService();
+    console.log('[schedules] started (boot +30s, 60s sweep)');
+  }
   stopSettleListener ??= onSettleChanged(publishSettleChange);
-  startPullRequestSyncService();
-  console.log('[pr-sync] started (boot +30s, 60s sweep)');
-  stopWatchLooks ??= startPullRequestWatchLooks();
-  console.log('[pr-watch] started (on change, 5m slow look)');
-  startConversationScheduleService();
-  console.log('[schedules] started (boot +30s, 60s sweep)');
   if (startConversationIdleSettleService()) console.log('[idle-settle] started (boot +2m, 15m sweep)');
   startConversationSettleService();
   console.log('[settle-pass] started (boot +45s, 60s pass)');

@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { deliverAgentMessage } from '../../../lib/agents.js';
-import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { servesOwnHome } from '../../../lib/boot-gates.js';
 import { checkCodingAgents } from '../../../lib/coding-agent-readiness.js';
 import { modelSupportsImages } from '../../../lib/model-capabilities.js';
 import { partitionAttachmentsForModel, transformMessageForHarness } from '../../../lib/overdeck/conversation-attachment-stage.js';
@@ -105,7 +105,7 @@ export function startKeptStartService(options: { driver?: KeptStartDriver; isPee
   if (running) return;
   const driver = options.driver ?? hostDriver();
   running = { driver, unsubscribe: onKeptStartWake(driver.wake) };
-  if (options.isPeer ?? isPeerDashboardProcess()) return;
+  if (options.isPeer ?? !servesOwnHome()) return;
   try {
     driver.start();
   } catch (error) {

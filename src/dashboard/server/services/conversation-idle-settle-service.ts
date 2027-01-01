@@ -7,7 +7,7 @@
  * frozen Deacon, and an overlapping sweep. The decisions live in
  * src/lib/overdeck/conversation-idle-settle.ts.
  */
-import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { servesOwnHome } from '../../../lib/boot-gates.js';
 import { isDeaconGloballyPaused } from '../../../lib/overdeck/control-settings.js';
 import { sweepIdleConversations } from '../../../lib/overdeck/conversation-idle-settle.js';
 import { invalidateConversationListEnrichmentCache } from '../../../lib/overdeck/conversation-list.js';
@@ -69,7 +69,7 @@ function runSweep(deps: IdleSettlePatrolDeps): void {
 export function startConversationIdleSettleService(deps: IdleSettlePatrolDeps = {}): boolean {
   if (process.env.OVERDECK_DISABLE_IDLE_SETTLE === '1') return false;
   // A peer dashboard shares the primary's database; only the primary settles.
-  if (isPeerDashboardProcess()) return false;
+  if (!servesOwnHome()) return false;
   if (bootTimer || intervalTimer) return false;
 
   bootTimer = setTimeout(() => {

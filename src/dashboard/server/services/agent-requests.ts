@@ -36,7 +36,7 @@ import { chmod, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 import { getAgentDir } from '../../../lib/agents/agent-state-read.js';
-import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { servesOwnHome } from '../../../lib/boot-gates.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import {
   type AgentRequestPersistence,
@@ -493,7 +493,7 @@ export function createAgentRequests(
 
 /** The dashboard's one agent request store; a peer dashboard (PAN-5986 D-7) keeps it in memory only. */
 export const agentRequests: AgentRequests = createAgentRequests(
-  isPeerDashboardProcess() ? {} : { persistence: agentRequestRecords },
+  servesOwnHome() ? { persistence: agentRequestRecords } : {},
 );
 
 /** Write a delivered secret: <ownerDir>/secrets/<name>, dir 0700, file 0600, temp + rename. Returns the file path. Errors carry no value. */
