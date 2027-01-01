@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage, splitContextEnvelope } from '@overdeck/contracts';
 import type { ChatMessage } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
+import { MessageSection } from '../headingLevels';
 import { TurnChangesCard } from './TurnChangesCard';
 import type { TurnChanges } from './turnChanges';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
@@ -117,7 +118,8 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   if (message.deliveryState === 'subagent') {
     const { agentId, description } = message.deliveredToSubagent ?? { agentId: '', description: '' };
     return (
-      <div className={styles.userMessageRow}>
+      <div className={`${styles.userMessageRow} relative`}>
+        <MessageSection speaker="You">
         <div
           className={styles.userMessageBubble}
           title={`Claude Code routed this message to running subagent ${agentId}, not the main conversation.`}
@@ -127,6 +129,7 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
           <span className={styles.messageTimestamp}>{`Delivered to subagent · ${description}`}</span>
         </div>
         <MessageRoleIcon message={message} role="user" bookmarkable={false} className="ml-2 mt-3 shrink-0 text-muted-foreground opacity-70" />
+        </MessageSection>
       </div>
     );
   }
@@ -137,7 +140,8 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
 
   if (message.deliveryState === 'held') {
     return (
-      <div className={styles.userMessageRow}>
+      <div className={`${styles.userMessageRow} relative`}>
+        <MessageSection speaker="You">
         <div
           className={styles.userMessageBubble}
           style={{ opacity: 0.6 }}
@@ -151,6 +155,7 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
           </span>
         </div>
         <MessageRoleIcon message={message} role="user" bookmarkable={false} className="ml-2 mt-3 shrink-0 text-muted-foreground opacity-70" />
+        </MessageSection>
       </div>
     );
   }
@@ -183,7 +188,8 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
     );
   }
   return (
-    <div className={`${styles.userMessageRow} group/msg`} data-message-id={message.id}>
+    <div className={`${styles.userMessageRow} group/msg relative`} data-message-id={message.id}>
+      <MessageSection speaker="You">
       <div
         className={styles.userMessageBubble}
         style={isPending && !message.received ? { opacity: 0.6 } : undefined}
@@ -241,6 +247,7 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
         bookmarkable={!!bookmarkable && !isPending && !message.id.startsWith('optimistic-')}
         className="ml-2 mt-3 shrink-0 text-muted-foreground opacity-70"
       />
+      </MessageSection>
     </div>
   );
 }
@@ -425,8 +432,8 @@ export function AssistantMessageRow({
     ? <span data-testid="flywheel-tick-note" className="text-xs text-muted-foreground">{tickNote}</span>
     : <TurnBody text={visibleText} streaming={stillStreaming} cwd={cwd} issueId={issueId} />;
 
-  return (
-    <div className={`${styles.assistantMessageRow} group/msg`} data-message-id={message.id}>
+  const row = (
+    <>
       <MessageRoleIcon
         message={message}
         role="assistant"
@@ -455,6 +462,12 @@ export function AssistantMessageRow({
           )}
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <div className={`${styles.assistantMessageRow} group/msg relative`} data-message-id={message.id}>
+      {tickNote ? row : <MessageSection speaker="Agent">{row}</MessageSection>}
     </div>
   );
 }

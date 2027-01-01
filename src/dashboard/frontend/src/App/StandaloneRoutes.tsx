@@ -15,10 +15,11 @@ import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
 export function StandaloneTerminalRoute({ sessionName, token }: { sessionName: string; token?: string }) {
   useCodexAutoRetry();
   return (
-    <div className="h-screen overflow-hidden bg-[#0d1117]">
+    <main className="h-screen overflow-hidden bg-[#0d1117]">
+      <h1 className="sr-only">Terminal</h1>
       <EventRouter />
       <StandaloneTerminal sessionName={sessionName} token={token} />
-    </div>
+    </main>
   );
 }
 
@@ -61,7 +62,8 @@ export function StandaloneConversationPopoutRoute({ conversationId }: { conversa
   });
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <main className="flex h-screen flex-col overflow-hidden bg-background">
+      <h1 className="sr-only">{conversation?.title ?? conversation?.name ?? 'Conversation'}</h1>
       <EventRouter />
       <NewBuildBanner />
       <div className="min-h-0 flex-1">
@@ -86,7 +88,7 @@ export function StandaloneConversationPopoutRoute({ conversationId }: { conversa
         />
       )}
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -150,7 +152,8 @@ export function StandaloneDiffPopoutRoute() {
             ? 'Turn list unavailable — retrying…'
             : null;
     return (
-      <div className="h-screen overflow-hidden bg-background">
+      <main className="h-screen overflow-hidden bg-background">
+        <h1 className="sr-only">Changes</h1>
         <div className="flex h-full flex-col">
           {notice && (
             <div role="status" className="shrink-0 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
@@ -170,11 +173,12 @@ export function StandaloneDiffPopoutRoute() {
             </DiffWorkerPoolProvider>
           </div>
         </div>
-      </div>
+      </main>
     );
   }
   return (
-    <div className="h-screen overflow-hidden bg-background">
+    <main className="h-screen overflow-hidden bg-background">
+      <h1 className="sr-only">Changes</h1>
       {prefix.length === 0 || (isError && data === undefined) ? (
         <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
           {prefix.length === 0
@@ -202,7 +206,7 @@ export function StandaloneDiffPopoutRoute() {
           />
         </DiffWorkerPoolProvider>
       )}
-    </div>
+    </main>
   );
 }
 
@@ -214,9 +218,10 @@ export function StandaloneDiffPopoutRoute() {
 export function StandaloneFlywheelPopoutRoute() {
   useCodexAutoRetry();
   return (
-    <div className="h-screen overflow-hidden bg-background">
+    <main className="h-screen overflow-hidden bg-background">
+      <h1 className="sr-only">Flywheel</h1>
       <EventRouter />
       <FlywheelConversationPane />
-    </div>
+    </main>
   );
 }

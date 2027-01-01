@@ -32,6 +32,7 @@ import { PendingAgentRequestCards } from './PendingAgentRequestCard';
 import { ConversationPermissionCard } from './ConversationPermissionCard';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { useConversationViewRequest } from '../../lib/conversationViewRequest';
+import { ConversationTitleHeading } from './headingLevels';
 import { ConversationHeader, type ConversationHeaderProps } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
@@ -467,6 +468,7 @@ export function ConversationPanel({
       {/* "About this conversation" drawer — collapsible summary beneath the header */}
       {!embedded && !renderHeader && about}
 
+      {embedded && <ConversationTitleHeading className="sr-only">Conversation: {conversation.title ?? conversation.name}</ConversationTitleHeading>}
       {embedded && <EmbeddedBookmarksBar />}
       <BookmarksDrawer />
 

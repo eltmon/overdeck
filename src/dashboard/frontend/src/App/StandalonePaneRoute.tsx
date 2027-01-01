@@ -178,6 +178,9 @@ function returnToDashboard(popoutDeck: string, paneId: string, adoptAs?: { deckK
   link.post({ kind: 'return-adopt', deckKey, paneId, spec: paneSpecOf(local) });
 }
 
+/** The main heading of a window whose tab, and so whose name, is unknown. */
+const NO_LABEL = 'Dashboard tab';
+
 export function StandalonePaneRoute() {
   useCodexAutoRetry();
   const params = new URLSearchParams(window.location.search);
@@ -192,9 +195,10 @@ export function StandalonePaneRoute() {
   const paneId = params.get('pane');
   if (!deckKey || !paneId) {
     return (
-      <div className="flex h-screen flex-col overflow-hidden bg-background">
+      <main className="flex h-screen flex-col overflow-hidden bg-background">
+        <h1 className="sr-only">{NO_LABEL}</h1>
         <div className={MESSAGE_CLASS}>Missing tab.</div>
-      </div>
+      </main>
     );
   }
   return <PaneWindow deckKey={deckKey} paneId={paneId} scroll={params.get('scroll')} spec={params.get('spec')} />;
@@ -311,16 +315,21 @@ function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId
 
   if (noTab) {
     return (
-      <div className="flex h-screen flex-col overflow-hidden bg-background">
+      <main className="flex h-screen flex-col overflow-hidden bg-background">
+        <h1 className="sr-only">{label ?? NO_LABEL}</h1>
         <div className={MESSAGE_CLASS}>
           {duplicate ? 'This tab is already open in another window.' : 'This tab is no longer open in the dashboard.'}
         </div>
-      </div>
+      </main>
     );
   }
 
   if (!owned) {
-    return <div className="flex h-screen flex-col overflow-hidden bg-background" data-testid="pane-window-pending" />;
+    return (
+      <main className="flex h-screen flex-col overflow-hidden bg-background" data-testid="pane-window-pending">
+        <h1 className="sr-only">{local.label}</h1>
+      </main>
+    );
   }
 
   const ctx: StageContext = {
@@ -342,7 +351,8 @@ function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background" data-testid="pane-window">
+    <main className="flex h-screen flex-col overflow-hidden bg-background" data-testid="pane-window">
+      <h1 className="sr-only">{local.label}</h1>
       <EventRouter />
       <NewBuildBanner />
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
@@ -368,6 +378,6 @@ function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId
         </div>
         <BrowserFloatingPlayer deckKey={popoutDeck} />
       </StageDeckProvider>
-    </div>
+    </main>
   );
 }

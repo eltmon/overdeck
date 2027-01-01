@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import type { ChatMessage, FirstMessageStatus } from '../chat-types';
 import { forgetFirstMessage } from '../../../lib/firstMessage';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
+import { MessageSection } from '../headingLevels';
 import { MessageRoleIcon } from '../bookmarks/MessageRoleIcon';
 
 const LINK_BUTTON_STYLE = { border: 'none', background: 'transparent', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' } as const;
@@ -39,7 +40,8 @@ export function FirstMessageRow({ message, children }: { message: ChatMessage; c
     );
   };
   return (
-    <div className={styles.userMessageRow} data-testid="first-message-row" data-message-id={message.id}>
+    <div className={`${styles.userMessageRow} relative`} data-testid="first-message-row" data-message-id={message.id}>
+      <MessageSection speaker="You">
       <div className={styles.userMessageBubble}>
         {children}
         <span className={styles.messageTimestamp}>
@@ -55,6 +57,7 @@ export function FirstMessageRow({ message, children }: { message: ChatMessage; c
         </span>
       </div>
       <MessageRoleIcon message={message} role="user" bookmarkable={false} className="ml-2 mt-3 shrink-0 text-muted-foreground opacity-70" />
+      </MessageSection>
     </div>
   );
 }

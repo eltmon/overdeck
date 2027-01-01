@@ -19,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Plus } from 'lucide-react';
 import { parseLinkedConversationName } from '@overdeck/contracts';
 import { ConversationPanel } from '../chat/ConversationPanel';
+import { ConversationHeadingLevel } from '../chat/headingLevels';
 import { MOBILE_ROW_AGE_CLASS } from './brand';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchWithTimeout } from '../../lib/apiFetch';
@@ -219,6 +220,7 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
         ) : isError || conversation === undefined ? (
           <PhoneListState {...state} phase="error" />
         ) : (
+          <ConversationHeadingLevel.Provider value={1}>
           <ConversationPanel
             conversation={conversation}
             viewMode="conversation"
@@ -235,6 +237,7 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
               />
             )}
           />
+          </ConversationHeadingLevel.Provider>
         )}
       </div>
     </div>

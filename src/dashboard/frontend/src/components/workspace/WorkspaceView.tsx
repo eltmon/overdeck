@@ -177,13 +177,14 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
   if (!workspace && workspaceFailed) {
     return (
       <div role="alert" className="flex flex-wrap items-center gap-3 p-6 text-sm text-muted-foreground" data-testid="workspace-view-failed">
+        <h1 className="sr-only">Workspace</h1>
         <span>Could not read this workspace.</span>
         <button type="button" data-testid="workspace-view-retry" onClick={refetchWorkspace} className="text-primary hover:text-primary/80">Try again</button>
       </div>
     );
   }
   if (!workspace) {
-    return <div className="p-6 text-sm text-muted-foreground" data-testid="workspace-view-loading">Loading workspace…</div>;
+    return <div className="p-6 text-sm text-muted-foreground" data-testid="workspace-view-loading"><h1 className="sr-only">Workspace</h1>Loading workspace…</div>;
   }
 
   return (
@@ -194,7 +195,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
             ← Back
           </button>
         )}
-        <span className="text-sm font-medium text-foreground truncate">{workspace.title ?? workspace.name}</span>
+        <h1 className="text-sm font-medium text-foreground truncate">{workspace.title ?? workspace.name}</h1>
         <span className="text-xs text-muted-foreground uppercase tracking-wide">{workspace.kind}</span>
 
         {workspace.isGitRepository !== false && (

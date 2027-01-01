@@ -118,6 +118,19 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     expect(usePanesStore.getState().panesByWorkspace.proj).toBeUndefined();
   });
 
+  it('has one main area, and one main heading with the name of the tab (PAN-8432)', async () => {
+    await renderRoute();
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['overview.md']);
+  });
+
+  it('keeps both when the address names no tab (PAN-8432)', async () => {
+    window.history.pushState({}, '', '/popout/pane');
+    await renderRoute();
+    expect(screen.getByRole('main')).toHaveTextContent('Missing tab.');
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard tab' })).toBeTruthy();
+  });
+
   it('never writes the dashboard deck', async () => {
     await renderRoute();
     act(() => usePanesStore.getState().updatePane('popout:p1', 'p1', { explorerPath: 'wiki/b.md' }));

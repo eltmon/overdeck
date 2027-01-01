@@ -4,12 +4,16 @@
  * gets a "Copy link to section" button that copies the host's address for
  * it. Without a provider, or without an explicit ID, the heading renders
  * unchanged.
+ *
+ * PAN-8432: inside a message (`MarkdownHeadingBase`) a screen reader hears each
+ * heading below the heading of the message. The tag, and so the look, stays.
  */
 import { createContext, useContext, useState, type JSX } from 'react';
 import type { ExtraProps } from 'react-markdown';
 import { Link2 } from 'lucide-react';
 
 import { cn } from '../../lib/utils';
+import { MarkdownHeadingBase } from './headingLevels';
 
 export interface SectionLinkHost {
   addressFor(sectionId: string): string;
@@ -68,12 +72,15 @@ export function headingRenderer(level: Level) {
   const Tag = `h${level}` as const;
   return function Heading({ node: _node, children, ...props }: HeadingProps) {
     const host = useContext(SectionLinkContext);
+    const base = useContext(MarkdownHeadingBase);
     const id = props['data-heading-id'];
+    // `#` and `##` both open the sections of a message, so neither leaves a level out.
+    const ariaLevel = base > 0 ? Math.min(6, base + Math.min(3, Math.max(1, level - 1))) : undefined;
     if (!host || !id) {
-      return <Tag {...props}>{children}</Tag>;
+      return <Tag aria-level={ariaLevel} {...props}>{children}</Tag>;
     }
     return (
-      <Tag {...props} className={cn(props.className, 'group')}>
+      <Tag aria-level={ariaLevel} {...props} className={cn(props.className, 'group')}>
         {children}
         <CopySectionButton address={host.addressFor(id)} sectionId={id} />
       </Tag>

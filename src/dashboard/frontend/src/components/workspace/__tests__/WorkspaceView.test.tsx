@@ -127,6 +127,20 @@ describe('WorkspaceView (ac1)', () => {
   });
 });
 
+describe('WorkspaceView main heading (PAN-8432)', () => {
+  it('is the name of the workspace, and "Workspace" before that is known', async () => {
+    renderWorkspaceView();
+    expect(screen.getByRole('heading', { level: 1, name: 'Workspace' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'notes' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('is still there when the workspace cannot be read', async () => {
+    renderWorkspaceView({ workspace: null });
+    expect(within(await screen.findByTestId('workspace-view-failed')).getByRole('heading', { level: 1, name: 'Workspace' })).toBeInTheDocument();
+  });
+});
+
 describe('WorkspaceView reads that failed (PAN-8030)', () => {
   it('says that the workspace could not be read, and Try again asks once more', async () => {
     const { fetchMock } = renderWorkspaceView({ workspace: null });
