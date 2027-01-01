@@ -47,7 +47,6 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { unlessAborted } from '../../../lib/time-limit.js';
-import { AnswerFilesRefused } from './approval-answer-files.js';
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
@@ -99,16 +98,17 @@ export type GoogleChatHandler = IntegrationHandler & {
   idle(): Promise<void>;
 };
 
-const FILES_REFUSED = "Google Chat does not let Overdeck send files to this space. Google allows it only in spaces of the app's own organization, without people from outside.";
 const UPLOAD_UNANSWERED = 'overdeck.ai did not take the file. It may not support files yet.';
-const FILE_UNAVAILABLE = "Google Chat did not take the file. The trouble is at Google or in Overdeck's own access to it, and not in this space.";
+const FILE_UNAVAILABLE = 'The file did not get to the space. The trouble is at overdeck.ai or at Google, and not in this space.';
+const TOO_MANY_FILES = '100 files are already online for this connection. Each one ends after 7 days.';
 
 /** What the owner reads when a file did not arrive. */
 function fileTrouble(error: unknown): unknown {
   if (!(error instanceof GoogleChatPostError)) return error;
-  if (error.reason === 'files_refused') return new AnswerFilesRefused(FILES_REFUSED, true);
+  if (error.reason === 'too_many_files') return new Error(TOO_MANY_FILES);
   if (error.reason === 'upstream_unavailable') return new Error(FILE_UNAVAILABLE);
-  return error.reason === 'upload_unanswered' ? new Error(UPLOAD_UNANSWERED) : error;
+  // `files_refused` comes from a Worker that still asks Google to take the file (PAN-8329). It says nothing about the space.
+  return error.reason === 'upload_unanswered' || error.reason === 'files_refused' ? new Error(UPLOAD_UNANSWERED) : error;
 }
 
 /** One message or click from Google Chat and the record it belongs to. */

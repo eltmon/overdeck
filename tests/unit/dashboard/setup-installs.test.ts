@@ -15,7 +15,7 @@ vi.mock('../../../src/lib/setup-installer.js', async (original) => {
   const unexpected = () => Promise.reject(new Error('this test starts only herdr'));
   return {
     ...(await original<typeof import('../../../src/lib/setup-installer.js')>()),
-    defaultSetupInstallRunners: () => ({ herdr: mocks.herdr, tools: unexpected, tmux: unexpected, gh: unexpected, socat: unexpected }),
+    defaultSetupInstallRunners: () => ({ herdr: mocks.herdr, tools: unexpected, tmux: unexpected, gh: unexpected, socat: unexpected, agy: unexpected }),
     // The real one looks for Herdr on this computer.
     setupInstallMissing: () => Promise.resolve(null),
   };

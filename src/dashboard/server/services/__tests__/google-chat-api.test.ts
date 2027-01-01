@@ -298,7 +298,7 @@ describe('a file', () => {
   });
 });
 
-describe('a file of an answer as an attachment (PAN-8250)', () => {
+describe('a file of an answer as a download link (PAN-8250, PAN-8329)', () => {
   const PIECE = INTEGRATION_CHAT_LIMITS.uploadPieceBytes;
   const bytes = Buffer.alloc(PIECE * 2 + 7, 'abc');
   const FILE = { key: KEY, what: 'm1:file:1', name: 'shot.png', bytes };
@@ -368,7 +368,8 @@ describe('a file of an answer as an attachment (PAN-8250)', () => {
 
   it.each<[string, Answer[], string]>([
     ['the first piece is refused', [refused('files_refused')], 'files_refused'],
-    ['its post is refused', [...taken(), refused('files_refused')], 'files_refused'],
+    ['100 files are online', [refused('too_many_files')], 'too_many_files'],
+    ['its post is refused', [...taken(), refused('unknown_message')], 'unknown_message'],
     ['the Worker ends the upload too early', [uploaded('t.1', true)], 'unknown'],
     ['the Worker does not end the upload', [uploaded('t.1'), uploaded('t.2'), uploaded('t.3')], 'unknown'],
   ])('is not there when %s', async (_when, given, reason) => {

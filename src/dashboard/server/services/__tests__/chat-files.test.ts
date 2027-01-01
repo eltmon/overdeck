@@ -72,6 +72,12 @@ describe('a file set', () => {
     expect(asked).not.toContain('ticket-announced.png');
   });
 
+  it('an incoming archive is still refused, also when its bytes are fine (PAN-8329)', async () => {
+    service.set('ticket-site.zip', Buffer.from('PK'));
+    const { kept, left } = await files.load(KEY, [ref('site.zip', { type: 'application/zip' })], loader);
+    expect([kept, left]).toEqual([[], [{ name: 'site.zip', why: 'kind' }]]);
+  });
+
   it('stops at ten files and at 20 MiB, and counts the files that have no ref', async () => {
     const twelve = chatFileRefs({ files: 12, fileRefs: Array.from({ length: 10 }, (_, index) => ref(`${index}.png`)) });
     const many = await files.load(KEY, twelve, loader);

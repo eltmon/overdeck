@@ -386,6 +386,8 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       if (ref.name === null || ref.ref === null) return { code: 'file-not-allowed' };
       const loaded = await loaderFor(thread.provider === 'google-chat' ? 'google-chat' : 'slack', folders)(ref);
       if ('why' in loaded) return { code: loaded.why === 'missing' ? 'file-missing' : 'file-not-allowed' };
+      // In Google Chat it would go out as a download link (PAN-8329), and the decision does not tell the operator of one.
+      if (loaded.link !== undefined) return { code: 'file-not-allowed' };
       const { bytes } = loaded;
       // It belongs to nobody in the chat, so nobody can put it into a message of theirs.
       const kept = await keepManagedBotChatFile(chat.id, { kind: 'agent', id: jobId }, { name: ref.name, type: PICTURES[extname(ref.name).toLowerCase()] ?? 'application/octet-stream', contentBase64: bytes.toString('base64') }, deps.now());

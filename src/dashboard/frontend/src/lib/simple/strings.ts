@@ -135,6 +135,10 @@ export const SIMPLE_STRINGS = {
     signInDone: '{name} is signed in',
     signInTodo: 'Sign in to {name}',
     agentInstalled: '{name} is installed',
+    // PAN-8321 — the card speaks of the Google account; the program keeps its name Antigravity.
+    googleAccount: 'Continue with Google',
+    googleAccountNote: 'May also work without paying. 18 or older, not in every country',
+    googleDone: 'Signed in with Google',
     codingAgentReady: 'Coding agent ready: {names}',
     codingAgentNone: 'Agents need a coding agent. Install one to start agents; everything else works without one.',
     defaultAgentNotInstalled: 'Your default model needs {name}. Ready now: {names}',

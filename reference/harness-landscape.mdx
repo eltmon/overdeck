@@ -280,7 +280,7 @@ and should be re-checked before any decision.
 
 Overdeck supports Google's Antigravity CLI (`agy`) as the `antigravity`
 harness, with persistent ACP sessions through `agy acp`. Verified version:
-`agy 1.5.14`. Gemini CLI handed its consumer users to Antigravity on 2026-06-18
+`agy 1.6.7`. Gemini CLI handed its consumer users to Antigravity on 2026-06-18
 ([announcement](https://github.com/google-gemini/gemini-cli/discussions/27274)),
 so Antigravity, not Gemini CLI, is the Google agent CLI Overdeck runs. See
 [Antigravity CLI setup](/configuration/harnesses#antigravity-cli) for
@@ -291,9 +291,12 @@ credentials, models, effort, cost and known behavior.
   `gemini-4-hydrogen`, `gemini-helium`, `gemini-3.8-flash`, `gemini-3.6-flash`,
   `gemini-3.1-pro-preview`).
 - **OSS / license:** Closed source (a native binary).
-- **Distribution:** `curl -fsSL https://antigravity.google/cli/install.sh | bash`
-  installs `~/.local/bin/agy`; `agy update` updates it, and it also updates
-  itself in the background.
+- **Distribution:** Overdeck's **Set up** button downloads Google's release
+  from [GitHub](https://github.com/google-antigravity/antigravity-cli/releases),
+  checks its SHA-256 and installs `~/.local/bin/agy`. Google's own way,
+  `curl -fsSL https://antigravity.google/cli/install.sh | bash`, installs to the
+  same place. `agy update` updates it, and it also updates itself in the
+  background.
 - **Auth:** `agy`'s own Google sign-in (`agy login`, runs on the Google AI plan
   quota), a Gemini API key, or Agent Platform (formerly Vertex AI) with
   Application Default Credentials. Automatic order: sign-in, then

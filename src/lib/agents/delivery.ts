@@ -7,7 +7,7 @@ import { Effect } from 'effect';
 import type { RuntimeName } from '../runtimes/types.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { CODEX_MESSAGE_TIMEOUT_MS } from '../codex/thread-open-limits.js';
-import { hostDisplayName, hostSocketPath, hostTokenFile, hostTransportFor, type HostTransport } from '../runtimes/host-transport.js';
+import { hostDisplayName, hostEndpoint, hostSocketPath, hostTokenFile, hostTransportFor, type HostTransport } from '../runtimes/host-transport.js';
 import { markKimiContextDelivered, prepareKimiMessage, type PreparedKimiMessage } from '../runtimes/kimi-context-envelope.js';
 import type { AgentState } from '../agents.js';
 import type { PromptResult, PromptSender } from '../terminal-backends/types.js';
@@ -511,7 +511,7 @@ async function deliverToAgent(
           // completion, so this bounds a wedged local host without constraining
           // how long the provider may take to finish the queued turn.
           await postUnixSocketJson(
-            socketPath,
+            hostEndpoint(socketPath),
             { op: 'message', content: message, meta: { caller } },
             8_000,
             hostToken,

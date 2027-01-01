@@ -17,6 +17,7 @@ const fakes = vi.hoisted(() => ({
   readAntigravityLaunchCredential: vi.fn(async () => null as { method: string; fallback: unknown; resolvedAt: string } | null),
   invalidateAntigravityServedModels: vi.fn(),
   execFile: vi.fn(),
+  agySignInCommand: vi.fn(),
   startAuthTerminal: vi.fn(async (_command: string) => ({ sessionName: 'reauth-agy', cookie: 'pan_codex_reauth=reauth-agy%3Atok; HttpOnly' })),
   isHeadlessAuthHost: vi.fn(() => false),
   saveAntigravityAuthSetting: vi.fn(async () => undefined),
@@ -27,8 +28,10 @@ vi.mock('../../../lib/harness-binary.js', () => ({ resolveHarnessBinary: async (
 
 vi.mock('../../../lib/antigravity-auth.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../lib/antigravity-auth.js')>();
+  fakes.agySignInCommand.mockImplementation(real.agySignInCommand);
   return {
     ...real,
+    agySignInCommand: fakes.agySignInCommand,
     checkAgySignIn: fakes.checkAgySignIn,
     invalidateAgySignInCache: fakes.invalidateAgySignInCache,
     // Never touch a real marker on the host (PAN-6468 WI-7).
@@ -77,7 +80,7 @@ vi.mock('../routes/origin-validation.js', async (importOriginal) => ({
 }));
 
 const { antigravityAuthRouteLayer } = await import('../routes/antigravity-auth.js');
-const { ANTIGRAVITY_SIGN_IN_REQUIRED } = await import('../../../lib/antigravity-auth.js');
+const { agyCommandEnv, agySignInCommand, ANTIGRAVITY_SIGN_IN_REQUIRED } = await import('../../../lib/antigravity-auth.js');
 
 type ExecCallback = (error: Error | null, stdout: string, stderr: string) => void;
 
@@ -191,7 +194,7 @@ describe('Antigravity auth routes (PAN-6434 D12)', () => {
 
   it("sign-in opens a terminal running agy's own login and returns its session", async () => {
     const response = await call('POST', '/api/settings/antigravity-auth/sign-in', {});
-    expect(fakes.startAuthTerminal).toHaveBeenCalledWith("'/home/u/.local/bin/agy' login");
+    expect(fakes.startAuthTerminal).toHaveBeenCalledWith(await agySignInCommand('/home/u/.local/bin/agy', { headless: false }));
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ sessionName: 'reauth-agy' });
     expect(response.headers['set-cookie']).toContain('reauth-agy');
@@ -201,20 +204,21 @@ describe('Antigravity auth routes (PAN-6434 D12)', () => {
   it('sign-in adds --no-browser on a headless host', async () => {
     fakes.isHeadlessAuthHost.mockReturnValue(true);
     await call('POST', '/api/settings/antigravity-auth/sign-in', {});
-    expect(fakes.startAuthTerminal).toHaveBeenCalledWith("'/home/u/.local/bin/agy' login --no-browser");
+    expect(fakes.startAuthTerminal).toHaveBeenCalledWith(expect.stringMatching(/'\/home\/u\/\.local\/bin\/agy' login --no-browser$/));
   });
 
-  it('sign-in answers 409 without agy and 500 for a path it cannot quote', async () => {
+  it('sign-in answers 409 without agy and 500 when the home of agy cannot be made', async () => {
     fakes.bin = null;
     expect(await call('POST', '/api/settings/antigravity-auth/sign-in', {})).toMatchObject({ status: 409, body: { error: 'agy is not installed' } });
-    fakes.bin = "/home/o'brien/bin/agy";
-    expect(await call('POST', '/api/settings/antigravity-auth/sign-in', {})).toMatchObject({ status: 500, body: { error: 'agy path cannot be quoted' } });
+    fakes.bin = '/home/u/.local/bin/agy';
+    fakes.agySignInCommand.mockRejectedValueOnce(new Error('.gemini is a real file or folder'));
+    expect(await call('POST', '/api/settings/antigravity-auth/sign-in', {})).toMatchObject({ status: 500, body: { error: '.gemini is a real file or folder' } });
     expect(fakes.startAuthTerminal).not.toHaveBeenCalled();
   });
 
   it('sign-out runs agy logout, invalidates the cache and returns the status', async () => {
     const response = await call('POST', '/api/settings/antigravity-auth/sign-out', {});
-    expect(fakes.execFile).toHaveBeenCalledWith('/home/u/.local/bin/agy', ['logout'], { timeout: 10_000 }, expect.any(Function));
+    expect(fakes.execFile).toHaveBeenCalledWith('/home/u/.local/bin/agy', ['logout'], { timeout: 10_000, env: await agyCommandEnv(), windowsHide: true }, expect.any(Function));
     expect(fakes.invalidateAgySignInCache).toHaveBeenCalledTimes(1);
     expect(response).toMatchObject({ status: 200, body: { installed: true, signedIn: false, ready: false } });
   });
