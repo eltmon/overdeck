@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8318",
   "created": "2027-01-01T21:18:07.445Z",
-  "updated": "2027-01-01T21:30:10.291Z",
+  "updated": "2027-01-01T21:30:15.566Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "show-files.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T21:30:10.291Z"
+    },
+    "journeys": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T21:30:15.565Z"
     }
   }
 }
