@@ -32,6 +32,7 @@ import {
   SCHEDULE_PRESET_DAYS,
 } from '@overdeck/contracts';
 
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { browserTimeZone, REPEAT_OPTIONS, type RepeatMode } from '../chat/ConversationScheduleDialog';
 import formStyles from '../shared/ModalForm.module.css';
@@ -174,9 +175,7 @@ function missingIn({ when, events, only, issueStates, pullRequestStates }: Form)
 /** The server writes what is missing in a field without a capital letter, for every kind of caller. */
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
 
-const money = (usd: number): string => usd.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
-
-function costText({ runsPerWeek, usdPerRun }: ManagedBotRulePreview['cost']): string {
+function costText({ runsPerWeek, usdPerRun }: ManagedBotRulePreview['cost'], money: (usd: number) => string): string {
   const often = runsPerWeek === null ? 'As often as it happens' : runsPerWeek < 1 ? 'Less than one run a week' : `About ${Math.round(runsPerWeek)} ${Math.round(runsPerWeek) === 1 ? 'run' : 'runs'} a week`;
   return `${often}. ${usdPerRun === null ? 'This bot has no answers yet, so nobody knows what a run costs.' : `An answer of this bot has cost ${money(usdPerRun)} on average.`}`;
 }
@@ -193,6 +192,7 @@ export function Fact({ name, children }: { name: string; children: ReactNode }) 
 /** What the operator reads before a yes. `children`: more facts. */
 export function RulePreview({ preview, children }: { preview: ManagedBotRulePreview; children?: ReactNode }) {
   const { destination, runtime, nextFires } = preview;
+  const { formatCost } = useMoneyFormat();
   return (
     <dl data-testid="bot-rule-preview" className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
       <Fact name="When">{plain(preview.when)}</Fact>
@@ -202,7 +202,7 @@ export function RulePreview({ preview, children }: { preview: ManagedBotRulePrev
       <Fact name="Answers in">{plain(destination.label)}</Fact>
       {destination.readers.length > 0 && <Fact name="Read by">{destination.readers.map(plain).join(', ')}</Fact>}
       <Fact name="Runs with">{runtime.model}, {runtime.effort} effort</Fact>
-      <Fact name="Cost">{costText(preview.cost)}</Fact>
+      <Fact name="Cost">{costText(preview.cost, formatCost)}</Fact>
       {children}
     </dl>
   );

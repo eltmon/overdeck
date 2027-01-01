@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { ManagedBotEntry, ManagedBotRule, ManagedBotRuleDetail, ManagedBotRuleFields, ManagedBotRulePreview, ManagedBotRuleRoom } from '@overdeck/contracts';
 
+import { formatDisplayCost } from '../../lib/currency/display.js';
 import { findBot, table } from './bot-managed.js';
 import { type BotCliDeps, callBot } from './bot-shared.js';
 
@@ -100,7 +101,7 @@ function describePreview(deps: BotCliDeps, fields: ManagedBotRuleFields, preview
   line('Project', fields.projectKey ?? 'none');
   line('Agent', `${preview.runtime.harness} · ${preview.runtime.model} · effort ${preview.runtime.effort}`);
   const { runsPerWeek, usdPerRun } = preview.cost;
-  line('Cost', `${runsPerWeek === null ? (isEvent ? 'runs as often as it happens' : 'runs once') : `about ${Number(runsPerWeek.toFixed(1))} runs a week`}, ${usdPerRun === null ? 'cost of a run not known yet' : `about $${usdPerRun.toFixed(2)} each so far`}`);
+  line('Cost', `${runsPerWeek === null ? (isEvent ? 'runs as often as it happens' : 'runs once') : `about ${Number(runsPerWeek.toFixed(1))} runs a week`}, ${usdPerRun === null ? 'cost of a run not known yet' : `about ${formatDisplayCost(usdPerRun)} each so far`}`);
   line('Task', fields.task);
 }
 
