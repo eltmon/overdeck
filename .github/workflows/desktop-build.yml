@@ -145,6 +145,25 @@ jobs:
           APPLE_API_ISSUER: ${{ inputs.sign == true && secrets.APPLE_API_ISSUER_ID || '' }}
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ inputs.sign == true && 'true' || 'false' }}
 
+      # PAN-8390: open the packed app once (apps/desktop/scripts/check-app-starts.mjs).
+      # In a release too: a signed app that does not start stops it before the upload.
+      - name: Start the packaged app
+        if: matrix.target == 'mac'
+        # The script's own limits come first, so that it can keep the log and the pictures.
+        timeout-minutes: 6
+        run: node apps/desktop/scripts/check-app-starts.mjs apps/desktop/dist/mac-arm64/Overdeck.app/Contents/MacOS/Overdeck "$RUNNER_TEMP/mac-app-start"
+
+      # Never `desktop-…`: release.yml publishes those.
+      - name: Keep the log and the pictures of the start
+        if: ${{ !cancelled() && matrix.target == 'mac' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-app-start-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mac-app-start
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
