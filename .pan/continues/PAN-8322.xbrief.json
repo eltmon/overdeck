@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8322",
   "created": "2027-01-01T15:51:01.728Z",
-  "updated": "2027-01-01T15:56:42.314Z",
+  "updated": "2027-01-01T15:56:42.839Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "codex-home-windows.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T15:56:42.314Z"
+    },
+    "chatgpt-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8322",
+      "claimedAt": "2027-01-01T15:56:42.839Z"
     }
   }
 }
