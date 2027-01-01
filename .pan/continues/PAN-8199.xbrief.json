@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8199",
   "created": "2027-01-01T13:49:50.171Z",
-  "updated": "2027-01-01T14:05:07.145Z",
+  "updated": "2027-01-01T14:05:07.921Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "catalog.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T14:05:07.145Z"
+    },
+    "specialists": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8199",
+      "claimedAt": "2027-01-01T14:05:07.921Z"
     }
   }
 }
