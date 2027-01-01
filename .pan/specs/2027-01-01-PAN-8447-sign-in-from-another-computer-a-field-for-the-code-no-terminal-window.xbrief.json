@@ -4,17 +4,17 @@
     "created": "2027-01-01T21:09:55Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8447: Sign in from another computer: a field for the code, no terminal window",
-    "updated": "2027-01-01T21:15:31.398Z"
+    "updated": "2027-01-01T21:16:27.318Z"
   },
   "plan": {
     "id": "pan-8447",
     "title": "Sign in from another computer: a field for the code, no terminal window",
-    "status": "proposed",
+    "status": "running",
     "uid": "74c94a5f-8b55-474d-b084-3289a12736f6",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T21:09:55Z",
-    "updated": "2027-01-01T21:15:31.398Z",
+    "updated": "2027-01-01T21:16:27.318Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8447",
@@ -647,5 +647,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
