@@ -1,0 +1,830 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T17:37:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7927: Accessibility review of the whole app",
+    "updated": "2027-01-01T17:38:17.760Z"
+  },
+  "plan": {
+    "id": "pan-7927",
+    "title": "Accessibility review of the whole app: keyboard, screen reader, contrast in all themes, size, color alone",
+    "status": "proposed",
+    "uid": "a2f11f58-c5a1-4ce6-a55f-6cc1d9886155",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T17:37:56Z",
+    "updated": "2027-01-01T17:38:17.760Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7927",
+        "label": "PAN-7927",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "accessibility",
+      "frontend",
+      "ci",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Nobody knows who is shut out of Overdeck, and no check stops a pull request from making it worse.",
+      "Proposal": "Measure the desktop page, the phone view and the phone app against WCAG 2.2 AA, write a ranked report with one ticket for each group of repairs, and add axe and lint checks that allow only today's problems.",
+      "NonGoals": "- No repair of a finding except the three names of WI-1, also when the repair looks easy.\n- No text size setting, no high-contrast theme, no change to a theme color, a layout or a component's behavior.\n- No claim that Overdeck conforms to WCAG.\n- No lint rules for click handlers, autoFocus or tabIndex; the keyboard run finds these places.\n- No lint of apps/mobile/src in CI: npm run lint covers src/, and the planning run found no problem there.\n- No device tests of the phone app on Android or iOS beyond the VoiceOver question; PAN-7960 owns them.\n- No change to the contrast settings of the operator's Windows computer; forced colors are emulated in Chromium, and the report says so.\n- No review of overdeck.ai, the documentation site or the share and links services.\n- No flag, environment variable or setting that turns the checks off. PAN_A11Y_WRITE only writes the baseline.\n- No change to the number or the budget of the CI shards."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The review is measured by committed specs outside CI.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "Both checks allow today's problems and fail on more.",
+        "rationale": "PRD D-4; the issue forbids the repairs that would make them green otherwise."
+      },
+      {
+        "summary": "eslint-plugin-jsx-a11y 6.10.2 although its peer range ends at ESLint 9.",
+        "rationale": "PRD D-3; it ran on all of src/ with ESLint 10.17 without an error."
+      },
+      {
+        "summary": "Full axe rules in one look, contrast in all 16.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "VoiceOver is asked for once, and the work does not wait for it.",
+        "rationale": "PRD WI-4; the Mac was off and an iPhone needs a person."
+      },
+      {
+        "summary": "Phone findings get one ticket, named on PAN-7960.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "The three one-line repairs are named in the plan.",
+        "rationale": "PRD D-1; without a list, every small repair could claim to be one line."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 27 files, but most are documents, registrations of one line or three one-line names. The report depends on the checks and on the measurements, and the tickets and the user page depend on the report, so sibling issues would wait for each other.",
+      "integrationChecks": [
+        {
+          "interface": "finding ID",
+          "owner": "user-page",
+          "check": "For each row of the findings table, open the ticket that it names and find the same ID in its body; each ID in a ticket exists in the table."
+        }
+      ],
+      "expectedBehaviors": [
+        {
+          "id": "ranked-report",
+          "expected": "A report lists the findings, ranked by how much they shut somebody out",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The result is a report with findings, ranked by how much they shut somebody out"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac1"
+          }
+        },
+        {
+          "id": "rule-named",
+          "expected": "Each finding names its WCAG 2.2 AA rule",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "name the rule for each finding"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac1"
+          }
+        },
+        {
+          "id": "repair-tickets",
+          "expected": "Each group of repairs has one ticket",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one ticket for each group of repairs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "repair-tickets",
+            "criterion": "repair-tickets.ac1"
+          }
+        },
+        {
+          "id": "no-big-repairs",
+          "expected": "This change repairs nothing except what is one line",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No repair in this ticket, except what is one line."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "names-lint",
+            "criterion": "names-lint.ac3"
+          }
+        },
+        {
+          "id": "three-surfaces",
+          "expected": "The report covers all seven checks on the desktop page, the phone view and the phone app",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "To check, on the desktop page, the phone view and the phone app"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac2"
+          }
+        },
+        {
+          "id": "real-screen-readers",
+          "expected": "Orca and VoiceOver were tried for real, or the report says that one was not",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Try VoiceOver on macOS and iOS and Orca on Linux, not only the code."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "screen-readers",
+            "criterion": "screen-readers.ac4"
+          }
+        },
+        {
+          "id": "text-size-answer",
+          "expected": "The report answers if a text size setting helps",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Does a text size setting help?"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac3"
+          }
+        },
+        {
+          "id": "pr-check-axe",
+          "expected": "A pull request that adds a problem to a main page, in any theme, fails",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "axe on the main pages in all themes"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "axe-check",
+            "criterion": "axe-check.ac1"
+          }
+        },
+        {
+          "id": "pr-check-names",
+          "expected": "A pull request that adds a control without a name fails lint",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "lint for missing names"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "names-lint",
+            "criterion": "names-lint.ac1"
+          }
+        },
+        {
+          "id": "check-cost",
+          "expected": "The documents say how much time the checks take",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "say what it costs in time"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "axe-check",
+            "criterion": "axe-check.ac5"
+          }
+        },
+        {
+          "id": "user-page",
+          "expected": "A short page tells users what works and what does not yet",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A short page for users: what works, and what does not yet."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "user-page",
+            "criterion": "user-page.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-7927-accessibility-review-of-the-whole-app-keyboard-screen-reader-contrast-in-all-themes-size-color-alone.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "names-lint",
+        "title": "Lint rejects controls without a name, and three one-line names are added",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:37:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7927",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "eslint.config.js",
+            "eslint-a11y-allowlist.json",
+            "scripts/lint-ratchet-audit.sh",
+            "scripts/lint-changed.mjs",
+            "tests/unit/scripts/eslint-a11y-guard.test.ts",
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx",
+            "src/dashboard/frontend/src/components/browser-import/ProgressStep.tsx",
+            "docs/ACCESSIBILITY.md",
+            "CLAUDE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/eslint-a11y-guard.test.ts",
+            "npx eslint src/dashboard/frontend/src --no-inline-config",
+            "npm run lint:ratchet-audit",
+            "bun install --frozen-lockfile --dry-run --ignore-scripts"
+          ],
+          "expected_outputs": [
+            "eslint-a11y-guard.test.ts passes",
+            "eslint exits 0",
+            "the ratchet audit exits 0",
+            "the lock file check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7927.md: add the jsx-a11y rules with a shrinking list of files and the three names."
+        },
+        "items": [
+          {
+            "id": "names-lint.ac1",
+            "title": "Given a dashboard .tsx file that is not in eslint-a11y-allowlist.json, when it has an icon button without a name, then ESLint reports jsx-a11y/control-has-associated-label; with an aria-label it reports nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names-lint.ac2",
+            "title": "Given a label around a checkbox with nested text, when ESLint runs, then it reports nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names-lint.ac3",
+            "title": "Given the built page, when the terminal settings button, the restart progress bar and the cookie import progress bar are shown, then each has an accessible name; the diff changes no other component file under src/ or apps/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names-lint.ac4",
+            "title": "Given a commit that adds a path to eslint-a11y-allowlist.json without an issue reference in its message, when npm run lint:ratchet-audit runs, then it rejects the commit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names-lint.ac5",
+            "title": "docs/ACCESSIBILITY.md names the rules, shows how a file leaves the list, and states the measured seconds that the rules add to the ESLint step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "axe-check",
+        "title": "CI runs axe on the main pages in all themes and on the phone screens",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:37:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7927",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "audit-spec"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/package.json",
+            "bun.lock",
+            "src/dashboard/frontend/tests/fixtures/axe.ts",
+            "src/dashboard/frontend/tests/pan-7927-axe.spec.ts",
+            "src/dashboard/frontend/tests/pan-7942-phone-themes.spec.ts",
+            "scripts/a11y-baseline.txt",
+            "scripts/lint-ratchet-audit.sh",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7927-axe.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7942-phone-themes.spec.ts",
+            "npm run lint:ratchet-audit"
+          ],
+          "expected_outputs": [
+            "pan-7927-axe.spec.ts passes three times in a row with the same counts",
+            "pan-7942-phone-themes.spec.ts passes",
+            "the ratchet audit exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "After names-lint is done no other open item touches its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7927.md: the axe helper, the baseline, the spec and the phone test."
+        },
+        "items": [
+          {
+            "id": "axe-check.ac1",
+            "title": "Given a page with more violations of a rule than its row in scripts/a11y-baseline.txt, when the spec runs, then it fails with the rule, its WCAG number, both counts and up to three selectors.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "axe-check.ac2",
+            "title": "Given the 13 seeded pages, when the spec runs, then it applies all WCAG A and AA rules in one look and the contrast rule in all eight themes, light and dark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "axe-check.ac3",
+            "title": "Given the shell screens of the phone app and the /m screens of pan-7942-phone-themes.spec.ts, when its new test runs, then it fails on a violation that the baseline does not list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "axe-check.ac4",
+            "title": "Given a page with fewer violations than its row, when the spec runs, then it passes and prints the row to lower.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "axe-check.ac5",
+            "title": "docs/ACCESSIBILITY.md shows the measured CI seconds of both tests, at most 90 s and 20 s, and the seconds this adds to each test-e2e-shard job.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "audit-spec",
+        "title": "A local spec measures keyboard, focus, states, targets, zoom, motion, forced colors and color vision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T17:37:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7927",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7927-audit.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7927-audit.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "pan-7927-audit.spec.ts passes and test-results/pan-7927/ holds one JSON file for each measure",
+            "run-playwright-ci.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Writes one new spec that no other item touches."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7927.md: one spec outside CI that writes its measurements as JSON and pictures."
+        },
+        "items": [
+          {
+            "id": "audit-spec.ac1",
+            "title": "Given the seeded pages, every path of TAB_PATHS and the phone screens, when the spec runs, then it writes one record for each page and measure, with seeded: false where a page had no data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-spec.ac2",
+            "title": "For each page the spec records the Tab order, any element where the focus stays caught, the controls that only a pointer reaches, and each focus ring below 3 to 1 with its theme and mode.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-spec.ac3",
+            "title": "For each dialog, menu and phone sheet of WI-3 the spec records which element has the focus after Escape.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-spec.ac4",
+            "title": "The spec records targets below 24 px (desktop) and 44 px (phone), content that is cut or scrolls sideways at 640 px, 320 px and 200% text, and the animations that run under reduced motion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-spec.ac5",
+            "title": "The spec saves a picture of each page with forced colors, and with red-green color blindness emulated.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "screen-readers",
+        "title": "Orca reads the main pages for real, and VoiceOver is tried or reported as not tested",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T17:37:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7927",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/a11y-orca.sh",
+            "src/dashboard/frontend/tests/pan-7927-orca.spec.ts",
+            "docs/audits/pan-7927/screen-readers.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "bash scripts/a11y-orca.sh",
+            "grep -c 'SPEECH OUTPUT' docs/audits/pan-7927/screen-readers.md"
+          ],
+          "expected_outputs": [
+            "the script exits 0 and prints the path of the Orca log",
+            "the count is above 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Writes three new files that no other item touches."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7927.md: the off-screen Orca run with its journeys, and one question to the operator about VoiceOver."
+        },
+        "items": [
+          {
+            "id": "screen-readers.ac1",
+            "title": "Given a computer with Orca and Xvfb, when scripts/a11y-orca.sh runs, then Orca reads the seeded pages without a sound and without a window on the operator's desktop, and no process that the script started is left.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screen-readers.ac2",
+            "title": "docs/audits/pan-7927/screen-readers.md shows, for each journey of WI-4, what Orca said, quoted from its log, and what it left out.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screen-readers.ac3",
+            "title": "For a new answer, a question under Needs you and an error, the document records one of three results: spoken, event delivered but not spoken, or no event.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screen-readers.ac4",
+            "title": "For VoiceOver on macOS and on iOS the document records the device and version with what was heard, or shows \"Not tested\" with the reason and the time of the pan ask question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report",
+        "title": "The report: findings ranked by who is shut out, each with its WCAG rule",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:37:56Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "docs",
+          "issueLabel": "pan-7927",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "repair-tickets",
+            "user-page"
+          ],
+          "files_scope": [
+            "docs/audits/pan-7927-accessibility.md",
+            "docs/audits/pan-7927/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -cE '^\\| A11Y-[0-9]{2}' docs/audits/pan-7927-accessibility.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the count equals the number of findings in the summary"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "owns": [
+            "numbering the findings"
+          ],
+          "interfaces": [
+            {
+              "name": "finding ID",
+              "expects": "A11Y- and two digits, unique in the findings table of docs/audits/pan-7927-accessibility.md"
+            }
+          ],
+          "parallelSafeReason": "Runs alone in its wave and writes only the report."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7927.md: check each lead by hand and write the report in the given form."
+        },
+        "items": [
+          {
+            "id": "report.ac1",
+            "title": "The findings table shows for each finding who is shut out, the surface, the WCAG 2.2 rule by number and name, a severity from S1 to S4, a group from A to H and how it was seen, ordered by severity.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac2",
+            "title": "The coverage table shows, for the desktop page, the phone view and the phone app, a result for each of the seven checks: finding IDs, \"no finding\" or \"not checked\" with a reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac3",
+            "title": "The report contains a yes or no to a text size setting, with the measured share of text whose size is fixed in px, and a yes or no to whether every spoken message has a text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac4",
+            "title": "Given the axe violations and lint hits of today, when they are compared with the report, then each one is under a finding or is named as a false alarm with the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "repair-tickets",
+        "title": "One open ticket for each group of repairs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T17:37:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7927",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue list --repo eltmon/overdeck --state open --search 'Accessibility: in:title' --json number,title"
+          ],
+          "expected_outputs": [
+            "one open issue for each group that has a finding, and no title twice"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "finding ID",
+              "expects": "A11Y- and two digits, unique in the findings table of docs/audits/pan-7927-accessibility.md"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7927.md: file the tickets and close this item with --result, listing group and ticket number."
+        },
+        "items": [
+          {
+            "id": "repair-tickets.ac1",
+            "title": "Given the groups A to H of the report, when the item is closed, then each group with a finding has exactly one open GitHub issue, and a group without a finding has none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-tickets.ac2",
+            "title": "Each ticket shows a link to the report, who is shut out, its finding IDs with WCAG rule and severity, and the baseline or allowlist rows that go away, and carries neither the released nor the ready label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-tickets.ac3",
+            "title": "When VoiceOver was not tested on a system, one further open ticket names the steps; a comment on PAN-7960 names the ticket of group H when there is one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "user-page",
+        "title": "A short page tells users what works and what does not yet",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T17:37:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7927",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/accessibility.mdx",
+            "docs.json",
+            "configuration/appearance.mdx",
+            "changelog.d/pan-7927.md",
+            "docs/audits/pan-7927-accessibility.md",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node -e \"JSON.parse(require('fs').readFileSync('docs.json','utf8'))\""
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "docs.json parses"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "interfaces": [
+            {
+              "name": "finding ID",
+              "expects": "A11Y- and two digits, unique in the findings table of docs/audits/pan-7927-accessibility.md"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7927.md: the page, its links, the changelog entry, the ticket numbers in the report and the section on how to review again."
+        },
+        "items": [
+          {
+            "id": "user-page.ac1",
+            "title": "features/accessibility.mdx states that Overdeck does not yet meet WCAG 2.2 AA, shows what works, what does not yet work with its ticket, and what was not tested, in at most 70 lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-page.ac2",
+            "title": "Given a feature that the page lists as working, when the report is opened, then it contains a \"no finding\" cell or a quoted result for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-page.ac3",
+            "title": "docs.json lists the page under Features, and \"Make everything larger\" in configuration/appearance.mdx shows a link to it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-page.ac4",
+            "title": "Given a row of the findings table, when its ticket is opened, then that ticket is open and contains the same finding ID.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "names-lint",
+        "to": "axe-check",
+        "type": "blocks"
+      },
+      {
+        "from": "axe-check",
+        "to": "audit-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "audit-spec",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "screen-readers",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "report",
+        "to": "repair-tickets",
+        "type": "blocks"
+      },
+      {
+        "from": "repair-tickets",
+        "to": "user-page",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
