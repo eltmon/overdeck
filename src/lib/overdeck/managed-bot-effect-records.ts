@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 
 import type { ManagedBotEffect, ManagedBotEffectStatus, ManagedBotJobNote, ManagedBotPrincipal } from '@overdeck/contracts';
 
+import type { SqliteDatabase } from '../database/driver.js';
 import { appendManagedBotReceipt, getManagedBotJob, managedBotAuthorityDatabase, type ManagedBotJobAccess, type ManagedBotJobBlock, managedBotJobAccess, stopManagedBotJobs } from './managed-bot-authority-records.js';
 import { noteInManagedBotChat } from './managed-bot-chat-records.js';
 import type { ManagedBotOperation } from './managed-bot-records.js';
@@ -127,6 +128,27 @@ function close(effect: ManagedBotEffect, status: ManagedBotEffectStatus, code: s
   return getManagedBotEffect(effect.id)!;
 }
 
+/** The access of the job, or what the answer is whatever the step is: an earlier try with this operation id, no access, or no steps left. */
+function admit(db: SqliteDatabase, job: Pick<ManagedBotEffect, 'jobId' | 'botId' | 'hostId'>, operation: ManagedBotOperation, nowMs: number): Access | ManagedBotEffectOutcome {
+  const earlier = db.prepare('SELECT * FROM managed_bot_effects WHERE host_id = ? AND bot_id = ? AND operation_id = ?').get<EffectRow>(job.hostId, job.botId, operation.id);
+  if (earlier) return earlier.fingerprint === operation.fingerprint ? { kind: 'filed', effect: effectFromRow(earlier), replayed: true } : { kind: 'operation-reused' };
+  const access = managedBotJobAccess(job.jobId, nowMs);
+  if (!access.ok) {
+    // The job lost its access for good, so it does not stay open either.
+    if (access.code === 'access-revoked' || access.code === 'project-not-allowed') stopManagedBotJobs([job.jobId], access.code, nowMs);
+    return { kind: 'blocked', code: access.code };
+  }
+  const count = db.prepare('SELECT COUNT(*) AS n FROM managed_bot_effects WHERE job_id = ?').get<{ n: number }>(job.jobId)?.n ?? 0;
+  return count >= MANAGED_BOT_MAX_EFFECTS ? { kind: 'too-many-effects' } : access;
+}
+
+/** Asked before anything is prepared for a step. Null: it can be filed. */
+export function managedBotEffectBefore(job: Pick<ManagedBotEffect, 'jobId' | 'botId' | 'hostId'>, operation: ManagedBotOperation, nowMs: number): ManagedBotEffectOutcome | null {
+  const db = managedBotAuthorityDatabase();
+  const admitted = db.transaction(() => admit(db, job, operation, nowMs))();
+  return 'kind' in admitted ? admitted : null;
+}
+
 /**
  * Files a step. `verdict` decides inside the transaction, on the access the job has at that moment.
  * A refused step is stored without its arguments, so a repeat of it gets the same answer.
@@ -140,16 +162,8 @@ export function insertManagedBotEffect(
 ): ManagedBotEffectOutcome {
   const db = managedBotAuthorityDatabase();
   return db.transaction((): ManagedBotEffectOutcome => {
-    const earlier = db.prepare('SELECT * FROM managed_bot_effects WHERE host_id = ? AND bot_id = ? AND operation_id = ?').get<EffectRow>(effect.hostId, effect.botId, operation.id);
-    if (earlier) return earlier.fingerprint === operation.fingerprint ? { kind: 'filed', effect: effectFromRow(earlier), replayed: true } : { kind: 'operation-reused' };
-    const access = managedBotJobAccess(effect.jobId, nowMs);
-    if (!access.ok) {
-      // The job lost its access for good, so it does not stay open either.
-      if (access.code === 'access-revoked' || access.code === 'project-not-allowed') stopManagedBotJobs([effect.jobId], access.code, nowMs);
-      return { kind: 'blocked', code: access.code };
-    }
-    const count = db.prepare('SELECT COUNT(*) AS n FROM managed_bot_effects WHERE job_id = ?').get<{ n: number }>(effect.jobId)?.n ?? 0;
-    if (count >= MANAGED_BOT_MAX_EFFECTS) return { kind: 'too-many-effects' };
+    const access = admit(db, effect, operation, nowMs);
+    if ('kind' in access) return access;
 
     const decided = verdict(access);
     const code = 'code' in decided ? decided.code : null;

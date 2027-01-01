@@ -50,6 +50,7 @@ import {
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { webhookRepositoryRole } from '../services/tracker-config.js';
 import { countWebhookEvent } from '../services/webhook-event-counter.js';
+import { currentManagedBotTracker } from '../services/managed-bots/routes-port.js';
 
 /** What GitHub sends at most. */
 const GITHUB_BODY_MAX_BYTES = 25 * 1_048_576;
@@ -132,6 +133,20 @@ async function delegateFromGitHub(event: 'issue_comment' | 'issues', payload: We
   if (receipt.kind === 'unavailable') throw new Error(`github delegation unavailable: ${receipt.reason}`);
 }
 
+/** PAN-8194: the events that can name a managed bot. */
+const BOT_EVENTS: ReadonlySet<string> = new Set(['issue_comment', 'issues', 'pull_request', 'pull_request_review', 'pull_request_review_comment']);
+
+/** PAN-8194: a request that names a managed bot goes to that bot, and to nothing else. It is stored when this resolves, and rejects when it could not be. */
+async function isForNamedBot(event: string, payload: WebhookPayload, { verified }: SignedBody): Promise<boolean> {
+  if (!BOT_EVENTS.has(event)) return false;
+  return await currentManagedBotTracker()?.github({ event, payload, verified }) ?? false;
+}
+
+/** PAN-8194: what is shown of a request on a pull request follows the checks of its commit. */
+function noteCheckForBots(event: string, payload: WebhookPayload): void {
+  currentManagedBotTracker()?.checked(event, payload);
+}
+
 /**
  * PAN-6816: the events an untracked polyrepo member repo may send. Their
  * handlers only refresh that member's cached PR listing, or (PAN-6698) its
@@ -156,7 +171,7 @@ function takeOverTicket(eventType: string, payload: WebhookPayload): void {
   if (!isTaken) service.resetPollCadence('github', repository?.full_name);
 }
 
-async function dispatchWebhook(eventType: string, payload: WebhookPayload, signed: SignedBody): Promise<void> {
+async function dispatchWebhook(eventType: string, payload: WebhookPayload, signed: SignedBody, forBot: () => Promise<boolean>): Promise<void> {
   if (INSTALLATION_EVENTS.has(eventType)) {
     const { forgetAppInstallations } = await import('../../../lib/github-app-installations.js');
     forgetAppInstallations();
@@ -171,18 +186,24 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload, signe
       break;
     case 'check_suite':
       await handleCheckSuite(payload);
+      noteCheckForBots(eventType, payload);
       break;
     case 'check_run':
       await handleCheckRun(payload);
+      noteCheckForBots(eventType, payload);
       break;
     case 'pull_request':
       await handlePullRequest(payload);
+      noteCheckForBots(eventType, payload);
+      await forBot();
       break;
     case 'pull_request_review':
       await handlePullRequestReview(payload);
+      await forBot();
       break;
     case 'pull_request_review_comment':
       await handlePullRequestReviewComment(payload);
+      await forBot();
       break;
     case 'pull_request_review_thread':
       await handlePullRequestReviewThread(payload);
@@ -190,14 +211,15 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload, signe
     case 'issue_comment':
       await handleIssueComment(payload);
       takeOverTicket(eventType, payload);
-      await delegateFromGitHub('issue_comment', payload, signed);
+      if (!await forBot()) await delegateFromGitHub('issue_comment', payload, signed);
       break;
     case 'status':
       await handleStatus(payload);
+      noteCheckForBots(eventType, payload);
       break;
     case 'issues':
       takeOverTicket(eventType, payload);
-      await delegateFromGitHub('issues', payload, signed);
+      if (!await forBot()) await delegateFromGitHub('issues', payload, signed);
       break;
     case 'deployment_status': {
       // PAN-6518: a wake-up only; verifyRelease re-reads the deployment from the forge.
@@ -303,7 +325,10 @@ export function runWebhookHandler(
     // Dispatch handlers detached from this request: they run after the 200
     // response is sent, and a failed dispatch logs `[webhook] Dispatch failed`.
     // The dispatch is called first: it updates the GitHub state store at once, so a rule sees the commit of this event.
-    const dispatched = dispatchWebhook(eventType, payload, { body, verified: Boolean(secret) });
+    const signed = { body, verified: Boolean(secret) };
+    let asked: Promise<boolean> | null = null;
+    const forBot = (): Promise<boolean> => (asked ??= isForNamedBot(eventType, payload, signed));
+    const dispatched = dispatchWebhook(eventType, payload, signed, forBot);
     const rulesDone = (secret ? currentManagedBotEvents()?.receiveGitHub(eventType, payload) : undefined) ?? Promise.resolve();
     void Promise.all([dispatched, rulesDone]).then(
       () => {
@@ -315,7 +340,8 @@ export function runWebhookHandler(
       },
     );
 
-    const isStored = yield* Effect.promise(() => rulesDone.then(() => true, () => false));
+    // What a rule or a named bot has to do is stored before GitHub hears that the event arrived.
+    const isStored = yield* Effect.promise(() => Promise.all([rulesDone, forBot()]).then(() => true, () => false));
     if (!isStored) return jsonResponse({ error: 'the event could not be stored' }, { status: 503, headers: { 'Retry-After': '60' } });
     countWebhookEvent(eventType, repoFullName);
     return jsonResponse({ received: true, event: eventType });

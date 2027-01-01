@@ -191,6 +191,8 @@ function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandler
         ? post(ask, message)
         : api.post(ask.installationId, { space: ask.space, thread: ask.thread, viewer: ask.requester }, { key: ask.key, what: message.what, markdown: message.text }, patience),
     placeOf: ({ installationId, space, thread, direct }) => (direct ? null : { provider: 'google-chat', installationId, place: space, thread }),
+    /** Many direct messages have no threads, so one is one conversation with a bot. */
+    routeOf: ({ space, thread, direct, text }) => ({ place: space, isDirect: direct, thread: direct ? '' : thread ?? '', words: text, mentioned: [] }),
     isTransient: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
     stop: {
       texts: GOOGLE_CHAT_STOP_TEXT,

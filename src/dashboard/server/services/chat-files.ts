@@ -89,6 +89,11 @@ export function allLeft(refs: readonly ChatFileRef[], why: ChatFileWhy): ChatFil
   return { kept: [], left: refs.map((ref) => ({ name: ref.name ?? UNNAMED_FILE, why: ref.why ?? why })) };
 }
 
+/** The first `max` files; a bot takes fewer than a chat gives. */
+export function firstFiles({ kept, left }: ChatFileSet, max: number): ChatFileSet {
+  return { kept: kept.slice(0, max), left: [...left, ...kept.slice(max).map(({ name }) => ({ name, why: 'too_many_for_bot' as const }))] };
+}
+
 /** For a kind without an extension in the name. The composer's check reads the extension. */
 const EXTENSION_OF: Readonly<Record<string, string>> = {
   'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'application/pdf': '.pdf',

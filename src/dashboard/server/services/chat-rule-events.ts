@@ -8,7 +8,7 @@ import { currentManagedBotEvents, type ManagedBotIncomingEvent } from './managed
 /** What a message is about, as far as its project goes. The plans of `chat-delegation.ts` fit it. */
 type Subject =
   | { readonly kind: 'issue'; readonly issueId: string }
-  | { readonly kind: 'conversation'; readonly projectKey: string | null }
+  | { readonly kind: 'conversation' | 'bot'; readonly projectKey: string | null }
   | { readonly kind: 'reply'; readonly record: { readonly projectKey?: string | null; readonly issue?: { readonly issueId: string } | null } }
   | { readonly kind: 'text' | 'drop' | 'chosen' | 'tie' | 'ask' };
 
@@ -19,7 +19,7 @@ interface Deps {
 
 export async function noteChatForRules(deps: Deps, provider: string, ask: { readonly installationId: string; readonly eventId: string; readonly text: string; readonly requester: string }, plan: Subject): Promise<void> {
   const projectOf = (issueId: string | undefined): string | null => (issueId === undefined ? null : deps.resolveProject(issueId)?.projectKey ?? null);
-  const projectKey = plan.kind === 'issue' ? projectOf(plan.issueId) : plan.kind === 'conversation' ? plan.projectKey : plan.kind === 'reply' ? plan.record.projectKey ?? projectOf(plan.record.issue?.issueId) : null;
+  const projectKey = plan.kind === 'issue' ? projectOf(plan.issueId) : plan.kind === 'conversation' || plan.kind === 'bot' ? plan.projectKey : plan.kind === 'reply' ? plan.record.projectKey ?? projectOf(plan.record.issue?.issueId) : null;
   if (projectKey === null) return;
   await deps.noteEvent?.({
     source: 'chat', key: JSON.stringify([provider, ask.installationId, ask.eventId]), place: { projectKey }, text: ask.text,

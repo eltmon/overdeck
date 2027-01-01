@@ -31,6 +31,9 @@ import type { SqliteDatabase } from '../database/driver.js';
 import { managedBotAuthorityDatabase } from './managed-bot-authority-records.js';
 import type { ManagedBotOperation } from './managed-bot-records.js';
 
+/** Opens the thread of a side chat whose answers go to a connected chat or a tracker (PAN-8194). Others can read those. */
+export const ROUTED_CHAT_THREAD = 'route:';
+
 export interface ManagedBotChatRecord {
   readonly id: string;
   readonly botId: string;
@@ -481,9 +484,14 @@ export function getManagedBotChatFile(id: string): ManagedBotChatFileRecord | nu
   return row ? { id: row.id, chatId: row.chat_id, name: row.name, type: row.type, size: row.size, messageId: row.message_id } : null;
 }
 
-/** Forgets the files nobody sent before `beforeMs`, and says which. */
-export function dropLooseManagedBotChatFiles(beforeMs: number): { id: string; chatId: string }[] {
-  return database().prepare('DELETE FROM managed_bot_chat_files WHERE message_id IS NULL AND created_at < ? RETURNING id, chat_id').all<{ id: string; chat_id: string }>(beforeMs)
+/** Forgets one file, when it is in no message. */
+export function dropManagedBotChatFile(id: string): boolean {
+  return database().prepare('DELETE FROM managed_bot_chat_files WHERE id = ? AND message_id IS NULL').run(id).changes === 1;
+}
+
+/** Forgets the files nobody sent before `beforeMs`, and says which. Those in `needed` stay. */
+export function dropLooseManagedBotChatFiles(beforeMs: number, needed: readonly string[]): { id: string; chatId: string }[] {
+  return database().prepare('DELETE FROM managed_bot_chat_files WHERE message_id IS NULL AND created_at < ? AND id NOT IN (SELECT value FROM json_each(?)) RETURNING id, chat_id').all<{ id: string; chat_id: string }>(beforeMs, JSON.stringify(needed))
     .map(({ id, chat_id }) => ({ id, chatId: chat_id }));
 }
 

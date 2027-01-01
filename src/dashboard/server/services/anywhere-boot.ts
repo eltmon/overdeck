@@ -50,6 +50,8 @@ import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js
 import { JiraOAuthClient, setJiraOAuthClient } from './jira-oauth.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
 import { endLostChecks, githubDoor, setGitHubMirror } from './factory-github.js';
+import { setLinearRouteRoom } from './managed-bots/routes-rooms.js';
+import { gitHubDoorWithBots } from './managed-bots/routes-tracker.js';
 import { setChatTies, startChatTies, type ChatTieRunner } from './chat-tie-runner.js';
 import { startGoogleChatDelegation } from './factory-google-chat.js';
 import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
@@ -200,6 +202,7 @@ export async function startAnywhere(options: { primary: boolean; startGate: () =
   // PAN-6149 D-14: one mirror ledger, shared, so a Linear reply sees the question keys the mirror wrote.
   const linearMirrorLedger = new LinearMirrorLedger();
   unregisterLinearHandler = integrationHandlers.register(createLinearHandler({ sessions: linearSessions, ledger: linearMirrorLedger }));
+  setLinearRouteRoom(integrationTokens); // PAN-8194
   // PAN-6148: mirror progress, plan, questions, PR and result into each delegated issue's Linear session.
   linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens, ledger: linearMirrorLedger });
   // PAN-6149 D-13: post each mention conversation's answer to its Linear session when its turn ends.
@@ -226,7 +229,7 @@ export async function startAnywhere(options: { primary: boolean; startGate: () =
     dashboardUrl: process.env['DASHBOARD_URL'] ?? `http://localhost:${dashboardPort()}`,
   });
   setGitHubMirror(githubMirror);
-  stopGitHubDoor = approvalGate.register(githubDoor());
+  stopGitHubDoor = approvalGate.register(gitHubDoorWithBots(githubDoor()));
   // PAN-6508: Jira automation deliveries reach Jira triggers; the store, mirror and port live here too.
   startJiraDelegation();
   integrationIntake = new IntegrationIntake(directory, {
@@ -398,6 +401,7 @@ export function stopAnywhere(): void {
   chatTies = null;
   setChatTies(null);
   unregisterLinearHandler?.();
+  setLinearRouteRoom(null);
   unregisterLinearHandler = null;
   linearSessions = null;
   setLinearSessions(null);

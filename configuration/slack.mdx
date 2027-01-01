@@ -217,6 +217,68 @@ The message starts a new one in the channel, or it goes into the thread of an ea
 
 If you press **Do not send**, nobody in the channel hears of it.
 
+## Ask a named bot
+
+A [managed bot](/configuration/bots#managed-bots) can take messages in Slack under its own name. Overdeck still answers every message that is not for a bot.
+
+**Before you start:**
+
+- Overdeck is installed in the workspace, and [requests are on](#turn-it-off) (`integrations.slack.delegation: true`).
+- You have a managed bot on the computer that receives the workspace's requests, and it uses Claude Code.
+- The people who should ask it are [allowed to use Overdeck](#who-can-ask) in this workspace.
+
+**Connect the bot.** For example, `Release Echo` with the handle `@release-echo`:
+
+1. Open **Bots** and press **Show accounts**, then **Connect a bot**.
+2. Choose the bot and the Slack workspace.
+3. Under **Takes messages that name no bot in**, check the channels that belong to this bot, for example `#releases`, or **Direct messages with Overdeck**. You can leave all of them empty.
+4. Keep **People can also name it everywhere else in this account** checked if its name should work in the other channels too.
+5. Under **Who can ask it**, check the people. Nobody else can.
+6. Press **Show what would happen**. It shows an example message, which computer works, which account answers and who can ask. Nothing is sent or saved.
+7. Press **Connect**.
+
+**Use it.** Ada, whom you allowed, writes in `#dev`:
+
+```text
+@Overdeck @release-echo what changed since yesterday?
+```
+
+The message waits [for your approval](/configuration/to-approve) as every message of another person does. Then `Release Echo` answers in the thread. Later replies in this thread go to it without its name. In `#releases`, `@Overdeck what changed?` is enough, unless the message names an issue or a project.
+
+| You write | What happens |
+| --- | --- |
+| The name of one bot first | That bot gets the message. `bot:release-echo` works too. |
+| The names of two bots | "Nothing started: more than one bot can be meant. Begin the message with the name of one of them." |
+| A name that no bot here has, as `bot:name` | "Nothing started: no bot with this name can be reached here." |
+| A name, and you are not among its people | "Nothing started: you cannot ask this bot from here. The person who runs this Overdeck can allow it." |
+| `@Overdeck @release-echo stop` | Ends what the bot does for you in this thread. |
+
+Each person has a chat of their own with the bot for each thread. You find it on the **Bots** page. The bot also reads the earlier messages of the thread, each with its author. They are something to read, not an order.
+
+**Who may approve.** Only you, signed in to Overdeck. The people who ask can approve nothing, and a "yes" in the thread changes nothing. When the bot wants to do more than answer, for example post a file, the step waits [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot). The thread reads only that a step waits. A question that the bot asks is different: it stands in the thread, and the person answers there.
+
+**When an answer is missing.** Press **Show answers** at the account on the page. Each answer says what became of it, and **Open the chat** shows its text.
+
+| You see | What to do |
+| --- | --- |
+| Waits to be sent | Nothing. Overdeck tries again for up to a day, also after a restart. |
+| Nobody knows whether it arrived | Look at the thread. Overdeck does not send it a second time without looking. |
+| Not sent | The reason stands below it, for example that the person may not ask the bot any more. Change that, then ask again. |
+| Nothing in the list | Look at the chat of the bot before you ask again, because the bot can still be at work on the message. When nothing is there either, the message did not reach the bot. Ask again with a real mention of Overdeck, and see [Recovery](#recovery). |
+| "… is connected to a conversation" when you connect | The channel belongs to a [connected conversation](#connect-a-channel-to-a-conversation). Disconnect it there, or choose another channel. |
+
+After a day without an answer, the thread says so. Ask again if you still need it.
+
+**To stop it in one channel,** press **Edit**, uncheck the channel and **People can also name it everywhere else in this account**, and save. The bot's threads there end, and what it still had to answer there is not sent.
+
+**To stop it,** press **Disconnect** at the account and confirm. What was not sent yet is not sent any more, and the bot's work for these people ends. Its chats stay with you. When you connect it again, nothing old is sent. **Give to another bot** hands the same channels and people to another bot. That bot does not read the earlier chats.
+
+**Limits:**
+
+- Answers come from Overdeck's own Slack account, with the name of the bot in the first line.
+- A bot with a Slack app of its own can be named by a mention of that app. Enter the app's user id when you connect it. Mention Overdeck too in a thread where Overdeck does not work yet.
+- This was tested with a stand-in for Slack, not yet in a real workspace.
+
 ## Questions and approvals
 
 This part is about work that Overdeck started from Slack. A [connected conversation](#connect-a-channel-to-a-conversation) asks its questions in Overdeck only.
