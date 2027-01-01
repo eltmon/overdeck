@@ -249,6 +249,27 @@ describe('CodexAppServerHost', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it('keeps the copied sign-in in step until it stops, on Windows only (PAN-8322)', async () => {
+    const signIn = (day: number) => JSON.stringify({
+      tokens: { access_token: `a${day}`, id_token: `i${day}`, refresh_token: `r${day}`, account_id: 'one' },
+      last_refresh: new Date(Date.UTC(2027, 0, day)).toISOString(),
+    });
+    const native = join(tmpHome, '.codex', 'auth.json');
+    const codexHome = join(tmpHome, 'codex-home-v2');
+    const copy = join(codexHome, 'auth.json');
+    mkdirSync(join(tmpHome, '.codex'));
+    mkdirSync(codexHome);
+    writeFileSync(native, signIn(1));
+    for (const [platform, expected] of [['linux', 1], ['win32', 2]] as const) {
+      writeFileSync(copy, signIn(1));
+      const host = makeHost(new FakeManager(), { platform, codexHome });
+      await host.start();
+      writeFileSync(copy, signIn(2));
+      await host.stop();
+      expect(readFileSync(native, 'utf8')).toBe(signIn(expected));
+    }
+  });
+
   it('status op reflects manager state and pending requests', async () => {
     const manager = new FakeManager();
     manager.setState({ state: 'running', threadId: 'thread-1', activeTurnId: 'turn-1' });

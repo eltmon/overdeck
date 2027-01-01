@@ -4,6 +4,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseToml } from '@iarna/toml'
 
+const links = vi.hoisted(() => [] as Array<[target: string, type: unknown]>)
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...actual,
+    symlinkSync: (...args: Parameters<typeof actual.symlinkSync>) => {
+      links.push([String(args[0]), args[2]])
+      actual.symlinkSync(...args)
+    },
+  }
+})
+
 import { CodexRuntimeSync, writeThreadId, recordCodexRolloutSession, initCodexHome, toCodexSandboxValue } from '../codex.js'
 import { findRolloutPath, extractThreadIdFromRollout, findLatestRollout } from '../storage/codex.js'
 import { readSessionIndex } from '../../session-history.js'
@@ -434,6 +446,59 @@ describe('initCodexHome', () => {
 
     expect(() => initCodexHome(codexDir, { effort: 'high' })).not.toThrow()
     expect(existsSync(join(codexDir, 'skills'))).toBe(false)
+  })
+
+  describe('on Windows (PAN-8322)', () => {
+    const agentHome = () => join(ctx.agentsHome, 'conv-1', 'codex-home-v2')
+    const signIn = (day: number) => JSON.stringify({
+      tokens: { access_token: `a${day}`, id_token: `i${day}`, refresh_token: `r${day}`, account_id: 'one' },
+      last_refresh: new Date(Date.UTC(2027, 0, day)).toISOString(),
+    })
+    const config = () => parseToml(readFileSync(join(agentHome(), 'config.toml'), 'utf-8')) as { windows?: unknown; notify?: unknown }
+    beforeEach(() => { links.length = 0 })
+
+    it('writes the sandbox of Windows', () => {
+      initCodexHome(agentHome(), { effort: 'high', sandboxMode: 'workspace-write', platform: 'win32' })
+      expect(config().windows).toEqual({ sandbox: 'unelevated' })
+      initCodexHome(agentHome(), { effort: 'high', sandboxMode: 'danger-full-access', platform: 'win32' })
+      expect(config()).not.toHaveProperty('windows')
+      initCodexHome(agentHome(), { effort: 'high', sandboxMode: 'workspace-write', platform: 'linux' })
+      expect(config()).not.toHaveProperty('windows')
+    })
+
+    it('copies the sign-in and uses junctions on Windows', () => {
+      const globalAuth = join(ctx.codexHome, 'auth.json')
+      const copy = join(agentHome(), 'auth.json')
+      mkdirSync(join(ctx.codexHome, 'rules'))
+      writeFileSync(globalAuth, signIn(1))
+      initCodexHome(agentHome(), { effort: 'high', platform: 'win32' })
+      expect(links).toEqual([
+        [join(ctx.agentsHome, 'conv-1', 'codex-home', 'sessions'), 'junction'],
+        [join(ctx.codexHome, 'rules'), 'junction'],
+      ])
+      expect(lstatSync(copy).isFile()).toBe(true)
+      expect(readFileSync(copy, 'utf-8')).toBe(signIn(1))
+
+      // A refresh that only the copy has is kept; a sign-out counts for the next start.
+      writeFileSync(copy, signIn(2))
+      initCodexHome(agentHome(), { effort: 'high', platform: 'win32' })
+      expect(readFileSync(globalAuth, 'utf-8')).toBe(signIn(2))
+      rmSync(globalAuth)
+      initCodexHome(agentHome(), { effort: 'high', platform: 'win32' })
+      expect(existsSync(copy)).toBe(false)
+    })
+
+    it('keeps the symbolic links on Linux', () => {
+      const globalAuth = join(ctx.codexHome, 'auth.json')
+      mkdirSync(join(ctx.codexHome, 'rules'))
+      writeFileSync(globalAuth, signIn(1))
+      initCodexHome(agentHome(), { effort: 'high', platform: 'linux' })
+      expect(links).toEqual([
+        [join(ctx.agentsHome, 'conv-1', 'codex-home', 'sessions'), 'dir'],
+        [globalAuth, undefined],
+        [join(ctx.codexHome, 'rules'), 'dir'],
+      ])
+    })
   })
 
   it('is idempotent — a second init leaves the existing symlink in place (PAN-2285)', () => {

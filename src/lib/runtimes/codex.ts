@@ -18,10 +18,10 @@
  * per-home discovery location.
  */
 
-import { existsSync, readFileSync, statSync, writeFileSync, readdirSync, mkdirSync, chmodSync, copyFileSync, lstatSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync, readdirSync, mkdirSync, chmodSync, copyFileSync, lstatSync, readlinkSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { runtimeLaunchIsolation, wrapCommandWithIsolation } from '../agent-isolation/runtime-launch.js'
 import { getManagedTmuxSocketName } from '../tmux.js';
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { promisify } from 'node:util'
 import { exec } from 'node:child_process'
@@ -39,6 +39,7 @@ import type {
   Agent,
 } from './types.js'
 import { CODEX_BEHAVIOR } from './behavior.js'
+import { syncCodexAuthCopy } from '../codex/auth-sync.js'
 import { syncCodexSkillsIntoHome } from './codex-skills.js'
 import { codexHookStateToml, mergeCodexHookState, readCodexHookState } from '../codex/hook-trust.js'
 import { tmuxCreateSession, tmuxKillSession, tmuxSessionExists } from './tmux-cli.js'
@@ -264,6 +265,8 @@ export interface InitCodexHomeOpts {
   /** PAN-5567: `[sandbox_workspace_write]`, which Codex applies only while the sandbox is `workspace-write`. */
   sandboxWorkspaceWrite?: { networkAccess: boolean; writableRoots: string[] }
   mcpServers?: Record<string, CodexMcpServerDef>
+  /** Windows gets a copied sign-in, junctions and a sandbox setting of its own (test seam; defaults to this system). */
+  platform?: NodeJS.Platform
 }
 
 /**
@@ -274,17 +277,22 @@ export interface InitCodexHomeOpts {
  *                     inherited from ~/.codex/config.toml — PAN-6975)
  *     rules/        — Symlink to the user's global Codex execpolicy rules
  *     sessions/     — Codex writes rollout JSONL here
+ *
+ * A standard Windows user may make no symbolic link (PAN-8322), so there the
+ * folders are junctions and auth.json is a copy that `codex/auth-sync.ts` keeps in step.
  */
 export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): void {
+  const windows = (opts.platform ?? process.platform) === 'win32'
+  const folderLink = windows ? 'junction' : 'dir'
   mkdirSync(codexHomeDir, { recursive: true, mode: 0o700 })
-  if (codexHomeDir.endsWith('/codex-home-v2')) {
+  if (basename(codexHomeDir) === 'codex-home-v2') {
     // Keep transcript data in the established private root while using a new
     // config root that cannot discover historical codex-home/AGENTS.md.
     const persistentSessions = codexAgentSessionsDir(dirname(codexHomeDir))
     mkdirSync(persistentSessions, { recursive: true, mode: 0o700 })
     const sessionsLink = codexSessionsRoot(codexHomeDir)
     if (!existsSync(sessionsLink)) {
-      symlinkSync(persistentSessions, sessionsLink, 'dir')
+      symlinkSync(persistentSessions, sessionsLink, folderLink)
     }
   } else {
     mkdirSync(codexSessionsRoot(codexHomeDir), { recursive: true, mode: 0o700 })
@@ -316,11 +324,16 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
       lines.push(`approvals_reviewer = "${opts.approvalsReviewer}"`)
     }
     if (existsSync(notifyHookPath)) {
-      lines.push(`notify = ["node", "${notifyHookPath}"]`)
+      lines.push(`notify = ["node", "${escapeTomlBasicString(notifyHookPath)}"]`)
     }
     if (opts.sandboxWorkspaceWrite) {
       const roots = opts.sandboxWorkspaceWrite.writableRoots.map(root => `"${escapeTomlBasicString(root)}"`)
       lines.push('', '[sandbox_workspace_write]', `network_access = ${opts.sandboxWorkspaceWrite.networkAccess}`, `writable_roots = [${roots.join(', ')}]`)
+    }
+    if (windows && opts.sandboxMode !== 'danger-full-access') {
+      // Without this Codex has no sandbox on Windows, turns workspace-write into read-only and asks
+      // before every command. This mode needs no set-up and no administrator (PAN-8322 D-5).
+      lines.push('', '[windows]', 'sandbox = "unelevated"')
     }
     // PAN-2521: suppress Codex's blocking "Approaching rate limits — switch to
     // <cheaper model>?" TUI nudge. It renders a modal select prompt that freezes
@@ -388,23 +401,23 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
   // rotates refresh tokens on every refresh, so once the global side rotates
   // (re-login or natural refresh) every stale per-agent copy is revoked and its
   // agent wedges forever in a 401 `token_invalidated` loop (PAN-2285/PAN-2639).
-  // The codex CLI persists a refresh in place (open+truncate+write via
-  // FileAuthStorage::save in codex-rs/login/src/auth/storage.rs — no temp-file
-  // rename), so writing through the symlink updates the global file and the
-  // symlink survives: all agents share one refresh chain and a global
-  // `codex login` heals everyone. Best-effort: if the user has never signed in
+  // The codex CLI saves a refresh through a new file and a rename onto the target
+  // of the symlink, so the global file is updated and the symlink survives: all
+  // agents share one refresh chain and a global `codex login` heals everyone. On
+  // Windows the file is a copy instead (`seedCodexAuthCopy`). Best-effort: if the user has never signed in
   // to Codex globally there is nothing to link, and onboarding will (correctly)
   // prompt for a real first-time login.
   const globalCodexHome = codexDefaultHome()
   const homeAuthPath = join(codexHomeDir, 'auth.json')
   const globalAuthPath = join(globalCodexHome, 'auth.json')
-  seedCodexAuthSymlink(homeAuthPath, globalAuthPath)
+  if (windows) seedCodexAuthCopy(homeAuthPath, globalAuthPath)
+  else seedCodexAuthSymlink(homeAuthPath, globalAuthPath)
 
   // Managed sessions use an isolated CODEX_HOME, so Codex would otherwise skip
   // the user's native execpolicy layer at ~/.codex/rules and ask again in every
   // agent home. Link the directory rather than copying it so rule amendments
   // accepted in one persistent session remain available to later sessions.
-  seedCodexRulesSymlink(join(codexHomeDir, 'rules'), join(globalCodexHome, 'rules'))
+  seedCodexRulesSymlink(join(codexHomeDir, 'rules'), join(globalCodexHome, 'rules'), folderLink)
 
   // Skills are copied rather than linked: every managed CODEX_HOME remains
   // isolated, while `pan sync` updates the shared native skill tree.
@@ -466,13 +479,26 @@ function seedCodexAuthSymlink(homeAuthPath: string, globalAuthPath: string): voi
   }
 }
 
+/** Windows: bring the copy in step before Codex starts. Without a global sign-in the copy goes, so a sign-out counts. */
+function seedCodexAuthCopy(homeAuthPath: string, globalAuthPath: string): void {
+  if (existsSync(globalAuthPath)) {
+    syncCodexAuthCopy(homeAuthPath, globalAuthPath)
+    return
+  }
+  try {
+    rmSync(homeAuthPath, { force: true })
+  } catch {
+    // Windows holds the file; the next start tries again.
+  }
+}
+
 /**
  * Share user-approved Codex execpolicy rules with an isolated managed home.
  * Existing per-agent rule state is preserved rather than replaced: rules can
  * authorize out-of-sandbox execution, so Overdeck must never silently discard
  * or redirect a rule directory it did not create.
  */
-function seedCodexRulesSymlink(homeRulesPath: string, globalRulesPath: string): void {
+function seedCodexRulesSymlink(homeRulesPath: string, globalRulesPath: string, folderLink: 'dir' | 'junction'): void {
   if (!existsSync(globalRulesPath)) return
 
   try {
@@ -484,7 +510,7 @@ function seedCodexRulesSymlink(homeRulesPath: string, globalRulesPath: string): 
   }
 
   try {
-    symlinkSync(globalRulesPath, homeRulesPath, 'dir')
+    symlinkSync(globalRulesPath, homeRulesPath, folderLink)
   } catch {
     // Best-effort: without the link, Codex safely falls back to prompting.
   }
