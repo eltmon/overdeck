@@ -5,7 +5,7 @@ description: Let one managed bot be the only agent that changes something in an 
 ---
 
 You can choose one [managed bot](/configuration/bots#managed-bots) as the **owner** of an account at a vendor, for example your Linear workspace. It is then the only agent here that can change something in that account. The
-other agents ask it for a change. They no longer get a key that can write there.
+other agents ask it for a change. Overdeck no longer gives them a key that can write there. An agent without [agent isolation](/configuration/agent-isolation) could still [find one in a file](#what-it-does-not-cover).
 
 The owner cannot act alone either. Each step waits for your yes, so two agents never change the same ticket behind your back.
 
@@ -107,7 +107,16 @@ The owner stays the same.
 
 ## What it does not cover
 
-- **Conversations and agents of the pipeline without isolation** get no key when they start, but they can read files on this computer, and one of those files can hold the key. Turn on isolation for them too.
+- **Conversations and agents of the pipeline without isolation** get no such key from Overdeck: not as a tool, and not as a variable from the secrets file of the project, the `.env` of the workspace, a model key or the dashboard. But they can read every file that you can read, and one of them can hold the key. Claude Code also gives them what stands under `env` in its own settings, such as `~/.claude/settings.json`. Turn on isolation for them too.
+- **Keys in other files.** An isolated agent cannot read the files in which Overdeck finds a key when the agent starts. Overdeck looks at:
+  - the secrets file of each project;
+  - the `.env*`, `.dev.vars*`, `.mcp.json` and Claude Code settings files at the top of each project, each workspace, each worker folder and their repositories;
+  - what earlier agents were started with;
+  - your shell profiles, the settings of Claude Code and Codex, and the sign-ins of known command line tools.
+
+  A key in another place, such as a deeper folder, a note, or a file that is made later, stays readable.
+- **A variable that only the terminal has,** when its name does not say which vendor it is for and the dashboard does not have it. Put the vendor into the name, for example `LINEAR_API_KEY`.
+- **The checks of a branch** run with the secrets of the project and the `.env` of the workspace, because tests can need them. They run code that an agent wrote.
 - **Overdeck itself** still updates the tracker, pushes branches and merges. That is no agent, and it has its own rules.
 - **The browser that you share with agents:** an agent cannot use a tab on a site of a vendor that has an owner. It also gets no cookies, recorded requests or downloads of that site in another tab. Use the tab yourself.
 - **Two keys for one account** are known as one only when you give both the same account name.

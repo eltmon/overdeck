@@ -222,7 +222,7 @@ sandbox: an absolute `/usr/bin/git` bypasses it, and file-system and network wri
 
 You can choose one managed bot as the only agent that changes something in an account at a vendor, such as your Linear workspace. Then:
 
-- no other agent gets a key that can write there when it starts, and nobody can allow such a tool call in its session;
+- Overdeck gives no other agent a key that can write there when it starts, and nobody can allow such a tool call in its session. An agent without isolation can still read your files, and one of them can hold the key;
 - each step of that bot waits for your yes under **Requests and approvals** on the Bots page. Being the owner is no approval;
 - workers start only with [agent isolation](/configuration/agent-isolation) turned on and on Claude Code, because another worker could read the key on this computer.
 

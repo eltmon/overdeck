@@ -8,7 +8,7 @@ One managed bot of this computer, the **owner**, is the only agent that can chan
 
 | State | Owner | Written by |
 | --- | --- | --- |
-| `vendor_owners`, `vendor_credentials` (salted digests), `vendor_writes`, `vendor_owner_history` | `src/lib/fleet/owner-assign.ts` | `assignOwner`, `transferOwner`, `releaseOwner`, `startWrite`, `endWrite` |
+| `vendor_owners`, `vendor_credentials` and `vendor_credential_parts` (salted digests), `vendor_writes`, `vendor_owner_history` | `src/lib/fleet/owner-assign.ts` | `assignOwner`, `transferOwner`, `releaseOwner`, `startWrite`, `endWrite` |
 | The tag `write:<vendor>` | nobody; `writeTags` derives it on read | nothing stores it, so no typed or imported tag can give it |
 | The id of a vendor | `src/lib/fleet/owner-vendors.ts` | pure functions: aliases, domains and addresses lead to one id |
 | What a launch leaves out | nobody; `restrictOwner` in `src/lib/fleet/owner-restrict.ts` works it out at each launch | |
@@ -24,20 +24,25 @@ The routes are under `/api/agent-directory/vendors` in `src/dashboard/server/rou
 One row for each vendor and account has the owner and a **revision**. Each change raises the revision, and a released account keeps its row, so an old revision never counts again. `transfer` and `release` make the account
 `draining`: every grant is void at once, nobody has the tag, and the next owner begins when the writes that run have ended, or after `WRITE_MAX_MS` (10 minutes).
 
+A credential can be several headers. The account knows them together and each one alone, so a server that sends only one of them counts as one that writes. A header that a read-only key is sent with too, such as the key of a proxy, does not.
+
 One credential belongs to one account. So two projects with the same key cannot name two owners. The same account with two different keys is known only by its account name.
 
 The owner is always a managed bot of this computer. A role is not one agent, and an external agent or another computer would need the key itself.
 
 ## Restrict
 
-While a vendor has an owner, a launch leaves out the MCP servers, variables and files that hold a key which can write there. The header of `owner-restrict.ts` lists them. The doors that ask it:
+While a vendor has an owner, a launch leaves out the MCP servers, variables and files that hold a key which can write there. `src/lib/fleet/owner-sources.ts` is the one list of
+the places: `VARIABLE_SOURCES` and `FILE_SOURCES`. The guard works through it, and `owner-sources.test.ts` fills each entry with a key and starts an agent. A new place is a new entry, and the test fails until it can fill it.
+MCP servers are not in the list, because they come from one door. The doors that ask:
 
 | Door | What it does |
 | --- | --- |
 | `src/lib/mcp/agent-injection.ts` | leaves out MCP servers, and adds `--strict-mcp-config` for agents that work on their own |
 | `launchAgentPane` in `src/lib/terminal-backends/launch.ts`, and `src/lib/runtimes/ohmypi.ts`, which starts its own session | `guardPane`: leaves out variables, for every harness and for a fresh, resumed or recovered pane. See below. |
-| `src/lib/agents/provider-env.ts` | the same for processes without a pane |
-| `src/lib/agent-isolation/launch.ts` | makes files with a key unreadable in the sandbox |
+| `launchWorkspaceEnv` in `owner-restrict.ts` | leaves the variables out of the `.env` of the workspace, which the launcher exports after `guardPane` has run. `workspaceEnv` of `LauncherConfig` is required, so a launch path that forgets it does not compile. |
+| `src/lib/agents/provider-env.ts` | the exports of the model in the launcher, by value only, and the same as `guardPane` for processes without a pane |
+| `src/lib/agent-isolation/launch.ts` | makes files with a key unreadable in the sandbox, and empties the variables that come from `~/.claude/settings.json` there |
 | `src/lib/agents/worker/start.ts`, `src/cli/commands/spawn.ts` | `requireBoundary`: no worker without the sandbox of Claude Code |
 | `src/lib/fleet/client-send.ts`, `src/dashboard/server/routes/fleet-work.ts`, `write-route.ts` | `requireNoCredential`: no brief with a key in it |
 | `src/lib/browser/agent-browser.ts`, `browser-agent-sign-in.ts`, `self-requests.ts` | no tab, sign-in or secret of the vendor for an agent |
@@ -82,6 +87,9 @@ an argument of a call or an answer of the vendor. A reader without access to the
 
 - An agent that runs keeps what it had until it starts again. Renewing the key at the vendor ends that at once. `accountOfServer` does not know the new key, so `accessOf`
   counts it as one that can write, at every account the vendor has here. Steps and the log go on with that, because both take the account from the grants of `clearWrite`. `assignOwner` at the current revision registers the new key.
+- Without isolation, an agent can read every file of the user, and Claude Code gives it `env` from its settings. `OPEN_WITHOUT_ISOLATION` in `owner-sources.test.ts` has the sources that stay open there.
+- A file in no entry of `FILE_SOURCES`, or one that is made after the start of a sandboxed agent, stays readable.
+- The verification gates get the secrets file and the workspace `.env` (`buildQualityGateEnv`), and they run code that an agent wrote.
 - A variable that only the terminal has, whose name says nothing about the vendor, is found only when the dashboard has it too or a known source names its value.
 - Pipeline agents and conversations without isolation get no key at their launch, but they can read the files of this computer. They are not stopped, because that would stop all work of an operator without isolation.
 - Overdeck's own work (tracker updates, `pan task push`, merges) is done by the host and not by an agent, so it is not covered.
@@ -95,6 +103,7 @@ All data is made up. No test calls a vendor or starts a live agent.
 | --- | --- | --- |
 | assign | `src/lib/fleet/__tests__/owner-assign.test.ts` | one owner for an account with two projects, two assignments at once, revisions, draining, no key in an answer, refusals for everybody but the operator |
 | restrict | `src/lib/fleet/__tests__/owner-restrict.test.ts` | nothing in the tools, variables and files of a launch, for each harness with the real pane start, no start when the owners cannot be read, no worker without a sandbox, a decision for each call, a transfer voids what waited |
+| every source | `src/lib/fleet/__tests__/owner-sources.test.ts` | each place of the list, for a start in the workspace and in `.swarm/worker-1`, isolated or not, fresh or resumed, with the `.env` loaded or not: a real launcher in a real pane start gives no key, and a sandboxed agent can read no file with one. The same start gives all of them while nobody owns a vendor. |
 | route | `src/lib/fleet/__tests__/owner-route.test.ts` | one chain with requester, owner and decision, also with a renewed key, one entry for a stopped owner and no substitute, no approval from before a transfer, no second send after a restart |
 | starts again | `resume-terminal-backend.test.ts` and `prime-agent-spawn.test.ts` | a resumed Claude Code and ACP agent and a fresh Prime Agent start without the variables |
 | browser, remote | `agent-cookies`, `agent-har`, `agent-logs`, `agent-download` in `src/lib/browser/__tests__/`, `vm-setup.test.ts` | nothing of the vendor from a tab on another site, no sign-in on a remote computer |
