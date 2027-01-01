@@ -74,4 +74,13 @@ describe('startAuthTerminal', () => {
     expect(authTerminalCookie('reauth-hidden-unknown')).toBeNull();
     vi.unstubAllEnvs();
   });
+
+  it('takes the screen and the browser away when nobody sits at this computer (PAN-8447)', async () => {
+    vi.stubEnv('DISPLAY', ':7');
+    vi.stubEnv('WAYLAND_DISPLAY', 'wayland-0');
+    vi.stubEnv('BROWSER', 'firefox');
+    await startAuthTerminal('claude auth login --claudeai', { hidden: true, screen: false });
+    expect(tmux.envs.at(-1)).toEqual({ PATH: process.env.PATH, DISPLAY: '', WAYLAND_DISPLAY: '', BROWSER: 'true' });
+    vi.unstubAllEnvs();
+  });
 });

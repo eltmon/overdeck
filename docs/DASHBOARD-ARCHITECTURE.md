@@ -3030,29 +3030,44 @@ its program counts as missing, because npm puts a placeholder at its place first
 **Signing in without a window (PAN-8317).** The sign-ins of Claude Code, Codex and Antigravity on the first screen, in its
 help and in a waiting conversation run in a hidden terminal (`services/setup-sign-in.ts`, name prefix `reauth-hidden-`).
 The program opens its own page in the browser, and nothing shows the terminal. The other sign-in buttons (the **Get set
-up** card, the settings, Plan usage) open a window as before. There are three ways:
+up** card, the settings, Plan usage) open a window as before. There are four ways:
 
 | | A screen, and the person sits at it | No screen, or the person is at another computer |
 | --- | --- | --- |
-| Claude Code | `browser`: the program opens the page | `window`: the terminal window of the other buttons |
+| Claude Code | `browser`: the program opens the page | `paste`: the page shows an address, and the person types in the code from it |
 | Codex | `browser` | `code`: the page shows an address and a one-time code |
-| Antigravity | `browser` | `window` |
+| Antigravity | `browser` | `paste` |
 
 The right column counts when `isHeadlessAuthHost()` is true or the caller is not trusted as local, because the page sends
-the browser back to `localhost`. A pair of program and system in `WINDOW_ONLY` always keeps the window.
+the browser back to `localhost`. The fourth way is `window`, the terminal window of the other buttons: a pair of program
+and system in `WINDOW_ONLY` always keeps it, and one in `WINDOW_WITHOUT_SCREEN` keeps it in the right column. Both lists
+are empty. Only for `browser` may the program open a page on the screen of the server.
 [SIGN-IN-PROGRAMS.md](./SIGN-IN-PROGRAMS.md) says what each program prints and asks, and what proved it.
 
 - **State.** The server reads the terminal once a second. A run is `open`, `asks`, `ended`, `failed` or `timed-out` (10
   minutes). It `asks` when two reads in a row hold a line that the server does not know, or after 15 s without an
-  address; then "Open the window" shows that same terminal. The exit code ends a run. Only the existing check says
-  "signed in": a run that ended well without a sign-in counts as `failed` 30 s later. `offline` is a failed lookup of the
-  provider's host. It only adds a line.
-- **What leaves the server.** The state, and for `code` the address and the one-time code. The text of the program is
-  never logged, stored or sent. The code is not in `startWait` or the page status, whose readers need only
-  `read:conversations`: with it somebody could sign Overdeck in to an account of their own.
+  address (for `paste`: without the address and the line that wants the code); then "Open the window" shows that same
+  terminal. The exit code ends a run. Only the existing check says "signed in": a run that ended well without a sign-in
+  counts as `failed` 30 s later. `offline` is a failed lookup of the provider's host. It only adds a line.
+- **What leaves the server.** The state, for `code` the address and the one-time code, and for `paste` the address on the
+  provider's own host while the program wants the code. The rest of the text of the program is never logged, stored or
+  sent. Address and one-time code are not in `startWait` or the page status, whose readers need only
+  `read:conversations`: with them somebody could sign Overdeck in to an account of their own.
 - **Routes.** `GET` and `POST /api/sign-in/:program` for the help (the operator only), and
   `GET` and `POST /api/conversations/:name/sign-in` (`operate`; both agent fences refuse it). The body is
-  `{ do: 'open' | 'again' | 'stop' | 'window' }`. `window` needs `admin` and sets the one-time cookie of `/ws/terminal`.
+  `{ do: 'open' | 'again' | 'stop' | 'window' }`, or `{ do: 'code', code }`. `window` needs `admin` and sets the one-time
+  cookie of `/ws/terminal`.
+- **The code (PAN-8447).** For `paste` a person types in the code from the page, and the program that runs already gets it.
+  - *Who.* Only `isPersonCredential`: a browser session, a paired device or a paired phone. Every token, the internal
+    token and a linked machine get 403 `person-only`, also when agent isolation is off. A linked conversation shows no
+    field: its owner sees the same actor for a person and for an agent.
+  - *How.* It has 1 to 2048 visible ASCII characters, so no key such as Escape reaches the terminal (400 `not-a-code`).
+    `pasteSecretAsync` gives it to tmux through standard input, and Herdr gets it over its socket. `sendKeys` would write
+    it to a file, and `send-keys` would show it in `ps`.
+  - *What stays.* `codeSent`: that one was sent. Not the code, its length or a hash. While the program answers, the line
+    with the code counts as no question, by its place behind or below the line that wants it.
+  - *A wrong one.* An end with an error, a good end without a sign-in, and a second wish for a code all give `failed` with
+    `codeSent`. On a second wish Overdeck ends the program too, because a new code needs a new page.
 - **Only a click opens a page.** "Continue with …" counts for 10 minutes in the memory of its tab. So the page opens by
   itself once the program is installed, but not after a reload, after a restart or in a second tab. "Open the page again"
   starts the program again, because the address that Claude Code prints is for a code.
