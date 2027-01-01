@@ -115,4 +115,21 @@ describe('bot task tools (PAN-6363)', () => {
       ['/api/managed-bots/items/mbi_1', undefined],
     ]);
   });
+
+  it('the work tools of a managed bot ask the broker, and start nothing themselves (PAN-8191)', async () => {
+    const api = fakeApi({
+      'POST /api/managed-bots/effects': { status: 202, json: { effect: { status: 'waiting' } } },
+      'GET /api/managed-bots/work': { status: 200, json: { work: [] } },
+    });
+    const session = await connectClient(api, AGENT_SCOPES, true, undefined, true, false, true);
+    const tasks = [{ name: 'fix', brief: 'Fix it.', repo: 'api' }];
+    await callTool(session, 'start_bot_issue', { issue: 'pan-12', operationId: 'operation-1' });
+    await callTool(session, 'start_bot_workers', { issue: 'PAN-12', tasks, operationId: 'operation-2' });
+    expect(resultJson(await callTool(session, 'read_bot_work', {}))).toEqual({ work: [] });
+    expect(api.calls.map(({ path, body }) => [path, body])).toEqual([
+      ['/api/managed-bots/effects', { action: 'issue.start', resource: 'PAN-12', args: {}, operationId: 'operation-1' }],
+      ['/api/managed-bots/effects', { action: 'workers.start', resource: 'PAN-12', args: { tasks }, operationId: 'operation-2' }],
+      ['/api/managed-bots/work', undefined],
+    ]);
+  });
 });

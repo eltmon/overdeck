@@ -2,7 +2,8 @@
  * Worker worktree residue (PAN-3920, reviews of #4027).
  *
  * `pan worker run` gives each non-read-only worker a git worktree at
- * `<workspace>/.swarm/worker-<n>/` on branch `<feature-branch>-worker-<n>`.
+ * `<workspace>/.swarm/worker-<n>/` on branch `<feature-branch>-worker-<n>`, or in
+ * the `.swarm/` of one repository of the workspace (`--repo`, PAN-8191).
  * Nothing removes them while the issue is open: a stopped worker's parent may
  * still need its work (`--stop-after-report` keeps the worktree).
  *
@@ -20,6 +21,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { resolveProjectReposForIssue } from '../project-repos.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -75,16 +77,25 @@ async function containmentBases(projectPath: string, featureBranch: string, run:
   return bases;
 }
 
+/** The project's own checkout, then every other repository of the issue. */
 export async function reapWorkerWorktrees(
   projectPath: string,
   issueId: string,
   options: { removeWorktrees: boolean },
   run: RunGit = defaultRunGit,
 ): Promise<string[]> {
+  const featureBranch = `feature/${issueId.toLowerCase()}`;
+  const actions = await reapInRepository(projectPath, issueId, featureBranch, options, run);
+  for (const repo of resolveProjectReposForIssue(issueId) ?? []) {
+    if (repo.repoPath !== projectPath) actions.push(...await reapInRepository(repo.repoPath, issueId, repo.sourceBranch, options, run));
+  }
+  return actions;
+}
+
+async function reapInRepository(projectPath: string, issueId: string, featureBranch: string, options: { removeWorktrees: boolean }, run: RunGit): Promise<string[]> {
   const actions: string[] = [];
   const issueLower = issueId.toLowerCase();
-  const featureBranch = `feature/${issueLower}`;
-  const worktreePattern = new RegExp(`/workspaces/feature-${escapeRegExp(issueLower)}/\\.swarm/worker-\\d+$`);
+  const worktreePattern = new RegExp(`/workspaces/feature-${escapeRegExp(issueLower)}/(?:.+/)?\\.swarm/worker-\\d+$`);
   const branchPattern = new RegExp(`^${escapeRegExp(featureBranch)}-worker-\\d+$`);
 
   let listing = '';

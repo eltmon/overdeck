@@ -35,6 +35,8 @@ export interface DockerNetworkRow {
   composeNetwork: string;
   /** The network uses a place in Docker's address pool (PAN-8174). */
   inPool?: boolean;
+  /** Names of the running containers on the network. */
+  inUseBy?: string[];
 }
 
 export interface OrphanedWorkspaceNetwork {
@@ -64,6 +66,7 @@ export function toNetworkRows(networks: readonly BridgeNetwork[], pools: unknown
     composeProject: network.composeProject,
     composeNetwork: network.composeNetwork,
     inPool: usesDockerPool(network, pools),
+    inUseBy: network.inUseBy,
   }));
 }
 

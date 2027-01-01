@@ -2237,7 +2237,8 @@ idle-stop config, so changing the config never strands a stopped container.
 **A stack without containers is created again (PAN-8174).** The stop gives the
 network of an older stack back (see [below](#the-networks-of-workspace-stacks-pan-8174)),
 and that takes the containers away. When a container that the reclaim names is
-gone, the restore door runs `startWorkspaceStack` (`src/lib/workspace-manager/docker.ts`):
+gone, or a container of the compose project is in the state `created` (it never
+started; a database can stay so after a partly failed `up`), the restore door runs `startWorkspaceStack` (`src/lib/workspace-manager/docker.ts`):
 the stack's own networks, then `docker compose up -d` without `--build` and
 without a profile. It connects the proxy again, starts the named containers that
 `up` left stopped and journals `stack.restored` with `recreated: true`. Only the default services start; the `ui` profile comes
@@ -2287,12 +2288,13 @@ below all count only these networks.
 **A stop gives a pool network back.** After the idle stop or the memory reclaim
 has stopped the last container of a stack, `releaseStoppedStackNetworks`
 (`src/lib/workspace/stack-network-release.ts`) runs inside the same stack lock.
-When the stack has a pool network and no container that runs, restarts or is
-paused, it runs `docker compose -p <project> down --remove-orphans` without
-`-v`, so volumes and their data stay, then disconnects the proxy and removes the
-networks. A stack on its own subnet keeps its network and its containers. An
-older stack therefore moves to its own subnet the next time somebody uses it. A
-release that fails is logged and does not change the result of the stop.
+When the stack has a pool network, no container that runs, restarts or is
+paused, and no running container of another stack on one of its networks, it
+runs `docker compose -p <project> down --remove-orphans` without `-v`, so volumes
+and their data stay, then disconnects the proxy and removes the networks. A stack
+on its own subnet keeps its network and its containers. An older stack therefore
+moves to its own subnet the next time somebody uses it. A release that fails is
+logged and does not change the result of the stop.
 
 ### Freeing a network for a new stack (PAN-6752)
 
@@ -2312,6 +2314,8 @@ then runs `up` once more. A stack qualifies only when all of these hold:
   swarm slot stacks (`-slot-<n>`) and UAT stacks never qualify;
 - it owns a pool network (see above) and has containers, none of them running,
   restarting or paused;
+- no running container of another stack is on one of its networks; the proxy
+  `overdeck-traefik` does not count (PAN-8269);
 - its issue resolves to an existing workspace whose own compose project it is,
   and that workspace is not pinned;
 - every live agent pane of the issue is `idle` or `done` (PAN-8174), and the

@@ -835,7 +835,7 @@ To skip Electron and use the system browser instead:
 npx overdeck serve
 ```
 
-This starts the server and opens it in your default browser after 1.5 seconds. Useful on headless servers or if you prefer the browser experience.
+This starts the server and opens it in your default browser as soon as the dashboard answers. Useful on headless servers or if you prefer the browser experience.
 
 📖 **[Full desktop app reference →](DESKTOP-APP.md)**
 

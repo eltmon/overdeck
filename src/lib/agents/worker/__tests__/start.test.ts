@@ -53,6 +53,41 @@ const okSpawn = (): ReturnType<typeof vi.fn<SpawnRunForWorker>> =>
     return {} as AgentState;
   });
 
+describe('one repository of several, and the work of a bot (PAN-8191)', () => {
+  const work = { id: 'mbw_1', task: 'server' };
+  const repos = () => ({ repoRoots: async () => [{ repoKey: 'api', dir: join(workspace, 'api') }, { repoKey: 'web', dir: join(workspace, 'web') }], hideWorktrees: vi.fn(async () => undefined) });
+  const factsOf = (id: string) => JSON.parse(readFileSync(workerFactsPath(id), 'utf8'));
+
+  it('works in a worktree of that repository, which its own git does not see', async () => {
+    const extra = repos();
+    const started = await startWorker({ issueId: 'PAN-9', prompt: 'x', parentId: 'agent-pan-9', repo: 'api', work }, deps(okSpawn(), extra));
+    expect(started.cwd).toBe(join(workspace, 'api', '.swarm', 'worker-1'));
+    expect(extra.hideWorktrees).toHaveBeenCalledExactlyOnceWith(join(workspace, 'api'));
+    expect(factsOf(started.id)).toMatchObject({ work, cwd: started.cwd });
+  });
+
+  it('reads in the folder of that repository when it may not write', async () => {
+    const extra = repos();
+    const started = await startWorker({ issueId: 'PAN-9', prompt: 'x', parentId: 'agent-pan-9', repo: 'web', readOnly: true }, deps(okSpawn(), extra));
+    expect(started).toMatchObject({ cwd: join(workspace, 'web'), branch: null });
+    expect(extra.hideWorktrees).not.toHaveBeenCalled();
+    expect(factsOf(started.id)).not.toHaveProperty('work');
+  });
+
+  it('starts nothing for a repository that is not there, or with a directory beside it', async () => {
+    const spawnRun = okSpawn();
+    await expect(startWorker({ issueId: 'PAN-9', prompt: 'x', parentId: null, repo: 'infra' }, deps(spawnRun, repos()))).rejects.toThrow('it has api, web');
+    await expect(startWorker({ issueId: 'PAN-9', prompt: 'x', parentId: null, repo: 'api', cwd: 'api' }, deps(spawnRun, repos()))).rejects.toThrow('not both');
+    expect(spawnRun).not.toHaveBeenCalled();
+  });
+
+  it('gives the worker of a worker the same work', async () => {
+    const parent = await startWorker({ issueId: 'PAN-9', prompt: 'x', parentId: 'agent-pan-9', work }, deps(okSpawn()));
+    const child = await startWorker({ issueId: 'PAN-9', prompt: 'x', parentId: parent.id, readOnly: true }, deps(okSpawn()));
+    expect(factsOf(child.id)).toMatchObject({ parentId: parent.id, work });
+  });
+});
+
 describe('startWorker (PAN-3920 W13)', () => {
   it('runs a read-only worker in the workspace behind the read-only guard', async () => {
     const spawnRun = okSpawn();

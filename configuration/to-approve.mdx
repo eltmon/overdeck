@@ -222,7 +222,9 @@ Who started the work counts, not who wrote last. If you started it, its question
 
 A [managed bot](/configuration/bots#managed-bots) that works for somebody else asks you before each sensitive step. These steps are not in the list **To approve**. They are on the page **Bots** under **Requests and approvals**, and Needs you says that a bot waits, without the step itself.
 
-**Before you start:** you have a managed bot, and you [let somebody ask it](/configuration/bots#who-may-ask-it-and-who-approves). A bot can do two things for them now: answer in the thread, and end the work. Every other step is refused until Overdeck can do it safely.
+**Before you start:** you have a managed bot, and you [let somebody ask it](/configuration/bots#who-may-ask-it-and-who-approves). A bot can answer in the thread and end the work. It can also ask for the start of an issue (`issue.start`), for workers (`workers.start`) and for a [connected tool](/features/conversations#let-a-bot-use-a-connected-tool). Every other step is refused.
+
+**A start always waits for you**, also when you [sent the work](/configuration/bots#send-it-an-issue-or-a-pull-request) yourself. For `workers.start` the step shows the brief of every worker. One yes covers all of them, and nothing else.
 
 An example. Ada may ask `Release Echo`, but you did not let the bot answer her by itself:
 
