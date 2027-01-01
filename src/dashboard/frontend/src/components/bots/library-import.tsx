@@ -93,7 +93,7 @@ export function ImportManagedBotPage() {
             </Field>
           ) : (
             <>
-              <Field label="Folder or archive" hint="On the computer that Overdeck runs on. An archive is a .zip or a .tar.gz file.">
+              <Field label="Folder or archive" hint="On the computer that Overdeck runs on. An archive is a .zip file.">
                 <input className={`${formStyles.input} ${touchable}`} spellCheck={false} autoCapitalize="none" value={path} onChange={(event) => { reset(); setPath(event.target.value); }} />
               </Field>
               <div>
