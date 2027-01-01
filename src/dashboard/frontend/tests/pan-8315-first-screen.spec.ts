@@ -2,7 +2,8 @@
  * PAN-8315: the first screen of a new Overdeck, end to end. It asks one thing and shows nothing else.
  *
  * Each journey has an isolated dashboard whose fixture leaves the view to the server (`simpleView`), and
- * a fake home folder with a stub `claude` in which nobody is signed in, so a message is kept (PAN-8169).
+ * a fake home folder with stand-in programs in which nobody is signed in, so a message waits for the
+ * account (PAN-8316).
  * The whole visible text and the names of all controls are compared with a list: a new part fails here.
  *
  * `npm run build` first: the fixture serves the built dashboard from `dist`.
@@ -14,6 +15,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import type { HomeViewState } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { makeStandInAccounts, type StandInAccounts } from './fixtures/stand-in-accounts.js';
 
 const SHOT_DIR = 'test-results/pan-8315';
 const DESKTOP = { width: 1440, height: 900 };
@@ -21,26 +23,26 @@ const PHONE = { width: 390, height: 844 };
 
 const TEXT = [
   'Show everything', 'What would you like to make?', 'Say it in your own words', 'Send',
-  'A small game', 'A web page', 'I need help', 'You need a Claude account. We ask for it next.',
+  'A small game', 'A web page', 'I need help', 'You need a Claude, ChatGPT or Google account. We ask for it next.',
 ];
 const CONTROLS = [
   'button: Show everything', 'textbox: What would you like to make?', 'button: Send',
   'button: A small game', 'button: A web page', 'button: I need help',
 ];
+const QUESTION = [
+  'Which account do you have?', 'Continue with', 'Claude', 'Needs a paid plan', 'Continue with', 'ChatGPT', 'The account you use for ChatGPT',
+  'Continue with', 'Google', 'May also work without paying. 18 or older, not in every country', 'I have none of these',
+];
 
 test.setTimeout(240_000);
 
 let root: string;
+let accounts: StandInAccounts;
 const running = new Set<IsolatedDashboard>();
 
 test.beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'pan-8315-'));
-  mkdirSync(join(root, 'home/.local/bin'), { recursive: true });
-  writeFileSync(join(root, 'home/.local/bin/claude'), `#!${process.execPath}
-const [first] = process.argv.slice(2);
-if (first === '--version' || first === '-v') console.log('2.1.358 (Claude Code)');
-else if (first === 'auth') { console.log('{"loggedIn":false}'); process.exitCode = 1; }
-`, { mode: 0o755 });
+  accounts = makeStandInAccounts(root);
 });
 
 test.afterEach(async () => {
@@ -51,9 +53,7 @@ test.afterEach(async () => {
 test.afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
 async function start(opts: { home?: string; port?: number } = {}): Promise<IsolatedDashboard> {
-  const dashboard = await startIsolatedDashboard({
-    ...opts, simpleView: true, env: { HOME: join(root, 'home'), PATH: `${join(root, 'home/.local/bin')}:${process.env.PATH}` },
-  });
+  const dashboard = await startIsolatedDashboard({ ...opts, simpleView: true, env: accounts.env });
   running.add(dashboard);
   return dashboard;
 }
@@ -192,16 +192,15 @@ test('a message from here is kept and does not end the simple view; a conversati
   await page.getByTestId('home-composer-input').click();
   await page.keyboard.type('A small game with a spaceship');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/conv\//, { timeout: 30_000 });
-  // The conversation keeps the frame of today.
-  await expect(frame(page)).toBeVisible();
-  const panel = page.locator('[data-conversation-panel]').first();
-  await expect(panel.locator('p').filter({ hasText: 'A small game with a spaceship' })).toHaveCount(1, { timeout: 60_000 });
-  await expect(panel.getByText('Waiting to be sent')).toHaveCount(1, { timeout: 60_000 });
+  // It stays on this page and asks for the account, also in a page that opens now.
+  const asked = ['Show everything', 'A small game with a spaceship', 'Your message is saved', ...QUESTION];
+  await expect.poll(() => visibleText(page), { timeout: 60_000 }).toEqual(asked);
+  await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
   expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });
 
   const home = await open(browser, dashboard);
-  await expectOnlyTheFirstScreen(home);
+  await expect.poll(() => visibleText(home), { timeout: 60_000 }).toEqual(asked);
+  await expect(frame(home)).toHaveCount(0);
   const status = await page.evaluate(async () => (await fetch('/api/conversations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -213,9 +212,9 @@ test('a message from here is kept and does not end the simple view; a conversati
   expect(await stateOf(dashboard)).toEqual({ view: 'everything', choice: null, answered: false });
 });
 
-test('a call for help gets the four steps, without an AI, and the steps change by themselves', async ({ browser }) => {
-  const dashboard = await start();
-  for (const [name, viewport] of [['1440', DESKTOP], ['390', PHONE]] as const) {
+for (const [name, viewport] of [['1440', DESKTOP], ['390', PHONE]] as const) {
+  test(`a call for help gets the four steps, without an AI, and the steps change by themselves (${name})`, async ({ browser }) => {
+    const dashboard = await start();
     const page = await open(browser, dashboard, viewport);
     // What this machine has must not decide the test, so the parts are there and then a network is missing.
     let waiting = true;
@@ -246,11 +245,20 @@ test('a call for help gets the four steps, without an AI, and the steps change b
       'Overdeck is on this computer', 'Done', 'Overdeck has its parts', parts, 'Sign in to your account', account,
       'Say what you want to make', make, ...buttons,
     ];
-    const accountNext = answer('Done', 'Next', 'After that', 'Sign in to Claude', 'Go back');
+    const chooseNext = answer('Done', 'Next', 'After that', 'Choose your account', 'Go back');
+    const accountNext = answer('Done', 'Next', 'After that', 'Sign in to Claude', 'Use another account', 'Go back');
     await expect.poll(() => visibleText(page)).toEqual(answer('Waits for the network', 'After that', 'You can do this now', 'Say what you want to make'));
     waiting = false;
+    await expect.poll(() => visibleText(page), { timeout: 15_000 }).toEqual(chooseNext);
+    expect(await controls(page)).toEqual(['button: Choose your account', 'button: Go back']);
+    await page.getByRole('button', { name: 'Choose your account' }).click();
+    await expect.poll(() => visibleText(page)).toEqual([...QUESTION, 'Go back']);
+    await page.getByRole('button', { name: 'Go back' }).click();
+    await expect.poll(() => visibleText(page)).toEqual(chooseNext);
+    await page.getByRole('button', { name: 'Choose your account' }).click();
+    await page.getByRole('button', { name: /^Continue with Claude/ }).click();
     await expect.poll(() => visibleText(page), { timeout: 15_000 }).toEqual(accountNext);
-    expect(await controls(page)).toEqual(['button: Sign in to Claude', 'button: Go back']);
+    expect(await controls(page)).toEqual(['button: Sign in to Claude', 'button: Use another account', 'button: Go back']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
     await shoot(page, `help-${name}`);
 
@@ -260,21 +268,22 @@ test('a call for help gets the four steps, without an AI, and the steps change b
     await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
     expect(await page.evaluate(() => localStorage.getItem('conv-draft:home-composer'))).toBeNull();
 
-    // Back in the browser and "Go back" both lead to the question, and Overdeck stays open.
+    // Back in the browser and "Go back" both lead to the first screen, which knows the account now, and Overdeck stays open.
+    const firstScreen = [...TEXT.slice(0, -1), 'You need a Claude account. We ask for it next.'];
     await page.goBack();
-    await expectOnlyTheFirstScreen(page);
+    await expect.poll(() => visibleText(page)).toEqual(firstScreen);
     await page.goForward();
     await expect.poll(() => visibleText(page)).toEqual(accountNext);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect.poll(() => visibleText(page), { timeout: 30_000 }).toEqual(accountNext);
     await page.getByRole('button', { name: 'Go back' }).click();
-    await expectOnlyTheFirstScreen(page);
+    await expect.poll(() => visibleText(page)).toEqual(firstScreen);
     await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
     await closeContextQuietly(page.context());
-  }
-  expect(await (await fetch(`${dashboard.baseUrl}/api/conversations`)).json()).toEqual([]);
-  expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });
-});
+    expect(await (await fetch(`${dashboard.baseUrl}/api/conversations`)).json()).toEqual([]);
+    expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });
+  });
+}
 
 test('a server that stops is said in plain words, and the sentence stays in the box', async ({ browser }) => {
   let dashboard = await start();

@@ -206,7 +206,9 @@ export function useConversationMessagesStream(
 ): { enabled: boolean; receivedFirstPayload: boolean } {
   const queryClient = useQueryClient();
   const enabled = !disabled && shouldStreamConversationMessages(conversation);
-  const streamIdentity = `${enabled ? 'enabled' : 'disabled'}:${conversation.name}`;
+  // The server picks the transcript reader by the row's program at subscribe time, and a waiting
+  // conversation can still get another program (PAN-8316).
+  const streamIdentity = `${enabled ? 'enabled' : 'disabled'}:${conversation.harness ?? ''}:${conversation.name}`;
   const [firstPayloadIdentity, setFirstPayloadIdentity] = useState<string | null>(null);
   const receivedFirstPayload = firstPayloadIdentity === streamIdentity;
 

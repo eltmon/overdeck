@@ -11,6 +11,7 @@
  * mode and Thinking switch to compact labels as the card narrows, then the
  * model label truncates.
  * PAN-8315: with `plain` it is the one box of the first screen: only text and Send, no project and the default model.
+ * PAN-8316: Home stays after that Send, until the message has gone out.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -37,6 +38,7 @@ import { writePendingComposerCommand } from '../../lib/pendingComposerCommand';
 import { rememberFirstMessage } from '../../lib/firstMessage';
 import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, type HomeRouteId } from './homeComposerIntents';
 import { SIMPLE_PRIMARY_BUTTON } from './simple/simpleButtons';
+import type { SentMessage } from './simple/useSavedMessage';
 import { useTypeToFocus } from './useTypeToFocus';
 import { useHomeComposerSeed } from './homeComposerSeed';
 import { HomeComposerProjectChip } from './HomeComposerProjectChip';
@@ -65,6 +67,7 @@ interface ConversationSpawn {
   /** PAN-6034: the draft attachments' paths after the create moved them. */
   attachments?: string[];
   createdAt?: string;
+  startWait?: SentMessage['startWait'];
 }
 
 /**
@@ -102,8 +105,11 @@ function isOtherInputFocused(): boolean {
 export function HomeComposer({ shownProject, plain }: {
   /** PAN-8034: the one project that Home shows. The box starts there until the person picks another project in it. */
   shownProject?: string;
-  /** PAN-8315: the box of the first screen. `label` names it; `onText` returns true when it took the text, which is then not sent. */
-  plain?: { label: string; onText?: (text: string) => boolean };
+  /**
+   * PAN-8315: the box of the first screen. `label` names it; `onText` returns true when it took the text, which is then
+   * not sent. PAN-8316: with `onSent` the conversation does not open.
+   */
+  plain?: { label: string; onText?: (text: string) => boolean; onSent?: (message: SentMessage) => void };
 }) {
   const editorRef = useRef<LexicalEditor | null>(null);
   // PAN-6034: the draft's attachment slice; a fresh id after each successful send.
@@ -215,7 +221,8 @@ export function HomeComposer({ shownProject, plain }: {
       setDraftId(crypto.randomUUID());
       setPicked([]);
       clearComposer();
-      window.location.assign(`/conv/${encodeURIComponent(conv.name)}`);
+      if (plain?.onSent) plain.onSent({ name: conv.name, text: params.body.message ?? '', startWait: conv.startWait });
+      else window.location.assign(`/conv/${encodeURIComponent(conv.name)}`);
     },
   });
 

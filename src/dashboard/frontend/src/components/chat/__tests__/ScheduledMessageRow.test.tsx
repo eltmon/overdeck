@@ -1,4 +1,4 @@
-/** PAN-4641 WI-12: a scheduled message renders as a dimmed bubble with Edit / Cancel / Dismiss. */
+/** PAN-4641 WI-12: a scheduled message renders as a bubble with a dashed edge with Edit / Cancel / Dismiss. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

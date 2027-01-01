@@ -60,7 +60,7 @@ function fakeReadiness(world: FakeWorld): StartReadinessDeps {
       report: () => {
         // The install has ended when the program is there.
         if (job.state === 'running' && world.ready.agent) job = { state: 'succeeded', trigger: job.trigger, startedAt: job.startedAt, finishedAt: job.startedAt };
-        return { starting: false, targets: { claude: { block: null, job } } as never };
+        return { starting: false, targets: { claude: { block: null, job }, codex: { block: null, job }, agy: { block: null, job } } as never };
       },
       start: vi.fn((_target, trigger) => {
         job = world.ready.installFails
@@ -88,6 +88,7 @@ export async function fakeDeps(world: FakeWorld, overrides: Partial<KeptStartDri
   const { evidenceInMessages } = await import('../kept-start-evidence.js');
   const deps: KeptStartDriverDeps = {
     readiness: fakeReadiness(world),
+    startAccount: vi.fn(async () => ({ kind: 'ask' as const })),
     // The shape of the real one: launch, deliver when there is a message, never throw.
     startRuntime: vi.fn(async (input, seams = {}) => {
       try {
