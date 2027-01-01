@@ -53,13 +53,14 @@ This verifies:
 - a clean install of the packed package has no unlisted "deprecated" line and no unlisted critical or high finding ([the list](#the-clean-install-is-refused))
 - CI on `main` is green for these files (PAN-7810)
 - the release command is present in the built CLI
-- the desktop app was built from these files on macOS, Windows and Linux
+- the desktop app was built from these files on macOS, Windows and Linux, and the packed Mac app started
+- the installed Windows app ran a conversation, built from these files (PAN-8242)
 
 The test suite never runs on your computer: the green run of `ci.yml` on `main` is the proof. The newest finished run
 decides, and a cancelled one is passed over. `pan release stable` and `pan release canary` stop before the build when it
 is not green.
 
-Neither this check nor the desktop build check asks for a new run when a later commit changes only `.pan`,
+Neither this check nor the checks for the desktop build and the Windows trial ask for a new run when a later commit changes only `.pan`,
 `.overdeck/memory`, `changelog.d` or `changelog.mdx`. The one list is `NEEDS_NO_NEW_RUN` in
 `src/lib/release/desktop-build-check.ts`.
 
@@ -68,6 +69,19 @@ that was started by hand. When there is none, it prints the files that changed s
 `main` and is red until the run is green, about 30 minutes later: then run the check again. The run builds without
 signing, and publishes nothing. When the run is red, look at it first: a failed run is never started again by the check.
 `pan release stable` and `pan release canary` make no tag without a green one (PAN-7790).
+
+A green run also means that the Mac app was started once: the packed `Overdeck.app` opened a window with the dashboard
+and quit without leaving a process of it (PAN-8390). The Windows and Linux apps are built, not started. A red step
+"Start the packaged app" means that the app a release would publish does not do this: its `::error` line names the step,
+and the artifact `mac-app-start-<attempt>` holds the app's log and a picture
+([BUILD.md](BUILD.md#start-check-on-the-mac)). The release workflow runs the same step on the signed app before it
+uploads anything, so a red start there stops the release with nothing published.
+
+The Windows trial is asked for in the same way. The `windows-conversation` workflow runs for a pull request and on `main`
+only when a file of the installer, the tools or the first conversation changed ([BUILD.md](BUILD.md#when-the-windows-and-desktop-workflows-run)),
+so the check looks for a green run of these files that was started by hand. When there is none, it starts one on `main`
+and is red until the run is green, about 35 minutes later. A failed run is never started again by the check: run it
+again on GitHub ("Re-run failed jobs") when the cause was not the code. No tag is made without a green one.
 
 ### 2. Create the release commit and tag
 
@@ -91,7 +105,7 @@ When `--version` is omitted, Overdeck infers the next version from `package.json
 
 This command:
 - validates the version format
-- reruns preflight checks, the desktop builds first
+- reruns preflight checks, the desktop builds and the Windows trial first
 - updates `package.json`
 - creates a local commit
 - creates an annotated local tag
@@ -152,7 +166,7 @@ On release day:
 1. List the pending entries: `ls changelog.d`. Open each one and fix any wording you want to change, in a normal commit, before releasing. Write every currency dollar as `&#36;` (for example `&#36;2/M input`) and every `<` before a digit as `&lt;`: Mintlify renders paired `$` as math (even escaped as `\$` on a line that also has inline code), and strict MDX rejects a bare `<` before a digit. `npm run lint:docs` (part of `npm run lint` and CI) checks every entry file for both and fails on either.
 2. Run `pan release stable --version X.Y.Z`. It folds the pending entries into one `<Update label="vX.Y.Z" description="YYYY-MM-DD">` block at the top of `changelog.mdx`, with sections in the order New, Improved, Fixed, and a compare link from the previous block's label to the new tag, then deletes the folded entry files in the release commit. It refuses to proceed, before the minutes-long preflight runs, on a malformed entry, a misnamed file in `changelog.d/`, or a leftover Upcoming/Unreleased block: move that block's bullets into entry files first. `pan release canary` never folds; `changelog.d/` and `changelog.mdx` are its own concern only on `stable`. On a retag whose `vX.Y.Z` block already exists in `changelog.mdx`, it leaves the entry files in place for the next release. With no entry files, `changelog.mdx` is unchanged and the release still proceeds.
 
-   The same command stamps the `@overdeck/core` pins under `integrations/` with the new version (`node integrations/shared/sync-core-pins.mjs`, PAN-5486) on both `stable` and `canary`, and commits them in the release commit. A failed release restores them with the version bumps.
+   The same command runs `node integrations/shared/sync-core-pins.mjs` (PAN-5486) on both `stable` and `canary`, and commits what it changes in the release commit. The `@overdeck/core` pins under `integrations/` do not get the new version there: npm lists it about two hours later, and until then nobody could install a plugin that named it. The script asks npm and writes the newest published version that is not newer than `package.json` (PAN-8413), so the plugins keep a version that npm already has; usually the release commit changes no pin. Without an answer from npm the release stops. A failed release restores the pins with the version bumps. The pins move in their own commit, after [Verify a clean install](#verify-a-clean-install).
 3. Push `main` and the tag. Mintlify redeploys from `main`.
 
 ## Adding a model that needs a newer Claude Code
@@ -183,6 +197,18 @@ node scripts/verify-clean-install.mjs X.Y.Z
 ```
 
 It must print `✓ a clean install of @overdeck/core@X.Y.Z starts`. The script downloads about 2.2 GB into a temporary folder and removes that folder when it ends. Do not run the check by hand with `mktemp -d`: those folders stay on the disk (PAN-7178). v0.60.0–v0.62.0 failed this check with `Cannot read properties of null (reading 'edgesOut')`, because the runtime `dependencies` listed the test library `@effect/vitest`. If the check fails, ship a patch release the same day.
+
+## Move the plugin pins
+
+Only after the clean install check passed, which proves that npm lists the version and serves its tarball, move the plugins under `integrations/` to it:
+
+```bash
+node integrations/shared/sync-core-pins.mjs
+git commit -m "chore: move the plugin pins to X.Y.Z" -- integrations
+git push origin main
+```
+
+The script prints `core pins: N at X.Y.Z`. If it prints an older version, npm does not list the new one yet. A forgotten step does no harm: the plugins stay one version behind, and the next release moves them.
 
 ## Workflow behavior
 

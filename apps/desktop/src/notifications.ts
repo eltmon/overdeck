@@ -33,6 +33,18 @@ export function sendNotification(
   const settings = getDesktopSettings();
   if (!settings.notifications[eventType]) return;
 
+  showNotification(title, body, () => showOrCreateWindow());
+}
+
+/**
+ * PAN-8277: the embedded server is slow to answer. It depends on no agent-event setting, and
+ * a click does nothing: the window opens by itself when the server answers.
+ */
+export function showStartingNotice(): void {
+  showNotification("Overdeck is still starting", "The first start can take a little longer. The window opens by itself.");
+}
+
+function showNotification(title: string, body: string, onClick?: () => void): void {
   if (!Notification.isSupported()) return;
 
   const iconPath = resolveResourcePath("icon.png");
@@ -44,7 +56,7 @@ export function sendNotification(
     silent: false,
   });
 
-  notification.on("click", () => showOrCreateWindow());
+  if (onClick) notification.on("click", onClick);
   notification.on("failed", (_event, error) => reportNotificationFailure(error));
   notification.show();
 }

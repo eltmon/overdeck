@@ -46,7 +46,9 @@ vi.mock('../../../src/lib/config-yaml.js', async (importOriginal) => {
 // vector-rerank test asserts this never fires when vectors are read from
 // a seeded cache.
 const { transformersPipelineMock } = vi.hoisted(() => ({ transformersPipelineMock: vi.fn() }));
-vi.mock('@huggingface/transformers', () => ({ pipeline: transformersPipelineMock }));
+vi.mock('../../../src/lib/docs/transformers-package.js', () => ({
+  loadTransformers: async () => ({ pipeline: transformersPipelineMock }),
+}));
 
 // Background AI is off-by-default since PAN-1589 (cheapMode). These tests drive
 // the prompt-time query-expansion path, which only runs when the feature gate

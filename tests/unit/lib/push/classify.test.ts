@@ -31,6 +31,79 @@ describe('push classifier (PAN-2354)', () => {
     expect(approve({ kind: 'answer', text: 'Yes.', mixed: true })).toBe('read');
   });
 
+  it('a prepared message can only be read from the notification (PAN-8348)', () => {
+    const prepared = { ...entry, kind: 'answer', text: 'The budget is ready.', prepared: { to: null } } as const;
+    const shown = (includePreview: boolean) => toNotification(pendingItemFromToApprove(prepared), { includePreview, now: NOW });
+    expect(shown(true)).toMatchObject({ title: 'Approval · a message to a chat', body: 'To Team, Google Chat: The budget is ready.', approve: 'read' });
+    expect(shown(false)).toMatchObject({ publicTitle: 'Approval · a message to a chat', body: 'A conversation wants to send a message. It waits for you.', approve: 'read' });
+  });
+
+  describe('a message that goes on by itself (PAN-8246)', () => {
+    const START = '2026-11-01T09:00:00.000Z';
+    const END = '2026-11-01T09:00:30.000Z';
+    const counting = { rule: { id: 'p-1', seconds: 30 }, countdown: { endsAt: END, seconds: 30 }, stopped: null } as const;
+    const failed = { ...counting, countdown: null, stopped: 'failed' } as const;
+    const shown = (more: Partial<ToApproveEntry>, includePreview: boolean) => toNotification(pendingItemFromToApprove({ ...entry, ...more }), { includePreview, now: NOW });
+
+    it('names the time in every text, and can be stopped', () => {
+      expect(shown({ automatic: counting }, false)).toMatchObject({
+        tag: 'msg:m-1', title: 'Approval · a message', publicTitle: 'Approval · a message goes on in 30 seconds', body: 'A message goes on in 30 seconds unless you stop it.', approve: 'read', wait: { id: 'm-1', revision: 2 },
+      });
+      expect(shown({ automatic: counting }, true)).toMatchObject({ body: 'Goes on in 30 seconds: Mia, Google Chat, Team: please answer', approve: { id: 'm-1', revision: 2 }, wait: { id: 'm-1', revision: 2 } });
+      expect(shown({ automatic: counting, files: 1 }, true)).toMatchObject({ approve: 'read', wait: { id: 'm-1', revision: 2 } });
+      expect(shown({ automatic: { ...counting, countdown: { endsAt: END, seconds: 120 } } }, false).body).toBe('A message goes on in 2 minutes unless you stop it.');
+    });
+
+    it('was asked when its countdown started, and every countdown is news', () => {
+      expect(pendingItemFromToApprove({ ...entry, automatic: counting })).toMatchObject({ askedAt: START, wave: END });
+      expect(pendingItemFromToApprove({ ...entry, automatic: { ...counting, countdown: null, stopped: 'owner' } })).not.toHaveProperty('wave');
+      expect(pendingItemFromToApprove(entry)).not.toHaveProperty('wave');
+    });
+
+    it('says that it did not go on, and has to be read then', () => {
+      expect(pendingItemFromToApprove({ ...entry, automatic: failed })).toMatchObject({ askedAt: NOW, wave: 'failed' });
+      expect(shown({ automatic: failed }, false).body).toBe('A message did not go on. It waits for your approval.');
+      const preview = shown({ automatic: failed }, true);
+      expect(preview).toMatchObject({ publicTitle: 'Approval · a message did not go on', body: 'Did not go on: Mia, Google Chat, Team: please answer', approve: 'read' });
+      expect(preview).not.toHaveProperty('wait');
+    });
+  });
+
+  describe('a message of Overdeck that goes out by itself (PAN-8410)', () => {
+    const counting = { rule: { id: 'o-1', seconds: 30 }, countdown: { endsAt: '2026-11-01T09:00:30.000Z', seconds: 30 }, stopped: null } as const;
+    const failed = { ...counting, countdown: null, stopped: 'failed' } as const;
+    const outgoing = { person: { id: 'U2', name: 'Mia' }, waits: null };
+    const answer: Partial<ToApproveEntry> = { kind: 'answer', service: 'slack', placeLabel: '#web', files: 1, outgoing };
+    // The writer of a prepared message is the owner.
+    const prepared: Partial<ToApproveEntry> = { ...answer, files: 0, writerId: 'U1', writerName: 'Ed', prepared: { to: { writer: 'Mia', at: NOW } } };
+    const shown = (more: Partial<ToApproveEntry>, includePreview: boolean) => toNotification(pendingItemFromToApprove({ ...entry, ...more }), { includePreview, now: NOW });
+
+    it.each([
+      ['an answer', answer, 'Approval · an answer goes out in 30 seconds', 'An answer goes out in 30 seconds unless you stop it.'],
+      ['a prepared message', prepared, 'Approval · a message to a chat goes out in 30 seconds', 'A message goes out to a chat in 30 seconds unless you stop it.'],
+    ])('names the time of %s, can be stopped, and is approved only after reading', (_what, more, publicTitle, body) => {
+      const wait = { id: 'm-1', revision: 2 };
+      expect(shown({ ...more, automatic: counting }, false)).toMatchObject({ publicTitle, body, approve: 'read', wait });
+      expect(shown({ ...more, automatic: counting }, true)).toMatchObject({ body: 'Goes out in 30 seconds to Mia, Slack, #web: please answer', approve: 'read', wait });
+    });
+
+    it.each([
+      ['an answer', answer, 'Approval · an answer did not go out', 'An answer did not go out. It waits for your approval.'],
+      ['a prepared message', prepared, 'Approval · a message to a chat did not go out', 'A message to a chat did not go out. It waits for your approval.'],
+    ])('says that %s did not go out', (_what, more, publicTitle, body) => {
+      const shownNow = shown({ ...more, automatic: failed }, false);
+      expect(shownNow).toMatchObject({ publicTitle, body, approve: 'read' });
+      expect(shownNow).not.toHaveProperty('wait');
+      expect(shown({ ...more, automatic: failed }, true).body).toBe('Did not go out to Mia, Slack, #web: please answer');
+      expect(pendingItemFromToApprove({ ...entry, ...more, automatic: failed }).wave).toBe('failed');
+    });
+
+    it('speaks as before while nothing counts', () => {
+      expect(shown(answer, false).body).toBe('An answer waits for your approval.');
+      expect(shown(prepared, true).body).toBe('To #web, Slack: please answer');
+    });
+  });
+
   it('turns an agent AUQ into a question keyed auq:<id> with a subject url', () => {
     const { subject, items } = pendingItemsFromEnrichment({
       agentId: 'agent-pan-1',

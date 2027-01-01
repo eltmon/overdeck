@@ -8,6 +8,8 @@
  * age, so a sleeping desktop delays the report but never fails the wait.
  */
 import type { LivenessVerdict } from '../liveness.js';
+import { idleAgeMs, isAlive } from '../liveness.js';
+import { readQueuedFacts, stillQueued } from './queued.js';
 import { readRemoteStandIn, type RemoteStandIn } from './remote-standin.js';
 import type { WaitDeps, WaitOptions, WaitOutcome } from './wait.js';
 
@@ -37,5 +39,22 @@ export async function waitForAnyWorker(
   read: (id: string) => Promise<RemoteStandIn | null> = readRemoteStandIn,
   localDeps: WaitDeps = {},
 ): Promise<WaitOutcome> {
-  return wait(id, options, (await read(id)) ? standInWaitDeps(id, read) : localDeps);
+  const deps = (await read(id)) ? standInWaitDeps(id, read) : localDeps;
+  return wait(id, options, await readQueuedFacts(id) ? queuedWaitDeps(id, read, localDeps) : deps);
+}
+
+/** For a worker that stood in line (PAN-8212). It can be started in the middle of the wait, here or at an external agent, so each look asks again. */
+function queuedWaitDeps(id: string, read: (id: string) => Promise<RemoteStandIn | null>, localDeps: WaitDeps): WaitDeps {
+  const standIn = standInWaitDeps(id, read);
+  return {
+    ...localDeps,
+    isAlive: async (): Promise<LivenessVerdict> => {
+      if (await stillQueued(id)) return { alive: true, paneAlive: true };
+      return (await read(id) ? standIn : localDeps).isAlive?.(id) ?? isAlive(id);
+    },
+    idleAgeMs: async (_id, now) => {
+      if (await stillQueued(id)) return null;
+      return ((await read(id) ? standIn : localDeps).idleAgeMs ?? idleAgeMs)(id, now);
+    },
+  };
 }

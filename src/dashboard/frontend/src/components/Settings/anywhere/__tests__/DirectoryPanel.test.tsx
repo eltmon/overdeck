@@ -39,6 +39,8 @@ function directory(over: Partial<DirectoryResponse> = {}): DirectoryResponse {
     state: 'online',
     url: 'https://connect.overdeck.ai',
     plan: 'tester',
+    relayAllowed: true,
+    inboxAllowed: true,
     refusal: null,
     machines: [],
     approvals: [],

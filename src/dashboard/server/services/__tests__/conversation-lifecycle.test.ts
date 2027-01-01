@@ -58,6 +58,8 @@ vi.mock('../../../../lib/overdeck/conversations.js', () => ({
   setClearedToConvId: mockSetClearedToConvId,
 }));
 
+const mockInheritSimpleViewMark = vi.fn();
+vi.mock('../../../../lib/overdeck/home-view.js', () => ({ inheritSimpleViewMark: mockInheritSimpleViewMark }));
 vi.mock('../../../../lib/overdeck/conversation-batch-lookup.js', () => ({
   listConversationLocators: mockListConversationLocators,
   isConversationLocatorOwned: mockIsConversationLocatorOwned,
@@ -569,6 +571,23 @@ describe('ConversationLifecycleService — pollConversations', () => {
       expect(mockMarkConversationEnded).not.toHaveBeenCalled();
     });
 
+    it('keeps a conversation that waits an hour for its first start (PAN-8169)', async () => {
+      const row = {
+        name: 'waiting', tmuxSession: 'conv-waiting', status: 'active',
+        cwd: '/tmp/work', claudeSessionId: null, createdAt: new Date().toISOString(), forkStatus: null, awaitingStart: 'waiting',
+      };
+      mockListConversations.mockReturnValue([row]);
+      mockGetConversationByName.mockReturnValue(row);
+      mockListSessionNames.mockReturnValue(Effect.succeed([]));
+
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    });
+
     it('skips a fork pipeline whose spawn step has started but the harness has not taken the foreground yet', async () => {
       const createdAt = new Date().toISOString();
       const row = {
@@ -868,6 +887,7 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
         skillOverrides: { grilling: false },
       }),
     );
+    expect(mockInheritSimpleViewMark).toHaveBeenCalledWith('parent-conv', 'parent-conv-post-clear-bbbbbbbb'); // PAN-8315
     expect(mockSetClearedToConvId).toHaveBeenCalledWith('parent-conv', 200);
     expect(mockMarkConversationEnded).toHaveBeenCalledWith('parent-conv');
   });

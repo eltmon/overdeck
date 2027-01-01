@@ -18,6 +18,7 @@ const readCpuPsiMock = vi.hoisted(() => vi.fn(async (): Promise<{ someAvg10: num
 const osMocks = vi.hoisted(() => ({
   cpus: vi.fn(),
   loadavg: vi.fn(),
+  platform: vi.fn(),
 }));
 const logDeaconEventMock = vi.hoisted(() => vi.fn());
 const execFileMock = vi.fn((_cmd: string, _args: string[], _opts: unknown, cb: (err: unknown, res: { stdout: string; stderr: string }) => void) => {
@@ -78,20 +79,27 @@ vi.mock('../../../../src/lib/agents/termination.js', () => ({
 }));
 
 vi.mock('node:child_process', () => ({
+  exec: vi.fn(),
   execFile: (...args: unknown[]) => (execFileMock as any)(...args),
 }));
 
-vi.mock('node:os', async (importOriginal) => ({
-  ...await importOriginal<typeof import('node:os')>(),
-  cpus: (...args: unknown[]) => osMocks.cpus(...args),
-  loadavg: (...args: unknown[]) => osMocks.loadavg(...args),
-}));
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  osMocks.platform.mockImplementation(actual.platform);
+  return {
+    ...actual,
+    cpus: (...args: unknown[]) => osMocks.cpus(...args),
+    loadavg: (...args: unknown[]) => osMocks.loadavg(...args),
+    platform: () => osMocks.platform(),
+  };
+});
 
 import { assessMemoryPressure, automaticResumeBand, classifyMemoryPressure, nextGovernorMode, nextGovernorModeWithRunway, resetGovernorModeForTests, getCachedMemoryVerdict, selectStackShedCandidates, selectAgentToPause, shed, type GovernorReserves, readGovernorReserves } from '../../../../src/lib/cloister/memory-governor.js';
 import {
   type ResourceStack,
   type StackContainerResource,
 } from '../../../../src/dashboard/server/routes/resources/stacks.js';
+import { windowsMemorySnapshot } from '../../../../src/dashboard/server/services/proc-memory.js';
 
 // Moved here from src/lib/cloister/memory-governor.ts, which no production code called (PAN-3958 CH-8).
 /**
@@ -945,5 +953,47 @@ describe('shed() (PAN-2500 tiered-eviction integration)', () => {
     const result = await shed();
 
     expect(result.stoppedStacks).toEqual([]);
+  });
+});
+
+describe('assessMemoryPressure with a Windows reading (PAN-8335)', () => {
+  beforeEach(() => {
+    resetGovernorModeForTests();
+    readCpuPsiMock.mockResolvedValue({ someAvg10: null, someAvg60: null });
+    osMocks.cpus.mockReturnValue([{}, {}, {}, {}]);
+    // A load that would hold on Linux: Windows has no load, so it must not count.
+    osMocks.loadavg.mockReturnValue([40, 0, 0]);
+    osMocks.platform.mockReturnValue('win32');
+    loadConfigSyncMock.mockReturnValue({ config: { resources: GOVERNOR_RESOURCES } });
+  });
+
+  afterEach(async () => {
+    const actual = await vi.importActual<typeof import('node:os')>('node:os');
+    osMocks.platform.mockImplementation(actual.platform);
+  });
+
+  it.each([
+    { free: 20, band: 'ok' },
+    { free: 7, band: 'soft' },
+    { free: 2, band: 'hard' },
+  ])('returns band $band with $free GiB free', async ({ free, band }) => {
+    readProcMemoryMock.mockResolvedValue(windowsMemorySnapshot(64 * GIB, free * GIB));
+
+    const verdict = await assessMemoryPressure();
+
+    expect(verdict.band).toBe(band);
+    expect(verdict.loadPerCore).toBeNull();
+    expect(verdict.swapTotalBytes).toBeUndefined();
+    expect(verdict.swapFreeBytes).toBeUndefined();
+    expect(verdict.trigger?.kind).not.toBe('psi-unavailable');
+  });
+
+  it('is unknown to an automatic resume when the reading failed', async () => {
+    readProcMemoryMock.mockResolvedValue(windowsMemorySnapshot(64 * GIB, 0));
+
+    const verdict = await assessMemoryPressure();
+
+    expect(verdict.availableBytes).toBeNull();
+    expect(automaticResumeBand(verdict)).toBe('unknown');
   });
 });

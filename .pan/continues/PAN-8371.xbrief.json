@@ -1,0 +1,109 @@
+{
+  "version": "1",
+  "issueId": "PAN-8371",
+  "created": "2026-12-31T22:12:00.938Z",
+  "updated": "2026-12-31T22:27:51.402Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "honest-mail-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8371",
+      "claimedAt": "2026-12-31T22:12:00.938Z",
+      "doneAt": "2026-12-31T22:14:45.617Z"
+    },
+    "honest-mail-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:14:45.617Z"
+    },
+    "honest-mail-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:14:45.617Z"
+    },
+    "honest-mail-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:14:45.617Z"
+    },
+    "honest-mail-files.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:14:45.617Z"
+    },
+    "honest-mail-files.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:14:45.617Z"
+    },
+    "saved-mail-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8371",
+      "claimedAt": "2026-12-31T22:14:46.899Z",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "deliver-on-resume": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8371",
+      "claimedAt": "2026-12-31T22:24:04.920Z",
+      "doneAt": "2026-12-31T22:25:29.016Z"
+    },
+    "deliver-on-resume.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:25:29.016Z"
+    },
+    "deliver-on-resume.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:25:29.016Z"
+    },
+    "deliver-on-resume.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:25:29.016Z"
+    },
+    "deliver-on-resume.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:25:29.016Z"
+    },
+    "no-second-copy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8371",
+      "claimedAt": "2026-12-31T22:25:29.945Z",
+      "doneAt": "2026-12-31T22:27:51.401Z"
+    },
+    "no-second-copy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:27:51.401Z"
+    },
+    "no-second-copy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:27:51.401Z"
+    },
+    "no-second-copy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:27:51.401Z"
+    },
+    "no-second-copy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:27:51.401Z"
+    }
+  }
+}

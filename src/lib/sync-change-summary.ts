@@ -3,7 +3,7 @@
  * changed, for example "3 skills and 1 rule changed".
  *
  * Input keys follow the v2 sync manifest grammar in `sync-startup-gate.ts`:
- * `sync-sources/<relpath>`, `global-context`, `project-context/<key>`,
+ * `sync-sources/<relpath>`, `global-context`, `fleet-policy`, `fleet-policy/<key>`, `project-context/<key>`,
  * `project-skills/<key>/<relpath>`, `cwd`, `cwd-skills/<relpath>`, `dev-mode`.
  * Pure: no I/O.
  */
@@ -27,6 +27,8 @@ const COUNTED_NOUNS = [
 const SINGLETONS = [
   'the plugin list',
   'the global context',
+  'the fleet policy',
+  'the playbooks',
   'dev mode',
   'the working-directory skills',
 ] as const;
@@ -48,6 +50,8 @@ function isCwdKey(key: string): boolean {
 
 function unitForKey(key: string): Unit {
   if (key === 'global-context') return { singleton: 'the global context' };
+  if (key === 'fleet-policy' || key.startsWith('fleet-policy/')) return { singleton: 'the fleet policy' };
+  if (key.startsWith('fleet-playbooks/')) return { singleton: 'the playbooks' };
   if (key === 'dev-mode') return { singleton: 'dev mode' };
   if (isCwdKey(key)) return { singleton: 'the working-directory skills' };
   if (key.startsWith('project-context/')) {

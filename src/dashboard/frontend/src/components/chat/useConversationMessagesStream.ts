@@ -8,7 +8,7 @@ import { fetchWithTimeout } from '../../lib/apiFetch';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import type { BackgroundTaskOutput, ChatMessage, CompactBoundary, ContextUsage, ConversationEvent, ConversationWindow, ProposedPlan, SubagentSummary, WorkLogEntry } from './chat-types';
 import { mergeWindowIntoCache, resumePayloadFromCache } from './conversationHistory';
-import { mergeFetchedMessages } from './messagesQuery';
+import { mergeFetchedMessages, retryHistoryRead } from './messagesQuery';
 
 export const conversationMessagesQueryKey = (name: string) => ['conversation-messages', name] as const;
 export const subagentTranscriptQueryKey = (name: string, agentId: string) => ['conversation-messages', name, 'subagent', agentId] as const;
@@ -206,7 +206,9 @@ export function useConversationMessagesStream(
 ): { enabled: boolean; receivedFirstPayload: boolean } {
   const queryClient = useQueryClient();
   const enabled = !disabled && shouldStreamConversationMessages(conversation);
-  const streamIdentity = `${enabled ? 'enabled' : 'disabled'}:${conversation.name}`;
+  // The server picks the transcript reader by the row's program at subscribe time, and a waiting
+  // conversation can still get another program (PAN-8316).
+  const streamIdentity = `${enabled ? 'enabled' : 'disabled'}:${conversation.harness ?? ''}:${conversation.name}`;
   const [firstPayloadIdentity, setFirstPayloadIdentity] = useState<string | null>(null);
   const receivedFirstPayload = firstPayloadIdentity === streamIdentity;
 
@@ -288,6 +290,7 @@ export function useSubagentTranscript(
       const fetched = await response.json() as ConversationMessagesCache & { window?: ConversationWindow };
       return mergeFetchedMessages(queryClient.getQueryData<ConversationMessagesCache>(queryKey), fetched);
     },
+    retry: retryHistoryRead,
     enabled: agentId !== null && !streaming,
   });
 }

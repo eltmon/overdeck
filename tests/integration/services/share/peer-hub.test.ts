@@ -251,6 +251,8 @@ describe('PeerHub through the share service on real workerd (PAN-4474)', () => {
       records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
       openSocket: defaultOpenSocket,
       now: () => new Date(),
+      isBotConversation: () => false,
+      prompts: { end: () => undefined, endExcept: () => undefined },
       createHub: (ctx) => {
         hub = new PeerHub(ctx, {
           createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
@@ -262,6 +264,7 @@ describe('PeerHub through the share service on real workerd (PAN-4474)', () => {
               return { stop: () => undefined };
             },
           }),
+          gate: { admit: async () => 'passed', statuses: () => [] },
           queue: {
             deliver: async () => ({ status: 200, body: {} }),
             activity: async () => ({ working: false, lastMessageId: null }),

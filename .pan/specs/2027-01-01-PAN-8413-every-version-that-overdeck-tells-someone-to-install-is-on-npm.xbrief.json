@@ -1,0 +1,798 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T15:11:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8413: every version that Overdeck tells someone to install is on npm",
+    "updated": "2027-01-01T15:12:23.950Z"
+  },
+  "plan": {
+    "id": "pan-8413",
+    "title": "Every version that Overdeck tells someone to install is on npm",
+    "status": "running",
+    "uid": "4f2fe3af-71e0-4eeb-8b2e-eec528bf1b63",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T15:11:42Z",
+    "updated": "2027-01-01T15:12:23.950Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8413",
+        "label": "PAN-8413",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bots",
+      "anywhere",
+      "release",
+      "npm"
+    ],
+    "narratives": {
+      "Problem": "For about two hours after a release commit, Overdeck's connect text, its install commands and its plugins name a version that npm does not have, and npx stops with ETARGET.",
+      "Proposal": "The server keeps npm's answer and every text uses it, cloud machines are refused before they are created, and the plugin pins move only after npm has the version.",
+      "NonGoals": "- The commands that the npm package itself prints (connector/pair.ts, connect-output.ts, dashboard-copy-reexec.ts)\n- The update manager and its dist-tag check\n- A setting for the hour or for the fallback\n- Publishing the plugins to their stores\n- Versions of other packages, such as @openai/codex on a Fly machine"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One kept answer on the server, asked by a timer",
+        "rationale": "A page, a pairing and a link then read memory, so no view waits for npm or causes a request (PRD D-1)."
+      },
+      {
+        "summary": "Same-version hosts never get an older version",
+        "rationale": "The issue lists machines.ts:19 with the texts that fall back, but an SSH host with an older version is refused again; its text says \"not on npm yet\" instead (PRD D-5)."
+      },
+      {
+        "summary": "Fly and Sprites refuse only on an answer younger than an hour",
+        "rationale": "No answer from npm is no proof that the version is missing (PRD D-6)."
+      },
+      {
+        "summary": "An image given with add-fly is not refused",
+        "rationale": "A branch image is the documented way to run an unpublished version on Fly (PRD D-7)."
+      },
+      {
+        "summary": "The plugin pins stay exact and are moved by a step after the release",
+        "rationale": "latest would make plugins download the package after every release, and a push from release.yml would leave main without a CI run (PRD D-8)."
+      },
+      {
+        "summary": "One issue instead of two",
+        "rationale": "The issue asks for the texts and the plugins together and lists tests for both (PRD D-11)."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "own-version-when-published",
+          "expected": "When npm has the server's version, the connect text names that version.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "always names a version that npm really has"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "connect-text",
+            "criterion": "connect-text.ac1"
+          }
+        },
+        {
+          "id": "older-version-when-not-published",
+          "expected": "When npm does not have it, the connect text names the newest published version that is not newer than the server.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it names the newest published one that is not newer than the server"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "connect-text",
+            "criterion": "connect-text.ac2"
+          }
+        },
+        {
+          "id": "etarget-line-when-unknown",
+          "expected": "When nothing can be found out, the text stays as it is today, plus one line that says what to do on ETARGET.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it keeps today's text and says in one line what to do on `ETARGET`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "connect-text",
+            "criterion": "connect-text.ac3"
+          }
+        },
+        {
+          "id": "npm-asked-rarely",
+          "expected": "The server asks npm at most once per hour and version, never because a page is viewed, and never again for a published version.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "at most once per hour and version, never on each view of the page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "npm-answer",
+            "criterion": "npm-answer.ac2"
+          }
+        },
+        {
+          "id": "low-data-respected",
+          "expected": "In low-data mode, no automatic question goes to npm.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "respects the low-data mode"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "npm-answer",
+            "criterion": "npm-answer.ac4"
+          }
+        },
+        {
+          "id": "cloud-refused-before-creation",
+          "expected": "Adding a Fly machine or a Sprite with an unpublished version says so before anything is created.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "before a machine is created, instead of failing afterwards"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cloud-refusal",
+            "criterion": "cloud-refusal.ac1"
+          }
+        },
+        {
+          "id": "plugins-name-published-version",
+          "expected": "At no time during a release do the plugins on main name a version that npm does not have.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The plugins on main never name a version that npm does not have"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plugin-pins",
+            "criterion": "plugin-pins.ac1"
+          }
+        },
+        {
+          "id": "release-guide-in-step",
+          "expected": "docs/RELEASING.md and the release skill describe how the plugin versions move.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep `docs/RELEASING.md` and the release skill in step with it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "release-guide",
+            "criterion": "release-guide.ac1"
+          }
+        },
+        {
+          "id": "ssh-host-keeps-same-version",
+          "expected": "An SSH host is never told to install an older version than this machine's, because Overdeck would refuse it again.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "packages/contracts/src/machines.ts:19"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "machine-commands",
+            "criterion": "machine-commands.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The issue asks for the texts and the plugin pins as one outcome and lists tests for both. Most of the files are tests, docs, or plugin files in which a script changes one version number; about 22 are production files, and most of those change by fewer than 20 lines.",
+      "integrationChecks": [
+        {
+          "interface": "environment-npm-version",
+          "owner": "connect-text",
+          "check": "BotsPage.test.tsx renders a descriptor with serverVersion 0.104.1 and npmVersion 0.104.0 and the copied text names 0.104.0."
+        },
+        {
+          "interface": "npm-versions-module",
+          "owner": "cloud-refusal",
+          "check": "The provision tests inject askNpm answers of the three states that npm-versions.test.ts proves, and only missing refuses."
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8413-every-version-that-overdeck-tells-someone-to-install-is-on-npm.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "npm-answer",
+        "title": "Keep npm's answer about the server's version and put it in the environment descriptor",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:11:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8413",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/npm-versions.ts",
+            "src/lib/__tests__/npm-versions.test.ts",
+            "packages/contracts/src/environment.ts",
+            "packages/contracts/src/machines.ts",
+            "src/dashboard/server/routes/environment.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/__tests__/environment-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/npm-versions.test.ts src/dashboard/server/__tests__/environment-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Both test files pass with the published, missing, failed, low-data and restart cases listed",
+            "The type-check ends with exit code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ],
+          "inspectionDepth": "standard",
+          "foundationFor": [
+            "connect-text",
+            "machine-commands",
+            "cloud-refusal"
+          ],
+          "interfaces": [
+            {
+              "name": "environment-npm-version",
+              "expects": "EnvironmentDescriptor.npmVersion is the version a text may name: the server's own version when npm has it, else the newest published version that is not newer; the field is absent when npm has not answered."
+            },
+            {
+              "name": "npm-versions-module",
+              "expects": "src/lib/npm-versions.ts exports versionOnNpm(version): string | null and npmAnswer(version), which read memory only, and askNpm(version, lane), which sends at most one request per hour and version and never rejects."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8413.md: add src/lib/npm-versions.ts, start its watch after the network boot, and set npmVersion in the descriptor."
+        },
+        "items": [
+          {
+            "id": "npm-answer.ac1",
+            "title": "Given npm lists the version, when the watch has asked once, then askNpm returns published, and after a restart from the cache file it sends no further request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npm-answer.ac2",
+            "title": "Given npm lists 0.104.0, 0.105.0 and 0.104.1-canary.1 but not 0.104.1, when askNpm asks about 0.104.1, then it returns missing with newest 0.104.0; a second call within the hour sends no request, and a call after the hour sends one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npm-answer.ac3",
+            "title": "Given a request fails, when askNpm is called again within the hour, then it sends nothing and versionOnNpm still returns the version found before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npm-answer.ac4",
+            "title": "Given low-data mode is on, when the watch ticks, then no request is sent; when the mode is off again, then the next tick sends one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npm-answer.ac5",
+            "title": "Given an answer is known, when GET /api/environment is read, then it returns npmVersion beside an unchanged serverVersion; given none is known, then it returns no npmVersion; in both cases it sends no request to npm.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-text",
+        "title": "Name a published version in the connect text, or add the ETARGET line",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:11:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8413",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/connectMessage.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotOutput.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/BotsPanel.tsx",
+            "src/dashboard/frontend/src/components/bots/botsFlowStore.ts",
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotsPage.test.tsx",
+            "configuration/bots.mdx",
+            "configuration/network.mdx",
+            "changelog.d/pan-8413.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/botSnippets.test.ts src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx src/components/bots/__tests__/BotsPage.test.tsx",
+            "npx vitest run tests/unit/integrations/hermes.test.ts tests/unit/integrations/openclaw.test.ts tests/unit/integrations/grok-bot.test.ts tests/unit/integrations/grok-build-readme.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three frontend test files pass with the four descriptor cases",
+            "The README tests pass without a change to a README",
+            "lint:docs reports no finding"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "environment-npm-version",
+              "expects": "EnvironmentDescriptor.npmVersion is the version a text may name: the server's own version when npm has it, else the newest published version that is not newer; the field is absent when npm has not answered."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8413.md: use npmVersion in every connect text and add the line when it is not known."
+        },
+        "items": [
+          {
+            "id": "connect-text.ac1",
+            "title": "Given a descriptor with serverVersion and npmVersion both 0.104.1, when the connect text and the connector commands are built, then both name @overdeck/core@0.104.1 and contain no ETARGET line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-text.ac2",
+            "title": "Given a descriptor with serverVersion 0.104.1 and npmVersion 0.104.0, when the connect text and the connector commands are built, then both name @overdeck/core@0.104.0 and contain no ETARGET line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-text.ac3",
+            "title": "Given a descriptor with serverVersion 0.104.1 and no npmVersion, when they are built, then both name @overdeck/core@0.104.1 and contain exactly one line that starts with \"If npm stops with ETARGET\" (after \"# \" in the commands); given no descriptor, then both name @overdeck/core@latest without that line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-text.ac4",
+            "title": "Given the Bots page and the Connect a bot dialog have a descriptor with an older npmVersion, when the text is copied, then the clipboard text names npmVersion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-text.ac5",
+            "title": "Given the docs are read, then configuration/bots.mdx names which version the text uses and what to do on ETARGET, configuration/network.mdx states that npm is not asked while Overdeck saves data, and changelog.d/pan-8413.md contains a Fixed entry for the connect text, the other machines and the plugins.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-commands",
+        "title": "Name an installable version in the SSH, link and fleet texts and in pan connect",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:11:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8413",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/npm-versions.ts",
+            "src/lib/__tests__/npm-versions.test.ts",
+            "src/dashboard/server/services/ssh-machine-service.ts",
+            "src/dashboard/server/services/__tests__/ssh-machine-service.test.ts",
+            "src/lib/anywhere/ssh/target.ts",
+            "src/lib/anywhere/ssh/__tests__/target.test.ts",
+            "src/dashboard/server/services/link-supervisor.ts",
+            "src/dashboard/server/services/__tests__/link-supervisor.test.ts",
+            "src/dashboard/server/routes/machines-fleet.ts",
+            "src/dashboard/server/routes/__tests__/machines-fleet.test.ts",
+            "src/lib/anywhere/connect-runtime.ts",
+            "packages/contracts/src/fleet-versions.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AddSshMachineDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AddSshMachineDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/FleetVersionsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/FleetVersionsPanel.test.tsx",
+            "src/cli/commands/machines.ts",
+            "tests/unit/cli/machines.test.ts",
+            "src/lib/anywhere/__tests__/connect-runtime.test.ts",
+            "cli/machines.mdx",
+            "configuration/linked-machines.mdx",
+            "docs/ANYWHERE-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/npm-versions.test.ts src/dashboard/server/services/__tests__/ssh-machine-service.test.ts src/lib/anywhere/ssh/__tests__/target.test.ts src/dashboard/server/services/__tests__/link-supervisor.test.ts src/dashboard/server/routes/__tests__/machines-fleet.test.ts src/lib/anywhere/__tests__/connect-runtime.test.ts tests/unit/cli/machines.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/AddSshMachineDialog.test.tsx src/components/Settings/anywhere/__tests__/FleetVersionsPanel.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The server and CLI test files pass with the published, missing and unknown texts",
+            "The two frontend test files pass with the message and the ETARGET line",
+            "lint:docs reports no finding"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "npm-versions-module",
+              "expects": "src/lib/npm-versions.ts exports versionOnNpm(version): string | null and npmAnswer(version), which read memory only, and askNpm(version, lane), which sends at most one request per hour and version and never rejects."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8413.md: add installSentence and use it or versionOnNpm in each text."
+        },
+        "items": [
+          {
+            "id": "machine-commands.ac1",
+            "title": "Given npm does not have this machine's version, when an SSH host has no pan or another version, then the error, the Test result in the Add an SSH machine dialog and the CLI output say \"Overdeck <version> is not on npm yet; try again after the release.\" and contains no npm install command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-commands.ac2",
+            "title": "Given npm does not have it but has an older one, when a linked machine is unsupported or predates fleet updates, then the link detail, the fleet row and pan machines versions show the install command with the older version.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-commands.ac3",
+            "title": "Given npm has not answered, when any of these texts is shown, then it names the version it names today; the link detail, the fleet panel and pan machines versions add the ETARGET line, and the copyable fleet command stays a bare command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-commands.ac4",
+            "title": "Given npm install ends with ETARGET in pan connect, then the error says that the version is not on npm yet and names the command to run after the release.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-commands.ac5",
+            "title": "Given the docs are read, then cli/machines.mdx and configuration/linked-machines.mdx state the \"not on npm yet\" answer for an SSH host and the older version for an unsupported machine.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cloud-refusal",
+        "title": "Refuse an unpublished version before a Fly machine or a Sprite is created",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:11:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8413",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/anywhere/fly/provision.ts",
+            "src/lib/anywhere/fly/__tests__/provision.test.ts",
+            "src/lib/anywhere/sprites/provision.ts",
+            "src/lib/anywhere/sprites/__tests__/provision.test.ts",
+            "cli/machines.mdx",
+            "configuration/linked-machines.mdx",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/fly/__tests__/provision.test.ts src/lib/anywhere/sprites/__tests__/provision.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both provision test files pass and show no create call in the missing case",
+            "lint:docs reports no finding"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "npm-versions-module",
+              "expects": "src/lib/npm-versions.ts exports versionOnNpm(version): string | null and npmAnswer(version), which read memory only, and askNpm(version, lane), which sends at most one request per hour and version and never rejects."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8413.md: ask npm in the foreground lane as the first step of both provisioners."
+        },
+        "items": [
+          {
+            "id": "cloud-refusal.ac1",
+            "title": "Given npm does not have this machine's version, when add-fly runs without an image, then it rejects with version-mismatch and a message that contains \"is not on npm yet; try again after the release\", and neither ensureApp nor createMachine is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cloud-refusal.ac2",
+            "title": "Given the same, when add-sprite runs, then it rejects with the same words and createSprite is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cloud-refusal.ac3",
+            "title": "Given npm does not answer, when either runs, then it creates the machine and goes on as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cloud-refusal.ac4",
+            "title": "Given the same unpublished version and an image given with the call, when add-fly runs, then it creates the machine and does not ask npm.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cloud-refusal.ac5",
+            "title": "Given the docs are read, then cli/machines.mdx, configuration/linked-machines.mdx and docs/ANYWHERE-ARCHITECTURE.md state the refusal and that --image goes around it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-pins",
+        "title": "Let the plugin pins follow npm instead of package.json",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:11:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8413",
+          "requiresInspection": false,
+          "files_scope": [
+            "integrations/shared/sync-core-pins.mjs",
+            ".github/workflows/ci.yml",
+            "src/cli/commands/release.ts",
+            "tests/unit/cli/release-core-pins.test.ts",
+            "tests/unit/integrations/sync-core-pins.test.ts",
+            "tests/unit/integrations/fake-npm-registry.ts",
+            "tests/unit/integrations/core-pin.ts",
+            "tests/unit/integrations/antigravity-readme.test.ts",
+            "tests/unit/integrations/antigravity.test.ts",
+            "tests/unit/integrations/claude-code.test.ts",
+            "tests/unit/integrations/codex.test.ts",
+            "tests/unit/integrations/grok-bot.test.ts",
+            "tests/unit/integrations/grok-build-run-mcp.test.ts",
+            "integrations/antigravity/README.md",
+            "integrations/antigravity/mcp_config.json",
+            "integrations/antigravity/plugin.json",
+            "integrations/claude-code/.claude-plugin/plugin.json",
+            "integrations/claude-code/.mcp.json",
+            "integrations/claude-code/README.md",
+            "integrations/codex/README.md",
+            "integrations/codex/mcp.json",
+            "integrations/codex/plugin.json",
+            "integrations/grok-bot/README.md",
+            "integrations/grok-build/README.md",
+            "integrations/grok-build/scripts/run-mcp.sh"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/sync-core-pins.test.ts tests/unit/cli/release-core-pins.test.ts tests/unit/integrations/antigravity-readme.test.ts tests/unit/integrations/antigravity.test.ts tests/unit/integrations/claude-code.test.ts tests/unit/integrations/codex.test.ts tests/unit/integrations/grok-bot.test.ts tests/unit/integrations/grok-build-run-mcp.test.ts",
+            "node integrations/shared/sync-core-pins.mjs --check"
+          ],
+          "expected_outputs": [
+            "The eight test files pass",
+            "The check prints one version that npm lists and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8413.md: make sync-core-pins.mjs ask npm, check it in CI, and free the tests from the root version."
+        },
+        "items": [
+          {
+            "id": "plugin-pins.ac1",
+            "title": "Given the root version is not on npm, when sync-core-pins.mjs runs without a flag, then every pin and the three stamped manifests name the newest published version that is not newer, and it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plugin-pins.ac2",
+            "title": "Given npm does not answer, when it runs without a flag, then it writes nothing and exits 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plugin-pins.ac3",
+            "title": "Given a pin that npm does not list, a pin newer than the root version, or two different pins, when it runs with --check, then it exits 1 and prints the file and the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plugin-pins.ac4",
+            "title": "Given the root version is raised to one that npm does not have, when the tests in tests/unit/integrations and release-core-pins.test.ts run, then none of them fails because a pin differs from the root version.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plugin-pins.ac5",
+            "title": "Given the integrations job runs on the pull request, when its step \"Core pins are on npm\" ends, then it exits 0 and prints the one version that all committed pins name and npm lists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-guide",
+        "title": "Describe the step that moves the plugin pins after the release",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:11:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8413",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/RELEASING.md",
+            "sync-sources/skills/pan-release/SKILL.md",
+            "integrations/README.md",
+            "integrations/antigravity/README.md",
+            "integrations/claude-code/README.md",
+            "integrations/codex/README.md",
+            "integrations/grok-build/README.md",
+            "integrations/antigravity/PUBLISHING.md",
+            "integrations/claude-code/PUBLISHING.md",
+            "integrations/codex/PUBLISHING.md",
+            "integrations/grok-build/PUBLISHING.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node integrations/shared/sync-core-pins.mjs --check"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no finding",
+            "The check exits 0 after the text changes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8413.md: update the release guide, the release skill and the plugin docs."
+        },
+        "items": [
+          {
+            "id": "release-guide.ac1",
+            "title": "Given a releaser follows docs/RELEASING.md or the pan-release skill, then each names one step after the clean install check that runs sync-core-pins.mjs, commits integrations/ and pushes main, and states what happens when it is forgotten.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-guide.ac2",
+            "title": "Given the release commit is described in either file, then the text states that the plugins keep a version that npm already has, and contains no sentence that the release stamps the new version into them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-guide.ac3",
+            "title": "Given integrations/README.md, the four plugin READMEs and the four PUBLISHING.md files are read, then each states that the pins move after npm has the version, and sync-core-pins.mjs --check exits 0 on them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "npm-answer",
+        "to": "connect-text",
+        "type": "blocks"
+      },
+      {
+        "from": "npm-answer",
+        "to": "machine-commands",
+        "type": "blocks"
+      },
+      {
+        "from": "npm-answer",
+        "to": "cloud-refusal",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-commands",
+        "to": "cloud-refusal",
+        "type": "blocks"
+      },
+      {
+        "from": "plugin-pins",
+        "to": "release-guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

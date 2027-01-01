@@ -7,9 +7,10 @@ Publishing is a separate step the operator approves (PAN-4927 D-5).
 - `grok plugin validate integrations/grok-build` must print
   `Plugin manifest is valid.`.
 - `npm view @overdeck/core@<pin> version` must print the pin in
-  `scripts/run-mcp.sh`. `pan release` stamps that pin; if it names no
-  published version yet, wait for the release to publish rather than editing
-  it by hand.
+  `scripts/run-mcp.sh`. The pin moves
+  after npm has a new version (`docs/RELEASING.md`, "Move the plugin pins"),
+  never with the release commit. If it is behind the latest release, run that
+  step rather than editing it by hand.
 - The live checks in [`docs/verification.md`](docs/verification.md) must
   pass.
 - Tag the release: `grok plugin tag integrations/grok-build [--push]`.

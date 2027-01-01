@@ -215,10 +215,13 @@ describe('timelapse share through the share service on real workerd (PAN-6708)',
       records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
       openSocket: defaultOpenSocket,
       now: () => new Date(),
+      isBotConversation: () => false,
+      prompts: { end: () => undefined, endExcept: () => undefined },
       createHub: (ctx) => {
         hub = new PeerHub(ctx, {
           createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
           bridge: { attach: async () => () => undefined, expectAuthor: () => () => undefined, close: () => undefined },
+          gate: { admit: async () => 'passed', statuses: () => [] },
           queue: {
             deliver: async () => {
               throw new Error('timelapse shares take no prompts');

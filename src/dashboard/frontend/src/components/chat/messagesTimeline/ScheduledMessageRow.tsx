@@ -1,8 +1,9 @@
 /**
  * PAN-4641 WI-12: a message the server holds until the conversation's usage
- * limit resets, shown at the end of the timeline as a dimmed user bubble with
- * its expected send time. A pending row can be edited or cancelled; a failed
+ * limit resets, shown at the end of the timeline as a user bubble with a
+ * dashed edge and its expected send time. A pending row can be edited or cancelled; a failed
  * or unconfirmed row can only be dismissed; a row being sent has no actions.
+ * A message that waits for its conversation to start is the same kind of row (PAN-8169).
  */
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -49,7 +50,7 @@ export function ScheduledMessageRow({ message, scheduled, cwd, issueId }: {
 
   return (
     <div className={styles.userMessageRow}>
-      <div className={styles.userMessageBubble} style={{ opacity: 0.6 }} title="Queued on the server: sends when the usage limit resets.">
+      <div className={`${styles.userMessageBubble} ${styles.waitingMessageBubble}`} title={scheduled.resetSource === 'start' ? 'Kept on the server: sent when the conversation starts.' : 'Queued on the server: sends when the usage limit resets.'}>
         {draft === null ? (
           <div className={styles.userMessageText}><ChatMarkdown text={message.text} cwd={cwd} issueId={issueId} /></div>
         ) : (
@@ -61,7 +62,7 @@ export function ScheduledMessageRow({ message, scheduled, cwd, issueId }: {
             style={{ width: '100%', resize: 'vertical', font: 'inherit' }}
           />
         )}
-        <span className={styles.messageTimestamp}>
+        <span className={styles.waitingMessageStatus}>
           {scheduledSendLabel(scheduled, new Date())}
           {draft !== null ? (
             <>

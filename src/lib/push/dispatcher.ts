@@ -7,6 +7,9 @@
  *   unique toolUseIds, so one already active under another subject (a
  *   conversation seen both as an enrichment agent and as a feed row) is not
  *   sent twice. `perm:` keys are per subject.
+ * - PAN-8246 waves: a pending key whose item brings a new `wave` notifies again under
+ *   the same tag, so the new notification replaces the old one. The entry before it
+ *   is resolved in the history. An item without a wave changes nothing.
  * - Startup priming: an item asked more than 60 s before the dispatcher
  *   started is recorded silently, so a restart never replays old questions.
  * - Edge notifications dedup by tag for 24 h (at most 500 tags).
@@ -66,7 +69,7 @@ export interface NeedsYouDispatcher {
   trackedIds(): ReadonlySet<string>;
   /** PAN-5111: true when `key` is pending for `subject` now (any subject for `auq:`/`plan:`). */
   isPending(subject: string, key: string): boolean;
-  /** PAN-5111: true when any tracked entry belongs to a `conv:` subject. */
+  /** PAN-5111: true when any tracked entry belongs to a subject of the 5 s scan: `conv:` or `question:` (PAN-8359). */
   tracksConversations(): boolean;
   dispose(): void;
 }
@@ -87,6 +90,10 @@ interface ScheduledResolution {
 
 function isGloballyUniqueKey(key: string): boolean {
   return key.startsWith('auq:') || key.startsWith('plan:');
+}
+
+function isScanned(subject: string): boolean {
+  return subject.startsWith('conv:') || subject.startsWith('question:') || subject === 'managed-bots';
 }
 
 function errorMessage(error: unknown): string {
@@ -124,6 +131,8 @@ export function createNeedsYouDispatcher(deps: {
   const startedAt = deps.startedAt ?? now();
   const subjectKeys = new Map<string, Set<string>>();
   const keyOwners = new Map<string, Set<string>>();
+  /** trackKey → the last wave of a pending key. */
+  const waves = new Map<string, string>();
   const edgeTags = new Map<string, number>();
   let windowSends: number[] = [];
   let pendingSummary = 0;
@@ -303,12 +312,15 @@ export function createNeedsYouDispatcher(deps: {
         let includePreview: boolean | null = null;
 
         for (const item of notify ? items : []) {
-          if (previous.has(item.key)) continue;
+          const tk = trackKey(subject, item.key);
+          const isKnown = previous.has(item.key);
+          const isNewWave = item.wave !== undefined && item.wave !== waves.get(tk);
+          if (item.wave !== undefined) waves.set(tk, item.wave);
+          if (isKnown && !isNewWave) continue;
           const owners = keyOwners.get(item.key);
           const activeElsewhere = isGloballyUniqueKey(item.key) && owners !== undefined && owners.size > 0;
           if (activeElsewhere) continue;
-          const tk = trackKey(subject, item.key);
-          if (primed(item)) {
+          if (!isKnown && primed(item)) {
             // D-8: re-adopt the open history entry this key was pushed under before a restart.
             if (tracked.has(tk)) continue;
             const open = deps.history?.openEntryIdFor(subject, item.key) ?? null;
@@ -322,6 +334,7 @@ export function createNeedsYouDispatcher(deps: {
           const id = dispatch(toNotification(item, { includePreview, now: new Date(now()).toISOString() }), subject);
           if (id === null) continue;
           const t = now();
+          if (isKnown) scheduleResolve(tk);
           // D-7: a re-push of the same key closes the earlier entry's answer window.
           for (const pending of scheduled.values()) {
             if (pending.tk === tk) pending.windowEnd = Math.min(pending.windowEnd, t);
@@ -331,6 +344,7 @@ export function createNeedsYouDispatcher(deps: {
 
         for (const key of previous) {
           if (next.has(key)) continue;
+          waves.delete(trackKey(subject, key));
           const owners = keyOwners.get(key);
           owners?.delete(subject);
           if (owners?.size === 0) keyOwners.delete(key);
@@ -402,8 +416,8 @@ export function createNeedsYouDispatcher(deps: {
     },
 
     tracksConversations() {
-      for (const entry of tracked.values()) if (entry.subject.startsWith('conv:')) return true;
-      for (const pending of scheduled.values()) if (pending.entry.subject.startsWith('conv:')) return true;
+      for (const entry of tracked.values()) if (isScanned(entry.subject)) return true;
+      for (const pending of scheduled.values()) if (isScanned(pending.entry.subject)) return true;
       return false;
     },
 

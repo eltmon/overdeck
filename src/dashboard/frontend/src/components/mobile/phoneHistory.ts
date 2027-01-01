@@ -138,6 +138,12 @@ export function pushPhonePath(path: string): void {
   announce();
 }
 
+/** Shows `path` in the place of the page on screen: Back does not come here again. */
+export function replacePhonePath(path: string): void {
+  window.history.replaceState(window.history.state, '', path);
+  announce();
+}
+
 /** Opens a tab where it was left, or at `root` when it is open already or was not open yet. */
 export function openPhoneTab(tab: PhoneTab, root: string): void {
   if (!current) {

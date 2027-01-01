@@ -47,15 +47,15 @@ import { getInternalToken } from '../../../lib/internal-token.js';
 import { createFetchDashboardApi, type DashboardApi } from '../../../lib/mcp/dashboard-api.js';
 import { isVersionProbe, mcpHeaderPresence, mcpRequestShape, refusalReason, rpcErrorCodeOf } from '../../../lib/mcp/mcp-refusal.js';
 import { gatewayBindingRefused } from '../../../lib/mcp/public-mcp.js';
-import { createOverdeckMcpServer, hasAgentId } from '../../../lib/mcp/server.js';
+import { createOverdeckMcpServer, hasAgentId, type McpToolContext } from '../../../lib/mcp/server.js';
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../../../lib/telemetry/mcp.js';
 import { mcpAuthForToken } from '../../../lib/telemetry/mcp-classify.js';
 import { jsonResponse } from '../http-helpers.js';
-import { isolatedCallerOf } from '../isolated-agent-fence.js';
+import { isolatedCallerOf, managedBotCallerOf } from '../isolated-agent-fence.js';
 import { noteMcpRefusal, type McpRefusalNote } from '../mcp-refusal-note.js';
 import { publicIngressOf } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
-import { credentialScopes, dashboardDeviceTokenFromHeaders, resolveDashboardCredential } from './dashboard-auth.js';
+import { credentialScopes, dashboardDeviceTokenFromHeaders, type DashboardCredential, resolveDashboardCredential } from './dashboard-auth.js';
 import { issuerFor } from './mcp-oauth.js';
 import { getHeaderFromMap, validateOriginHeaders, type HeaderMap } from './origin-validation.js';
 
@@ -86,14 +86,22 @@ function headersOf(request: HttpServerRequest.HttpServerRequest): Headers {
   return headers;
 }
 
+/** What decides which tools a token sees. `POST /api/self/mcp-tools` asks it too, so both answer the same list. */
+export function mcpCallerOf(credential: Extract<DashboardCredential, { kind: 'token' }>): Omit<McpToolContext, 'api'> {
+  return {
+    scopes: credential.scopes,
+    isAgent: hasAgentId(credential),
+    isolated: isolatedCallerOf(credential) !== null,
+    isBot: Boolean(credential.oauthClientId),
+    isManagedBot: managedBotCallerOf(credential) !== null,
+  };
+}
+
 /** Serve one stateless MCP request: a fresh server and transport, closed after the response body is read. */
 async function serveMcpRequest(
   deps: McpRouteDeps,
   token: string,
-  scopes: readonly string[],
-  isAgent: boolean,
-  isolated: boolean,
-  isBot: boolean,
+  caller: Omit<McpToolContext, 'api'>,
   headers: Headers,
   body: string,
   label: McpUsageLabel,
@@ -108,7 +116,7 @@ async function serveMcpRequest(
     // An unparsable body is the transport's to refuse; telemetry skips it.
   }
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  const server = createOverdeckMcpServer({ api: deps.makeApi(token), scopes, isAgent, isolated, isBot }, undefined, { label, telemetry: usage });
+  const server = createOverdeckMcpServer({ api: deps.makeApi(token), ...caller }, undefined, { label, telemetry: usage });
   // Set before connect, so the server's own handler wraps it rather than replacing it.
   let sdkError: string | undefined;
   transport.onerror = (error) => {
@@ -191,8 +199,7 @@ export function makeMcpRouteLayer(deps: McpRouteDeps) {
       };
       const body = yield* request.text;
       const origin: McpRequestOrigin = { ingress: ingress ?? 'local', clientId: credential.oauthClientId ?? null };
-      const isolated = isolatedCallerOf(credential) !== null;
-      return yield* Effect.promise(() => serveMcpRequest(deps, token, credential.scopes, hasAgentId(credential), isolated, Boolean(credential.oauthClientId), headersOf(request), body, label, origin, (note) => noteMcpRefusal(request, note)));
+      return yield* Effect.promise(() => serveMcpRequest(deps, token, mcpCallerOf(credential), headersOf(request), body, label, origin, (note) => noteMcpRefusal(request, note)));
     })),
   );
 

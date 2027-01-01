@@ -26,6 +26,7 @@ import { loadConfigSync } from '../../lib/config.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { requireIssueHome } from '../../lib/issue-home.js';
 import { issueProjectConfig } from '../../lib/issue-project-path.js';
+import { splitWorkflowRefusal } from '../../lib/projects/plan-place.js';
 import {
   loadWorkspaceMetadata,
   saveWorkspaceMetadata,
@@ -626,6 +627,13 @@ export async function migrateWorkspace(
   // Validate options
   if (options.toRemote && options.toLocal) {
     console.error(chalk.red('Error: Cannot specify both --to-remote and --to-local'));
+    return exitCli(1);
+  }
+
+  // PAN-8090: a migration commits everything and pushes it, the plan included.
+  const splitRefusal = splitWorkflowRefusal(issueId);
+  if (splitRefusal) {
+    console.error(chalk.red(splitRefusal));
     return exitCli(1);
   }
 

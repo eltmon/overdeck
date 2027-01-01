@@ -32,7 +32,7 @@ const MATCHES_SHOWN = 50;
 const NOBODY_YET = 'Nobody to choose from yet. Add Overdeck to a Google Chat space and mention it there, then open this again.';
 
 /** What a list that was cut off says; for Slack the CLI can add a person the list leaves out. */
-function truncatedText(provider: string, place: string | null): string {
+export function truncatedText(provider: string, place: string | null): string {
   if (provider === 'google-chat' && place !== null) return 'Showing only some of the people of this space.';
   if (provider === 'google-chat') {
     return 'Showing only some of the people, from the spaces where Overdeck was used last. For somebody else, mention Overdeck in a space with them, then open this again.';
@@ -49,7 +49,7 @@ export function membersQueryKey(provider: string, workspaceId: string, place: st
   return ['anywhere-integration-members', provider, workspaceId, place] as const;
 }
 
-async function loadMembers(provider: string, workspaceId: string, place: string | null): Promise<IntegrationMembersResponse> {
+export async function loadMembers(provider: string, workspaceId: string, place: string | null): Promise<IntegrationMembersResponse> {
   const result = await fetchMembers(provider, workspaceId, place);
   if (isOk(result)) return result.body;
   const message = apiError(result);
@@ -57,7 +57,7 @@ async function loadMembers(provider: string, workspaceId: string, place: string 
   throw new Error(message);
 }
 
-function matches(member: IntegrationMember, filter: string): boolean {
+export function matches(member: IntegrationMember, filter: string): boolean {
   const needle = filter.trim().toLowerCase();
   if (needle === '') return true;
   return member.name.toLowerCase().includes(needle) || member.displayName.toLowerCase().includes(needle);

@@ -13,6 +13,7 @@ const dirs = vi.hoisted(() => ({
 
 vi.mock('../../../src/lib/paths.js', () => ({
   OVERDECK_HOME: dirs.overdeck,
+  getOverdeckHome: () => dirs.overdeck,
   SKILLS_DIR: join(dirs.overdeck, 'skills'),
   COMMANDS_DIR: join(dirs.overdeck, 'commands'),
   AGENTS_DIR: join(dirs.overdeck, 'agents'),
@@ -123,6 +124,22 @@ describe('isStartupSyncNeeded', () => {
     write(join(projectPath, '.pan', 'context', 'project.md'), '# project changed\n');
     const result = isStartupSyncNeeded();
     expect(result.needed).toBe(true);
+  });
+
+  it('returns needed when a fleet policy changes', async () => {
+    const projectPath = join(dirs.base, 'project-a');
+    const policies = [join(dirs.overdeck, 'context', 'fleet.yaml'), join(projectPath, '.overdeck', 'context', 'fleet.yaml')];
+    mkdirSync(join(projectPath, '.overdeck', 'context'), { recursive: true });
+    for (const policy of policies) write(policy, 'version: 1\n');
+    dirs.projects = [{ key: 'project-a', config: { path: projectPath, name: 'project-a' } }];
+
+    const { isStartupSyncNeeded, writeSyncManifest } = await import('../../../src/lib/sync.js');
+    for (const policy of policies) {
+      writeSyncManifest();
+      expect(isStartupSyncNeeded().needed).toBe(false);
+      write(policy, 'version: 1\nroutes: {}\n');
+      expect(isStartupSyncNeeded().needed).toBe(true);
+    }
   });
 
   it('returns needed when a project-local skill changes', async () => {

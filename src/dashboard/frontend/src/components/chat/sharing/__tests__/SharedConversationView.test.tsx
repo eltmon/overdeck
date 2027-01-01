@@ -77,6 +77,7 @@ function props(overrides: Partial<SharedJoin> = {}): SharedJoin & { code: string
     view: null,
     apiError: null,
     peerPhase: 'waiting',
+    connectedOnce: false,
     messages: [],
     hasHistory: false,
     scope: null,
@@ -88,6 +89,7 @@ function props(overrides: Partial<SharedJoin> = {}): SharedJoin & { code: string
     setMyDraft: vi.fn(),
     submitPrompt: vi.fn(),
     submitStatus: null,
+    prompts: [],
     draftSentNotice: false,
     selfGithubId: null,
     isController: false,
@@ -187,12 +189,21 @@ describe('SharedConversationView (PAN-4475 WI-9)', () => {
   });
 
   it('peer lost while admitted: the lost banner with Reconnect and Leave', () => {
-    const p = live('admitted', { peerPhase: 'lost', messages: MESSAGES, hasHistory: true });
+    const p = live('admitted', { peerPhase: 'lost', connectedOnce: true, messages: MESSAGES, hasHistory: true });
     render(<SharedConversationView {...p} />);
     expect(screen.getByText('Connection to the host was lost.')).toBeTruthy();
     fireEvent.click(button('Reconnect'));
     expect(p.reconnect).toHaveBeenCalledTimes(1);
     expect(button('Leave')).toBeTruthy();
+  });
+
+  it('peer lost before it was ever connected: no direct connection, the reason and Reconnect (PAN-8155)', () => {
+    const p = live('admitted', { peerPhase: 'lost' });
+    render(<SharedConversationView {...p} />);
+    expect(screen.getByText('No direct connection to the host. A firewall or a strict network can block it. Try another network, then reconnect.')).toBeTruthy();
+    expect(screen.queryByText('Connection to the host was lost.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    expect(p.reconnect).toHaveBeenCalledOnce();
   });
 
   it('reconnecting with history keeps the timeline under "Reconnecting to the share service…" and shows Leave', () => {
@@ -420,6 +431,20 @@ describe('SharedConversationView composer (PAN-4476 WI-13)', () => {
     expect(screen.getByText('Queued (#3)')).toBeTruthy();
   });
 
+  it('lists what became of the prompts as plain text, and says nothing twice (PAN-7885)', () => {
+    render(<SharedConversationView {...connected({
+      prompts: [
+        { clientId: 'c2', state: 'waits', text: 'It waits for ed.', excerpt: '<b>Run</b> the tests' },
+        { clientId: 'c1', state: 'ended', text: 'Ed declined your message.', excerpt: 'Delete it' },
+      ],
+    }, true)} />);
+    const list = screen.getByRole('status', { name: 'Your prompts' });
+    expect([...list.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
+      '"<b>Run</b> the tests"It waits for ed.', '"Delete it"Ed declined your message.',
+    ]);
+    expect(screen.queryByText(/^(Queued|Sent)/)).toBeNull();
+  });
+
   it('a lobby view renders no textarea', () => {
     render(<SharedConversationView {...props({ view: view('lobby'), messages: MESSAGES, hasHistory: true })} />);
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -458,6 +483,13 @@ describe('SharedConversationView controller (PAN-4478 WI-9)', () => {
     expect(screen.queryByRole('button', { name: /@alice/ })).toBeNull();
     fireEvent.click(button('Admit @bob'));
     expect(sendCommand).toHaveBeenCalledWith({ type: 'admit', githubId: 200 });
+  });
+
+  it.each([[null, null], [0, 'Queued'], [2, 'Queued (#2)']])('after a send with position %s it shows %s beside the button', async (position, shown) => {
+    const sendControllerPrompt = vi.fn(async () => position);
+    render(<SharedConversationView {...controller({ myDraft: 'Run it', sendControllerPrompt })} />);
+    await act(async () => { fireEvent.click(button('Send prompt')); });
+    expect(screen.queryByText(/^Queued/)?.textContent ?? null).toBe(shown);
   });
 
   it('Hand control back sends set-controller with the host\'s id', () => {

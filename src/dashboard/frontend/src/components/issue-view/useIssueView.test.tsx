@@ -86,6 +86,8 @@ function makeDerived(state: DerivedIssueStateName, overrides: Partial<DerivedIss
 
 const GREEN_PR = { url: 'https://example.test/pr/2499', number: 2499, reviewState: 'approved', checks: 'green' as const, mergeable: true };
 
+const STOPPED_WORK_AGENT = { 'agent-pan-2499': makeAgent({ id: 'agent-pan-2499', role: 'work', status: 'stopped' }) };
+
 describe('buildIssueViewModel', () => {
   it('exports the canonical issue-view derivations from the component family', () => {
     expect(isAgentRunning).toBeTypeOf('function');
@@ -282,7 +284,7 @@ describe('buildIssueViewModel', () => {
     const model = buildIssueViewModel(
       'PAN-2499', undefined, undefined, undefined,
       makeDerived('closed', { pr: { ...GREEN_PR, mergeable: null, merged: true } }),
-      undefined, undefined, makeActivity(sessions), {},
+      undefined, undefined, makeActivity(sessions), STOPPED_WORK_AGENT,
     );
     expect(model.ship.status).toBe('merged');
     expect(model.ship.blockerReason).toBeUndefined();
@@ -299,7 +301,8 @@ describe('buildIssueViewModel', () => {
   it('asks to recover a stopped work agent, but not before the state is known, and never for a lint run (PAN-7324)', () => {
     const kinds = (type: 'work' | 'lint', derived: DerivedIssueState | undefined) => buildIssueViewModel(
       'PAN-2499', undefined, undefined, undefined, derived, undefined, undefined,
-      makeActivity([makeSession({ type, sessionId: type === 'work' ? 'agent-pan-2499' : 'lint-pan-2499', status: 'stopped', presence: 'ended' })]), {},
+      makeActivity([makeSession({ type, sessionId: type === 'work' ? 'agent-pan-2499' : 'lint-pan-2499', status: 'stopped', presence: 'ended' })]),
+      type === 'work' ? STOPPED_WORK_AGENT : {},
     ).operator.needsYouItems.map((item) => item.kind);
     expect(kinds('work', makeDerived('working'))).toEqual(['stopped']);
     expect(kinds('work', undefined)).toEqual([]);
@@ -314,7 +317,7 @@ describe('buildIssueViewModel', () => {
     const model = buildIssueViewModel(
       'PAN-2499', undefined, undefined, undefined,
       makeDerived('closed'),
-      undefined, undefined, makeActivity(sessions), {},
+      undefined, undefined, makeActivity(sessions), STOPPED_WORK_AGENT,
     );
     expect(model.ship.status).toBe('closed');
     expect(model.pipeline.ship.done).toBe(false);
@@ -401,12 +404,12 @@ describe('buildIssueViewModel', () => {
       undefined,
       undefined,
       makeActivity(sessions),
-      {},
+      STOPPED_WORK_AGENT,
     );
     expect(model.operator.needsYou?.kind).toBe('stopped');
-    expect(model.operator.needsYou?.sessionId).toBe('agent-pan-2499-slot-2');
+    expect(model.operator.needsYou?.sessionId).toBe('agent-pan-2499');
     expect(model.operator.needsYouItems).toEqual([
-      { kind: 'stopped', sessionId: 'agent-pan-2499-slot-2' },
+      { kind: 'stopped', sessionId: 'agent-pan-2499' },
     ]);
   });
 
@@ -421,7 +424,7 @@ describe('buildIssueViewModel', () => {
       undefined,
       undefined,
       makeActivity(sessions),
-      {},
+      STOPPED_WORK_AGENT,
     );
     expect(model.operator.needsYou?.kind).toBe('ready_for_merge');
     expect(model.operator.needsYouItems.map((item) => item.kind)).toEqual([
@@ -532,6 +535,67 @@ describe('buildIssueViewModel', () => {
     const model = buildIssueViewModel('PAN-2499', undefined, undefined, undefined, undefined, undefined, undefined, activity, {});
     expect(model.activity.sections).toHaveLength(1);
     expect(model.activity.sections[0]!.sessionId).toBe('agent-pan-2499-slot-2');
+  });
+});
+
+describe('the needs that come from the store (PAN-8092)', () => {
+  const needs = (
+    agents: AgentSnapshot[],
+    { sections = [], panes = [] }: { sections?: SessionNode[]; panes?: BackendPane[] } = {},
+  ) => buildIssueViewModel(
+    'PAN-2499', undefined, undefined, undefined, makeDerived('working'), undefined, undefined,
+    makeActivity(sections), Object.fromEntries(agents.map((agent) => [agent.id, agent])), undefined, panes,
+  ).operator.needsYouItems;
+
+  const stopped = makeAgent({ id: 'agent-pan-2499', role: 'work', status: 'stopped' });
+  const pane = (state: BackendPane['state']): BackendPane => ({
+    terminalId: terminalHandle('w1:p1'),
+    id: 'w1:p1',
+    agentId: 'agent-pan-2499',
+    issue: 'PAN-2499',
+    role: 'work',
+    state,
+  }) as BackendPane;
+
+  it('has a stopped work agent without any activity', () => {
+    expect(needs([stopped])).toEqual([{ kind: 'stopped', sessionId: 'agent-pan-2499' }]);
+  });
+
+  it('has a stopped strike agent', () => {
+    expect(needs([makeAgent({ id: 'strike-pan-2499', role: 'strike', status: 'error' })]))
+      .toEqual([{ kind: 'stopped', sessionId: 'strike-pan-2499' }]);
+  });
+
+  it('does not let a session that says running take the need away', () => {
+    const running = makeSession({ type: 'work', sessionId: 'agent-pan-2499', status: 'running', presence: 'active' });
+    expect(needs([stopped], { sections: [running] })).toEqual([{ kind: 'stopped', sessionId: 'agent-pan-2499' }]);
+  });
+
+  it('keeps the need beside a pane that has exited', () => {
+    expect(needs([stopped], { panes: [pane('exited')] })).toEqual([{ kind: 'stopped', sessionId: 'agent-pan-2499' }]);
+  });
+
+  it('has none with a live pane, an unknown status, a planning agent or a stopped slot', () => {
+    expect(needs([stopped], { panes: [pane('idle')] })).toEqual([]);
+    expect(needs([makeAgent({ id: 'agent-pan-2499', role: 'work', status: 'unknown' })])).toEqual([]);
+    expect(needs([makeAgent({ id: 'agent-pan-2499', role: 'plan', status: 'stopped' })])).toEqual([]);
+    expect(needs([makeAgent({ id: 'agent-pan-2499-slot-2', role: 'work', status: 'stopped' })])).toEqual([]);
+  });
+
+  it('has one need for a waiting reviewer, without its session and with it', () => {
+    const reviewer = makeAgent({
+      id: 'agent-pan-2499-review',
+      role: 'review',
+      pendingAskUserQuestion: { toolUseId: 't1', askedAt: '2026-12-31T00:00:00.000Z', questions: [{ question: 'Which?', options: [] }] },
+    });
+    const session = makeSession({ type: 'review', sessionId: 'agent-pan-2499-review' });
+    const one = [{ kind: 'awaiting_input', sessionId: 'agent-pan-2499-review', prompt: 'Which?' }];
+    expect(needs([reviewer])).toEqual(one);
+    expect(needs([reviewer], { sections: [session] })).toEqual(one);
+  });
+
+  it('leaves out an agent of another issue', () => {
+    expect(needs([makeAgent({ id: 'agent-pan-1', issueId: 'PAN-1', hasPendingQuestion: true })])).toEqual([]);
   });
 });
 

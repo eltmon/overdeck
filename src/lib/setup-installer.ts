@@ -12,13 +12,18 @@
  * - `socat` is the managed build agent isolation uses on Linux (PAN-6073).
  * - `claude`, `codex`, `pi` and `opencode` come from npm, only when the user presses the button
  *   (`coding-agent-install.ts`).
+ * - `agy` is Google's program for a Google account, from Google's own release (`antigravity-install.ts`).
+ *
+ * On Windows (PAN-8131) the first start gets Node.js, Git and Herdr, and Herdr waits for Git, because its
+ * server needs Git Bash. `gh`, Claude Code and Antigravity work there too; the other targets have no build.
  *
  * Nothing here runs `sudo`, Homebrew or `curl`. A job starts from a button (`button`) or when the
  * dashboard starts (`boot`, only when `automaticInstallAllowed`). Without a network a job waits and
  * tries again by itself; every other failure ends it, and the page offers Try again.
  */
 import { isPeerDashboardProcess } from './boot-gates.js';
-import { CODING_AGENT_PACKAGES, installCodingAgent, type InstallableCodingAgent } from './coding-agent-install.js';
+import { installAntigravity } from './antigravity-install.js';
+import { CODING_AGENT_PACKAGES, installCodingAgent, installedHarnessProgram, type InstallableCodingAgent } from './coding-agent-install.js';
 import { ensureHerdr, isHerdrSetupSkipped } from './herdr-setup/ensure.js';
 import { installHerdrBinary } from './herdr-setup/binary.js';
 import { ensureSocatInstalled } from './isolation-prereqs/socat.js';
@@ -28,7 +33,7 @@ import { isConnectionFailure } from './network/failure.js';
 import { setupOutputTracker } from './piped-run.js';
 import { DEFAULT_HERDR_SESSION_NAME, probeHerdrAvailability } from './terminal-backends/select.js';
 
-export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode'] as const;
+export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy'] as const;
 export type SetupInstallTarget = (typeof SETUP_INSTALL_TARGETS)[number];
 export type SetupInstallTrigger = 'button' | 'boot';
 /** Why Overdeck cannot install a target on this machine. */
@@ -99,10 +104,12 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
   const waiters = record<(() => void)[]>(() => []);
   let starting = true;
 
-  const blockOf = (target: SetupInstallTarget): SetupInstallBlock | null => {
-    const supported = deps.platform === 'linux' || (deps.platform === 'darwin' && target !== 'socat');
-    return supported ? null : 'unsupported-platform';
+  const isSupported = (target: SetupInstallTarget): boolean => {
+    // The npm packages of the other agents bring no .exe that Overdeck could start (PAN-8132).
+    if (deps.platform === 'win32') return ['tools', 'herdr', 'gh', 'claude', 'agy'].includes(target);
+    return deps.platform === 'linux' || (deps.platform === 'darwin' && target !== 'socat');
   };
+  const blockOf = (target: SetupInstallTarget): SetupInstallBlock | null => (isSupported(target) ? null : 'unsupported-platform');
 
   const status = (target: SetupInstallTarget): SetupInstallStatus => ({ block: blockOf(target), job: jobs[target] });
 
@@ -193,7 +200,9 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
   };
 }
 
-async function installHerdr(): Promise<void> {
+async function installHerdr(managed: ManagedToolDeps): Promise<void> {
+  // Joins the running install of `tools`. Without Git Bash no Herdr server starts.
+  if (platformOf(managed) === 'win32') await installManaged(['git'], managed);
   // The report holds only text, and `isConnectionFailure` needs the error itself.
   let downloadError: unknown;
   const installBinary = () => installHerdrBinary().catch((error: unknown) => {
@@ -210,13 +219,17 @@ async function installHerdr(): Promise<void> {
 
 /** The tools every conversation needs, whatever the coding agent. */
 const FIRST_START_TOOLS: readonly InstallableTool[] = ['node', 'git', 'tmux'];
+const WINDOWS_FIRST_START_TOOLS: readonly InstallableTool[] = ['node', 'git'];
+const platformOf = (managed: ManagedToolDeps): NodeJS.Platform => managed.platform ?? process.platform;
+const firstStartTools = (managed: ManagedToolDeps): readonly InstallableTool[] =>
+  (platformOf(managed) === 'win32' ? WINDOWS_FIRST_START_TOOLS : FIRST_START_TOOLS);
 /** Got with a button or a feature. A start only checks whether the user has their own by now. */
 const LATER_TOOLS: readonly InstallableTool[] = ['gh', 'glab', 'mkcert', 'ttyd'];
 
 /** The job of every start. */
 async function installFirstStartTools(deps: ManagedToolDeps): Promise<void> {
   await repairToolLinks(LATER_TOOLS, deps).catch((error: unknown) => console.warn('[setup] Could not check the links in tools/bin:', error));
-  await installManaged(FIRST_START_TOOLS, deps);
+  await installManaged(firstStartTools(deps), deps);
 }
 
 /** Gets all of them, also when one fails; then names what failed. */
@@ -239,7 +252,7 @@ async function installSocat(): Promise<void> {
 export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): SetupInstallerDeps['run'] {
   return {
     tools: () => installFirstStartTools(managed),
-    herdr: installHerdr,
+    herdr: () => installHerdr(managed),
     tmux: () => installManaged(['tmux'], managed),
     gh: () => installManaged(['gh'], managed),
     socat: installSocat,
@@ -247,6 +260,7 @@ export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): Setup
     codex: (onLine) => installCodingAgent('codex', onLine),
     pi: (onLine) => installCodingAgent('pi', onLine),
     opencode: (onLine) => installCodingAgent('opencode', onLine),
+    agy: async (onLine) => void await installAntigravity(onLine),
   };
 }
 
@@ -256,11 +270,16 @@ const isCodingAgent = (target: SetupInstallTarget): target is InstallableCodingA
 export async function setupInstallMissing(target: SetupInstallTarget, managed: ManagedToolDeps = {}): Promise<SetupInstallMissing | null> {
   if (target === 'socat' || isCodingAgent(target)) return null;
   if (target === 'herdr') {
-    const asset = managedToolAsset(MANAGED_TOOLS.herdr);
+    const asset = managedToolAsset(MANAGED_TOOLS.herdr, managed.platform, managed.arch);
     if (!asset || (await probeHerdrAvailability()).binary !== null) return null;
     return { names: [MANAGED_TOOLS.herdr.label], bytes: asset.bytes };
   }
-  const { missing, bytes } = await planManagedTools(target === 'tools' ? FIRST_START_TOOLS : [target], managed);
+  if (target === 'agy') {
+    const asset = managedToolAsset(MANAGED_TOOLS.agy, managed.platform, managed.arch);
+    if (!asset || await installedHarnessProgram('antigravity') !== null) return null;
+    return { names: [MANAGED_TOOLS.agy.label], bytes: asset.bytes };
+  }
+  const { missing, bytes } = await planManagedTools(target === 'tools' ? firstStartTools(managed) : [target], managed);
   return missing.length === 0 ? null : { names: missing.map((tool) => MANAGED_TOOLS[tool].label), bytes };
 }
 

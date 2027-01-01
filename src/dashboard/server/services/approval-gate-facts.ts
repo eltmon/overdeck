@@ -5,6 +5,7 @@
  */
 import type { MessageTarget, ToApproveTarget } from '@overdeck/contracts';
 
+import { listActiveRecordsOfKind } from '../../../lib/access-tokens.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { normalizeAgentId } from '../../../lib/agents/identity.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
@@ -14,9 +15,13 @@ import { usageProviderOf } from '../../../lib/plan-usage/provider-order.js';
 import { getProjectSync } from '../../../lib/projects.js';
 import { getProviderForModel } from '../../../lib/providers.js';
 import { getDefaultConversationModelApi } from '../../../lib/settings-api.js';
+import { readShareRecords } from '../../../lib/sharing/share-record.js';
 import { type JiraTriggerTarget, listTriggers } from '../../../lib/triggers/store.js';
 import { cachedIssueTitle } from './cached-issue-title.js';
 import { lastKnownOwnerId } from './gate-owners.js';
+import { getManagedBotChat } from '../../../lib/overdeck/managed-bot-chat-records.js';
+import { listManagedBotMessengerPeople, listManagedBotMessengers } from '../../../lib/overdeck/managed-bot-messenger-records.js';
+import { getManagedBot } from '../../../lib/overdeck/managed-bot-records.js';
 import { currentIntegrationInstalls } from './integration-installs.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { getPlanUsageSnapshot } from './plan-usage-service.js';
@@ -24,6 +29,8 @@ import { getPlanUsageSnapshot } from './plan-usage-service.js';
 /** The model that will read the message: the running one, else the default of what starts. */
 function modelOf(target: MessageTarget): string | null {
   try {
+    // A chat keeps the model it began with.
+    if (target.bot) return ((target.bot.chat ? getManagedBotChat(target.bot.chat) : null) ?? getManagedBot(target.bot.id))?.runtime.model ?? null;
     if (target.issueId !== null) {
       return getAgentState(normalizeAgentId(target.issueId))?.model ?? resolveModel('work', undefined, loadConfigSync().config);
     }
@@ -88,13 +95,27 @@ async function jiraOwnerId({ projectKey }: JiraTriggerTarget): Promise<string | 
   }
 }
 
+/** A guest can write in a shared conversation. Nobody writes in a shared timelapse. */
+async function guestsCanWrite(): Promise<boolean> {
+  try {
+    return Object.values(await readShareRecords()).some(({ scopeKind }) => scopeKind !== 'timelapse');
+  } catch {
+    // A file that cannot be read must not hide the messages that wait.
+    return true;
+  }
+}
+
 /**
- * Somebody else is on the list of a connected service (PAN-7892 D-8). GitHub has no list: whoever can write in
- * the repository can ask, so there the first request that waits shows it.
+ * Somebody else is on the list of a connected service (PAN-7892 D-8), a conversation is shared, or a teammate has a
+ * credential (PAN-7885). GitHub has no list: whoever can write in the repository can ask, so there the first request
+ * that waits shows it.
  */
 export async function othersCanWrite(): Promise<boolean> {
+  if (listActiveRecordsOfKind('member').length > 0) return true;
   const installs = currentIntegrationInstalls()?.peek() ?? [];
   if (installs.some(({ installer, allowlist }) => hasOther(allowlist.map(({ id }) => id), installer.id))) return true;
+  if (listManagedBotMessengers().some((messenger) => hasOther(listManagedBotMessengerPeople(messenger).map(({ id }) => id), messenger.owner?.id ?? null))) return true;
+  if (await guestsCanWrite()) return true;
   const { rally } = loadConfigSync().config.integrations;
   if (rally.delegation && hasOther(rally.allowedUsers, lastKnownOwnerId('rally'))) return true;
   // A trigger file that cannot be read must not hide the messages that wait.

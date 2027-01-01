@@ -3,13 +3,21 @@
  * only. `IntegrationInstallHost` (install.ts) and `SlackInstallHost` (slack-install.ts) extend it.
  *
  * It owns the install schema, the record, ownership checks, the allowlist and its view, the dedupe
- * table and the calls back to the owning account Durable Object. Everything that talks to a provider
- * stays in the subclass, so this file names no provider.
+ * table (its ids are deleted by the object's alarm, install-expiry.ts), the queue of installs and uninstalls and the calls
+ * back to the owning account Durable Object.
+ * Everything that talks to a provider stays in the subclass, so this file names no provider.
+ *
+ * `adopt` stores an install after the account has its index row, because that row is the only way to
+ * the record: a record without a row could never be listed or removed (PAN-7695). A row without a
+ * record is harmless: the account drops it when it next lists its installs.
  */
 import type { IntegrationInstallView, IntegrationProvider, IntegrationUser } from '../../../../packages/contracts/src/connect.ts';
 import { INTEGRATION_ALLOWLIST_MAX, INTEGRATION_HOLD_MS } from '../../../../packages/contracts/src/connect.ts';
 import type { Deps, Env } from '../env.ts';
+import { INTERNAL } from '../env.ts';
 import { json } from '../http.ts';
+import { logFrame } from '../log.ts';
+import { expireRows } from './install-expiry.ts';
 
 export const INSTALL_SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS install (
@@ -73,6 +81,53 @@ export abstract class InstallHostBase {
     return result;
   }
 
+  /**
+   * Makes `next` the install of this workspace; call it inside `exclusive`. The account gets its index
+   * row first. When that fails nothing has been written here, so an earlier install goes on as it was,
+   * and the answer says with `kept` whether there is one. `installed_at` and `updated_at` are set here.
+   */
+  protected async adopt(next: InstallRow, frame: string): Promise<Response> {
+    const previous = this.row();
+    const now = this.deps.now();
+    try {
+      await this.callAccount(next.account_do_id, INTERNAL.integrationInstalled, {
+        provider: this.provider, workspaceId: next.workspace_id, workspaceName: next.workspace_name,
+        environmentId: next.environment_id, installedAt: now,
+      });
+    } catch {
+      logFrame(frame, next.environment_id, 'publish_failed');
+      return json({ error: 'publish_failed', kept: previous !== null }, 502);
+    }
+    // No await from here to the last write, so the record and the lists change together.
+    const replaced = previous !== null && previous.account_do_id !== next.account_do_id ? previous : null;
+    if (replaced !== null) this.resetForTakeover();
+    this.ctx.storage.sql.exec(
+      `INSERT OR REPLACE INTO install (id, provider, workspace_id, workspace_name, account_do_id, environment_id, app_user_id,
+         installer_id, installer_name, status, access_ct, access_expires_at, refresh_ct, installed_at, updated_at)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      next.provider, next.workspace_id, next.workspace_name, next.account_do_id, next.environment_id, next.app_user_id,
+      next.installer_id, next.installer_name, next.status, next.access_ct, next.access_expires_at, next.refresh_ct, now, now,
+    );
+    // The installer is always allowed (D-6140-12), so it never also sits in the allowlist.
+    this.ctx.storage.sql.exec('DELETE FROM allowlist WHERE user_id = ?', next.installer_id);
+    if (replaced !== null) {
+      // Last, because an account that lost its row while its record stays could not remove it. A row
+      // that stays there by a failure goes when that account next lists its installs.
+      try {
+        await this.callAccount(replaced.account_do_id, INTERNAL.integrationRemoved, { provider: this.provider, workspaceId: replaced.workspace_id });
+      } catch {
+        logFrame(frame, replaced.environment_id, 'previous_not_told');
+      }
+    }
+    logFrame(frame, next.environment_id, previous === null ? 'installed' : 'reinstalled');
+    return json({ ok: true });
+  }
+
+  /** D-6140-13: what another overdeck.ai account does not take over with the workspace. */
+  protected resetForTakeover(): void {
+    this.ctx.storage.sql.exec('DELETE FROM allowlist');
+  }
+
   /** Purges dedupe keys older than the event hold, then reports whether `key` was already handled. */
   protected seenBefore(key: string, now: number): boolean {
     this.ctx.storage.sql.exec('DELETE FROM seen_deliveries WHERE at <= ?', now - INTEGRATION_HOLD_MS);
@@ -80,6 +135,8 @@ export abstract class InstallHostBase {
   }
 
   protected status(caller: string | null): Response {
+    // Rows stored before they had an alarm get one here (PAN-7696).
+    void expireRows(this.ctx, this.deps.now());
     const row = this.owned(caller);
     return row === null ? json({ error: 'unknown_install' }, 404) : json(this.view(row));
   }
@@ -116,8 +173,10 @@ export abstract class InstallHostBase {
     return this.ctx.storage.sql.exec<{ user_id: string }>('SELECT user_id FROM allowlist WHERE user_id = ?', actor).toArray().length > 0;
   }
 
+  /** Notes a handled event and sets the alarm that deletes its id. Synchronous: callers read on in the same step. */
   protected recordSeen(key: string, now: number): void {
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO seen_deliveries (key, at) VALUES (?, ?)', key, now);
+    void expireRows(this.ctx, now);
   }
 
   protected view(row: InstallRow): IntegrationInstallView {

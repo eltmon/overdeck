@@ -500,6 +500,30 @@ describe('SystemHealthPill', () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  it('keeps the menu open for an Escape that a popover used', () => {
+    setSnapshot('healthy');
+    renderPill(undefined, <button type="button" onKeyDown={(event) => event.preventDefault()}>Popover over the menu</button>);
+    fireEvent.click(screen.getByTestId('system-health-pill'));
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Popover over the menu' }), { key: 'Escape' });
+
+    expect(screen.getByRole('dialog', { name: 'System health' })).toBeInTheDocument();
+  });
+
+  it('closes for a control that opens something over the page', () => {
+    setSnapshot('healthy');
+    const onOpen = vi.fn();
+    renderPill(undefined, <div data-closes-menu><button type="button" onClick={onOpen}>Open the feed</button></div>);
+    const trigger = screen.getByTestId('system-health-pill');
+    fireEvent.click(trigger);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open the feed' }));
+
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog', { name: 'System health' })).not.toBeInTheDocument();
+    expect(trigger).not.toHaveFocus();
+  });
+
   it('dismisses on an outside pointer and restores trigger focus', async () => {
     setSnapshot('healthy');
     renderPill();

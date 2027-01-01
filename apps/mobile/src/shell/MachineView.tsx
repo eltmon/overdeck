@@ -13,6 +13,7 @@ import { PageStatusSync } from '../../../../src/dashboard/frontend/src/component
 import { ProjectOpenSync } from '../../../../src/dashboard/frontend/src/components/ProjectOpenSync';
 import { DialogProvider } from '../../../../src/dashboard/frontend/src/components/DialogProvider';
 import MobileApp from '../../../../src/dashboard/frontend/src/components/mobile/MobileApp';
+import { SkillsPanelHost } from '../../../../src/dashboard/frontend/src/components/skills/SkillsPanel';
 import { beginFirstAnswers } from '../../../../src/dashboard/frontend/src/lib/needsYouPush';
 import { installQueryRecovery } from '../../../../src/dashboard/frontend/src/lib/queryRecovery';
 import { captureException } from '../../../../src/dashboard/frontend/src/lib/telemetry';
@@ -133,6 +134,7 @@ export function MachineView({ label, onMachines, onSettings, onCrash, notice }: 
         <PageStatusSync />
         <ProjectOpenSync />
         <ImageLightboxHost />
+        <SkillsPanelHost />
         <UpdatingBanner />
       </DialogProvider>
     </QueryClientProvider>

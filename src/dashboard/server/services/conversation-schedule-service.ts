@@ -1,5 +1,5 @@
 /**
- * Conversation schedule sweep (PAN-4640).
+ * Conversation schedule sweep (PAN-4640). The rules of managed bots are apart from it: `managed-bots/automation-runs.ts`.
  *
  * A dashboard-resident service, started only on the primary dashboard (never
  * a peer, never the deacon child: resume and delivery are in-process calls).
@@ -27,6 +27,7 @@
 import {
   claimScheduleRun,
   emitConversationSchedulesChanged,
+  listAllConversationSchedules,
   listDueSchedules,
   recordScheduleRunOutcome,
   type DueSchedule,
@@ -62,6 +63,8 @@ export interface ScheduleSweepDeps {
   clearTriage: (name: string) => boolean;
   /** PAN-4657: tells the dashboard a conversation's schedule state (or its triage) changed. */
   onChanged: (name: string) => void;
+  /** PAN-8193: what else goes by this clock. Each one claims what is due for itself. */
+  beats: () => Iterable<() => Promise<void>>;
 }
 
 type HandlerResponse = { status: number; body: unknown };
@@ -80,7 +83,15 @@ const defaultFireDeps: FireDeps = {
   message: (name, body) => handleConversationMessage(name, body, { resolveSessionFile, generateAiTitle: async () => {} }),
 };
 
+const beats = new Set<() => Promise<void>>();
+
+/** PAN-8193: runs `beat` with each sweep, on the one server that sweeps. The sweep does not wait for it. */
+export function addScheduleBeat(beat: () => Promise<void>): void {
+  beats.add(beat);
+}
+
 const defaultSweepDeps: ScheduleSweepDeps = {
+  beats: () => beats,
   now: () => Date.now(),
   listDue: listDueSchedules,
   claim: claimScheduleRun,
@@ -97,6 +108,17 @@ const defaultSweepDeps: ScheduleSweepDeps = {
     emitConversationSchedulesChanged(name);
   },
 };
+
+/** PAN-8199: the prompts that are on and whose last run failed, for the briefing of the operator. */
+export function failedConversationSchedules(): { issueId: string | null; projectKey: string | null; title: string; says: string; url: string }[] {
+  return listAllConversationSchedules().filter(({ enabled, lastRunStatus }) => enabled && lastRunStatus === 'failed').flatMap(({ conversationName, conversationTitle }) => {
+    const conversation = getConversationByName(conversationName);
+    return conversation ? [{
+      issueId: conversation.issueId ?? null, projectKey: conversation.projectKey, title: conversationTitle ?? conversationName,
+      says: 'The last run of its scheduled prompt failed.', url: `/conv/${encodeURIComponent(conversationName)}`,
+    }] : [];
+  });
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -148,6 +170,7 @@ export async function runScheduleSweepOnce(
 ): Promise<{ fired: number; failed: number; skipped: number }> {
   const counts = { fired: 0, failed: 0, skipped: 0 };
   const changedNames = new Set<string>();
+  for (const beat of deps.beats()) void beat().catch((error: unknown) => console.warn(`${LOG_PREFIX} a beat failed: ${errorMessage(error)}`));
   for (const schedule of deps.listDue(deps.now())) {
     const at = deps.now();
     let next: Date | null = null;

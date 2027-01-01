@@ -46,6 +46,7 @@ Run `npx wrangler tail overdeck-connect --format json` into a file outside the r
 | AC-4 | Stop the test server, mention SLK-2, start the server | "Queued: … is offline.", then one start | passed |
 | AC-5 | A second person mentions Overdeck and writes it a direct message | Only that person sees the refusal; nothing starts | pending: no second person. A signed mention of an unknown user started nothing |
 | AC-6 | `health`, then `replay` with the time of the AC-1 mention; end the tail; `scan --marker <word>` over the tail, `server.log` and the evidence | 401 for bad and stale signatures; `duplicate` and no new post; the scan exits 0 | passed |
+| Status line ([PAN-8249](https://github.com/eltmon/overdeck/issues/8249)) | An allowed second person asks a question, and the installer approves it | The line "Your message waits for … approval." changes in place to "… approved your message.", without a second line and without a notification | not run yet |
 
 What is easy to get wrong:
 

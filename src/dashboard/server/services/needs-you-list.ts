@@ -3,7 +3,8 @@
  *
  * `buildNeedsYouList` in the contracts owns the rules; this module gives it what it needs. Eleven of the
  * sources are the watched feeds of `needs-you-state.ts`. The others are read here: agents and issue
- * states, the Flywheel's requests, the Activity rows that need a person, and five status answers.
+ * states, the Flywheel's requests, the Activity rows that need a person, managed bots with a step to
+ * approve (PAN-8187, the bot's name only), and five status answers.
  * They are a set of their own, because a feed that does not answer sends every page back to polling,
  * and one of these must never do that.
  *
@@ -64,6 +65,7 @@ export interface NeedsYouInputs {
   /** Only the issues that need the operator. */
   issues: Record<string, Pick<DerivedIssueState, 'attention' | 'mergeRefusal' | 'operatorPush'>>;
   activity: FeedRow[];
+  managedBots: FeedRow[];
   flywheel: FlywheelNeedsYouRow[];
   diskAlert: DiskAlertSnapshot;
   harnessAutoUpdate: HarnessAutoUpdateSnapshot;
@@ -78,6 +80,7 @@ export const NEEDS_YOU_INPUT_ROUTES: Record<NeedsYouInputName, string | null> = 
   waiting: null,
   issues: null,
   activity: '/api/activity/feed',
+  managedBots: '/api/managed-bots/authority',
   flywheel: '/api/flywheel/status',
   diskAlert: '/api/disk-alert',
   harnessAutoUpdate: '/api/harness-auto-update',
@@ -111,6 +114,7 @@ const inputSources: Record<NeedsYouInputName, WatchedSource> = {
       return [...composeFeed(await activityFeedRows(), { now: Date.now() }).needsYou];
     },
   },
+  managedBots: { read: async (): Promise<NeedsYouInputs['managedBots']> => (await import('./needs-you-feed.js')).managedBotNeedsYouRows() },
   // Read from a transcript, so no more often than a page used to ask for it.
   flywheel: {
     everyMs: 30_000,
@@ -244,7 +248,7 @@ export function createNeedsYouList(deps: NeedsYouListDeps) {
       derived: input('issues') ?? {},
       // An item that names a question is left out: the question's own card stands for it (PAN-7201).
       flywheelRows: (input('flywheel') ?? []).filter((row) => !questions || namedQuestionIds(row.text, questions).length === 0),
-      feedRows: input('activity'),
+      feedRows: [...(input('activity') ?? []), ...(input('managedBots') ?? [])],
       permissions: waiting?.permissions,
       titles,
       projectOf: deps.projects(),
@@ -297,6 +301,7 @@ const list = createNeedsYouList({
 });
 
 export const readNeedsYouList = list.read;
+export const wakeNeedsYouList = list.wake;
 
 let hearsEvents = false;
 

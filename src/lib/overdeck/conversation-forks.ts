@@ -21,6 +21,7 @@ import {
   incrementForkRetryCount,
   markConversationActive,
   markConversationEnded,
+  MANAGED_BOT_CONVERSATION_PREFIX,
   recordConversationHandoff,
   setForkRequest,
   updateConversationForkFallbackReason,
@@ -29,6 +30,7 @@ import {
   type ForkRequest,
   type LegacyConversation as Conversation,
 } from './conversations.js';
+import { managedBotJobOfSession } from './managed-bot-runner.js';
 import {
   extractModelFromSessionFile,
   resolveAllowedHarness,
@@ -41,6 +43,7 @@ import { resolveConversationDeliveryMethod } from './conversation-delivery.js';
 import { conversationLaunchContext } from './conversation-launch-context.js';
 import { ConversationSkillFlagError, parseSkillFlagList, resolveConversationSkillFlags } from '../skill-overrides/conversation-flags.js';
 import { holdKickoff, restoreHeldKickoff } from './conversation-kickoff-store.js';
+import { inheritSimpleViewMark } from './home-view.js';
 import { deliverAgentMessage, getAgentRuntimeStateSync, waitForReadySignal } from '../agents.js';
 import { getTranscriptAdapter } from '../conversations/transcript-adapter.js';
 import {
@@ -885,7 +888,9 @@ export async function handleConversationSummaryFork(
     const { sessionId } = await reserveSummaryForkSession(effectiveCwd);
     const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const suffix = randomUUID().slice(0, 4);
-    const newName = `${timestamp}-${suffix}`;
+    // PAN-8188: the successor of a bot's session works for the same bot, so the same people are kept out of it.
+    const isBots = !fresh && managedBotJobOfSession('conversation', conv.name) !== null;
+    const newName = `${isBots ? MANAGED_BOT_CONVERSATION_PREFIX : ''}${timestamp}-${suffix}`;
     const newTmux = `conv-${newName}`;
     // PAN-4160: same source generateSummaryForFork falls back to, so the
     // summary harness is chosen for the model that actually runs.
@@ -943,6 +948,7 @@ export async function handleConversationSummaryFork(
       // fresh start (PAN-4565), which is a root with no parent link.
       ...(fresh ? {} : { parentName: conv.name }),
     });
+    inheritSimpleViewMark(conv.name, newName); // PAN-8315
     const forkRequest = buildForkRequest({
       parentConversationName: conv.name,
       sessionId,

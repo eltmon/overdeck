@@ -22,6 +22,9 @@
  *     `agy login`, `agy login --status`, `agy logout`, `agy usage --json` and `agy models`, and
  *     inside agy's data directory it only checks whether the keyring marker exists and how old
  *     it is (a `stat`); it never opens, copies or deletes any agy file.
+ *     On Linux without a keyring agy keeps the sign-in in a file below its home, so there every
+ *     one of these commands runs with a home whose `.gemini` links to the data folder that
+ *     `agy acp` reads (`agyCommandEnv`, PAN-8321).
  *   - R2: agy keeps its own agent loop over ACP; Overdeck never uses it as a raw model proxy.
  *   - R3: one operator's sign-in is never used for another person's agents, enforced at the
  *     machine-link work doors.
@@ -30,7 +33,8 @@
  * while every agent pane has it blanked. Credential values never appear in messages.
  */
 import { execFile } from 'node:child_process';
-import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { access, chmod, lstat, mkdir, readFile, readlink, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -38,6 +42,8 @@ import { loadConfigNoMigration } from './config-yaml.js';
 import type { AntigravityAuthSetting } from './config-yaml/schema.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { getOverdeckHome } from './paths.js';
+import { shellQuote } from './shell-quote.js';
+import { bashPathEntry } from './windows/git-bash.js';
 
 export type AntigravityAuthMethod = 'google-sign-in' | 'gemini-api-key' | 'agent-platform';
 /** The ACP auth methods Overdeck selects for agy. Automatic mode uses the first and the last (PAN-7431 D-5). */
@@ -88,7 +94,7 @@ export interface AntigravityAuthDeps {
   readonly checkSignIn?: () => Promise<boolean>;
   /** The agy binary the status check runs; default `resolveHarnessBinary('antigravity')`. */
   readonly binaryPath?: string;
-  /** Default: `readAgyKeyringMarker({ home: deps.home })`. */
+  /** Default: `readAgyKeyringMarker` of `home` and `geminiDir`. */
   readonly keyringMarker?: () => Promise<AgyKeyringMarker | null>;
 }
 
@@ -98,6 +104,77 @@ const UNRESOLVED_ENV_REFERENCE = /^\$\{?[A-Z_][A-Z0-9_]*\}?$/;
 /** `<OVERDECK_HOME>/antigravity`: the isolated --gemini-dir (D6). */
 export function antigravityGeminiDir(overdeckHome = getOverdeckHome()): string {
   return join(overdeckHome, 'antigravity');
+}
+
+export interface AgyCommandDeps {
+  readonly platform?: NodeJS.Platform;
+  readonly overdeckHome?: string;
+  /** Default `process.env`. */
+  readonly env?: NodeJS.ProcessEnv;
+}
+
+/** Linux: the home of agy's own commands. `agy login` has no --gemini-dir, and no variable moves its folder. */
+const agyHome = (overdeckHome: string): string => join(overdeckHome, 'antigravity-home');
+
+/** Make `link` lead to `target`; throws when a real file or folder stands there. */
+async function ensureLink(link: string, target: string): Promise<void> {
+  const present = await lstat(link).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (present && !present.isSymbolicLink()) throw new Error(`${link} is a real file or folder. Overdeck needs a link there and does not replace it; move it away and try again.`);
+  if (present && await readlink(link) === target) return;
+  const temp = `${link}-${randomBytes(6).toString('hex')}`;
+  try {
+    await symlink(target, temp);
+    await rename(temp, link);
+  } finally {
+    await rm(temp, { force: true });
+  }
+}
+
+/**
+ * The environment of agy's own commands. macOS and Windows keep the sign-in in the keychain and the
+ * credential manager, so theirs is the user's own. On Linux `HOME` is a folder whose `.gemini` is the data
+ * folder of the conversations: with a keyring agy ignores that, without one both sides use one file.
+ */
+export async function agyCommandEnv(deps: AgyCommandDeps = {}): Promise<NodeJS.ProcessEnv> {
+  const env = deps.env ?? process.env;
+  if ((deps.platform ?? process.platform) !== 'linux') return env;
+  const overdeckHome = deps.overdeckHome ?? getOverdeckHome();
+  const home = agyHome(overdeckHome);
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  await chmod(home, 0o700);
+  await mkdir(antigravityGeminiDir(overdeckHome), { recursive: true });
+  await ensureLink(join(home, '.gemini'), antigravityGeminiDir(overdeckHome));
+  return { ...env, HOME: home };
+}
+
+/** agy opens the browser with this `xdg-open`. With agy's home the browser would start with an empty profile. */
+const XDG_OPEN = `#!/bin/sh
+# Written by Overdeck: open the page with the user's own home, not with the one of agy.
+HOME=$OVERDECK_USER_HOME
+PATH=$OVERDECK_USER_PATH
+export HOME PATH
+unset OVERDECK_USER_HOME OVERDECK_USER_PATH
+exec xdg-open "$@"
+`;
+
+/** The bash command line that signs in with Google, for a dashboard terminal. */
+export async function agySignInCommand(
+  binary: string,
+  options: { headless: boolean; platform?: NodeJS.Platform; overdeckHome?: string },
+): Promise<string> {
+  const { headless, platform = process.platform, overdeckHome = getOverdeckHome() } = options;
+  const login = `${shellQuote(bashPathEntry(binary, platform))} login${headless ? ' --no-browser' : ''}`;
+  if (platform !== 'linux') return login;
+  await agyCommandEnv({ platform, overdeckHome });
+  const bin = join(agyHome(overdeckHome), 'bin');
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, 'xdg-open'), XDG_OPEN);
+  await chmod(join(bin, 'xdg-open'), 0o755);
+  // The shell of the terminal fills in its own HOME and PATH.
+  return `env HOME=${shellQuote(agyHome(overdeckHome))} PATH=${shellQuote(bin)}:"$PATH" OVERDECK_USER_HOME="$HOME" OVERDECK_USER_PATH="$PATH" ${login}`;
 }
 
 async function defaultLoadApiKeys(): Promise<Partial<Record<string, string | undefined>>> {
@@ -112,8 +189,10 @@ async function defaultLoadSetting(): Promise<AntigravityAuthSetting | undefined>
 
 /** How long one `agy login --status` result is reused (PAN-6434 D6). */
 export const AGY_SIGN_IN_TTL_MS = 60_000;
+/** A "no" counts only this long, because a message can wait for the sign-in and asks every 5 seconds (PAN-8316). */
+export const AGY_SIGNED_OUT_TTL_MS = 4_000;
 const AGY_STATUS_TIMEOUT_MS = 10_000;
-const signInCache = new Map<string, { at: number; value: Promise<boolean> }>();
+const signInCache = new Map<string, { at: number; ttl: number; value: Promise<boolean> }>();
 
 let agyCliTail: Promise<unknown> = Promise.resolve();
 /** Runs fn after every earlier locked call settles: one agy CLI command at a time in this process (PAN-6468 D13). */
@@ -123,14 +202,23 @@ export function withAgyCliLock<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** `agy <args>` inside the lock; never throws. code 1 on spawn error or timeout. */
+/** `agy <args>` inside the lock, with `agyCommandEnv`; never throws. code 1 on spawn error or timeout. */
 export function runAgyCommand(binaryPath: string, args: readonly string[], timeoutMs: number): Promise<{ code: number; stdout: string }> {
-  return withAgyCliLock(() => new Promise((resolve) => {
-    execFile(binaryPath, [...args], { timeout: timeoutMs }, (error, stdout) => {
-      const code = error === null ? 0 : typeof (error as { code?: unknown }).code === 'number' ? (error as { code: number }).code : 1;
-      resolve({ code, stdout: String(stdout ?? '') });
+  return withAgyCliLock(async () => {
+    let env: NodeJS.ProcessEnv;
+    try {
+      env = await agyCommandEnv();
+    } catch (error) {
+      console.warn('[antigravity] cannot run agy:', error instanceof Error ? error.message : String(error));
+      return { code: 1, stdout: '' };
+    }
+    return new Promise((resolve) => {
+      execFile(binaryPath, [...args], { timeout: timeoutMs, env, windowsHide: true }, (error, stdout) => {
+        const code = error === null ? 0 : typeof (error as { code?: unknown }).code === 'number' ? (error as { code: number }).code : 1;
+        resolve({ code, stdout: String(stdout ?? '') });
+      });
     });
-  }));
+  });
 }
 
 function runAgyLoginStatus(binaryPath: string): Promise<boolean> {
@@ -141,16 +229,17 @@ function runAgyLoginStatus(binaryPath: string): Promise<boolean> {
 /**
  * Whether agy is signed in with Google: `true` only when `agy login --status` exits 0.
  * A missing binary, non-zero exit or timeout is `false`. Results are cached per binary
- * for `AGY_SIGN_IN_TTL_MS`; concurrent callers share one run. `fresh` re-runs it now.
+ * for `AGY_SIGN_IN_TTL_MS`, a `false` for `AGY_SIGNED_OUT_TTL_MS`; concurrent callers share one run. `fresh` re-runs it now.
  */
 export async function checkAgySignIn(options: { binaryPath?: string; fresh?: boolean } = {}): Promise<boolean> {
   const binaryPath = options.binaryPath ?? await resolveHarnessBinary('antigravity');
   if (!binaryPath) return false;
   const cached = signInCache.get(binaryPath);
-  if (!options.fresh && cached && Date.now() - cached.at < AGY_SIGN_IN_TTL_MS) return cached.value;
-  const value = runAgyLoginStatus(binaryPath);
-  signInCache.set(binaryPath, { at: Date.now(), value });
-  return value;
+  if (!options.fresh && cached && Date.now() - cached.at < cached.ttl) return cached.value;
+  const entry = { at: Date.now(), ttl: AGY_SIGN_IN_TTL_MS, value: runAgyLoginStatus(binaryPath) };
+  signInCache.set(binaryPath, entry);
+  if (!await entry.value) entry.ttl = AGY_SIGNED_OUT_TTL_MS;
+  return entry.value;
 }
 
 /** Forget cached sign-in results (after `agy login` or `agy logout`). */
@@ -190,7 +279,7 @@ async function adcFileExists(env: NodeJS.ProcessEnv, home: string): Promise<bool
   }
 }
 
-/** The agy keyring-unavailable marker, under the CLI's own `~/.gemini` (the isolated `--gemini-dir` copy is not checked, D8). */
+/** The agy keyring-unavailable marker, below the folder that agy's own commands use: the data folder on Linux, else `~/.gemini`. */
 export const AGY_KEYRING_MARKER = join('antigravity-cli', 'cache', 'antigravity-keyring-unavailable');
 export const AGY_KEYRING_MARKER_TTL_MS = 60 * 60_000;
 
@@ -201,8 +290,13 @@ export interface AgyKeyringMarker {
 }
 
 /** Newest agy keyring-unavailable marker under an hour old (D8). stat only: never opened (R1). */
-export async function readAgyKeyringMarker(deps: { home?: string; now?: () => number } = {}): Promise<AgyKeyringMarker | null> {
-  const path = join(deps.home ?? homedir(), '.gemini', AGY_KEYRING_MARKER);
+export async function readAgyKeyringMarker(
+  deps: { home?: string; geminiDir?: string; platform?: NodeJS.Platform; now?: () => number } = {},
+): Promise<AgyKeyringMarker | null> {
+  const folder = (deps.platform ?? process.platform) === 'linux'
+    ? deps.geminiDir ?? antigravityGeminiDir()
+    : join(deps.home ?? homedir(), '.gemini');
+  const path = join(folder, AGY_KEYRING_MARKER);
   try {
     const info = await stat(path);
     const now = (deps.now ?? Date.now)();
@@ -263,7 +357,7 @@ export async function resolveAntigravityCredential(deps: AntigravityAuthDeps = {
   const setting = await (deps.loadSetting ?? defaultLoadSetting)();
   const signedIn = (): Promise<boolean> => (deps.checkSignIn ?? (() => checkAgySignIn({ binaryPath: deps.binaryPath })))();
   const apiKeys = (): Promise<Partial<Record<string, string | undefined>>> => (deps.loadApiKeys ?? defaultLoadApiKeys)();
-  const keyringMarker = (): Promise<AgyKeyringMarker | null> => (deps.keyringMarker ?? (() => readAgyKeyringMarker({ home: deps.home })))();
+  const keyringMarker = (): Promise<AgyKeyringMarker | null> => (deps.keyringMarker ?? (() => readAgyKeyringMarker({ home: deps.home, geminiDir: deps.geminiDir })))();
 
   // An explicit setting is honored loudly: no fallback to another method (D3).
   if (setting === 'google-sign-in') {

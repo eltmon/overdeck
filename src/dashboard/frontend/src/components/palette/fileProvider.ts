@@ -23,7 +23,7 @@ export interface FilePaletteAction {
   description?: string
   icon: ElementType
   group: 'Files'
-  meta?: Array<{ text: string; pill?: boolean }>
+  meta?: string[]
   rank: number
   onSelect(): void
 }
@@ -55,7 +55,7 @@ export function useFileProviderActions(isOpen: boolean, query: string): FilePale
   }, [isOpen, query, rootId])
 
   return useMemo(() => {
-    if (!isOpen || !current || !answer || answer.rootId !== current.rootId) return []
+    if (!isOpen || !current || !answer || answer.query !== query.trim() || answer.rootId !== current.rootId) return []
     const changed = current.changedPaths
     return rankFileMatches(answer.paths, answer.query, changed)
       .slice(0, SHOW)
@@ -65,9 +65,9 @@ export function useFileProviderActions(isOpen: boolean, query: string): FilePale
         description: parentPath(path) || undefined,
         icon: FileText,
         group: 'Files' as const,
-        meta: changed.has(path) ? [{ text: 'changed here', pill: true }] : undefined,
+        meta: changed.has(path) ? ['changed here'] : undefined,
         rank: index,
         onSelect: () => current.openFile(path),
       }))
-  }, [isOpen, current, answer])
+  }, [isOpen, current, answer, query])
 }

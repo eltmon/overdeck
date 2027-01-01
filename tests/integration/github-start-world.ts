@@ -412,7 +412,9 @@ export class StartWorld {
       closedAt: state === 'closed' ? updatedAt : null, url: `https://github.com/${repository}/issues/${number}`, author: { login: 'octo' },
       assignees: { nodes: [] }, labels: { totalCount: labels.length, pageInfo: LAST_PAGE, nodes: labels.map((name) => ({ id: labelId(name), name, color: '', description: '' })) }, comments: { totalCount: 0, nodes: [] },
       closedByPullRequestsReferences: ((closers) => ({ totalCount: closers.length, nodes: closers }))(pr && !HELD.has(number) ? [this.#graphqlPullRequest(repository, pr)] : []),
-      timelineItems: { nodes: [] }, repository: { nameWithOwner: repository },
+      // As GitHub does: what is closed and has a merged pull request was closed by it (PAN-7618 asks who did).
+      timelineItems: ({ itemTypes }) => ({ nodes: String(itemTypes).includes('CLOSED_EVENT') && state === 'closed' && pr ? [{ closer: { __typename: 'PullRequest', number: pr.number, merged: true } }] : [] }),
+      repository: { nameWithOwner: repository },
     };
   }
 

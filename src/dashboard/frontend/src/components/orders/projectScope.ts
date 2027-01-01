@@ -9,3 +9,14 @@ export function withProject(url: string, projectKey: string | null | undefined):
   if (!projectKey) return url;
   return `${url}${url.includes('?') ? '&' : '?'}project=${encodeURIComponent(projectKey)}`;
 }
+
+/** The address of Order books, a part of Backlog (PAN-8038). */
+export const ORDER_BOOKS_PATH = '/backlog/orders';
+
+/** The link to Order books, for one project and one of its books. */
+export function orderBooksHref({ project, book }: { project?: string | null; book?: string | null }): string {
+  const query = [['project', project], ['book', book]]
+    .flatMap(([name, value]) => (value ? [`${name}=${encodeURIComponent(value)}`] : []))
+    .join('&');
+  return query ? `${ORDER_BOOKS_PATH}?${query}` : ORDER_BOOKS_PATH;
+}

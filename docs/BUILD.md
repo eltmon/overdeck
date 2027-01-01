@@ -232,8 +232,7 @@ slow`, raise the time on that step only. The same test checks these values.
 request, and that checks out the repository or downloads an artifact, has a step
 named `setup failed: network` directly after its last setup step. Such a
 workflow has a `pull_request` trigger, or a `push` trigger that reaches feature
-branches: `windows-smoke.yml` runs on a push to any branch and has no
-`pull_request` trigger. The step runs only when a setup step failed, and
+branches. The step runs only when a setup step failed, and
 its error begins with `setup failed: network`. Overdeck runs such a job again
 once, when its log names a network error too
 ([PIPELINE-GATES.md](PIPELINE-GATES.md), "CI failure feedback"). Therefore:
@@ -287,7 +286,7 @@ test's `EXCEPTIONS`. These are the exceptions:
 | The pinned okf release | `pin` in `okf-vendor-pin.yml` | runs only when the vendored skill changes; tried again, and the next step compares every file with the repository |
 | npm 11 | `npm` in `release.yml` | npm tries again itself and checks the integrity hash |
 | Claude Code (npm) | `windows` in `windows-smoke.yml` | npm tries again itself and checks the integrity hash |
-| Herdr for Windows | `terminal` and `packed-app` in `windows-conversation.yml` | runs only when the Windows path changes; tried again and checked by sha256 in the same step |
+| Herdr for Windows | `terminal` in `windows-terminal.yml` | runs only when the Windows path changes; tried again and checked by sha256 in the same step |
 | curl and xz (apt) | `wsl` in `computer-use-windows.yml` | apt tries again itself and checks signatures |
 | Node | `wsl` in `computer-use-windows.yml` | a fresh WSL home has no cache; tried again and checked against `SHASUMS256.txt` |
 | The packed `@overdeck/core` (npm) | `wsl` in `computer-use-windows.yml` | that install is what the job tests |
@@ -299,9 +298,54 @@ vendor's action, and are exceptions too:
 | Download | Where | Reason |
 | --- | --- | --- |
 | Node and Claude Code in WSL | `scripts/windows-smoke/probe-wsl.sh` | a fresh WSL home has no cache; Node is tried again and checked against `SHASUMS256.txt` |
-| npm packages and Herdr | `scripts/bare-host-smoke.sh`, `npx-replace-smoke.mjs` | that install is what the smokes test |
+| npm packages and Herdr | `scripts/bare-host-smoke.sh` | that install is what the smoke tests |
+| Herdr | `npx-replace-smoke.mjs` | the smoke starts the dashboard, which gets it. Its npm packages come from a setup step, `install-deps.mjs package <file.tgz>`, which fills npm's cache; the smoke then installs without the network, three tries at most (PAN-7650) |
 | flyctl, buildx, the WSL image | `build-workspace-image.yml`, the WSL jobs | the vendor's action downloads them |
 | Alpine image | `socat-build.yml` | pinned by digest |
+
+## When the Windows and desktop workflows run
+
+A Windows or macOS runner is slow to get, and every runner that one of these
+holds is one that the required checks wait for.
+
+| Workflow | A pull request that changes its paths | A push to `main` that changes them | By hand |
+| --- | --- | --- | --- |
+| `windows-conversation.yml` (`installer`, `packed-app`) | yes | yes | yes |
+| `windows-terminal.yml` (`terminal`) | yes | no | yes |
+| `windows-smoke.yml` | yes | no | yes |
+| `desktop-build.yml` | yes | no | yes, and `release.yml` calls it |
+
+The paths stand in each file. [WINDOWS.md](WINDOWS.md#run-the-checks-on-a-branch)
+shows how to start the Windows trials by hand.
+
+**The rule.** A path filter belongs on `pull_request`, and on `push` only with
+`branches: [main]`. A `pull_request` filter compares the pull request with its
+base, so a merge of `main` into the branch changes nothing there. A `push` filter
+compares the commits of the push, so the same merge brings every file of `main`
+into it. A `push` trigger without `branches` also runs for every tag, because
+GitHub ignores path filters for a tag. `tests/unit/ci-workflow.test.ts` holds the
+rule for the three Windows workflows.
+
+**Minutes** (PAN-8242), measured on 2026-12-31 from the start and end of every
+job. "After" is a replay of the same runs under the new rules, not a measurement.
+
+| Workflow | Range | Before | After |
+| --- | --- | --- | --- |
+| `windows-conversation` and `windows-terminal` | the first 8 hours of the trial, to 2026-12-31 00:18 UTC | 79 runs, 1,577 min | 325 min, and 7 merges on `main` × 40 min |
+| the same | a week, projected from those 8 hours | about 15,600 min | about 3,200 min, and 16 merges on `main` × 40 min = 640 min |
+| `windows-smoke` | 7 days to 2026-12-31 00:20 UTC | 36 runs, 1,849 min | at most 15 runs, 677 min |
+| `desktop-build` | the same 7 days | 86 runs, 4,181 min | unchanged |
+
+The week of the trial is projected by the pull request runs of `ci.yml`: 101 in
+the 8 hours and 997 in the 7 days. Of the 1,577 minutes, 1,064 came from the
+`push` trigger on feature branches. The `windows-smoke` replay does not count a
+pull request that changes `.bun-version`, which now starts it too.
+
+`desktop-build.yml` has none of these mistakes, so it stays as it is: it took
+4,181 minutes in that week. It has no `push` trigger and one run per pull
+request, and each of its runs belonged to a branch that changed one of its paths,
+or was started by hand. `bun.lock` is in its list on purpose, so the minutes of
+that week come from dependency updates.
 
 ## Build Tools
 
@@ -477,7 +521,9 @@ The `apps/desktop` workspace builds the native Electron app using tsdown (for ma
 
 Run all commands from `apps/desktop/` (or use workspace syntax: `bun run --cwd apps/desktop ...`).
 
-Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manifest with the dashboard and agent protocol versions. The release workflow uploads those manifests, native packages, ZIP, and blockmaps together; missing manifests fail the packaging command before a release can be created.
+`dist:win` first runs `scripts/check-shell-line-endings.mjs` over the files it packs. It fails when a shell file has CRLF line ends, because bash cannot run such a file. `.gitattributes` keeps `*.sh` and `sync-sources/` on LF in every checkout, also with `core.autocrlf=true`.
+
+Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manifest with the dashboard and agent protocol versions. It writes `minimumSystemVersion: 22.0.0` into the `*-mac.yml` manifests only, so that the updater in an installed app does not offer the update to a Mac older than macOS 13 (`22.0.0` is the Darwin number that `os.release()` reports there). The release workflow uploads those manifests, native packages, ZIP, and blockmaps together; missing manifests fail the packaging command before a release can be created.
 
 ### tsdown Config (`apps/desktop/tsdown.config.ts`)
 
@@ -487,9 +533,55 @@ Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manife
 - **`deps.neverBundle: ["electron"]`** — Electron is provided by the runtime, never bundled
 - **`deps.alwaysBundle`**: `@overdeck/*` workspace packages (contracts etc.)
 
+### Start check on the Mac
+
+After `desktop-build.yml` has packed the Mac app, its job `desktop (mac)` starts `Overdeck.app` once, before the upload
+(PAN-8390). `apps/desktop/scripts/check-app-starts.mjs` drives it with Playwright's `_electron`. It makes a fresh home
+folder, gives the app a short environment with no variable of the runner's secrets, and runs six steps. Each prints
+`ok <name>`, and a failed one prints `::error title=Mac app start::<name>: <reason>` and ends the check with code 1:
+
+| Step | Limit | Proves |
+| --- | --- | --- |
+| `port 7825 is free` | 10 s | no other dashboard can answer in place of the app |
+| `the app launches` | 60 s | the process starts, and its user data folder is inside the fresh home |
+| `the window appears` | 120 s | Electron reports a window as visible |
+| `the window shows the dashboard` | 45 s | that window shows the Home composer from `http://127.0.0.1:`, so not an error page or an empty window |
+| `the app quits` | 15 s | after `app.quit()` the process ends with code 0 and no signal |
+| `no process of the app is left` | 10 s | no program that runs from the app folder is left |
+
+The artifact `mac-app-start-<attempt>` is kept for 7 days, after green and red runs. It holds `app.log` (what the app
+printed, and the reason of a failed step), the dashboard's log files, `window.png` (the page) and `screen.png` (the
+screen).
+
+The check does not prove that a downloaded app passes Gatekeeper, and it starts no agent: with `CI` set, the app
+installs no tools.
+
+To run it by hand on a Mac, quit Overdeck first (port 7825 must be free), then from the repository root:
+
+```bash
+bun run build && bun run build:desktop:mac
+node apps/desktop/scripts/check-app-starts.mjs apps/desktop/dist/mac-arm64/Overdeck.app/Contents/MacOS/Overdeck /tmp/mac-app-start
+```
+
+A `tmux` server that the app started stays running afterwards, as after any quit of the app. It belongs to the fresh
+home, not to your own Overdeck. The script also runs on the unpacked Linux AppImage (`squashfs-root/overdeck`) where
+there is a display.
+
+### Windows installer
+
+electron-builder's NSIS template unpacks the app into `$PLUGINSDIR\7z-out` in Temp and then copies every file into the target folder. The app has more than 10,000 files, so that writes all of them twice, and Defender reads both copies. An update runs the old uninstaller first, so the target folder is empty then too, and the copy protects nothing (PAN-8227).
+
+`apps/desktop/build/installer.nsh`, which electron-builder includes by itself, replaces the macro `extractUsing7za` with the one in `build/extract-in-place.nsh`, which unpacks straight into the target folder:
+
+- `Nsis7z::Extract` reports no error. If the target folder then holds less than `ESTIMATED_SIZE`, the installer says that Overdeck could not be unpacked completely and ends with code 2, also with `/S`. A chosen folder that already holds other files can hide a loss. `AddFolderSize` in `installer.nsh` adds up the sizes from the folder listing. `GetSize` of `FileFunc.nsh` opens every file, so Defender reads all of them while the installer waits.
+- The replacement is included from `customCheckAppRunning`, the only hook between the definition of `extractUsing7za` and its use. The same macro skips the question whether Overdeck runs when the target folder has no `Overdeck.exe`, as in a fresh install. It takes three PowerShell starts. An update and the uninstaller ask as before.
+- If the replacement is not used, `customInstall` stops the build with `!error`, so an update of electron-builder cannot bring the copy back unnoticed.
+
+After an update of electron-builder, compare these with its `templates/nsis`: `extractUsing7za` and its caller in `include/extractAppPackage.nsh` and `include/installer.nsh`, and `CHECK_APP_RUNNING`, `_CHECK_APP_RUNNING` and the `!ifmacrondef customCheckAppRunning` block in `include/allowOnlyOneInstallerInstance.nsh`. The `packed-app` job of `.github/workflows/windows-conversation.yml` installs and then updates the app.
+
 ### macOS Signing and Notarization
 
-Packaging uses electron-builder 26, with Electron exact-pinned to `43.8.13` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand). Electron 43 embeds Node 24.22 (module ABI 148). Pick the lowest Electron major that is still supported (it shipped releases alongside the newest one) and clears every open advisory for the `electron` npm package, at its newest patch.
+Packaging uses electron-builder 26, with Electron exact-pinned to `45.8.2` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand). Electron 45 embeds Node 24.24 (module ABI 150) and needs macOS 13 or newer. Pick the newest supported major that is tested here and clears every open advisory for the `electron` npm package, at its newest patch that is at least 7 days old.
 
 Since Electron 42 the `electron` package no longer downloads its binary in `postinstall`. `require("electron")` downloads it on first use instead, synchronously, into `node_modules/electron/dist`. So the first `prepare-server-resources.mjs` load check, the first `start`, or the first launch of an npx/global `@overdeck/desktop` install fetches it. That needs network access and a writable `node_modules/electron`; for a root-owned global install, run `npx install-electron --no` once as the installing user, from inside the installed `electron` package directory (for example `cd "$(npm root -g)/@overdeck/desktop/node_modules/electron"`). The `overdeck-desktop` launcher prints that directory when the download fails. `electron-builder` downloads its own copy for packaging.
 

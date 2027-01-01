@@ -40,12 +40,11 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-async function start(page: Page, mode: 'simple' | 'advanced'): Promise<void> {
-  await page.addInitScript((value) => {
-    localStorage.setItem('overdeck:ui-mode', value);
+async function start(page: Page): Promise<void> {
+  await page.addInitScript(() => {
     localStorage.setItem('overdeck:bots-hint-seen', '1');
     sessionStorage.setItem('overdeck.logoSting.played', '1');
-  }, mode);
+  });
 }
 
 async function serverNews(key: string): Promise<ProjectNews> {
@@ -74,7 +73,7 @@ async function answerLongNews(page: Page): Promise<void> {
   });
 }
 
-/** Without any work Simple Home shows its first-start page, which has no news. */
+/** Without any work Home shows its first-start page, which has no news. */
 async function seedOneIssue(page: Page): Promise<void> {
   const now = new Date().toISOString();
   const issue = {
@@ -106,7 +105,7 @@ async function expectTidy(page: Page, selector: string): Promise<void> {
 }
 
 test('a page that nobody touches stores no look, a click stores one, and a reload keeps the visit', async ({ page }) => {
-  await start(page, 'advanced');
+  await start(page);
   await page.goto(`${dashboard!.baseUrl}/command-deck/Alpha`, { waitUntil: 'domcontentloaded' });
   const line = page.getByTestId('project-news');
   await expect(line).toContainText('Your first visit.', SOON);
@@ -127,7 +126,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     test.use({ viewport });
 
     test('the project page shows long news and its list', async ({ page }, testInfo) => {
-      await start(page, 'advanced');
+      await start(page);
       await answerLongNews(page);
       await page.goto(`${dashboard!.baseUrl}/command-deck/Alpha`, { waitUntil: 'domcontentloaded' });
       const button = page.getByRole('button', { name: /^at least 134 merges since you were here/ });
@@ -139,7 +138,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     });
 
     test('the switcher cuts long news off, and a link leaves the menu open', async ({ page, context }, testInfo) => {
-      await start(page, 'advanced');
+      await start(page);
       await answerLongNews(page);
       await context.route('https://github.com/**', (route) => route.fulfill({ body: 'GitHub' }));
       await page.goto(`${dashboard!.baseUrl}/command-deck/Alpha`, { waitUntil: 'domcontentloaded' });
@@ -159,28 +158,17 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       await expect(page).toHaveURL(/\/command-deck\/Alpha$/);
     });
 
-    test('Advanced Home shows long news on its tiles', async ({ page }, testInfo) => {
-      await start(page, 'advanced');
-      await answerLongNews(page);
-      await page.goto(dashboard!.baseUrl, { waitUntil: 'domcontentloaded' });
-      const lines = page.getByTestId('home-projects').getByTestId('project-news-links');
-      await expect(lines).toHaveCount(NAMES.length, SOON);
-      await lines.first().scrollIntoViewIfNeeded();
-      await expectTidy(page, '[data-testid="home-projects"] [data-testid="project-news-links"], [data-testid^="home-project-"]:is(button)');
-      await page.screenshot({ path: testInfo.outputPath('advanced-home.png') });
-    });
-
-    test('Simple Home shows long news in its section, and a name opens the project page', async ({ page }, testInfo) => {
-      await start(page, 'simple');
+    test('Home shows long news in its section, and a name opens the project page', async ({ page }, testInfo) => {
+      await start(page);
       await answerLongNews(page);
       await seedOneIssue(page);
       await page.goto(dashboard!.baseUrl, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('[data-component="simple-home-page"]')).toBeVisible(SOON);
+      await expect(page.locator('[data-component="home-page"]')).toBeVisible(SOON);
       const section = page.getByRole('region', { name: 'Since you were there' });
-      await expect(section.getByTestId('project-news-links')).toHaveCount(2, SOON);
+      await expect(section.getByTestId('project-news-links')).toHaveCount(NAMES.length, SOON);
       await expectTidy(page, '#home-project-news [data-testid="project-news-links"], #home-project-news [data-testid^="home-news-"] > button');
       await section.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: testInfo.outputPath('simple-home.png') });
+      await page.screenshot({ path: testInfo.outputPath('home.png') });
       await section.getByRole('button', { name: 'Alpha' }).click();
       await expect(page.getByTestId('project-news')).toBeVisible(SOON);
     });

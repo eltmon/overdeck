@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerWithFilesKey,
   claimForeignMessage,
   countLiveForeignMessages,
   deleteForeignMessagesEndedBefore,
@@ -12,12 +13,17 @@ import {
   foreignCommentStates,
   foreignWordsOn,
   getForeignMessage,
+  getForeignMessageByEvent,
   getForeignMessageSetting,
   insertForeignMessage,
+  insertPreparedMessage,
   keepForeignComments,
   listEndedForeignMessages,
+  listForeignMessagesOfWriter,
   listLiveForeignMessages,
+  livePreparedMessage,
   type NewForeignMessage,
+  purgeForeignMessage,
   reopenForeignMessage,
   reopenInterruptedForeignMessages,
   repeatForeignMessage,
@@ -55,6 +61,32 @@ afterEach(() => {
 });
 
 describe('foreign message records', () => {
+  it('keeps the files of an answer and what arrived of them when it waits again (PAN-8250)', () => {
+    const answerFiles = { key: 'k', names: ['fix.patch', '.env'], kept: ['fix.patch'] };
+    insertForeignMessage(message('a', { kind: 'answer', eventKey: answerWithFilesKey('id-1'), context: { ownerName: 'Ed', quoted: null, thread: null, files: 2, answerFiles } }));
+    expect(getForeignMessageByEvent('answer:files:id-1')?.context.answerFiles).toEqual(answerFiles);
+    claimForeignMessage('a', 1, CLAIM);
+    setForeignMessageFiles('a', { kept: ['fix.patch'], left: [{ name: '.env', why: 'secret' }] });
+    reopenForeignMessage('a', 1, 'Not sent.');
+    expect(getForeignMessage('a')).toMatchObject({ status: 'waiting', passedOn: { kept: ['fix.patch'], left: [{ name: '.env', why: 'secret' }] } });
+  });
+
+  it('keeps a prepared message in the place of the one before it, or not at all (PAN-8348)', () => {
+    const prepared = (id: string, tieId = 'tie-1') => message(id, { kind: 'answer', context: { ownerName: 'Ed', quoted: null, thread: null, files: 0, prepared: { tieId, to: null } } });
+    insertForeignMessage(message('answer', { kind: 'answer' }));
+    expect(livePreparedMessage('tie-1')).toBeNull();
+    expect(insertPreparedMessage(prepared('a'), null, T0)).toBe(true);
+    insertPreparedMessage(prepared('other', 'tie-2'), null, T0);
+    const before = livePreparedMessage('tie-1')!;
+    expect(insertPreparedMessage(prepared('b'), before, T0)).toBe(true);
+    expect([getForeignMessage('a')?.status, livePreparedMessage('tie-1')?.id, livePreparedMessage('tie-2')?.id]).toEqual(['withdrawn', 'b', 'other']);
+    // `before` ended meanwhile.
+    expect(insertPreparedMessage(prepared('c'), before, T0)).toBe(false);
+    expect([getForeignMessage('c'), livePreparedMessage('tie-1')?.id]).toEqual([null, 'b']);
+    claimForeignMessage('b', 1, CLAIM);
+    expect(livePreparedMessage('tie-1')?.status).toBe('sending');
+  });
+
   it('stores a message once per event and lists the oldest first', () => {
     insertForeignMessage(message('b', { arrivedAtMs: T0 + 1 }));
     insertForeignMessage(message('a'));
@@ -127,6 +159,15 @@ describe('foreign message records', () => {
     expect(listLiveForeignMessages().map(({ id, status }) => `${id} ${status}`)).toEqual(['a waiting', 'b sending', 'c sending']);
   });
 
+  it('lists what one writer sent to one door, oldest first, also what has ended (PAN-7885)', () => {
+    insertForeignMessage(message('b', { arrivedAtMs: T0 + 1 }));
+    insertForeignMessage(message('a'));
+    insertForeignMessage(message('other-writer', { writerId: 'U3' }));
+    insertForeignMessage(message('other-door', { door: 'team' }));
+    endForeignMessage('a', 1, 'waiting', { status: 'declined', nowMs: T0 });
+    expect(listForeignMessagesOfWriter('slack', 'U2').map(({ id, status }) => `${id} ${status}`)).toEqual(['a declined', 'b waiting']);
+  });
+
   it('deletes ended entries after their time and keeps the waiting ones', () => {
     for (const id of ['a', 'b', 'c']) insertForeignMessage(message(id));
     endForeignMessage('a', 1, 'waiting', { status: 'declined', reason: 'no', nowMs: T0 });
@@ -145,6 +186,16 @@ describe('foreign message records', () => {
     endForeignMessage('a', 1, 'sending', { status: 'sent', nowMs: T0 });
     setForeignMessageFiles('a', { kept: [], left: [{ name: 'shot.png', why: 'no_images' }] });
     expect(listEndedForeignMessages(1)[0]?.passedOn).toEqual({ kept: [], left: [{ name: 'shot.png', why: 'no_images' }] });
+  });
+
+  it('takes no names of files for an entry whose account was disconnected while it was sent (PAN-8405)', () => {
+    insertForeignMessage(message('a'));
+    claimForeignMessage('a', 1, CLAIM);
+    expect(purgeForeignMessage('a', T0)).toBe(true);
+    setForeignMessageFiles('a', { kept: ['shot.png'], left: [] });
+    expect(reopenForeignMessage('a', 1, 'Not sent.')).toBe(false);
+    expect(getForeignMessage('a')).toMatchObject({ status: 'disconnected', text: '', payload: {}, passedOn: null, lastError: null });
+    expect(purgeForeignMessage('a', T0)).toBe(false);
   });
 
   it('adds the column for the files to a table from before, and keeps its rows', () => {

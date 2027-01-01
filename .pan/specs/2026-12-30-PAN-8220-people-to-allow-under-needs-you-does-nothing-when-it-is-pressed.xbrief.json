@@ -1,0 +1,507 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:57:11.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8220: \"People to allow\" under Needs you does nothing when it is pressed",
+    "updated": "2026-12-30T22:03:03.856Z"
+  },
+  "plan": {
+    "id": "pan-8220",
+    "title": "\"People to allow\" under Needs you does nothing when it is pressed",
+    "status": "running",
+    "uid": "6db1230f-04da-4f48-9d98-484fe319d561",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T21:57:11.000Z",
+    "updated": "2026-12-30T22:03:03.856Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8220",
+        "label": "PAN-8220",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "needs-you",
+      "slack",
+      "google-chat"
+    ],
+    "narratives": {
+      "Problem": "A press on \"People to allow\", and on nine other kinds of Needs you items, does nothing, because an item without a conversation or an issue has no target.",
+      "Proposal": "item.open() opens one dialog with the item's own card by default, a chat place gets a dialog in which people are allowed, and the server drops the notice when everybody is allowed already.",
+      "NonGoals": "- Do not change the phone: its text \"Allow people in the dashboard on your computer.\" and its titles stay.\n- Do not put the name of a channel or space into chatPlaceDecisions, GET /api/needs-you, the MCP tools or a notification.\n- Do not check any person in the dialog beforehand, and do not allow anybody without a click on Add people.\n- Do not widen isAnsweredOnCard, and do not add cards to the issue band.\n- Do not change what opens for conversations, agents with an issue, questions, plans, Flywheel requests, the restart offer, the usage hold and plan usage.\n- No answering of a linked machine's agent from this machine.\n- No new notice when somebody joins a place that is done, and no list of people in the notice's table.\n- Do not change formatRelativeTime or the times on other surfaces.\n- Do not change the rule of the Settings picker, which ends the notice once it has shown the people.\n- No new route, event, setting, flag or raise of a file-size limit.\n- A press on the issue id or title of an item on Home, the Board and the Loop still opens the issue (PAN-8027); only what calls item.open() changes.\n- No repair for a viewer who hid every provider from the plan-usage widget; its details then have no place to open."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The row opens a dialog, not a card inside the menu.",
+        "rationale": "The issue allows both; PRD D-1"
+      },
+      {
+        "summary": "The dialog has a checkbox for each person and one Add people button, with nobody checked.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Add people in the Activity card opens the same dialog; its address still leads to Settings in a new tab.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Budget holds and waiting pushes open their card instead of the issue, because the issue does not show the form or the command.",
+        "rationale": "The issue asks that a press leads to where the item is answered; PRD D-2"
+      },
+      {
+        "summary": "An agent on a linked machine opens a dialog that names the machine.",
+        "rationale": "Its issue is not in this dashboard, and it cannot be answered from here; PRD table"
+      },
+      {
+        "summary": "Only the title in the browser gets the name of the place.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "In doubt about who is allowed, the notice stays.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "A settled place counts as done and is not offered again when somebody joins later.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "An issue's own id and title keep opening the issue on Home, the Board and the Loop, also for a budget hold or a push.",
+        "rationale": "The rule of PAN-8027 that a click on an issue opens its drawer; the action button beside it calls item.open()."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One repair of about 850 lines, half of them tests. The second item needs the dialog of the first, and the issue asks for all parts together; most files get a few lines.",
+      "integrationChecks": [
+        {
+          "interface": "needs-you dialog entry",
+          "owner": "chat-place-dialog",
+          "check": "From the top bar's menu, one person is allowed; the item leaves the list, and the dialog still shows who can use Overdeck now until Done is pressed."
+        }
+      ],
+      "expectedBehaviors": [
+        {
+          "id": "press-opens-card",
+          "expected": "A press on \"People to allow\" opens its card with the place's name, the people, Add people and Not now.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A press on the row opens its card"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "chat-place-dialog",
+            "criterion": "chat-place-dialog.ac1"
+          }
+        },
+        {
+          "id": "done-right-there",
+          "expected": "People are allowed in that card, without another page.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Everything can be done right there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "chat-place-dialog",
+            "criterion": "chat-place-dialog.ac1"
+          }
+        },
+        {
+          "id": "every-kind-leads",
+          "expected": "A press on any kind of item leads to where it is answered.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Repair all that lead nowhere."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "needs-you-dialog",
+            "criterion": "needs-you-dialog.ac1"
+          }
+        },
+        {
+          "id": "new-kind-needs-target",
+          "expected": "A kind without a target fails a test.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a new kind cannot be added without a target"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "needs-you-dialog",
+            "criterion": "needs-you-dialog.ac2"
+          }
+        },
+        {
+          "id": "waiting-words",
+          "expected": "The row says \"waiting for 2 h\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"waiting 2h ago\" is not English: \"waiting for 2 h\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "chat-place-dialog",
+            "criterion": "chat-place-dialog.ac5"
+          }
+        },
+        {
+          "id": "place-in-label",
+          "expected": "The operator's menu names the place, and what agents read does not.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The label names the place where that is safe."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "chat-place-dialog",
+            "criterion": "chat-place-dialog.ac4"
+          }
+        },
+        {
+          "id": "nobody-left",
+          "expected": "There is no item when everybody in the place is allowed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "there is nothing to ask: no item"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "chat-place-settled",
+            "criterion": "chat-place-settled.ac1"
+          }
+        },
+        {
+          "id": "phone-unchanged",
+          "expected": "The phone keeps its text.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "leave it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "chat-place-dialog",
+            "criterion": "chat-place-dialog.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8220-people-to-allow-under-needs-you-does-nothing-when-it-is-pressed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "needs-you-dialog",
+        "title": "A press on any Needs you item leads to where it is answered",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:57:11.000Z",
+        "metadata": {
+          "issueLabel": "pan-8220",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "frontend",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "chat-place-dialog"
+          ],
+          "owns": [
+            "open the needs-you dialog for an item"
+          ],
+          "interfaces": [
+            {
+              "name": "needs-you dialog entry",
+              "expects": "openNeedsYouDialog({ key, decision }) opens the dialog, and the host keeps the given decision after its item left the list only when it has a chatPlace"
+            }
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/needsYouDialogStore.ts",
+            "src/dashboard/frontend/src/components/needsYou/NeedsYouDialogHost.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/lib/selectors/needsYou.ts",
+            "src/dashboard/frontend/src/components/needsYou/QuestionCard.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/NeedsYouSection.tsx",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/needsYouTargets.test.ts",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/needsYou.test.ts",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/NeedsYouDialogHost.test.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/selectors/__tests__/needsYouTargets.test.ts src/lib/selectors/__tests__/needsYou.test.ts src/components/needsYou/__tests__/NeedsYouDialogHost.test.tsx",
+            "npm run lint:circular",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:circular reports no new cycle",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8220.md: add the dialog and its host, make it the default target of item.open(), and prove every kind with a test."
+        },
+        "items": [
+          {
+            "id": "needs-you-dialog.ac1",
+            "title": "Given one item for each kind of NEEDS_YOU_ACTION whose action is not null, when open() runs, then exactly the target of the PRD table opens: the conversation, the issue, the feed, an existing dialog or the new dialog; subject kinds are covered for a conversation, an agent with an issue and an agent without one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-dialog.ac2",
+            "title": "When a kind is in NEEDS_YOU_ACTION with an action but has no row in needsYouTargets.test.ts, then that test fails and names the kind.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-dialog.ac3",
+            "title": "Given a disk alert, unreachable machine, harness update, planning-files drift, GitHub App, MCP sign-in, bot request, bot notice, budget hold or push item, when it is opened, then the dialog shows the same card with its controls as the Activity feed, a budget hold and a push also show Open issue, which closes the dialog before the drawer opens, and it closes when the item leaves the list or a button leads to another page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-dialog.ac4",
+            "title": "Given an agent of a linked machine that waits for an answer, when its row is pressed, then a dialog names what it waits for and the machine to answer it on, and no issue drawer of this machine opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-dialog.ac5",
+            "title": "Given an agent without an issue that waits at a permission prompt, when its row is pressed, then the dialog opens with a button that opens the agent's terminal in its own window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-place-dialog",
+        "title": "Allow people from the row, which names the place and says how long it waits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:57:11.000Z",
+        "metadata": {
+          "issueLabel": "pan-8220",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "owns": [
+            "allow people of a new chat place from the needs-you list"
+          ],
+          "excludes": [
+            "open the needs-you dialog for an item",
+            "end a notice of a place where everybody is allowed without a click"
+          ],
+          "interfaces": [
+            {
+              "name": "needs-you dialog entry",
+              "expects": "openNeedsYouDialog({ key, decision }) opens the dialog, and the host keeps the given decision after its item left the list only when it has a chatPlace"
+            }
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ChatPlaceDialog.tsx",
+            "src/dashboard/frontend/src/components/needsYou/NeedsYouDialogHost.tsx",
+            "src/dashboard/frontend/src/components/ChatPlaceCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/lib/selectors/needsYou.ts",
+            "src/dashboard/frontend/src/lib/formatRelativeTime.ts",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/ChatPlaceDialog.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/ChatPlaceCard.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/formatRelativeTime.test.ts",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/needsYou.test.ts",
+            "src/dashboard/frontend/tests/pan-7895-add-people.spec.ts",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "changelog.d/pan-8220.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/ChatPlaceDialog.test.tsx src/components/__tests__/ChatPlaceCard.test.tsx src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx src/lib/__tests__/formatRelativeTime.test.ts src/lib/selectors/__tests__/needsYou.test.ts src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "npx vitest run packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7895-add-people.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the six frontend test files and needs-you-list.test.ts pass",
+            "pan-7895-add-people.spec.ts passes against its own isolated dashboard, with a browser context for each test",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8220.md: add the chat place dialog, name the place in the browser title only, and word the wait as a duration."
+        },
+        "items": [
+          {
+            "id": "chat-place-dialog.ac1",
+            "title": "Given a notice for “#team” with two people who are not allowed, when its row in the top bar's menu is pressed, then a dialog shows the place, both people with no one checked, Add people and Not now; when one is checked and Add people is pressed, then exactly that person is sent in one allowlist request, the notice ends, and the dialog stays open and shows who can use Overdeck now.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-place-dialog.ac2",
+            "title": "When Not now is pressed, then the notice ends and the dialog closes; when Escape or the X is pressed, then no request is sent and the item stays; when everybody is allowed already, then the dialog says so and Close ends the notice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-place-dialog.ac3",
+            "title": "When the people cannot be read or the allowlist request is refused, then the dialog shows the reason, a refusal preserves the checked people, a failed read offers Try again and Open in Settings, and the notice stays open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-place-dialog.ac4",
+            "title": "Given that notice, then the title in the operator's lists is \"People to allow in “#team”\" (or \"in a Slack channel\" / \"in a Google Chat space\" without a name), while GET /api/needs-you returns \"People to allow\", and the phone page still shows \"People to allow\" and \"Allow people in the dashboard on your computer.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-place-dialog.ac5",
+            "title": "Given an item that has waited 5 minutes, 2 hours or 3 days, then its row in the menu shows \"waiting for 5 min\", \"waiting for 2 h\" or \"waiting for 3 days\", and an item without a time shows no waiting text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-place-settled",
+        "title": "No item for a place where everybody is allowed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:57:11.000Z",
+        "metadata": {
+          "issueLabel": "pan-8220",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "owns": [
+            "end a notice of a place where everybody is allowed without a click"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/chat-place-people.ts",
+            "src/dashboard/server/services/chat-places.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/__tests__/chat-place-people.test.ts",
+            "src/dashboard/server/services/__tests__/chat-places.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-place-people.test.ts src/dashboard/server/services/__tests__/chat-places.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8220.md: compare the people of a place with the allowed ones at the first mention and for open notices."
+        },
+        "items": [
+          {
+            "id": "chat-place-settled.ac1",
+            "title": "Given a new channel or space whose people are all the installer or on the allowlist, when the owner mentions Overdeck there first, then the place is stored as done, no item appears and no private line is sent in the chat.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-place-settled.ac2",
+            "title": "Given an open notice, when the feed is read and everybody of the place is allowed, then a later feed read leaves the notice out, also after a restart; many feed reads with the same allowed people make one member read, and a changed allowlist makes one more.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-place-settled.ac3",
+            "title": "When the member read fails, is cut off or returns nobody, or the connection is unknown or served by another machine, then the notice stays, or a new place is offered as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-place-settled.ac4",
+            "title": "When the member read is slow or fails, then the mention is handled and the feed read returns without waiting for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "needs-you-dialog",
+        "to": "chat-place-dialog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

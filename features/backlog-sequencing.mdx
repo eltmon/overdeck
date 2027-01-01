@@ -12,6 +12,14 @@ The dashboard calls a conflict zone a **code area**.
 
 A hard dependency says one issue blocks another: issue A must land before issue B can correctly be built or merged. It is directional — A is the blocker, B is the one waiting — and it is not the same as "B mentions A" or "B is related to A". Only state one when B genuinely cannot be built or merged correctly before A has landed.
 
+### When a dependency is met
+
+A waiting issue may start when each issue before it is **closed, or merged with a green main**. Green means that the checks of a commit on the default branch passed, and that this commit contains the merge. The same rule holds in [order books](/configuration/order-books#when-a-prerequisite-releases-its-dependents).
+
+- An issue that lands in several pull requests releases nothing on its first merge, only when all of it has landed.
+- An epic, an issue that spans repositories, and an issue on GitLab count only when they are closed. Order books have [an exception for GitLab](/configuration/order-books#when-a-prerequisite-releases-its-dependents).
+- When a merge is taken back after the next issue has started, that issue goes on, and **Why it waits** says so.
+
 ## Conflict zone
 
 A conflict zone says two issues touch the same area of code closely enough that working them at the same time would mean redoing work after the first one merges. A zone has no direction and implies no order — it just says "not both in flight together". The sequencer groups issues into zones by path, the same way an xBRIEF plan's `files_scope` does.
@@ -38,9 +46,11 @@ Rank answers one question: what is the most valuable thing to do next, if nothin
 
 ## Why an issue is waiting
 
-The Flywheel and automatic work dispatch start an issue only when nothing holds it back. Two things do: a hard dependency that has not landed, and a conflict zone that another in-flight issue holds. A third, a full set of agent slots, holds back the rest of a batch. Each wait has one sentence:
+The Flywheel and automatic work dispatch start an issue only when nothing holds it back. Two things do: a hard dependency that is neither closed, nor merged with a green main, and a conflict zone that another in-flight issue holds. A third, a full set of agent slots, holds back the rest of a batch. Each wait has one sentence:
 
 - `Not startable yet: PAN-A must land first.`
+- `Not startable yet: PAN-A is merged and main is being checked.`
+- `Not startable yet: PAN-A is merged in part: pull request #12 of it is still open.`
 - `Not startable yet: PAN-H is working in <zone title>. It starts when PAN-H lands.`
 - `Not startable yet: every agent slot is in use.`
 
@@ -53,6 +63,10 @@ When you press **Start** on a planned issue that waits, Overdeck names each issu
 - **Start anyway** starts an agent now.
 - **Start when that has landed** releases the issue, and the Flywheel starts it in its turn. When the Flywheel does not run, the message says so.
 - **Cancel** changes nothing.
+
+When Overdeck could not check what the issue waits for, or the check takes more than 3 seconds, it says so and starts nothing. **Try again** checks once more, **Start anyway** starts an agent now, and **Cancel** changes nothing.
+
+Overdeck also asks before it starts an issue that is parked, ruled out or objected to, and names the reason. When such an issue waits as well, there is one question about both. **Start anyway** starts it and keeps the mark. **Start when that has landed** is not offered, because the Flywheel does not start such an issue.
 
 `pan start` overrides both waits. On a planned issue it prints a warning and starts the work agent anyway. On an unplanned issue it prints a warning and plans it; when planning finishes the work agent does not start on its own while the wait holds, so run `pan start` again after planning to start it anyway.
 

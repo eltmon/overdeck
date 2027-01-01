@@ -11,5 +11,10 @@ runs:
         path: ${{ runner.temp }}/build-output
 
     # -m stamps the files now, so the build is newer than the checked-out sources.
+    # PAN-8266: no pipe between zstd and tar. macOS tar runs zstd as a child, closes
+    # the pipe at the end of the archive, and zstd's last write then fails at random.
     - shell: bash
-      run: tar --zstd -xmf "$RUNNER_TEMP/build-output/build-output.tar.zst" || { echo "SETUP_FAULT=unpack" >> "$GITHUB_ENV"; exit 1; }
+      run: |
+        archive="$RUNNER_TEMP/build-output/build-output.tar"
+        { zstd -d -q -f "$archive.zst" -o "$archive" && tar -xmf "$archive" && rm "$archive"; } \
+          || { echo "SETUP_FAULT=unpack" >> "$GITHUB_ENV"; exit 1; }

@@ -1,0 +1,702 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T18:01:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8159: A new user's first screen shows no warning: the strip that asks for an OpenAI API key goes",
+    "updated": "2026-12-30T18:15:17.812Z"
+  },
+  "plan": {
+    "id": "pan-8159",
+    "title": "A new user's first screen shows no warning: the strip that asks for an OpenAI API key goes",
+    "status": "running",
+    "uid": "aea8f058-f2b7-4608-9d5a-bcc6411c32ae",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T18:01:12Z",
+    "updated": "2026-12-30T18:15:17.812Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8159",
+        "label": "PAN-8159",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "first-run",
+      "conversation-search",
+      "cliproxy"
+    ],
+    "narratives": {
+      "Problem": "A new user's first screen shows warnings about an OpenAI key and about CLIProxy, although nothing is broken and they need neither.",
+      "Proposal": "Show a strip only for something that stopped or waits, offer conversation search in the search window and in Settings, and test the first screen on an empty home for all 14 strips.",
+      "NonGoals": "- No redesign of the search window (PAN-8039) and no change of the index (PAN-2649)\n- No keyword search inside conversations without a key; without a key the window finds titles as today\n- No change of the other places that name OPENAI_API_KEY, such as the separate Semantic embeddings block in Settings and pan's own help\n- No change of the other strips: the HTTPS offer, the tracker keys, the sync strip of a peer dashboard and the strip of a held start stay; a held start still lists the CLIProxy download\n- No new setting, flag or environment variable"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The strip shows only for a key that worked once; a key that never worked is shown in Settings only.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Network errors and a stopped watcher leave the strip and show in the Conversation Search card.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Putting the strip away is remembered per browser by failure and key source until search works again.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The quiet line takes the slot of the existing search notice, in its own component, and PAN-8039 gets a comment about it.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The CLIProxy strip is part of this issue, because the measured first screen shows it.",
+        "rationale": "PRD D-6 and the section What was measured"
+      },
+      {
+        "summary": "The end-to-end test runs on a peer server and replaces the sync answer with that of a primary; the component test covers all 14 strips.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The HTTPS offer stays: it is no warning, it shows only where the HTTPS address already works, and it can be dismissed.",
+        "rationale": "PRD table of strips"
+      },
+      {
+        "summary": "The strip of a held start (offline or low-data mode) stays, also with the CLIProxy download in it.",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "no-strip-without-key",
+          "expected": "No strip appears because no OpenAI key was ever set.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The strip at the top of the app does not appear because no key was ever set."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "search-strip",
+            "criterion": "search-strip.ac1"
+          }
+        },
+        {
+          "id": "strip-for-stopped-key",
+          "expected": "Search is on and its key stopped working (expired, rejected, no credit): the strip says so.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It stays only for somebody who switched search on and whose key **stopped** working (expired, rejected, no credit)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "search-strip",
+            "criterion": "search-strip.ac2"
+          }
+        },
+        {
+          "id": "strip-put-away",
+          "expected": "The strip has a button that puts it away, and it stays away.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and it can be put away"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "search-strip",
+            "criterion": "search-strip.ac3"
+          }
+        },
+        {
+          "id": "line-in-search-window",
+          "expected": "After a search that ran without a key, the search window shows one quiet line with the offer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one quiet line in the search window when a search ran without it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "search-line",
+            "criterion": "search-line.ac2"
+          }
+        },
+        {
+          "id": "setting-in-settings",
+          "expected": "Settings has the offer and the place to set the key.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and the setting in Settings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "search-strip",
+            "criterion": "search-strip.ac4"
+          }
+        },
+        {
+          "id": "other-search-unchanged",
+          "expected": "Titles, issues and commands are found without a key, and no text in the window doubts it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Title search, issues and commands work without a key, as today; the window says nothing that suggests otherwise."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "search-line",
+            "criterion": "search-line.ac4"
+          }
+        },
+        {
+          "id": "no-variable-names",
+          "expected": "None of these texts names an environment variable; the documentation does.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No environment variable names in the text."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "search-strip",
+            "criterion": "search-strip.ac5"
+          }
+        },
+        {
+          "id": "fresh-home-no-strip",
+          "expected": "With a fresh home folder, the first screen has no warning strip.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check with a fresh home folder that the first screen has no warning strip at all"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-screen-tests",
+            "criterion": "first-screen-tests.ac3"
+          }
+        },
+        {
+          "id": "test-covers-every-strip",
+          "expected": "A test covers each strip that can stand above the app.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "add a test for it that covers **every** strip that can appear above the app"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-screen-tests",
+            "criterion": "first-screen-tests.ac2"
+          }
+        },
+        {
+          "id": "place-agreed-with-8039",
+          "expected": "PAN-8039 knows the place of the quiet line.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "agree on the place of the quiet line with PAN-8039"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "search-line",
+            "criterion": "search-line.ac5"
+          }
+        },
+        {
+          "id": "docs-and-changelog",
+          "expected": "The documentation and the changelog say it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs and a changelog entry belong to it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "About 950 changed lines in 30 small, named files. The issue asks for one result, a first screen without any strip, and its test is red until both the search strip and the CLIProxy strip are gone, so sibling issues could not pass on their own.",
+      "integrationChecks": [
+        {
+          "interface": "missing search key",
+          "owner": "first-screen-tests",
+          "check": "A real server on an empty home reports no-key, and the first screen shows no search strip"
+        },
+        {
+          "interface": "search strip condition",
+          "owner": "first-screen-tests",
+          "check": "The component test shows the strip for an expired key that worked before and not for a missing key"
+        },
+        {
+          "interface": "CLIProxy status",
+          "owner": "first-screen-tests",
+          "check": "A real server on an empty home reports needed false, and the component test shows the strip only for needed true"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8159-a-new-user-s-first-screen-shows-no-warning-the-strip-that-asks-for-an-openai-api-key-goes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "search-strip",
+        "title": "The strip shows only a key that stopped working, and Settings shows the rest",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T18:01:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8159",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/embedding-key.ts",
+            "packages/contracts/src/__tests__/embedding-key.test.ts",
+            "src/lib/conversation-search/embedding-provider.ts",
+            "src/lib/conversation-search/__tests__/embedding-provider.test.ts",
+            "src/dashboard/server/services/conversation-search-status.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-status.test.ts",
+            "src/dashboard/frontend/src/hooks/useConversationSearchStatus.ts",
+            "src/dashboard/frontend/src/lib/conversationSearchTrouble.ts",
+            "src/dashboard/frontend/src/components/ConversationSearchBanner.tsx",
+            "src/dashboard/frontend/src/components/__tests__/ConversationSearchBanner.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ConversationSearchSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/ConversationSearchSection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/hooks/useConversationSearch.ts",
+            "src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/embedding-key.test.ts src/dashboard/server/services/__tests__/conversation-search-status.test.ts src/lib/conversation-search/__tests__/embedding-provider.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/ConversationSearchBanner.test.tsx src/components/Settings/sections/__tests__/ConversationSearchSection.test.tsx src/components/Settings/__tests__/SettingsPage.test.ts",
+            "npm run build:contracts && npm run typecheck"
+          ],
+          "expected_outputs": [
+            "All named test files pass",
+            "The type-check completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "search-line",
+            "first-screen-tests"
+          ],
+          "owns": [
+            "report a missing key as a fact in the search status"
+          ],
+          "interfaces": [
+            {
+              "name": "missing search key",
+              "expects": "unavailableKind is 'no-key' only when search is on and no OpenAI key is found; otherwise the field is absent"
+            },
+            {
+              "name": "search strip condition",
+              "expects": "the strip shows only for a key that worked before and now is expired, rejected or without credit"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8159.md: limit the strip to a stopped key, let it be put away, and move the other faults and the offer to the Conversation Search card. Parallel-safe: no other item of its wave touches its files."
+        },
+        "items": [
+          {
+            "id": "search-strip.ac1",
+            "title": "The strip renders nothing when search is on and no key is set, when a key never worked, and for a network error or a stopped watcher",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-strip.ac2",
+            "title": "The strip shows one title for each of expired, rejected and no credit when the key worked before (chunkCount above 0 or a last success), and a plain rate-limit message shows no strip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-strip.ac3",
+            "title": "Dismiss hides the strip; it stays hidden after a remount and after a newer failure of the same kind and key source, and it shows again after a success followed by a new failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-strip.ac4",
+            "title": "The Conversation Search card shows a muted offer with a button to Providers when no key is set, and shows the reason when search fails for any other cause or the watcher stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-strip.ac5",
+            "title": "The strip, the Conversation Search card, and the missing-key reason shown by the reindex dialog and its toast show no environment variable name; the separate Semantic embeddings block still shows its text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "search-line",
+        "title": "One quiet line in the search window after a search without a key",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T18:01:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8159",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/ranker.ts",
+            "src/dashboard/server/services/conversation-search-service.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-service.test.ts",
+            "src/dashboard/frontend/src/components/PaletteSemanticNotice.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-search-service.test.ts src/dashboard/server/routes/__tests__/palette-abort.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandPalette.test.tsx",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "All named test files pass",
+            "The file-size guard passes with CommandPalette.tsx at 1085 lines or fewer"
+          ],
+          "traces": [
+            "FR-3"
+          ],
+          "excludes": [
+            "report a missing key as a fact in the search status"
+          ],
+          "interfaces": [
+            {
+              "name": "missing search key",
+              "expects": "unavailableKind is 'no-key' only when search is on and no OpenAI key is found; otherwise the field is absent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8159.md: report why meaning search was off and show the offer in its own component."
+        },
+        "items": [
+          {
+            "id": "search-line.ac1",
+            "title": "A search with no key returns conversationSemantic {state:'off', reason:'no-key'}; a search with conversation search switched off returns a bare {state:'off'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-line.ac2",
+            "title": "The search window shows the line 'Overdeck can also search inside conversations, with an OpenAI key.' once after such a search, beside title hits, and shows no line for a bare off, before two characters are typed, or in a scope without conversations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-line.ac3",
+            "title": "Set it up opens Settings at Conversation Search and closes the window, by click and by the Enter key, and Enter on it does not open the selected row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-line.ac4",
+            "title": "The search window shows the notices for building and dropped with the same texts and test id as before, and the new line shows no environment variable name and no statement about titles, issues or commands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-line.ac5",
+            "title": "The page of PAN-8039 shows a comment that names PaletteSemanticNotice.tsx and the place and condition of the line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cliproxy-strip",
+        "title": "The CLIProxy strip shows only to somebody with an account in it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T18:01:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8159",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cliproxy.ts",
+            "src/dashboard/server/routes/cliproxy.ts",
+            "src/dashboard/server/routes/__tests__/cliproxy-watchdog.test.ts",
+            "src/dashboard/frontend/src/App/api.ts",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/cliproxy-watchdog.test.ts tests/unit/dashboard/server/routes/cliproxy-watchdog.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/AppHealthHosts.requests.test.tsx"
+          ],
+          "expected_outputs": [
+            "All named test files pass"
+          ],
+          "traces": [
+            "FR-4"
+          ],
+          "owns": [
+            "say whether CLIProxy is needed"
+          ],
+          "interfaces": [
+            {
+              "name": "CLIProxy status",
+              "expects": "needed is true only with an account in the auth folder and either an installed binary or a failed download"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8159.md: add the needed fact to the CLIProxy status and show the strip only when it is true."
+        },
+        "items": [
+          {
+            "id": "cliproxy-strip.ac1",
+            "title": "GET /api/cliproxy/status returns needed false without an account, and with an account while the first download has neither finished nor failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cliproxy-strip.ac2",
+            "title": "GET /api/cliproxy/status returns needed true with an account and an installed binary, and with an account after a failed download",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cliproxy-strip.ac3",
+            "title": "With running false, the page shows the CLIProxy strip and its Restart button for needed true and renders nothing for needed false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-screen-tests",
+        "title": "Tests for the first screen that cover every strip",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T18:01:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8159",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppChromeStrips.test.tsx",
+            "src/dashboard/frontend/tests/pan-8159-first-screen.spec.ts",
+            "src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/AppChromeStrips.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8159-first-screen.spec.ts tests/pan-7408-network-notices.spec.ts"
+          ],
+          "expected_outputs": [
+            "The component test passes with one named case for each of the 14 strips",
+            "Both Playwright specs pass in a browser of their own"
+          ],
+          "traces": [
+            "FR-4"
+          ],
+          "reviews": [
+            "report a missing key as a fact in the search status",
+            "say whether CLIProxy is needed"
+          ],
+          "interfaces": [
+            {
+              "name": "missing search key",
+              "expects": "unavailableKind is 'no-key' only when search is on and no OpenAI key is found; otherwise the field is absent"
+            },
+            {
+              "name": "search strip condition",
+              "expects": "the strip shows only for a key that worked before and now is expired, rejected or without credit"
+            },
+            {
+              "name": "CLIProxy status",
+              "expects": "needed is true only with an account in the auth folder and either an installed binary or a failed download"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8159.md: test all 14 strips in the real chrome and the first screen of a real server on an empty home."
+        },
+        "items": [
+          {
+            "id": "first-screen-tests.ac1",
+            "title": "The component test renders the real AppChrome with the answers of a fresh home and shows that nothing stands before the top bar after every strip's route has answered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-screen-tests.ac2",
+            "title": "The component test shows each of the 14 strips of the PRD table once, by the answer or store state that triggers it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-screen-tests.ac3",
+            "title": "The Playwright spec opens / on a server with an empty home and shows no strip and a top bar that starts at 1 px at most, after all status routes of the strips have answered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-screen-tests.ac4",
+            "title": "The Playwright spec shows the top bar move down when the sync answer asks for a strip, so the check detects one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documentation describes the new places and the rule for strips",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T18:01:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8159",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8159.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The docs lint passes"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8159.md: update the search guide, the top bar architecture and the changelog."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx states that a missing key shows no banner, names the line in the search window, the three key failures with Dismiss, and the card in Settings for every other fault",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/conversations.mdx names OPENAI_API_KEY as the other way to set the key and says how to change such a key, under the heading 'When search is not working' that the strip links to",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md states that a strip is only for something that stopped or waits, that a new strip is added to AppChromeStrips.test.tsx, and when the CLIProxy strip shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-8159.md contains an entry that links issue 8159",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "search-strip",
+        "to": "search-line",
+        "type": "blocks"
+      },
+      {
+        "from": "search-strip",
+        "to": "first-screen-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "cliproxy-strip",
+        "to": "first-screen-tests",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

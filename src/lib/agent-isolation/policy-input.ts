@@ -192,6 +192,8 @@ export async function resolveIsolationPolicyInput(
     overdeckHome,
     homeDir,
     workspace,
+    workspaces: [...new Set([workspace, realWorkspace])],
+    attachmentsDir: join(overdeckHome, 'conversation-attachments', owner.id),
     repoRoots,
     gitDirs,
     owner,

@@ -5,18 +5,18 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import type { MemoryCitationView, MemoryFactsResponse, MemoryFactView } from '@overdeck/contracts';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 
 type Store = MemoryFactsResponse['stores'][number];
 
 const STORE_NAMES: Record<Store['scope'], string> = { project: 'This project', user: 'Operator', machine: 'This machine' };
 
-async function fetchMemoryFacts(projectKey: string | null): Promise<Store[]> {
+async function fetchMemoryFacts(projectKey: string | null): Promise<MemoryFactsResponse> {
   const query = projectKey ? `?project=${encodeURIComponent(projectKey)}` : '';
   const response = await fetch(`/api/memory/facts${query}`, { credentials: 'include' });
   if (!response.ok) throw new Error(`Memory facts request failed (${response.status})`);
   const data = await response.json() as Partial<MemoryFactsResponse>;
-  return Array.isArray(data.stores) ? data.stores : [];
+  return { stores: Array.isArray(data.stores) ? data.stores : [], botFacts: data.botFacts ?? [] };
 }
 
 export function MemoryFactsSection({ projectKey }: { projectKey: string | null }) {
@@ -26,7 +26,8 @@ export function MemoryFactsSection({ projectKey }: { projectKey: string | null }
     staleTime: 30_000,
     retry: false,
   });
-  const stores = (factsQuery.data ?? []).filter((store) => store.facts.length > 0);
+  const botFacts = factsQuery.data?.botFacts ?? [];
+  const stores = (factsQuery.data?.stores ?? []).filter((store) => store.facts.length > 0);
 
   return (
     <section className="rounded-lg bg-card p-6" aria-labelledby="memory-facts-title" data-testid="memory-facts-section">
@@ -40,7 +41,7 @@ export function MemoryFactsSection({ projectKey }: { projectKey: string | null }
           </p>
         ) : factsQuery.isLoading ? (
           <p className="rounded-lg border border-border p-4 text-sm text-muted-foreground">Loading memory facts…</p>
-        ) : stores.length > 0 ? (
+        ) : stores.length > 0 || botFacts.length > 0 ? (
           <div className="flex flex-col gap-6">
             {stores.map((store) => (
               <div key={store.scope} role="group" aria-label={STORE_NAMES[store.scope]}>
@@ -50,6 +51,19 @@ export function MemoryFactsSection({ projectKey }: { projectKey: string | null }
                 </ul>
               </div>
             ))}
+            {botFacts.length > 0 && (
+              <div role="group" aria-label="Shared by bots">
+                <h3 className="text-xs font-medium text-muted-foreground">Shared by bots</h3>
+                <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
+                  {botFacts.map((fact) => (
+                    <li key={fact.id} className="px-4 py-3">
+                      <p className="whitespace-pre-wrap break-words text-sm text-foreground">{fact.text}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{fact.botName} tells this to everybody who may ask it about this project.</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         ) : (
           <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">

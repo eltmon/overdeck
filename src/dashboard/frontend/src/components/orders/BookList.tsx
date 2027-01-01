@@ -15,7 +15,7 @@ import { useDashboardStore } from '../../lib/store';
 import { finishedRule, groupRows, isFinishedBook, projectNameOf, rowKey } from './bookRows';
 import { bookWorkOf } from './itemStatus';
 import { errorMessage } from './orderBookApi';
-import { OrderBookProjectPicker } from './OrderBookProjectPicker';
+import { ProjectChoiceButton } from '../frame/ProjectChoiceButton';
 import type { BookListRow } from './types';
 
 interface BookListProps {
@@ -160,7 +160,7 @@ export function BookList({ books, selectedKey, onSelect, onCreate, creating, onC
             </button>
           </div>
           {allProjects && (
-            <OrderBookProjectPicker label="Project of the new book" placeholder="Choose a project" value={newBookProject} onChange={setNewBookProject} />
+            <ProjectChoiceButton label="Project of the new book" placeholder="Choose a project" value={newBookProject} onChange={setNewBookProject} />
           )}
           <button
             type="button"

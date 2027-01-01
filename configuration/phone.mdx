@@ -116,6 +116,43 @@ When an agent asks a question:
 The first open question is already expanded. A notification link opens its own
 question. To give an answer that is not an option, tap **Type an answer**.
 
+## Your bots on the phone
+
+When you have a [managed bot](/configuration/bots#managed-bots), Home has the row **Bots**. It is also under **Tools**, at `/m/bots`.
+
+**Before you start:** make the bot on the computer, and [pair the phone](#set-up-a-phone). To approve a step, the phone needs the scope `approve`, which the
+pairing of the Overdeck app includes.
+
+For example, `Release Echo` wants to answer Ada while you are on the train:
+
+1. Your phone says "Approval · a step of a bot". It names no bot and shows no text, also on the lock screen and also with previews on.
+2. Unlock the phone and tap the notification. It opens exactly this step, with the text, who asked, and until when it is open.
+3. Tap **Approve once** or **Deny**. The step runs at most once, also when your desktop shows it too.
+
+You can also start a chat, send an issue or a pull request, answer a question, take over an item, read the files and evidence of a job, look at workers, and use rooms.
+In a chat the tab bar goes away, so the messages have the room. **Back** leads to the page of the bot.
+
+| | Browser phone view or app, paired | The dashboard on the computer |
+| --- | --- | --- |
+| Chats, work, items, rooms, folders | Yes | Yes |
+| Approve or deny a step | With the scope `approve` | Yes |
+| Create a bot, change its profile, agent or budget, pause or archive it, connect an account | No. The page says so | Yes |
+
+**Who may approve:** only you. Whoever asked for the work, owns the item or wrote the rule cannot. See
+[Who may ask it, and who approves](/configuration/bots#who-may-ask-it-and-who-approves).
+
+| You see | What to do |
+| --- | --- |
+| `You can decide when Overdeck answers again. Nothing is sent later.` | The phone has no connection. Nothing you tapped was kept. Decide again when it is back. |
+| `Looking whether these still wait…` | The phone was away and reads the steps again. Wait a moment. |
+| `… was decided before, here or on another device.` | The step was settled elsewhere. The page says what became of it. |
+| `This step does not wait for you any more.` | The notification was old. Nothing is left to do. |
+| `… only the dashboard on the computer has this page.` | Open that page on the computer. |
+| The text of your message is back after a restart | That is a draft. The phone keeps it for this computer and never sends it by itself. Add files again: they are not kept. |
+
+**To stop:** turn off **Permission prompts** or **Agent questions** under **Notification types** in the app to end these notifications. Tap **Stop** below a message to end
+what the bot does now. To take the phone's access away, [remove the phone](#remove-a-phone).
+
 ## See the pipeline
 
 Tap **Tools** or **Projects**, then **Pipeline and issues** (or open `/m/pipeline`), to see the active issues grouped by
@@ -200,7 +237,7 @@ Overdeck app updates when you install a new build and shows no banner.
 
 ## Browse on the phone
 
-**Tools → Browser** shows the machine's browser tabs, and **Chat tools → Browser** in a chat shows that chat's: open one, drive it with touch, type into it
+**Tools → Browser** shows the machine's browser tabs, and **⋯ → Browser** in a chat shows that chat's: open one, drive it with touch, type into it
 with the phone's keyboard, float it over the other screens or open a `localhost` dev server in the
 phone's own browser (**Open on this device**, in the Overdeck app). See
 [On your phone](/features/browser#on-your-phone).
@@ -212,7 +249,7 @@ or in Settings (the gear in the header), and allow notifications. In the Overdec
 on **Notifications** in the app's Settings; see
 [Push notifications](/configuration/push-notifications#on-android) for Android permission.
 A notification for a question or an approval opens its
-card in Needs you, and one for a message of somebody else opens it in
+card in Needs you, one for a managed bot opens [exactly that step or item](#your-bots-on-the-phone), and one for a message of somebody else opens it in
 [To approve](/configuration/to-approve). A notification that an issue finished, failed or stopped
 opens that issue's sheet instead, with a **What happened** line naming the
 event and when it happened. See

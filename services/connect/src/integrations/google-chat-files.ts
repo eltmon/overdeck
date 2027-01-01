@@ -6,6 +6,10 @@
  * machine sends the ticket back when it wants the file. Nothing is stored, and a ticket does not
  * expire: whoever holds it was given the message.
  *
+ * A file that a machine uploads (PAN-8329) works the same way: the id and the key of the shared file travel as a
+ * ticket, first for the next piece and then for the post, so the machine never has the link in the clear. The purpose
+ * is bound too, so that a ticket for one step never opens as another.
+ *
  * Nothing here logs, and no failure carries a name or a ticket.
  */
 import { CHAT_FILE_LIMITS } from '../../../../packages/contracts/src/chat-files.ts';
@@ -20,7 +24,10 @@ interface TicketPlace {
   readonly space: string;
 }
 
-const placeText = (place: TicketPlace): string => `google-chat-file:${place.workspaceId}:${place.space}`;
+/** What a ticket holds: the name of a message's file, a file that is still being uploaded, or a finished one. */
+type TicketPurpose = 'google-chat-file' | 'google-chat-upload' | 'google-chat-attachment';
+
+const placeText = (purpose: TicketPurpose, place: TicketPlace): string => `${purpose}:${place.workspaceId}:${place.space}`;
 const keysOf = (env: Env) => parseTokenKeys(env.INTEGRATION_TOKEN_KEYS ?? '');
 
 /**
@@ -31,21 +38,27 @@ export async function sealFiles(env: Env, deps: Deps, body: string, workspaceId:
   const event: unknown = JSON.parse(body);
   const inbound = readGoogleChatEvent(event);
   if (inbound === null || inbound.files === 0) return body;
-  const keys = keysOf(env);
-  const sealed = await Promise.all(inbound.fileRefs.map(async (file): Promise<ChatFileRef> => {
-    if (file.ref === null || keys === null) return { ...file, ref: null };
-    const ticket = await encryptToken(keys, file.ref, placeText({ workspaceId, space: inbound.space }), deps.randomBytes);
-    return { ...file, ref: ticket.length <= CHAT_FILE_LIMITS.refChars ? ticket : null };
-  }));
+  const place = { workspaceId, space: inbound.space };
+  const sealed = await Promise.all(inbound.fileRefs.map(async (file): Promise<ChatFileRef> => (
+    { ...file, ref: file.ref === null ? null : await sealTicket(env, deps, 'google-chat-file', file.ref, place) }
+  )));
   return googleChatForwardBody(event, sealed) ?? body;
 }
 
-/** Google's name for the file; null for a changed ticket and for one of another connection or space. */
-export async function openTicket(env: Env, ticket: string, place: TicketPlace): Promise<string | null> {
+/** The ticket for `secret`; null without a key, and when it would be longer than a machine may send back. */
+export async function sealTicket(env: Env, deps: Deps, purpose: TicketPurpose, secret: string, place: TicketPlace): Promise<string | null> {
+  const keys = keysOf(env);
+  if (keys === null) return null;
+  const ticket = await encryptToken(keys, secret, placeText(purpose, place), deps.randomBytes);
+  return ticket.length <= CHAT_FILE_LIMITS.refChars ? ticket : null;
+}
+
+/** What the ticket holds; null for a changed ticket and for one of another purpose, connection or space. */
+export async function openTicket(env: Env, purpose: TicketPurpose, ticket: string, place: TicketPlace): Promise<string | null> {
   const keys = keysOf(env);
   if (keys === null) return null;
   try {
-    return (await decryptToken(keys, ticket, placeText(place))).plaintext;
+    return (await decryptToken(keys, ticket, placeText(purpose, place))).plaintext;
   } catch {
     return null;
   }

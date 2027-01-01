@@ -3,7 +3,7 @@
  * (D-4404-3), the pinned version (FR-2), test (FR-9), remove (FR-5),
  * reconnect (FR-8) and the local host lock (FR-6). Fakes only.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { MachineLink } from '../../../../lib/anywhere/link-store.js';
 import type { SshMachineRecord } from '../../../../lib/anywhere/ssh/machine-store.js';
@@ -17,6 +17,9 @@ import {
   sshInfoForLink,
   testSshHost,
 } from '../ssh-machine-service.js';
+import { forgetNpmAnswers, knowNpmAnswer } from '../../../../lib/__tests__/npm-answer-fixture.js';
+
+afterEach(forgetNpmAnswers);
 
 const OURS = '0f8e4c1a-2b3d-4e5f-8a9b-0c1d2e3f4a5b';
 const HOST_ENV = '9c0e7a52-1111-4222-8333-444455556666';
@@ -191,6 +194,23 @@ describe('addSshMachine (D-4404-3)', () => {
     const error = await addSshMachine({ host: 'desk' }, h.deps).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: 'pan-missing' });
     expect((error as Error).message).toContain('npm install -g @overdeck/core@0.72.0');
+  });
+
+  it.each([
+    { name: 'npm has the version', listed: ['0.72.0'], sentence: 'Install it there with: npm install -g @overdeck/core@0.72.0' },
+    { name: 'npm does not have it', listed: ['0.71.0'], sentence: 'Overdeck 0.72.0 is not on npm yet; try again after the release.' },
+  ])('says on a mismatch and on a missing pan that $name (PAN-8413)', async ({ listed, sentence }) => {
+    await knowNpmAnswer('0.72.0', listed);
+    const mismatch = harness();
+    mismatch.answers.version = ok('0.71.0\n');
+    const missing = harness();
+    missing.answers.version = { exitCode: 127, stdout: '', stderr: 'bash: pan: command not found' };
+
+    await expect(addSshMachine({ host: 'desk' }, mismatch.deps)).rejects.toThrow(`this machine has 0.72.0. ${sentence}`);
+    await expect(addSshMachine({ host: 'desk' }, missing.deps)).rejects.toThrow(`pan was not found on desk. ${sentence}`);
+    const tested = await testSshHost({ host: 'desk' }, mismatch.deps);
+    expect(tested.message).toContain(sentence);
+    expect(tested.message?.includes('npm install')).toBe(listed.includes('0.72.0'));
   });
 
   it('no version line is helper-failed', async () => {

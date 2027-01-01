@@ -1,0 +1,69 @@
+{
+  "version": "1",
+  "issueId": "PAN-8195",
+  "created": "2027-01-01T06:50:23.668Z",
+  "updated": "2027-01-01T07:28:01.819Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "telegram": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8195",
+      "claimedAt": "2027-01-01T06:50:23.668Z",
+      "doneAt": "2027-01-01T07:07:02.346Z"
+    },
+    "telegram.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T07:07:02.346Z"
+    },
+    "telegram.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T07:07:02.346Z"
+    },
+    "discord": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8195",
+      "claimedAt": "2027-01-01T07:07:06.763Z",
+      "doneAt": "2027-01-01T07:15:26.623Z"
+    },
+    "discord.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T07:15:26.623Z"
+    },
+    "discord.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T07:15:26.623Z"
+    },
+    "manage": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8195",
+      "claimedAt": "2027-01-01T07:15:27.567Z",
+      "doneAt": "2027-01-01T07:26:33.978Z"
+    },
+    "manage.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T07:26:33.978Z"
+    },
+    "manage.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T07:26:33.978Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8195",
+      "claimedAt": "2027-01-01T07:26:34.612Z",
+      "doneAt": "2027-01-01T07:28:01.819Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T07:28:01.819Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T07:28:01.819Z"
+    }
+  }
+}

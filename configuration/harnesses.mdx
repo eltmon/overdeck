@@ -64,6 +64,24 @@ A steer never falls back silently to a queued message. A harness without steer a
 
 **Send now.** A message sent while Claude Code is busy waits in Claude Code's own queue, and its bubble reads *Sent · waiting for transcript*. Click **Send now** on that bubble, or press **Ctrl+Enter** (**Cmd+Enter** on macOS) on an empty composer, to interrupt the turn and send every queued message at once, like the TUI's Ctrl+Enter on an empty input box. Overdeck presses Claude Code's send-now chord, Ctrl+X Ctrl+S, and types no text. It works for conversations and workspace agents, Claude Code only. With nothing queued it does nothing. Text typed into the agent's input box in the Terminal tab is submitted with it.
 
+## Question tools of the harnesses
+
+Some harnesses give the model a tool of their own for asking you something. This is separate from `pan ask`, which works in every harness.
+
+**Codex.** Some models, such as GPT-6.3 Astra, can ask without stopping. The question becomes a card with its choices in the conversation, in Needs you and on the phone, and it notifies your phone once. It stays open when the conversation stops or Overdeck restarts. Your answer goes in as a normal message; if the conversation is stopped, Overdeck starts it again first. **Dismiss** closes the card without an answer, for example when you already answered in the chat.
+
+The other harnesses were checked on December 31, 2026:
+
+| Harness | Its question tool | What happens in Overdeck |
+| --- | --- | --- |
+| Claude Code | `AskUserQuestion` | A card with the choices. |
+| Codex | `request_user_input_async` | A card with the choices. Codex goes on working. |
+| oh-my-pi | `ask` | Overdeck reads the question from the transcript. Not checked again in this round. |
+| pi | None | The model asks in plain text. |
+| OpenCode | `question` | The tool fails and the model goes on without an answer ([#8367](https://github.com/eltmon/overdeck/issues/8367)). |
+| Antigravity | `ask_question` | The question arrives as plain text, and Needs you does not show it ([#8368](https://github.com/eltmon/overdeck/issues/8368)). |
+| Kimi Code, ACP, Grok Build, Muse Code, Prime Agent | Not checked | They could not run a test conversation on the test computer. |
+
 ## Supported harnesses
 
 ### Claude Code (default)
@@ -382,37 +400,41 @@ could confuse a shell running `claude` directly.
 
 #### Switching Claude accounts
 
-A `/login` to another account stops every running Claude Code session at its
-next turn with "This session belongs to another account". Overdeck moves each
-of those sessions to the new account the next time it is used, not all at
-once. A move restarts the session on the new account with its history (the
-same transcript). A session is used when:
+After a `/login` to another account, a running Claude Code session uses the
+new account at its next request. It keeps its work and is not restarted. The
+account change itself restarts, stops or moves no session.
+
+Three kinds of session do not take the new account by themselves:
+
+- **A session with its own token** (`CLAUDE_CODE_OAUTH_TOKEN`) keeps the
+  account of that token.
+- **A session with its own `CLAUDE_CONFIG_DIR` folder** keeps the account of
+  that folder.
+- **A session that was started without `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`**
+  can be refused: Claude Code answers "This session belongs to another
+  account" and sends nothing. Overdeck sets this variable for every Claude Code
+  session it starts, so you should not see this. An idle session can show
+  Claude Code's own menu instead; Overdeck never answers that menu.
+
+If Claude Code refuses a turn for the old account, the top bar shows an
+**Old account · N** chip. Click it to see the blocked sessions. Overdeck moves
+a blocked session to the new account the next time it is used, and only then:
 
 - you send it a message from the dashboard composer;
 - an agent message reaches it, through `pan tell` or pipeline feedback;
-- the pipeline resumes it with `pan resume`, `pan unpause` or `pan recover`;
-- Claude Code refuses its turn. Overdeck moves it within 15 seconds and
-  continues the refused turn.
+- the pipeline resumes it with `pan resume`, `pan unpause` or `pan recover`.
 
-Overdeck never interrupts a busy session to move it. Its next turn is refused,
-and then it moves. The backlog sequencer runner is stopped and starts fresh on
-its next run. The top bar shows an **Old account · N** chip; click it to see
-the sessions and "Each moves the next time it is used". Each row has a
-**Move now** button, and **Move all now** moves every listed session at once.
+You can also click **Move now** in its row. A move restarts that one session
+on the new account with its history (the same transcript). Claude Code then
+rereads the earlier history, so the next replies may use more tokens. The
+backlog sequencer runner is only stopped, and starts fresh on its next run.
+
 Each session in the list is a link: click it to open that conversation, or
 the issue the agent works on. A failed move stays listed with its error, and
 the message that triggered it is not lost: the composer offers Resend, and
 `pan tell` keeps the text in the agent's mail. On a phone the chips are
 hidden, so open the health dot: the same list is its **Old Claude account**
 section.
-
-Overdeck launches Claude Code with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so
-a resumed session never stops on Claude Code's "belongs to another account"
-menu. Claude Code then rereads the earlier history on the new account (it
-notes that thinking from another organization cannot be reused, so the next
-replies may use more tokens).
-
-Overdeck never answers that menu itself.
 
 ### Muse Code
 
@@ -768,6 +790,9 @@ Version one supports only `acp.permissionMode: auto`: Overdeck chooses an
 allow option the ACP agent actually advertised, preferring a session-scoped
 allow and then a one-shot allow. A configured ACP route fails loudly when its
 binary or saved authentication is missing; it never falls back to Claude Code.
+A new conversation whose `acp.kimi.binaryPath` doesn't work keeps your message and
+says "The path to Kimi Code in your Overdeck configuration does not work". It starts
+by itself when the path works again.
 
 For Claude Code and Codex permission modes, see
 [Permissions and agent guardrails](/configuration/permissions).
@@ -828,7 +853,10 @@ kimiCode:
 ```
 
 `kimiCode.binaryPath` lives in `~/.overdeck/config.yaml` only. A project
-`.pan.yaml` cannot set it.
+`.pan.yaml` cannot set it. When the path doesn't name a program that can run, a new
+conversation keeps your message and says "The path to Kimi Code in your Overdeck
+configuration does not work". Overdeck then looks nowhere else. Correct the path or
+remove it, and the conversation starts by itself.
 
 Then complete the one-time interactive login before starting a `kimi-code`
 session:
@@ -1178,12 +1206,17 @@ api_keys:
 Overdeck runs Google's Antigravity CLI as the `antigravity` harness, so Gemini
 models run inside Google's own agent loop. It is the only harness that runs
 Gemini models: every other harness refuses them, and nothing falls back to
-another harness when `agy` or a credential is missing. The integration was verified
-against `agy 1.5.14`. Install the CLI with
-`curl -fsSL https://antigravity.google/cli/install.sh | bash`. The installer
-puts the binary at `~/.local/bin/agy` (which Overdeck searches) and appends a
-`PATH` line to `~/.bashrc`. Update it with `agy update`; it also updates itself
-in the background. `/usr/bin/antigravity` is the separate Antigravity desktop
+another harness when `agy` or a credential is missing.
+
+**Install.** Press **Set up** beside **Continue with Google** on Home, or in
+**Settings → Providers → Google**. A message to a conversation with an
+Antigravity model starts the same install. It works on Linux, macOS and Windows.
+Overdeck downloads Google's own
+release from Google, checks it against a pinned SHA-256 and puts it at
+`~/.local/bin/agy` (`agy.exe` on Windows). It does not run Google's install
+script, and it leaves your `PATH` and shell files as they are. An `agy` that is
+already on the computer is used as it is. `agy` updates itself in the background;
+`agy update` does it at once. `/usr/bin/antigravity` is the separate Antigravity desktop
 app, and Overdeck never runs it. `pan doctor` reports the CLI as not installed,
 missing a credential, or `<version>, auth <method>`.
 
@@ -1191,9 +1224,12 @@ missing a credential, or `<version>, auth <method>`.
 
 1. **Google sign-in.** `agy`'s own Google login, which runs on your Google AI
    plan quota instead of per-token billing. Sign in from **Settings → Providers → Google**
-   (the Antigravity panel's **Sign in with Google (Antigravity)** opens a
-   terminal running `agy login`; `--no-browser` on a headless host), or run
-   `agy login` yourself. Overdeck checks it with `agy login --status`.
+   (**Sign in** beside **Continue with Google** opens a
+   terminal running `agy login`; `--no-browser` on a headless host). The same row on Home and
+   **Sign in with Google** in a conversation that waits for its start open the same terminal. You can also run `agy login`
+   yourself, except on Linux without a keyring: see Google sign-in details.
+   Overdeck checks the sign-in with `agy login --status`, which asks Google, so
+   without a network it counts as signed out.
 2. **Gemini API key**, billed per token. Enter a literal API key in
    **Settings → Providers → Google** and set the credential to **Gemini API key**
    (`models.providers.google: { enabled: true, api_key: …, antigravity_auth: api-key }`).
@@ -1233,31 +1269,36 @@ Turn on the Google provider in **Settings → Providers** to use Antigravity
 models; no API key is needed with Google sign-in. While the provider is off,
 Overdeck substitutes another model for Gemini IDs.
 
-**Settings → Providers → Google.** The expanded Google row shows the Antigravity panel: whether
-`agy` is signed in with Google, which credential launches use, the
-**Antigravity credential** select, **Sign in with Google (Antigravity)** and
-**Sign out**. Sign out runs `agy logout`, which is machine-wide: it also signs
-out your own `agy` CLI, and Antigravity conversations that use Google sign-in
+**Settings → Providers → Google.** The expanded Google row shows the Google Antigravity panel: the row
+**Continue with Google**, which sets `agy` up, then signs in, then says **Signed in with Google**;
+which credential launches use, when there is one; the **Antigravity credential** select; and
+**Sign out**.
+Sign out runs `agy logout`, which is machine-wide: it also signs
+out your own `agy` CLI (not on Linux without a keyring, where the sign-in of
+Overdeck is a file of its own), and Antigravity conversations that use Google sign-in
 stop working until you sign in again. The panel asks before it signs out.
 
 **Google sign-in details.** Sign-in launches keep the isolated
 `~/.overdeck/antigravity` directory (see Isolation): `agy` keeps the sign-in in
-the OS keyring, which every `--gemini-dir` shares, so nothing is copied in. A
-host where `agy` stores the sign-in in a file instead (for example one without a
-desktop session bus) fails sign-in launches with `agy`'s authentication error;
-use the API key there. When a plan pool is used up, turns fail with `agy`'s
+the OS keyring, which every `--gemini-dir` shares, so nothing is copied in. On
+Linux without a running keyring (for example without a desktop session), `agy`
+keeps the sign-in in a file instead. Overdeck runs `agy`'s sign-in commands with
+the home folder `~/.overdeck/antigravity-home`, whose `.gemini` is a link to
+`~/.overdeck/antigravity`, so `agy` writes that file where the conversations read
+it. There, sign in with the button in Overdeck: a sign-in from your own shell
+lands in `~/.gemini`, and Overdeck does not read or copy it. When a plan pool is used up, turns fail with `agy`'s
 error; Overdeck never falls back to the API key. In sign-in mode the Usage
 sidebar shows the account **Antigravity sign-in** with both of `agy`'s plan
 pools: Gemini as the 5-hour and weekly windows, and Claude and GPT as two pool
 windows (from `agy usage --json`).
 
 **Keyring timeouts.** When `agy` cannot reach the system keyring, it records a
-marker under its own `~/.gemini` and backs off for an hour; Overdeck only
+marker under its own `~/.gemini` (on Linux in `~/.overdeck/antigravity`) and backs off for an hour; Overdeck only
 `stat`s that marker (R1 below) and never opens it. With the setting fixed to
 Google sign-in, a launch or a Settings → Providers → Google check while the marker is
 active fails with: "agy could not reach the system keyring at `<HH:MM>`, so it
 reads no Google sign-in until `<HH:MM>`. Unlock the keyring; agy tries it again
-after that time." The Antigravity panel shows this in place of "not signed in"
+after that time." The Google Antigravity panel shows both times
 while the marker is active. In automatic mode Overdeck falls back to Agent
 Platform when it is configured, else the launch fails with the same message.
 After a fallback the panel's "Uses:" line says
@@ -1561,6 +1602,32 @@ Stop your Prime Agent agents and conversations, run
 `npm uninstall -g prime-agent`, then run `pan doctor` and confirm it lists no
 orphaned Prime Agent daemons.
 
+## Overdeck tools after an update
+
+After an Overdeck update, each running session is told when the list of Overdeck tools changed
+([MCP server](/configuration/mcp#after-an-overdeck-update)). The harness decides whether it reads the
+list again:
+
+| Harness | Version tested | Reads the list again | A new tool can be used |
+| --- | --- | --- | --- |
+| Claude Code (`claude-code`) | 2.1.358 | Yes | At once |
+| Antigravity (`antigravity`) | 1.6.7 | Yes | At once |
+| OpenCode (`opencode`) | 2.7.0 | Yes | At once, through its `execute` tool |
+| Kimi Code over ACP (`acp`) | 2.12.0 | Yes | At once, except with `kimi-for-coding-highspeed` |
+| Codex (`codex`) | 0.180.0 | No | After a restart |
+| Grok Build (`grok`) | 1.0.122 | No | After a restart |
+| pi, oh-my-pi, Kimi Code native, Muse, Prime Agent | | | These get no `overdeck` server |
+
+Measured on 2026-12-31: a test server added a tool to a running session and sent
+`notifications/tools/list_changed`, and the session was then asked to call the new tool.
+
+Overdeck does not go by this table. It looks at whether the harness reads the list within 10 seconds,
+and shows the **Restart** line only when it does not. So the line goes away by itself when a later
+version of Codex or Grok Build learns to read the list again.
+
+Kimi Code reads the list again for every model, but it does not let `kimi-for-coding-highspeed` use a
+tool that was added later. A session with that model needs a restart although it shows no line.
+
 ## Semgrep in sessions
 
 With `security.semgrep.enabled` and `security.semgrep.mcp` turned on (and
@@ -1629,7 +1696,9 @@ or DashScope model, Overdeck injects the native provider env var
 `~/.overdeck.env`.
 
 OpenAI subscription (ChatGPT/Codex) models need omp's own `openai-codex` login:
-run `pan ohmypi-auth login` (or `/login` inside omp). Anthropic models on
+run `pan ohmypi-auth login` (or `/login` inside omp). When Overdeck finds no such
+login, a new conversation keeps your message and says "Overdeck finds no ChatGPT
+sign-in for Oh My Pi. Use another coding agent for this model". Anthropic models on
 oh-my-pi need Anthropic API-key auth; subscription auth is blocked (see
 [ToS rules](#tos-rules)).
 
@@ -1885,9 +1954,10 @@ an extra middleware process; CLIProxy gives you Claude Code's tooling/UX with
 non-Anthropic providers. Pick by which UX you want; there is no correctness
 difference today.
 
-CLIProxy auto-installs its pinned release on Linux, macOS, and Windows for amd64 and
-arm64 systems. On Windows, the sidecar is installed as `~/.overdeck/bin/cliproxy.exe`
-using the OS-bundled `curl` and `tar` tools.
+CLIProxy auto-installs its pinned release on Linux and macOS (amd64 and arm64) and on
+Windows (amd64). On Linux and macOS it arrives when Overdeck starts. On Windows it
+arrives, as `~/.overdeck/bin/cliproxy.exe`, when you first start a model that uses your
+ChatGPT sign-in.
 
 CLIProxy listens on `127.0.0.1:8317` by default (a `server.host` in
 `config.extra.yaml` can change that) and accepts a request only when it
@@ -1963,6 +2033,7 @@ name. Every field is required, so a harness cannot leave a decision undeclared.
 | `startupMenuStallSignal` | A launch that shows a blocking menu and has written no transcript 180 s later is reported as a startup stall (`paneQuestion`). Only Claude Code declares it (PAN-4242). |
 | `planAccountRoute` | Which plan sign-in the harness's traffic spends, so a plan-usage account switch can list the conversations still on the old account (PAN-6058): `codex-native` (Codex), `by-model` (Claude Code: OpenAI models through CLIProxy's Codex pool, other models on the Claude Code sign-in), or `null` (every other harness). |
 | `servedModelProviders` | The model providers the harness can run, or `null` when the harness policy alone decides. Codex declares `openai`. The New conversation dialog uses this to switch models. Worker starts with a named harness use it to filter configured picks and reject unsupported explicit models. |
+| `customGateway` | A launch can give the harness the address, key and model id of a [custom OpenAI-compatible gateway](/configuration/model-routing#run-a-role-on-your-own-gateway) (PAN-8204). Pi and Oh My Pi declare it. |
 | `agentIsolation` | How an isolated pipeline agent is kept from the operator credential (PAN-5754): `os-sandbox` (Claude Code: every command runs in its OS sandbox under Overdeck's isolation policy), `write-sandbox` (Codex: writes are confined, operator secrets stay readable), `harness-default` (Muse: its own sandbox, not configured by Overdeck), `none` (every other harness: only the agent token is used). `pan doctor` warns for each configured harness that is not `os-sandbox`. See [Agent isolation](/configuration/agent-isolation). |
 | `tokenReporting` | How soon the harness's token use reaches the cost ledger, so the top bar shows unknown use as missing and never as zero (PAN-7208): `per-request` (Claude Code: each request is recorded as it ends), `swept` (Codex, Pi and Oh My Pi: each request keeps its own time, but the cost sweep records it up to 5 minutes later), `not-live` (`acp`, Kimi Code, OpenCode, Muse Code, Prime Agent, Grok Build and Antigravity: recorded once at the end of a turn, or not at all). |
 | `transcriptShowsRunningTurn` | The transcript, not the runtime state, says whether a turn of a conversation runs now (PAN-7712). Codex and the harnesses on the ACP transcript (`acp`, OpenCode, Grok Build and Antigravity) declare it. |

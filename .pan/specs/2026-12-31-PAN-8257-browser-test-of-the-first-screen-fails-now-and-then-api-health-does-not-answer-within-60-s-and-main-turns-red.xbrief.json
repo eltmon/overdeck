@@ -1,0 +1,263 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T02:02:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8257: Browser test of the first screen fails now and then: /api/health does not answer within 60 s, and main turns red",
+    "updated": "2026-12-31T02:02:50.719Z"
+  },
+  "plan": {
+    "id": "pan-8257",
+    "title": "Browser test of the first screen fails now and then: /api/health does not answer within 60 s, and main turns red",
+    "status": "running",
+    "uid": "c2b723e3-7604-4fd2-97bc-125bf5969ac1",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T02:02:00Z",
+    "updated": "2026-12-31T02:02:50.719Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8257",
+        "label": "PAN-8257",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "playwright",
+      "flaky-test"
+    ],
+    "narratives": {
+      "Problem": "A healthy page asks /api/health once, gives up after 3 s and never asks again, so the first-screen test sometimes waits 60 s for an answer that cannot come, and its message does not say why.",
+      "Proposal": "Ask again 5 s after a failed answer while the event stream is live, and let the test name each missing route with what was seen of it.",
+      "NonGoals": "- No longer timeout, no Playwright retry and no removed route in the first-screen test.\n- No change to fetchServerBuildCommit's 3 s limit, to probeServerHealth, to EventRouter or to the server's /api/health route.\n- No regular polling of /api/health after an answer has arrived.\n- No automatic reload of the page, and no change to when the New version notice is shown for a known build.\n- No fewer or reordered requests at page start.\n- No setting, environment variable or flag for the new behavior.\n- No move of other specs to the new fixture."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Repair the product, not only the test: the page asks again after a failed answer",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Fixed delay of 5 s without backoff",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "The 20 runs repeat the whole spec file, so the new test with a lost first read runs 20 times too",
+        "rationale": "A rare failure may not show in 20 undisturbed runs; the lost read is the reproduced case."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "page-gets-health-answer",
+          "expected": "A page whose first /api/health read fails gets the answer within a minute, while the event stream stays live",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If a real page would stay without that answer for a minute, that is a bug of the product"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ask-again",
+            "criterion": "ask-again.ac1"
+          }
+        },
+        {
+          "id": "failure-names-route",
+          "expected": "When the first-screen test fails, its message names each missing route and what was seen of it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On a failure the message names each missing route and what was seen of it (never asked, status, unreadable)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-names-routes",
+            "criterion": "test-names-routes.ac1"
+          }
+        },
+        {
+          "id": "waiting-not-loosened",
+          "expected": "The first-screen test gets no longer timeout and no retry",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "without a longer timeout and without a retry"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-names-routes",
+            "criterion": "test-names-routes.ac3"
+          }
+        },
+        {
+          "id": "twenty-runs",
+          "expected": "The first-screen test passes 20 times in a row under load",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "20 runs in a row under load through the queue for local browser tests, at most 4 workers"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-names-routes",
+            "criterion": "test-names-routes.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8257-browser-test-of-the-first-screen-fails-now-and-then-api-health-does-not-answer-within-60-s-and-main-turns-red.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "ask-again",
+        "title": "The page asks /api/health again 5 s after a failed answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T02:02:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8257",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/buildDrift.ts",
+            "src/dashboard/frontend/src/lib/__tests__/buildDrift.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/TESTING.md",
+            "changelog.d/pan-8257.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/buildDrift.test.ts src/components/__tests__/NewBuildBanner.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "buildDrift.test.ts passes with the four new tests named in WI-1, and NewBuildBanner.test.tsx passes unchanged",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8257.md: retry the failed build check while the event stream is live, with fake-timer tests, docs and a changelog entry."
+        },
+        "items": [
+          {
+            "id": "ask-again.ac1",
+            "title": "Given the event stream stays live and the first /api/health read fails or gets no answer within 3 s, when 5 s have gone by after the failure, then the page sends another read and stores buildCommit and secureUrl of its answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-again.ac2",
+            "title": "Given a read has been answered, when more time goes by on the same live stream, then the page sends no further /api/health read from the build check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-again.ac3",
+            "title": "Given a failed read, when the stream goes down or the watch stops before the 5 s are over, then no read is sent; when the stream comes back during the wait, exactly one read is sent at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-again.ac4",
+            "title": "The \"Server commit\" bullet of docs/DASHBOARD-ARCHITECTURE.md and the header comment of buildDrift.ts state that a failed read is repeated every 5 s while the stream is live, and when a reader looks for \"never polled\" in either of them, it is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-names-routes",
+        "title": "The first-screen test names each missing route and what it saw of it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T02:02:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8257",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/route-answers.ts",
+            "src/dashboard/frontend/tests/route-answers.spec.ts",
+            "src/dashboard/frontend/tests/pan-8159-first-screen.spec.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/route-answers.spec.ts",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8159-first-screen.spec.ts --repeat-each=20 --workers=4"
+          ],
+          "expected_outputs": [
+            "route-answers.spec.ts: 2 passed",
+            "build exits 0",
+            "pan-8159-first-screen.spec.ts: 60 passed (3 tests, 20 times each), 0 failed, 0 flaky"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8257.md: record what was seen of each route in a fixture, use it in the first-screen spec, and prove the spec with 20 runs under load."
+        },
+        "items": [
+          {
+            "id": "test-names-routes.ac1",
+            "title": "Given routes that were never asked, have no answer yet, failed in the network, answered 503, or answered 200 with an unreadable body, when recordRouteAnswers reports them, then missing() returns one line for each with the route's name and that finding, and the failure message of openHome shows these lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-names-routes.ac2",
+            "title": "Given the first /api/health request of a page is aborted, when the first screen opens on the real isolated server, then the page asks again and openHome returns with the answer of health; the same test fails when the change of ask-again is taken out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-names-routes.ac3",
+            "title": "The diff of pan-8159-first-screen.spec.ts and playwright.config.ts preserves the 60 s poll, the 180 s test timeout, retries: 0 and all twelve entries of ROUTES",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-names-routes.ac4",
+            "title": "Given a fresh npm run build, when the first-screen spec runs with --repeat-each=20 --workers=4 through the queue for local browser tests, then it exits 0 with 60 passed, and the pull request shows the command, the last lines of its output and the load average",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ask-again",
+        "to": "test-names-routes",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

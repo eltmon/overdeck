@@ -182,6 +182,33 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     expect((await handle(new Request(`${BASE}/v1/directory`, upgrade(`Bearer ${TOKEN}`)), revoked, deps)).status).toBe(401);
   });
 
+  it('hosts do not mix: the files host has the shared files only, and no other host has them (PAN-8329)', async () => {
+    const FILES = 'https://files.test';
+    const file = `/f/${'a'.repeat(64)}/${'k'.repeat(43)}`;
+    const ask = (url: string, over: Partial<Env> = { FILES_BASE_URL: `${FILES}/` }) => handle(new Request(url), envWith(over), deps);
+    for (const path of ['/healthz', '/v1/directory', '/i/google-chat/install', '/f', '/f/a', '/']) expect((await ask(FILES + path)).status, path).toBe(404);
+    for (const path of [file, `${file}/file`]) {
+      const elsewhere = await ask(BASE + path);
+      expect([elsewhere.status, await elsewhere.json()], path).toEqual([404, { error: 'not_found' }]);
+      // An id that is not one gets the page, and asks no object: INSTALLS here has no method.
+      const here = await ask(FILES + path.replace('aaa', 'xyz'));
+      expect([here.status, (await here.text()).includes('This link has ended')], path).toEqual([404, true]);
+    }
+    // Plain http and another port are the files host too, and a key must not travel in the clear.
+    for (const base of ['http://files.test', 'https://files.test:8443']) {
+      for (const path of ['/healthz', '/i/google-chat/install', file, `${file}/file`]) {
+        const res = await ask(base + path);
+        expect([res.status, await res.json()], base + path).toEqual([404, { error: 'not_found' }]);
+      }
+    }
+    expect((await ask(`${BASE}/healthz`)).status).toBe(200);
+    // Without a usable FILES_BASE_URL nothing changes for the rest.
+    for (const FILES_BASE_URL of [undefined, '', 'http://files.test', 'https://files.test/x']) {
+      expect(await (await ask(FILES + file, { FILES_BASE_URL })).json()).toEqual({ error: 'not_found' });
+      expect((await ask(`${BASE}/healthz`, { FILES_BASE_URL })).status).toBe(200);
+    }
+  });
+
   it('answers 426 to a directory request without an upgrade', async () => {
     const res = await handle(new Request(`${BASE}/v1/directory`, { headers: { Authorization: `Bearer ${TOKEN}` } }), envWith(), deps);
     expect(res.status).toBe(426);

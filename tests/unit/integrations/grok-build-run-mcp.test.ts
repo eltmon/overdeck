@@ -14,12 +14,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CORE_PIN } from './core-pin.js';
 
 // PAN-4955 W-INT3 WI-2: the Grok Build dispatch script execs the paired connector
 // (capable pan, else pinned npx), or falls back to `pan mcp serve`.
 const scriptPath = fileURLToPath(new URL('../../../integrations/grok-build/scripts/run-mcp.sh', import.meta.url));
-// PAN-5486: the release flow stamps the pin from the root package.json version.
-const ROOT_VERSION = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')).version as string;
 
 function resolveBin(name: string): string {
   const result = spawnSync('bash', ['-c', `command -v ${name}`], { encoding: 'utf-8' });
@@ -122,7 +121,7 @@ describe('integrations/grok-build scripts/run-mcp.sh', () => {
     const result = run();
 
     expect(result.status).toBe(0);
-    expect(readFileSync(callsLog, 'utf-8').trim()).toBe(`npx -y @overdeck/core@${ROOT_VERSION} mcp connector serve --stdio`);
+    expect(readFileSync(callsLog, 'utf-8').trim()).toBe(`npx -y @overdeck/core@${CORE_PIN} mcp connector serve --stdio`);
   });
 
   it('honors OVERDECK_CONNECTOR_HOME when the default home has no pairing', () => {
@@ -184,10 +183,10 @@ describe('integrations/grok-build scripts/run-mcp.sh', () => {
     expect(spawnSync(absBash, ['-n', scriptPath]).status).toBe(0);
   });
 
-  it('pins exactly the root package.json version', () => {
+  it('pins the core version the other plugins pin', () => {
     const text = readFileSync(scriptPath, 'utf-8');
     const match = text.match(/OVERDECK_CORE_VERSION:-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\}/);
     expect(match).not.toBeNull();
-    expect(match![1]).toBe(ROOT_VERSION);
+    expect(match![1]).toBe(CORE_PIN);
   });
 });

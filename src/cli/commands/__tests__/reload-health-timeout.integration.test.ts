@@ -85,7 +85,8 @@ vi.mock('../../../lib/pan-cli-shim.js', () => ({
 vi.mock('../../../lib/platform-lifecycle.js', async (importActual) => {
   const actual = await importActual<typeof import('../../../lib/platform-lifecycle.js')>();
   const restartDashboard: typeof actual.restartDashboard = (config, start, opts) =>
-    actual.restartDashboard(config, start, { ...opts, portOwnerProbe: async () => [] });
+    // PAN-8411: no old dashboard to tell either, and the notice would be the first fetch this test waits on.
+    actual.restartDashboard(config, start, { ...opts, portOwnerProbe: async () => [], announceRestart: async () => {} });
   return { ...actual, readPlatformConfig: mocks.readPlatformConfig, restartDashboard };
 });
 

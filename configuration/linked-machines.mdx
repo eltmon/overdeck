@@ -87,7 +87,10 @@ logout and reboot), use [Link a fresh server](#link-a-fresh-server).
   for you: run `ssh <host>` once in a terminal on this machine and check the key.
 - The same `pan` version on the host. A different version fails with `version-mismatch`,
   which names both versions and the command to run there,
-  `npm install -g @overdeck/core@<this version>`. Nothing is installed for you. When `pan` is
+  `npm install -g @overdeck/core@<this version>`. Nothing is installed for you. For about two
+  hours after a release npm may not have this version yet. The error then says
+  `Overdeck <version> is not on npm yet; try again after the release.` and names no command,
+  because the host needs the same version. When `pan` is
   not on the host's login `PATH`, give its absolute path under **Advanced** (`--pan-path`).
 
 ### Started by Overdeck, or already running
@@ -164,6 +167,10 @@ This one command, which takes a few minutes:
 4. With `--project`, clones that project onto the VM (GitHub projects only).
 5. With `--message` (which needs `--project`), starts a Claude Code or Codex conversation (`--harness`) there and
    prints its URL.
+
+For about two hours after a release, npm may not have this machine's version yet. Then
+`add-fly` creates nothing and says `is not on npm yet; try again after the release`. With
+`--image`, npm is not asked, so an image that already holds the version still works.
 
 `pan machines add-fly` also takes `--region` (default `remote.fly.region`, else `iad`),
 `--image` (default `registry.fly.io/<app>:latest`) and `--effort`, which the page does not
@@ -417,8 +424,8 @@ overdeck.ai account, you can also link them without a pairing link: click **Link
 machine after checking that both screens show the same six-digit code. The full CLI verb
 set is `directory`, `join`, `accept`, `reject`, `approve` and `forget`; see
 [the CLI page](/cli/machines#through-the-overdeck-ai-directory). The directory also adds
-`direct` routes (`rtc://<environment id>`, a peer-to-peer WebRTC path) and, on the relay plan
-(paid plans are invite-only for now), `relay` routes (`rtc+turn://<environment id>`, through a
+`direct` routes (`rtc://<environment id>`, a peer-to-peer WebRTC path) and, on the
+[relay plan](/anywhere#plans), `relay` routes (`rtc+turn://<environment id>`, through a
 TURN relay). The relay tries the TURN server over TLS on port 443 first, so a network that
 blocks UDP can still reach it. This TCP fallback is covered by tests but has not yet connected
 on a live Fly VM. These routes are tried only when
@@ -433,7 +440,7 @@ never saved with the link. See
 | **Online** | Heartbeats arrive every 15 s over the channel. |
 | **Connecting** | A heartbeat is late (17.5 s); every route is being tried while the old channel stays open. |
 | **Offline** | No heartbeat for 20 s and no route answered. Retries back off from 1 s to 45 s; the link comes back within a minute of the other machine returning. |
-| **Unsupported** | The other machine runs an Overdeck without machine links, or another link protocol. The state names the exact version, where to install it, and the `npm install -g @overdeck/core@<version>` command. It is not retried until **Reconnect** or a restart. |
+| **Unsupported** | The other machine runs an Overdeck without machine links, or another link protocol. The state names a version, where to install it, and the `npm install -g @overdeck/core@<version>` command. A linked machine works with an older version, so while npm does not have the newest one, the command names the newest published one. When nothing is known about the version on npm, the state also says what to do on `ETARGET`. It is not retried until **Reconnect** or a restart. |
 | **Revoked** | The other machine removed this machine's access. Link again with a new pairing link. |
 
 **On a Mac**, a route stuck in **Offline** can say "macOS is blocking local network access for
@@ -495,6 +502,69 @@ offers the saved copy itself).
 A linked conversation with no title, or a title that is only a file path (such as an
 attachment path), shows as "New conversation" rather than that path or its owner's list
 name.
+
+## Rooms across machines
+
+A room is one conversation of several people and [managed bots](/configuration/bots#managed-bots), also of linked machines. Each bot works on
+its own machine, with the files and the sign-ins of that machine. The room is kept on the machine where you made it.
+
+**Not tried between two real machines.** This part is tested with two made-up computers. If something does not work, please
+[tell us](https://github.com/eltmon/overdeck/issues).
+
+**Before you start:** both machines run the same Overdeck version, they are [linked both ways](#link-a-machine), and the operator of the other machine has
+[shared the bot with you](/configuration/shared-sessions#share-a-bot-with-named-people). For a bot that is not shared with you, the other machine refuses every request.
+
+### Example: two bots with the same name
+
+You are on `desk`. Both `desk` and `laptop` have a bot called **Ops**, and the one on `laptop` is shared with you.
+
+1. Open **Bots** → **Show rooms** → **New room**. Name it `Launch`.
+2. Choose **Ops, bot on desk**, **Ops, bot on laptop** and **The operator of laptop**. Click **Make the room**.
+3. Write `@ops Is the build green?`. The page asks which one you mean, and nothing is sent before you choose. Click **Ops on laptop**. The text now
+   says `@ops/laptop`.
+4. Click **Post**. Only the bot on `laptop` works. Its answer appears under your post, and everybody in the room reads it.
+
+A bot works only when a post names it with `@`. There is no name for all bots, and a name that a bot writes asks nobody.
+
+| You want to | Do this |
+| --- | --- |
+| Answer in the same thread | Click **Reply**. The bot you name also gets the posts before it in that thread. |
+| Write to some people only | Tick **Only for the people and bots I name**. Nobody else reads the post or its answers, not even the person who runs the room. |
+| Hand over a task, send files or post later | Open **Files, a later time, or hand over a task**. |
+| Take somebody in or out | Open **Members**. Only the person who made the room can do this. New people read what is posted from then on, also a post that was written earlier and goes out later. |
+
+For a post that goes out later, Overdeck checks at that time who is in the room. A bot that was taken out gets nothing, and the post of a person who was taken
+out is not posted.
+
+### Who may ask and who may approve
+
+Being in a room gives nobody a right at a bot. For each post the machine of the bot checks whether that person may ask it. For a bot of another machine, it
+checks whether **you**, the person who runs the room, may ask it. So everybody who may write in your room can ask that bot in your name. Take in only people you trust with that, or let
+them only read.
+
+Only the operator of the machine that keeps the bot approves its steps, on that machine.
+
+Files and a limit for each request need one more yes on the machine of the bot: **Bots** → **People and other bots** → **Files and limits for rooms**. Without it you
+see "Files from rooms are not allowed for this bot". The limit is for everything that bot does for one request. When it asks another bot, that one costs extra,
+each time at most what is left then. On the same page, **Other bots** says which bots may ask each other by themselves. Both
+machines must allow that.
+
+### Stop the work
+
+Click **Stop work** in the room. **Stop what waits** ends what has not started, and **Stop what runs** ends what is at work. What a bot did before stays done.
+Until the other machine confirms the stop, the room shows the work as still open, because it may go on there. To end everything, open **Members** and click
+**Close the room**.
+
+### When a room does not go on
+
+| What you see | What to do |
+| --- | --- |
+| "laptop cannot be reached" | Start Overdeck there, or repair the link. Work that was not sent goes out for up to 24 hours. |
+| "laptop runs another version of Overdeck" | [Update both](#fleet-versions-and-update-all). Nothing was sent. |
+| "laptop is not linked" | The link was removed. Link the machines again, ask for the bot to be shared again, and take it into the room again. |
+| "laptop does not let this person ask the bot" | Ask the operator of `laptop` for access. |
+| A stop that is not confirmed | It is confirmed when the machine is back. If you need it now, stop the work on that machine. |
+| "Cannot be reached now, so its rooms are missing" on the page Rooms | Rooms of that machine come back with it. Nothing is lost. |
 
 ## Title-bar states
 
@@ -759,6 +829,34 @@ Anywhere → Machines also has **Add a project** (operator-level links only), wh
 this machine's project to that machine; **Compare settings** and **Add a project** show
 only on Online rows.
 
+## Chat apps and the machine they run on
+
+A [Telegram, Discord, Feishu, Lark or Messages connection](/configuration/bots#let-people-ask-it-from-feishu-lark-or-messages) of your
+managed bots runs on one machine: the one whose dashboard you connected it in. A link to another machine does not share it, and Overdeck
+never moves it by itself. While that machine is off, nobody else answers.
+
+**Before you start:** each machine runs Overdeck. The managed bot lives on the machine that receives. For Messages, that machine is a Mac.
+
+**Use a linked Mac for Messages.** For example, you work on `desk`, a Linux computer, and `studio-mac` is linked:
+
+1. On `desk`, open **Bots → Show accounts → Connect a chat app**, choose **Messages**, check
+   **Overdeck may read and send in Messages on this Mac** and press **Check this Mac**. Overdeck refuses, because `desk` is no Mac, and names the linked Macs that answer now, such as `studio-mac`. Nothing was connected.
+2. Open the dashboard of `studio-mac`, and connect Messages there.
+3. Press **Send me a test**. The page says who got it, and that `studio-mac` sent it.
+
+**Move Feishu or Lark to another machine.** Disconnect the app on the old machine first, then connect it on the new one with the same app
+ID and app secret. Link your account and invite the people again. Messages that waited on the old machine are deleted there. If both
+machines stay connected with one app, the service gives each message to only one of them, and you cannot say which.
+
+**If the old machine is gone** and you brought its Overdeck database to a new one, the page of the app says **On another computer**. Press
+**Reconnect on this computer** and enter the app secret again. Do not run two machines with copies of the same `~/.overdeck` folder: both
+count as the same machine then, and both receive.
+
+**Who may approve.** Only you, in the dashboard of the machine that runs the bot. A linked machine cannot connect, test or disconnect a chat
+app, and a link gives nobody in a chat the right to approve.
+
+**Stop it.** Press **Disconnect** on the page of the app, on the machine that receives. Unlinking a machine does not stop its chat apps.
+
 ## Fleet Needs-You and search
 
 **Needs you** lists questions and permission prompts waiting on every online linked
@@ -812,7 +910,7 @@ Settings.
 other machine to drop its access token for this machine. If the other machine is
 unreachable, it sees the link as **Revoked** when it next connects. The **Inbound** list
 shows machines that hold access to this one; **Remove** revokes one and closes its open
-connections.
+connections. Its operator also loses the bots you shared, and its people and bots leave your rooms.
 
 ## Troubleshooting
 
@@ -839,7 +937,9 @@ connections.
 - **`add-fly` fails with `unreachable`**: the Fly app has no public IPs. Run
   `fly ips allocate-v4 --shared -a <app>` and `fly ips allocate-v6 -a <app>` once, then
   try again. The failed VM was already destroyed.
-- **`add-fly` fails with `version-mismatch`**: the VM could not install this machine's
+- **`add-fly` fails with `version-mismatch`**: if the message says `is not on npm yet`,
+  nothing was created: try again after the release, or pass `--image` with an image that holds
+  the version. Else the VM could not install this machine's
   Overdeck version from npm. The message names both versions; a development build that is
   not published on npm cannot be installed there. With `--harness codex` the message can
   also name `@openai/codex`: the VM could not install this machine's Codex CLI version.

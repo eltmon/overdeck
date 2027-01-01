@@ -38,6 +38,7 @@ function queue(overrides: Partial<QueueBody> = {}): QueueBody {
     role: 'editor',
     canAnswer: true,
     generatedAt: '2026-12-14T09:00:00.000Z',
+    messages: [],
     assignees: [],
     tasks: [task()],
     ...overrides,
@@ -83,6 +84,22 @@ afterEach(() => {
 });
 
 describe('MemberQueue (PAN-6520)', () => {
+  it('shows what the teammate asked for and what became of it, and no heading without any (PAN-7885)', async () => {
+    const first = renderQueue();
+    await screen.findByText('Migrate the schema');
+    expect(screen.queryByText('Your messages')).toBeNull();
+    first.unmount();
+    queueAnswer = () => ({ status: 200, body: queue({ tasks: [], messages: [
+      { id: 'm-1', kind: 'start', issueId: 'ALP-2', text: 'Start ALP-2.', state: 'waits', status: "Your message waits for ed's approval. No model has read it." },
+      { id: 'm-2', kind: 'message', issueId: 'ALP-1', text: '<b>rebase</b>', state: 'ended', status: 'Ed declined your message.' },
+    ] }) });
+    renderQueue();
+    const list = await screen.findByRole('list', { name: 'Your messages' });
+    expect([...list.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
+      "Start ALP-2.ALP-2 · Your message waits for ed's approval. No model has read it.", '<b>rebase</b>ALP-1 · Ed declined your message.',
+    ]);
+  });
+
   // AC member-queue-ui.ac1
   it('shows loading, then the empty state, then a task with its decision', async () => {
     queueAnswer = () => 'pending';

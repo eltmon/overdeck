@@ -72,9 +72,9 @@ async function call(method: string, path: string, body?: unknown): Promise<{ sta
 }
 
 /** Opens a tab and waits until the desktop's host layer is ready, so it renders natively. */
-async function openNative(path: string): Promise<string> {
+async function openNative(path: string, on: NativeCompatSite = site): Promise<string> {
   for (let attempt = 0; attempt < 60; attempt++) {
-    const opened = await call("POST", "/api/browser/tabs", { owner: { kind: "floating" }, url: site.url(path) });
+    const opened = await call("POST", "/api/browser/tabs", { owner: { kind: "floating" }, url: on.url(path) });
     if (opened.body?.render === "desktop") {
       await sleep(1_000);
       return opened.body.tabId as string;
@@ -161,6 +161,28 @@ describe("native desktop tabs in the real desktop app (WI-28)", () => {
     expect(back?.render).toBe("desktop");
     expect(back?.navStatus?.url).toBe(site.url("/"));
     expect((await call("POST", "/api/browser/agent/act", { tabId, action: "click", target: { selector: "#go" } })).status).toBe(200);
+  }, 90_000);
+
+  it("keeps each site's zoom on its own tab, also for two ports of one host", async () => {
+    const other = await startNativeCompatSite();
+    try {
+      const zoomed = await openNative("/");
+      const untouched = await openNative("/", other);
+      const pixelRatio = async (tabId: string) =>
+        (await call("POST", "/api/browser/agent/evaluate", { tabId, expression: "devicePixelRatio" })).body.value as number;
+      const viewer = socket(`/ws/browser?tabId=${zoomed}`);
+      await new Promise((resolve, reject) => viewer.once("open", resolve).once("error", reject));
+      viewer.send(JSON.stringify({ type: "adjust", zoom: "in" }));
+      await expect.poll(() => pixelRatio(zoomed), { timeout: 10_000 }).toBeCloseTo(1.1, 2);
+      viewer.close();
+      expect(await pixelRatio(untouched)).toBe(1);
+
+      expect((await call("POST", "/api/browser/agent/navigate", { tabId: zoomed, action: "reload" })).status).toBe(200);
+      expect(await pixelRatio(zoomed)).toBeCloseTo(1.1, 2);
+      expect(await pixelRatio(untouched)).toBe(1);
+    } finally {
+      await other.close();
+    }
   }, 90_000);
 
   it("routes each prompt as recorded: auth through the host, the rest handled by Electron (ac4)", async () => {

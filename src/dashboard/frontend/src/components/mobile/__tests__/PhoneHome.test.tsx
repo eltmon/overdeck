@@ -1,4 +1,4 @@
-/** PAN-7945: Home, the page of a project, and the tools of a project and a chat, on a machine that answers, refuses or is away. */
+/** PAN-7945: Home, the page of a project, and the tools of a project, on a machine that answers, refuses or is away. */
 import { act, cleanup, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -111,13 +111,30 @@ describe('Home', () => {
   it.each([
     [/^Newest chat/, '/m?conversation=2', 'panel of Newest chat'],
     [/^Needs you/, '/m', 'the questions'],
-    [/^To approve/, '/m?tab=to-approve', 'Messages of other people. No model reads one before you approve it.'],
+    [/^To approve/, '/m?tab=to-approve', 'Messages of other people, and what Overdeck wants to send. No model reads a message before you approve it or its countdown ends.'],
   ])('reaches %s in one tap', async (name, path, text) => {
     answers['/api/to-approve'] = APPROVE(0, true);
     open('/m?tab=home');
     fireEvent.click(await screen.findByRole('button', { name }));
     expect(address()).toBe(path);
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('has a row for the bots of a person who has some, which says when one of them waits (PAN-8200)', async () => {
+    const view = open('/m?tab=home');
+    await screen.findByRole('list', { name: 'Recent chats' });
+    expect(screen.queryByRole('button', { name: /^Bots/ })).toBeNull();
+    view.unmount();
+    answers['/api/managed-bots'] = { bots: [{ kind: 'managed', id: 'mb_ops', name: 'Ops', status: 'active' }, { kind: 'managed', id: 'mb_old', name: 'Old', status: 'archived' }], mayManage: false };
+    const quiet = open('/m?tab=home');
+    expect(await screen.findByRole('button', { name: /^Bots/ })).toHaveTextContent('1 bot');
+    quiet.unmount();
+    feeds.items = [waiting('entry:managed-bot:mb_ops')];
+    open('/m?tab=home');
+    const row = await screen.findByRole('button', { name: /^Bots/ });
+    expect(row).toHaveTextContent('Something waits for you');
+    fireEvent.click(row);
+    expect(address()).toBe('/m/bots');
   });
 
   it('says on the row that the connection to Claude broke, on Home and on the page of the project (PAN-7651)', async () => {
@@ -147,9 +164,7 @@ describe('Home', () => {
     open('/m?tab=home', { machineLabel: 'desk', machineKey: 'env-a' });
     fireEvent.click(await screen.findByRole('button', { name: /Far away.*laptop/ }));
     expect(new URLSearchParams(window.location.search).get('conversation')).toBe('@env-b/conv-9');
-    // Its tools belong to the other machine.
     expect(await screen.findByText('panel of Far away')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Chat tools' })).toBeNull();
   });
 });
 
@@ -365,7 +380,7 @@ describe('a new conversation', () => {
   });
 });
 
-describe('the tools of a project and of a chat', () => {
+describe('the tools of a project and of a machine', () => {
   it.each([
     ['Codebase timelapse', '/m/timelapse?project=alpha'],
     ['Pipeline and issues', '/m/pipeline'],
@@ -397,26 +412,7 @@ describe('the tools of a project and of a chat', () => {
     expect(screen.queryByRole('button', { name: 'Start a conversation' })).toBeNull();
   });
 
-  it.each([
-    [/^Browser/, '/m/browser?conversation=conv-2'],
-    [/^PAN-5/, '/m/pipeline?issue=PAN-5'],
-    [/^Alpha/, '/m?tab=projects&project=alpha'],
-    [/^Usage/, '/m?tab=usage'],
-  ])('a chat reaches %s in two taps', async (tool, path) => {
-    open('/m?conversation=2');
-    fireEvent.click(await screen.findByRole('button', { name: 'Chat tools' }));
-    fireEvent.click(await within(screen.getByRole('dialog', { name: 'Chat tools' })).findByRole('button', { name: tool }));
-    expect(address()).toBe(path);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('the open tools of one chat never stay on screen for another chat', async () => {
-    answers['/api/conversations/1'] = chat(1, 'Older chat', 40);
-    open('/m?conversation=2');
-    fireEvent.click(await screen.findByRole('button', { name: 'Chat tools' }));
-    act(() => navigateMobilePath('/m?conversation=1'));
-    expect(await screen.findByText('panel of Older chat')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).toBeNull();
+  it('a chat, a project and a machine have a slot of their own', () => {
     expect(phoneSlotKey('env-a', { kind: 'conversation', id: 'c' })).not.toBe(phoneSlotKey('env-b', { kind: 'conversation', id: 'c' }));
     expect(phoneSlotKey('env-a', { kind: 'conversation', id: 'c' })).not.toBe(phoneSlotKey('env-a', { kind: 'project', id: 'c' }));
   });
@@ -424,7 +420,7 @@ describe('the tools of a project and of a chat', () => {
   it('Tools has the tools of the machine, and the settings of the phone', async () => {
     const openSettings = vi.fn();
     const view = open('/m?tab=tools', { machineLabel: 'desk', machineKey: 'env-a', openSettings });
-    expect(inList('Tools').getAllByRole('button').map((b) => b.querySelector('span span')?.textContent)).toEqual(['Browser', 'Pipeline and issues', 'Usage', 'Codebase timelapse', 'Settings']);
+    expect(inList('Tools').getAllByRole('button').map((b) => b.querySelector('span span')?.textContent)).toEqual(['Browser', 'Bots', 'Pipeline and issues', 'Usage', 'Codebase timelapse', 'Settings']);
     fireEvent.click(inList('Tools').getByRole('button', { name: /^Settings/ }));
     expect(openSettings).toHaveBeenCalledTimes(1);
     view.unmount();

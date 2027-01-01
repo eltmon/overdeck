@@ -19,6 +19,8 @@ export interface ConfirmCopy {
   message: string;
   confirmLabel: string;
   variant?: 'default' | 'destructive';
+  /** For a merge without the red button: the question opens with the focus on Cancel. */
+  focusCancel?: boolean;
 }
 
 /** Short display name: uat/pan-otter-0610 → pan-otter-0610. */
@@ -243,6 +245,7 @@ export function mergeCarConfirm(issueId: string, projectName: string): ConfirmCo
     title: `Merge ${issueId} to main?`,
     message: `Merges ${issueId} to main in ${projectName} now, without waiting. The merge gate re-checks approval, checks and mergeability first.`,
     confirmLabel: `Merge ${issueId} to main`,
+    focusCancel: true,
   };
 }
 
@@ -251,6 +254,7 @@ export function retryCarConfirm(issueId: string): ConfirmCopy {
     title: `Retry the merge of ${issueId}?`,
     message: `Runs the merge of ${issueId} to main again. The merge gate re-checks approval, checks and mergeability first.`,
     confirmLabel: `Retry merge of ${issueId}`,
+    focusCancel: true,
   };
 }
 
@@ -284,6 +288,7 @@ export function strikeMergeConfirm(issueId: string, prNumber: number): ConfirmCo
     title: `Merge strike ${issueId} to main?`,
     message: `Merges strike PR #${prNumber} for ${issueId} to main now. The merge gate re-checks checks and mergeability first.`,
     confirmLabel: `Merge ${issueId} to main`,
+    focusCancel: true,
   };
 }
 

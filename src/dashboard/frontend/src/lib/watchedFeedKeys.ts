@@ -9,9 +9,11 @@ import { AGENT_QUESTIONS_QUERY_KEY } from './agentQuestions';
 import { BUDGET_HOLDS_QUERY_KEY } from './budgetHolds';
 import { DISK_ALERT_QUERY_KEY } from './diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
+import { HOME_VIEW_QUERY_KEY } from './homeView';
 import { NETWORK_STATUS_QUERY_KEY } from './networkStatus';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from './usageLimitHold';
 import { CONNECTION_BREAKS_QUERY_KEY } from './useConnectionBreak';
+import { WAITING_START_QUERY_KEY } from './waitingStart';
 import { DEACON_PAUSE_QUERY_KEY } from '../components/DeaconPauseToggle';
 import { DEFT_ISSUES_QUERY_KEY } from '../components/deft/queries';
 import { MCP_OAUTH_APPROVALS_QUERY_KEY } from '../components/Settings/anywhere/anywhereApi';
@@ -34,6 +36,8 @@ export const PAGE_STATUS_KEYS: Record<string, readonly string[]> = {
   harnessAutoUpdate: HARNESS_AUTO_UPDATE_QUERY_KEY,
   deployStaleness: ['deploy-staleness'],
   network: NETWORK_STATUS_QUERY_KEY,
+  homeView: HOME_VIEW_QUERY_KEY,
+  waitingStart: WAITING_START_QUERY_KEY,
 };
 
 /** PAN-7881: messages of other people that wait for the owner; a list of its own beside "Needs you". */

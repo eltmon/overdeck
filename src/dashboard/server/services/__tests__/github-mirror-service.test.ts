@@ -12,6 +12,7 @@ import { startGitHubMirror, TICK_MS, type GitHubMirror, type GitHubMirrorDeps } 
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { networkCall } from '../../../../lib/network/network-call.js';
 import { MAX_WAIT_MS, resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { ADDRESS, HEADING_AND_TEXT } from './fixtures/line-break-answers.js';
 
 const key = '9001:acme/web#42';
 const issueId = 'WEB-42';
@@ -196,6 +197,13 @@ describe('GitHub mirror', () => {
     expect(comments.get(1)).toContain('1. SQLite');
     expect(comments.get(1)).not.toMatch(/@team|private/);
     expect(await store.get(key)).toMatchObject({ question: { toolId: 'q1', postedAt: Date.now() }, postedKeys: ['q:q1'] });
+  });
+
+  // GitHub shows a newline in a comment as a break, so the comment needs no mark of its own.
+  it.each([HEADING_AND_TEXT, ADDRESS])('keeps each line of a question that starts with "%s" (PAN-8221)', async (...lines) => {
+    questions = [{ toolId: 'q1', timestamp: '', questions: [{ ...question, question: lines.join('\n') }] }];
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain(`\n${lines.map((line) => `> ${line}`).join('\n')}\n`);
   });
 
   it('shows a writer\'s run only that a decision waits', async () => {

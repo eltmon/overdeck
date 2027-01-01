@@ -211,7 +211,7 @@ function isCompactBoundaryRecord(entry: unknown): boolean {
   return record.type === 'system' && record.subtype === 'compact_boundary';
 }
 
-function isRealAssistantTurn(entry: unknown): boolean {
+export function isRealAssistantTurn(entry: unknown): boolean {
   if (!entry || typeof entry !== 'object') return false;
   const record = entry as { type?: unknown; message?: { role?: unknown; model?: unknown } };
   return record.type === 'assistant'

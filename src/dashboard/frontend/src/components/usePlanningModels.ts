@@ -1,6 +1,7 @@
 /** The models that the plan window offers, and the default model and harness of the plan role. */
 import { useQuery } from '@tanstack/react-query';
 import { KNOWN_HARNESSES } from '@overdeck/contracts';
+import { readAvailableModels, readHarnessPolicy } from '../lib/modelCatalogRead';
 import type { Harness, HarnessPolicyDecisions, ModelGroup } from './shared/ModelPicker';
 
 type SettingsResponse = {
@@ -22,6 +23,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   dashscope: 'Alibaba DashScope',
   meta: 'Meta (Muse)',
   openrouter: 'OpenRouter',
+  custom: 'Custom gateways',
 };
 
 function resolveSettingsModelRef(modelRef: string | undefined, workhorses: Record<string, string> | undefined): string | undefined {
@@ -53,11 +55,7 @@ export function usePlanningModels(): PlanningModels {
   });
   const availableModels = useQuery({
     queryKey: ['available-models'],
-    queryFn: async () => {
-      const res = await fetch('/api/settings/available-models');
-      if (!res.ok) throw new Error('Failed to load available models');
-      return res.json() as Promise<Record<string, Array<{ id: string; name: string; costPer1MTokens: number; harness?: Harness }>>>;
-    },
+    queryFn: () => readAvailableModels<Record<string, Array<{ id: string; name: string; costPer1MTokens: number; harness?: Harness }>>>(),
     staleTime: 60000,
   });
   const groups: ModelGroup[] = Object.entries(availableModels.data ?? {})
@@ -75,13 +73,9 @@ export function usePlanningModels(): PlanningModels {
     }));
   const policy = useQuery({
     queryKey: ['harness-policy', groups.map((group) => group.models.map((model) => model.id).join('|')).join('|')],
-    queryFn: async () => {
-      const modelIds = groups.flatMap((group) => group.models.map((model) => model.id));
-      const res = await fetch(`/api/settings/harness-policy?models=${encodeURIComponent(modelIds.join(','))}`);
-      if (!res.ok) throw new Error('Failed to load harness policy');
-      const data = await res.json() as { decisions?: HarnessPolicyDecisions };
-      return data.decisions ?? {};
-    },
+    queryFn: async () => (await readHarnessPolicy<HarnessPolicyDecisions[string]>(
+      groups.flatMap((group) => group.models.map((model) => model.id)),
+    )).decisions,
     enabled: groups.length > 0,
     staleTime: 60000,
   });

@@ -1,0 +1,153 @@
+# PAN-8321: does a Google account work with one button, on every system?
+#
+# pack          builds the package as release.yml publishes it, and bundles the trial.
+# conversation  installs the package on a computer without `agy`. One request gets
+#               Google's program from Google, the sign-in opens with Google's address,
+#               and then the real program holds a conversation: a kept message, a
+#               command, a question, stop, resume. Only Google's API is a stand-in,
+#               so no account is used. Linux runs in a container without a keyring.
+#
+# Runs on a pull request that changes a path of the list below, and by hand. Not in
+# windows-conversation.yml, because the desktop build waits for that one, and a failed
+# download from Google must not block a release. Not part of ci.yml and not a required
+# check. The steps are in scripts/google-trial/trial.mjs.
+name: google-conversation
+
+on:
+  workflow_dispatch:
+  # Not `push`: a push filter also counts a merge of `main`, and GitHub ignores it for a tag.
+  pull_request:
+    paths:
+      # The workflow, and the Bun that builds the package.
+      - .github/workflows/google-conversation.yml
+      - .bun-version
+      - scripts/google-trial/**
+      # The program comes with one request.
+      - src/lib/antigravity-*.ts
+      - src/lib/managed-tools/**
+      - src/lib/setup-installer.ts
+      - src/lib/coding-agent-install.ts
+      - src/lib/executable-search.ts
+      # The sign-in.
+      - src/dashboard/server/routes/antigravity-auth.ts
+      - src/dashboard/server/services/setup-terminals.ts
+      # The conversation: the host behind it, its address, start, message, stop, resume.
+      - src/lib/acp/**
+      - src/lib/runtimes/acp.ts
+      - src/lib/runtimes/host-transport.ts
+      - src/lib/terminal-backends/herdr-pane-process.ts
+      - src/lib/overdeck/conversation-delivery.ts
+      - src/lib/overdeck/conversation-resume-setup.ts
+
+permissions:
+  contents: read
+
+# PAN-5084: this check is not a real install; never mint an install id for it.
+env:
+  OVERDECK_TELEMETRY: '0'
+
+# A newer push cancels the run of a pull request.
+concurrency:
+  group: google-conversation-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - &setup-failed
+        name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      - name: Build
+        run: bun run build
+
+      # One file, so that the other job has no repository.
+      - name: Pack the package and the trial
+        run: |
+          mkdir -p subject
+          npm pack --ignore-scripts --pack-destination subject
+          bun build --target=node --outfile subject/trial.mjs scripts/google-trial/trial.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subject
+          path: subject
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  conversation:
+    needs: pack
+    name: conversation (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: subject
+          path: subject
+
+      - *setup-failed
+
+      # The image of scripts/clean-machine-smoke.sh: no git, tmux, keyring or session bus, and a normal user.
+      # agy renews the token at oauth2.googleapis.com before it says "signed in", so the trial answers there too.
+      - name: Hold the conversation in a container
+        if: runner.os == 'Linux'
+        env:
+          IMAGE: node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+        run: |
+          mkdir -m 777 app out
+          mkdir tls
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout tls/key.pem -out tls/cert.pem -days 2 \
+            -subj /CN=oauth2.googleapis.com -addext subjectAltName=DNS:oauth2.googleapis.com
+          chmod 644 tls/key.pem
+          docker run --rm -u 1000:1000 -e HOME=/tmp -v "$PWD/subject:/subject:ro" -v "$PWD/app:/app" "$IMAGE" \
+            sh -ec 'cd /app; npm install --no-fund --no-audit --loglevel=error /subject/*.tgz'
+          docker run --rm --init -u 1000:1000 -e HOME=/tmp --add-host oauth2.googleapis.com:127.0.0.1 \
+            -v "$PWD/subject:/subject:ro" -v "$PWD/app:/app:ro" -v "$PWD/tls:/tls:ro" -v "$PWD/out:/out" "$IMAGE" \
+            node /subject/trial.mjs /app /out /tls
+
+      - name: Hold the conversation
+        if: runner.os != 'Linux'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory app | Out-Null
+          npm install --prefix app --no-fund --no-audit --loglevel=error (Get-ChildItem subject/*.tgz).FullName
+          node subject/trial.mjs app out
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          name: trial-${{ matrix.os }}
+          path: out
+          if-no-files-found: warn

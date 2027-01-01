@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { rowNeedsAgentFor, type FeedIssueRow } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
@@ -27,7 +28,13 @@ async function workspacePathOf(issueId: string, known: string | undefined): Prom
  * project's own checkout the agent would commit to the main branch.
  * An issue that nobody began starts its work agent, or its planning when it has no plan yet.
  */
-export function StartAgentButton({ row, onLeave }: { row: FeedIssueRow; /** The dialog opens: a panel around this button closes. */ onLeave?: () => void }) {
+export function StartAgentButton({ row, onLeave, fallback = null }: {
+  row: FeedIssueRow;
+  /** The dialog opens: a panel around this button closes. */
+  onLeave?: () => void;
+  /** Stands there while nothing can start. */
+  fallback?: ReactNode;
+}) {
   const { all, state } = useIssueActions(row.issueId);
   if (rowNeedsAgentFor(row) === 'feedback') {
     const open = async () => {
@@ -42,7 +49,7 @@ export function StartAgentButton({ row, onLeave }: { row: FeedIssueRow; /** The 
     return <FeedButton onClick={() => void open()}>Start agent</FeedButton>;
   }
   const start = all.find((view) => view.action.key === 'startAgent' && view.enabled) ?? all.find((view) => view.action.key === 'plan' && view.enabled);
-  if (!start) return null;
+  if (!start) return <>{fallback}</>;
   return (
     <FeedButton disabled={start.isPending} onClick={start.invoke}>
       {start.isPending ? 'Starting…' : start.action.key === 'plan' ? start.action.label : 'Start agent'}

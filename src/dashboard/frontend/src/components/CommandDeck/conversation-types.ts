@@ -3,7 +3,7 @@
  * list, its rows and their mutations. ConversationList re-exports it for its
  * existing importers.
  */
-import type { ConversationChangeTotals, LinkedConversationFields, PullRequestLink, WorkedIssue } from '@overdeck/contracts';
+import type { ConversationChangeTotals, ConversationStartWait, LinkedConversationFields, PullRequestLink, WorkedIssue } from '@overdeck/contracts';
 import type { ContextUsage } from '../chat/chat-types';
 
 /** PAN-4650 D-4650-3: the fields a linked row (owned by another machine) carries. */
@@ -66,6 +66,8 @@ export interface Conversation extends LinkedRowFields {
   forkError?: string | null;
   /** Error message when background spawn failed (quota, auth, etc.). Null = spawned OK. */
   spawnError?: string | null;
+  /** PAN-8169: what a conversation that has not started yet waits for. Null or absent: it does not wait. */
+  startWait?: ConversationStartWait | null;
   /** True when a Overdeck-native compaction is actively running for this conversation. */
   compacting?: boolean;
   /** Delivery method: auto (try channels, fallback tmux), channels (strict), tmux (always tmux). */
@@ -128,6 +130,8 @@ export interface Conversation extends LinkedRowFields {
   firstMessageUnsent?: boolean;
   /** The error that ended the newest turn. PAN-7429: `signInRun` = Codex messages that wait since an expired sign-in, once a newer one exists. */
   providerError?: { message: string; at: string; signInRun?: { messageCount: number | null; workMayHaveBegun: boolean } } | null;
+  /** PAN-8349: Overdeck tools that this running session gets only by a restart. */
+  outdatedTools?: { added: string[]; changed: string[] } | null;
   /** PAN-7135: something new since the operator last looked, or marked unread by hand. */
   unread?: boolean;
   /** PAN-7135: the operator chose **Mark as unread**; opening the conversation clears it. */

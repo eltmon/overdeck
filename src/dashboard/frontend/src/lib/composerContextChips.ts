@@ -11,6 +11,7 @@
  */
 import {
   appendContextEnvelope,
+  attachmentMention,
   browserNotesContext,
   type BrowserNote,
   type ContextEntry,
@@ -84,7 +85,7 @@ export const chipMessageTooLongText = (length: number) =>
  * with its citations, then the chips' envelope last.
  */
 export function composeChipMessage(uploadedPaths: readonly string[], prompt: string, chips: readonly ContextChip[]): string {
-  const prefix = [...uploadedPaths, ...chips.flatMap(chipFiles)].map((path) => `@${path}`).join('\n');
+  const prefix = [...uploadedPaths, ...chips.flatMap(chipFiles)].map(attachmentMention).join('\n');
   return [prefix, appendContextEnvelope(prompt, formatContextEnvelope(chips.map(chipEntry)))].filter(Boolean).join('\n');
 }
 

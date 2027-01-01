@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { WebSocket as WsClient } from 'ws';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../lib/access-tokens.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
@@ -16,6 +16,12 @@ import { _setAgentIsolationEnabledForTests } from '../../../lib/agent-isolation/
 import { _resetTeamAuditForTests, readTeamAudit } from '../../../lib/teams/team-audit.js';
 import { closeDeviceConnections } from '../device-connections.js';
 import { _setMemberTerminalAccessDepsForTests } from '../ws-terminal-member.js';
+
+// These tests are about who may open a terminal: one that is never found keeps an allowed socket open.
+vi.mock('../services/terminal-service.js', async (original) => ({
+  ...(await original<object>()),
+  resolveHerdrTerminalId: () => new Promise(() => undefined),
+}));
 
 const TRUSTED_ORIGIN = 'http://localhost:3011';
 

@@ -34,7 +34,7 @@ import { WS_TERMINAL_SCOPE } from './route-scopes.js';
 import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket } from './ws-auth.js';
 import { resolveDashboardCredential } from './routes/dashboard-auth.js';
-import { handleMemberTerminalUpgrade } from './ws-terminal-member.js';
+import { handleMemberTerminalUpgrade, serveMemberTerminal } from './ws-terminal-member.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
 import { isRespawnPending, waitForSessionRespawn } from './services/pending-respawn.js';
@@ -263,11 +263,18 @@ export function setupTerminalWebSocket(server: http.Server): void {
       // PAN-630 D-8: a teammate's member credential is judged by its team role on the session's project, not by scopes.
       const channel = channelOfIncoming(request);
       if (resolveDashboardCredential(request.headers, channel)?.kind === 'member') {
+        const url = new URL(request.url ?? '', 'http://localhost');
+        const sessionName = url.searchParams.get('session');
         void handleMemberTerminalUpgrade({
-          request, socket, channel, sessionName: new URL(request.url ?? '', 'http://localhost').searchParams.get('session'),
+          request, socket, channel, sessionName,
+          // No 'connection': the handler below would give a member the keyboard (PAN-7885).
           open: (credential) => wss.handleUpgrade(request, socket, head, (ws) => {
+            guardSocket(ws);
             trackTerminalDevice(credential, ws, request);
-            wss.emit('connection', ws, request);
+            // A member is in no hub, and a restart of the server tells these clients to come back.
+            preAttachTerminalClients.add(ws);
+            ws.once('close', () => preAttachTerminalClients.delete(ws));
+            serveMemberTerminal(ws, sessionName ?? '', url);
           }),
         });
         return;
@@ -372,7 +379,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
       try {
         const target = await resolveTerminalAttachTarget(sessionName, RESPAWN_WAIT_MS, {
           resolveHerdr: resolveHerdrTerminalId,
-          listTmuxSessions: () => Effect.runPromise(listSessionNames()),
+          listTmuxSessions: async () => (process.platform === 'win32' ? [] : Effect.runPromise(listSessionNames())),
           tmuxSessionExists: (name) => Effect.runPromise(sessionExists(name)).catch(() => false),
           isRespawnPending,
           waitForRespawn: waitForSessionRespawn,

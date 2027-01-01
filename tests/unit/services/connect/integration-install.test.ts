@@ -3,7 +3,7 @@
  * a stub account DO namespace that records calls in order, and a stub Linear API.
  */
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_ACCOUNT_DO, INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import { IntegrationInstallHost } from '../../../../services/connect/src/integrations/install.ts';
@@ -51,13 +51,15 @@ function setup() {
   const db = new DatabaseSync(':memory:');
   const sql = sqlShim(db);
   const waits: Array<Promise<unknown>> = [];
-  const ctx = { storage: { sql }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as DurableObjectState;
+  const ctx = { storage: { sql, setAlarm: async () => {} }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as DurableObjectState;
   const clock = { now: NOW };
   const accountCalls: AccountCall[] = [];
   /** Every account DO and Linear request, in order. */
   const order: string[] = [];
   /** The account DO's answer to `/integration-event`. */
   const eventAnswer: { next: () => Response | Promise<Response> } = { next: () => jsonAnswer({ delivered: true, label: 'Studio' }) };
+  /** The account DO's answer for each other path; the default is 200 `{ ok: true }`. */
+  const accountAnswer: Record<string, (doId: string) => Response | Promise<Response>> = {};
   const DIRECTORY = {
     idFromString: (hex: string) => ({ hex }),
     get: (id: { hex: string }) => ({
@@ -65,7 +67,7 @@ function setup() {
         const path = new URL(url).pathname;
         accountCalls.push({ doId: id.hex, path, body: JSON.parse(String(init?.body ?? 'null')) });
         order.push(`account:${path}`);
-        return path === '/integration-event' ? eventAnswer.next() : jsonAnswer({ ok: true });
+        return path === '/integration-event' ? eventAnswer.next() : (accountAnswer[path]?.(id.hex) ?? jsonAnswer({ ok: true }));
       },
     }),
   } as unknown as DurableObjectNamespace;
@@ -119,7 +121,7 @@ function setup() {
   function host(over: Partial<Env> = {}): IntegrationInstallHost {
     return new IntegrationInstallHost(ctx, { ...baseEnv, ...over } as unknown as Env, deps);
   }
-  return { db, waits, clock, accountCalls, order, eventAnswer, linear, host, h: host() };
+  return { db, waits, clock, accountCalls, accountAnswer, order, eventAnswer, linear, host, h: host() };
 }
 
 async function post(host: IntegrationInstallHost, path: string, body: unknown, accountDoId?: string): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -221,7 +223,7 @@ describe('IntegrationInstallHost install (PAN-6140 WI-5)', () => {
     expect((await post(badKeys, INSTALL_PATHS.install, installBody())).status).toBe(503);
   });
 
-  it('a different account replaces the install: the old account loses its row and the allowlist resets', async () => {
+  it('a different account replaces the install: the allowlist resets, and the old account loses its row last', async () => {
     const t = setup();
     await post(t.h, INSTALL_PATHS.install, installBody());
     await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
@@ -230,10 +232,10 @@ describe('IntegrationInstallHost install (PAN-6140 WI-5)', () => {
     await post(t.h, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2, installer: { id: 'user-9', name: 'Cy' } }));
     expect(t.accountCalls.map((c) => [c.doId, c.path])).toEqual([
       [ACCOUNT_A, '/integration-installed'],
-      [ACCOUNT_A, '/integration-removed'],
       [ACCOUNT_B, '/integration-installed'],
+      [ACCOUNT_A, '/integration-removed'],
     ]);
-    expect(t.accountCalls[1]?.body).toEqual({ provider: 'linear', workspaceId: 'org-1' });
+    expect(t.accountCalls[2]?.body).toEqual({ provider: 'linear', workspaceId: 'org-1' });
     expect(count(t.db, 'allowlist')).toBe(0);
     const status = await post(t.h, INSTALL_PATHS.status, {}, ACCOUNT_B);
     expect(status.body).toMatchObject({ environmentId: ENV_2, installer: { id: 'user-9', name: 'Cy' }, allowlist: [] });
@@ -256,6 +258,118 @@ describe('IntegrationInstallHost install (PAN-6140 WI-5)', () => {
       installer: { id: 'user-1', name: 'Ada' },
       allowlist: [{ id: 'user-2', name: 'Bo' }],
     });
+  });
+});
+
+/** Every way the account DO can fail to take a new install. */
+const PUBLISH_FAILURES: Array<[string, () => Response]> = [
+  ['answers 500', () => jsonAnswer({ error: 'boom' }, 500)],
+  ['cannot be reached', () => { throw new Error('stub down'); }],
+];
+
+/** Every row of every table of the install object. */
+function contents(db: DatabaseSync): Record<string, unknown[]> {
+  return Object.fromEntries(['install', 'allowlist', 'seen_deliveries'].map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]));
+}
+
+/** Holds the account DO's answer to the next publish: `asked` resolves when it is asked, `release` lets it take the install. */
+function holdPublish(t: ReturnType<typeof setup>): { asked: Promise<void>; release: () => void } {
+  let release!: () => void;
+  const answer = new Promise<Response>((resolve) => { release = () => resolve(jsonAnswer({ ok: true })); });
+  const asked = new Promise<void>((resolve) => {
+    t.accountAnswer['/integration-installed'] = () => {
+      resolve();
+      return answer;
+    };
+  });
+  return { asked, release };
+}
+
+describe('IntegrationInstallHost when an account cannot be told (PAN-7695 WI-1)', () => {
+  it.each(PUBLISH_FAILURES)('a first install whose account %s leaves no row in any table', async (_name, failure) => {
+    const t = setup();
+    t.accountAnswer['/integration-installed'] = failure;
+    expect(await post(t.h, INSTALL_PATHS.install, installBody())).toEqual({ status: 502, body: { error: 'publish_failed', kept: false } });
+    expect(contents(t.db)).toEqual({ install: [], allowlist: [], seen_deliveries: [] });
+  });
+
+  it.each(PUBLISH_FAILURES)('a reinstall whose account %s keeps the earlier install as it was', async (_name, failure) => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    const before = contents(t.db);
+    t.accountAnswer['/integration-installed'] = failure;
+    t.clock.now = NOW + 60_000;
+    const again = installBody({ environmentId: ENV_2, installer: { id: 'user-2', name: 'Bo' }, accessToken: 'ACCESS-NEW', refreshToken: 'REFRESH-NEW' });
+    expect(await post(t.h, INSTALL_PATHS.install, again)).toEqual({ status: 502, body: { error: 'publish_failed', kept: true } });
+    expect(contents(t.db)).toEqual(before);
+    expect((await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A)).body).toMatchObject({ accessToken: 'ACCESS-PLAIN-1' });
+  });
+
+  it('a takeover whose new account fails tells the first account nothing and keeps its install', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    const before = contents(t.db);
+    t.accountAnswer['/integration-installed'] = () => jsonAnswer({ error: 'boom' }, 500);
+    expect((await post(t.h, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2 }))).body).toEqual({ error: 'publish_failed', kept: true });
+    expect(t.accountCalls.map((c) => c.path)).not.toContain('/integration-removed');
+    expect(contents(t.db)).toEqual(before);
+  });
+
+  it('a takeover succeeds when only the first account cannot be told', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    t.accountAnswer['/integration-removed'] = () => jsonAnswer({ error: 'boom' }, 500);
+    expect(await post(t.h, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2 }))).toEqual({ status: 200, body: { ok: true } });
+    expect(installRow(t.db)).toMatchObject({ account_do_id: ACCOUNT_B, environment_id: ENV_2 });
+  });
+
+  it('requests that arrive while the account takes the install wait for the new record', async () => {
+    const t = setup();
+    const publish = holdPublish(t);
+    const installing = post(t.h, INSTALL_PATHS.install, installBody());
+    await publish.asked;
+    const status = post(t.h, INSTALL_PATHS.status, {}, ACCOUNT_A);
+    const token = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A);
+    const allowlist = post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    await settle();
+    publish.release();
+    expect((await installing).status).toBe(200);
+    expect(await status).toMatchObject({ status: 200, body: { workspaceId: 'org-1', environmentId: ENV_1, installedAt: NOW } });
+    expect(await token).toMatchObject({ status: 200, body: { accessToken: 'ACCESS-PLAIN-1' } });
+    expect((await allowlist).status).toBe(200);
+  });
+
+  it('a revoked probe that ends during a reinstall deletes neither the new record nor its index row', async () => {
+    const t = setup();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await post(t.h, INSTALL_PATHS.install, installBody());
+      let refuse!: (res: Response) => void;
+      t.linear.graphql.push(jsonAnswer({ errors: [{ message: 'unauthorized' }] }, 401));
+      t.linear.token.push(new Promise<Response>((resolve) => { refuse = resolve; }));
+      await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID });
+      await tokenRequestsReach(t, 1);
+
+      const publish = holdPublish(t);
+      const reinstalling = post(t.h, INSTALL_PATHS.install, installBody({ accessToken: 'ACCESS-NEW', refreshToken: 'REFRESH-NEW' }));
+      await publish.asked;
+      refuse(jsonAnswer({ error: 'invalid_grant' }, 400));
+      // The refused refresh marks the earlier record; the probe's last step then waits for the reinstall.
+      while (installRow(t.db)?.status === 'active') await settle(1);
+      await settle();
+      expect(installRow(t.db)?.status).toBe('reconnect');
+      publish.release();
+      expect((await reinstalling).status).toBe(200);
+      await Promise.all(t.waits);
+
+      expect(log.mock.calls.some(([line]) => String(line).includes('install-revoked') && String(line).includes('changed'))).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
+    expect(t.accountCalls.map((c) => c.path)).not.toContain('/integration-removed');
+    expect((await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A)).body).toMatchObject({ accessToken: 'ACCESS-NEW' });
   });
 });
 
@@ -451,7 +565,7 @@ describe('IntegrationInstallHost allowlist and uninstall (PAN-6140 WI-5)', () =>
     const t = setup();
     await post(t.h, INSTALL_PATHS.install, installBody());
     await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
-    expect(await post(t.h, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true } });
+    expect(await post(t.h, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true, installedAt: NOW } });
     expect(t.linear.revoked).toEqual(['REFRESH-PLAIN-1', 'ACCESS-PLAIN-1']);
     for (const table of ['install', 'allowlist', 'seen_deliveries']) expect(count(t.db, table), table).toBe(0);
     expect(t.accountCalls.map((c) => c.path)).toEqual(['/integration-installed']);
@@ -463,7 +577,7 @@ describe('IntegrationInstallHost allowlist and uninstall (PAN-6140 WI-5)', () =>
     expect(await post(t.h, INSTALL_PATHS.uninstall, { environmentId: ENV_2, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: false } });
     expect(installRow(t.db)).toBeDefined();
     expect(t.linear.revoked).toEqual([]);
-    expect(await post(t.h, INSTALL_PATHS.uninstall, { environmentId: ENV_1, revoke: false }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true } });
+    expect(await post(t.h, INSTALL_PATHS.uninstall, { environmentId: ENV_1, revoke: false }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true, installedAt: NOW } });
     expect(installRow(t.db)).toBeUndefined();
     expect(t.linear.revoked).toEqual([]);
   });

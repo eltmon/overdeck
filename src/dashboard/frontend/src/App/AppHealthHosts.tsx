@@ -13,6 +13,7 @@ import { useNewBuild } from '../components/NewBuildBanner';
 import { useIsShutDown } from '../components/ShutdownBanner';
 import { SystemHealthPill, type TopBarSignal } from '../components/SystemHealthPill';
 import { useConnectionState } from '../lib/connectionState';
+import { requestJiraSetup } from '../lib/jiraSetup';
 import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { requestSettingsSection } from '../lib/settingsSection';
 import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
@@ -29,9 +30,6 @@ export const BACKEND_HEALTH_LIVE_POLL_MS = 60_000;
 
 /** Polls backend health and feeds the connection store. Renders nothing. */
 export function BackendHealthPoller() {
-  // Dashboard lifecycle state from event store (restart events)
-  const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
-
   const streamVouches = useConnectionState((s) => s.streamLive && s.serverReachable);
 
   // Backend health check — every 5s while the stream cannot vouch for the
@@ -51,9 +49,6 @@ export function BackendHealthPoller() {
   useEffect(() => {
     useConnectionState.getState().setServerReachable(!backendUnreachable);
   }, [backendUnreachable, dataUpdatedAt, errorUpdatedAt]);
-  useEffect(() => {
-    useConnectionState.getState().setRestarting(dashboardLifecycle.active);
-  }, [dashboardLifecycle.active]);
   return null;
 }
 
@@ -158,38 +153,47 @@ export function TopBarHealth({ notice, children }: { notice?: ReactNode; childre
   );
 }
 
-/** What a Jira site that does not work needs, and the label of its button when Settings can fix it. */
-const JIRA_PROBLEMS: Partial<Record<JiraSiteStatus['state'], { text: (row: JiraSiteStatus) => string; action?: string }>> = {
-  needs_reconnect: { text: () => 'Jira no longer accepts this sign-in.', action: 'Reconnect Jira' },
-  disconnected: { text: () => 'This site is disconnected from Jira.', action: 'Reconnect Jira' },
-  signed_out: { text: () => 'This machine is signed out of overdeck.ai, which keeps the Jira sign-in.', action: 'Sign in' },
-  missing: { text: () => 'This site has no Jira sign-in or API token.', action: 'Connect Jira' },
-  no_permission: { text: () => 'Your Jira account has no permission here. Ask a Jira administrator for access.' },
-  unavailable: { text: (row) => `${row.message}.` },
+/** What is wrong with a Jira site that does not work. */
+const JIRA_PROBLEMS: Partial<Record<JiraSiteStatus['state'], (row: JiraSiteStatus) => string>> = {
+  needs_reconnect: () => 'Jira no longer accepts this sign-in.',
+  disconnected: () => 'This site is disconnected from Jira.',
+  signed_out: () => 'This machine is signed out of overdeck.ai, which keeps the Jira sign-in.',
+  missing: (row) => `${row.message}.`,
+  no_permission: () => 'Your Jira account has no permission here. Ask a Jira administrator for access.',
+  unavailable: (row) => `${row.message}.`,
 };
 
+/** The button of the step that works now (PAN-8217); the server decides which one it is. */
+function jiraRepairLabel({ repair, state }: JiraSiteStatus): string {
+  if (repair === 'account') return 'Sign in';
+  if (repair === 'token') return 'Add an API token';
+  return state === 'missing' ? 'Connect Jira' : 'Reconnect Jira';
+}
+
+const LINE_BUTTON = 'underline hover:opacity-80 font-semibold';
+
 function JiraSiteProblem({ row, onOpenSettings }: { row: JiraSiteStatus; onOpenSettings: () => void }) {
-  const problem = JIRA_PROBLEMS[row.state];
-  if (!problem) return null;
+  const { repair, site } = row;
   return (
-    <p data-jira-site={row.site} className="text-warning-foreground text-sm">
-      <span className="font-semibold">{row.site.replace(/^https?:\/\//, '')}:</span> {problem.text(row)}{' '}
-      {problem.action && (
+    <p data-jira-site={site ?? ''} className="text-warning-foreground text-sm">
+      <span className="font-semibold">{site?.replace(/^https?:\/\//, '') ?? 'Jira'}:</span> {JIRA_PROBLEMS[row.state]?.(row)}{' '}
+      {repair && (
         <button
           onClick={() => {
-            requestSettingsSection('tracker-keys');
+            // First, because a browser opens a tab only inside the click.
+            requestJiraSetup({ step: repair, site: row.address });
             onOpenSettings();
           }}
-          className="underline hover:opacity-80 font-semibold"
+          className={LINE_BUTTON}
         >
-          {problem.action}
+          {jiraRepairLabel(row)}
         </button>
       )}
     </p>
   );
 }
 
-/** Missing tracker API keys and Jira sites that do not work (PAN-6924); the server pushes changes. */
+/** Trackers without a key and Jira sites that do not work (PAN-6924), each with its own next step; the server pushes changes. */
 export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [trackerBannerDismissed, setTrackerBannerDismissed] = useState(false);
   // Check tracker status for missing API keys
@@ -200,7 +204,7 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
     retry: false,
   });
   const configured = trackerStatus?.configured ?? [];
-  // A Jira site says itself what it needs, so it is not also listed as a missing JIRA_API_TOKEN.
+  // A Jira site says itself what it needs, so it is not also listed as a missing key.
   const missingKeyTrackers = configured.filter(t => !t.hasKey && !t.jiraSites?.length);
   const jiraProblems = configured.flatMap(t => t.jiraSites ?? []).filter(row => JIRA_PROBLEMS[row.state] !== undefined);
   if ((missingKeyTrackers.length === 0 && jiraProblems.length === 0) || trackerBannerDismissed) return null;
@@ -208,23 +212,21 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
     <div className="bg-warning/10 border-b border-warning/30 px-4 py-2 flex items-center gap-3 shrink-0">
       <AlertTriangle className="w-4 h-4 text-warning-foreground shrink-0" />
       <div className="min-w-0 flex-1">
-        {jiraProblems.map(row => <JiraSiteProblem key={row.site} row={row} onOpenSettings={onOpenSettings} />)}
-        {missingKeyTrackers.length > 0 && (
-          <p className="text-warning-foreground text-sm">
-            <span className="font-semibold">Missing API key{missingKeyTrackers.length > 1 ? 's' : ''}:</span>{' '}
-            {missingKeyTrackers.map(t => (
-              <span key={t.type}>
-                {t.name} (<code className="font-mono text-xs bg-warning/20 px-1 rounded">{t.envVar}</code>)
-              </span>
-            )).reduce((prev, curr, i) => i === 0 ? [curr] : [...prev, ', ', curr], [] as React.ReactNode[])}.{' '}
+        {jiraProblems.map(row => <JiraSiteProblem key={row.site ?? ''} row={row} onOpenSettings={onOpenSettings} />)}
+        {missingKeyTrackers.map(tracker => (
+          <p key={tracker.type} className="text-warning-foreground text-sm">
+            {tracker.name} has no API key.{' '}
             <button
-              onClick={onOpenSettings}
-              className="underline hover:opacity-80 font-semibold"
+              onClick={() => {
+                requestSettingsSection(`tracker-keys-${tracker.type}`);
+                onOpenSettings();
+              }}
+              className={LINE_BUTTON}
             >
-              Configure in Settings
+              Add the key
             </button>
           </p>
-        )}
+        ))}
       </div>
       <button
         onClick={() => setTrackerBannerDismissed(true)}
@@ -237,7 +239,7 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
   );
 }
 
-/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
+/** CLIProxy down banner — shown when the GPT subscription sidecar is not running, a model needs it and somebody has an account in it (PAN-8132, PAN-8159); the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
 export function CliproxyDownBanner() {
   const queryClient = useQueryClient();
   const polling = usePageStatusPolling('cliproxy', 60_000);
@@ -260,7 +262,7 @@ export function CliproxyDownBanner() {
       toast.error('Failed to restart CLIProxy: ' + err.message);
     },
   });
-  if (!cliproxyStatus || cliproxyStatus.running) return null;
+  if (!cliproxyStatus?.needed || cliproxyStatus.running) return null;
   return (
     <div className="bg-warning/10 border-b-2 border-warning/40 px-4 py-3 flex items-center gap-3 shrink-0">
       <AlertTriangle className="w-5 h-5 text-warning-foreground shrink-0" />

@@ -213,6 +213,20 @@ describe('MobileNeedsYou', () => {
     expect(screen.queryByText('This question was already answered.')).not.toBeInTheDocument();
   });
 
+  it('opens the card of the question a notification names, and no other (PAN-8359)', () => {
+    const asked = (id: string): Decision => ({
+      id, source: 'conversation', label: `Question ${id}`, kinds: ['agentQuestion'], since: '2026-12-31T08:00:00.000Z', blocking: false,
+      agentQuestion: {
+        id, askerKind: 'conversation', askerId: 'colors', askerLabel: 'Colors', askerEnded: false, issueId: null, title: `Question ${id}`, context: '', choices: [{ label: 'Red', effect: '' }],
+        recommended: 0, careful: false, link: null, allowFreeAnswer: true, askedAt: '2026-12-31T08:00:00.000Z', status: 'open', answer: null, lastError: null, source: 'codex',
+      },
+    });
+    decisions = [asked('q-00000001'), asked('q-00000002')];
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><MobileNeedsYou subjectId="q-00000002" /></QueryClientProvider>);
+    const isOpen = (id: string) => container.querySelector(`[data-subject-id="${id}"] button`)?.getAttribute('aria-expanded');
+    expect([isOpen('q-00000001'), isOpen('q-00000002')]).toEqual(['false', 'true']);
+  });
+
   it('shows the usage-limit entry for a session that it holds, without a loading row (PAN-7318)', () => {
     decisions = [{
       id: 'usage-limit-hold', source: 'agent', label: '1 agent stopped on the weekly usage limit', kinds: ['usageLimit'], since: '2026-12-24T00:00:00.000Z', blocking: true,
@@ -223,6 +237,18 @@ describe('MobileNeedsYou', () => {
     expect(screen.getByText('1 agent stopped on the weekly usage limit')).toBeInTheDocument();
     expect(container.querySelector('[data-component="mobile-needs-you-subject-skeleton"]')).toBeNull();
     expect(screen.queryByText('This question was already answered.')).toBeNull();
+  });
+
+  it('PAN-8200: a step of a bot opens at its exact place on the phone, and one of another computer does not', () => {
+    const row = (key: string, hostId: string) => ({
+      key, title: `Step ${key}`, ask: `Ops asks to do one step (${key})`, blocking: true, hostId,
+      entry: { kind: 'entry', key, source: 'managed-bots', message: 'Ops asks to do one step.', link: '/bots?view=approvals&step=mbe_1' },
+    }) as unknown as NeedsYouItem;
+    textItems = [row('here', 'env-1')];
+    renderWithViewer('device');
+    fireEvent.click(screen.getByRole('button', { name: 'Look and decide: Step here' }));
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/bots?view=approvals&step=mbe_1');
+    window.history.replaceState(null, '', '/');
   });
 
   it('says an unknown subject was already answered', () => {

@@ -2,9 +2,9 @@
  * The account Durable Object's side of the integration intake (PRD PAN-6140 WI-7, section 7.1,
  * D-6140-2). Web APIs only; directory.ts only dispatches here.
  *
- * Three tables: `integration_installs` (which provider workspaces this account owns, for listing and
- * teardown), `integration_states` (pending OAuth installs, single use, 15 minutes) and
- * `integration_events` (held sealed events; WI-8 fills it). The install record, tokens and allowlist
+ * Its tables: `integration_installs` (which provider workspaces this account owns, for listing and
+ * teardown), `integration_removals` (PAN-7695, below), `integration_states` (pending OAuth installs, single
+ * use, deleted by the alarm after 15 minutes) and `integration_events` (held sealed events; WI-8 fills it). The install record, tokens and allowlist
  * live only in each workspace's IntegrationInstall DO (install.ts), so nothing is stored twice.
  *
  * Machines reach this through the `integration-*` request frames (`handleIntegrationRequest`); the
@@ -31,6 +31,10 @@
  * PAN-7672: a Google Chat install has an allowlist and events, but no machine ever gets a token for it
  * (D-5): the app's token reaches the spaces of every customer. PAN-7717: its target machine sends
  * `integration-chat` instead, and the install DO checks the call and makes it.
+ *
+ * PAN-7695: an index row is the only way to its install record, so it goes only after the record is
+ * gone. The uninstalls of a removed machine are noted in `integration_removals` before they are tried,
+ * and the alarm repeats a failed one every hour until it works or the workspace is installed again.
  */
 import {
   INTEGRATION_HOLD_MS,
@@ -74,6 +78,9 @@ export function providerConfigured(env: Env, provider: IntegrationProvider): boo
 /** How long an install link stays usable (FR-3). */
 export const INTEGRATION_STATE_TTL_MS = 900_000;
 
+/** PAN-7695 D-9: how long after a failed uninstall of a removed machine the next try comes. */
+export const INTEGRATION_REMOVAL_RETRY_MS = 3_600_000;
+
 export const INTEGRATION_SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS integration_installs (
     provider TEXT NOT NULL, workspace_id TEXT NOT NULL, workspace_name TEXT NOT NULL,
@@ -92,6 +99,10 @@ export const INTEGRATION_SCHEMA: readonly string[] = [
     environment_id TEXT NOT NULL, session_id TEXT NOT NULL, kind TEXT NOT NULL,
     received_at INTEGER NOT NULL, size INTEGER NOT NULL, next_attempt_at INTEGER,
     sealed BLOB NOT NULL)`,
+  // PAN-7695 D-8: the installs of a removed machine whose uninstall has not worked yet; each still has its index row.
+  `CREATE TABLE IF NOT EXISTS integration_removals (
+    provider TEXT NOT NULL, workspace_id TEXT NOT NULL, environment_id TEXT NOT NULL,
+    next_attempt_at INTEGER NOT NULL, PRIMARY KEY (provider, workspace_id))`,
 ];
 
 export type IntegrationStateStage = 'new' | 'identified';
@@ -280,6 +291,7 @@ export class IntegrationAccountStore {
     };
   }
 
+  /** A new install of a workspace that waits for its removal ends the wait. */
   upsertInstall(row: IntegrationIndexRow): void {
     this.sql.exec(
       `INSERT INTO integration_installs (provider, workspace_id, workspace_name, environment_id, installed_at) VALUES (?, ?, ?, ?, ?)
@@ -287,17 +299,45 @@ export class IntegrationAccountStore {
          environment_id = excluded.environment_id, installed_at = excluded.installed_at`,
       row.provider, row.workspaceId, row.workspaceName, row.environmentId, row.installedAt,
     );
+    this.settleRemoval(row.provider, row.workspaceId);
   }
 
   /**
-   * Deletes the index row and that workspace's held events. `upTo` is the `installed_at` of the
+   * Deletes the index row, that workspace's held events and its waiting removal. `upTo` is the `installed_at` of the
    * connection that was removed: a newer row stays, with the events received since it was made (PAN-7794).
    */
   removeInstall(provider: IntegrationProvider, workspaceId: string, upTo = Number.MAX_SAFE_INTEGER): void {
     this.sql.exec('DELETE FROM integration_installs WHERE provider = ? AND workspace_id = ? AND installed_at <= ?', provider, workspaceId, upTo);
     const newer = this.install(provider, workspaceId);
-    if (newer === null) this.deleteForWorkspace(provider, workspaceId);
-    else this.sql.exec('DELETE FROM integration_events WHERE provider = ? AND workspace_id = ? AND received_at < ?', provider, workspaceId, newer.installedAt);
+    if (newer === null) {
+      this.deleteForWorkspace(provider, workspaceId);
+      this.settleRemoval(provider, workspaceId);
+    } else this.sql.exec('DELETE FROM integration_events WHERE provider = ? AND workspace_id = ? AND received_at < ?', provider, workspaceId, newer.installedAt);
+  }
+
+  /** Notes that this install must go with its machine; the next try is due in an hour. */
+  scheduleRemoval(row: IntegrationIndexRow): void {
+    this.sql.exec(
+      'INSERT OR REPLACE INTO integration_removals (provider, workspace_id, environment_id, next_attempt_at) VALUES (?, ?, ?, ?)',
+      row.provider, row.workspaceId, row.environmentId, this.deps.now() + INTEGRATION_REMOVAL_RETRY_MS,
+    );
+  }
+
+  settleRemoval(provider: IntegrationProvider, workspaceId: string): void {
+    this.sql.exec('DELETE FROM integration_removals WHERE provider = ? AND workspace_id = ?', provider, workspaceId);
+  }
+
+  /** Whether this install waits for its removal. */
+  removing(provider: IntegrationProvider, workspaceId: string): boolean {
+    return this.sql.exec('SELECT provider FROM integration_removals WHERE provider = ? AND workspace_id = ?', provider, workspaceId).toArray().length > 0;
+  }
+
+  /** The installs whose removal is due, each with the machine it was removed with. */
+  dueRemovals(now: number): IntegrationIndexRow[] {
+    const due = `SELECT provider, workspace_id, workspace_name, r.environment_id AS environment_id, installed_at
+      FROM integration_removals r JOIN integration_installs i USING (provider, workspace_id)
+      WHERE next_attempt_at <= ? ORDER BY next_attempt_at, provider, workspace_id`;
+    return this.sql.exec<InstallSqlRow>(due, now).toArray().map(indexRowOf);
   }
 
   /**
@@ -384,13 +424,11 @@ export class IntegrationAccountStore {
     return created;
   }
 
-  /** When the alarm should next fire: the oldest expiry or the earliest due retry; null when nothing waits. */
+  /** When the alarm should next fire: the next expiry of an event or state, retry or removal try; null when nothing waits. */
   nextAlarm(): number | null {
-    const row = this.sql
-      .exec<{ oldest: number | null; retry: number | null }>('SELECT MIN(received_at) AS oldest, MIN(next_attempt_at) AS retry FROM integration_events')
-      .toArray()[0];
-    const times = [row?.oldest == null ? null : row.oldest + INTEGRATION_HOLD_MS, row?.retry ?? null].filter((t): t is number => t !== null);
-    return times.length === 0 ? null : Math.min(...times);
+    const sql = `SELECT MIN(at) AS at FROM (SELECT received_at + ? AS at FROM integration_events UNION ALL SELECT next_attempt_at FROM integration_events
+      UNION ALL SELECT next_attempt_at FROM integration_removals UNION ALL SELECT expires_at FROM integration_states)`;
+    return this.sql.exec<{ at: number | null }>(sql, INTEGRATION_HOLD_MS).toArray()[0]?.at ?? null;
   }
 
   deleteForMachine(environmentId: string): void {
@@ -442,7 +480,8 @@ export class IntegrationAccountStore {
     this.sql.exec('DELETE FROM integration_state_owners WHERE nonce_hash = ?', nonceHash);
   }
 
-  private purgeStates(): void {
+  /** Deletes the expired states and their owner rows. */
+  purgeStates(): void {
     this.sql.exec('DELETE FROM integration_states WHERE expires_at <= ?', this.deps.now());
     this.sql.exec('DELETE FROM integration_state_owners WHERE nonce_hash NOT IN (SELECT nonce_hash FROM integration_states)');
   }
@@ -503,7 +542,7 @@ export interface IntegrationHost {
   machine(environmentId: string): { readonly label: string; readonly publicKeyHex: string } | null;
   /** Sends to every open socket of a machine; true when at least one socket got it. */
   sendToMachine(environmentId: string, frame: DirectoryToMachineFrame): boolean;
-  /** Re-arms the DO alarm for the inbox and the held integration events. */
+  /** Re-arms the DO alarm for the inbox, the held integration events, the install states and the removals. */
   rearm(): Promise<void>;
 }
 
@@ -564,6 +603,7 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
       const config = parseConfig(ctx.env);
       if (!config.ok) throw new IntegrationRequestError('integration_not_configured');
       const { nonce, expiresAt } = await ctx.store.createState(frame.provider, ctx.environmentId);
+      await ctx.rearm();
       const url = `${config.config.publicBaseUrl}/i/${frame.provider}/install?state=${ctx.accountDoId}.${nonce}`;
       return { type: 'integration-install-url', requestId: frame.requestId, url, expiresAt };
     }
@@ -618,7 +658,8 @@ function indexed(ctx: IntegrationHost, provider: IntegrationProvider, workspaceI
 /**
  * Every install's view from its install DO; an install DO that disowns this account drops its index
  * row. An install DO whose provider is not configured is left out and keeps its index row, so one
- * provider's missing secrets never fail the whole list (PAN-6141).
+ * provider's missing secrets never fail the whole list (PAN-6141). The same holds for an install that
+ * waits for its removal and whose object fails (PAN-7695).
  */
 async function listInstalls(ctx: IntegrationHost): Promise<IntegrationInstallView[]> {
   const views: IntegrationInstallView[] = [];
@@ -626,17 +667,16 @@ async function listInstalls(ctx: IntegrationHost): Promise<IntegrationInstallVie
     try {
       views.push((await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.status, {})) as unknown as IntegrationInstallView);
     } catch (err) {
-      if (!(err instanceof IntegrationRequestError)) throw err;
-      if (err.code === 'integration_not_configured') continue;
-      if (err.code !== 'unknown_install') throw err;
+      const code = err instanceof IntegrationRequestError ? err.code : null;
       // A connect can have come between: only the entry that was read goes.
-      ctx.store.removeInstall(row.provider, row.workspaceId, row.installedAt);
+      if (code === 'unknown_install') ctx.store.removeInstall(row.provider, row.workspaceId, row.installedAt);
+      else if (code !== 'integration_not_configured' && !ctx.store.removing(row.provider, row.workspaceId)) throw err;
     }
   }
   return views;
 }
 
-/** The `upTo` of `removeInstall` from an uninstall's answer; only Google Chat says which connection it removed. */
+/** The `upTo` of `removeInstall` from an uninstall's answer, which says when the connection it removed was made. */
 function removedUpTo(answer: Record<string, unknown>): number | undefined {
   return typeof answer['installedAt'] === 'number' ? answer['installedAt'] : undefined;
 }
@@ -784,11 +824,11 @@ export function deliverIntegrationEvents(ctx: IntegrationHost, environmentId: st
 }
 
 /**
- * The alarm's integration half: expire held events (posting D-6140-9's error for each expired
- * `created` event through its install DO) and re-send due nacks. Due events for an offline machine
- * wait for its welcome.
+ * The alarm's integration half: delete expired install states (first, so no install DO can stop that), expire held events
+ * (D-6140-9's error per expired `created` one), re-send due nacks and try due removals again. An offline machine waits.
  */
 export async function integrationAlarm(ctx: IntegrationHost, now: number): Promise<void> {
+  ctx.store.purgeStates();
   for (const expired of ctx.store.expire(now)) {
     const machine = ctx.machine(expired.environmentId);
     if (machine === null) continue;
@@ -802,34 +842,58 @@ export async function integrationAlarm(ctx: IntegrationHost, now: number): Promi
   const due = ctx.store.dueRetries(now);
   for (const event of due) ctx.sendToMachine(event.environmentId, integrationEventFrame(event));
   ctx.store.markSent(due.map((e) => e.eventId));
+  await removeInstalls(ctx, ctx.store.dueRemovals(now));
 }
 
 /** D-6140-14: a removed machine loses its held events and every install that targets it. */
 export async function forgetIntegrationMachine(ctx: IntegrationHost, environmentId: string): Promise<void> {
   ctx.store.deleteForMachine(environmentId);
-  const installs = ctx.store.installsFor(environmentId);
-  for (const row of installs) {
-    let answer: Record<string, unknown> = {};
-    try {
-      answer = await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId, revoke: true });
-    } catch {
-      logFrame('integration-forget', environmentId, 'uninstall_failed');
-    }
-    // `removed: false`: the record belongs to another machine now, so it and its entry stay (PAN-7794).
-    if (answer['removed'] !== false) ctx.store.removeInstall(row.provider, row.workspaceId, removedUpTo(answer));
-  }
-  if (installs.length > 0) ctx.broadcastChanged();
+  await removeInstalls(ctx, ctx.store.installsFor(environmentId));
 }
 
-/** `/delete-account` (FR-12): uninstall every install of the account, ignoring failures. */
+/**
+ * Uninstalls each install as part of the removal of its machine (PAN-7695). Every one is noted, with
+ * the alarm set, before the first is tried, so neither a failure nor a restart loses one.
+ */
+async function removeInstalls(ctx: IntegrationHost, installs: readonly IntegrationIndexRow[]): Promise<void> {
+  if (installs.length === 0) return;
+  for (const row of installs) ctx.store.scheduleRemoval(row);
+  await ctx.rearm();
+  for (const row of installs) {
+    // Installed again while this waited for another object: that install stays.
+    if (!ctx.store.removing(row.provider, row.workspaceId)) continue;
+    if (!(await uninstallAs(ctx, row, row.environmentId))) logFrame('integration-forget', row.environmentId, 'uninstall_failed');
+  }
+  ctx.broadcastChanged();
+}
+
+/** `/delete-account` (FR-12): tries every install of the account; one that fails keeps its index row for the next call. */
 export async function uninstallAllIntegrations(ctx: IntegrationHost): Promise<void> {
   for (const row of ctx.store.installs()) {
-    try {
-      await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true });
-    } catch {
-      logFrame('integration-delete-account', row.environmentId, 'uninstall_failed');
-    }
+    if (!(await uninstallAs(ctx, row, null))) logFrame('integration-delete-account', row.environmentId, 'uninstall_failed');
   }
+}
+
+/**
+ * Uninstalls `row` with revoke, and drops its index row once the record is gone: deleted now, or
+ * unknown to its object (PAN-7695 D-6). `environmentId` is the removed machine, or null for the whole
+ * account. False means that the record can still be there; its index row then stays.
+ */
+async function uninstallAs(ctx: IntegrationHost, row: IntegrationIndexRow, environmentId: string | null): Promise<boolean> {
+  let upTo: number | undefined = row.installedAt;
+  try {
+    const answer = await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId, revoke: true });
+    if (answer['removed'] === false) {
+      // Another machine's record now, so it and its entry stay (PAN-7794). A newer entry has ended the wait itself.
+      if (ctx.store.install(row.provider, row.workspaceId)?.installedAt === row.installedAt) ctx.store.settleRemoval(row.provider, row.workspaceId);
+      return true;
+    }
+    upTo = removedUpTo(answer);
+  } catch (err) {
+    if (!(err instanceof IntegrationRequestError) || err.code !== 'unknown_install') return false;
+  }
+  ctx.store.removeInstall(row.provider, row.workspaceId, upTo);
+  return true;
 }
 
 /** The envelope's `eventId` (our own JSON from install.ts); a UUID or the body is refused. */
@@ -863,6 +927,7 @@ async function stateOp(body: Record<string, unknown>, ctx: IntegrationHost): Pro
       // No state for a provider whose secrets are not set: nothing could complete it.
       if (!providerConfigured(ctx.env, provider)) throw new BadInternal();
       const { nonce, expiresAt } = await ctx.store.createState(provider, idOf(body['environmentId']));
+      await ctx.rearm();
       return json({ state: `${ctx.accountDoId}.${nonce}`, expiresAt });
     }
     case 'peek': {

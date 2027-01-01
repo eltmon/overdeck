@@ -48,7 +48,8 @@ const INHERITED_CREDENTIAL_ENV = ["GOOGLE_API_KEY", "GEMINI_API_KEY", "GOOGLE_CL
  * the operator's ~/.gemini (Gemini CLI OAuth credentials, `selectedType: oauth-personal`,
  * agy MCP servers, hooks and skills), so it can only use the credential Overdeck hands it.
  * The isolation also holds in Google sign-in mode: agy keeps the sign-in in the OS keyring,
- * shared by every --gemini-dir, so no sign-in file is copied in (PAN-6434 finding 5).
+ * shared by every --gemini-dir, so no sign-in file is copied in (PAN-6434 finding 5). On Linux
+ * without a keyring it is a file in this folder, where `agySignInCommand` lets agy write it (PAN-8321).
  * Tool calls arrive as `session/request_permission`, so no skip-permissions flag is passed.
  */
 export function buildAntigravityAcpSpawnInput(

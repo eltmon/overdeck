@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/desktop",
-  "version": "0.103.0",
+  "version": "0.104.1",
   "description": "Overdeck Command Deck — AI agent monitoring desktop app",
   "publishConfig": {
     "access": "public"
@@ -38,7 +38,7 @@
     "test": "vitest run --configLoader runner --passWithNoTests",
     "dist:linux": "node scripts/prepare-server-resources.mjs && electron-builder --linux AppImage --publish never && node scripts/smoke-appimage-cli.mjs && node scripts/stamp-update-manifests.mjs",
     "dist:mac": "node scripts/prepare-server-resources.mjs && electron-builder --mac dmg zip --arm64 --publish never && node scripts/stamp-update-manifests.mjs",
-    "dist:win": "node scripts/prepare-server-resources.mjs && electron-builder --win nsis --publish never && node scripts/stamp-update-manifests.mjs",
+    "dist:win": "node scripts/prepare-server-resources.mjs && node scripts/check-shell-line-endings.mjs sync-sources cli server resources && electron-builder --win nsis --publish never && node scripts/stamp-update-manifests.mjs",
     "postinstall": "electron-rebuild -f -w node-pty 2>/dev/null; exit 0"
   },
   "dependencies": {
@@ -48,7 +48,7 @@
     "@electron/notarize": "^3.1.2",
     "@overdeck/contracts": "workspace:*",
     "@types/node": "^22.20.8",
-    "electron": "43.8.13",
+    "electron": "45.8.2",
     "electron-builder": "^26.18.0",
     "tsdown": "^0.23.11",
     "typescript": "^6.0.3",

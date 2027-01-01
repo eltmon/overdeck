@@ -563,6 +563,62 @@ conversation row exists for it); otherwise **404**
 `watch_pull_request`, `list_pull_request_watches`, `unwatch_pull_request` and
 `link_pull_request`.
 
+`POST /api/self/chat-answer-files` (`tell`, PAN-8250) takes `{ message, files }`:
+the id of a message from a connected chat, and at most 40 paths of files for the
+answer to it. Only the token of a conversation may call it (**403**
+`not-a-conversation`). It copies the files at once and answers **200**
+`{ kept: [{ name, size }], refused: [{ name, why }], folders, note }`; every call
+replaces the files of the one before, and an empty list takes all back. A file must
+lie in the conversation's folder, its project or its scratch folder, and may not
+hold a key, a password or a sign-in. For Google Chat a file that no message brings
+unchanged as text is kept as a download link (PAN-8329). A message of another conversation answers
+**404** `unknown-message`; **409** is `answer-made`, `no-files-here` or
+`no-connected-chats`. The MCP tool is `attach_chat_files`. See
+`src/dashboard/server/services/chat-answer-files.ts`.
+
+`POST /api/self/chat-messages` (`tell`, PAN-8348) takes
+`{ text?, files?, replyTo?, place? }`: a message that a conversation prepares for its
+connected Slack channel or Google Chat space. It needs a text of at most 10,000
+characters, or at most 40 paths of files, or both. `replyTo` is the id of an earlier
+chat message, whose thread the message goes into. `place` is the name or the id of a
+connected place, for a conversation that has several. The conversation comes from the
+token, never from the body. The call sends nothing: it answers **200**
+`{ status: "waits", place, service, thread, replaced, kept, refused, folders, note }`,
+where `thread` is `new` or `reply` and `replaced` says that an older message, which
+still waited, was dropped. Only the owner decides whether it goes out: with Send in "To approve", or with a
+countdown that they switched on for the person (PAN-8410).
+
+| Status | `code` | When |
+| --- | --- | --- |
+| **400** | `bad-body` | Neither text nor files, or a field has the wrong form |
+| **400** | `too-long` | The text has more than 10,000 characters |
+| **403** | `not-a-conversation` | The token belongs to an agent |
+| **403** | `not-an-agent-token` | The credential is no agent token |
+| **404** | `agent-gone` | The conversation of the token does not exist any more |
+| **404** | `unknown-message` | `replyTo` names no earlier message of a place of this conversation |
+| **409** | `no-connected-chats` | No chat is connected on this machine |
+| **409** | `no-connected-place` | The conversation has no connected place |
+| **409** | `choose-place` | It has several and `place` names none of them; the text lists them |
+| **409** | `chat-off` | The service is switched off or not connected |
+| **409** | `no-files-here` | The place refused files before |
+| **409** | `nothing-to-send` | There is no text, and no file could be kept |
+| **409** | `being-sent` | The owner sends the message before this one right now |
+
+The files follow the rules of `chat-answer-files`. The MCP tool is
+`prepare_chat_message`. See `src/dashboard/server/services/chat-prepared-messages.ts`.
+
+`POST /api/self/mcp-tools` (`read:state`, PAN-8349) is what the tool server of a
+running session (`pan mcp serve`) calls to notice that an update changed the
+Overdeck tools. It takes `{ session, startedAt, digest, outdated }`: a random id
+and the start time of that process, the digest of the list its harness last read,
+and, when the harness did not read a newer list, `{ digest, added, changed }` of
+that list. It answers **200** `{ digest, tools? }`, the digest of the list that
+`POST /mcp` shows to the same token, with the list itself only when the caller
+does not know it yet. A bad body is **400** `bad-body`; unknown fields are ignored,
+because tool servers of older builds call it. The reports of conversations stay in
+the memory of the dashboard for 3 minutes. See `src/lib/mcp/tool-list.ts` and
+`src/lib/overdeck/mcp-tool-reports.ts`.
+
 Machine-link requests (PAN-4942, W-LINK1) work the same way.
 `POST /api/self/machine-link-requests` (`tell`) takes `{ hint }`: the trimmed
 hint is 1–200 characters with no control characters, else **400** `bad-hint`
@@ -609,6 +665,12 @@ An agent asks the operator a question and carries on
   it in `from`. Every other credential is **403** `not-an-agent-token`.
 - `GET /api/questions` needs `read:conversations`. An agent token, isolated or
   not, gets only its own questions.
+- `GET /api/needs-you`, and with it the MCP tool `list_pending_input`, lists
+  every open question for every caller of that route, also when the asker has
+  ended (PAN-8361). An agent token gets the title, the asker (`askedBy`,
+  `askerEnded`), the issue, the project and the time. It never gets the
+  background, the choices, the link or the answer: the dashboard has those. `GET
+  /api/needs-you/feeds` leaves the questions out for such a token.
 - `POST /api/questions/:id/answer` and `/dismiss` need `approve`, and the
   handler accepts only a person's own credential: the root session, a paired
   device or a paired phone. Everything else is **403** `operator-only`. An
@@ -620,11 +682,18 @@ An agent asks the operator a question and carries on
 
 `GET /api/to-approve`, `GET /api/to-approve/:id/files/:n` (a file that came
 with the message, PAN-7891), `POST /api/to-approve/:id/approve`, `POST
-/api/to-approve/:id/decline` and `POST /api/to-approve/notice-seen` need
+/api/to-approve/:id/decline`, `POST /api/to-approve/notice-seen` and the four
+routes of the countdown (PAN-8246: `POST /api/to-approve/:id/automatic`,
+`/:id/hold`, `/:id/answer-first` and `POST /api/to-approve/people`) need
 `approve`, the GETs too, and the handler accepts only a person's own credential:
 the root session, a paired device or a paired phone. Everything else is **403**
 `owner-only`: an approval hands a text of somebody else to a model, and every
-unisolated agent on this machine can read the internal token. The feed
+unisolated agent on this machine can read the internal token. Who may switch on
+a countdown decides about texts that nobody reads first, so those routes have the
+same rule, and the list of the people is only in the feed of the first GET. They
+also serve the countdown of messages of Overdeck (PAN-8410): there `automatic`
+answers **400** `no-person` when nobody can be sure whom the message is for, and
+**409** `people-not-read` when Overdeck cannot read who is in the place. The feed
 `toApprove` of `GET /api/needs-you/feeds` follows the same rule. This is no
 boundary against a process of the server's OS user, which can read the database and the files that wait.
 
@@ -1181,7 +1250,7 @@ CSRF token and a refreshed `overdeck_device` cookie, never the root
 record turns `require_token_mint` on (`autoReasons` `team-member`, D-25).
 
 **The fence.** `team-member-fence.ts` lists the HTTP member routes
-(`MEMBER_ROUTES`: six from PAN-630, three from PAN-6520, seven from PAN-6521). The remote request gate refuses a member credential on
+(`MEMBER_ROUTES`: six from PAN-630, three from PAN-6520, seven from PAN-6521, three from PAN-8187). The remote request gate refuses a member credential on
 every other route with **403**
 `{ "error": "A teammate's access reaches only the shared-project routes", "code": "team-route-not-shared" }`,
 and passes it on a member route without a scope check;
@@ -1216,16 +1285,38 @@ A resource that maps to no project answers **403** `team-forbidden` with
 `reason: 'no-project-context'`; a project not linked to the member's org,
 `not-shared`; no effective access, `no-access`; a role below the minimum,
 `role-too-low`. A start ignores the request body and stamps
-`startedBy: operator:member:<userId>`; a message starting with `/` answers
-`composer-command`. Merge, deep-wipe, close, settings, project config, Team
+`startedBy: operator:member:<userId>`; a message or an answer starting with `/`
+answers `composer-command`. Merge, deep-wipe, close, settings, project config, Team
 management, pairing and tokens are never reachable by a member.
+
+**What waits (PAN-7885).** A member's start, message and answer pass the checks
+above and then wait in **To approve** (`services/team-door.ts`); nothing starts,
+is delivered or is claimed before the owner's yes. The three routes answer:
+
+| Status | Body | When |
+| --- | --- | --- |
+| **202** | `{ waiting: true, id, message }` | The request waits |
+| **429** | `{ error, code: 'writer_limit' \| 'list_full' }` | Five of this member wait already, or the list is full |
+| **503** | `{ error, code: 'team-primary-only' }` | A peer dashboard, which has no gate |
+
+At the yes the door checks the live member credential and `act` again. A lost
+right ends the entry; a stale membership snapshot keeps it. What then runs is
+in the member's name (`startedBy`, sender `member:<login>`, `teammate-answer` in
+the pipeline journal) and has its own intent and outcome lines in the audit log,
+beside the `202` line of the request. The queue route gives a member their own
+requests as `messages`: all that wait and the last five that ended. The host
+operator's own requests on these routes never wait.
 
 **Terminals.** `/ws/terminal` sends a member upgrade to
 `authorizeMemberTerminalUpgrade` (`ws-auth.ts`): the same Funnel, origin,
 configured-token and credential checks, then `act` on the agent whose id is
 the session name. A viewer, another project's agent, an unknown session and
 any `reauth-*` session get **403**. The socket is tracked, so a revoke closes
-it with **4401**.
+it with **4401**. It only shows (PAN-7885): `ws-terminal-member.ts` sends the
+snapshot, the output and size changes through the read-only bridge of shared
+sessions, and drops every frame of the client unread. So a member cannot type,
+paste, resize the pane or take the input from the operator's tab. An unknown
+session closes with **4404**, and the end of the session with 1000.
 
 **Membership snapshot and fail-closed rule.** The gates never call the
 network. `services/team-membership.ts` reads each org that a live member
@@ -1256,11 +1347,15 @@ stop, terminal attach) first awaits a `pending` intent line and answers
 outcome line shares its `requestId` (D-29). The host operator's own requests
 are not audited.
 
-**Threat model.** With agent isolation off (the default), an agent or terminal
-a teammate can steer runs as the host's OS user. `editor` and `owner` access
-is therefore code execution on the host, including reading host secrets such
-as the internal token; the composer-command refusal is a UX guard, not a
-boundary. Only `viewer` is read-only (D-24).
+**Threat model.** With agent isolation off (the default), an agent runs as the
+host's OS user, so words that reach it can become code execution on the host,
+including reading host secrets such as the internal token. An `editor` or
+`owner` gives words to an agent only through the approval gate, so the boundary
+is the host owner's yes. A countdown that the owner switched on for a member
+(PAN-8246) gives that boundary away for this member. The composer-command
+refusal is a UX guard, not a boundary (D-24). Without approval, `editor` and
+`owner` access still shows the live terminal of an agent with everything that it
+prints, moves task ownership, writes team notes and (`owner`) stops agents.
 
 **Downgrade.** An older Overdeck reading a `member` record treats
 `access-tokens.json` as corrupt and refuses every token. Revoke all member
@@ -1329,6 +1424,15 @@ A refusal at steps 1–4 appends one `denied` line. Conflict bodies are
 member; `stale-revision` — "This task changed hands. The queue was
 refreshed."; `decision-closed` — "This question was already answered or
 withdrawn."; `decision-busy` — "<login> is answering this question now.".
+
+**A member's answer waits (PAN-7885).** The answer route of a member runs steps
+1, 3 and 4 (`checkDecisionAnswer`) without marking or claiming anything, then
+keeps the answer at the approval gate and answers **202**. After the yes,
+`submitDecisionAnswer` runs all seven steps with the member as the actor and no
+`ownerRevision`, because the one that the member saw is from before the wait.
+`decision-closed` or `owned-by-other` then ends the entry, and nothing is
+delivered. The agent reads the teammate's login, and no answer of the operator is
+noted.
 
 **Operator gate.** `POST /api/agents/:id/answer-question` resolves the
 decision first (`teamDecisionRef`). On a shared project the host operator's

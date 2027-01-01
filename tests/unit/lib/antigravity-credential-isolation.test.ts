@@ -5,7 +5,8 @@
  * through pass-through spies on the fs modules, and every agy command through a fake
  * execFile. No path may be under a `.gemini` directory; under the isolated gemini dir only
  * `antigravity-cli/settings.json` may be read; the only agy commands are
- * `login --status` and `usage --json`.
+ * `login --status` and `usage --json`. Two paths may be looked at, but never opened: agy's
+ * keyring marker, and on Linux the `.gemini` link in the home of agy's commands (PAN-8321).
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -82,8 +83,18 @@ beforeEach(() => {
   recorded.calls.length = 0;
 });
 
-/** The CLI's own keyring marker under the test's temp home (D8); the one path allowed under `.gemini`. */
-const CLI_KEYRING_MARKER_PATH = join(home, '.gemini', 'antigravity-cli', 'cache', 'antigravity-keyring-unavailable');
+/** The CLI's own keyring marker (D8): in the data folder on Linux, else under the test's temp home. */
+const CLI_KEYRING_MARKER_PATH = join(
+  process.platform === 'linux' ? geminiDir : join(home, '.gemini'),
+  'antigravity-cli', 'cache', 'antigravity-keyring-unavailable',
+);
+/** The link that Overdeck makes for agy's own commands on Linux. Below it lies the sign-in, so only the link itself is allowed. */
+const AGY_HOME_LINK = join(process.env.OVERDECK_HOME!, 'antigravity-home', '.gemini');
+/** Exact paths and the only functions that may touch them. None of these functions reads a file. */
+const LOOKED_AT: Readonly<Record<string, readonly string[]>> = {
+  [CLI_KEYRING_MARKER_PATH]: ['stat', 'lstat'],
+  [AGY_HOME_LINK]: ['lstat'],
+};
 
 function deps(setting: AntigravityAuthSetting | undefined, signedIn: boolean, google?: string): AntigravityAuthDeps {
   return {
@@ -96,10 +107,13 @@ function deps(setting: AntigravityAuthSetting | undefined, signedIn: boolean, go
   };
 }
 
-function assertIsolated(paths: readonly string[]): void {
-  for (const path of paths) {
-    // The one allowed exception (D8): a stat of agy's own keyring marker under the CLI's ~/.gemini.
-    if (path === CLI_KEYRING_MARKER_PATH) continue;
+function assertIsolated(calls: ReadonlyArray<{ name: string; path: string }>): void {
+  for (const { name, path } of calls) {
+    const allowed = LOOKED_AT[path];
+    if (allowed) {
+      expect(allowed, path).toContain(name);
+      continue;
+    }
     expect(path.split(sep)).not.toContain('.gemini');
     expect(path.startsWith(join(homedir(), '.gemini'))).toBe(false);
     expect(path.startsWith(join(home, '.gemini'))).toBe(false);
@@ -111,7 +125,7 @@ describe('Antigravity credential isolation (PAN-6434 NFR-1)', () => {
   it('records the paths the resolver opens (the spies see real reads)', async () => {
     await resolveAntigravityCredential({ ...deps('agent-platform', false), env: {} }).catch(() => undefined);
     expect(recorded.paths).toContain(join(geminiDir, 'antigravity-cli', 'settings.json'));
-    assertIsolated(recorded.paths);
+    assertIsolated(recorded.calls);
   });
 
   it.each([
@@ -125,7 +139,7 @@ describe('Antigravity credential isolation (PAN-6434 NFR-1)', () => {
     const google = label.includes('no key') ? undefined : 'test-gemini-key';
     await resolveAntigravityCredential(deps(setting, signedIn, google)).catch(() => undefined);
     await readAntigravityAuthStatus(deps(setting, signedIn, google));
-    assertIsolated(recorded.paths);
+    assertIsolated(recorded.calls);
   });
 
   it('the usage collector runs only agy login --status and agy usage --json, and opens no agy credential file', async () => {
@@ -141,16 +155,21 @@ describe('Antigravity credential isolation (PAN-6434 NFR-1)', () => {
     await antigravityCollector.collect(ctx);
     expect(argv.length).toBeGreaterThan(0);
     for (const args of argv) expect([['login', '--status'], ['usage', '--json']]).toContainEqual(args);
-    assertIsolated(recorded.paths);
+    assertIsolated(recorded.calls);
   });
 
-  it('the only recorded .gemini path is the CLI keyring marker, reached only through stat or lstat (PAN-6468 D8, ac5)', async () => {
+  it('looks for the keyring marker of the CLI, and only through stat or lstat (PAN-6468 D8, ac5)', async () => {
     await expect(resolveAntigravityCredential(deps(undefined, false, 'test-gemini-key'))).rejects.toThrow('Antigravity needs a Google sign-in.');
-    const geminiCalls = recorded.calls.filter((call) => call.path.split(sep).includes('.gemini'));
-    expect(geminiCalls.length).toBeGreaterThan(0);
-    for (const call of geminiCalls) {
-      expect(call.path).toBe(CLI_KEYRING_MARKER_PATH);
-      expect(['stat', 'lstat']).toContain(call.name);
-    }
+    expect(recorded.paths).toContain(CLI_KEYRING_MARKER_PATH);
+    assertIsolated(recorded.calls);
+  });
+
+  it.each([
+    ['the marker is read', 'readFile', CLI_KEYRING_MARKER_PATH],
+    ['the link is followed', 'stat', AGY_HOME_LINK],
+    ['the sign-in is opened through the link', 'open', join(AGY_HOME_LINK, 'antigravity-cli', 'antigravity-oauth-token')],
+    ['the sign-in is looked at in the data folder', 'lstat', join(geminiDir, 'antigravity-cli', 'antigravity-oauth-token')],
+  ])('the check fails when %s', (_label, name, path) => {
+    expect(() => assertIsolated([{ name, path }])).toThrow();
   });
 });

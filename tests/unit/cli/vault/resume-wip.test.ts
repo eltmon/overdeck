@@ -146,7 +146,7 @@ describe('pan vault resume with a code snapshot', () => {
     const worktree = join(fx.root, 'b-worktree');
     const spawn = vi.fn(async () => 0);
     const io = captureIo();
-    expect(await runCli(() => resumeCommand(vaultId, { cwd: repoB, worktree }, io, { projectsRoot, spawn }))).toBe(0);
+    expect(await runCli(() => resumeCommand(vaultId, { cwd: repoB, worktree }, io, { projectsRoot, spawn, resolveProgram: async (name) => name }))).toBe(0);
     expect(snapshotTree(worktree)).toEqual(snapshotTree(repoA));
     expect(status(repoB)).toBe(statusBefore);
     expect(spawn).toHaveBeenCalledWith('claude', ['--resume', expect.stringMatching(/^[0-9a-f-]{36}$/)], worktree);

@@ -29,6 +29,13 @@ describe('readSetupVerdict', () => {
       .toEqual({ setup: { kind: 'setup', runId: 7, attempt: 1, suiteId: 5 }, excerpt: `${SETUP_FAILED_STEP}\n\nRun actions/checkout@v4:\nfatal: RPC failed; curl 28 Operation too slow` });
   });
 
+  it('is a setup failure when the packages of npx-replace-linux could not be downloaded (PAN-7650)', () => {
+    const npm = "npm error command sh -c node ./script/install\nnpm error Error: connect ETIMEDOUT 150.171.109.117:443\nnpm error   code: 'ETIMEDOUT',";
+    const incident = job(['Pack the bare-host subject', 'success'], ['Download the packages of the subject', 'failure', npm], [SETUP_FAILED_STEP, 'success', LINE], ['npx replace smoke', 'skipped']);
+    expect(verdictOf(incident)?.setup.kind).toBe('setup');
+    expect(decideSetupFailure([verdictOf(incident)!], 5)).toBe('rerun');
+  });
+
   it.each([
     ['a test that prints the line', job(['Test', 'failure', `${LINE}\nECONNREFUSED`], [SETUP_FAILED_STEP, 'skipped'])],
     ['a setup step that failed for another reason, such as a missing ref', job(['Run actions/checkout@v4', 'failure', "fatal: couldn't find remote ref refs/heads/x"], [SETUP_FAILED_STEP, 'success', LINE])],

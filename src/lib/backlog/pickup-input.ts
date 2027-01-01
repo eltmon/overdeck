@@ -83,7 +83,8 @@ const EMPTY_DOC: PickupDoc = { nodes: [], edges: [], zones: [] };
 export async function buildPickupContext(root: string): Promise<PickupContext> {
   const read = await readSequenceCached(sequencePathFor(resolvePlanHome(root)));
   const nodeIssues = read.kind === 'ok' ? read.doc.nodes.map((node) => node.issue) : [];
-  const lk = await buildClassifyLookups(root, { nodeIssues });
+  const blockerIssues = read.kind === 'ok' ? read.doc.edges.filter((edge) => edge.type === 'unblocks' && !edge.dismissed).map((edge) => edge.from) : [];
+  const lk = await buildClassifyLookups(root, { nodeIssues, blockerIssues });
   return { read, lk };
 }
 

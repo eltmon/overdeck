@@ -17,7 +17,7 @@ import { askView, CHAT_ASK_DETAILS_MAX_CHARS, CHAT_ASK_TEXT, closedAskView, type
 import * as chat from './chat-request.js';
 import type { GitHubProjectLookups } from './factory-github.js';
 import type { ProjectEntry } from './linear-project-choice.js';
-import type { SlackDirectMessage, SlackThread } from './slack-web-api.js';
+import { SLACK_ANSWER_MAX_CHARS, type SlackDirectMessage, type SlackThread } from './slack-web-api.js';
 
 export { parseAskValue, type AskValue } from './chat-ask-message.js';
 export { parseProjectChoice } from './chat-request.js';
@@ -26,8 +26,7 @@ export type SlackRequest = chat.ChatRequest;
 /** How the prompts name Slack. */
 export const SLACK_NAME: chat.ChatName = { source: 'slack', label: 'Slack', place: 'channel' };
 
-/** Slack's limit for `markdown_text`. */
-export const SLACK_ANSWER_MAX_CHARS = 12_000;
+export { SLACK_ANSWER_MAX_CHARS };
 /** Slack's limit for the elements of one `actions` block. */
 export const SLACK_BUTTONS_MAX = 25;
 /** D-9: how much of a question or a request one direct message shows. */

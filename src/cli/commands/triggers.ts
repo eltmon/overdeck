@@ -1,10 +1,11 @@
 /**
  * `pan triggers` — manage webhook triggers (PAN-4648).
  *
- *   pan triggers add <name> (--conversation <name-or-id> | --project <key> | --jira-project <key>) [--inbox] [options]
+ *   pan triggers add <name> (--conversation <name-or-id> | --project <key> | --jira-project <key> | --bot-rule <id>) [--inbox] [options]
  *   pan triggers list [--json]
  *   pan triggers remove <id>
  *   pan triggers set-secret <id> [--secret <value>]
+ *   pan triggers rotate-url <id> [--json]
  *
  * Every verb uses the trigger store (`~/.overdeck/triggers.json`) directly, so
  * it works with the dashboard down; the delivery route reads the file on every
@@ -22,6 +23,9 @@
  * `me`) names the Jira users who may act. `add` prints the two Jira automation rules to paste
  * into Jira with the real URL, and warns when the Jira token's owner is allowed (D-18).
  *
+ * `add --bot-rule` (PAN-8192) gives a rule of a managed bot its webhook address. The rule holds the task
+ * and the limits, so it takes no prompt. `rotate-url` gives any trigger a new address and ends the old one.
+ *
  * `src/cli/index.ts` imports this module at startup to register the verbs, so
  * it imports only Commander types and chalk statically. Everything else loads
  * inside each handler.
@@ -35,6 +39,7 @@ export interface TriggersAddOptions {
   conversation?: string;
   project?: string;
   jiraProject?: string;
+  botRule?: string;
   startLabel?: string;
   allow?: string[];
   prompt?: string;
@@ -92,9 +97,9 @@ function printTokenOwnerWarning(): void {
 }
 
 export async function runTriggersAdd(name: string, options: TriggersAddOptions): Promise<void> {
-  const targets = [options.conversation, options.project, options.jiraProject].filter((value) => value !== undefined);
+  const targets = [options.conversation, options.project, options.jiraProject, options.botRule].filter((value) => value !== undefined);
   if (targets.length !== 1) {
-    return fail('Pass exactly one of --conversation <name-or-id>, --project <key> or --jira-project <key>.');
+    return fail('Pass exactly one of --conversation <name-or-id>, --project <key>, --jira-project <key> or --bot-rule <id>.');
   }
   const template = await readTemplate(options);
   const setup = await import('../../lib/triggers/setup.js');
@@ -102,8 +107,10 @@ export async function runTriggersAdd(name: string, options: TriggersAddOptions):
     ? { kind: 'conversation', conversation: options.conversation }
     : options.jiraProject !== undefined
       ? { kind: 'jira', projectKey: options.jiraProject, startLabel: options.startLabel, allow: options.allow }
-      : { kind: 'project', projectKey: options.project, model: options.model, harness: options.harness, effort: options.effort };
-  const resolved = await setup.resolveTriggerTarget(requested);
+      : options.botRule !== undefined
+        ? { kind: 'bot-rule', ruleId: options.botRule }
+        : { kind: 'project', projectKey: options.project, model: options.model, harness: options.harness, effort: options.effort };
+  const resolved = await setup.resolveTriggerTarget(requested, options.verify);
   if (!resolved.ok) return fail(resolved.error);
   const jira = resolved.target.kind === 'jira' ? resolved.target : null;
   if (options.inbox) {
@@ -197,7 +204,9 @@ async function addWithInbox(
   console.log('\nThe inbox holds events for 24 hours while this machine is offline. The URL is shown once. Save it now.');
 }
 
-function targetText(target: { kind: string; conversation?: string; projectKey?: string; startLabel?: string; allowedActors?: unknown[] }): string {
+function targetText(target: { kind: string; conversation?: string; projectKey?: string; startLabel?: string; allowedActors?: unknown[]; ruleId?: string }): string {
+  if (target.kind === 'bot-rule') return `bot rule ${target.ruleId}`;
+  if (target.kind === 'bot-apps') return 'apps of the bots (Composio)';
   if (target.kind === 'conversation') return `conversation ${target.conversation}`;
   if (target.kind === 'jira') {
     const people = target.allowedActors?.length ?? 0;
@@ -254,6 +263,29 @@ export async function runTriggersRemove(id: string): Promise<void> {
   console.log(`Removed trigger ${id}. Its URL now answers 404.`);
 }
 
+export async function runTriggersRotateUrl(id: string, options: { json?: boolean }): Promise<void> {
+  const { rotateTriggerUrlSecret } = await import('../../lib/triggers/store.js');
+  let rotated: Awaited<ReturnType<typeof rotateTriggerUrlSecret>>;
+  try {
+    rotated = await rotateTriggerUrlSecret(id);
+  } catch (error) {
+    return fail((error as Error).message);
+  }
+  if (!rotated) return fail(`No trigger with id ${id}.`);
+  const setup = await import('../../lib/triggers/setup.js');
+  const { readSavedTrustedOriginsSync } = await import('../../lib/remote-access/trusted-origins.js');
+  const { trigger, hookPath } = rotated;
+  const baseUrl = setup.triggerFunnelBaseUrl(readSavedTrustedOriginsSync());
+  if (options.json) {
+    console.log(JSON.stringify({ trigger, hookPath, url: baseUrl ? `${baseUrl}${hookPath}` : null }));
+    return;
+  }
+  console.log(`Trigger ${id} has a new address. The old one now answers 404.`);
+  console.log(`  Funnel URL: ${baseUrl ?? setup.TRIGGER_FUNNEL_PLACEHOLDER_BASE}${hookPath}`);
+  if (trigger.inbox) console.log('  Its overdeck.ai inbox keeps its own address. To change that one, remove the trigger and add it again.');
+  console.log('\nThe URL is shown once. Save it now.');
+}
+
 /** First line of stdin, without its line ending. */
 async function readStdinLine(): Promise<string> {
   const { createInterface } = await import('node:readline');
@@ -295,6 +327,7 @@ export function registerTriggersCommands(program: Command): void {
     .option('--conversation <name-or-id>', 'Send each event as a message to this conversation')
     .option('--project <key>', 'Start a new conversation in this project for each event')
     .option('--jira-project <key>', 'Run Jira issues of this project from Jira automation rules (label to start, /overdeck comments)')
+    .option('--bot-rule <id>', 'Start this rule of a managed bot for each event (see pan bot rule add --on webhook)')
     .option('--start-label <label>', 'Jira label that starts an issue (with --jira-project; default overdeck)')
     .option('--allow <who>', 'Jira user who may act: me, an account id, a name or an email (repeatable; default me)', collect)
     .option('--prompt <text>', 'Prompt template placed before the event (required for --project)')
@@ -316,6 +349,11 @@ export function registerTriggersCommands(program: Command): void {
     .command('remove <id>')
     .description('Remove a trigger; its URL answers 404 at once')
     .action((id: string) => runTriggersRemove(id));
+  triggers
+    .command('rotate-url <id>')
+    .description('Give a trigger a new secret URL, printed once; the old one answers 404 at once')
+    .option('--json', 'Print { trigger, hookPath, url } as JSON')
+    .action((id: string, options: { json?: boolean }) => runTriggersRotateUrl(id, options));
   triggers
     .command('set-secret <id>')
     .description('Set the signing secret of a github or stripe trigger (reads one line from stdin without --secret)')

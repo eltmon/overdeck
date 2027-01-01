@@ -33,7 +33,9 @@ import { projectCrumbLabel, TAB_TITLES } from '../appChromeLabels';
 import { CONVERSATIONS_SHARED_STALE_MS } from '../../lib/selectors/agentsWorking';
 
 // PAN-6977: hidden below md, where it had 0–35 px; the tab name gives way first, but never to nothing.
-const CRUMB_CLASS = 'chrome-control flex min-w-0 shrink items-center gap-1.5 text-sm max-md:hidden';
+// PAN-8327: from 900 px a long tab name gives way before the search box does, down to a crumb of 168 px
+// (212 = a search box of 200 px and its gap; `cqw` counts the container around both).
+const CRUMB_CLASS = 'chrome-control flex min-w-0 shrink items-center gap-1.5 text-sm max-md:hidden min-[900px]:max-w-[max(168px,calc(100cqw-212px))]';
 
 /** PAN-6385: the project label of the conversation in the active pane; undefined = not a resolvable conversation pane. */
 function useConversationCrumbProject(conversationId: string | undefined): string | undefined {

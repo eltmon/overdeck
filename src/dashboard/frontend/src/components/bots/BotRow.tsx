@@ -8,6 +8,7 @@
  * only when its query refetches (no optimistic hide). A viewer that is not this machine's
  * browser (D-16) sees the rows with no buttons.
  * PAN-6365: each sign-in's client gets Send a task and Tasks in Manage (`BotTaskControls`).
+ * PAN-8187: Manage names the managed bots a sign-in may ask (`authority-review.tsx` changes that).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -67,6 +68,7 @@ import {
 import { connectedText, COPY_FAILED, STEP_ANNOUNCEMENTS, useBotsFlowStore, type Flow, type FlowStep } from './botsFlowStore';
 import { BotTaskControls, BotTaskDialogHost, useBotTaskState, type BotTaskState } from './BotTaskControls';
 import { taskTargetFamilies } from './botTaskModel';
+import { useManagedBotAuthority } from './managedBotAuthorityApi';
 
 export interface BotRowProps {
   platform: BotPlatform;
@@ -77,6 +79,8 @@ export interface BotRowProps {
   forbidden: boolean;
   /** False until the machine's queries have loaded; Connect waits for it. */
   ready?: boolean;
+  /** The connected client the address names. Its row opens Manage and takes the keyboard (PAN-8200). */
+  client?: string | null;
   onConnect: (platform: BotPlatform) => void;
   onCancel: (platform: BotPlatform) => void;
   onRetry: (platform: BotPlatform) => void;
@@ -355,6 +359,14 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   );
 }
 
+/** Which managed bots this connected bot may ask for work. Being connected alone allows none. */
+function MayAskBots({ clientId }: { clientId: string }) {
+  const { data } = useManagedBotAuthority({ load: false });
+  const names = data?.grants.filter(({ principal }) => principal.kind === 'bot' && principal.id === clientId)
+    .map(({ botId }) => data.bots.find((bot) => bot.id === botId)?.name ?? botId);
+  return names?.length ? <span className="block text-xs text-muted-foreground">May ask {names.join(', ')}</span> : null;
+}
+
 function ManagePanel({ connections, forbidden, taskState }: { connections: BotConnection[]; forbidden: boolean; taskState: BotTaskState }) {
   const queryClient = useQueryClient();
   const targets = taskTargetFamilies(connections);
@@ -403,6 +415,7 @@ function ManagePanel({ connections, forbidden, taskState }: { connections: BotCo
                   <span className="block text-xs text-muted-foreground">
                     {ACCESS_LEVEL_TEXT[connectionLevel(connection)]} · {lastUsed}
                   </span>
+                  {connection.kind === 'sign-in' && <MayAskBots clientId={connection.row.clientId} />}
                 </span>
                 {!forbidden && (
                   <button type="button" className={formStyles.button} onClick={() => void disconnect(connection)}>
@@ -426,7 +439,7 @@ function ManagePanel({ connections, forbidden, taskState }: { connections: BotCo
   );
 }
 
-export function BotRow({ platform, facts, group, flow, forbidden, ready = true, onConnect, onCancel, onRetry }: BotRowProps) {
+export function BotRow({ platform, facts, group, flow, forbidden, ready = true, client = null, onConnect, onCancel, onRetry }: BotRowProps) {
   const now = useNow();
   const justConnected = useBotsFlowStore((state) => state.connected[platform] === true);
   const [manageOpen, setManageOpen] = useState(false);
@@ -438,6 +451,18 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
   const taskState = useBotTaskState();
   const connected = connections.length > 0;
   const phase = flow?.phase;
+  const isNamed = client !== null && connections.some((connection) => connection.kind === 'sign-in' && connection.row.clientId === client);
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  // Once for each address: the person can close it again.
+  if (isNamed && shownFor !== client) {
+    setShownFor(client);
+    setManageOpen(true);
+  }
+  useEffect(() => {
+    if (!isNamed) return;
+    panelRef.current?.scrollIntoView?.({ block: 'center' });
+    panelRef.current?.focus({ preventScroll: true });
+  }, [isNamed, client]);
 
   // A flow that starts or moves on takes focus, so the next thing to read or do is where the focus is.
   useEffect(() => {

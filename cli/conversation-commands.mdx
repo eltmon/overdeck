@@ -278,6 +278,12 @@ pan resume PAN-1148 --host --yes     # bypass the workspace Docker health gate
 | `--host` | Bypasses the workspace Docker stack-health gate and resumes on the host |
 | `--yes` | Confirms `--host` in a non-interactive context |
 
+Messages that were saved while the agent was stopped or paused go in with its first turn, oldest
+first, each with the time it was written. Overdeck marks them as delivered when the agent has
+answered. The agent gets at most the 10 newest messages of the last 7 days. For older ones it gets
+one line with the command that prints them, `pan inbox <agent> --unsent`. The same happens when the
+dashboard or an automatic recovery resumes the agent.
+
 To recover a context-wedged agent with a summarized fresh session, use `pan recover <id>
 --compact`; `pan resume --compact` is refused because session rotation on resume is disabled.
 

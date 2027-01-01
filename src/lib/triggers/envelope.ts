@@ -24,7 +24,7 @@ export const TRIGGER_BODY_INLINE_MAX_BYTES = 45_056;
 export const TRIGGER_TEMPLATE_MAX_CHARS = 2_000;
 const LABEL_MAX_CHARS = 64;
 
-export type TriggerEnvelopeSource = 'github' | 'stripe' | 'unsigned';
+export type TriggerEnvelopeSource = 'github' | 'stripe' | 'composio' | 'unsigned';
 
 export interface TriggerEnvelopeInput {
   trigger: { id: string; name: string; template: string | null };

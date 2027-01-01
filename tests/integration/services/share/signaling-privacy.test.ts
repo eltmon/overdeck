@@ -161,6 +161,8 @@ describe('signaling privacy on real workerd and werift (PAN-4482, NFR-1, AC-17)'
       records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
       openSocket: capture.openSocket('host', OWNER.login, defaultOpenSocket),
       now: () => new Date(),
+      isBotConversation: () => false,
+      prompts: { end: () => undefined, endExcept: () => undefined },
       createHub: (ctx) =>
         new PeerHub(ctx, {
           createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
@@ -172,6 +174,7 @@ describe('signaling privacy on real workerd and werift (PAN-4482, NFR-1, AC-17)'
               return { stop: () => undefined };
             },
           }),
+          gate: { admit: async () => 'passed', statuses: () => [] },
           queue: {
             deliver: async (text) => {
               delivered.push(text);

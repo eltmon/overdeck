@@ -43,7 +43,7 @@ Users can register projects three ways:
 1. **CLI:** `pan project clone <url>` or `pan project add <path>` (both take
    `--dry-run`); `pan project finish-setup <key>` repairs one that stopped
    partway
-2. **Dashboard:** Navigate to `/projects/new` (via sidebar `+`, workspace-page chips, or HomePage button)
+2. **Dashboard:** Navigate to `/projects/new` (via the project switcher's **Add a project** or the workspace-page chips)
 3. **Workspace page:** Click "clone repo", "add existing", or "new project" chips
 
 ---

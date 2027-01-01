@@ -6,6 +6,7 @@ import {
   type EnsureHerdrDeps,
   type EnsureHerdrRunReport,
 } from '../../../../src/lib/herdr-setup/ensure.js';
+import { MANAGED_TOOLS } from '../../../../src/lib/managed-tools/pins.js';
 import { parseHerdrStatus, type HerdrExec, type HerdrStatus } from '../../../../src/lib/herdr-setup/status.js';
 import type { HerdrAvailability } from '../../../../src/lib/terminal-backends/select.js';
 import { STATUS_NOT_RUNNING_JSON, STATUS_RUNNING_JSON } from './fixtures.js';
@@ -372,7 +373,45 @@ describe('ensureHerdr on Windows (PAN-531)', () => {
     const report = await run('up', h);
     expect(h.spies.ensureServer).not.toHaveBeenCalled();
     expect(report.server).toEqual({
-      running: false, reason: 'Git for Windows is not installed: Overdeck starts agents in its Git Bash',
+      running: false,
+      reason: 'Git for Windows is not installed, and Overdeck starts agents in its Git Bash. '
+        + 'Overdeck gets Git by itself and tries again at its next start.',
+    });
+  });
+
+  describe('updates (PAN-8131)', () => {
+    const update = (options: { version: string; serverRunning: boolean; managed?: boolean }) => {
+      const h = windows(harness(options), BASH);
+      const fetchLatest = vi.fn(async () => '9.9.9');
+      return { fetchLatest, h: { ...h, deps: { ...h.deps, fetchLatest, isManagedBinary: async () => options.managed ?? true } } };
+    };
+
+    it.each(['sync', 'install'] as const)('%s replaces an older managed copy only when its server is stopped', async (mode) => {
+      const stopped = update({ version: '0.9.4', serverRunning: false });
+      expect((await run(mode, stopped.h)).binary.action).toBe('updated');
+      expect(stopped.h.spies.updateBinary).toHaveBeenCalledTimes(1);
+
+      const running = update({ version: '0.9.4', serverRunning: true });
+      const report = await run(mode, running.h);
+      expect(report.binary).toMatchObject({ action: 'update-available', latest: MANAGED_TOOLS.herdr.version });
+      expect(report.warnings.join(' ')).not.toMatch(/herdr update|systemctl/);
+      expect(running.h.spies.updateBinary).not.toHaveBeenCalled();
+    });
+
+    it("never asks Herdr's manifest or runs its own program for it, and leaves the user's Herdr alone", async () => {
+      const own = update({ version: '0.8.0', serverRunning: false, managed: false });
+      const report = await run('sync', own.h);
+      expect(report.binary.action).toBe('present');
+      expect(report.channel).toBe('unmanaged');
+      expect(own.h.spies.updateBinary).not.toHaveBeenCalled();
+      expect(own.h.spies.ensureChannel).not.toHaveBeenCalled();
+
+      const current = update({ version: MANAGED_TOOLS.herdr.version, serverRunning: false });
+      expect((await run('sync', current.h)).binary.action).toBe('present');
+      for (const { h, fetchLatest } of [own, current]) {
+        expect(fetchLatest).not.toHaveBeenCalled();
+        expect(h.spies.exec.mock.calls.filter(([, args]) => args.includes('update'))).toEqual([]);
+      }
     });
   });
 

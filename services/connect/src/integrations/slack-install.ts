@@ -14,13 +14,17 @@
  * - `/uninstall` calls `apps.uninstall` when asked to revoke (D-12).
  * - `/revoked` (a signed `app_uninstalled` or bot `tokens_revoked`, D-10) deletes the install unless
  *   the event is older than it.
- * - `slack_threads` holds the bound threads (D-18); `wipe()` empties it with the rest.
+ * - `slack_threads` holds the bound threads (D-18); `wipe()` empties it with the rest, and the object's alarm deletes a
+ *   thread at its limit (install-expiry.ts).
  * - `/event` (WI-6) answers before any Slack call (NFR-3): it checks the install, drops a thread
  *   reply in a thread Overdeck is not working in, dedupes by message (D-4), authorizes the actor,
  *   forwards the sealed version 2 envelope to the account DO, binds the thread, and only then, when
  *   the machine is not there, posts a fixed status line inside `ctx.waitUntil` (PAN-8000: a delivered
  *   message gets none).
  * - `/expired` posts the 24-hour notice into the thread its key names.
+ *
+ * `/install`, `/uninstall` and `/revoked` run one at a time, and `/token`, `/status` and `/allowlist`
+ * wait for them: the account has an install's index row before the record is stored (PAN-7695).
  *
  * `/token`, `/status`, `/allowlist` and `/uninstall` answer 404 `unknown_install` unless the caller's
  * `HDR_ACCOUNT_DO` names the owning account DO. Logs carry outcome codes only.
@@ -47,6 +51,7 @@ import {
   secret,
   user,
 } from './install-base.ts';
+import { SLACK_THREAD_TTL_MS } from './install-expiry.ts';
 import type { IntegrationInstallHost } from './install.ts';
 import type { JiraInstallHost } from './jira-install.ts';
 import type { SlackApiContext } from './slack-api.ts';
@@ -69,8 +74,6 @@ const PROVIDER = 'slack';
 export const SLACK_TOKEN_LEASE_MS = 3_600_000;
 
 export const SLACK_THREADS_SCHEMA = 'CREATE TABLE IF NOT EXISTS slack_threads (key TEXT PRIMARY KEY, at INTEGER NOT NULL)';
-/** D-18: a bound thread is forgotten this long after its last forwarded message. */
-export const SLACK_THREAD_TTL_MS = 30 * 86_400_000;
 /** D-18: at most this many bound threads per workspace; the newest are kept. */
 export const SLACK_THREADS_MAX = 5_000;
 
@@ -128,10 +131,22 @@ export class SlackInstallHost extends InstallHostBase {
       switch (pathname) {
         case INSTALL_PATHS.install: return await this.install(slack, await readBody(req));
         case INSTALL_PATHS.token: return await this.token(slack, req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.status: return this.status(req.headers.get(HDR_ACCOUNT_DO));
-        case INSTALL_PATHS.allowlist: return this.allowlist(req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.uninstall: return await this.uninstall(slack, req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.revoked: return await this.revoked(await readBody(req));
+        case INSTALL_PATHS.status:
+          await this.changes;
+          return this.status(req.headers.get(HDR_ACCOUNT_DO));
+        case INSTALL_PATHS.allowlist: {
+          const body = await readBody(req);
+          await this.changes;
+          return this.allowlist(req.headers.get(HDR_ACCOUNT_DO), body);
+        }
+        case INSTALL_PATHS.uninstall: {
+          const body = await readBody(req);
+          return await this.exclusive(() => this.uninstall(slack, req.headers.get(HDR_ACCOUNT_DO), body));
+        }
+        case INSTALL_PATHS.revoked: {
+          const body = await readBody(req);
+          return await this.exclusive(() => this.revoked(body));
+        }
         case INSTALL_PATHS.event: return await this.event(slack, await readBody(req));
         case INSTALL_PATHS.expired: return this.expired(slack, await readBody(req));
         default: return json({ error: 'not_found' }, 404);
@@ -149,6 +164,12 @@ export class SlackInstallHost extends InstallHostBase {
     this.ctx.storage.sql.exec('DELETE FROM slack_threads');
   }
 
+  /** Also forgets the threads the previous account's machine was working in. */
+  protected override resetForTakeover(): void {
+    super.resetForTakeover();
+    this.ctx.storage.sql.exec('DELETE FROM slack_threads');
+  }
+
   private async install(slack: Slack, body: Record<string, unknown>): Promise<Response> {
     const accountDoId = field(body, 'accountDoId', ACCOUNT_DO_ID_RE);
     const environmentId = field(body, 'environmentId', ID_RE);
@@ -158,35 +179,23 @@ export class SlackInstallHost extends InstallHostBase {
     const installer = user(body['installer']);
     const accessToken = secret(body['accessToken']);
 
-    const previous = this.row();
-    if (previous !== null && previous.account_do_id !== accountDoId) {
-      // D-6140-13: another overdeck.ai account replaces the install; the allowlist resets, and so do
-      // the threads the previous account's machine was working in.
-      await this.callAccount(previous.account_do_id, INTERNAL.integrationRemoved, { provider: PROVIDER, workspaceId: previous.workspace_id });
-      this.ctx.storage.sql.exec('DELETE FROM allowlist');
-      this.ctx.storage.sql.exec('DELETE FROM slack_threads');
-    }
     const now = this.deps.now();
-    const accessCt = await encryptToken(slack.keys, accessToken, aad(PROVIDER, workspaceId, 'access'), this.deps.randomBytes);
-    this.ctx.storage.sql.exec(
-      `INSERT OR REPLACE INTO install (id, provider, workspace_id, workspace_name, account_do_id, environment_id, app_user_id,
-         installer_id, installer_name, status, access_ct, access_expires_at, refresh_ct, installed_at, updated_at)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, NULL, ?, ?)`,
-      PROVIDER, workspaceId, workspaceName, accountDoId, environmentId, appUserId,
-      installer.id, installer.name, accessCt, now, now,
-    );
-    // The installer is always allowed (D-6140-12), so it never also sits in the allowlist.
-    this.ctx.storage.sql.exec('DELETE FROM allowlist WHERE user_id = ?', installer.id);
-    await this.callAccount(accountDoId, INTERNAL.integrationInstalled, {
-      provider: PROVIDER, workspaceId, workspaceName, environmentId, installedAt: now,
-    });
-    logFrame('slack-install', environmentId, previous === null ? 'installed' : 'reinstalled');
-    return json({ ok: true });
+    const next: InstallRow = {
+      provider: PROVIDER, workspace_id: workspaceId, workspace_name: workspaceName,
+      account_do_id: accountDoId, environment_id: environmentId,
+      app_user_id: appUserId, installer_id: installer.id, installer_name: installer.name,
+      status: 'active',
+      access_ct: await encryptToken(slack.keys, accessToken, aad(PROVIDER, workspaceId, 'access'), this.deps.randomBytes),
+      access_expires_at: null, refresh_ct: null,
+      installed_at: now, updated_at: now,
+    };
+    return this.exclusive(() => this.adopt(next, 'slack-install'));
   }
 
   private async token(slack: Slack, caller: string | null, body: Record<string, unknown>): Promise<Response> {
     const environmentId = field(body, 'environmentId', ID_RE);
     const forceRefresh = body['forceRefresh'] === true;
+    await this.changes;
     const row = this.owned(caller);
     if (row === null) return json({ error: 'unknown_install' }, 404);
     if (row.environment_id !== environmentId) return json({ error: 'not_target_machine' }, 403);
@@ -264,7 +273,8 @@ export class SlackInstallHost extends InstallHostBase {
     }
     this.wipe();
     logFrame('slack-uninstall', row.environment_id, revoke ? 'revoked' : 'removed');
-    return json({ ok: true, removed: true });
+    // The account object keeps an entry that is newer than the install removed here (PAN-7695 D-4).
+    return json({ ok: true, removed: true, installedAt: row.installed_at });
   }
 
   /**
@@ -408,7 +418,10 @@ export class SlackInstallHost extends InstallHostBase {
       .toArray().length > 0;
   }
 
-  /** Binds a thread, or refreshes its time; drops expired bindings and keeps the newest 5,000 (D-18). */
+  /**
+   * Binds a thread, or refreshes its time; drops expired bindings and keeps the newest 5,000 (D-18). It sets no alarm:
+   * it runs right after `recordSeen` in the same step, and that alarm comes within 24 hours and counts both tables.
+   */
   private bind(threadKey: string, now: number): void {
     const sql = this.ctx.storage.sql;
     sql.exec('INSERT OR REPLACE INTO slack_threads (key, at) VALUES (?, ?)', threadKey, now);

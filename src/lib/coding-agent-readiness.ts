@@ -147,7 +147,10 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
     label: 'Codex',
     shortLabel: 'Codex',
     signIn: async (ctx) => {
-      const ok = classifyNativeCodexAuth(await ctx.deps.readCodexAuth()).status === 'valid';
+      const { status } = classifyNativeCodexAuth(await ctx.deps.readCodexAuth());
+      // The launch goes on with a file that nobody can read, so this is no "not signed in" either (PAN-8316).
+      if (status === 'unknown') return null;
+      const ok = status === 'valid';
       return { ok, detail: ok ? 'Signed in' : 'Not signed in', commands: ['codex login'], hint: null };
     },
   },
@@ -172,8 +175,8 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
   {
     harness: 'antigravity',
     prerequisiteId: 'agy',
-    label: 'Antigravity',
-    shortLabel: 'Antigravity',
+    label: 'Google Antigravity',
+    shortLabel: 'Google Antigravity',
     signIn: async (ctx) => {
       const status = await ctx.deps.readAntigravityAuth();
       const detail = status.ready && status.method ? ANTIGRAVITY_METHOD_DETAIL[status.method] : 'No credentials';
@@ -182,6 +185,20 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
   },
   { harness: 'prime-agent', prerequisiteId: 'prime-agent', label: 'Prime Agent', shortLabel: 'Prime Agent' },
 ];
+
+/**
+ * Whether this harness is signed in for a model of `provider`; null when Overdeck cannot tell.
+ * Unlike the report above it names the conversation's own provider, not the default model's.
+ */
+export async function readCodingAgentSignIn(
+  harness: RuntimeName,
+  provider: string | null,
+  deps: Partial<CodingAgentDeps> = {},
+): Promise<SignInResult | null> {
+  const resolved: CodingAgentDeps = { ...defaultDeps, ...deps };
+  const setup = CODING_AGENT_SETUP.find((entry) => entry.harness === harness);
+  return await setup?.signIn?.({ deps: resolved, config: resolved.loadConfig(), force: false, isDefault: true, defaultProvider: provider }) ?? null;
+}
 
 /**
  * The default model and the harness it resolves to by provider precedence
@@ -260,10 +277,10 @@ async function agentStatus(
 /**
  * Report every supported coding agent's readiness. `options.checks` (the
  * catalog report the caller already has) supplies installed state without a
- * second probe; `force` re-runs the Claude login probe.
+ * second probe; `force` re-runs the Claude login probe; `only` leaves out every other agent.
  */
 export async function checkCodingAgents(
-  options: { force?: boolean; checks?: readonly PrerequisiteCheck[] } = {},
+  options: { force?: boolean; checks?: readonly PrerequisiteCheck[]; only?: readonly RuntimeName[] } = {},
   deps: Partial<CodingAgentDeps> = {},
 ): Promise<CodingAgentsReport> {
   const resolved: CodingAgentDeps = { ...defaultDeps, ...deps };
@@ -271,7 +288,8 @@ export async function checkCodingAgents(
   const { defaultModel, defaultHarness, defaultProvider } = resolveDefaultCodingAgent(config);
   const found = new Map((options.checks ?? []).map((check) => [check.id, check.found]));
 
-  const agents = await Promise.all(CODING_AGENT_SETUP.map(async (setup) => {
+  const setups = CODING_AGENT_SETUP.filter(({ harness }) => options.only?.includes(harness) ?? true);
+  const agents = await Promise.all(setups.map(async (setup) => {
     const installed = found.get(setup.prerequisiteId) ?? await resolved.isInstalled(setup.prerequisiteId);
     return agentStatus(setup, installed, {
       deps: resolved,

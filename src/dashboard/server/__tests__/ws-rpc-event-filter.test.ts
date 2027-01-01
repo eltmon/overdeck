@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DomainEvent } from '@overdeck/contracts';
 
 import type { StoredEvent } from '../event-store.js';
-import { issueBelongsToProject, validateBroadcastDomainEvent } from '../ws-rpc-event-filter.js';
+import { issueBelongsToProject, validateBroadcastDomainEvent, wantsDomainEvent } from '../ws-rpc-event-filter.js';
 import { seedSharedPrefix } from '../../../../tests/helpers/shared-prefix.js';
 
 function stored(type: string, sequence = 1): StoredEvent {
@@ -95,6 +95,39 @@ describe('validateBroadcastDomainEvent', () => {
     expect(result).not.toBeNull();
     expect(result).toMatchObject({ payload: { details: { targetId: 'python3' } } });
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('wantsDomainEvent', () => {
+  const event = (type: string) => ({ type, sequence: -1, timestamp: '2027-01-01T00:00:00.000Z', payload: {} }) as unknown as DomainEvent;
+
+  it('sends the planned restart notice only to a page that asked for it (PAN-8411)', () => {
+    const notice = event('dashboard.lifecycle_started');
+    expect(wantsDomainEvent(notice, { restartNotice: true })).toBe(true);
+    expect(wantsDomainEvent(notice, {})).toBe(false);
+    expect(wantsDomainEvent(notice, { needsYou: true })).toBe(false);
+  });
+
+  it('sends needs_you.changed only to a page that asked for it (PAN-7177)', () => {
+    const changed = event('needs_you.changed');
+    expect(wantsDomainEvent(changed, { needsYou: true })).toBe(true);
+    expect(wantsDomainEvent(changed, { restartNotice: true })).toBe(false);
+  });
+
+  it('sends every other event to every page, and nothing for an event that was dropped', () => {
+    expect(wantsDomainEvent(event('agent.activity_changed'), {})).toBe(true);
+    expect(wantsDomainEvent(event('dashboard.lifecycle_completed'), {})).toBe(true);
+    expect(wantsDomainEvent(null, { needsYou: true, restartNotice: true })).toBe(false);
+  });
+
+  it('keeps a live-only notice valid for the broadcast', () => {
+    const stored = {
+      type: 'dashboard.lifecycle_started',
+      sequence: -1,
+      timestamp: '2027-01-01T00:00:00.000Z',
+      payload: { reason: 'planned restart', trigger: 'planned-restart' },
+    } as StoredEvent;
+    expect(validateBroadcastDomainEvent(stored, { cache: new WeakMap() })).toMatchObject({ type: 'dashboard.lifecycle_started', sequence: -1 });
   });
 });
 

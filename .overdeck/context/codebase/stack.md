@@ -3,10 +3,10 @@
 - **Language:** TypeScript (strict), ESM throughout.
 - **Runtime:** Node.js 22 for everything that ships (CLI, dashboard server,
   PTY supervisor). Bun is the *package manager / dev scratchpad* only
-  (`bun install`; root plus 19 bun workspaces: `packages/{contracts,effect-acp,
+  (`bun install`; root plus 20 bun workspaces: `packages/{contracts,effect-acp,
   anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension,okf,timelapse,xbrief}`,
   `src/dashboard/server`, `src/dashboard/frontend`, `apps/desktop`, `apps/mobile`,
-  `services/{account,share,connect,mcp-relay,links}`).
+  `services/{account,share,connect,mcp-relay,links,vault}`).
 - **Build:** tsdown (rolldown) for CLI / server / contracts (`tsdown.config.ts`
   at root, `src/dashboard/server/`, `packages/contracts/`, `scripts/`); Vite for
   the frontend. `npm run build` builds all.
@@ -18,7 +18,7 @@
   TanStack Query for REST reads and mutations, Tailwind 3 utilities with the container-queries plugin,
   CSS modules for the denser views (`command-deck.module.css`, `stage.module.css`), lucide-react
   icons (being replaced by brand SVGs for providers/harnesses).
-- **Desktop app:** `apps/desktop` — Electron 43.8.13 (exact pin; embeds Node 24, ABI 148), main and
+- **Desktop app:** `apps/desktop` — Electron 45.8.2 (exact pin; embeds Node 24, ABI 150), main and
   preload bundled to CJS by tsdown, packaged by electron-builder
   (`dist:linux|mac|win`; Linux AppImage x64, mac arm64 dmg, win NSIS).
   `prepare-server-resources.mjs` stages the embedded server, installs the
@@ -84,7 +84,9 @@
   with one SQLite Durable Object per account and pure-JS `@noble/*` sealing; see
   `docs/CONNECT-SERVICE.md`. `services/share/` (PAN-658 Shared Sessions) follows them
   too: one SQLite `ShareRoom` Durable Object per room for the lobby, SDP/ICE relay and
-  Realtime TURN credentials; see `docs/SHARED-SESSIONS.md`. The machine side adds `werift` (WebRTC, bundled) and
+  Realtime TURN credentials; see `docs/SHARED-SESSIONS.md`. `services/vault/` (PAN-4297, the hosted
+  Session Vault, not deployed yet) keeps the encrypted refs in one SQLite Durable Object per account and the
+  objects in R2; see `docs/VAULT-SERVICE.md`. The machine side adds `werift` (WebRTC, bundled) and
   `sodium-native` (sealed-box open) as root dependencies.
 
 <!-- last-verified: 2026-11-04 -->

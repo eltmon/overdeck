@@ -34,6 +34,7 @@
  */
 import { join } from 'node:path';
 
+import type { DelegationQueueTicket } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
@@ -46,11 +47,14 @@ import {
 import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import { gitOriginOf, sameGitOrigin } from '../../../lib/anywhere/project-origin.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
 import { markConversationStartedBy } from '../../../lib/overdeck/conversation-provenance.js';
 import { generateAiTitle } from '../../../lib/overdeck/conversation-reads.js';
 import { handleConversationCreate } from '../../../lib/overdeck/conversation-runtime.js';
 import { listProjectsAsync, type ProjectConfig, resolveProjectFromIssue } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
+import { grantOf } from '../queue-grant.js';
 import { type AddProjectRequest, getAddProjectJob, startAddProject, type StartAddProjectResult } from '../services/fleet-add-project.js';
 import { spawnIssueAgentForRoute } from './agents/spawn-issue.js';
 import { conversationReadDependencies } from './conversations.js';
@@ -188,7 +192,7 @@ export async function handleWorkConversation(
 
 export interface WorkerDoorDeps extends WorkDoorDeps {
   projectKeyForIssue: (issueId: string) => Promise<string | null>;
-  start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }>;
+  start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string | null; branch: string | null; queue?: DelegationQueueTicket }>;
   antigravitySignInRefusal: (launch: LinkedLaunch) => Promise<string | null>;
 }
 
@@ -217,26 +221,33 @@ export async function handleWorkWorker(
   const { gitOrigin: _origin, parentId: _parent, ...workerBody } = body;
   const parsed = parseStartWorkerBody(workerBody);
   if (!parsed.ok) return jsonResponse({ error: parsed.error }, { status: 400 });
-  const projectKey = await deps.projectKeyForIssue(parsed.value.issueId).catch(() => null);
+  const startedBy = { environmentId: credential.environmentId, parentId };
+  const delegationId = await openDelegation({ ...parsed.value, task: parsed.value.prompt, startedBy });
+  return recordAnswer(delegationId, () => startWorkWorker(credential, gitOrigin, { ...parsed.value, parentId: null, startedBy, delegationId }, deps), readJsonResponse);
+}
+
+async function startWorkWorker(
+  credential: MachineCredential,
+  gitOrigin: string | null,
+  worker: StartWorkerOptions,
+  deps: WorkerDoorDeps,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const projectKey = await deps.projectKeyForIssue(worker.issueId).catch(() => null);
   const preflight = await workDoorPreflight(credential, { gitOrigin, projectKey }, deps);
   if (!preflight.ok) return preflight.response;
   const refusal = await deps.antigravitySignInRefusal({
     door: 'worker',
     role: 'worker',
-    harness: parsed.value.harness,
-    model: parsed.value.model,
-    issueId: parsed.value.issueId,
+    harness: worker.harness,
+    model: worker.model,
+    issueId: worker.issueId,
   });
   if (refusal) return antigravitySignInRefused(refusal);
   try {
-    const { id, cwd, branch } = await deps.start({
-      ...parsed.value,
-      parentId: null,
-      startedBy: { environmentId: preflight.credential.environmentId, parentId },
-    });
-    return jsonResponse({ id, cwd, branch });
+    const { id, cwd, branch, queue } = await deps.start({ ...worker, recheck: { grant: grantOf(credential) } });
+    return jsonResponse({ id, cwd, branch, ...(queue ? { queue } : {}) });
   } catch (error) {
-    const refusal = budgetRefusalResponse(error);
+    const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return jsonResponse(refusal.body, { status: refusal.status });
     return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
   }

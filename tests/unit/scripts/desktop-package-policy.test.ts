@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { scanImportClosure } from '../../../apps/desktop/scripts/import-closure.mjs';
@@ -11,6 +12,7 @@ import {
   SERVER_SKIP_PACKAGES,
   withRequiredServerPackages,
 } from '../../../apps/desktop/scripts/package-policy.mjs';
+import { isUnreadPackageFile, pruneUnreadPackageFiles } from '../../../apps/desktop/scripts/prune-packages.mjs';
 
 /**
  * PAN-5424: PAN-5358's namespace dynamic import of index-builder left a JSDoc
@@ -149,5 +151,138 @@ describe('checkDesktopPackSize', () => {
   it('honors a custom limit', () => {
     expect(checkDesktopPackSize({ size: 100 }, 50).ok).toBe(false);
     expect(checkDesktopPackSize({ size: 50 }, 50).ok).toBe(true);
+  });
+});
+
+describe('isUnreadPackageFile (PAN-8227)', () => {
+  const linux = { platform: 'linux', arch: 'x64' };
+
+  it.each([
+    ['undici-types/fetch.js', true],
+    ['@types/node/package.json', true],
+    ['ws/node_modules/@types/node/package.json', true],
+    ['effect/dist/Effect.d.ts', true],
+    ['effect/dist/Effect.d.mts', true],
+    ['effect/dist/Effect.d.cts', true],
+    ['effect/src/Effect.ts', true],
+    ['effect/src/Effect.mts', true],
+    ['effect/src/Effect.cts', true],
+    ['effect/dist/Effect.js.map', true],
+    ['yaml/dist/index.js.flow', true],
+    ['effect/dist/Effect.js', false],
+    ['effect/dist/Effect.mjs', false],
+    ['yaml/package.json', false],
+    ['yaml/README.md', true],
+    ['yaml/docs/usage.MARKDOWN', true],
+    ['yaml/docs/usage.mdx', true],
+    ['yaml/LICENSE', false],
+    ['yaml/LICENSE.md', false],
+    ['yaml/licence.markdown', false],
+    ['yaml/COPYING.md', false],
+    ['yaml/ThirdPartyNotices.md', false],
+    ['@types/node/LICENSE', false],
+    ['yaml/dist/license.d.ts', true],
+    ['sodium-native/prebuilds/linux-x64/sodium-native.node', false],
+    ['sodium-native/prebuilds/linux-x64-musl/sodium-native.node', false],
+    ['sodium-native/prebuilds/linux-arm64/sodium-native.node', true],
+    ['sodium-native/prebuilds/darwin-x64/sodium-native.node', true],
+    ['sodium-native/prebuilds/win32-x64/sodium-native.node', true],
+    ['sodium-native/prebuilds/ios-arm64-simulator/sodium-native.node', true],
+    ['sodium-native/prebuilds/android-arm/sodium-native.node', true],
+    ['some-addon/prebuilds/freebsd-x64/addon.node', false],
+  ])('%s is unread: %s', (path, unread) => {
+    expect(isUnreadPackageFile(path, linux)).toBe(unread);
+  });
+
+  it('keeps a universal binary folder that names the target CPU', () => {
+    const path = 'addon/prebuilds/darwin-x64+arm64/addon.node';
+    expect(isUnreadPackageFile(path, { platform: 'darwin', arch: 'arm64' })).toBe(false);
+    expect(isUnreadPackageFile(path, linux)).toBe(true);
+  });
+
+  it('keeps the binaries of every platform without a target', () => {
+    expect(isUnreadPackageFile('sodium-native/prebuilds/darwin-arm64/sodium-native.node', null)).toBe(false);
+    expect(isUnreadPackageFile('yaml/index.d.ts', null)).toBe(true);
+  });
+});
+
+describe('pruneUnreadPackageFiles (PAN-8227)', () => {
+  const files = [
+    'addon/LICENSE',
+    'addon/index.js',
+    'addon/types/index.d.ts',
+    'addon/prebuilds/linux-x64/addon.node',
+    'addon/prebuilds/darwin-arm64/addon.node',
+  ];
+  const stage = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'desktop-prune-packages-'));
+    roots.push(dir);
+    for (const file of files) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), 'x\n');
+    }
+    return dir;
+  };
+
+  it('deletes the types, the other platform and the folders that become empty', () => {
+    const dir = stage();
+    expect(pruneUnreadPackageFiles(dir, { platform: 'linux', arch: 'x64' })).toEqual({ files: 2, bytes: 4 });
+    expect(files.filter((file) => existsSync(join(dir, file)))).toEqual([
+      'addon/LICENSE',
+      'addon/index.js',
+      'addon/prebuilds/linux-x64/addon.node',
+    ]);
+    expect(existsSync(join(dir, 'addon/types'))).toBe(false);
+    expect(existsSync(join(dir, 'addon/prebuilds/darwin-arm64'))).toBe(false);
+  });
+
+  it('keeps the binaries of every platform with the target null', () => {
+    const dir = stage();
+    expect(pruneUnreadPackageFiles(dir, null)).toEqual({ files: 1, bytes: 2 });
+    expect(existsSync(join(dir, 'addon/prebuilds/linux-x64/addon.node'))).toBe(true);
+    expect(existsSync(join(dir, 'addon/prebuilds/darwin-arm64/addon.node'))).toBe(true);
+  });
+});
+
+describe('check-packages-load.mjs (PAN-8227)', () => {
+  const script = resolve(__dirname, '../../../apps/desktop/scripts/check-packages-load.mjs');
+  const writeFiles = (dir: string, entries: Record<string, string>) => {
+    for (const [file, content] of Object.entries(entries)) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), content);
+    }
+  };
+  const run = (folder: string) => {
+    copyFileSync(script, join(folder, 'check-packages-load.mjs'));
+    return spawnSync(process.execPath, [join(folder, 'check-packages-load.mjs')], { encoding: 'utf8' });
+  };
+
+  it('ends with 0 when every dependency loads', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'desktop-load-check-'));
+    roots.push(dir);
+    writeFiles(dir, {
+      'package.json': '{"dependencies":{"good":"1.0.0"}}',
+      'node_modules/good/index.js': 'module.exports = require("node:path");\n',
+    });
+    expect(run(dir).status).toBe(0);
+  });
+
+  it('names each dependency that does not load, also one that only a parent folder could satisfy', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'desktop-load-check-'));
+    roots.push(parent);
+    const dir = join(parent, 'staged');
+    writeFiles(parent, {
+      'node_modules/pruned-away/index.js': 'module.exports = {};\n',
+      'staged/package.json': '{"dependencies":{"good":"1.0.0","broken":"1.0.0","needs-pruned":"1.0.0"}}',
+      'staged/node_modules/good/index.js': 'module.exports = {};\n',
+      'staged/node_modules/broken/index.js': 'require("./gone.js");\n',
+      'staged/node_modules/needs-pruned/index.js': 'require("pruned-away");\n',
+    });
+
+    const result = run(dir);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('broken does not load');
+    expect(result.stderr).toContain('needs-pruned does not load');
+    expect(result.stderr).not.toContain('good does not load');
   });
 });

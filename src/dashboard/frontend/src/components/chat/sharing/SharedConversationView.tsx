@@ -11,7 +11,8 @@
  *
  * Under the timeline, `SharedComposer` (PAN-4476 WI-13) shows the queue line, the other
  * participants' drafts and the viewer's own draft box. A contributor also gets **Send prompt**
- * (and Ctrl/Cmd+Enter); everyone else's box is a suggestion the host can pick.
+ * (and Ctrl/Cmd+Enter); everyone else's box is a suggestion the host can pick. Below the box are the
+ * viewer's own prompts that wait for the host, and the last decided one (PAN-7885).
  *
  * Once the peer is connected, a **Conversation** / **Terminal** toggle switches the admitted screen
  * to `SharedTerminalView`, the host's read-only terminal (PAN-4477). Conversation is the default.
@@ -28,11 +29,11 @@
  * toggle, no timeline, no prompt box and no composer.
  */
 import {
+  SHARE_NO_DIRECT_CONNECTION,
   sharedPromptRefusal,
   type PresencePayload,
   type ShareCommand,
   type SharedMessage,
-  type SharedSubmitReason,
 } from '@overdeck/contracts';
 import { useState, type ReactNode } from 'react';
 
@@ -44,7 +45,7 @@ import { SharedTerminalView } from './SharedTerminalView';
 import { SharedTimelapseView } from './SharedTimelapseView';
 import { LobbyRoster } from './SharingLobbyPanel';
 import { queueStatusText, SuggestionList, type SuggestionItem } from './SuggestionList';
-import { LIVE_JOIN_STATES, useSharedJoin, type SharedJoin } from './useSharedJoin';
+import { LIVE_JOIN_STATES, submitReasonText, useSharedJoin, type SharedJoin } from './useSharedJoin';
 import type { SubmitAck, ViewerNotice } from './webrtc-viewer';
 
 const NEUTRAL_BUTTON =
@@ -62,20 +63,6 @@ export function toChatMessage(m: SharedMessage): ChatMessage {
   if (m.sequence !== undefined) message.sequence = m.sequence;
   if (m.author !== undefined) message.author = { login: m.author.login, avatarUrl: m.author.avatarUrl };
   return message;
-}
-
-export function submitReasonText(reason: SharedSubmitReason | undefined): string {
-  switch (reason) {
-    case 'not_contributor':
-    case 'grant_revoked':
-      return 'You can no longer send prompts directly.';
-    case 'queue_full': return 'The queue is full. Try again later.';
-    case 'invalid_prompt': return 'Prompts cannot be empty, start with /, ! or #, or contain control characters.';
-    case 'too_long': return 'Prompts can be at most 8,000 characters.';
-    case 'delivery_refused': return 'The host could not deliver your prompt.';
-    case 'delivery_unknown': return 'The host may not have delivered your prompt.';
-    default: return 'Your prompt was not sent.';
-  }
 }
 
 function submitStatusText(status: SubmitAck): string {
@@ -163,7 +150,7 @@ function SharedComposer(props: SharedJoin) {
     props.sendControllerPrompt(text).then(
       (position) => {
         props.setMyDraft('');
-        setControllerStatus(position ? `Queued (#${position})` : 'Queued');
+        setControllerStatus(position === null ? null : position ? `Queued (#${position})` : 'Queued');
       },
       (failure: unknown) => setControllerStatus(errorText(failure)),
     );
@@ -207,6 +194,18 @@ function SharedComposer(props: SharedJoin) {
         {status ? <p role="status" className="text-xs text-muted-foreground">{status}</p> : null}
       </div>
       {(controller || contributor) && refusal === 'invalid_prompt' ? <p className="text-xs text-muted-foreground">Prompts cannot start with /, ! or #, or contain control characters.</p> : null}
+      {props.prompts.length > 0 ? (
+        <div role="status" aria-label="Your prompts">
+          <ul className="space-y-1 text-xs text-muted-foreground">
+            {props.prompts.map((prompt) => (
+              <li key={prompt.clientId}>
+                <span className="line-clamp-2 break-words text-foreground">"{prompt.excerpt}"</span>
+                <span className="break-words">{prompt.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {props.draftSentNotice ? <p role="status" className="text-xs text-muted-foreground">The host sent your suggestion.</p> : null}
     </div>
   );
@@ -368,7 +367,7 @@ function AdmittedScreen(props: SharedJoin) {
   else if (lost) {
     banner = (
       <div className={BANNER} role="status">
-        <span>Connection to the host was lost.</span>
+        <span>{props.connectedOnce ? 'Connection to the host was lost.' : SHARE_NO_DIRECT_CONNECTION}</span>
         <button type="button" className={NEUTRAL_BUTTON} onClick={props.reconnect}>Reconnect</button>
       </div>
     );

@@ -7,6 +7,8 @@
 
 import { dirname, join } from 'node:path';
 
+import { provisionGatewayModel } from './fleet/gateway-launch.js';
+import { isGatewayModel } from './fleet/gateway-model-id.js';
 import { shellQuoteModelId } from './model-validation.js';
 import { provisionOhmypiProviderForModel } from './ohmypi-models.js';
 import { provisionPiProviderForModel } from './pi-models.js';
@@ -38,11 +40,15 @@ const PI_FAMILY_MODEL_PROVISIONERS: Record<PiFamilyHarness, (model: string) => v
 
 /**
  * Write the harness's user models.json entry for `model` before a launch
- * (PAN-3531 omp, PAN-5212 pi). pi and omp resolve --model against their
+ * (PAN-3531 omp, PAN-5212 pi, PAN-8204 custom gateways). pi and omp resolve --model against their
  * bundled catalog plus that registry; a missing model makes omp fail with
  * "No model selected" and makes pi silently bind another provider's model.
  */
 export function provisionPiFamilyModel(harness: string | undefined, model: string): void {
+  if (isGatewayModel(model)) {
+    provisionGatewayModel(harness, model);
+    return;
+  }
   PI_FAMILY_MODEL_PROVISIONERS[getPiFamilyProfile(harness).harness](model);
 }
 

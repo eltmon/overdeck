@@ -64,7 +64,7 @@ function codexEvent(i: number) {
   };
 }
 
-/** The pi and codex sweeps; the two Claude steps have their own tests below. */
+/** The pi, codex and ohmypi sweeps; the two Claude steps have their own tests below. */
 const collectorSweeps = () => mocks.runDashboardDbJob.mock.calls
   .filter(([op, payload]) => op === 'costReconcileSweep' && !(payload as { source: string }).source.startsWith('claude-'));
 
@@ -88,6 +88,13 @@ describe('cost reconcile service (PAN-6109)', () => {
         });
         return { events: [], verdicts: [], stats: { scanned: 1, cacheSkipped: 0, sessionsWithData: 1 }, errors: [] };
       }
+      if (payload.source === 'ohmypi') {
+        await onProgress({
+          events: [{ ...codexEvent(0), agentId: 'conv-a', sessionType: 'ohmypi', requestId: 'ohmypi:s:m0', costBasis: 'reported' }],
+          verdicts: [{ path: '/fixture/conv.jsonl', mtimeMs: 5, size: 6, verdict: 'imported' }],
+        });
+        return { stats: { scanned: 1, cacheSkipped: 0 } };
+      }
       await onProgress({
         events: Array.from({ length: BATCH }, (_, i) => codexEvent(i)),
         verdicts: [{ path: '/fixture/rollout.jsonl', mtimeMs: 3, size: 4, verdict: 'imported' }],
@@ -110,14 +117,16 @@ describe('cost reconcile service (PAN-6109)', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it('writes each pi and codex batch with one call and persists the skip verdicts', async () => {
+  it('writes each batch with one call and persists the skip verdicts', async () => {
     startCostReconcileService();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(mocks.recordCollectedCostEvents).toHaveBeenCalledTimes(1);
     expect(mocks.recordCollectedCostEvents.mock.calls[0]![0]).toHaveLength(BATCH);
 
-    expect(mocks.recordOverdeckCostEvents).toHaveBeenCalledTimes(1);
+    expect(mocks.recordOverdeckCostEvents).toHaveBeenCalledTimes(2);
+    expect(mocks.recordOverdeckCostEvents.mock.calls[1]![0]).toMatchObject([{ ts: expect.any(Date), agentId: 'conv-a', costBasis: 'reported' }]);
+    expect(lookupFileReconcileState('/fixture/conv.jsonl')).toMatchObject({ mtimeMs: 5, size: 6, verdict: 'imported' });
     const codexEvents = mocks.recordOverdeckCostEvents.mock.calls[0]![0] as Array<{ ts: unknown }>;
     expect(codexEvents).toHaveLength(BATCH);
     expect(codexEvents.every((event) => event.ts instanceof Date)).toBe(true);
@@ -169,12 +178,12 @@ describe('cost reconcile service (PAN-6109)', () => {
     expect(lookupFileReconcileState('/fixture/b.jsonl')).toMatchObject({ verdict: 'no-usage' });
   });
 
-  it('passes maxVerdicts 100 in both sweep payloads', async () => {
+  it('passes maxVerdicts 100 in every sweep payload', async () => {
     startCostReconcileService();
     await vi.advanceTimersByTimeAsync(0);
 
     const sweepCalls = collectorSweeps();
-    expect(sweepCalls).toHaveLength(2);
+    expect(sweepCalls).toHaveLength(3);
     for (const [, payload] of sweepCalls) {
       expect(payload).toMatchObject({ maxEvents: 250, maxVerdicts: 100 });
     }
@@ -186,7 +195,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       await vi.advanceTimersByTimeAsync(0);
 
       const sweepCalls = collectorSweeps();
-      expect(sweepCalls).toHaveLength(2);
+      expect(sweepCalls).toHaveLength(3);
       for (const [, payload] of sweepCalls) {
         expect(payload).not.toHaveProperty('agentIds');
       }
@@ -202,7 +211,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
 
       const sweepCalls = collectorSweeps();
-      expect(sweepCalls).toHaveLength(2);
+      expect(sweepCalls).toHaveLength(3);
       for (const [, payload] of sweepCalls) {
         expect(payload).toMatchObject({ agentIds: ['agent-pan-1', 'agent-pan-2'] });
       }
@@ -227,7 +236,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       expect(payload?.agentIds).toEqual(['agent-pan-always']);
     });
 
-    it('an idle interval tick skips both collectors but still runs the UNKNOWN backfill', async () => {
+    it('an idle interval tick skips the collectors but still runs the UNKNOWN backfill', async () => {
       startCostReconcileService();
       await vi.advanceTimersByTimeAsync(0);
       mocks.runDashboardDbJob.mockClear();
@@ -248,10 +257,42 @@ describe('cost reconcile service (PAN-6109)', () => {
       await vi.advanceTimersByTimeAsync(FULL_SWEEP_INTERVAL_MS);
 
       const sweepCalls = collectorSweeps();
-      expect(sweepCalls).toHaveLength(2);
+      expect(sweepCalls).toHaveLength(3);
       for (const [, payload] of sweepCalls) {
         expect(payload).not.toHaveProperty('agentIds');
       }
+    });
+
+    it('reads the sessions of a live conversation when no native agent runs (PAN-8267)', async () => {
+      mocks.getBackendPanes.mockResolvedValue([agentPane('conv-a')]);
+      startCostReconcileService();
+      await vi.advanceTimersByTimeAsync(0);
+      mocks.runDashboardDbJob.mockClear();
+
+      await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+
+      expect(collectorSweeps().map(([, payload]) => payload)).toContainEqual({ source: 'ohmypi', maxEvents: 250, maxVerdicts: 100, agentIds: ['conv-a'] });
+    });
+
+    it('a failed ohmypi sweep leaves the Claude steps running and keeps the next tick unscoped (PAN-8267)', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      mocks.getBackendPanes.mockResolvedValue([agentPane('conv-a')]);
+      const answer = mocks.runDashboardDbJob.getMockImplementation()!;
+      mocks.runDashboardDbJob.mockImplementation(async (op: string, payload: { source: string }, onProgress: (p: unknown) => Promise<void>) => {
+        if (payload?.source === 'ohmypi') throw new Error('ohmypi sweep boom');
+        return answer(op, payload, onProgress);
+      });
+
+      startCostReconcileService();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(warn).toHaveBeenCalledWith('[cost-reconciler] ohmypi sweep failed:', 'ohmypi sweep boom');
+      expect(mocks.runDashboardDbJob.mock.calls.slice(-3).map(([, payload]) => (payload as { source: string }).source))
+        .toEqual(['claude-correction', 'claude-makeup', 'claude-double-count']);
+      mocks.runDashboardDbJob.mockClear();
+
+      await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+      expect(collectorSweeps()).toHaveLength(3);
+      for (const [, payload] of collectorSweeps()) expect(payload).not.toHaveProperty('agentIds');
     });
 
     it('a failed codex sweep keeps the next tick unscoped', async () => {
@@ -278,7 +319,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
 
       const sweepCalls = collectorSweeps();
-      expect(sweepCalls).toHaveLength(2);
+      expect(sweepCalls).toHaveLength(3);
       for (const [, payload] of sweepCalls) {
         expect(payload).not.toHaveProperty('agentIds');
       }
@@ -362,7 +403,7 @@ describe('the two Claude steps (PAN-7459, PAN-7830)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(warn).toHaveBeenCalledWith('[cost-reconciler] Claude cost correction failed:', 'disk full');
     const sources = mocks.runDashboardDbJob.mock.calls.map(([, payload]) => (payload as { source: string } | undefined)?.source);
-    expect(sources).toEqual(['pi', undefined, 'codex', 'claude-correction', 'claude-makeup', 'claude-double-count']);
+    expect(sources).toEqual(['pi', undefined, 'codex', 'ohmypi', 'claude-correction', 'claude-makeup', 'claude-double-count']);
     // The tick counts as a full sweep, so the next one is scoped and corrects nothing.
     await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
     expect(corrections).toBe(1);

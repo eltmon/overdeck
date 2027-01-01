@@ -176,6 +176,8 @@ async function startHost(conversationId: string): Promise<Host> {
     records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
     openSocket: defaultOpenSocket,
     now: () => new Date(),
+    isBotConversation: () => false,
+    prompts: { end: () => undefined, endExcept: () => undefined },
     createHub: (ctx) => new PeerHub(ctx, {
       createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
       bridge: new ConversationBridge(ctx.scope.conversationId, {
@@ -186,6 +188,7 @@ async function startHost(conversationId: string): Promise<Host> {
           return { stop: () => undefined };
         },
       }),
+      gate: { admit: async () => 'passed', statuses: () => [] },
       queue: {
         deliver: async () => ({ status: 200, body: {} }),
         activity: async () => ({ working: false, lastMessageId: null }),

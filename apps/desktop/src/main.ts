@@ -21,12 +21,13 @@ import { createTray, destroyTray, refreshTrayMode } from "./tray.js";
 import { loadDesktopSettings, getDesktopSettings, updateDesktopSetting } from "./settings.js";
 import { setDesktopBrowserHost, startServer, stopServer } from "./server.js";
 import { configureApplicationMenu, refreshApplicationMenu } from "./menu.js";
-import { initializeNotifications, registerNotificationHandlers } from "./notifications.js";
+import { initializeNotifications, registerNotificationHandlers, showStartingNotice } from "./notifications.js";
 import { handleAutoStartNag } from "./autostart.js";
+import { mayAskAutoStart, mayShowWindowsNotice, readHomeView } from "./first-questions.js";
 import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
-import { showWindowsNotice, windowsNoticeDue } from "./windows-notice.js";
+import { showWindowsNotice, WINDOWS_NOTICE_REVISION, windowsNoticeDue } from "./windows-notice.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
 import { createChildWindowRegistry, repointWindow } from "./child-windows.js";
 import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
@@ -116,7 +117,7 @@ const terminalWindows = new Map<string, BrowserWindow>();
 /** PAN-6404: pane windows and pop-outs the dashboard opened with window.open. */
 const childWindows = createChildWindowRegistry();
 let localServerStarted = false;
-let autoStartNagHandled = false;
+let firstQuestionsHandled = false;
 /** PAN-8129: this boot is local and the Windows dialog is still to show. */
 let windowsNoticePending = false;
 /** Set by Use This Computer: close the connect window once the local window opens. */
@@ -453,7 +454,7 @@ function registerIpcHandlers(): void {
     startServer((port, wsUrl) => {
       onLocalServerReady(port, wsUrl);
       console.log(`[main] dashboard restarted on ${serverUrl}`);
-    });
+    }, () => showStartingNotice());
   });
 
   registerConnectIpc({
@@ -642,7 +643,7 @@ function refreshModeUi(): void {
 
 function startLocalServer(): void {
   localServerStarted = true;
-  startServer(onLocalServerReady);
+  startServer(onLocalServerReady, () => showStartingNotice());
 }
 
 function stopLocalServer(): void {
@@ -650,23 +651,33 @@ function stopLocalServer(): void {
   stopServer();
 }
 
-function handleAutoStartNagOnce(): void {
-  if (autoStartNagHandled) return;
-  autoStartNagHandled = true;
-  handleAutoStartNag();
+/**
+ * One question per run at most, and none over the first screen of a new Overdeck (PAN-8315). The
+ * auto-start question would open over the Windows dialog, so the next start asks it.
+ */
+async function askFirstQuestions(win: BrowserWindow, windowsNotice = false): Promise<void> {
+  if (firstQuestionsHandled) return;
+  const state = await readHomeView(dashboardFetch);
+  if (firstQuestionsHandled || win.isDestroyed()) return;
+  firstQuestionsHandled = true;
+  if (windowsNotice && mayShowWindowsNotice(state)) showWindowsNoticeWhenShown(win);
+  else if (mayAskAutoStart(state)) handleAutoStartNag();
 }
 
 /** PAN-8129: the dialog belongs to the main window, so it opens when that window shows. */
 function showWindowsNoticeWhenShown(win: BrowserWindow): void {
-  win.once("show", () => {
+  const show = () => {
     showWindowsNotice({
-      markSeen: () => updateDesktopSetting("windowsNotice.seen", true),
+      markSeen: () => updateDesktopSetting("windowsNotice.revision", WINDOWS_NOTICE_REVISION),
       showMessageBox: (options) => dialog.showMessageBox(win, options),
       openConnect: () => openConnectWindow(),
     }).catch((err: unknown) => {
       console.error("[desktop] the Windows first-start dialog failed:", err);
     });
-  });
+  };
+  // The window can be there before the server has said what Home shows.
+  if (win.isVisible()) show();
+  else win.once("show", show);
 }
 
 function onLocalServerReady(port: number, wsUrl: string): void {
@@ -686,14 +697,8 @@ function onLocalServerReady(port: number, wsUrl: string): void {
     return;
   }
   mainWindow = createWindow();
-  if (windowsNoticePending) {
-    windowsNoticePending = false;
-    // The auto-start question would open over this dialog; the next start asks it.
-    autoStartNagHandled = true;
-    showWindowsNoticeWhenShown(mainWindow);
-  } else {
-    handleAutoStartNagOnce();
-  }
+  void askFirstQuestions(mainWindow, windowsNoticePending);
+  windowsNoticePending = false;
   if (closeConnectWhenLocalReady) {
     closeConnectWhenLocalReady = false;
     closeConnectWindow();
@@ -725,7 +730,7 @@ async function openRemoteDashboard(record: MachineRecord): Promise<ConnectAction
   closeConnectWhenLocalReady = false;
   destroyDashboardWindows();
   mainWindow = createWindow();
-  handleAutoStartNagOnce();
+  void askFirstQuestions(mainWindow);
   closeConnectWindow();
   refreshModeUi();
   return { ok: true };
@@ -946,7 +951,7 @@ app.on("ready", () => {
   const plan = planBoot(loadMachineRecord(), isDevelopment);
   if (plan.kind === "remote") void openRemoteDashboard(plan.record);
   else {
-    windowsNoticePending = windowsNoticeDue(process.platform, () => getDesktopSettings().windowsNotice.seen);
+    windowsNoticePending = windowsNoticeDue(process.platform, () => getDesktopSettings().windowsNotice.revision);
     startLocalServer();
   }
 });

@@ -10,7 +10,7 @@
  *   returned.
  * - `POST /api/settings/antigravity-auth/sign-in` → a sign-in terminal (`startAuthTerminal`)
  *   running agy's own `agy login` (`--no-browser` on a headless host); `{ sessionName }` plus
- *   the terminal cookie. 409 when agy is not installed.
+ *   the terminal cookie. 409 when agy is not installed, 500 when its home cannot be made.
  * - `POST /api/settings/antigravity-auth/sign-out` → `agy logout`, then the status body.
  *   Sign-out is machine-wide: it signs out the operator's own agy too (D15).
  * - `PUT /api/settings/antigravity-auth/mode { mode }` → saves the setting, then the status body.
@@ -29,6 +29,7 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/h
 
 import { assertSafeAgentId } from '../../../lib/agents/agent-state-read.js';
 import {
+  agySignInCommand,
   AntigravityCredentialError,
   checkAgySignIn,
   invalidateAgySignInCache,
@@ -61,6 +62,7 @@ export interface AntigravityAuthStatusBody {
 
 const AGY_LOGOUT_TIMEOUT_MS = 10_000;
 const NOT_INSTALLED = 'agy is not installed';
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 function rejectInvalidOrigin(request: HttpServerRequest.HttpServerRequest): HttpServerResponse.HttpServerResponse | null {
   const check = validateOrigin(request);
@@ -112,9 +114,9 @@ const postSignInRoute = HttpRouter.add(
     if (refused) return refused;
     const bin = yield* Effect.promise(() => resolveHarnessBinary('antigravity'));
     if (!bin) return jsonResponse({ error: NOT_INSTALLED }, { status: 409 });
-    if (bin.includes("'")) return jsonResponse({ error: 'agy path cannot be quoted' }, { status: 500 });
     invalidateAntigravityServedModels();
-    const command = `'${bin}' login${isHeadlessAuthHost() ? ' --no-browser' : ''}`;
+    const command = yield* Effect.promise(() => agySignInCommand(bin, { headless: isHeadlessAuthHost() }).catch((error: unknown) => ({ error: errorText(error) })));
+    if (typeof command !== 'string') return jsonResponse(command, { status: 500 });
     const { sessionName, cookie } = yield* Effect.promise(() => startAuthTerminal(command));
     return jsonResponse({ sessionName }, { headers: { 'Set-Cookie': cookie } });
   })),

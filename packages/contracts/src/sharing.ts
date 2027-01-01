@@ -34,6 +34,8 @@ export interface RoomSnapshot {
   readonly hostConnected: boolean;
   readonly participants: readonly RoomParticipant[]; // lobby + admitted, oldest first
   readonly blocked: readonly ShareIdentity[];
+  /** PAN-8155: false when the host's plan has no relay, so peers connect directly or not at all. Absent from older services. */
+  readonly relay?: boolean;
 }
 export interface CreateRoomRequest { readonly scope: ShareScope }
 export interface CreateRoomResponse { readonly shortCode: string; readonly hostToken: string; readonly joinUrl: string; readonly snapshot: RoomSnapshot }
@@ -213,7 +215,7 @@ export type SharedSubmitReason =
 /**
  * `control` payloads. Slice 5 adds submit (viewer → host), submit-ack and draft-sent (host → viewer);
  * slice 6 adds the viewer's terminal watch. Slice 7 adds identity and command-ack (host → viewer),
- * command and controller-send (viewer → host).
+ * command and controller-send (viewer → host). PAN-7885 adds prompt-status (host → the writer only).
  */
 export type ControlPayload =
   | { readonly kind: 'hello'; readonly hello: SharedHello }
@@ -238,6 +240,14 @@ export type ControlPayload =
       readonly status: 'accepted' | 'rejected';
       readonly position?: number;              // 1-based, with an accepted controller-send
       readonly reason?: SharedCommandRefusal;  // with 'rejected'
+    }
+  /** What became of a prompt that waits for the data owner (PAN-7885). `text` is a whole sentence; `excerpt` is the beginning of the prompt. */
+  | {
+      readonly kind: 'prompt-status';
+      readonly clientId: string;
+      readonly state: 'waits' | 'approved' | 'ended';
+      readonly text: string;
+      readonly excerpt: string;
     };
 
 export type TerminalUnavailableReason = 'terminal_not_found' | 'terminal_ended';

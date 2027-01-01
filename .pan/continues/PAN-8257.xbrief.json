@@ -1,0 +1,84 @@
+{
+  "version": "1",
+  "issueId": "PAN-8257",
+  "created": "2026-12-31T02:02:58.619Z",
+  "updated": "2026-12-31T03:35:30.004Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:57Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-31T02:57:46.894Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T03:35Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-31T03:35:30.004Z"
+    }
+  ],
+  "items": {
+    "ask-again": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8257",
+      "claimedAt": "2026-12-31T02:02:58.619Z",
+      "doneAt": "2026-12-31T02:04:02.695Z"
+    },
+    "ask-again.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:04:02.695Z"
+    },
+    "ask-again.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:04:02.695Z"
+    },
+    "ask-again.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:04:02.695Z"
+    },
+    "ask-again.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:04:02.695Z"
+    },
+    "test-names-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8257",
+      "claimedAt": "2026-12-31T02:04:06.594Z",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    },
+    "test-names-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    },
+    "test-names-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    },
+    "test-names-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    },
+    "test-names-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T02:57:46Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8257\n\nPull request: https://github.com/eltmon/overdeck/pull/8261 (head `d0808549`)\n\nSource: check_run:test-shard (4/4)\n\n## Failing checks (1)\n\n### test [INHERITED FROM MAIN — also failing on main]\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163739990577/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52885657970/job/163739990577  \n```\nRunner Image\nImage: ubuntu-26.04\nVersion: 20261220.41.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261220.41/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261220.41\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run jq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\n\u001b[36;1mjq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\u001b[0m\n\u001b[36;1mjq -e --arg event \"$EVENT\" '\u001b[0m\n\u001b[36;1m  (.integrations.result == \"success\" and .integrations.outputs.mobile == \"false\" and $event == \"pull_request\") as $untouched\u001b[0m\n\u001b[36;1m  | length > 0 and (to_entries | all(.value.result == \"success\" or (.key == \"mobile-android\" and .value.result == \"skipped\" and $untouched)))\u001b[0m\n\u001b[36;1m' <<< \"$RESULTS\" > /dev/null || { echo \"::error::not every test job passed\"; exit 1; }\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"macos\": \"false\",\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"false\",\n      \"packages\": \"false\"\n    }\n  }\n}\n  EVENT: pull_request\n##[endgroup]\ntest-shard: cancelled\ntest-frontend: cancelled\ntest-e2e-shard: cancelled\ntest-browser: success\nmobile-android: success\nintegrations: success\n##[error]not every test job passed\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T03:35:29Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8257\n\nPull request: https://github.com/eltmon/overdeck/pull/8261 (head `d0808549`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163750933379/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52885657970/job/163750933379  \n```\n-action id=__90ae1480-9fed-476d-aea3-f86beaef62ef.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/a04f0a44-0785-44f2-81c0-5c6aa1f3b973' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2637) (node)\nTerminate orphan process: pid (2651) (overdeck-spawn-helper)\nTerminate orphan process: pid (2745) (node)\nTerminate orphan process: pid (3350) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

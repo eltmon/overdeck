@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/core",
-  "version": "0.103.0",
+  "version": "0.104.1",
   "description": "Multi-agent orchestration for AI coding assistants (Claude Code, Codex, Cursor, Gemini CLI)",
   "publishConfig": {
     "access": "public"
@@ -51,7 +51,8 @@
       "services/share",
       "services/connect",
       "services/mcp-relay",
-      "services/links"
+      "services/links",
+      "services/vault"
     ],
     "catalog": {
       "effect": "4.2.2",
@@ -128,7 +129,7 @@
     "build:desktop:win": "cd apps/desktop && bun run build && bun run dist:win",
     "pretypecheck": "npm run build:contracts && npm run build:timelapse",
     "typecheck": "node scripts/gate-admitted.mjs chain:typecheck -- npm run typecheck:lanes",
-    "typecheck:lanes": "node scripts/tsc-admitted.mjs --noEmit && npm run typecheck:hooks && npm run typecheck:evals && npm run typecheck:dashboard && npm run typecheck:frontend && npm run typecheck:acp && npm run typecheck:account && npm run typecheck:share && npm run typecheck:connect && npm run typecheck:mcp-relay && npm run typecheck:links && npm run typecheck:contracts && npm run typecheck:anywhere-channel && npm run typecheck:mobile && npm run typecheck:okf && npm run typecheck:timelapse",
+    "typecheck:lanes": "node scripts/tsc-admitted.mjs --noEmit && npm run typecheck:hooks && npm run typecheck:evals && npm run typecheck:dashboard && npm run typecheck:frontend && npm run typecheck:acp && npm run typecheck:account && npm run typecheck:share && npm run typecheck:connect && npm run typecheck:mcp-relay && npm run typecheck:links && npm run typecheck:vault && npm run typecheck:contracts && npm run typecheck:anywhere-channel && npm run typecheck:mobile && npm run typecheck:okf && npm run typecheck:timelapse",
     "typecheck:acp": "node scripts/tsc-admitted.mjs --noEmit -p packages/effect-acp/tsconfig.json",
     "typecheck:anywhere-channel": "node scripts/tsc-admitted.mjs --noEmit -p packages/anywhere-channel/tsconfig.json",
     "typecheck:mobile": "node scripts/tsc-admitted.mjs --noEmit -p apps/mobile/tsconfig.json",
@@ -139,6 +140,7 @@
     "typecheck:connect": "node scripts/tsc-admitted.mjs --noEmit -p services/connect/tsconfig.json",
     "typecheck:mcp-relay": "node scripts/tsc-admitted.mjs --noEmit -p services/mcp-relay/tsconfig.json",
     "typecheck:links": "node scripts/tsc-admitted.mjs --noEmit -p services/links/tsconfig.json",
+    "typecheck:vault": "node scripts/tsc-admitted.mjs --noEmit -p services/vault/tsconfig.json",
     "typecheck:contracts": "node scripts/tsc-admitted.mjs --noEmit -p packages/contracts/tsconfig.json",
     "typecheck:hooks": "node scripts/tsc-admitted.mjs --noEmit -p tsconfig.hooks.json",
     "typecheck:evals": "node scripts/tsc-admitted.mjs --noEmit -p tsconfig.evals.json",
@@ -211,7 +213,6 @@
     "@grpc/grpc-js": "^1.14.7",
     "@hyperswarm/secret-stream": "6.9.2",
     "@lydell/node-pty": "1.2.0-beta.15",
-    "@huggingface/transformers": "^4.3.2",
     "@iarna/toml": "^2.2.5",
     "@linear/sdk": "^104.3.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -228,7 +229,7 @@
     "drizzle-orm": "^0.45.4",
     "fflate": "0.8.4",
     "inquirer": "^14.3.2",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "jsonc-parser": "^3.3.1",
     "mustache": "^4.2.0",
     "noise-handshake": "4.2.1",
@@ -255,6 +256,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/platform-node-shared": "4.2.2",
     "@effect/vitest": "catalog:",
+    "@huggingface/transformers": "4.3.2",
     "@napi-rs/canvas": "^1.2.1",
     "@overdeck/anywhere-channel": "workspace:*",
     "@overdeck/contracts": "workspace:*",

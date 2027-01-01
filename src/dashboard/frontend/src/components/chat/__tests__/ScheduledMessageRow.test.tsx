@@ -1,4 +1,4 @@
-/** PAN-4641 WI-12: a scheduled message renders as a dimmed bubble with Edit / Cancel / Dismiss. */
+/** PAN-4641 WI-12: a scheduled message renders as a bubble with a dashed edge with Edit / Cancel / Dismiss. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,6 +58,15 @@ describe('ScheduledMessageRow', () => {
     renderRow(row());
     expect(screen.getByText('continue please')).toBeInTheDocument();
     expect(screen.getByText(/Sends at about .* \(when your 5-hour limit resets\)/)).toBeInTheDocument();
+  });
+
+  it('says that a kept message waits to be sent, with Edit and Cancel (PAN-8169)', () => {
+    stubFetch();
+    const { container } = renderRow(row({ resetSource: 'start', limitWindow: null }));
+    expect(screen.getByText(/Waiting to be sent/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/usage limit/);
   });
 
   it('Cancel sends DELETE for the row', async () => {

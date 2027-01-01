@@ -16,14 +16,14 @@ import { resolveEffort } from '../agents/resolve-effort.js';
  */
 
 import { existsSync, realpathSync } from 'node:fs';
-import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
-import { requireStartableIssue } from '../projects/separate-tickets-hold.js';
+import { requireStartableIssue } from '../issue-home.js';
 import { issueProjectConfig } from '../issue-project-path.js';
 import { findProjectByPath } from '../projects.js';
 import {
@@ -35,8 +35,12 @@ import {
 } from '../terminal-backends/launch.js';
 import type { AgentPaneRef } from '../terminal-backends/types.js';
 import { createWorkspace } from '../workspace-manager.js';
-import { isWorkspaceSetupIncomplete } from '../workspace-manager/setup-marker.js';
+import { workspaceNeedsSetup } from '../workspace-manager/setup-marker.js';
+import { prepareTicketsWorkspace } from '../workspace-manager/tickets-workspace.js';
 import { renderPrompt } from '../cloister/prompts.js';
+import { planNeedsNumberedItems } from '../projects/plan-place.js';
+import { expandHome } from '../projects/path-containment.js';
+import { isPlainFolderIssue, isPlainFolderProject } from '../projects/plain-folder.js';
 import { deliverInitialPromptWithRetry, getAgentRuntimeBaseCommand, getProviderExportsForModel, retrieveSpawnTimeMemoryContext, roleAgentDefinitionPath, saveAgentStateSync, getAgentState } from '../agents.js';
 import { claudeSystemPromptFiles, getAcpLauncherFields, getCodexLauncherFields, getKimiCodeLauncherFields, getOhmypiLauncherFields, getProviderAuthMode } from '../agents/runtime-command.js';
 import { loadConfigSync, resolveModel } from '../config-yaml.js';
@@ -47,6 +51,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { ensureWorkspacePanDir, getWorkspacePanPaths, writeWorkspaceContext } from '../pan-dir/index.js';
@@ -269,6 +274,19 @@ ${repos.map((r: any) => `| \`${r.name}/\` | Git worktree for ${r.path} |`).join(
 - Each subdirectory has its own branch: \`${repos[0]?.branch_prefix || 'feature/'}${issueLower}\`
 
 `;
+  } else if (!spanning && projectConfig && isPlainFolderProject(projectConfig)) {
+    projectStructureSection = `
+## Folder without Git
+
+**IMPORTANT:** This project is a folder without Git, so there is no branch, no commit and no worktree.
+
+- The project's files are in \`${expandHome(projectConfig.path)}\`. Read them there. Your directory (\`${workspacePath}\`) holds only the plan.
+- Run no \`git\` command and commit nothing. Skip every instruction in this prompt and in your role instructions that needs a branch, a commit or a base branch.
+- Write \`"gitState": null\` in \`.overdeck/continue.json\`.
+- Set no \`metadata.scenario\` and no \`plan.metadata.workflow\`: finalize reads both from Git.
+- Building waits until the folder is a Git repository. Do not plan that step as an item unless the issue asks for it.
+
+`;
   }
 
   // Build child stories section for Rally Features
@@ -366,6 +384,7 @@ If the probe pass changes nothing at all, record one decision: "PROBE: no findin
       PRD_DRAFT_LINE: prdDraftLine,
       MEMORY_CONTEXT: memoryContext,
       ROLE_INSTRUCTIONS: roleInstructions,
+      PRIVATE_TICKET: planNeedsNumberedItems(issue.identifier),
     },
   }));
 }
@@ -493,12 +512,13 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
     // ── Step 1: Create workspace if needed ─────────────────────────────────
     progress(1, 'Creating workspace', `${issueLower} on ${projectPath.split('/').pop() || 'project'}`);
 
-    let workspaceCreated = false;
-    if (existsSync(workspacePath)) {
-      const files = await readdir(workspacePath);
-      // PAN-4171: a worktree whose setup never finished is not created;
-      // createWorkspace resumes its setup.
-      workspaceCreated = !files.every((f: string) => f === '.pan') && !isWorkspaceSetupIncomplete(workspacePath);
+    // PAN-4171: a worktree whose setup never finished is not created; createWorkspace resumes its setup.
+    // PAN-8091: nor is a folder with only plan files, from a project that was no repository then.
+    const plainFolder = isPlainFolderIssue(issue.identifier);
+    let workspaceCreated = plainFolder || !workspaceNeedsSetup(workspacePath);
+    if (plainFolder) {
+      await mkdir(workspacePath, { recursive: true });
+      await prepareTicketsWorkspace(issue.identifier, workspacePath);
     }
 
     if (!workspaceCreated) {
@@ -708,7 +728,7 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
       generateLauncherScript({
         role: 'plan',
         harness: effectiveHarness,
-        workingDir: workspacePath,
+        workingDir: workspacePath, workspaceEnv: await launchWorkspaceEnv(workspacePath),
         setTerminalEnv: true,
         overdeckEnv: { agentId: sessionName, issueId: issue.identifier, sessionType: 'plan' },
         gitGuardMode: 'default',

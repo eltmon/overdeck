@@ -130,6 +130,21 @@ describe('the requests (PAN-7717 WI-3)', () => {
     expect(clicks.map((click) => [click?.text, click?.install])).toEqual(CARD.buttons.map(({ value }) => [value, ADA]));
   });
 
+  it('the link card: name, size, how long, who, and one button that opens the link (PAN-8329)', async () => {
+    const g = google();
+    const url = 'https://files.test/f/a/b';
+    await postMessage(g.rest(), { ...post({ thread: 't_1' }), message: { kind: 'link', name: 'plan_v2 <a>.zip', size: 2_516_582, url } });
+    expect(g.sent[0]!.body).toEqual({
+      cardsV2: [{ cardId: 'overdeck', card: { header: { title: 'plan_v2 <a>.zip' }, sections: [{ widgets: [
+        { textParagraph: { text: '2.4 MB. Everybody who has this link can download the file for 7 days.' } },
+        { buttonList: { buttons: [{ text: 'Download', onClick: { openLink: { url } } }] } },
+      ] }] } }],
+      // A notification can read formatting, a link or a mention.
+      fallbackText: 'planv2 a.zip',
+      thread: { name: 'spaces/AAAA/threads/t_1' },
+    });
+  });
+
   it('leaves out the widgets a card does not have', async () => {
     const g = google();
     await updateMessage(g.rest(), update({ kind: 'card', card: { ...CARD, buttons: [], input: null } }));

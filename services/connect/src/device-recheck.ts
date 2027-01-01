@@ -3,7 +3,14 @@
  * the account Worker's `deviceStatus` every DEVICE_RECHECK_MS; a failed check retries after
  * DEVICE_RECHECK_RETRY_MS, and a socket with no successful check for DEVICE_UNVERIFIED_LIMIT_MS is
  * closed (its reconnect re-verifies the token at upgrade, so this never strands a valid device).
+ *
+ * PAN-8156: the same check carries the account's plan. A socket opened on another plan is closed so that it
+ * reconnects and its hello stores the new one. This also covers a plan that simply ran out, which no event announces.
  */
+import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
+import { connectPlanOf } from './account.ts';
+import type { AccountDeviceStatus } from './account-types.ts';
+
 export const DEVICE_RECHECK_MS = 10 * 60 * 1000;
 export const DEVICE_RECHECK_RETRY_MS = 60 * 1000;
 /** PAN-6231: a deviceStatus RPC past this is treated as a failed check (retried), so a hung account Worker never stalls the sweep. */
@@ -21,7 +28,8 @@ export interface RecheckState {
 export type RecheckResult =
   | { outcome: 'skip' }
   | { outcome: 'active' | 'retry'; next: RecheckState }
-  | { outcome: 'revoked' };
+  | { outcome: 'revoked' }
+  | { outcome: 'plan-changed' };
 
 /** The `DEVICE_RECHECK_MS` var (a test seam) or the default. */
 export function recheckIntervalMs(raw: string | undefined): number {
@@ -63,10 +71,12 @@ export async function recheckDevice(input: {
   deviceId: string | undefined;
   state: RecheckState;
   now: number;
-  deviceStatus: (deviceId: string) => Promise<{ active: boolean; tokenHash?: string }>;
+  deviceStatus: (deviceId: string) => Promise<AccountDeviceStatus>;
   intervalMs?: number;
   /** PAN-6231: the hash of the token this socket authenticated with; a mismatch means a rotated-away token. */
   expectedTokenHash?: string;
+  /** PAN-8156: the plan this socket was opened on. */
+  expectedPlan?: ConnectPlan;
   /** PAN-6231: how long to wait for the deviceStatus RPC before treating it as a failed check. */
   timeoutMs?: number;
 }): Promise<RecheckResult> {
@@ -81,6 +91,9 @@ export async function recheckDevice(input: {
     if (input.expectedTokenHash !== undefined && status.tokenHash !== undefined && input.expectedTokenHash !== status.tokenHash) {
       return { outcome: 'revoked' };
     }
+    // PAN-8156: no plan reported, or one this Worker does not know, is no plan change.
+    const plan = connectPlanOf(status.entitlement);
+    if (input.expectedPlan !== undefined && plan !== null && plan !== input.expectedPlan) return { outcome: 'plan-changed' };
     return { outcome: 'active', next: { verifiedAt: input.now, nextCheckAt: input.now + intervalMs } };
   } catch {
     if (input.state.verifiedAt !== undefined && input.now - input.state.verifiedAt >= DEVICE_UNVERIFIED_LIMIT_MS) return { outcome: 'revoked' };

@@ -78,8 +78,8 @@ Failures print the server's message and exit 1:
 | `unreachable` | SSH could not connect (refused, timed out, no route). |
 | `host-key` | The host key is unknown or changed. Run `ssh <host>` once in a terminal on this machine and check it. |
 | `auth-failed` | SSH refused the login. The dashboard needs a key or agent it can use without a prompt. `add-ssh` currently reports this error as "The dashboard rejected this machine's internal token"; run `pan machines test-ssh <host>` to see the SSH message. |
-| `pan-missing` | `pan` is not on the host. Install it there: `npm install -g @overdeck/core@<version>`, or pass `--pan-path`. |
-| `version-mismatch` | The host has another `pan` version; the message names both. Install this machine's version there: `npm install -g @overdeck/core@<version>`. |
+| `pan-missing` | `pan` is not on the host. Install it there: `npm install -g @overdeck/core@<version>`, or pass `--pan-path`. While npm does not have this machine's version yet, the message says so instead: `Overdeck <version> is not on npm yet; try again after the release.` |
+| `version-mismatch` | The host has another `pan` version; the message names both. Install this machine's version there: `npm install -g @overdeck/core@<version>`. The host needs the same version, so the message never names another one: while npm does not have it yet, it says `Overdeck <version> is not on npm yet; try again after the release.` |
 | `helper-failed` | The helper on the host failed. The message carries the last lines it printed. |
 | `start-failed` | `pan up` on the host did not bring a dashboard up. The message carries its last output lines. |
 | `forward-failed` | The port forward did not come up within 15 s, or this server is not the primary dashboard started by `pan up` (only the primary keeps SSH forwards). |
@@ -144,7 +144,7 @@ the server's message, then exits 1:
 | `bad-request` | `--message` needs `--project`, `--harness codex` needs `--model`, the `--model` is not a known model, or a field was empty. |
 | `cap-reached` | `remote.max_concurrent_agents` is full. Unlink a Fly machine, stop a remote agent, or raise the cap. |
 | `credentials-failed` | This machine's Claude Code credentials did not reach the VM. Log in to Claude Code here (`~/.claude/.credentials.json`), then try again. With `--harness codex`: this machine has no Codex CLI or no valid Codex sign-in, or the sign-in did not reach the VM. Run `codex login` here, then try again. |
-| `version-mismatch` | The VM could not install this machine's Overdeck version, or with `--harness codex` this machine's `@openai/codex` version; the message names both. |
+| `version-mismatch` | npm does not have this machine's Overdeck version yet (for about two hours after a release): nothing is created, and the message says `is not on npm yet; try again after the release`. With `--image`, npm is not asked, so an image that already holds the version still works. Else: the VM could not install this machine's Overdeck version, or with `--harness codex` this machine's `@openai/codex` version; the message names both. |
 | `server-not-ready` | Overdeck on the VM did not answer within 2 minutes. The message carries the last lines of its log. |
 | `pairing-failed` | Overdeck on the VM issued no pairing code. |
 | `unreachable` | This machine could not reach the VM. Give the Fly app public IPs once: `fly ips allocate-v4 --shared -a <app>` and `fly ips allocate-v6 -a <app>`. |
@@ -189,7 +189,7 @@ server's message, then exits 1:
 | `cap-reached` | `remote.max_concurrent_agents` is full. Unlink a Sprite or Fly machine, or raise the cap. |
 | `node-too-old` | The Sprite's Node is older than 22. |
 | `packages-failed` | Installing `tmux` or `gh` on the Sprite failed; the message carries the install log. |
-| `version-mismatch` | The Sprite could not install this machine's Overdeck version; the message names both. |
+| `version-mismatch` | npm does not have this machine's Overdeck version yet (for about two hours after a release): no Sprite is created, and the message says `is not on npm yet; try again after the release`. Else: the Sprite could not install this machine's Overdeck version; the message names both. |
 | `credentials-failed` | This machine's Claude Code credentials did not reach the Sprite. Log in to Claude Code here, then try again. |
 | `server-not-ready` | Overdeck on the Sprite did not answer within 2 minutes. The message carries the last lines of its log. |
 | `pairing-failed` | Overdeck on the Sprite issued no pairing code. |

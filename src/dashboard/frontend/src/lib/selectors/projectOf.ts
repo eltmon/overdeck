@@ -9,6 +9,7 @@ import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownPro
 import { homeOfIssue, useIssueHomesRead, type IssueHomes } from '../issueHomes'
 import { fetchConversations } from '../conversationListFetch'
 import { usePageStatusPolling } from '../pageStatusPush'
+import { NO_READ_ON_MOUNT_AFTER_FAILURE } from '../readAgain'
 import { resolveEffectiveProjectKey, type RegisteredProjectLite } from '../../components/CommandDeck/projectsData'
 
 /** A registered project with its issue prefix (GET /api/registered-projects sends `linearTeam`). */
@@ -57,7 +58,7 @@ export function buildProjectResolver(
  * projects, and the homes of a shared prefix, are read or failed: before that "no project" only means "not known yet".
  */
 export function useProjectResolver(): ProjectResolver & { settled: boolean } {
-  const { data: projects, isPending } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects })
+  const { data: projects, isPending } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, ...NO_READ_ON_MOUNT_AFTER_FAILURE })
   const { data: conversations } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,

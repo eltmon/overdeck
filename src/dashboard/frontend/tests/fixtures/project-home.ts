@@ -199,6 +199,8 @@ export async function openSeededHome(page: Page, baseUrl: string, seed: HomeSeed
   const needsYou = !busy ? 'All quiet: no agents working, not everything that needs you here could be read'
     : seed.needsYou ? 'and 3+ outside this project' : 'not complete, not everything could be read';
   await expect(home.getByRole('group', { name: 'Project facts' })).toContainText(needsYou, { timeout: 15_000 });
+  // PAN-8285: without a memory the panel comes when the page stops waiting for the stream, 10 s after it opened.
+  if (busy && seed.needsYou) await expect(home.getByTestId('needs-you-row')).toHaveCount(1, { timeout: 15_000 });
   await expect(home.locator('[data-fact="Spend this week"]')).toContainText(busy ? '$5.16K' : '$0.00');
   await page.evaluate(() => document.fonts.ready);
 }

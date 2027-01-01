@@ -237,6 +237,22 @@ describe('acp delivery tier', () => {
     });
   });
 
+  it('opens the named pipe of the ACP host on Windows (PAN-8321)', async () => {
+    const agentId = 'agent-acp-pipe';
+    writeAgentState(agentId, { harness: 'acp' });
+    writeAcpToken(agentId);
+    const socketPath = join(socketDir, `acp-${agentId}.sock`);
+    writeFileSync(socketPath, '');
+    const platform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      // No pipe answers here, so the error names the address that was opened.
+      await expect(deliverAgentMessage(agentId, 'hello', 'test-caller')).rejects.toThrow(`\\\\.\\pipe\\${socketPath}`);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform });
+    }
+  });
+
   it('fails loudly when the ACP host does not acknowledge queue acceptance', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const agentId = 'agent-acp-timeout';
@@ -353,16 +369,16 @@ describe('app-server delivery tier', () => {
     }
   });
 
-  it('falls back after the app-server 8s timeout using fake timers', async () => {
+  it('falls back after the app-server timeout using fake timers', async () => {
     vi.useFakeTimers();
     const agentId = 'agent-appserver-timeout';
     writeAgentState(agentId);
     writeAppServerToken(agentId);
-    const server = await startFakeBridge(join(socketDir, `appserver-${agentId}.sock`), { delayMs: 20_000 });
+    const server = await startFakeBridge(join(socketDir, `appserver-${agentId}.sock`), { delayMs: 60_000 });
     try {
       const delivered = deliverAgentMessage(agentId, 'timeout', 'timeout-caller');
       // PAN-3917: the delivery door asks the terminal backend where this agent
-      // lives before it reaches the app-server tier, so the 8s timer is armed
+      // lives before it reaches the app-server tier, so the timer is armed
       // after real socket and file work. Advance the fake clock until the
       // delivery settles, with no turn count (PAN-6939).
       let settled = false;

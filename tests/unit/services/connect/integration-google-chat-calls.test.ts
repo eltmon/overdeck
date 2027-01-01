@@ -119,12 +119,16 @@ describe('calls a machine may make (PAN-7717 WI-4)', () => {
 
   it('does not store the space of a connection that ended while Google answered', async () => {
     const t = await connected();
-    google.intercept.answer = async () => {
+    // The end waits for the call (PAN-8329), so the call must not wait for the end.
+    let takeover: Promise<void> | undefined;
+    google.intercept.answer = () => {
       t.clock.now += 1;
-      await t.connect(ADA, 'Ada Lovelace', [], ACCOUNT_B);
+      takeover ??= t.connect(ADA, 'Ada Lovelace', [], ACCOUNT_B);
       return null;
     };
     await t.chat(direct(ADA));
+    await takeover;
+    expect(t.rows(`google-chat:${ADA}`, 'install')).toMatchObject([{ account_do_id: ACCOUNT_B }]);
     expect(t.rows(`google-chat:${ADA}`, 'chat_spaces')).toEqual([]);
   });
 });

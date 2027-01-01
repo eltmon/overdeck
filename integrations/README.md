@@ -52,24 +52,29 @@ context.
 
 A plugin that runs the connector through `npx` pins an exact `@overdeck/core`
 version. Never type a pin by hand. `node integrations/shared/sync-core-pins.mjs`
-rewrites every `@overdeck/core@<digits>` and the `OVERDECK_CORE_VERSION`
-default in `grok-build/scripts/run-mcp.sh` to the root `package.json`
-version, and `--check` writes nothing and exits 1 when any pin differs.
-`pan release stable` and `pan release canary` run the sync and commit the
-pins in the release commit. The `integrations` CI job runs the check, and
-`tests/unit/integrations/sync-core-pins.test.ts` tests the script against
-fixtures and checks the committed pins. Placeholders such as
+asks npm and rewrites every `@overdeck/core@<digits>` and the
+`OVERDECK_CORE_VERSION` default in `grok-build/scripts/run-mcp.sh` to the
+newest published version that is not newer than the root `package.json`
+version. The pins move after npm has a new version, never with the release
+commit: npm lists a version about two hours after that commit, and a plugin
+must never name a version that npm does not have. The releaser runs the script
+again after the clean install check (`docs/RELEASING.md`, "Move the plugin
+pins"). `--check` writes nothing and exits 1 when the pins differ, are newer
+than the root version, name a version npm does not list, or npm does not
+answer; `--check --offline` leaves npm out. The `integrations` CI job runs the
+check with npm, and `tests/unit/integrations/sync-core-pins.test.ts` tests the
+script against fixtures and checks the committed pins offline. Placeholders such as
 `@overdeck/core@<version>` are left alone. Every `@overdeck/core@` followed
 by a digit under `integrations/` counts as a pin, so write a historical
 version without that prefix.
 
 `sync-core-pins.mjs` also stamps the `version` of `claude-code/.claude-plugin/plugin.json`,
-`codex/plugin.json` and `antigravity/plugin.json` with the root version, because Claude Code and Codex
-cache an installed plugin by its version, and `agy plugin list` shows it: a release that moves the pin
+`codex/plugin.json` and `antigravity/plugin.json` with the pinned version, because Claude Code and Codex
+cache an installed plugin by its version, and `agy plugin list` shows it: a moved pin
 reaches installed users only when the version changes too. Each such version
 counts as one pin. The two root marketplace files,
 `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`,
-hold no version and no pin, so the release never has to stamp a file outside
+hold no version and no pin, so the script never has to stamp a file outside
 `integrations/`.
 
 ## Continuous integration

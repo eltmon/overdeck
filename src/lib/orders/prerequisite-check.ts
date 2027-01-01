@@ -3,9 +3,14 @@
  * calls open. The tracker is read first, so a cached label never opens the
  * door; the merge is read only for an ordinary issue the tracker still reports
  * open. A read that fails or gives no answer releases nothing.
+ *
+ * PAN-8314: the live read only finds what is still open. Whether a merged issue releases its dependents is its landing,
+ * as everywhere else; on GitLab the merge alone does.
  */
 import { isListedAsParked } from '../backlog/parked-list.js';
-import { orderIssueStateOf, readMergeLanding, type MergeLanding } from './merge-landing.js';
+import { blockerClauses } from './blocker-landing.js';
+import { readBlockerLandings, type BlockerLandingSource } from './blocker-landing-source.js';
+import { orderIssueStateOf, readMergeLanding, releasesOnMerge, type MergeLanding } from './merge-landing.js';
 import type { OrderIssueState } from './types.js';
 
 export interface PrerequisiteCheck {
@@ -20,11 +25,14 @@ export interface PrerequisiteCheck {
 export interface PrerequisiteCheckDeps {
   readMerge?: typeof readMergeLanding;
   readIssue?: (issueId: string) => Promise<OrderIssueState | null>;
+  blockerLandings?: BlockerLandingSource;
+  releasesOnMerge?: (issueId: string) => boolean;
 }
 
 const WAIT_NO_TRACKER_ANSWER = 'could not be checked (its tracker did not answer) and is not parked';
 const WAIT_EPIC = 'is an open epic, which lands when its issue is closed, and is not parked';
 const WAIT_REOPENED = 'was reopened after its close-out and is not parked';
+const WAIT_MAIN_NOT_KNOWN = 'is merged, but Overdeck does not know yet whether main is green for it';
 
 /** What an open ordinary prerequisite waits for, from its merge verdict; null is "keeps the tracker rule". */
 function mergeWait(merge: Exclude<MergeLanding, { state: 'merged' }> | null): string {
@@ -83,8 +91,19 @@ export async function checkOpenPrerequisites(
       state: 'unreadable',
       reason: (error instanceof Error ? error.message : String(error)).split('\n')[0]!.trim(),
     }));
-    if (merge?.state === 'merged') landings.set(id, true);
-    else waits.set(id, mergeWait(merge));
+    if (merge?.state === 'merged' && (deps.releasesOnMerge ?? releasesOnMerge)(id)) {
+      landings.set(id, true);
+      return;
+    }
+    // The live read looks for the branch of the issue only, so a pull request from another branch reads as not merged.
+    if (merge?.state !== 'merged' && merge?.state !== 'not-merged') {
+      waits.set(id, mergeWait(merge));
+      return;
+    }
+    const landing = (await (deps.blockerLandings ?? readBlockerLandings)([id])).get(id);
+    if (landing?.state === 'landed') landings.set(id, true);
+    else if (landing) waits.set(id, `is not ready: ${blockerClauses([id], { [id]: landing })}`);
+    else waits.set(id, merge.state === 'merged' ? WAIT_MAIN_NOT_KNOWN : mergeWait(merge));
   }));
 
   return { states, landings, waits };

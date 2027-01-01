@@ -8,7 +8,7 @@
  * it without creating a cycle. `npm run lint:harness-storage` keeps this path from
  * being rebuilt anywhere else.
  */
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { getOverdeckHome } from "../../paths.js";
 
 /** File name of the ACP transcript Overdeck writes in each agent directory. */
@@ -20,4 +20,9 @@ export function acpTranscriptPath(
   agentsRoot = join(getOverdeckHome(), "agents"),
 ): string {
   return join(agentsRoot, agentId, "acp-session.jsonl");
+}
+
+/** Whether `path` is an ACP transcript, by its file name. */
+export function isAcpTranscriptPath(path: string): boolean {
+  return basename(path) === ACP_TRANSCRIPT_FILE;
 }

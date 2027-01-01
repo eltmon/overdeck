@@ -20,6 +20,8 @@ const ACCOUNT: AccountView = {
   githubLogin: 'someone',
   manageUrl: 'https://account.overdeck.ai/account',
   plan: 'tester',
+  relayIncluded: true,
+  lapsedAt: null,
   tokenRejected: false,
   relay: null,
   canSignIn: true,
@@ -52,12 +54,13 @@ const RELAY_OFF: McpRelayStatus = {
   sharedUrl: 'https://mcp.overdeck.ai/mcp',
   sharedAutoApprove: null,
 };
-const ENVIRONMENT = { descriptorVersion: 1, environmentId: 'env', label: 'desk', serverVersion: '0.70.0', platform: { os: 'linux', arch: 'x64' }, protocolVersion: 1, capabilities: {} };
+const ENVIRONMENT = { descriptorVersion: 1, environmentId: 'env', label: 'desk', serverVersion: '0.104.1', npmVersion: '0.104.0', platform: { os: 'linux', arch: 'x64' }, protocolVersion: 1, capabilities: {} };
 
 interface Machine {
   account?: AccountView | Promise<AccountView>;
   publicMcp?: PublicMcpStatus;
   relay?: McpRelayStatus;
+  status?: AnywhereStatus;
   connectorsStatus?: number;
 }
 
@@ -74,7 +77,7 @@ function stubFetch(machine: Machine = {}) {
       case '/api/account':
         return json(await (machine.account ?? ACCOUNT));
       case '/api/anywhere/status':
-        return json(STATUS);
+        return json(machine.status ?? STATUS);
       case '/api/mcp/public':
         return json(machine.publicMcp ?? PUBLIC_OFF);
       case '/api/mcp/relay':
@@ -137,7 +140,7 @@ describe('BotsPage', () => {
   it('renders the eight rows in BOT_PLATFORMS order and marks the hint seen', async () => {
     stubFetch();
     renderPage();
-    expect(screen.getByRole('heading', { level: 1, name: 'Connect a bot to this machine' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Connect a bot to this machine' })).toBeInTheDocument();
     const rows = Array.from(within(screen.getByRole('list', { name: 'Bots' })).getAllByRole('listitem')).map((row) => row.getAttribute('data-testid'));
     expect(rows).toEqual(BOT_PLATFORMS.map(({ id }) => `bot-row-${id}`));
     expect(rows[0]).toBe('bot-row-hermes');
@@ -158,6 +161,20 @@ describe('BotsPage', () => {
     expect(within(row).getByRole('region', { name: 'Prompt for Hermes' })).toHaveTextContent("mcp connector connect --name 'Hermes bot' --platform hermes");
     expect(window.location.search).not.toContain('connect');
     expect(window.location.search).toBe('?tab=x');
+  });
+
+  it('copies the published version, not the server version, into the prompt (PAN-8413)', async () => {
+    stubFetch();
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    arriveWith('?connect=hermes');
+    renderPage();
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]![0];
+    expect(copied).toContain('npx -y @overdeck/core@0.104.0 mcp connector connect');
+    expect(copied).not.toContain('0.104.1');
+    expect(copied).not.toContain('ETARGET');
   });
 
   it('?connect=claude with the address off opens the consent dialog and turns nothing on', async () => {
@@ -204,6 +221,14 @@ describe('BotsPage', () => {
     const coloured = screen.getAllByTestId('bots-status-dot').filter((dot) => dot.getAttribute('data-tone') !== 'neutral');
     expect(coloured.map((dot) => dot.getAttribute('data-tone'))).toEqual(['need']);
     expect(within(screen.getByTestId('bots-status-signin')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('names the missing relay add-on and links the plans (PAN-8156)', async () => {
+    stubFetch({ status: { ...STATUS, directory: { state: 'online', plan: 'free', url: null, refusal: null }, relay: null } });
+    renderPage();
+    const item = await screen.findByTestId('bots-status-addon');
+    expect(item).toHaveTextContent('No relay add-on');
+    expect(within(item).getByRole('link', { name: 'See the add-on' })).toHaveAttribute('href', 'https://account.overdeck.ai/account#plans');
   });
 
   it('a link starts nothing for a viewer the page calls forbidden', async () => {

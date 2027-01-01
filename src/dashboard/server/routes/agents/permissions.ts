@@ -23,6 +23,8 @@ import {
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { DEFT_ESCALATION_TOOL_ID_PREFIX, DEFT_MENU_TOOL_ID_PREFIX } from '../../../../lib/deft/pending.js';
 import { answerDeftEscalation, answerDeftMenu } from '../../../../lib/deft/pending-answer.js';
+import { resolveSessionFile } from '../../../../lib/overdeck/conversation-reads.js';
+import { getConversationByTmuxSession } from '../../../../lib/overdeck/conversations.js';
 import { guardSessionPermissionAnswer } from '../../../../lib/overdeck/session-permission-guard.js';
 import { noteOperatorAnswer } from '../../../../lib/push/operator-answers.js';
 import { noteGivenAnswer } from '../../../../lib/given-answers.js';
@@ -128,6 +130,12 @@ export const postAgentPaneChoiceRoute = HttpRouter.add(
   })),
 );
 
+/** The open questions of an agent, or of a conversation by its session name `conv-<name>`. */
+async function pendingQuestionsOfSession(id: string) {
+  const conv = id.startsWith('conv-') ? getConversationByTmuxSession(id) : null;
+  return conv ? getAgentPendingQuestions(id, await resolveSessionFile(conv)) : getAgentPendingQuestions(id);
+}
+
 // ─── Route: GET /api/agents/:id/pending-questions ────────────────────────────
 
 export const getAgentPendingQuestionsRoute = HttpRouter.add(
@@ -137,7 +145,7 @@ export const getAgentPendingQuestionsRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
 
-    const questions = yield* Effect.promise(() => getAgentPendingQuestions(id));
+    const questions = yield* Effect.promise(() => pendingQuestionsOfSession(id));
     return jsonResponse({ pending: questions.length > 0, questions });
   })),
 );
@@ -157,12 +165,14 @@ export const getAgentPendingQuestionsRoute = HttpRouter.add(
 // PAN-6520 D-11: with `exactToolUseId` (the team paths), an unmatched toolUseId is
 // `409 decision-closed` instead of the first-question fallback, and a failed
 // AskUserQuestion delivery is `502 delivery-failed`; without it nothing changes.
+// PAN-7885: `answeredBy` names a teammate. The agent reads that name, and nothing records an answer of the operator.
 
 export async function handlePostAgentAnswerQuestion(
   id: string,
   body: Record<string, unknown>,
-  opts: { exactToolUseId?: boolean } = {},
+  opts: { exactToolUseId?: boolean; answeredBy?: string } = {},
 ): Promise<{ body: Record<string, unknown>; status?: number }> {
+  const who = opts.answeredBy ?? 'Operator';
   if (!id.trim()) return { body: { error: 'missing agent id' }, status: 400 };
   const answers = body['answers'];
   if (!Array.isArray(answers) || answers.length === 0) {
@@ -173,7 +183,7 @@ export async function handlePostAgentAnswerQuestion(
   }
   const toolUseId = typeof body['toolUseId'] === 'string' ? body['toolUseId'] : undefined;
 
-  const pendingQuestions = await getAgentPendingQuestions(id);
+  const pendingQuestions = await pendingQuestionsOfSession(id);
   const matched = toolUseId ? pendingQuestions.find((q) => q.toolId === toolUseId) : undefined;
   const deftToolId = toolUseId?.startsWith(DEFT_ESCALATION_TOOL_ID_PREFIX) || toolUseId?.startsWith(DEFT_MENU_TOOL_ID_PREFIX);
   if (!matched && (isOperatorDecisionToolId(toolUseId) || deftToolId || (opts.exactToolUseId && toolUseId !== undefined))) {
@@ -197,17 +207,17 @@ export async function handlePostAgentAnswerQuestion(
   if (isOperatorDecisionToolId(questionSet.toolId)) {
     const questionId = questionSet.toolId.slice(OPERATOR_DECISION_TOOL_ID_PREFIX.length);
     const question = questionSet.questions[0]?.question ?? '';
-    const message = `Operator answered your decision request (${questionId}):\n\nQ: ${question}\nA: ${answers[0]}`;
+    const message = `${who} answered your decision request (${questionId}):\n\nQ: ${question}\nA: ${answers[0]}`;
     const result = await deliverAgentMessage(id, message, 'operator-decision-answer');
     if (!result.ok) {
       return { body: { error: result.failure ?? 'delivery failed', code: 'delivery-failed' }, status: 502 };
     }
     // PAN-5111: the push history credits this answer to the question it reached.
-    noteOperatorAnswer(`auq:${questionSet.toolId}`);
+    if (opts.answeredBy === undefined) noteOperatorAnswer(`auq:${questionSet.toolId}`);
     const workspace = getAgentState(id)?.workspace;
     const decision = workspace ? readOpenOperatorDecision(workspace) : null;
     if (workspace && decision?.questionId === questionId) {
-      answerOperatorDecision(workspace, decision, answers[0], 'dashboard-answer');
+      answerOperatorDecision(workspace, decision, answers[0], opts.answeredBy === undefined ? 'dashboard-answer' : 'teammate-answer');
     }
     return { body: { success: true, agentId: id, delivered: 1 } };
   }
@@ -218,12 +228,12 @@ export async function handlePostAgentAnswerQuestion(
     const q = questions[i].question ?? `Question ${i + 1}`;
     lines.push(`Q: ${q}\nA: ${answers[i]}`);
   }
-  const message = `Operator answered the pending question${answers.length > 1 ? 's' : ''}:\n\n${lines.join('\n\n')}`;
+  const message = `${who} answered the pending question${answers.length > 1 ? 's' : ''}:\n\n${lines.join('\n\n')}`;
 
   const delivery = await deliverAgentMessage(id, message, 'ask-user-question-answer');
   // PAN-5111: note the question the handler answered, never a stale caller id.
   if (delivery.ok) {
-    noteOperatorAnswer(`auq:${questionSet.toolId}`);
+    if (opts.answeredBy === undefined) noteOperatorAnswer(`auq:${questionSet.toolId}`);
     // PAN-7905: a chat ask of this question names the answer once it is closed.
     noteGivenAnswer(id, questionSet.toolId, { answers });
   } else if (opts.exactToolUseId) return { body: { error: delivery.failure ?? 'delivery failed', code: 'delivery-failed' }, status: 502 };

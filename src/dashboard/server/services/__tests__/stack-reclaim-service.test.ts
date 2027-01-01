@@ -111,6 +111,10 @@ function world(overrides: Partial<StackReclaimServiceDeps> = {}) {
       if (!inLock) throw new Error('stop outside the stack lock');
       return { ok: true };
     }),
+    releaseNetworks: vi.fn(async (_project: string): Promise<string[]> => {
+      if (!inLock) throw new Error('release outside the stack lock');
+      return [];
+    }),
     emitActivity: vi.fn(),
     restore: vi.fn(async () => ({ kind: 'restored' as const, started: [], alreadyRunning: [], missing: [], refused: [] })),
     isPinned: vi.fn((_workspacePath: string) => false),
@@ -451,6 +455,31 @@ describe('runStackReclaimPoll (PAN-5623 WI-12)', () => {
 });
 
 describe('stack reclaim timer (PAN-5623 WI-12)', () => {
+  it('gives the network back after the last stop and names the command that starts the stack (PAN-8174)', async () => {
+    const { deps } = world();
+    deps.releaseNetworks.mockResolvedValue([`${project('MIN-1144')}_devnet`]);
+    await runStackReclaimPoll(deps, createStackReclaimState());
+
+    expect(deps.releaseNetworks).toHaveBeenCalledExactlyOnceWith(project('MIN-1144'));
+    expect(deps.stopContainer.mock.invocationCallOrder.at(-1)).toBeLessThan(deps.releaseNetworks.mock.invocationCallOrder[0]!);
+    const details = deps.emitActivity.mock.calls[0]![0].details as string;
+    expect(details).toContain('to start them by hand: pan workspace up MIN-1144. Its Docker network was given back.');
+    expect(details).not.toContain('docker start');
+  });
+
+  it('gives no network back after a failed stop, and a release error keeps the result (PAN-8174)', async () => {
+    const failedStop = world({ stopContainer: vi.fn(async () => ({ ok: false as const, error: 'timeout' })) });
+    await runStackReclaimPoll(failedStop.deps, createStackReclaimState());
+    expect(failedStop.deps.releaseNetworks).not.toHaveBeenCalled();
+
+    const failedRelease = world({ releaseNetworks: vi.fn(async () => { throw new Error('network remains'); }) });
+    await expect(runStackReclaimPoll(failedRelease.deps, createStackReclaimState())).resolves.toMatchObject({ kind: 'reclaimed', failed: [] });
+    // The release may have removed the containers already, so `docker start` could find none.
+    const details = failedRelease.deps.emitActivity.mock.calls[0]![0].details as string;
+    expect(details).toContain('to start them by hand: pan workspace up MIN-1144.');
+    expect(details).not.toMatch(/docker start|given back/);
+  });
+
   it('stops one issue per poll', async () => {
     vi.useFakeTimers();
     const running = new Set([

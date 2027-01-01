@@ -7,6 +7,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
+import type { BlockerLanding } from '../../../../lib/orders/blocker-landing.js';
 import type { OrderIssueSources } from '../../../../lib/orders/issue-sources.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../../lib/orders/types.js';
 import { setStatus } from '../../../../lib/orders/writer.js';
@@ -444,9 +445,10 @@ describe('/api/orders routes', () => {
       ['PAN-1', { issue: 'PAN-1', open: true, parked: false }],
       ['PAN-2', { issue: 'PAN-2', open: true, parked: false }],
     ]);
-    const peekMerge = vi.fn((issue: string) => (issue === 'PAN-1' ? { state: 'merged' as const, number: 5 } : null));
+    let landing: BlockerLanding | null = { state: 'landed' };
+    const blockerLandings = async () => new Map(landing ? [['PAN-1', landing]] : []);
     const layer = makeOrdersRouteLayer({
-      stateRoot: () => root, issueLookup: issueLookup(states), hasPrd: () => true, spanning: { peekMerge },
+      stateRoot: () => root, issueLookup: issueLookup(states), hasPrd: () => true, spanning: { blockerLandings },
     });
     const bookId = '2026-07-18-merged';
     await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: bookId, name: 'Merged' }));
@@ -456,8 +458,18 @@ describe('/api/orders routes', () => {
 
     await expect(requestOrdersRoute(layer, `/api/orders/${bookId}`)).resolves.toMatchObject({
       status: 200,
-      body: { prerequisiteTerminal: { 'PAN-1': true } },
+      body: { prerequisiteTerminal: { 'PAN-1': true }, prerequisiteLandings: { 'PAN-1': { state: 'landed' } } },
     });
+
+    // PAN-8314: the landing says how far a prerequisite is that does not release yet, in the list too.
+    landing = { state: 'main-red' };
+    await expect(requestOrdersRoute(layer, '/api/orders')).resolves.toMatchObject({
+      body: { books: [{ prerequisiteTerminal: { 'PAN-1': false }, prerequisiteLandings: { 'PAN-1': { state: 'main-red' } } }] },
+    });
+    landing = null;
+    const { body } = await requestOrdersRoute(layer, `/api/orders/${bookId}`);
+    expect(body['prerequisiteTerminal']).toEqual({ 'PAN-1': false });
+    expect(body).not.toHaveProperty('prerequisiteLandings');
   });
 
   it('attempts no live backfill when a test injects issueLookup without backfillIssues', async () => {

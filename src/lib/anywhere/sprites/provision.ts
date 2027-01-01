@@ -30,6 +30,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { loadConfig, type RemoteConfig } from '../../config.js';
+import type { NetworkLane } from '../../network/network-call.js';
+import { askNpm, type NpmAnswer } from '../../npm-versions.js';
 import { packageRoot } from '../../paths.js';
 import type { ExecResult } from '../../remote/interface.js';
 import { shellQuote } from '../../remote/remote-tmux.js';
@@ -37,7 +39,7 @@ import { createSpritesApiClient, isSpritesAuthError, type SpriteExecResult, type
 import { SpriteTokenError } from '../../remote/sprites-token.js';
 import { configureClaudeCode, syncAllCredentials, type VmRun } from '../../remote/vm-setup.js';
 import { INSTALL_KIND_FILENAME } from '../../telemetry/install-kind.js';
-import { detached, INSTALL_POLL, parsePairingCredential, pollUntil } from '../fly/provision-shared.js';
+import { detached, INSTALL_POLL, notOnNpmRefusal, parsePairingCredential, pollUntil } from '../fly/provision-shared.js';
 import { parseVersionOutput } from '../ssh/target.js';
 
 export type SpriteMachineErrorCode =
@@ -102,6 +104,8 @@ export interface SpriteProvisionDeps {
   syncAllCredentials: (run: VmRun) => Promise<{ claude: boolean; github: boolean }>;
   configureClaudeCode: (run: VmRun) => Promise<void>;
   localVersion: () => Promise<string>;
+  /** What npm has; only `missing` refuses (PAN-8413). */
+  askNpm: (version: string, lane: NetworkLane) => Promise<NpmAnswer>;
   /** Milliseconds since the epoch. */
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -159,6 +163,7 @@ async function resolveDeps(overrides: Partial<SpriteProvisionDeps>): Promise<Spr
     syncAllCredentials: overrides.syncAllCredentials ?? syncAllCredentials,
     configureClaudeCode: overrides.configureClaudeCode ?? configureClaudeCode,
     localVersion: overrides.localVersion ?? readHomeVersion,
+    askNpm: overrides.askNpm ?? askNpm,
     now: overrides.now ?? Date.now,
     sleep: overrides.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
     newId: overrides.newId ?? randomUUID,
@@ -187,6 +192,13 @@ export async function provisionSprite(
   const deps = await resolveDeps(overrides);
   const suffix = deps.nameSuffix();
   const spriteName = `overdeck-sprite-${suffix}`;
+
+  // Before anything is created: the Sprite installs this machine's version from npm (PAN-8413).
+  const want = await deps.localVersion();
+  const answer = await deps.askNpm(want, 'foreground');
+  if (answer.state === 'missing') {
+    throw new SpriteMachineError('version-mismatch', notOnNpmRefusal(want, 'Sprite', deps.now() - answer.answeredAt), { home: want });
+  }
 
   // 1. Create with a public URL (D-4).
   let created: SpriteCreated;

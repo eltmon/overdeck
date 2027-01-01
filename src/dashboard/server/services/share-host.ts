@@ -20,7 +20,9 @@
  * keeps established peer connections.
  *
  * Prompts (PAN-4476): every view carries the hub's drafts and queue, and `sendPrompt` queues a
- * controller send through the live hub (D-1).
+ * controller send through the live hub (D-1). Prompts of guests wait at the approval gate
+ * (`shared-session-door.ts`, PAN-7885). A share ends when its record goes, and `endShare` ends its
+ * waiting prompts with it; a lost socket and a dashboard that stops end none.
  *
  * Control (PAN-4478): `command` and `sendPrompt` pass the data owner through `controlRefusal`; while a
  * viewer controls, everything except reclaim answers 409 `not_controller`. `set-controller` is
@@ -29,6 +31,9 @@
  * Timelapse shares (PAN-6708): a record's `scopeKind` picks the scope (`scopeOf`). `sendPrompt` on a
  * timelapse share answers 409 `not_supported_for_scope`, and a share service that answers 400 to a
  * timelapse room (a Worker older than PAN-6708) maps to 502 `share_service_outdated` (D20).
+ *
+ * A conversation behind a chat with a managed bot is never shared here (PAN-8198): a viewer would read past the limits of its bot.
+ * People come to such work through the bot itself (`managed-bots/rooms-membership.ts`).
  *
  * Plain async class with injected seams, like `directory-client.ts` (D-8). Nothing here logs.
  */
@@ -60,9 +65,12 @@ import {
   readShareUrl,
   type ShareUrlResult,
 } from '../../../lib/sharing/share-service.js';
+import { isManagedBotSession } from '../managed-bot-chat-fence.js';
 import { controlRefusal, type ControlRefusal } from '../sharing/controller.js';
 import { PeerHub, productionPeerHubDeps, type HostHub, type PeerHubContext } from '../sharing/peer-hub.js';
 import { productionTimelapsePeerHubDeps } from '../sharing/timelapse-share.js';
+import { approvalGate } from './approval-gate.js';
+import { endPromptsWithoutShare, endSharedPrompts, guestPromptGate, sharedSessionDoor } from './shared-session-door.js';
 
 export const PING_INTERVAL_MS = 30_000;
 export const PONG_TIMEOUT_MS = 75_000;
@@ -92,6 +100,15 @@ export interface ShareManagerDeps {
   records: { read: typeof readShareRecords; put: typeof putShareRecord; remove: typeof removeShareRecord };
   openSocket(url: string, headers: Record<string, string>): ShareSocket;
   now(): Date;
+  /** Whether the conversation belongs to a chat with a managed bot. */
+  isBotConversation(name: string): boolean;
+  /** The prompts of guests that wait for the owner (PAN-7885). */
+  prompts: {
+    /** Ends those of one share. */
+    end(shortCode: string): void;
+    /** Ends those of every share that is not in `codes`. */
+    endExcept(codes: ReadonlySet<string>): void;
+  };
   /** Builds the share's WebRTC hub (PAN-4474). Absent: no hub, signaling frames are ignored. */
   createHub?(ctx: PeerHubContext): HostHub;
   /** Reconnect backoff (D-2); tests pass [0]. Default SHARE_RECONNECT_DELAYS_MS. */
@@ -138,6 +155,10 @@ const REFUSAL_MESSAGES: Record<ControlRefusal, string> = {
   invalid_command: 'The host refused that action.',
 };
 const CLOSE_REPLACED = 4008;
+const BOT_CONVERSATION: CreateShareOutcome = {
+  kind: 'error', status: 409,
+  body: { error: 'managed_bot', message: 'This conversation belongs to a managed bot. Share the bot with named people instead.' },
+};
 
 function scopeKey(kind: string, id: string): string {
   return `${kind}\n${id}`;
@@ -220,6 +241,7 @@ export class ShareManager {
 
   async create(scope: ShareScope): Promise<CreateShareOutcome> {
     const key = scopeKey(scope.kind, shareScopeId(scope));
+    if (scope.kind === 'conversation' && this.deps.isBotConversation(scope.conversationId)) return BOT_CONVERSATION;
     const live = this.liveHostFor(key);
     if (live) return { kind: 'existing', view: viewOf(live.shortCode, live.record, live) };
     const pending = this.inFlight.get(key);
@@ -305,9 +327,13 @@ export class ShareManager {
   }
 
   private async forget(shortCode: string): Promise<{ status: 204 }> {
-    this.dropHost(shortCode, 'close');
-    await this.deps.records.remove(shortCode);
+    await this.endShare(shortCode, 'close');
     return { status: 204 };
+  }
+
+  /** The live hub of a share, for the approval of a prompt. */
+  hubOf(shortCode: string): HostHub | null {
+    return this.hosts.get(shortCode)?.hub ?? null;
   }
 
   /**
@@ -321,7 +347,11 @@ export class ShareManager {
     } catch {
       return [];
     }
-    const codes = Object.keys(records).filter((code) => !this.hosts.has(code));
+    // A share whose record went while its prompts were not ended, such as in a crash.
+    this.deps.prompts.endExcept(new Set(Object.keys(records)));
+    const codes = Object.entries(records)
+      .filter(([code, record]) => !this.hosts.has(code) && !(record.scopeKind !== 'timelapse' && this.deps.isBotConversation(record.scopeId)))
+      .map(([code]) => code);
     if (codes.length === 0) return [];
     let base: ShareUrlResult;
     try {
@@ -381,7 +411,7 @@ export class ShareManager {
       // A stale record for this conversation (D-3): end it best-effort, then forget it.
       this.dropHost(code, 'close');
       await this.deps.deleteRoom(base.url, code, record.hostToken).catch(() => undefined);
-      await this.deps.records.remove(code);
+      await this.endShare(code, 'close');
     }
 
     const created = await this.deps.createRoom(base.url, account.accessToken, scope);
@@ -464,8 +494,7 @@ export class ShareManager {
       const status = res.statusCode ?? 0;
       if (status === 404 || status === 401) {
         // The room is gone or its token is no longer valid.
-        this.dropHost(shortCode, 'terminate');
-        this.removeRecord(shortCode);
+        this.endInBackground(shortCode, 'terminate');
       } else {
         this.lose(host, 'terminate');
       }
@@ -473,8 +502,7 @@ export class ShareManager {
     socket.on('close', (code) => {
       if (!current()) return;
       if (code === CLOSE_ROOM_ENDED) {
-        this.dropHost(shortCode, 'none');
-        this.removeRecord(shortCode);
+        this.endInBackground(shortCode, 'none');
       } else if (code === CLOSE_REPLACED) {
         // Another host socket holds the room; retrying would replace it back (D-5).
         conn.done = true;
@@ -613,8 +641,21 @@ export class ShareManager {
     }
   }
 
-  private removeRecord(shortCode: string): void {
-    const removal = this.deps.records.remove(shortCode).catch(() => false);
+  /**
+   * The one way in which a share ends. The hub closes first, so a prompt that is still on its way to the gate is refused
+   * there. The waiting prompts end also when the record cannot be removed: nobody is in the room any more.
+   */
+  private async endShare(shortCode: string, how: 'close' | 'terminate' | 'none'): Promise<void> {
+    this.dropHost(shortCode, how);
+    try {
+      await this.deps.records.remove(shortCode);
+    } finally {
+      this.deps.prompts.end(shortCode);
+    }
+  }
+
+  private endInBackground(shortCode: string, how: 'terminate' | 'none'): void {
+    const removal = this.endShare(shortCode, how).catch(() => undefined);
     this.removals.add(removal);
     void removal.finally(() => this.removals.delete(removal));
   }
@@ -633,18 +674,23 @@ function productionDeps(): ShareManagerDeps {
     records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
     openSocket: defaultOpenSocket,
     now: () => new Date(),
+    isBotConversation: isManagedBotSession,
+    prompts: { end: endSharedPrompts, endExcept: endPromptsWithoutShare },
     createHub: (ctx) =>
       ctx.scope.kind === 'timelapse'
         ? new PeerHub(ctx, productionTimelapsePeerHubDeps(ctx.scope.targetId))
-        : new PeerHub(ctx, productionPeerHubDeps(ctx.scope.conversationId)),
+        : new PeerHub(ctx, productionPeerHubDeps(ctx.scope.conversationId, guestPromptGate(ctx.shortCode, ctx.scope.conversationId))),
   };
 }
 
 let manager: ShareManager | null = null;
 
-/** The process-wide manager, created on first use with production deps. */
+/** The process-wide manager, created on first use with production deps. Its door is there before any hub is. */
 export function getShareManager(): ShareManager {
-  manager ??= new ShareManager(productionDeps());
+  if (manager === null) {
+    approvalGate.register(sharedSessionDoor((code) => manager?.hubOf(code) ?? null));
+    manager = new ShareManager(productionDeps());
+  }
   return manager;
 }
 
