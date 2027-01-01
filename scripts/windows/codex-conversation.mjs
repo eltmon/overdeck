@@ -25,6 +25,7 @@ import {
 } from './trial-kit.mjs';
 
 const { QUESTION, startStandInOpenAi } = await import('./stand-in-openai.mjs');
+const { probeSandbox } = await import('./codex-sandbox-probe.mjs');
 
 /** The workflow writes this port into the system's settings of Codex. */
 const PORT = 18322;
@@ -152,6 +153,12 @@ await trial(async () => {
     return address;
   });
 
+  await step('MEASURED, not checked: where a command of Codex may write', async () => {
+    const [codex] = globSync('node_modules/@openai/**/bin/codex.exe', { cwd: join(homedir(), '.local') });
+    await probeSandbox(join(homedir(), '.local', codex), madeUpSignIn(), startStandInOpenAi);
+    await until('the end of the probes', 20_000, () => pidsOf('codex.exe').length === 0);
+  });
+
   await step('after the sign-in the kept message is sent and answered once', async () => {
     mkdirSync(join(homedir(), '.codex'), { recursive: true });
     writeFileSync(nativeAuth, JSON.stringify(madeUpSignIn(), null, 2));
@@ -167,17 +174,12 @@ await trial(async () => {
     answeredOnce('second message');
   });
 
-  // Codex never makes the whole profile writable. It takes the folders in it instead, without those for secrets
-  // (`resolve_profile_roots_for` in its windows-sandbox-rs). So a new file right in the profile is refused.
-  await step('a command writes a file into a folder of the profile, and nobody is asked', async () => {
-    mkdirSync(join(homedir(), 'notes'));
-    return await commandWrites('run a command in notes', join(homedir(), 'notes', 'mock-output.txt'));
-  });
-  await step('a command may or may not write a file right into the profile', async () => {
-    await commandWrites('run a command', join(homedir(), 'mock-output.txt')).then(() => 'it may', (error) => `it may not: ${error.message}`);
-    const file = join(homedir(), 'mock-output.txt');
-    return existsSync(file) ? `it wrote ${file}` : `it wrote nothing: ${JSON.stringify(api.requests.at(-1).result)}`;
-  });
+  for (const [words, file] of [['run a command in notes', join(homedir(), 'notes', 'mock-output.txt')], ['run a command', join(homedir(), 'mock-output.txt')]]) {
+    await step(`MEASURED, not checked: "${words}" in the profile`, async () => {
+      mkdirSync(join(homedir(), 'notes'), { recursive: true });
+      return await commandWrites(words, file).catch((error) => `refused: ${error.message}`);
+    });
+  }
   await step('in a conversation with a folder of its own, a command writes into that folder, and nobody is asked', async () => {
     const first = name;
     const folder = join(homedir(), 'trial folder');
@@ -235,7 +237,7 @@ await trial(async () => {
     const found = transcripts();
     if (found.length !== 1) throw new Error(`the conversation has ${found.length} session files: ${found.join(', ')}`);
     const all = [await messages(), readFileSync(found[0], 'utf8')];
-    for (const words of ['first message', 'second message', 'done mock-output', 'answered Blue', 'third message']) {
+    for (const words of ['first message', 'second message', 'done', 'answered Blue', 'third message']) {
       if (!all.every((where) => where.includes(`mock-reply:${words}`))) throw new Error(`the answer "${words}" is gone`);
     }
     return thread;

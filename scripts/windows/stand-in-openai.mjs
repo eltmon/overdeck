@@ -53,7 +53,7 @@ export function answerTo({ input = [] }) {
     const command = commandFor(folder ? `${folder}/mock-output.txt` : 'mock-output.txt');
     return {
       type: 'custom_tool_call', id: `ctc_${id}`, call_id: `call_run_${id}`, namespace: 'functions', name: 'exec',
-      input: `const r = await tools.exec_command({ cmd: ${JSON.stringify(command)} }); text(r.output);`,
+      input: `const r = await tools.exec_command(${JSON.stringify({ cmd: command, ...(said === 'run a command with more rights' && { sandbox_permissions: 'require_escalated', justification: 'May I write this file?' }) })}); text(r.output);`,
     };
   }
   return words(`mock-reply:${said}`);
