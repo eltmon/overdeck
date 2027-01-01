@@ -13,7 +13,7 @@ import { HARNESS_OPTIONS, type Harness, HarnessSelect, ModelSelect, pickerEffort
 import formStyles from '../shared/ModalForm.module.css';
 import { Boxes, Fact, Field, sentence } from './automation-form';
 import { plain, touchable } from './bot-text';
-import { useChatDrafts } from './chats-inbox';
+import { useChatDrafts } from './surfaces-drafts';
 import { BUTTON, LibraryPage, LibrarySection, LINK, More, PANEL, PlainText, PRIMARY, ROWS, SourceCards } from './library-parts';
 import { goToBots } from './managedBotChatsApi';
 import { useSettled } from './ManagedBotForm';

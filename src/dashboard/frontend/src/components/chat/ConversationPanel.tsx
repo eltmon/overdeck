@@ -76,6 +76,7 @@ import { ChatTieBar } from './chatTies/ChatTieBar';
 import { ExplainMatch } from '../Agents/directory/match-explain';
 import { TracePlaybooks } from '../Agents/directory/playbooks-trace';
 import { ControlsQueue } from '../Agents/directory/queue-controls';
+import { BotSessionNotice } from '../bots/BotSessionNotice';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -459,6 +460,7 @@ export function ConversationPanel({
       />
       {!embedded && (renderHeader ? renderHeader(header, about) : <ConversationHeader {...header} />)}
       {!embedded && <ConversationMachineBanner conversation={conversation} />}
+      {!embedded && <BotSessionNotice conversation={conversation.name} />}
       <PendingAgentRequestCards owner={{ kind: 'conversation', name: conversation.name }} />
 
       {/* "About this conversation" drawer — collapsible summary beneath the header */}

@@ -570,6 +570,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/managed-bots/items/:id/state",
   "/api/managed-bots/jobs/:id",
   "/api/managed-bots/jobs/:id/stop",
+  "/api/managed-bots/habits",
+  "/api/managed-bots/layout",
   "/api/managed-bots/memory/:id",
   "/api/managed-bots/memory/:id/change",
   "/api/managed-bots/rooms",

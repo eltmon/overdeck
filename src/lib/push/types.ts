@@ -66,9 +66,9 @@ export interface PushSentRecord {
   ts: string;
   kind: NeedsYouKind;
   category: NeedsYouCategory;
-  /** The notification tag: `auq:…`, `plan:…`, `perm:…`, `msg:…`, `journal:…`, `dead:…`, `summary`, `test`. */
+  /** The notification tag: `auq:…`, `plan:…`, `perm:…`, `msg:…`, `bot:…`, `journal:…`, `dead:…`, `summary`, `test`. */
   key: string;
-  /** `agent:<id>`, `conv:<name>` or `to-approve`; null for edge, summary and test pushes. */
+  /** `agent:<id>`, `conv:<name>`, `to-approve` or `managed-bots`; null for edge, summary and test pushes. */
   subject: string | null;
   title: string;
   issueId: string | null;

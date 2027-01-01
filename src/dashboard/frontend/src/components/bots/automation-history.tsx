@@ -18,7 +18,9 @@ import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { Fact, RuleForm, RulePreview } from './automation-form';
 import { touchable } from './chats-thread';
-import { goToBots, useBotsAddress } from './managedBotChatsApi';
+import { type BotsTarget, goToBots, useBotsAddress } from './managedBotChatsApi';
+import { useWhyNotReady } from './managedBotSurfacesApi';
+import { useKept } from './surfaces-back';
 import { changeManagedBotRule, MANAGED_BOT_RULES_QUERY_KEY, useManagedBotRule, useManagedBotRules } from './managedBotRulesApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY, type ManagedBotAnswer } from './managedBotsApi';
 
@@ -54,6 +56,10 @@ function subjectText({ event, actor, ref, branch, head }: NonNullable<ManagedBot
   const about = ref === null ? null : `${plain(ref)}${head === null ? '' : ` at commit ${head.slice(0, 7)}`}`;
   return [`Because ${managedBotRuleEventText(event)}`, actor && `by ${plain(actor)}`, about && `about ${about}`, branch && `on ${plain(branch)}`].filter(Boolean).join(', ');
 }
+
+/** The rules of the page a person is on: of all bots, or of one (PAN-8200). */
+const rulesHere = ({ bot, view }: ReturnType<typeof useBotsAddress>): BotsTarget => (bot !== null && view === 'automations' ? { bot, view } : { view: 'rules' });
+const NO_IDS: readonly string[] = [];
 
 /** Sends a change, unless another one is still on its way. True when it was made. */
 type Run = (change: () => Promise<ManagedBotAnswer<unknown>>, done: string) => Promise<boolean>;
@@ -93,7 +99,9 @@ function RuleDetail({ detail, isStale, onRun }: { detail: ManagedBotRuleDetail; 
   const { id, version, state, trigger } = rule;
   const name = plain(rule.name);
   const isOn = state === 'enabled';
-  const button = (label: string, act: () => void, style = BUTTON) => <button type="button" className={style} aria-label={`${label}: ${name}`} onClick={act}>{label}</button>;
+  const here = rulesHere(useBotsAddress());
+  const notReady = useWhyNotReady(rule.botId);
+  const button = (label: string, act: () => void, style = BUTTON, isOff = false) => <button type="button" className={style} aria-label={`${label}: ${name}`} disabled={isOff} onClick={act}>{label}</button>;
 
   async function remove() {
     const yes = await confirm({ title: `Remove “${name}”?`, message: 'It starts nothing any more. A run that has begun goes on, and its chat stays.', confirmLabel: 'Remove the rule', cancelLabel: 'Keep it', variant: 'destructive' });
@@ -109,11 +117,12 @@ function RuleDetail({ detail, isStale, onRun }: { detail: ManagedBotRuleDetail; 
       <div className="mt-3 flex flex-wrap gap-2">
         {/* What is on the screen may be old, and a yes is for what somebody read. */}
         {!isOn && mayConfirm && preview.digest !== null && !isStale && button('Confirm and switch on', () => void onRun(() => changeManagedBotRule(id, { action: 'enable', version, digest: preview.digest! }), `“${name}” is on.`), PRIMARY)}
-        {isOn && button('Run now', () => void onRun(() => changeManagedBotRule(id, { action: 'run', version }), 'It runs now.'))}
+        {isOn && button('Run now', () => void onRun(() => changeManagedBotRule(id, { action: 'run', version }), 'It runs now.'), BUTTON, notReady !== null)}
         {isOn && button('Pause', () => void onRun(() => changeManagedBotRule(id, { action: 'pause', version }), `“${name}” is paused. A run that has begun goes on${rule.destination.kind === 'room' ? ', but its answer stays in its chat here' : ''}.`))}
-        {button('Edit', () => goToBots({ view: 'rules', rule: id }))}
+        {button('Edit', () => goToBots({ ...here, rule: id }))}
         {button('Remove', () => void remove())}
       </div>
+      {isOn && notReady && <p className={`mt-2 ${HINT}`}>{notReady} It can run after that.</p>}
       <h4 className="mt-4 text-sm font-medium text-foreground">Runs</h4>
       {runs.length === 0
         ? <p className="text-sm text-muted-foreground">It has not run yet.</p>
@@ -162,8 +171,8 @@ function RuleRow({ rule, isOperator, isOpen, onToggle, onRun }: { rule: ManagedB
 }
 
 /** The form of the address. An edit waits for the rule as it is now. */
-function RulePage({ ruleId, bots, onSaved }: { ruleId: string; bots: readonly ManagedBotEntry[] | null; onSaved: (rule: ManagedBotRule) => void }) {
-  const close = () => goToBots({ view: 'rules' });
+function RulePage({ ruleId, bots, here, onSaved }: { ruleId: string; bots: readonly ManagedBotEntry[] | null; here: BotsTarget; onSaved: (rule: ManagedBotRule) => void }) {
+  const close = () => goToBots(here);
   const isNew = ruleId === 'new';
   return (
     <main data-testid="bot-rule-form" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
@@ -184,18 +193,21 @@ function EditRule({ ruleId, ...form }: { ruleId: string; bots: readonly ManagedB
 
 const useBotList = () => useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: 5000, retry: false, networkMode: 'always' });
 
-export function HistoryManagedBotAutomation() {
+/** `botId`: only the rules of this bot, on its own page. */
+export function HistoryManagedBotAutomation({ botId = null }: { botId?: string | null }) {
   const queryClient = useQueryClient();
-  const { rule: address } = useBotsAddress();
+  const location = useBotsAddress();
+  const { rule: address } = location;
+  const here = rulesHere(location);
   const rules = useManagedBotRules();
   const directory = useBotList();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
+  const [openIds, setOpenIds] = useKept('rules/open', NO_IDS);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const isBusy = useRef(false);
   const isOperator = directory.data?.mayManage === true;
-  const bots = directory.data ? directory.data.bots.filter((bot): bot is ManagedBotEntry => bot.kind === 'managed') : directory.isError ? [] : null;
+  const bots = directory.data ? directory.data.bots.filter((bot): bot is ManagedBotEntry => bot.kind === 'managed' && (botId === null || bot.id === botId)) : directory.isError ? [] : null;
 
   // The button that led here, or the form, is gone with its page.
   useEffect(() => { if (address === null) headingRef.current?.focus(); }, [address]);
@@ -222,13 +234,13 @@ export function HistoryManagedBotAutomation() {
     void queryClient.invalidateQueries({ queryKey: MANAGED_BOT_RULES_QUERY_KEY });
     setError(null);
     setNotice(`“${plain(name)}” is saved as a draft. ${isOperator ? 'Read what it would do, then switch it on.' : 'The operator has to switch it on.'}`);
-    setOpenIds((ids) => new Set([...ids, id]));
-    goToBots({ view: 'rules' }, { replace: true });
+    setOpenIds((ids) => [...ids, id]);
+    goToBots(here, { replace: true });
   }
 
-  if (address !== null) return <RulePage key={address} ruleId={address} bots={bots} onSaved={saved} />;
+  if (address !== null) return <RulePage key={address} ruleId={address} bots={bots} here={here} onSaved={saved} />;
 
-  const shown = [...(rules.data ?? [])].sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
+  const shown = (rules.data ?? []).filter((rule) => botId === null || rule.botId === botId).sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
   return (
     <main data-testid="bot-rules" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({})}>Back to Bots</button>
@@ -245,15 +257,15 @@ export function HistoryManagedBotAutomation() {
           </p>
         )}
       </div>
-      <button type="button" className={`${BUTTON} mt-3`} onClick={() => goToBots({ view: 'rules', rule: 'new' })}>New rule</button>
+      <button type="button" className={`${BUTTON} mt-3`} onClick={() => goToBots({ ...here, rule: 'new' })}>New rule</button>
       {rules.isPending && <p className="mt-4 text-sm text-muted-foreground">Loading the rules…</p>}
       {rules.data && shown.length === 0 && <p className="mt-4 text-sm text-muted-foreground">No rules yet. Make one to give a bot work every morning, or when checks fail.</p>}
       {shown.length > 0 && (
         <ul aria-label="Rules" className="mt-4 divide-y divide-border rounded-lg border border-border">
           {shown.map((rule) => (
             <RuleRow
-              key={rule.id} rule={rule} isOperator={isOperator} onRun={onRun} isOpen={openIds.has(rule.id)}
-              onToggle={() => setOpenIds((ids) => new Set(ids.has(rule.id) ? [...ids].filter((id) => id !== rule.id) : [...ids, rule.id]))}
+              key={rule.id} rule={rule} isOperator={isOperator} onRun={onRun} isOpen={openIds.includes(rule.id)}
+              onToggle={() => setOpenIds((ids) => (ids.includes(rule.id) ? ids.filter((id) => id !== rule.id) : [...ids, rule.id]))}
             />
           ))}
         </ul>

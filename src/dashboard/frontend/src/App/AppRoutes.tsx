@@ -285,7 +285,7 @@ export function AppRoutes({
         </div>
       )}
       {activeTab === 'bots' && (
-        <div className="h-full w-full overflow-auto">
+        <div className="h-full w-full overflow-hidden">
           <BotsPage />
         </div>
       )}

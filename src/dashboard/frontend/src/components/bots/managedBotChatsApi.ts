@@ -5,10 +5,14 @@
  * sent again to the same chat is the same message.
  */
 import { useSyncExternalStore } from 'react';
+import { create } from 'zustand';
 import type { ManagedBotAdoptionPreview, ManagedBotChatAction, ManagedBotChatFile, ManagedBotChatMember, ManagedBotChatMessage, ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { answerOf, type ManagedBotAnswer, UNREACHABLE, unreachable } from './managedBotsApi';
+import { isPhonePage } from '../../lib/phonePage';
+import { pushPhonePath, replacePhonePath } from '../mobile/phoneHistory';
+import { stateForVisit } from './surfaces-back';
 
 export const MANAGED_BOT_CHATS_QUERY_KEY = ['managed-bot-chats'] as const;
 
@@ -110,10 +114,27 @@ export const previewManagedBotAdoption = (botId: string, conversation: string) =
 export const adoptConversation = (botId: string, preview: Pick<ManagedBotAdoptionPreview, 'conversation' | 'token'>) =>
   post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats/adopt`, 'chat', { conversation: preview.conversation, token: preview.token, kind: 'home' });
 
-/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `view=apps` the accounts that were connected for it, with `chat` for the one to go back to (PAN-8197), `view=upkeep` what it may spend and how it keeps itself in order (PAN-8193), `view=people` who may use it and which bots it may ask, `/bots?view=rooms` the rooms, with `room=<id>` and `host=<computer>` for one (PAN-8198), `/bots?view=items` what the bots promised to do, `/bots?view=approvals` the steps that wait for the operator (PAN-8190), `/bots?view=rules` what gives them work by itself, with `rule=new` or `rule=<id>` for the form (PAN-8192), `/bots?view=accounts` the accounts they answer in, with `route` for the form (PAN-8194) and `messenger=new` or `messenger=<provider>:<id>` for a bot of Telegram or Discord (PAN-8195), `/bots?send=<address>` sends an issue or a pull request to a bot (PAN-8191), and `/bots?view=library` are the ready-made jobs, with `job=<id>` for one, `view=import` takes over a bot from another tool, and `view=job` with a bot is where that bot comes from (PAN-8199). `replace`: Back does not come here again. */
-export function goToBots(params: { bot?: string; chat?: string; save?: string; send?: string; view?: 'memory' | 'apps' | 'upkeep' | 'people' | 'rooms' | 'items' | 'approvals' | 'rules' | 'accounts' | 'library' | 'import' | 'job'; job?: string; room?: string; host?: string; rule?: string; route?: string; account?: string; messenger?: string }, { replace = false } = {}): void {
-  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined)).toString();
-  window.history[replace ? 'replaceState' : 'pushState']({ tab: 'bots' }, '', `/bots${query === '' ? '' : `?${query}`}`);
+const ADDRESS_FIELDS = ['bot', 'chat', 'host', 'room', 'item', 'work', 'step', 'client', 'view', 'save', 'send', 'rule', 'route', 'account', 'messenger', 'job'] as const;
+type BotsView = 'home' | 'work' | 'activity' | 'automations' | 'memory' | 'apps' | 'upkeep' | 'people' | 'rooms' | 'new-room' | 'items' | 'approvals' | 'rules' | 'accounts' | 'library' | 'import' | 'job' | 'create' | 'connect' | 'manage';
+export type BotsTarget = { [Field in Exclude<(typeof ADDRESS_FIELDS)[number], 'view'>]?: string } & { view?: BotsView };
+
+/** `/bots?bot=<id>&chat=<id>`. `view=home`, `work` (with `work` or `item` for one job), `activity` and `automations` are the other pages of a bot (PAN-8200). `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `view=apps` the accounts that were connected for it, with `chat` for the one to go back to (PAN-8197), `view=upkeep` what it may spend and how it keeps itself in order (PAN-8193), `view=people` who may use it and which bots it may ask, `/bots?view=rooms` the rooms, with `room=<id>` and `host=<computer>` for one (PAN-8198), `/bots?view=items` what the bots promised to do, `/bots?view=approvals` the steps that wait for the operator (PAN-8190), `/bots?view=rules` what gives them work by itself, with `rule=new` or `rule=<id>` for the form (PAN-8192), `/bots?view=accounts` the accounts they answer in, with `route` for the form (PAN-8194) and `messenger=new` or `messenger=<provider>:<id>` for a bot of Telegram or Discord (PAN-8195), `/bots?send=<address>` sends an issue or a pull request to a bot (PAN-8191), and `/bots?view=library` are the ready-made jobs, with `job=<id>` for one, `view=import` takes over a bot from another tool, and `view=job` with a bot is where that bot comes from (PAN-8199). `replace`: Back does not come here again. `host` is the computer of the bot or the room, `view=items&item=` one item, `view=approvals&step=` one step that waits, or what became of it, and `client=` a bot that was connected (PAN-8200). `view=manage` is the page without any of them, which a phone opens from the list. */
+export const botsPath = (target: BotsTarget): string => {
+  const query = new URLSearchParams(Object.entries(target).filter(([, value]) => value !== undefined)).toString();
+  return `/bots${query === '' ? '' : `?${query}`}`;
+};
+
+/** The same page in the phone shell, which has its own history for each tab and machine. */
+export const phoneBotsPath = (path: string): string => `/m${path}`;
+
+/** How often somebody asked for the address that was open already. Its page is there, and it opens again what was closed on it. */
+export const useAskedAgain = create<{ times: number }>(() => ({ times: 0 }));
+
+export function goToBots(target: BotsTarget, { replace = false } = {}): void {
+  const path = isPhonePage() ? phoneBotsPath(botsPath(target)) : botsPath(target);
+  if (path === `${window.location.pathname}${window.location.search}`) useAskedAgain.setState(({ times }) => ({ times: times + 1 }));
+  if (isPhonePage()) return (replace ? replacePhonePath : pushPhonePath)(phoneBotsPath(botsPath(target)));
+  window.history[replace ? 'replaceState' : 'pushState'](stateForVisit(replace), '', botsPath(target));
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
@@ -122,7 +143,10 @@ function subscribe(changed: () => void): () => void {
   return () => window.removeEventListener('popstate', changed);
 }
 
-export function useBotsAddress(): { bot: string | null; chat: string | null; save: string | null; send: string | null; view: string | null; room: string | null; host: string | null; rule: string | null; route: string | null; account: string | null; messenger: string | null; job: string | null } {
+/** A bot can also be named with its computer, as `bot=<host>/<id>`. */
+export function useBotsAddress(): Record<(typeof ADDRESS_FIELDS)[number], string | null> {
   const params = new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
-  return { bot: params.get('bot'), chat: params.get('chat'), save: params.get('save'), send: params.get('send'), view: params.get('view'), room: params.get('room'), host: params.get('host'), rule: params.get('rule'), route: params.get('route'), account: params.get('account'), messenger: params.get('messenger'), job: params.get('job') };
+  const address = Object.fromEntries(ADDRESS_FIELDS.map((field) => [field, params.get(field)])) as Record<(typeof ADDRESS_FIELDS)[number], string | null>;
+  const [host, id] = address.bot?.split('/') ?? [];
+  return id === undefined ? address : { ...address, bot: id, host: address.host ?? host ?? null };
 }

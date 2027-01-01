@@ -22,7 +22,7 @@ import { afterNo, StepDetails, stepName } from './apps-step';
 import { plain } from './bot-text';
 import { appWords } from './managedBotAppsApi';
 import { goToBots } from './managedBotChatsApi';
-import { addGrant, decideEffect, MANAGED_BOT_AUTHORITY_QUERY_KEY, revokeGrant, useManagedBotAuthority } from './managedBotAuthorityApi';
+import { addGrant, type AuthorityFailure, decideEffect, MANAGED_BOT_AUTHORITY_QUERY_KEY, revokeGrant, useManagedBotAuthority, useMayDecide } from './managedBotAuthorityApi';
 
 export { plain };
 
@@ -45,6 +45,9 @@ const STATUS_TEXT: Record<ManagedBotEffectStatus, string> = {
   revoked: 'The access behind it was taken away.',
   changed: 'The target has changed since the bot asked.',
 };
+
+/** These came from a decision. The others ended the step without one. */
+const DECIDED: ReadonlySet<ManagedBotEffectStatus> = new Set(['running', 'done', 'failed', 'unknown', 'denied']);
 
 const RECEIPT_TEXT: Record<string, (who: string, bot: string, step: string) => string> = {
   'request:filed': (who, bot) => `${who} asked ${bot} for work.`,
@@ -71,7 +74,7 @@ const RECEIPT_TEXT: Record<string, (who: string, bot: string, step: string) => s
   'effect:changed': (_who, bot, step) => `${step} of ${bot} was stopped, because its target had changed.`,
 };
 
-function receiptText(receipt: ManagedBotReceipt, bot: string): string {
+export function receiptText(receipt: ManagedBotReceipt, bot: string): string {
   const who = receipt.principal.kind === 'operator' ? 'You' : nameOf(receipt.principal);
   const [, kind, access] = /^app\.(google|composio|host) (.+)$/.exec(receipt.action ?? '') ?? [];
   const step = kind && access ? appWords(kind, access).title : !receipt.action || receipt.action === 'other' ? 'an unknown step' : receipt.action;
@@ -82,6 +85,13 @@ function accessText({ grant, principal }: ManagedBotWaitingEffect): string {
   if (principal.kind === 'operator') return 'Your own request';
   if (!grant) return 'The access behind it has ended';
   return `You let them ask on ${when(grant.createdAt)}${grant.expiresAt ? `, until ${when(grant.expiresAt)}` : ''}`;
+}
+
+/** Why a decision did not count, and how things stand now. `now` is the list as it was read afterwards, or null when that failed too. */
+function whyNot(step: string, effectId: string, { code, error, effect }: AuthorityFailure, now: ManagedBotAuthorityOverview | null): string {
+  if (effect) return DECIDED.has(effect.status) ? `${step} was decided before, here or on another device. Your decision changed nothing. ${STATUS_TEXT[effect.status]}` : `${step} was not run. ${STATUS_TEXT[effect.status]} If it is still needed, the bot has to ask again.`;
+  if (code !== 'unreachable' || !now) return error;
+  return now.waiting.some((entry) => entry.effect.id === effectId) ? `No answer came, and ${step} still waits. Decide again.` : `No answer came to your decision. ${outcomeOf(effectId, now)}`;
 }
 
 function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitingEffect; busy: boolean; onDecide: (decision: 'approve' | 'deny') => void; onRevoke: (grant: ManagedBotGrant) => void }) {
@@ -101,10 +111,10 @@ function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitin
   ];
   // Not `disabled` while a change runs: that would drop the keyboard focus.
   const button = (label: string, name: string, run: () => void, className = formStyles.button) => (
-    <button type="button" className={className} aria-label={name} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>{label}</button>
+    <button type="button" className={`${className} aria-disabled:opacity-60`} aria-label={name} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>{label}</button>
   );
   return (
-    <li data-testid="managed-bot-step" className="px-4 py-3">
+    <li data-testid="managed-bot-step" data-step={effect.id} tabIndex={-1} className="px-4 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
       <p className="text-sm text-foreground"><span className="font-medium">{bot}</span> asks to do one step</p>
       <dl className="mt-2 grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         {facts.map(([term, value]) => (
@@ -183,7 +193,7 @@ function GrantForm({ principal, bot, onClose, onSaved }: { principal: ManagedBot
   );
 }
 
-function grantText(grant: ManagedBotGrant): string {
+export function grantText(grant: ManagedBotGrant): string {
   return [
     grant.rights.includes('reply') ? 'the bot may answer them by itself' : 'each answer needs your approval',
     grant.projects === null ? "all the bot's projects" : grant.projects.length === 0 ? 'no projects' : grant.projects.join(', '),
@@ -191,17 +201,25 @@ function grantText(grant: ManagedBotGrant): string {
   ].join(' · ');
 }
 
-function List({ title, children }: { title: string; children: ReactNode }) {
+function List({ title, note = null, children }: { title: string; note?: string | null; children: ReactNode }) {
   return (
     <>
       <h3 className="mt-4 text-sm font-medium text-foreground">{title}</h3>
+      {note && <p role="status" data-testid="managed-bot-steps-note" className="mt-1 text-sm text-muted-foreground">{note}</p>}
       <ul aria-label={title} className="mt-2 divide-y divide-border rounded-lg border border-border">{children}</ul>
     </>
   );
 }
 
-/** `takeFocus`: the person came from a chat or an item to decide about a step. */
-export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: boolean }) {
+/** What became of a step that does not wait any more, from its newest receipt. */
+function outcomeOf(effectId: string, { receipts, bots }: ManagedBotAuthorityOverview): string {
+  const receipt = receipts.find((entry) => entry.effectId === effectId);
+  const bot = receipt && bots.find(({ id }) => id === receipt.botId)?.name;
+  return receipt ? `This step does not wait for you any more. ${receiptText(receipt, bot ?? 'a bot that is gone')}` : 'This step does not wait for you any more, and it is not in the newest part of the record.';
+}
+
+/** `takeFocus`: the person came from a chat or an item to decide about a step. `step`: which one. */
+export function ReviewManagedBotAuthority({ takeFocus = false, step: named = null }: { takeFocus?: boolean; step?: string | null }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -212,10 +230,14 @@ export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: b
   const [letting, setLetting] = useState<{ principal: ManagedBotPrincipal; botId: string } | null>(null);
 
   const { data } = authority;
+  const mayDecide = useMayDecide(authority);
   const isReady = data != null;
   useEffect(() => {
-    if (takeFocus && isReady) headingRef.current?.focus();
-  }, [takeFocus, isReady]);
+    if (!takeFocus || !isReady) return;
+    const card = named === null ? null : document.querySelector<HTMLElement>(`[data-step="${CSS.escape(named)}"]`);
+    card?.scrollIntoView?.({ block: 'nearest' });
+    (card ?? headingRef.current)?.focus({ preventScroll: card !== null });
+  }, [takeFocus, isReady, named]);
   if (data === null) return null;
   const nameOfBot = (id: string): string => data?.bots.find((bot) => bot.id === id)?.name ?? 'a bot that is gone';
   /** The row that held the focus is often gone afterwards. */
@@ -237,9 +259,9 @@ export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: b
       const told = principal.kind === 'operator' ? '' : ` ${nameOf(principal)} sees only that a step was not allowed.`;
       return settle(decision === 'deny' ? [`You denied ${step}.${told}`, afterNo(entry)].filter(Boolean).join(' ') : `You approved ${step}. ${STATUS_TEXT[result.value.status]}`);
     }
-    const { failure } = result;
-    setError(failure.effect ? `${step} was not run. ${STATUS_TEXT[failure.effect.status]} If it is still needed, the bot has to ask again.` : failure.error);
     await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_AUTHORITY_QUERY_KEY });
+    const read = queryClient.getQueryState<ManagedBotAuthorityOverview>(MANAGED_BOT_AUTHORITY_QUERY_KEY);
+    setError(whyNot(step, effect.id, result.failure, read?.status === 'success' ? read.data ?? null : null));
   }
 
   async function revoke(grant: ManagedBotGrant) {
@@ -285,10 +307,11 @@ export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: b
       {authority.isPending && <p className="mt-2 text-sm text-muted-foreground">Loading requests…</p>}
       {data && (
         <>
+          {named !== null && notice === '' && error === null && !data.waiting.some(({ effect }) => effect.id === named) && <p role="status" data-testid="managed-bot-step-outcome" className="mt-2 text-sm text-foreground">{outcomeOf(named, data)}</p>}
           {data.waiting.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nothing waits for you.</p> : (
-            <List title="Waiting for you">
+            <List title="Waiting for you" note={mayDecide ? null : authority.isError ? 'You can decide when Overdeck answers again. Nothing is sent later.' : 'Looking whether these still wait…'}>
               {data.waiting.map((entry) => (
-                <StepCard key={entry.effect.id} entry={entry} busy={busy} onDecide={(decision) => void decide(entry, decision)} onRevoke={(grant) => void revoke(grant)} />
+                <StepCard key={entry.effect.id} entry={entry} busy={busy || !mayDecide} onDecide={(decision) => void decide(entry, decision)} onRevoke={(grant) => void revoke(grant)} />
               ))}
             </List>
           )}
