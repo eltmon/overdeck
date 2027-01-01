@@ -339,7 +339,7 @@ Each change of `v0.104.1..8aa501a8786`, and whether the page needs words for it 
 | PAN-8212 Waiting line, PAN-8213 One writer | no: local; PAN-8213 gives agents fewer keys | P7 | `src/lib/fleet/queue-admit.ts`, `src/lib/fleet/owner-restrict.ts` |
 | PAN-8315 First screen | no: "I need help" is answered on this computer | P7 | `src/dashboard/frontend/src/components/home/simple/callForHelp.ts` |
 | PAN-8321 Google button | no: loads the program of Google from GitHub and sends no data of yours; the sign-in is with the provider of P9 | P9 | `src/lib/managed-tools/pins.ts`, `src/lib/antigravity-auth.ts` |
-| PAN-8316 Which account do you have | no: not merged on 2027-01-01, so nothing of it is on `main`; it gets a new answer after its merge | none | every new conversation still takes the default model: `src/lib/config-yaml/defaults.ts` `defaultConversationModel` |
+| PAN-8316 Which account do you have | no: merged on 2027-01-01; the message goes to the provider of the account that you choose, and the new telemetry values are names of routes | P9, P96, P97 | `src/lib/overdeck/start-account.ts`, `src/dashboard/server/routes/start-account.ts`, `packages/contracts/src/telemetry.ts` |
 | PAN-7650 Embedding package at first use | no: gets a program package from npm at the first local search of documentation and sends no data of yours | none | `src/lib/docs/transformers-package.ts`, `src/lib/managed-tools/npm.ts` |
 | PAN-8413 Versions on npm | no: asks npm for the versions of Overdeck and sends no data of yours | none | `src/lib/npm-versions.ts` |
 | PAN-7821, PAN-8248, PAN-8332, PAN-8390, PAN-8411 | no: no new receiver | none | `src/lib/dashboard-restart-notice.ts` |
