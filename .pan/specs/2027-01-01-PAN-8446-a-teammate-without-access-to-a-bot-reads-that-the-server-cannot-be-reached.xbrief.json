@@ -4,17 +4,17 @@
     "created": "2027-01-01T21:55:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8446: A teammate without access to a bot reads that the server cannot be reached",
-    "updated": "2027-01-01T22:00:31.256Z"
+    "updated": "2027-01-01T22:01:02.634Z"
   },
   "plan": {
     "id": "pan-8446",
     "title": "A teammate without access to a bot reads that the server cannot be reached",
-    "status": "proposed",
+    "status": "running",
     "uid": "92782896-b50a-4d4e-9ab7-9894af2a670f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T21:55:49Z",
-    "updated": "2027-01-01T22:00:31.256Z",
+    "updated": "2027-01-01T22:01:02.634Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8446",
@@ -178,5 +178,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
