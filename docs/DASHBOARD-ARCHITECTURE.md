@@ -3324,7 +3324,9 @@ stops and starts a server and compares every position.
   Under the text it says "Goes out when Overdeck is back, in a few seconds"
   (`restarting`) or "Goes out when the connection is back" (every other phase but
   `live`, where it reads "Sending…" while it waits its turn). **Cancel** is its
-  only button. A `/pan` command is not held: it shows "Can't reach the
+  only button. An issue's message box has no timeline, so `IssueMessageDock`
+  draws the same row above the box. A cancelled message is not red; only a
+  message that failed is. A `/pan` command is not held: it shows "Can't reach the
   Overdeck server — commands need a live connection" and keeps the draft. Held
   messages live in the in-memory composer store, so a full page reload drops
   them; drafts already persist in localStorage.

@@ -169,6 +169,26 @@ describe('MessagesTimeline — search', () => {
     expect(retry).toHaveBeenCalledWith('cancelled', 'never mind');
   });
 
+  it('shows a cancelled message without red, with Resend, Copy and Discard (PAN-8450)', () => {
+    const { container } = render(<MessagesTimeline messages={[]} workLog={[]} streaming={false}
+      failedMessages={[{ id: 'cancelled', text: 'never mind', kind: 'prompt', createdAt: '', code: 'cancelled', retryable: true }]} />);
+    expect(container.querySelector('[class*="failedMessageBubble"], [class*="failedMessageLabel"]')).toBeNull();
+    expect(screen.getByText('Cancelled').className).toContain('waitingMessageStatus');
+    for (const name of ['Resend', 'Copy', 'Discard']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['failed', {}, 'Failed to send'],
+    ['was not delivered', { code: 'not-delivered' }, 'Not delivered — resend'],
+    ['is not confirmed', { deliveryUnknown: true }, 'Delivery not confirmed'],
+  ])('keeps a message that %s red, with Copy and Discard (PAN-8450)', (_name, state, label) => {
+    const { container } = render(<MessagesTimeline messages={[]} workLog={[]} streaming={false}
+      failedMessages={[{ id: 'red', text: 'lost ping', kind: 'prompt', createdAt: '', retryable: true, ...state }]} />);
+    expect(container.querySelector('[class*="failedMessageBubble"]')).toHaveTextContent('lost ping');
+    expect(screen.getByText(label).className).toContain('failedMessageLabel');
+    for (const name of ['Copy', 'Discard']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+  });
+
   const heldEntry = (id: string, text: string, createdAt = '2027-01-01T10:00:00.000Z') => (
     { id, text, kind: 'prompt' as const, createdAt, clientMessageId: `client-${id}`, retryable: true, heldOffline: true }
   );
