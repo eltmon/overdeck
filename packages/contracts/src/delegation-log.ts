@@ -32,7 +32,7 @@ export interface DelegationCandidate {
 export type DelegationSelectionKind = "override" | "matched" | "policy"
 
 /** `by-description`: the caller named the target and required no capability, so nothing was matched. */
-export type DelegationMatchRule = "named-target" | "only-match" | "policy-preference" | "lowest-id" | "by-description" | "operator-exception"
+export type DelegationMatchRule = "named-target" | "only-match" | "policy-preference" | "playbook-preference" | "lowest-id" | "by-description" | "operator-exception"
 
 /** The decision about a target at the time it was made (PAN-8208). It is kept as it was, whatever the tags or the policy say later. */
 export interface DelegationMatch {
@@ -74,6 +74,15 @@ export interface DelegationWrite {
   readonly owner: { readonly id: string; readonly label: string } | null
   /** The revision of the ownership. Another one voids what was allowed under this one. */
   readonly revision: number
+}
+
+/** The run of a playbook that a delegation is a step of (PAN-8214). */
+export interface DelegationPlaybook {
+  readonly id: string
+  /** The version that the run keeps, also after an edit of the playbook. */
+  readonly revision: number
+  readonly run: string
+  readonly step: string
 }
 
 export interface DelegationSelection {
@@ -159,7 +168,7 @@ export interface DelegationLogRecord {
   readonly targetModel: string | null
   readonly capabilities: readonly string[]
   readonly selection: DelegationSelection
-  readonly playbook: { readonly id: string; readonly step: string | null } | null
+  readonly playbook: DelegationPlaybook | null
   readonly workerId: string | null
   /** The start of the task without secrets. */
   readonly summary: string

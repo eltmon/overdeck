@@ -683,6 +683,13 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/plan-usage`
 - `/api/plan-usage/refresh`
 - `/api/plan-usage/tightest`
+- `/api/playbooks`
+- `/api/playbooks/preview`
+- `/api/playbooks/runs`
+- `/api/playbooks/runs/:id`
+- `/api/playbooks/runs/:id/cancel`
+- `/api/playbooks/runs/:id/retry`
+- `/api/playbooks/runs/:id/wait`
 - `/api/projects/:projectKey/acceptance`
 - `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence`
 - `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up`
@@ -890,6 +897,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `plan-homes`
 - `plan-usage`
 - `planning`
+- `playbooks`
 - `prereqs`
 - `prerequisites`
 - `project-mappings`
@@ -1083,6 +1091,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `list_order_book_candidates`
 - `list_order_books`
 - `list_pending_input`
+- `list_playbooks`
 - `list_pull_request_watches`
 - `list_scheduled`
 - `list_skill_packs`
@@ -1091,8 +1100,11 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `memory_add`
 - `memory_search`
 - `pause_my_rule`
+- `playbook_control`
+- `playbook_wait`
 - `prepare_chat_message`
 - `preview_order_book_brief`
+- `preview_playbook`
 - `preview_skill_pack`
 - `propose_rule`
 - `read_bot_skill`
@@ -1118,6 +1130,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `start_conversation`
 - `start_issue`
 - `start_order_book`
+- `start_playbook`
 - `start_worker`
 - `stop_conversation`
 - `suggest_bot_note`

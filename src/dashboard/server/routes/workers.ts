@@ -173,6 +173,8 @@ export interface MatchedWorkerDeps {
   startA2a?: typeof handleA2aWorkerStart;
   /** PAN-8213: takes a change to the owner of a vendor. */
   writes?: Pick<OwnerWrites, 'ask'>;
+  /** PAN-8214: whom the step of a playbook prefers of several that are equally good. No body can ask for it. */
+  prefer?: string | null;
   /**
    * PAN-8191: for a door that starts work later, for a session that sees no agents itself. `credential` then only gives the view.
    * `actorId` is who asked, in the log. `job` tells its request apart from the same one of somebody else.
@@ -282,7 +284,7 @@ export async function startMatchedWorker(
     const guarded = await guardMatch({
       delegationId,
       seenBy: tokenActor(credential),
-      match: { tags: needed, taskType: kind, targetId: named, refuses: refusesAtWorkerDoor(localOptions, freshContext) },
+      match: { tags: needed, taskType: kind, targetId: named, refuses: refusesAtWorkerDoor(localOptions, freshContext), prefer: deps.prefer },
       job: { ...request, by: onBehalf?.job ?? tokenActor(credential) ?? credential?.kind ?? null, effort: worker.effort, name: worker.name, repo: worker.repo, freshContext },
     }, { targets: () => targets(credential), policy: () => policy.match });
     if (!guarded.ok) {

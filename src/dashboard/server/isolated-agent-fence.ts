@@ -376,9 +376,12 @@ const ORDER_GET_PATH = /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/;
 // text of an issue or pull request (`pan review discussion`).
 const GITHUB_STATE_GET_PATH = /^\/api\/github\/(pull-requests\/(by-issue\/[^/]+|[^/]+\/[^/]+\/\d+(\/wait)?)|discussions\/[^/]+\/[^/]+\/\d+|ci\/[^/]+\/[^/]+(\/wait)?)$/;
 
+// PAN-8214: the playbooks for its own issue, and the runs that it asked for itself. The service judges both by the token.
+const PLAYBOOK_GET_PATH = /^\/api\/playbooks(\/runs(\/[^/]+(\/wait)?)?)?$/;
+
 function isolatedGetAllowed(lower: string, lowerNoSlash: string): boolean {
   if (ISOLATED_GET_ALLOWLIST_EXACT.has(lower) || ISOLATED_GET_ALLOWLIST_EXACT.has(lowerNoSlash)) return true;
-  if (ORDER_GET_PATH.test(lower) || GITHUB_STATE_GET_PATH.test(lower)) return true;
+  if (ORDER_GET_PATH.test(lower) || GITHUB_STATE_GET_PATH.test(lower) || PLAYBOOK_GET_PATH.test(lower)) return true;
   return ISOLATED_GET_ALLOWLIST_PREFIXES.some((prefix) => lower === prefix.slice(0, -1) || lower.startsWith(prefix));
 }
 

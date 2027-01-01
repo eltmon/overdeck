@@ -259,7 +259,7 @@ describe('explain: the log keeps the decision as it was', () => {
       route: 'a2a', target: { kind: 'a2a', id: 'b.example/x' }, workerId: 'agent-pan-1-worker-9', capabilities: ['code'],
       selection: {
         kind: 'matched',
-        match: { rule: 'policy-preference', ruleVersion: 2, policyVersion: 4, tags: ['code'], taskType: 'review', target: { id: 'a2a/b.example/x', label: 'x' }, reason: 'It has code, and the policy prefers it.', exception: null, missing: [], seenBy: null },
+        match: { rule: 'policy-preference', ruleVersion: 3, policyVersion: 4, tags: ['code'], taskType: 'review', target: { id: 'a2a/b.example/x', label: 'x' }, reason: 'It has code, and the policy prefers it.', exception: null, missing: [], seenBy: null },
         candidates: expect.arrayContaining([{ id: 'a2a/b.example/x', label: 'x', reason: null }, { id: WORKER, label: 'role:worker', reason: 'Another one came first.' }, { id: QA, label: 'phone', reason: 'It lacks code.' }]),
       },
     });
