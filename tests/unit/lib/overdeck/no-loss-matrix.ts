@@ -832,6 +832,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/managed-bots/work/:id', kind: 'http', disposition: 'READ', door: 'services/managed-bots/work-supervise.read (PAN-8191)' },
   { surface: 'POST /api/managed-bots/work/:id/stop', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/work-supervise.stopWork, a caller with a grant to stop, or the operator (PAN-8191)' },
   { surface: 'GET /api/managed-bots/rules', kind: 'http', disposition: 'READ', door: 'services/managed-bots/automation-rules.list, the rules of the caller, or of the chat of a bot (PAN-8192)' },
+  { surface: 'GET /api/managed-bots/rules/rooms', kind: 'http', disposition: 'READ', door: 'services/managed-bots/automation-rules.listRooms, the threads of connected chats the operator, or the person of the thread, can choose (PAN-8192)' },
   { surface: 'GET /api/managed-bots/rules/:id', kind: 'http', disposition: 'READ', door: 'services/managed-bots/automation-rules.read, its person, the operator, or its bot in their chat (PAN-8192)' },
   { surface: 'POST /api/managed-bots/:id/rules/preview', kind: 'http', disposition: 'READ', door: 'services/managed-bots/automation-rules.preview, writes nothing (PAN-8192)' },
   { surface: 'POST /api/managed-bots/:id/rules', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/automation-rules.save, a draft that runs only after the operator confirms it (PAN-8192)' },

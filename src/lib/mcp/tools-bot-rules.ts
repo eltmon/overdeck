@@ -32,7 +32,7 @@ const RULE_FIELDS = {
       + '{ kind: "pull-request", ref, states, checks } or { kind: "open-items" }.',
   },
   actions: { type: 'array', items: { type: 'string', enum: ['items', 'tool.call', 'issue.start', 'workers.start'] }, description: 'What a run may do beside answering. Without it, nothing. What needs a yes of the operator still needs it each time.' },
-  destination: { type: 'object', description: 'Where it works and answers: { kind: "home" }, { kind: "new" } for a new chat each time, or { kind: "chat", chat }. Default: home.' },
+  destination: { type: 'object', description: 'Where it works and answers: { kind: "home" }, { kind: "new" } for a new chat each time, or { kind: "chat", chat }. Default: home. A person can also choose { kind: "room", door: "slack" or "google-chat", key }: the answer then goes to that thread of a connected chat.' },
 } as const;
 
 /** The fields of the rule the caller named. */
@@ -65,7 +65,9 @@ async function list(args: Record<string, unknown>, ctx: McpToolContext): Promise
 async function change(args: Record<string, unknown>, ctx: McpToolContext, action: unknown): Promise<CallToolResult> {
   const rule = requiredString(args, 'rule');
   if (!rule.ok) return rule.error;
-  return botTaskResult(await ctx.api.request('POST', `/api/managed-bots/rules/${encodeURIComponent(rule.value)}/change`, { action, version: args['version'], operationId: args['operationId'] }));
+  const run = optionalString(args, 'run');
+  if (!run.ok) return run.error;
+  return botTaskResult(await ctx.api.request('POST', `/api/managed-bots/rules/${encodeURIComponent(rule.value)}/change`, { action, version: args['version'], operationId: args['operationId'], ...(run.value === undefined ? {} : { run: run.value }) }));
 }
 
 const listBotRules: OverdeckTool = {
@@ -103,13 +105,13 @@ const saveBotRule: OverdeckTool = {
 const changeBotRule: OverdeckTool = {
   name: 'change_bot_rule',
   title: 'Change bot rule',
-  description: `Pause a rule, run it once now, or remove it. "enable" is refused here. ${CONFIRM}`,
+  description: `Pause a rule, run it once now, or remove it. With \`run\`, cancel one run or what it still has to send, or rerun one that is over. "enable" is refused here. ${CONFIRM}`,
   scope: 'tell',
   audience: 'any',
   fencedForIsolated: true,
   inputSchema: {
     type: 'object',
-    properties: { rule: RULE_ID, action: { type: 'string', enum: ['enable', 'pause', 'run', 'remove'], description: 'What to do.' }, version: VERSION, operationId: OPERATION_ID },
+    properties: { rule: RULE_ID, action: { type: 'string', enum: ['enable', 'pause', 'run', 'remove', 'cancel', 'rerun'], description: 'What to do.' }, run: { type: 'string', description: 'For cancel and rerun: the id of the run (mbrun_...).' }, version: VERSION, operationId: OPERATION_ID },
     required: ['rule', 'action', 'version', 'operationId'],
   },
   run: (args, ctx) => change(args, ctx, args['action']),

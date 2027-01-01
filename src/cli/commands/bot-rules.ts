@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import type { ManagedBotEntry, ManagedBotRule, ManagedBotRuleDetail, ManagedBotRuleFields, ManagedBotRulePreview } from '@overdeck/contracts';
+import type { ManagedBotEntry, ManagedBotRule, ManagedBotRuleDetail, ManagedBotRuleFields, ManagedBotRulePreview, ManagedBotRuleRoom } from '@overdeck/contracts';
 
 import { findBot, table } from './bot-managed.js';
 import { type BotCliDeps, callBot } from './bot-shared.js';
@@ -33,10 +33,11 @@ export interface BotRuleOptions {
   newChat?: boolean;
   home?: boolean;
   chat?: string;
+  room?: string;
   preview?: boolean;
   json?: boolean;
 }
-export type BotRuleAction = 'enable' | 'pause' | 'run' | 'remove';
+export type BotRuleAction = 'enable' | 'pause' | 'run' | 'remove' | 'cancel' | 'rerun';
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const MINUTES_IN: Record<string, number> = { m: 1, h: 60, d: 1440 };
@@ -69,11 +70,13 @@ export function triggerOf(options: BotRuleOptions): Record<string, unknown> | st
 
 /** The fields the options name, or why they cannot be read. */
 function fieldsOf(options: BotRuleOptions): Record<string, unknown> | string {
-  const { name, task, project, precheck, allow, clearAllow, newChat, home, chat } = options;
+  const { name, task, project, precheck, allow, clearAllow, newChat, home, chat, room } = options;
   const trigger = triggerOf(options);
   if (typeof trigger === 'string') return trigger;
-  const places = [newChat && { kind: 'new' }, home && { kind: 'home' }, chat !== undefined && { kind: 'chat', chat }].filter(Boolean);
-  if (places.length > 1) return 'Name one place only: --home, --new-chat or --chat.';
+  const [, door, key] = /^(slack|google-chat):(.+)$/.exec(room ?? '') ?? [];
+  if (room !== undefined && key === undefined) return '--room is a chat and a thread, as `pan bot rule rooms` lists them, such as slack:T1|C1-1700000000.000100.';
+  const places = [newChat && { kind: 'new' }, home && { kind: 'home' }, chat !== undefined && { kind: 'chat', chat }, room !== undefined && { kind: 'room', door, key }].filter(Boolean);
+  if (places.length > 1) return 'Name one place only: --home, --new-chat, --chat or --room.';
   let check: unknown;
   if (precheck !== undefined) {
     try {
@@ -112,7 +115,10 @@ function describe(deps: BotCliDeps, { rule, preview, runs }: ManagedBotRuleDetai
   describePreview(deps, rule, preview);
   if (runs.length > 0) {
     deps.stdout('Last runs:');
-    for (const run of runs.slice(0, 5)) deps.stdout(`  ${run.dueAt}  ${run.state}${run.reason === null ? '' : `: ${run.reason}`}`);
+    for (const { id, dueAt, state, reason, delivery } of runs.slice(0, 5)) {
+      deps.stdout(`  ${dueAt}  ${state}  ${id}${reason === null ? '' : `: ${reason}`}`);
+      if (delivery !== null) deps.stdout(`    Answer to ${delivery.to}: ${delivery.state}${delivery.reason === null ? '' : `. ${delivery.reason}`}`);
+    }
   }
 }
 
@@ -188,7 +194,20 @@ export async function runBotRuleEdit(deps: BotCliDeps, id: string, options: BotR
   return printRule(deps, response, `Changed. ${WHERE}`, options.json);
 }
 
-export async function runBotRuleAction(deps: BotCliDeps, id: string, action: BotRuleAction, options: { json?: boolean }): Promise<number> {
+/** The threads of connected chats a rule can answer in. */
+export async function runBotRuleRooms(deps: BotCliDeps, options: { json?: boolean }): Promise<number> {
+  const response = await callBot(deps, '/api/managed-bots/rules/rooms', { method: 'GET' });
+  if (response === 1) return 1;
+  const { rooms } = await response.json() as { rooms: ManagedBotRuleRoom[] };
+  if (options.json) deps.stdout(JSON.stringify(rooms, null, 2));
+  else if (rooms.length === 0) deps.stdout('No threads. Write to Overdeck in Slack or Google Chat first; then the thread is here.');
+  else table(deps, ['WHERE', 'ABOUT', 'PROJECT', 'LAST USED', 'ROOM'], rooms.map((room) => [room.label, room.about ?? '-', room.projectKey ?? '-', room.usedAt, `${room.door}:${room.key}`]));
+  return 0;
+}
+
+const DONE: Record<BotRuleAction, string> = { enable: 'Switched on.', pause: 'Paused.', run: 'It runs now.', rerun: 'It runs once more.', cancel: 'Stopped.', remove: 'Removed.' };
+
+export async function runBotRuleAction(deps: BotCliDeps, id: string, action: BotRuleAction, options: { json?: boolean }, run?: string): Promise<number> {
   const before = await readRule(deps, id);
   if (before === 1) return 1;
   if (action === 'enable' && before.rule.state !== 'enabled') {
@@ -196,8 +215,8 @@ export async function runBotRuleAction(deps: BotCliDeps, id: string, action: Bot
     deps.stderr(`The shell cannot confirm a rule. ${WHERE}`);
     return 1;
   }
-  const response = await callBot(deps, `${ruleUrl(id)}/change`, { method: 'POST', body: { action, version: before.rule.version, operationId: randomUUID(), ...(action === 'enable' ? { digest: '' } : {}) } });
-  if (action !== 'remove' || response === 1) return printRule(deps, response, action === 'pause' ? 'Paused.' : 'It runs now.', options.json);
+  const response = await callBot(deps, `${ruleUrl(id)}/change`, { method: 'POST', body: { action, version: before.rule.version, operationId: randomUUID(), ...(run !== undefined && { run }), ...(action === 'enable' ? { digest: '' } : {}) } });
+  if (action !== 'remove' || response === 1) return printRule(deps, response, DONE[action], options.json);
   deps.stdout(options.json ? JSON.stringify({ removed: true }) : `Removed ${before.rule.name}.`);
   return 0;
 }

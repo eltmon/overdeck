@@ -1,7 +1,7 @@
 /** PAN-8192: `pan bot rule` against a fake dashboard. */
 import { describe, expect, it } from 'vitest';
 
-import { type BotRuleOptions, runBotRuleAction, runBotRuleAdd, runBotRuleEdit, runBotRuleList, triggerOf } from '../../../src/cli/commands/bot-rules.js';
+import { type BotRuleOptions, runBotRuleAction, runBotRuleAdd, runBotRuleEdit, runBotRuleList, runBotRuleRooms, runBotRuleShow, triggerOf } from '../../../src/cli/commands/bot-rules.js';
 import type { BotCliDeps } from '../../../src/cli/commands/bot-shared.js';
 
 const PREVIEW = {
@@ -65,6 +65,27 @@ describe('pan bot rule', () => {
     expect(enabled.calls).toEqual([{ path: '/api/managed-bots/rules/mbr_1' }]);
     expect(enabled.err.join('\n')).toContain('The shell cannot confirm a rule.');
     expect(await runBotRuleEdit(dashboard({}).deps, 'mbr_1', {})).toBe(1);
+  });
+
+  it('shows what became of an answer apart from its run, and stops one run', async () => {
+    const run = { id: 'mbrun_1', dueAt: '2027-03-12T09:00:00.000Z', state: 'finished', reason: null, delivery: { state: 'blocked', to: '#dev in Slack', reason: 'Work from this chat is switched off in the settings.', nextAt: null } };
+    const { deps, calls, out } = dashboard({ 'GET /api/managed-bots/rules/mbr_1': { ...DETAIL, runs: [run] }, 'POST /api/managed-bots/rules/mbr_1/change': DETAIL });
+    expect(await runBotRuleShow(deps, 'mbr_1', {})).toBe(0);
+    expect(out.join('\n')).toContain('2027-03-12T09:00:00.000Z  finished  mbrun_1\n    Answer to #dev in Slack: blocked. Work from this chat is switched off in the settings.');
+    expect(await runBotRuleAction(deps, 'mbr_1', 'cancel', {}, 'mbrun_1')).toBe(0);
+    expect(calls.at(-1)!.body).toEqual({ action: 'cancel', version: 3, run: 'mbrun_1', operationId: expect.any(String) });
+  });
+
+  it('answers in a thread of a connected chat that it lists', async () => {
+    const room = { door: 'slack', key: 'T1|C1-1700000000.000100', label: '#dev in Slack', about: null, projectKey: 'site', usedAt: '2027-03-12T09:00:00.000Z' };
+    const { deps, calls, out, err } = dashboard({ ...FIND, 'GET /api/managed-bots/rules/rooms': { rooms: [room] }, 'POST /api/managed-bots/mb_1/rules': DETAIL });
+    expect(await runBotRuleRooms(deps, {})).toBe(0);
+    expect(out[1]).toContain('slack:T1|C1-1700000000.000100');
+    const fields = { name: 'Report', task: 'Write it.', daily: '09:00' };
+    expect(await runBotRuleAdd(deps, 'ops', { ...fields, room: 'slack:T1|C1-1700000000.000100' })).toBe(0);
+    expect(calls.at(-1)!.body).toMatchObject({ destination: { kind: 'room', door: 'slack', key: room.key } });
+    for (const wrong of [{ room: '#dev' }, { room: 'slack:T1', home: true }]) expect(await runBotRuleAdd(deps, 'ops', { ...fields, ...wrong })).toBe(1);
+    expect(err).toHaveLength(2);
   });
 
   it('lists the rules', async () => {

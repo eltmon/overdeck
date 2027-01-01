@@ -67,8 +67,8 @@ const sources: ManagedBotItemSources = {
   pullRequest: () => known,
 };
 /** A new one each time, as after a restart. */
-const runner = () => runManagedBotAutomation({ now: () => now, selfId: async () => HERE, sources, wakeChat: (chatId) => { woken.push(chatId); } });
-const rules = rulesManagedBotAutomation(admission, { now: () => now, selfId: async () => HERE, sources, usdPerRun: () => 0.25, timeZone: () => ZONE, wake: () => undefined });
+const runner = () => runManagedBotAutomation({ now: () => now, selfId: async () => HERE, sources, wakeChat: (chatId) => { woken.push(chatId); }, wakeDelivery: () => undefined });
+const rules = rulesManagedBotAutomation(admission, { now: () => now, selfId: async () => HERE, sources, usdPerRun: () => 0.25, timeZone: () => ZONE, wake: () => undefined, stopMessage: async () => 'too-late', rooms: () => null });
 const items = commitmentsManagedBotItems(admission, { now: () => now, selfId: async () => HERE, sources });
 const layer = HttpRouter.toHttpEffect(makeManagedBotRulesRouteLayer(rules));
 const itemsLayer = HttpRouter.toHttpEffect(makeManagedBotItemsRouteLayer(items, { act: async () => ({ status: 500, body: {} }) }));

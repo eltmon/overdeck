@@ -223,12 +223,18 @@ pan bot rule edit <rule> [the options of add] [--clear-allow]
 pan bot rule list [--bot <bot>] [--json]
 pan bot rule show <rule> [--json]
 pan bot rule enable|pause|run|remove <rule> [--json]
+pan bot rule cancel|rerun <rule> <run> [--json]
+pan bot rule rooms [--json]
 ```
 
 A rule gives a managed bot work at a time or for an event. `add` saves it as a draft, and every `edit` makes it a
 draft again. It runs only after you confirm it on the Bots page of the dashboard: the shell cannot
 do that, so `enable` shows what there is to confirm and exits with `1`. `run` runs a confirmed rule
 once now, and `pause` stops it until you confirm it again.
+
+`show` lists the last runs with their ids, and apart from the run what happened to an answer that goes to a connected chat.
+`cancel` stops one run; for a run that is over it stops only what it still has to send. `rerun` does a run that is over
+once more. `rooms` lists the threads of Slack and Google Chat a rule can answer in.
 
 | Flag | Effect |
 | --- | --- |
@@ -245,7 +251,7 @@ once now, and `pause` stops it until you confirm it again.
 | `--project <key>` | The project it works on. The default is that of the chat. |
 | `--precheck <json>` | What has to hold before a run, or `none`. When it does not hold, the run is skipped and no agent starts. |
 | `--allow <action>` | What a run may do beside answering: `items`, `tool.call`, `issue.start` or `workers.start`. Repeat it for more. |
-| `--home`, `--new-chat`, `--chat <id>` | Where it answers: in the Home chat (the default), in a new chat for each run, or in this chat. |
+| `--home`, `--new-chat`, `--chat <id>`, `--room <room>` | Where it answers: in the Home chat (the default), in a new chat for each run, in this chat, or in a thread of a connected chat, as `rooms` lists it. Everybody who can read the thread can read the answer. |
 | `--preview` | Show the next times, the limits and the cost, and save nothing. |
 
 ## Exit codes

@@ -12,12 +12,16 @@
  * repeats nothing. A run is `admitted` in the transaction that puts its message into a chat; from then on the chat driver
  * (`services/managed-bots/chats-resume.ts`) has it, and nothing here starts it again.
  *
+ * The answer of a run that goes to a connected chat has its own state beside the run (`delivery`). It becomes `pending` in the step
+ * that ends the run, and `sending` before anything is sent, so what a stop of the server left there is looked up and not sent again.
+ *
  * Who may do any of this is decided in `services/managed-bots/automation-rules.ts`.
  */
 import type {
   ManagedBotPrincipal,
   ManagedBotPrincipalKind,
   ManagedBotRuleAction,
+  ManagedBotRuleDeliveryState,
   ManagedBotRuleDestination,
   ManagedBotRuleEvent,
   ManagedBotRuleEventSource,
@@ -88,7 +92,7 @@ export interface ManagedBotRuleRunRecord {
   readonly ruleVersion: number;
   readonly botId: string;
   readonly hostId: string;
-  /** What made it: `at:<time>`, `manual:<operation>` or `event:<key of the event>`. */
+  /** What made it: `at:<time>`, `manual:<operation>`, `event:<key of the event>` or `rerun:<operation>`. */
   readonly occurrence: string;
   readonly cause: ManagedBotRuleRun['cause'];
   readonly state: ManagedBotRuleRunState;
@@ -100,15 +104,28 @@ export interface ManagedBotRuleRunRecord {
   readonly dueAtMs: number;
   readonly chatId: string | null;
   readonly messageId: string | null;
+  /** The thread its answer goes to. */
+  readonly room: ManagedBotRuleRoomRef | null;
+  /** Null until the run is finished, and for a run without a room. */
+  readonly delivery: ManagedBotRuleDeliveryState | null;
+  readonly deliveryCode: string | null;
+  /** Tries that failed. */
+  readonly deliveryTries: number;
+  /** When it is looked at again; null for never. */
+  readonly deliveryNextMs: number | null;
+  /** When the answer was there. */
+  readonly deliverySinceMs: number | null;
   readonly createdAtMs: number;
   readonly updatedAtMs: number;
 }
+
+export type ManagedBotRuleRoomRef = Extract<ManagedBotRuleDestination, { kind: 'room' }>;
 
 export type NewManagedBotRuleRun = Pick<ManagedBotRuleRunRecord, 'id' | 'occurrence' | 'cause' | 'dueAtMs'> & {
   /** Absent: `due`. A run that is skipped at once never was. */
   readonly skipped?: { readonly code: string; readonly reason: string };
   /** What happened, for a run of an event. */
-  readonly event?: { readonly subject: ManagedBotRuleSubject; readonly text: string };
+  readonly event?: { readonly subject: ManagedBotRuleSubject; readonly text: string | null };
 };
 
 interface RuleRow {
@@ -154,6 +171,12 @@ interface RunRow {
   due_at: number;
   chat_id: string | null;
   message_id: string | null;
+  room: string | null;
+  delivery: ManagedBotRuleDeliveryState | null;
+  delivery_code: string | null;
+  delivery_tries: number;
+  delivery_next_at: number | null;
+  delivery_since: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -161,6 +184,7 @@ interface RunRow {
 /** A rule `r` that is still as it was when its run `u` began. */
 const LIVE_RULE = "(r.version = u.rule_version AND r.approved_version IS u.rule_version AND r.state IN ('enabled', 'done'))";
 const OPEN_RUN = "state IN ('due', 'claimed', 'admitted')";
+const OPEN_DELIVERY = "(delivery = 'sending' OR (delivery IN ('pending', 'unknown') AND delivery_next_at IS NOT NULL))";
 
 const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `managed_bot_rules` (`id` text PRIMARY KEY NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `host_local` integer NOT NULL, `name` text NOT NULL, `state` text NOT NULL, `version` integer NOT NULL, `approved_version` integer, `project_key` text, `owner_kind` text NOT NULL, `owner_id` text NOT NULL, `owner_label` text NOT NULL, `installation` text NOT NULL, `source` text NOT NULL, `proposed_by_bot` integer NOT NULL, `trigger` text NOT NULL, `task` text NOT NULL, `precheck` text, `actions` text NOT NULL, `destination` text NOT NULL, `audience` text, `anchor_at` integer, `next_fire_at` integer, `created_at` integer NOT NULL, `updated_at` integer NOT NULL)',
@@ -168,9 +192,10 @@ const CREATE_TABLES = [
   'CREATE INDEX IF NOT EXISTS `managed_bot_rules_owner` ON `managed_bot_rules` (`owner_kind`, `owner_id`, `bot_id`)',
   'CREATE TABLE IF NOT EXISTS `managed_bot_rule_history` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `rule_id` text NOT NULL, `version` integer NOT NULL, `action` text NOT NULL, `to_state` text NOT NULL, `fields` text NOT NULL, `actor_kind` text NOT NULL, `actor_id` text NOT NULL, `actor_label` text NOT NULL, `actor_bot_id` text, `host_id` text NOT NULL, `bot_id` text NOT NULL, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, `at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_rule_history_rule` ON `managed_bot_rule_history` (`rule_id`, `seq`)',
-  'CREATE TABLE IF NOT EXISTS `managed_bot_rule_runs` (`id` text PRIMARY KEY NOT NULL, `rule_id` text NOT NULL, `rule_version` integer NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `occurrence` text NOT NULL, `cause` text NOT NULL, `state` text NOT NULL, `code` text, `reason` text, `subject` text, `event_text` text, `due_at` integer NOT NULL, `chat_id` text, `message_id` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `rule_id`, `rule_version`, `occurrence`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_rule_runs` (`id` text PRIMARY KEY NOT NULL, `rule_id` text NOT NULL, `rule_version` integer NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `occurrence` text NOT NULL, `cause` text NOT NULL, `state` text NOT NULL, `code` text, `reason` text, `subject` text, `event_text` text, `due_at` integer NOT NULL, `chat_id` text, `message_id` text, `room` text, `delivery` text, `delivery_code` text, `delivery_tries` integer NOT NULL DEFAULT 0, `delivery_next_at` integer, `delivery_since` integer, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `rule_id`, `rule_version`, `occurrence`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_rule_runs_rule` ON `managed_bot_rule_runs` (`rule_id`, `due_at`)',
   `CREATE INDEX IF NOT EXISTS \`managed_bot_rule_runs_open\` ON \`managed_bot_rule_runs\` (\`created_at\`) WHERE ${OPEN_RUN}`,
+  `CREATE INDEX IF NOT EXISTS \`managed_bot_rule_runs_delivery\` ON \`managed_bot_rule_runs\` (\`created_at\`) WHERE ${OPEN_DELIVERY}`,
   'CREATE UNIQUE INDEX IF NOT EXISTS `managed_bot_rule_runs_message` ON `managed_bot_rule_runs` (`message_id`) WHERE `message_id` IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS `managed_bot_rule_receipts` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `run_id` text NOT NULL, `rule_id` text NOT NULL, `stage` text NOT NULL, `code` text, `at` integer NOT NULL)',
   'CREATE INDEX IF NOT EXISTS `managed_bot_rule_receipts_run` ON `managed_bot_rule_receipts` (`run_id`, `seq`)',
@@ -204,7 +229,9 @@ const ruleFromRow = (row: RuleRow): ManagedBotRuleRecord => ({
 
 const runFromRow = (row: RunRow): ManagedBotRuleRunRecord => ({
   id: row.id, ruleId: row.rule_id, ruleVersion: row.rule_version, botId: row.bot_id, hostId: row.host_id, occurrence: row.occurrence, cause: row.cause, state: row.state,
-  code: row.code, reason: row.reason, subject: row.subject === null ? null : JSON.parse(row.subject) as ManagedBotRuleSubject, eventText: row.event_text, dueAtMs: row.due_at, chatId: row.chat_id, messageId: row.message_id, createdAtMs: row.created_at, updatedAtMs: row.updated_at,
+  code: row.code, reason: row.reason, subject: row.subject === null ? null : JSON.parse(row.subject) as ManagedBotRuleSubject, eventText: row.event_text, dueAtMs: row.due_at, chatId: row.chat_id, messageId: row.message_id,
+  room: row.room === null ? null : JSON.parse(row.room) as ManagedBotRuleRoomRef, delivery: row.delivery, deliveryCode: row.delivery_code, deliveryTries: row.delivery_tries, deliveryNextMs: row.delivery_next_at, deliverySinceMs: row.delivery_since,
+  createdAtMs: row.created_at, updatedAtMs: row.updated_at,
 });
 
 export const managedBotRuleFields = ({ name, trigger, task, projectKey, precheck, actions, destination }: ManagedBotRuleFields): ManagedBotRuleFields =>
@@ -385,8 +412,8 @@ export interface ManagedBotRuleRunMove {
   readonly state: ManagedBotRuleRunState;
   readonly code?: string | null;
   readonly reason?: string | null;
-  /** The message that carries it, when it is admitted. */
-  readonly message?: { readonly chatId: string; readonly id: string };
+  /** The message that carries it, when it is admitted, and the thread its answer is for. */
+  readonly message?: { readonly chatId: string; readonly id: string; readonly room: ManagedBotRuleRoomRef | null };
 }
 
 /** Moves a run on when it still is where the caller saw it, and writes the receipt. A code that does not change writes none. */
@@ -397,11 +424,47 @@ export function moveManagedBotRuleRun(id: string, from: readonly ManagedBotRuleR
     if (!before || !from.includes(before.state)) return false;
     const code = to.code ?? null;
     if (before.state === to.state && before.code === code) return true;
-    db.prepare('UPDATE managed_bot_rule_runs SET state = ?, code = ?, reason = ?, event_text = CASE WHEN ? THEN event_text ELSE NULL END, chat_id = COALESCE(?, chat_id), message_id = COALESCE(?, message_id), updated_at = ? WHERE id = ?')
-      .run(to.state, code, to.reason ?? null, to.state === 'due' || to.state === 'claimed' ? 1 : 0, to.message?.chatId ?? null, to.message?.id ?? null, nowMs, id);
+    db.prepare('UPDATE managed_bot_rule_runs SET state = ?, code = ?, reason = ?, event_text = CASE WHEN ? THEN event_text ELSE NULL END, chat_id = COALESCE(?, chat_id), message_id = COALESCE(?, message_id), room = COALESCE(?, room), updated_at = ? WHERE id = ?')
+      .run(to.state, code, to.reason ?? null, to.state === 'due' || to.state === 'claimed' ? 1 : 0, to.message?.chatId ?? null, to.message?.id ?? null, to.message?.room ? JSON.stringify(to.message.room) : null, nowMs, id);
     addReceipt(db, before, to.state, code, nowMs);
+    if (to.state === 'finished' && before.room !== null) {
+      db.prepare("UPDATE managed_bot_rule_runs SET delivery = 'pending', delivery_next_at = ?, delivery_since = ? WHERE id = ?").run(nowMs, nowMs, id);
+      addReceipt(db, before, 'delivery-pending', null, nowMs);
+    }
     return true;
   })();
+}
+
+/** The answers that still have to go to a thread and whose time has come, oldest first. */
+export function listDueManagedBotRuleDeliveries(nowMs: number): ManagedBotRuleRunRecord[] {
+  return database().prepare(`SELECT * FROM managed_bot_rule_runs WHERE ${OPEN_DELIVERY} AND (delivery = 'sending' OR delivery_next_at <= ?) ORDER BY created_at, rowid`).all<RunRow>(nowMs).map(runFromRow);
+}
+
+export interface ManagedBotRuleDeliveryMove {
+  readonly state: ManagedBotRuleDeliveryState;
+  readonly code?: string | null;
+  readonly tries?: number;
+  /** When to look again; absent for never. */
+  readonly nextMs?: number;
+}
+
+/** Moves an answer on when it still is where the caller saw it, and writes the receipt. The run keeps its state. */
+export function moveManagedBotRuleDelivery(id: string, from: readonly ManagedBotRuleDeliveryState[], to: ManagedBotRuleDeliveryMove, nowMs: number): boolean {
+  const db = database();
+  return db.transaction(() => {
+    const before = getManagedBotRuleRun(id);
+    if (!before || before.delivery === null || !from.includes(before.delivery)) return false;
+    const code = to.code ?? null;
+    db.prepare('UPDATE managed_bot_rule_runs SET delivery = ?, delivery_code = ?, delivery_tries = ?, delivery_next_at = ?, updated_at = ? WHERE id = ?')
+      .run(to.state, code, to.tries ?? before.deliveryTries, to.nextMs ?? null, nowMs, id);
+    if (before.delivery !== to.state || before.deliveryCode !== code) addReceipt(db, before, `delivery-${to.state}`, code, nowMs);
+    return true;
+  })();
+}
+
+/** The confirmed rules that answer in a thread of a connected chat. */
+export function listManagedBotRoomRules(): ManagedBotRuleRecord[] {
+  return database().prepare("SELECT * FROM managed_bot_rules WHERE state = 'enabled' AND json_extract(destination, '$.kind') = 'room'").all<RuleRow>().map(ruleFromRow);
 }
 
 export function listManagedBotRuleReceipts(runId: string): { stage: string; code: string | null; at: string }[] {

@@ -51,8 +51,8 @@ const admission = admissionManagedBotAuthority({ now: () => now, selfId: async (
 const sources = {
   projectOfIssue: () => 'overdeck', repositoriesOf: async () => [], issueState: async () => 'working', pullRequest: () => known,
 } satisfies Partial<ManagedBotItemSources>;
-const rules = rulesManagedBotAutomation(admission, { now: () => now, selfId: async () => HERE, sources, usdPerRun: () => null, timeZone: () => 'UTC', wake: () => undefined });
-const runs = runManagedBotAutomation({ now: () => now, selfId: async () => HERE, sources, wakeChat: () => undefined });
+const rules = rulesManagedBotAutomation(admission, { now: () => now, selfId: async () => HERE, sources, usdPerRun: () => null, timeZone: () => 'UTC', wake: () => undefined, stopMessage: async () => 'too-late', rooms: () => null });
+const runs = runManagedBotAutomation({ now: () => now, selfId: async () => HERE, sources, wakeChat: () => undefined, wakeDelivery: () => undefined });
 let woken = 0;
 const events = eventsManagedBotAutomation({
   now: () => now, wake: () => { woken++; },

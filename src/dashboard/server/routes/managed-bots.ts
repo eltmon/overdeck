@@ -70,9 +70,10 @@
  * session of a bot, which can propose rules and pause them:
  *
  * - `GET /api/managed-bots/rules[?bot=<id>]` and `GET /api/managed-bots/rules/:id` (`read:state`): the rules the caller may see; one with its preview and runs.
+ * - `GET /api/managed-bots/rules/rooms` (`read:state`): the threads of connected chats the caller can choose for the answers of a rule.
  * - `POST /api/managed-bots/:id/rules/preview` (`tell`) `ManagedBotRuleInput`: what saving it would make. Writes nothing.
  * - `POST /api/managed-bots/:id/rules` (`tell`) `ManagedBotRuleInput` and `operationId`: save a draft.
- * - `POST /api/managed-bots/rules/:id/change` (`tell`) `ManagedBotRuleChange`: edit, enable, pause, run or remove. Only the operator in
+ * - `POST /api/managed-bots/rules/:id/change` (`tell`) `ManagedBotRuleChange`: edit, enable, pause, run or remove, and cancel or rerun one run. Only the operator in
  *   person enables one, and repeats the digest of what they read.
  *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
@@ -100,6 +101,7 @@ import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../servi
 import { defaultManagedBotEffectsDeps, effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
 import { abilitiesManagedBotMemory, type ManagedBotAbilitiesService, managedBotToolExecutor } from '../services/managed-bots/memory-abilities.js';
 import { defaultManagedBotEventsDeps, eventsManagedBotAutomation } from '../services/managed-bots/automation-events.js';
+import { defaultManagedBotDeliveryDeps, deliverManagedBotRuns } from '../services/managed-bots/automation-delivery.js';
 import { defaultManagedBotRulesDeps, type ManagedBotRules, rulesManagedBotAutomation } from '../services/managed-bots/automation-rules.js';
 import { defaultManagedBotRunsDeps, runManagedBotAutomation } from '../services/managed-bots/automation-runs.js';
 import { bindingManagedBotChats, defaultManagedBotChatsDeps, type ManagedBotChats } from '../services/managed-bots/chats-binding.js';
@@ -247,6 +249,7 @@ export function makeManagedBotWorkRouteLayer(work: ManagedBotWorkDispatch, super
 export function makeManagedBotRulesRouteLayer(rules: ManagedBotRules) {
   return Layer.mergeAll(
     HttpRouter.add('GET', '/api/managed-bots/rules', read((credential, query) => rules.list(credential, query))),
+    HttpRouter.add('GET', '/api/managed-bots/rules/rooms', read((credential) => rules.listRooms(credential))),
     HttpRouter.add('GET', '/api/managed-bots/rules/:id', read((credential, _query, id) => rules.read(credential, id))),
     HttpRouter.add('POST', '/api/managed-bots/:id/rules/preview', write((credential, id, body) => rules.preview(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/:id/rules', write((credential, id, body) => rules.save(credential, id, body))),
@@ -281,7 +284,9 @@ const items = commitmentsManagedBotItems(admission);
 export const managedBotItemResume = resumeManagedBotItems(admission, items, defaultManagedBotItemResumeDeps(managedBotChatResume.wake));
 
 /** Started in the same place. */
-export const managedBotRuns = runManagedBotAutomation(defaultManagedBotRunsDeps(managedBotChatResume.wake));
+export const managedBotDelivery = deliverManagedBotRuns(defaultManagedBotDeliveryDeps());
+/** Started in the same place. */
+export const managedBotRuns = runManagedBotAutomation(defaultManagedBotRunsDeps(managedBotChatResume.wake, managedBotDelivery.wake));
 /** What a door of the server hears goes to the rules of the bots; `main.ts` puts it behind the port. */
 export const managedBotEvents = eventsManagedBotAutomation(defaultManagedBotEventsDeps(managedBotRuns.wake));
 
@@ -293,6 +298,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission)),
   makeManagedBotItemsRouteLayer(items, managedBotItemResume),
   makeManagedBotWorkRouteLayer(dispatchManagedBotWork(admission, chats), managedBotWorkSupervision),
-  makeManagedBotRulesRouteLayer(rulesManagedBotAutomation(admission, defaultManagedBotRulesDeps(managedBotRuns.wake))),
+  makeManagedBotRulesRouteLayer(rulesManagedBotAutomation(admission, defaultManagedBotRulesDeps(managedBotRuns.wake, managedBotChatResume.stopMessage))),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

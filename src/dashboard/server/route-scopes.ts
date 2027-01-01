@@ -424,6 +424,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/managed-bots/work/:id/stop', scope: 'operate' },
   // PAN-8192: `services/managed-bots/automation-rules.ts` decides who reads and changes a rule. Only the operator in person confirms one.
   { method: 'GET', path: '/api/managed-bots/rules', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/rules/rooms', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/rules/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/:id/rules/preview', scope: 'tell' },
   { method: 'POST', path: '/api/managed-bots/:id/rules', scope: 'tell' },

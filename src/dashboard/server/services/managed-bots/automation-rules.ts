@@ -28,6 +28,7 @@ import {
   MANAGED_BOT_RULE_MAX,
   MANAGED_BOT_RULE_NAME_MAX,
   MANAGED_BOT_RULE_TASK_MAX,
+  MANAGED_BOT_ITEM_THREAD_DOORS,
   type ManagedBotPrincipal,
   type ManagedBotProfile,
   type ManagedBotRule,
@@ -39,6 +40,7 @@ import {
   type ManagedBotRuleFields,
   type ManagedBotRulePrecheck,
   type ManagedBotRulePreview,
+  type ManagedBotRuleRoom,
   type ManagedBotRuleRun,
   type ManagedBotRuleTrigger,
   managedBotRuleWhen,
@@ -55,6 +57,7 @@ import { getManagedBotJob, managedBotJobAccess } from '../../../../lib/overdeck/
 import {
   changeManagedBotRule,
   getManagedBotRule,
+  getManagedBotRuleRun,
   insertManagedBotRule,
   listManagedBotRuleHistory,
   listManagedBotRuleRuns,
@@ -67,13 +70,17 @@ import {
   managedBotRuleReplay,
   type ManagedBotRuleRunRecord,
   managedBotUsdPerAnswer,
+  moveManagedBotRuleDelivery,
+  moveManagedBotRuleRun,
 } from '../../../../lib/overdeck/managed-bot-automation-records.js';
 import { getManagedBotChat, listManagedBotChatMembers, listManagedBotChats, managedBotChatMembership, managedBotChatOfJob } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
+import { type ChatRoomPort, chatRoomsOf } from '../chat-rooms.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
 import { chatAnswer as answer, isSamePrincipal, mayUseManagedBotProject } from './chats-binding.js';
+import { managedBotRuleRoom } from './automation-delivery.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 import { BAD_ITEM_OPERATION, defaultManagedBotItemsDeps, isManagedBotChatOfOne, managedBotItemActor, managedBotItemOperation, managedBotItemText, type ManagedBotItemSources } from './items-commitments.js';
 import { mayHave } from './items-resume.js';
@@ -88,12 +95,18 @@ export interface ManagedBotRulesDeps {
   timeZone: () => string;
   /** A run waits (`automation-runs.ts`). */
   wake: () => void;
+  /** Takes the message of a run back, or ends the turn that works on it (`chats-resume.ts`). */
+  stopMessage: (messageId: string) => Promise<'stopped' | 'too-late' | 'failed'>;
+  /** The threads of the connected chats. */
+  rooms: (door: (typeof MANAGED_BOT_ITEM_THREAD_DOORS)[number]) => ChatRoomPort | null;
 }
 
 export interface ManagedBotRules {
   /** The rules the caller may see. */
   list(credential: DashboardCredential | null, query: URLSearchParams): Promise<ManagedBotAnswer>;
   read(credential: DashboardCredential | null, ruleId: string): Promise<ManagedBotAnswer>;
+  /** The threads of connected chats the caller can choose for a rule. */
+  listRooms(credential: DashboardCredential | null): Promise<ManagedBotAnswer>;
   /** What saving this rule would make. Writes nothing. The session of a bot calls its own bot `me`. */
   preview(credential: DashboardCredential | null, botId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** Saves a rule as a draft. */
@@ -105,6 +118,7 @@ export interface ManagedBotRules {
 const RULES_SHOWN = 300;
 const RUNS_SHOWN = 30;
 const HISTORY_SHOWN = 50;
+const ROOMS_SHOWN = 30;
 const FIRES_SHOWN = 3;
 const WEEK_MS = 7 * 86_400_000;
 const ONCE_MAX_MS = 366 * 86_400_000;
@@ -138,9 +152,23 @@ const RUN_REASONS: Readonly<Record<string, string>> = {
   'head-moved': 'The pull request had another commit before this run began.',
   'older-head': 'This answer is about the commit of the event. The pull request has another one now.',
   'too-many-waiting': 'Too many messages wait in the chat.',
+  'room-not-reached': 'The connected chat is not reached now.',
+  'room-gone': 'Overdeck does not know this thread any more, or its chat is not connected.',
+  'room-off': 'Work from this chat is switched off in the settings.',
+  'room-not-theirs': 'The person this rule is for may not use Overdeck from this thread.',
+  'room-other-project': 'The thread works on another project.',
+  'room-refused': 'The chat did not take it. Overdeck may not write there any more.',
+  'room-cannot-tell': 'The chat gave no answer, so nobody can tell whether it is there.',
+  'gave-up': 'The chat did not take it in time.',
+  'no-answer': 'The answer is not there any more.',
+  'canceled': 'Somebody stopped it.',
   'cannot-tell': 'Nobody can tell whether the bot got it. Open the chat to send it again or to cancel it.',
 };
 const RUN_FAILED = 'The bot did not finish it. The chat shows why.';
+
+const OPEN_RUN_STATES: readonly string[] = ['due', 'claimed', 'admitted'];
+const UNKNOWN_RUN = answer(404, 'unknown-run', 'This rule has no such run.');
+const RUN_OVER = answer(409, 'run-over', 'This run is over already, and its answer is sent or nobody can take it back.');
 
 const isAnswer = (value: object): value is ManagedBotAnswer => 'status' in value && 'body' in value;
 const isOneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T => (allowed as readonly unknown[]).includes(value);
@@ -186,6 +214,10 @@ export function managedBotRuleDestination(
     if (home && home.projectKey !== projectKey) return { ok: false, code: 'other-project' };
     return { ok: true, label: 'Home', readers: [owner.label], audience: null };
   }
+  if (destination.kind === 'room') {
+    const label = destination.label ?? 'a thread';
+    return { ok: true, label: `A thread in ${label}`, readers: [`everybody who can read ${label}`], audience: null };
+  }
   const chat = getManagedBotChat(destination.chat);
   // A chat of somebody else gets the answer of one that does not exist.
   if (!chat || chat.botId !== botId || !isSamePrincipal(chat.owner, owner)) return { ok: false, code: 'unknown-chat' };
@@ -202,7 +234,7 @@ const DESTINATION_ERRORS: Readonly<Record<string, string>> = {
   'chat-closed': 'This chat is closed.',
   'other-project': 'The rule and its chat must have the same project. Choose a new chat for each run, or the project of the chat.',
 };
-const badDestination = (code: string): ManagedBotAnswer => answer(400, 'destination-not-allowed', DESTINATION_ERRORS[code] ?? 'This destination is not allowed.');
+const badDestination = (code: string): ManagedBotAnswer => answer(400, 'destination-not-allowed', DESTINATION_ERRORS[code] ?? (code.startsWith('room-') ? RUN_REASONS[code] : undefined) ?? 'This destination is not allowed.');
 
 /** Names one version of a rule, for whom it runs and who reads it. */
 function digestOf(rule: ManagedBotRuleRecord, audience: readonly string[] | null): string {
@@ -260,6 +292,10 @@ export function rulesManagedBotAutomation(
       reason: run.reason ?? (run.code === null ? null : RUN_REASONS[run.code] ?? (run.state === 'failed' ? RUN_FAILED : null)),
       dueAt: new Date(run.dueAtMs).toISOString(), updatedAt: new Date(run.updatedAtMs).toISOString(),
       chat: run.chatId !== null && reader.parentJobId === null && managedBotChatMembership(run.chatId, reader.principal) ? run.chatId : null,
+      delivery: run.delivery === null ? null : {
+        state: run.delivery, to: run.room?.label ?? 'a thread', reason: run.deliveryCode === null ? null : RUN_REASONS[run.deliveryCode] ?? null,
+        nextAt: run.deliveryNextMs === null ? null : new Date(run.deliveryNextMs).toISOString(),
+      },
     };
   }
 
@@ -386,15 +422,21 @@ export function rulesManagedBotAutomation(
   }
 
   /** `here`: the chat a session of a bot works in. */
-  function destinationFrom(value: unknown, caller: ManagedBotCaller): ManagedBotRuleDestination | ManagedBotAnswer {
-    const input = objectWith(value, ['kind', 'chat']);
-    const { kind, chat } = input ?? {};
+  async function destinationFrom(value: unknown, caller: ManagedBotCaller): Promise<ManagedBotRuleDestination | ManagedBotAnswer> {
+    const input = objectWith(value, ['kind', 'chat', 'door', 'key', 'label']);
+    const { kind, chat, door, key } = input ?? {};
+    if (kind === 'room' && chat === undefined && isOneOf(MANAGED_BOT_ITEM_THREAD_DOORS, door) && typeof key === 'string' && key !== '' && key.length <= 300) {
+      // What a bot reads could ask it to send things out.
+      if (caller.parentJobId !== null) return answer(403, 'person-chooses-room', 'Only a person chooses a thread of a connected chat for a rule.');
+      // The words are of the chat itself, never of the caller: the operator reads them before a yes.
+      return { kind, door, key, label: await deps.rooms(door)?.label(key) ?? 'a thread' };
+    }
     if ((kind === 'home' || kind === 'new') && chat === undefined) return { kind };
     if (kind === 'chat' && typeof chat === 'string') {
       const id = chat === 'here' ? privateChatOf(caller) : chat;
       if (id !== null) return getManagedBotChat(id)?.kind === 'home' ? { kind: 'home' } : { kind: 'chat', chat: id };
     }
-    return answer(400, 'destination-not-allowed', 'A destination is one of: { kind: "home" }, { kind: "new" }, { kind: "chat", chat }.');
+    return answer(400, 'destination-not-allowed', 'A destination is one of: { kind: "home" }, { kind: "new" }, { kind: "chat", chat }, { kind: "room", door, key }.');
   }
 
   /** The project of a rule that names none: that of its chat. */
@@ -415,7 +457,7 @@ export function rulesManagedBotAutomation(
     if (isAnswer(trigger)) return trigger;
     const actions = pick('actions', before?.actions) ?? [];
     if (!Array.isArray(actions) || !actions.every((action): action is ManagedBotRuleAction => isOneOf(MANAGED_BOT_RULE_ACTIONS, action))) return invalid(`actions can hold: ${MANAGED_BOT_RULE_ACTIONS.join(', ')}`);
-    const destination = 'destination' in input || before === null ? destinationFrom(input['destination'] ?? { kind: 'home' }, caller) : before.destination;
+    const destination = 'destination' in input || before === null ? await destinationFrom(input['destination'] ?? { kind: 'home' }, caller) : before.destination;
     if (isAnswer(destination)) return destination;
 
     const job = caller.parentJobId === null ? null : getManagedBotJob(caller.parentJobId);
@@ -427,6 +469,10 @@ export function rulesManagedBotAutomation(
     if (trigger.kind === 'event' && projectKey === null) return invalid('a rule for events needs a project: only what happens there starts it');
     const allowed = managedBotRuleDestination({ destination, projectKey, botId: bot.id, hostId: bot.hostId, owner });
     if (!allowed.ok) return badDestination(allowed.code);
+    if (destination.kind === 'room' && 'destination' in input) {
+      const room = await managedBotRuleRoom(destination, { owner, projectKey }, deps.rooms);
+      if (!room.ok) return badDestination(room.code);
+    }
     const precheck = await precheckFrom(pick('precheck', before?.precheck), projectKey);
     if (precheck !== null && isAnswer(precheck)) return precheck;
     return { name, trigger, task, projectKey, precheck, actions: MANAGED_BOT_RULE_ACTIONS.filter((action) => actions.includes(action)), destination };
@@ -446,6 +492,24 @@ export function rulesManagedBotAutomation(
     const bot = isManagedBotId(botId) && managedBotMirrorOf(botId) === null ? getManagedBot(botId) : null;
     if (!bot) return UNKNOWN_BOT;
     return bot.status === 'archived' ? refusals.blocked('bot-unavailable') : { caller, bot };
+  }
+
+  const runOf = (rule: ManagedBotRuleRecord, id: unknown): ManagedBotRuleRunRecord | null => {
+    const run = typeof id === 'string' ? getManagedBotRuleRun(id) : null;
+    return run?.ruleId === rule.id ? run : null;
+  };
+
+  /** Ends the run where it is, or what it still has to send. Null when that is done. */
+  async function stopRun(id: string): Promise<ManagedBotAnswer | null> {
+    if (moveManagedBotRuleRun(id, ['due', 'claimed'], { state: 'canceled' }, deps.now())) return null;
+    const run = getManagedBotRuleRun(id)!;
+    if (run.state === 'admitted' && run.messageId !== null) {
+      const stopped = await deps.stopMessage(run.messageId);
+      if (stopped === 'failed') return answer(502, 'stop-failed', 'Overdeck could not stop the agent. It may still work. Try again.');
+      // `automation-runs.ts` writes this too, from the message.
+      if (stopped === 'stopped') return moveManagedBotRuleRun(id, ['admitted'], { state: 'canceled' }, deps.now()) ? null : RUN_OVER;
+    }
+    return moveManagedBotRuleDelivery(id, ['pending'], { state: 'canceled', code: 'canceled' }, deps.now()) ? null : RUN_OVER;
   }
 
   const actorOf = (caller: ManagedBotCaller): ManagedBotRuleActor => managedBotItemActor(caller) as ManagedBotRuleActor;
@@ -478,6 +542,19 @@ export function rulesManagedBotAutomation(
       const caller = await identify(credential);
       const access = caller && accessOf(caller, getManagedBotRule(ruleId), 'view');
       return access ? { status: 200, body: detail(access, credential) } : UNKNOWN_RULE;
+    },
+
+    async listRooms(credential) {
+      const caller = await identify(credential);
+      // A session of a bot chooses no thread, and a caller who cannot write in one has none.
+      if (!caller || caller.parentJobId !== null) return refusals.notAllowed;
+      const found = await Promise.all(MANAGED_BOT_ITEM_THREAD_DOORS.map(async (door) => {
+        const port = deps.rooms(door);
+        const rooms = caller.own === null && caller.principal.kind !== 'chat' ? [] : await port?.list() ?? [];
+        const theirs = rooms.filter((room) => caller.own !== null || (room.requester === caller.principal.id && room.isRequesterAllowed)).slice(0, ROOMS_SHOWN);
+        return Promise.all(theirs.map(async ({ key, about, projectKey, usedAtMs }): Promise<ManagedBotRuleRoom> => ({ door, key, about, projectKey, label: await port!.label(key), usedAt: new Date(usedAtMs).toISOString() })));
+      }));
+      return { status: 200, body: { rooms: found.flat().sort((a, b) => b.usedAt.localeCompare(a.usedAt)).slice(0, ROOMS_SHOWN) } };
     },
 
     async preview(credential, target, body) {
@@ -515,9 +592,9 @@ export function rulesManagedBotAutomation(
       const access = caller && accessOf(caller, getManagedBotRule(ruleId), 'request');
       if (!access) return UNKNOWN_RULE;
       const { rule, bot } = access;
-      const input = objectWith(body, ['action', 'version', 'operationId', 'digest', ...INPUT_FIELDS]);
+      const input = objectWith(body, ['action', 'version', 'operationId', 'digest', 'run', ...INPUT_FIELDS]);
       if (!input) return refusals.badRequest('this is not a change of a rule');
-      const { action, version, operationId, digest, ...named } = input;
+      const { action, version, operationId, digest, run: runId, ...named } = input;
       const operation = managedBotItemOperation(operationId, caller, [ruleId, body]);
       if (!operation) return BAD_ITEM_OPERATION;
       const replay = managedBotRuleReplay(rule, operation);
@@ -540,6 +617,8 @@ export function rulesManagedBotAutomation(
         }
         case 'enable': {
           if (!isConfirmer(credential, caller)) return refusals.operatorInPerson;
+          const room = rule.destination.kind === 'room' ? await managedBotRuleRoom(rule.destination, rule, deps.rooms) : null;
+          if (room?.ok === false) return badDestination(room.code);
           return write((now) => {
             if (now.state === 'enabled') return { refusal: answer(409, 'already-enabled', 'This rule is switched on already.') };
             if (!mayHave(bot, now, nowMs)) return { refusal: NO_ACCESS };
@@ -558,19 +637,39 @@ export function rulesManagedBotAutomation(
           if (result.status === 200) deps.wake();
           return result;
         }
+        case 'rerun': {
+          if (isBot) return refusals.notAllowed;
+          const run = runOf(rule, runId);
+          if (!run) return UNKNOWN_RUN;
+          if (OPEN_RUN_STATES.includes(run.state)) return answer(409, 'run-open', 'This run is not over. Cancel it first.');
+          const result = write((now) => (now.state !== 'enabled' || now.approvedVersion !== now.version ? { refusal: NOT_ENABLED } : {
+            // What the event said is not kept, only what it was about.
+            action, run: { id: `mbrun_${randomBytes(16).toString('hex')}`, occurrence: `rerun:${operation.id}`, cause: 'manual', dueAtMs: nowMs, ...(run.subject && { event: { subject: run.subject, text: null } }) },
+          }));
+          if (result.status === 200) deps.wake();
+          return result;
+        }
+        case 'cancel': {
+          if (isBot) return refusals.notAllowed;
+          const run = runOf(rule, runId);
+          if (!run) return UNKNOWN_RUN;
+          const stopped = await stopRun(run.id);
+          // Only what was stopped gets a line in the history. An edit in between does not keep anybody from stopping a run.
+          return stopped ?? saved(access, changeManagedBotRule(ruleId, getManagedBotRule(ruleId)!.version, actorOf(caller), operation, nowMs, () => ({ action })), credential);
+        }
         case 'pause':
           return write((now) => (now.state === 'enabled' ? { action, patch: { state: 'paused', nextFireMs: null } } : { refusal: NOT_ENABLED }));
         case 'remove':
           return isBot ? refusals.notAllowed : write(() => ({ action, patch: { state: 'removed', nextFireMs: null } }));
-        default: return refusals.badRequest('action must be edit, enable, pause, run or remove');
+        default: return refusals.badRequest('action must be edit, enable, pause, run, remove, cancel or rerun');
       }
     },
   };
 }
 
-export function defaultManagedBotRulesDeps(wake: () => void): ManagedBotRulesDeps {
+export function defaultManagedBotRulesDeps(wake: () => void, stopMessage: ManagedBotRulesDeps['stopMessage']): ManagedBotRulesDeps {
   return {
     now: () => Date.now(), selfId: async () => (await ensureEnvironmentIdentity()).environmentId, sources: defaultManagedBotItemsDeps().sources,
-    usdPerRun: managedBotUsdPerAnswer, timeZone: defaultScheduleTimeZone, wake,
+    usdPerRun: managedBotUsdPerAnswer, timeZone: defaultScheduleTimeZone, wake, stopMessage, rooms: chatRoomsOf,
   };
 }

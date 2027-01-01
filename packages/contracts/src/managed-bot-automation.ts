@@ -6,6 +6,7 @@
  * makes a new version, and a version runs only after the operator in person has confirmed exactly that one.
  */
 import type { SchedulePreset } from "./conversation-schedule-presets"
+import type { ManagedBotItemThreadDoor } from "./managed-bot-items"
 import type { ManagedBotPrincipal } from "./managed-bot-authority"
 import type { ManagedBotRuntime } from "./managed-bots"
 import type { IssueState, PrChecksState } from "./derived-issue-state"
@@ -97,9 +98,25 @@ export const MANAGED_BOT_RULE_ACTION_LABELS: Record<ManagedBotRuleAction, string
 
 /**
  * Where a run works and answers. `home`: the private Home of the person. `new`: a new side chat for each run. `chat`: a chat
- * of the person with this bot, with whoever is in it when the operator confirms.
+ * of the person with this bot, with whoever is in it when the operator confirms. `room`: a thread of a connected chat that Overdeck
+ * knows; the run works in a new side chat, and only its answer goes there. Overdeck writes `label`.
  */
-export type ManagedBotRuleDestination = { readonly kind: "home" } | { readonly kind: "new" } | { readonly kind: "chat"; readonly chat: string }
+export type ManagedBotRuleDestination =
+  | { readonly kind: "home" }
+  | { readonly kind: "new" }
+  | { readonly kind: "chat"; readonly chat: string }
+  | { readonly kind: "room"; readonly door: ManagedBotItemThreadDoor; readonly key: string; readonly label?: string }
+
+/** A thread of a connected chat that the caller can choose for a rule. */
+export interface ManagedBotRuleRoom {
+  readonly door: ManagedBotItemThreadDoor
+  readonly key: string
+  readonly label: string
+  /** The issue it works on, when it has one. */
+  readonly about: string | null
+  readonly projectKey: string | null
+  readonly usedAt: string
+}
 
 /** What a person or a bot writes for a rule. An edit names only what it changes. */
 export interface ManagedBotRuleInput {
@@ -151,6 +168,23 @@ export interface ManagedBotRulePreview {
 export const MANAGED_BOT_RULE_RUN_STATES = ["due", "claimed", "admitted", "finished", "skipped", "failed", "canceled"] as const
 export type ManagedBotRuleRunState = (typeof MANAGED_BOT_RULE_RUN_STATES)[number]
 
+/**
+ * What became of the answer for a `room`, apart from the run.
+ * - `pending`: it waits, or a try that surely did not arrive is repeated later. - `sending`: it is on its way. - `delivered`: it is there.
+ * - `unknown`: nobody can tell. It is looked up before it is sent again. - `blocked`: it may not go there any more, and it went nowhere else.
+ * - `failed`: the chat did not take it. - `canceled`: somebody stopped it.
+ */
+export const MANAGED_BOT_RULE_DELIVERY_STATES = ["pending", "sending", "delivered", "unknown", "blocked", "failed", "canceled"] as const
+export type ManagedBotRuleDeliveryState = (typeof MANAGED_BOT_RULE_DELIVERY_STATES)[number]
+
+export interface ManagedBotRuleDelivery {
+  readonly state: ManagedBotRuleDeliveryState
+  readonly to: string
+  readonly reason: string | null
+  /** When it is tried or looked up again; null for never. */
+  readonly nextAt: string | null
+}
+
 /** What an event was about. It holds names and ids only, never what somebody wrote. */
 export interface ManagedBotRuleSubject {
   readonly event: string
@@ -179,6 +213,8 @@ export interface ManagedBotRuleRun {
   readonly updatedAt: string
   /** Null when it has none, or when the reader is not in it. */
   readonly chat: string | null
+  /** Null when the answer stays in the chat, and while there is none for another place. */
+  readonly delivery: ManagedBotRuleDelivery | null
 }
 
 export interface ManagedBotRule extends ManagedBotRuleFields {
@@ -222,12 +258,14 @@ export interface ManagedBotRuleDetail {
 
 /**
  * - `edit`: a new version, which does nothing before it is confirmed. - `enable`: the confirmation of the operator in person.
- * - `run`: once now, for an enabled rule. - `pause`: until it is confirmed again.
+ * - `run`: once now, for an enabled rule. - `pause`: until it is confirmed again. - `cancel`: stop one run, or what it still has to
+ * send. - `rerun`: one that is over, once more, as a new run.
  */
 export type ManagedBotRuleChange = { readonly operationId: string; readonly version: number } & (
   | ({ readonly action: "edit" } & Partial<ManagedBotRuleInput>)
   | { readonly action: "enable"; readonly digest: string }
   | { readonly action: "pause" | "run" | "remove" }
+  | { readonly action: "cancel" | "rerun"; readonly run: string }
 )
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]

@@ -56,6 +56,7 @@ function withRuleFields(command: Command): Command {
     .option('--home', 'Answer in the Home chat (the default)')
     .option('--new-chat', 'Answer in a new chat for each run')
     .option('--chat <id>', 'Answer in this chat')
+    .option('--room <room>', 'Answer in this thread of a connected chat, as `pan bot rule rooms` lists it')
     .option('--json', 'Print the rule as JSON');
 }
 
@@ -157,6 +158,24 @@ export function registerBotCommands(program: Command): void {
       .action((id: string, options: { json?: boolean }) =>
         runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleAction(deps, id, action, options)));
   }
+  const runActions: [BotRuleAction, string][] = [
+    ['cancel', 'Stop one run, or what it still has to send'],
+    ['rerun', 'Do a run that is over once more'],
+  ];
+  for (const [action, description] of runActions) {
+    rule
+      .command(`${action} <rule> <run>`)
+      .description(description)
+      .option('--json', 'Print the rule as JSON')
+      .action((id: string, run: string, options: { json?: boolean }) =>
+        runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleAction(deps, id, action, options, run)));
+  }
+  rule
+    .command('rooms')
+    .description('List the threads of connected chats a rule can answer in')
+    .option('--json', 'Print the threads as JSON')
+    .action((options: { json?: boolean }) =>
+      runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleRooms(deps, options)));
   const states: [BotStateAction, string][] = [
     ['pause', 'Stop handing work to a managed bot'],
     ['resume', 'Let a paused managed bot take work again'],
