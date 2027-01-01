@@ -14,10 +14,12 @@
  * the address. "Show agents and cost" adds cells to the rows, never rows. At
  * most one button for each row; a click on the title opens the issue.
  * useHomeKeys answers, approves and starts with the keyboard (PAN-8037).
+ * While Overdeck is new, `SimpleHome` stands in the place of all that (PAN-8315).
  */
 import { countNeedsYou } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
+import { useHomeView } from '../lib/homeView';
 import { useMoneyFormat } from '../lib/displayCurrency';
 import { useHomeColumns } from '../lib/homeColumns';
 import { selectLatestMemoryFailure, useDashboardStore } from '../lib/store';
@@ -51,6 +53,8 @@ import { HomeReadySection } from '../components/home/sections/HomeReadySection';
 import { HomeWorkingSection } from '../components/home/sections/HomeWorkingSection';
 import { HomeFinishedSection } from '../components/home/sections/HomeFinishedSection';
 import { HomeFreshInstall } from '../components/home/sections/HomeFreshInstall';
+import { BackToSimpleView } from '../components/home/simple/BackToSimpleView';
+import { SimpleHome } from '../components/home/simple/SimpleHome';
 
 const S = SIMPLE_STRINGS.home;
 
@@ -65,7 +69,11 @@ interface HomePageProps {
   onOpenSettings?: () => void;
 }
 
-export function HomePage({ onOpenSettings }: HomePageProps) {
+export function HomePage(props: HomePageProps) {
+  return useHomeView().view === 'simple' ? <SimpleHome /> : <FullHome {...props} />;
+}
+
+function FullHome({ onOpenSettings }: HomePageProps) {
   const pageRef = useRef<HTMLDivElement>(null);
   const onKeyDown = useHomeKeys(pageRef);
   const agentsById = useDashboardStore((s) => s.agentsById);
@@ -150,6 +158,7 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
               />
             )}
             <HomeColumnsButton />
+            {noProjects && <BackToSimpleView />}
           </>
         )}>
           {fresh && noProjects ? (

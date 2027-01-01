@@ -34,6 +34,7 @@ import {
 import { listConversationLocators, isConversationLocatorOwned } from '../../../lib/overdeck/conversation-batch-lookup.js';
 import { closeCompanionTerminalForOwner } from '../../../lib/overdeck/companion-terminal/index.js';
 import { conversationLaunchContext } from '../../../lib/overdeck/conversation-launch-context.js';
+import { inheritSimpleViewMark } from '../../../lib/overdeck/home-view.js';
 import { adoptForkedClaudeSessions, readFirstClearTimestamp } from '../../../lib/overdeck/conversation-fork-adoption.js';
 import { getRuntimeCensusSnapshot, type RuntimeCensus } from '../../../lib/runtime-census.js';
 import { isRespawnPending } from './pending-respawn.js';
@@ -591,6 +592,7 @@ async function detectOrphanedClaudeCodeSessions(activeConvs: Conversation[]): Pr
           harness: 'claude-code',
           ...conversationLaunchContext(parent),
         });
+        inheritSimpleViewMark(parent.name, sibling.name); // PAN-8315: one /clear must not end the simple view
       } catch (err) {
         console.warn(`[conversation-lifecycle] Failed to create post-/clear sibling for ${sessionId}: ${(err as Error).message}`);
         continue;

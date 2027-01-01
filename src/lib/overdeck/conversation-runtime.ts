@@ -46,6 +46,7 @@ import { codexLaunchPermissions } from '../agent-isolation/codex.js';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { cwdRefusal } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
+import { readHomeViewState } from './home-view.js';
 import { createKeptConversation, retryStart, wakeKeptStart } from './kept-start.js';
 import { readStartWait } from './start-wait-registry.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js';
@@ -1056,7 +1057,8 @@ export async function handleConversationCreate(
     const MAX_TITLE_LEN = 60;
     const { titleText } = first;
     const title = titleText ? titleText.slice(0, MAX_TITLE_LEN) + (titleText.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
-    const conv = createKeptConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) }, first.message); // PAN-8169: stored first, launched second
+    const beganInSimpleView = body['homeView'] === 'simple' && (await readHomeViewState()).view === 'simple'; // PAN-8315: the caller claims it, the server checks it
+    const conv = createKeptConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) }, first.message, beganInSimpleView); // PAN-8169: stored first, launched second
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
     if (deps.startRuntime) void deps.startRuntime({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message: first.message });
     else wakeKeptStart(name);

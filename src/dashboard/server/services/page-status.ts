@@ -46,6 +46,7 @@ const PAGE_STATUS_ROUTES = {
   deployStaleness: '/api/deploy/staleness',
   workspaceRegistry: '/api/workspace-registry',
   network: '/api/network/status',
+  homeView: '/api/home-view',
   ...ANNOUNCED_ROUTES,
 } as const;
 
@@ -112,6 +113,7 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   harnessAutoUpdate: { everyMs: 60_000, read: async () => (await import('./harness-auto-update-service.js')).getHarnessAutoUpdateSnapshot() },
   deployStaleness: { everyMs: 60_000, read: async () => (await import('./system-health-service.js')).getDeployStaleness() },
   network: { everyMs: 15_000, changeKey: networkChangeKey, read: async () => (await import('../routes/network.js')).networkStatus() },
+  homeView: { everyMs: 5_000, read: async () => (await import('../../../lib/overdeck/home-view.js')).readHomeViewState() },
   workspaceRegistry: { everyMs: 60_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
   ...announcedSources,
 };

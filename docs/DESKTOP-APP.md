@@ -8,6 +8,8 @@ The Electron-based desktop app wraps the Overdeck dashboard in a native window w
 
 ## Installation
 
+The macOS app needs macOS 13 or newer. On macOS 12 the installed app is not offered newer versions and keeps the last one.
+
 ### Linux (AppImage)
 
 Download the `.AppImage` from the releases page and make it executable:
@@ -46,7 +48,8 @@ When you have chosen another machine (see [Open another machine](#open-another-m
 
 Not every part of Overdeck runs on Windows yet, so the first local start there says in a native dialog what does (PAN-8129, PAN-8132, `apps/desktop/src/windows-notice.ts`): conversations with Claude Code and with Google Antigravity work; other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet. It offers **Connect to a Machine…**, which opens the connect window, or **Continue**, the default button. Linux, macOS and a boot that opens a chosen machine show no dialog.
 
-- **It belongs to the main window** and opens when that window first shows, not at `ready`. A dialog without a parent would end up behind the main window, and closing an early connect window would quit the app, because `window-all-closed` quits on Windows. The embedded server is started before, so the dialog cannot delay it.
+- **It waits while Home is simple** (PAN-8315, `apps/desktop/src/first-questions.ts`): on a new Overdeck it would open over the first screen, which asks one thing. After the window is made, the app reads `GET /api/home-view` for at most 30 seconds, because a new server on Windows answers nothing for about 6 seconds after it starts to listen. While the view is `simple` it shows nothing and saves no mark, so a later start in the full view shows the dialog. An older server without that route, a failure or no answer in time count as the full view.
+- **It belongs to the main window** and opens when that window first shows, not at `ready`, or at once when the window is there before the server has answered. A dialog without a parent would end up behind the main window, and closing an early connect window would quit the app, because `window-all-closed` quits on Windows. The embedded server is started before, so the dialog cannot delay it.
 - **The mark `windowsNotice.revision`** in `desktop-settings.json` is saved before the dialog opens, so quitting with the dialog open does not bring it back. The dialog is due while the saved number is below `WINDOWS_NOTICE_REVISION`, so a text that everybody has to see once more raises that constant. Files from before PAN-8132 hold `seen` instead, which counts as 0.
 - **One dialog per run:** the auto-start question is skipped in the run that shows this dialog and its counter is left alone, so the next start asks it.
 - **Local or remote is decided once, at boot.** **Use This Computer** after a remote boot shows nothing in that run; the next local start shows the dialog.
@@ -55,7 +58,7 @@ The dialog is modal and blocks the window. The X of the window does nothing unti
 
 **The tools that arrive.** Behind the dialog, the first start downloads what the computer does not have: Node.js, Git with its Git Bash, and then Herdr, about 117 MB together. Nothing needs administrator rights, no window opens, and PATH and the registry stay as they are. The files are in `%USERPROFILE%\.overdeck\tools` ([MANAGED-TOOLS.md](MANAGED-TOOLS.md), "On Windows"). CLIProxy comes later, with the first model that uses the ChatGPT sign-in.
 
-Tests: `apps/desktop/tests/windows-notice.test.ts`, `apps/desktop/tests/main-windows-notice.test.ts`.
+Tests: `apps/desktop/tests/first-questions.test.ts`, `apps/desktop/tests/windows-notice.test.ts`, `apps/desktop/tests/main-windows-notice.test.ts`.
 
 ---
 
@@ -140,13 +143,13 @@ Enable **Launch at login** in **Settings → Desktop App → Auto-start** to hav
 
 ### Nag Flow
 
-If auto-start is not configured, Overdeck gently prompts you to enable it:
+On a new Overdeck this waits for the first answer of an AI in a conversation, whatever Home shows until then; a start before that asks nothing and counts nothing (PAN-8315). An Overdeck that was in use before is asked right away. After that, if auto-start is not configured, Overdeck gently prompts you to enable it:
 
 - **First launch**: Native system dialog asking if you want to enable auto-start
 - **Launches 2–5**: In-app toast notification with an "Enable" action button
 - **After launch 5** (or if dismissed): No more prompts
 
-On Windows, the run that shows the [first-start dialog](#first-start-on-windows) does not ask, so the first launch in this list is the second start of the app.
+On Windows, the run that shows the [first-start dialog](#first-start-on-windows) does not ask, so the first launch in this list comes at a later start of the app.
 
 You can reset the nag counter in **Settings → Desktop App → Auto-start → Reset reminder**.
 

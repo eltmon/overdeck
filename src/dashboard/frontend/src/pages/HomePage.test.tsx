@@ -607,6 +607,19 @@ describe('HomePage', () => {
     expect(found ? card() : screen.queryByTestId('home-setup-strip')).toBeNull();
   });
 
+  it('has the way back to the first screen until there is a project (PAN-8315)', async () => {
+    const homeView = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false };
+    overrideFetch({ '/api/home-view': homeView, '/api/registered-projects': [], '/api/disk-alert': { level: 'ok' } });
+    const { unmount } = renderWithProviders(<HomePage />);
+    expect(await screen.findByRole('button', { name: 'Back to the simple view' })).toBeVisible();
+    unmount();
+
+    overrideFetch({ '/api/home-view': homeView, '/api/registered-projects': [{ key: 'shop', name: 'shop', path: '/shop' }], '/api/disk-alert': { level: 'ok' } });
+    renderWithProviders(<HomePage />);
+    await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
+    expect(screen.queryByRole('button', { name: 'Back to the simple view' })).toBeNull();
+  });
+
   it('a fresh install with no projects welcomes the operator and offers the first project', async () => {
     overrideFetch({ '/api/registered-projects': [], '/api/disk-alert': { level: 'ok' } });
     seed({ issues: [] });

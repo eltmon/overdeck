@@ -58,6 +58,8 @@ vi.mock('../../../../lib/overdeck/conversations.js', () => ({
   setClearedToConvId: mockSetClearedToConvId,
 }));
 
+const mockInheritSimpleViewMark = vi.fn();
+vi.mock('../../../../lib/overdeck/home-view.js', () => ({ inheritSimpleViewMark: mockInheritSimpleViewMark }));
 vi.mock('../../../../lib/overdeck/conversation-batch-lookup.js', () => ({
   listConversationLocators: mockListConversationLocators,
   isConversationLocatorOwned: mockIsConversationLocatorOwned,
@@ -885,6 +887,7 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
         skillOverrides: { grilling: false },
       }),
     );
+    expect(mockInheritSimpleViewMark).toHaveBeenCalledWith('parent-conv', 'parent-conv-post-clear-bbbbbbbb'); // PAN-8315
     expect(mockSetClearedToConvId).toHaveBeenCalledWith('parent-conv', 200);
     expect(mockMarkConversationEnded).toHaveBeenCalledWith('parent-conv');
   });

@@ -289,6 +289,22 @@ PostHog retired the tool that uploaded our source maps. `pan release sourcemaps`
 | --- | --- |
 | `@posthog/cli` 0.8.4 to `hog` 1.3.4 | The release runs `hog error-tracking inject` and `upload` with `--release-mode symbol-set`, which is what the old tool did; the default, `event`, writes a release ID into each script. The key is `HOG_PERSONAL_API_KEY` (scope `error_tracking:write`), the project is `HOG_PROJECT_ID`, and nothing is uploaded without these two repository secrets. Same publisher, new package name: eight native packages `@posthog/hog-*`, no install script, about 240 MB in `node_modules` on Linux. |
 
+## Electron, December 2026 (PAN-7821)
+
+The runtime of the desktop app. The version is the newest 45.x that was 7 days old on 2026-12-30.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `electron` | 43.8.13 → 45.8.2 | Chrome 156, not 150; Node 24.24, module ABI 150; the app needs macOS 13 or newer; screen capture arrives as `display-capture`, not `media`, and the desktop refuses it ([BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#captures-p16)); `zoomMode: "isolated"` works, so zooming one tab leaves the other ports of its host alone; `safeStorage` prints deprecation lines; `libEGL` and `libGLESv2` are no longer shipped |
+
+45.8.3 (published 2026-12-30) takes seven changes from Chromium, among them repairs of memory-safety faults that no advisory names ([electron/electron#56479](https://github.com/electron/electron/pull/56479)). It was not 7 days old when this was written. Take it from 2027-01-06.
+
+Electron 46, the next step, changes three things that we use:
+
+- The synchronous `safeStorage` is removed (`apps/desktop/src/machine-store.ts`). The asynchronous form writes another format, so try it on macOS and Windows with a saved machine token first.
+- The pictures of `capturePage` are scaled (`apps/desktop/src/browser/pip-window.ts`).
+- Support for Electron 45 is planned to end on 2027-04-27.
+
 ## Taken out, December 2026
 
 No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.

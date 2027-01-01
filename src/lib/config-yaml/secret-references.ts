@@ -5,6 +5,7 @@
  * these references as written and writes them back for any secret the save did not change.
  */
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import yaml from 'js-yaml';
 import { isEnvReference } from '@overdeck/contracts';
 
@@ -17,12 +18,16 @@ export interface RawSecretReferences {
 
 /** Every string secret config.yaml itself holds, as written: references and literal values. */
 function rawSecretValues(path: string): RawSecretReferences {
-  let doc: unknown;
   try {
-    doc = yaml.load(readFileSync(path, 'utf-8'));
+    return secretValuesIn(readFileSync(path, 'utf-8'));
   } catch {
     return { apiKeys: {}, trackerKeys: {} };
   }
+}
+
+/** Throws when the text is not YAML. */
+function secretValuesIn(text: string): RawSecretReferences {
+  const doc = yaml.load(text);
   const root = (typeof doc === 'object' && doc !== null ? doc : {}) as { api_keys?: unknown; tracker_keys?: unknown; models?: { providers?: unknown } };
   const providers = typeof root.models?.providers === 'object' && root.models.providers !== null ? root.models.providers as Record<string, unknown> : {};
   const providerKeys = Object.fromEntries(
@@ -36,6 +41,21 @@ function rawSecretValues(path: string): RawSecretReferences {
 function stringsIn(block: unknown): Record<string, string> {
   if (typeof block !== 'object' || block === null) return {};
   return Object.fromEntries(Object.entries(block).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
+/**
+ * PAN-8315: the tracker keys that config.yaml itself holds, without the empty ones. A missing file holds
+ * none; a file that cannot be read throws, because its caller must not take that for "no tracker".
+ */
+export async function fileTrackerKeys(path: string = getGlobalConfigPath()): Promise<Record<string, string>> {
+  let text: string;
+  try {
+    text = await readFile(path, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw error;
+  }
+  return Object.fromEntries(Object.entries(secretValuesIn(text).trackerKeys).filter(([, value]) => value.trim() !== ''));
 }
 
 const onlyReferences = (map: Record<string, string>) =>
