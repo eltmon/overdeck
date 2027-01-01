@@ -42,7 +42,6 @@ import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.
 import {
   acceptManagedBotInvite,
   changeManagedBotMember,
-  endManagedBotMembersOf,
   getManagedBotMember,
   insertManagedBotInvite,
   listManagedBotMembers,
@@ -56,7 +55,6 @@ import {
   withdrawManagedBotInvite,
 } from '../../../../lib/overdeck/managed-bot-member-records.js';
 import { getManagedBot, listManagedBots, managedBotMirrorOf, type ManagedBotOperation } from '../../../../lib/overdeck/managed-bot-records.js';
-import { endManagedBotRoomMembersOf } from '../../../../lib/overdeck/managed-bot-room-records.js';
 import { closeDeviceConnections, registerDeviceConnection } from '../../device-connections.js';
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
@@ -64,6 +62,7 @@ import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as 
 import { defaultManagedBotHostRequest, type ManagedBotHostRequest } from './chats-away.js';
 import { chatAnswer, isSamePrincipal, MANAGED_BOT_OPERATOR_LABEL, managedBotChatFor, type ManagedBotChats, managedBotChatView } from './chats-binding.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
+import { managedBotMemberStreams } from './rooms-unlink.js';
 
 export interface ManagedBotMembershipDeps {
   now: () => number;
@@ -115,7 +114,6 @@ const HAS_ACCESS = chatAnswer(409, 'has-access', 'This person can use the bot al
 const HOST_AWAY = chatAnswer(503, 'host-offline', 'The computer of this bot cannot be reached now. Try again when it is back.');
 
 const newId = (prefix: string): string => `${prefix}${randomBytes(16).toString('hex')}`;
-const personKey = (botId: string, { kind, id }: Pick<ManagedBotPrincipal, 'kind' | 'id'>): string => `managed-bot-member:${botId}/${kind}/${id}`;
 const OWN_RIGHT: Partial<Record<ManagedBotRight, ManagedBotMemberRight>> = { view: 'view', request: 'ask', reply: 'answer', stop: 'stop', administer: 'administer' };
 
 function operationOf(operationId: unknown, request: unknown): ManagedBotOperation | null {
@@ -305,7 +303,7 @@ export function membershipManagedBotRooms(
         case 'stale': return { status: 409, body: { error: 'This person was changed since you looked. Look again.', code: 'stale-revision', revision: outcome.revision } };
         case 'changed': {
           const { member } = outcome;
-          if (member.status !== 'active') closeDeviceConnections(personKey(member.botId, member.principal));
+          if (member.status !== 'active') closeDeviceConnections(managedBotMemberStreams(member.botId, member.principal));
           return { status: 200, body: { member: memberView(getManagedBotMember(memberId, deps.now())!, true), replayed: outcome.replayed } };
         }
       }
@@ -386,7 +384,7 @@ export function membershipManagedBotRooms(
           };
           const timer = setInterval(() => void look(), LOOK_MS);
           const keepalive = setInterval(() => controller.enqueue(encoder.encode(': keepalive\n\n')), KEEPALIVE_MS);
-          const unregister = registerDeviceConnection(personKey(botId, caller!.principal), end);
+          const unregister = registerDeviceConnection(managedBotMemberStreams(botId, caller!.principal), end);
           stop = () => {
             isOpen = false;
             clearInterval(timer);
@@ -399,15 +397,6 @@ export function membershipManagedBotRooms(
       });
     },
   };
-}
-
-/** A linked computer is not linked any more. Its operator is out of every bot and room here, its bots are out of the rooms, and linking it again brings nothing back. */
-export function endManagedBotSharingWith(environmentId: string, nowMs: number = Date.now()): string[] {
-  const principal = { kind: 'machine', id: environmentId } as const;
-  const bots = endManagedBotMembersOf(principal, nowMs);
-  endManagedBotRoomMembersOf(environmentId, nowMs);
-  for (const botId of bots) closeDeviceConnections(personKey(botId, principal));
-  return bots;
 }
 
 export function defaultManagedBotMembershipDeps(): ManagedBotMembershipDeps {

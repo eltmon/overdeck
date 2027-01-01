@@ -55,7 +55,7 @@ import { createMachineLink, type LinkStatusSource, MachineLinkError, machineLink
 import { type FlyRemoval, removeFlyMachineForLink } from '../services/fly-machine-service.js';
 import { removeSpriteMachineForLink, type SpriteRemoval } from '../services/sprite-machine-service.js';
 import { currentMachineLoad } from '../services/machine-load.js';
-import { endManagedBotSharingWith } from '../services/managed-bots/rooms-membership.js';
+import { endManagedBotSharingWith } from '../services/managed-bots/rooms-unlink.js';
 import { servedPageAnswer } from '../services/page-status-wake.js';
 import {
   reconnectSshMachine,

@@ -660,6 +660,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/rooms/:id/files`
 - `/api/managed-bots/rooms/:id/posts`
 - `/api/managed-bots/rooms/:id/stop`
+- `/api/managed-bots/rooms/candidates`
 - `/api/managed-bots/rooms/files/:id`
 - `/api/managed-bots/rules`
 - `/api/managed-bots/rules/:id`
@@ -1049,6 +1050,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `answer_plan`
 - `answer_question`
 - `archive_conversation`
+- `ask_bot`
 - `ask_operator`
 - `attach_chat_files`
 - `browser_act`
@@ -1126,6 +1128,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `preview_playbook`
 - `preview_skill_pack`
 - `propose_rule`
+- `read_bot_questions`
 - `read_bot_skill`
 - `read_bot_work`
 - `read_conversation`

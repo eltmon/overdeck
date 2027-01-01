@@ -428,6 +428,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/managed-bots/handoffs/:id/cancel', scope: 'operate' },
   // PAN-8198: rooms of people and bots. Who is in one is set by the operator, which has no row (admin).
   { method: 'GET', path: '/api/managed-bots/rooms', scope: 'read:state' },
+  // Named, because the next row would match it with a weaker scope.
+  { method: 'GET', path: '/api/managed-bots/rooms/candidates', scope: 'admin' },
   { method: 'GET', path: '/api/managed-bots/rooms/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/rooms/:id/posts', scope: 'tell' },
   { method: 'POST', path: '/api/managed-bots/rooms/:id/files', scope: 'tell' },

@@ -215,6 +215,7 @@ describe('timelapse share through the share service on real workerd (PAN-6708)',
       records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
       openSocket: defaultOpenSocket,
       now: () => new Date(),
+      isBotConversation: () => false,
       createHub: (ctx) => {
         hub = new PeerHub(ctx, {
           createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,

@@ -31,7 +31,8 @@ const { admissionManagedBotAuthority } = await import('../authority-admission.js
 const { effectsManagedBotAuthority } = await import('../authority-effects.js');
 const { bindingManagedBotChats, defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { defaultManagedBotResumeDeps, resumeManagedBotChats } = await import('../chats-resume.js');
-const { endManagedBotSharingWith, membershipManagedBotRooms } = await import('../rooms-membership.js');
+const { membershipManagedBotRooms } = await import('../rooms-membership.js');
+const { endManagedBotSharingWith } = await import('../rooms-unlink.js');
 const { teamMemberFence } = await import('../../../team-member-fence.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';

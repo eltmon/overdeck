@@ -107,7 +107,7 @@ To stop everything: close the room, take the person out, or pause or archive the
 | Part | File |
 | --- | --- |
 | Shapes, limits, `managedBotRoomMentions` | `packages/contracts/src/managed-bot-rooms.ts` |
-| `membership` | `src/dashboard/server/services/managed-bots/rooms-membership.ts`; `endManagedBotSharingWith` is called when a link ends (`routes/machines.ts`) |
+| `membership` | `src/dashboard/server/services/managed-bots/rooms-membership.ts`; `endManagedBotSharingWith` in `rooms-unlink.ts` beside it is called when a link ends (`routes/machines.ts`) |
 | `handoff`: both ends, the driver | `src/dashboard/server/services/managed-bots/rooms-handoff.ts` |
 | `room`: posts, threads, later posts, stops | `src/dashboard/server/services/managed-bots/rooms-posts.ts` |
 | Threads | `displayRootOf` in `src/lib/overdeck/conversation-groups.ts` |

@@ -7,6 +7,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MANAGED_BOT_INVITE_DEFAULT_HOURS, type ManagedBotInvitedRole, type ManagedBotMember, type ManagedBotPeer, type ManagedBotPrincipal } from '@overdeck/contracts';
 
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import { useConfirm } from '../DialogProvider';
 import { writeClipboard } from '../Settings/anywhere/connectMessage';
 import formStyles from '../shared/ModalForm.module.css';
@@ -73,7 +74,7 @@ function InviteForm({ botId, botName, projects, people, onRun, onClose }: { botI
           {people.map((one) => <option key={keyOf(one)} value={keyOf(one)}>{one.kind === 'machine' ? `The operator of ${plain(one.label)}` : `${plain(one.label)}, teammate`}</option>)}
         </select>
       </label>
-      {people.length === 0 && <p className="text-muted-foreground">Nobody to choose yet. Link the computer of that person first. A teammate appears here after they asked a bot once.</p>}
+      {people.length === 0 && <p className="text-muted-foreground">Nobody to choose yet. Link the computer of that person first. A teammate appears here after they tried to ask a bot.</p>}
       <label className="block">What they may do
         <select className={`${SELECT} mt-1`} value={role} onChange={(event) => setRole(event.target.value as ManagedBotInvitedRole)}>{Object.entries(ROLES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </label>
@@ -117,13 +118,14 @@ function PeerForm({ botId, peer, isComputer, onRun, onClose }: { botId: string; 
   );
 }
 
-const peerText = ({ send, receive, files, maxUsd }: ManagedBotPeer, isComputer: boolean): string => [
-  ...(isComputer ? [] : [send && receive ? 'both may ask' : send ? 'this bot may ask it' : receive ? 'it may ask this bot' : 'not connected']), files ? 'with files' : 'no files', ...(maxUsd === null ? [] : [`at most $${maxUsd} for one request`]),
+const peerText = ({ send, receive, files, maxUsd }: ManagedBotPeer, isComputer: boolean, cost: (usd: number) => string): string => [
+  ...(isComputer ? [] : [send && receive ? 'both may ask' : send ? 'this bot may ask it' : receive ? 'it may ask this bot' : 'not connected']), files ? 'with files' : 'no files', ...(maxUsd === null ? [] : [`at most ${cost(maxUsd)} for one request`]),
 ].join(' · ');
 
 export function PeopleManagedBotRooms({ botId }: { botId: string }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const { formatCost } = useMoneyFormat();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const live = { retry: false, networkMode: 'always' } as const;
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, ...live });
@@ -159,8 +161,10 @@ export function PeopleManagedBotRooms({ botId }: { botId: string }) {
   }
 
   const isIn = new Set((people.data?.members ?? []).flatMap(({ principal }) => (principal ? [keyOf(principal)] : [])));
+  // A teammate is known here once they tried to ask a bot. Linked computers come from the list, with their own name.
+  const teammates = (authority.data?.receipts ?? []).map(({ principal }) => principal).filter(({ kind }) => kind === 'member');
   const known = new Map<string, ManagedBotPrincipal>();
-  for (const principal of [...candidates.data?.people ?? [], ...(authority.data?.receipts ?? []).map((receipt) => receipt.principal)]) if ((principal.kind === 'machine' || principal.kind === 'member') && !isIn.has(keyOf(principal))) known.set(keyOf(principal), principal);
+  for (const principal of [...teammates, ...candidates.data?.people ?? []]) if (!isIn.has(keyOf(principal))) known.set(keyOf(principal), principal);
 
   const saved = new Map((peers.data ?? []).map((peer) => [peer.peer, peer]));
   const blank = (peer: string, label: string): ManagedBotPeer => saved.get(peer) ?? { peer, label, send: false, receive: false, files: false, projects: null, skills: null, maxUsd: null, revision: 0 };
@@ -171,7 +175,7 @@ export function PeopleManagedBotRooms({ botId }: { botId: string }) {
   const gone = [...saved.values()].filter(({ peer }) => ![...others, ...computers].some((one) => one.peer === peer));
   const problem = people.error ?? peers.error ?? candidates.error;
   const peerRows = (list: readonly ManagedBotPeer[], isComputer: boolean) => list.map((peer) => (
-    <Row key={peer.peer} title={plain(peer.label)} detail={peerText(peer, isComputer)}>
+    <Row key={peer.peer} title={plain(peer.label)} detail={peerText(peer, isComputer, formatCost)}>
       {open === peer.peer
         ? <PeerForm botId={botId} peer={peer} isComputer={isComputer} onRun={run} onClose={close} />
         : <button type="button" className={BUTTON} aria-label={`Change the connection with ${plain(peer.label)}`} onClick={() => setOpen(peer.peer)}>Change</button>}
