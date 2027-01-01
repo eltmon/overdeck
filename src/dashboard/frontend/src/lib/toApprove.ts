@@ -55,6 +55,9 @@ export function writerOf(entry: Pick<ToApproveEntry | ToApproveDecided, 'writerI
   return entry.writerName ?? entry.writerId;
 }
 
+/** What the service calls the place of a message. */
+export const roomOf = ({ service }: Pick<ToApproveEntry, 'service'>): string => (service === 'slack' ? 'channel' : 'space');
+
 /** The page's own shortcuts must not act on typing; Escape and Tab belong to the panel around it. */
 export function keepKeys(event: { key: string; stopPropagation(): void }): void {
   if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
@@ -152,7 +155,7 @@ export function automaticSecondsOf(typed: string): number | null {
   return seconds >= AUTOMATIC_SECONDS.min && seconds <= AUTOMATIC_SECONDS.max ? seconds : null;
 }
 
-/** Lets the messages of this writer go on by themselves (PAN-8246). This one goes on with the choice that the card shows. */
+/** Lets the messages of this writer go on by themselves (PAN-8246), or those for this person out (PAN-8410). This one goes on with the choice that the card shows. */
 export function switchOnAutomatic({ id }: ToApproveEntry, seconds: number, answerFirst?: boolean): Promise<Decision> {
   return post(`${encodeURIComponent(id)}/automatic`, { seconds, ...(answerFirst === undefined ? {} : { answerFirst }) });
 }
@@ -169,7 +172,7 @@ export function storeAnswerFirst({ id, revision }: ToApproveEntry, answerFirst: 
 
 export type PeopleChange = { readonly id: string; readonly seconds: number } | { readonly id: string; readonly remove: true } | { readonly paused: boolean };
 
-/** Changes or removes the rule for one person, or pauses all of them. */
+/** Changes or removes the rule for one person of either direction, or pauses all of them. */
 export function changePeople(change: PeopleChange): Promise<Decision> {
   return post('people', { ...change });
 }
