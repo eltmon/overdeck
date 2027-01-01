@@ -15,6 +15,7 @@ import { isGatewayModel } from '../fleet/gateway-model-id.js';
 import { getOllamaLaunchEnv } from './ollama-launch-env.js';
 import { CLIPROXY_GPT56_CONTEXT_WINDOW, CLIPROXY_GPT56_LONG_CONTEXT_WINDOW, GPT56_LONG_CONTEXT_VARIANTS, OPENROUTER_MODEL_CONTEXT_WINDOWS, hasModelCapability, getModelCapability, resolveModelId } from '../model-capabilities.js';
 import type { Role } from './agent-state.js';
+import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
 
 /** Map abstract/future model names to CLIProxy-supported names.
@@ -95,8 +96,8 @@ export async function getProviderEnvForModel(
   if (provider.name === 'openai') {
     const authStatus = await getOpenAIAuthStatus();
     if (authStatus.loggedIn) {
-      // PAN-8322: Codex signs in itself, so on Windows no launch downloads CLIProxy for it.
-      if (harness === 'codex' && platform === 'win32') return {};
+      // PAN-8322: Codex uses its own sign-in, so on Windows no launch downloads CLIProxy for it.
+      if (platform === 'win32' && getHarnessBehavior(harness).capabilities.planAccountRoute === 'codex-native') return {};
       // Route through the local CLIProxyAPI sidecar using the user's
       // ChatGPT subscription OAuth tokens. Claude Code sees a normal
       // Anthropic-compatible endpoint and never needs an API key.
