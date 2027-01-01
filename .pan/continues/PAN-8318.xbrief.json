@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8318",
   "created": "2027-01-01T21:18:07.445Z",
-  "updated": "2027-01-01T21:21:39.764Z",
+  "updated": "2027-01-01T21:21:44.266Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "folder-rule.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T21:21:39.763Z"
+    },
+    "start-folder": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T21:21:44.266Z"
     }
   }
 }
