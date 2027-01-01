@@ -428,6 +428,11 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/workers/:id/stop': { allowed: 'handler', because: 'the stop route refuses an agent actor unless worker.json says its machine started the worker' },
   'POST /api/self/workers': 'refused',
   'POST /api/agent-directory/log/:id/cancel': 'refused',
+  // PAN-8214: a playbook runs on the computer whose operator or agent asked for it.
+  'POST /api/playbooks/preview': 'refused',
+  'POST /api/playbooks/runs': 'refused',
+  'POST /api/playbooks/runs/:id/retry': 'refused',
+  'POST /api/playbooks/runs/:id/cancel': 'refused',
   'POST /api/self/workers/:id/stop': 'refused',
   'POST /api/self/lanes': 'refused',
   'POST /api/self/skills': 'refused',
