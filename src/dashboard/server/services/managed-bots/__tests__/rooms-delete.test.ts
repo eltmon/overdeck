@@ -6,11 +6,13 @@ import { describe, expect, it } from 'vitest';
 import type { ManagedBotRoomView } from '@overdeck/contracts';
 import type { WorkspaceRow } from '../../../../../lib/workspaces/types.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
-import { ADA, answer, bots, type Computer, desk, DOCS, HOMES, IDS, laptop, later, look, machine, makeRoom, on, op, OWNER, post, settle, world } from './rooms-two-computers.js';
+import { ADA, answer, bots, type Computer, desk, DOCS, HOMES, IDS, laptop, later, look, machine, makeRoom, on, op, OPS_THERE, OWNER, post, ref, settle, world } from './rooms-two-computers.js';
 
 const { getOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { createConversation } = await import('../../../../../lib/overdeck/conversations.js');
-const { aggregateDiscoveredSessionCost, findDiscoveredSessions, searchFtsSessions, updateEnrichment, upsertDiscoveredSession } = await import('../../../../../lib/overdeck/discovered-sessions.js');
+const { aggregateDiscoveredSessionCost, findDiscoveredSessions, resetDiscoveredSessionsSchemaBootstrap, searchFtsSessions, updateEnrichment, upsertDiscoveredSession } = await import('../../../../../lib/overdeck/discovered-sessions.js');
+const { confirmManagedBotBoundary, insertManagedBotGrant } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
+const { endManagedBotSharingWith } = await import('../rooms-unlink.js');
 const { getManagedBotChat, listManagedBotChatMessages } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { keepManagedBotHostContext } = await import('../../../../../lib/overdeck/managed-bot-context.js');
 const { listManagedBotHandoffs } = await import('../../../../../lib/overdeck/managed-bot-handoff-records.js');
@@ -51,6 +53,8 @@ function write(path: string, text: string): string {
 /** What a real session leaves here besides the chat: this setup has no agents. Answers the transcript. */
 function seedSession(where: Computer, chatId: string): Promise<{ name: string; locator: string; transcript: string }> {
   return on(where, () => {
+    // Done once for each process, and here are two computers in one.
+    resetDiscoveredSessionsSchemaBootstrap();
     const db = getOverdeckDatabase();
     const name = getManagedBotChat(chatId)!.conversation!;
     // A `/clear` in the session went on under another name.
@@ -280,5 +284,140 @@ describe('delete-post.ac3 and ac4: threads, and work on a deleted post', () => {
     await later(3_601_000);
     expect(await inboxOf('desk', DOCS)).toEqual([]);
     expect(await traces('desk')).toEqual([]);
+  });
+});
+
+describe('linked-copies: what linked computers do', () => {
+  const ask = async (text = `@ops/laptop look at the ${MARKER}`) => {
+    const room = await makeRoom(bots);
+    const { post: sent } = await post(room.id, text);
+    await later(0);
+    return { room, sent };
+  };
+  const copies = async (room: string) => (await look(room)).posts[0]!.copies;
+
+  it('leaves no word of it on the other computer either, also when its access had ended before', async () => {
+    const room = await makeRoom(bots);
+    const mayHaveFiles = await on('laptop', () => laptop.handoffs.setPeer(OWNER, OPS_THERE, { peer: IDS.desk, label: 'Rooms', send: false, receive: true, files: true, revision: 0, operationId: op() }));
+    expect(mayHaveFiles.status).toBe(200);
+    const { file } = (await desk.rooms.addFile(OWNER, room.id, { name: `${MARKER}.txt`, type: 'text/plain', contentBase64: Buffer.from(MARKER).toString('base64') })).body as { file: { id: string } };
+    const { post: sent } = await post(room.id, `@ops/laptop look at the ${MARKER}`, { files: [file.id] });
+    await later(0);
+    await answer('laptop', sent.id, 'ops', `The ${MARKER} is fine.`);
+    await later();
+    const [{ chatId }] = await inboxOf('laptop', OPS_THERE) as [{ chatId: string }];
+    const { transcript } = await seedSession('laptop', chatId);
+    expect(await traces('laptop')).toEqual(expect.arrayContaining([
+      'conversation-attachments', 'conversation_scheduled_messages.text', 'conversations.title', 'discovered_sessions.summary', 'managed-bot-files', 'managed_bot_chat_files.name', 'managed_bot_chat_messages.text',
+      'managed_bot_handoffs.reply', 'managed_bot_handoffs.text', 'managed_bot_jobs.text', 'managed_bot_notes.text', 'transcript_outline.preview',
+    ]));
+    await on('laptop', () => getOverdeckDatabase().prepare('UPDATE managed_bot_grants SET revoked_at = 1').run());
+
+    await remove(room.id, sent.id);
+    await later();
+    expect([await traces('laptop'), await traces('desk'), await copies(room.id)]).toEqual([[], [], []]);
+    expect(readFileSync(transcript, 'utf8')).toContain(MARKER);
+  });
+
+  it('asks a computer that is off until it is back, and says so meanwhile', async () => {
+    const { room, sent } = await ask();
+    world.isOnline = false;
+    await remove(room.id, sent.id);
+    await later(0);
+    expect(await copies(room.id)).toEqual([{ computer: 'laptop', state: 'asked', code: 'host-offline' }]);
+    // 5 s, 15 s, 60 s, and then a quarter of an hour.
+    for (const ms of [5_000, 15_000, 60_000]) await later(ms);
+    world.isOnline = true;
+    await later(14 * 60_000);
+    expect(await copies(room.id)).toHaveLength(1);
+    await later(60_000);
+    expect([await copies(room.id), await traces('laptop')]).toEqual([[], []]);
+    expect((await inboxOf('laptop', OPS_THERE))[0]).toMatchObject({ status: 'cancelled', code: 'post-deleted' });
+  });
+
+  it('asks again after an older Overdeck was updated, and after an agent that could not be stopped', async () => {
+    const { room, sent } = await ask();
+    world.isOld = true;
+    await remove(room.id, sent.id);
+    await later(0);
+    expect(await copies(room.id)).toEqual([{ computer: 'laptop', state: 'asked', code: 'host-too-old' }]);
+    world.isOld = false;
+    world.canStop = false;
+    await later(5_000);
+    expect(await copies(room.id)).toEqual([{ computer: 'laptop', state: 'asked', code: 'stop-failed' }]);
+    expect(await traces('laptop')).toContain('managed_bot_chat_messages.text');
+    world.canStop = true;
+    await later(15_000);
+    expect([await copies(room.id), await traces('laptop')]).toEqual([[], []]);
+  });
+
+  it('keeps nothing of a request that arrives after its deletion', async () => {
+    world.lost = [];
+    const { room, sent } = await ask();
+    const [late] = world.lost;
+    expect(JSON.stringify(late)).toContain(MARKER);
+    world.lost = null;
+    await remove(room.id, sent.id);
+    await later(0);
+    expect(await copies(room.id)).toEqual([]);
+    const received = await on('laptop', () => laptop.handoffs.receive(machine('desk'), late));
+    expect(received).toMatchObject({ status: 200, body: { status: 'cancelled' } });
+    expect([await traces('laptop'), (await inboxOf('laptop', OPS_THERE)).map(({ chatId }) => chatId)]).toEqual([[], [null]]);
+  });
+
+  it('gives up when the computer is not linked any more, before or after the deletion', async () => {
+    const { room, sent } = await ask();
+    world.isOnline = false;
+    await remove(room.id, sent.id);
+    await later(0);
+    endManagedBotSharingWith(IDS.laptop, world.now);
+    expect(await copies(room.id)).toEqual([{ computer: 'laptop', state: 'gone', code: 'host-not-linked' }]);
+    world.isOnline = true;
+    await later();
+    expect(await traces('laptop')).not.toEqual([]);
+
+    const other = await makeRoom(bots);
+    const { post: second } = await post(other.id, '@ops/laptop look');
+    await later(0);
+    world.isLinked = false;
+    await remove(other.id, second.id);
+    await later(0);
+    expect(await copies(other.id)).toEqual([{ computer: 'laptop', state: 'gone', code: 'host-not-linked' }]);
+  });
+
+  it('lets a computer delete only what it sent, and no agent of it', async () => {
+    const { sent } = await ask();
+    const request = (await on('desk', () => listManagedBotHandoffs({ postIds: [sent.id] })))[0]!;
+    const body = { to: request.to, correlationId: request.correlationId, origin: request.origin };
+    await on('laptop', async () => {
+      const stranger = { ...machine('desk'), environmentId: '33333333-3333-4333-8333-333333333333' } as DashboardCredential;
+      const agent = { ...machine('desk'), actor: { agentId: 'agent-pan-1' } } as unknown as DashboardCredential;
+      expect((await laptop.rooms.deleteRequest(stranger, request.id, body)).status).toBe(200);
+      for (const who of [agent, OWNER, { kind: 'internal-token' } as const, null]) expect((await laptop.rooms.deleteRequest(who, request.id, body)).status).toBe(403);
+      expect((await laptop.rooms.deleteRequest(machine('desk'), request.id, { ...body, to: 'nobody' })).status).toBe(400);
+    });
+    expect((await inboxOf('laptop', OPS_THERE)).find(({ peerHost }) => peerHost === IDS.desk)).toMatchObject({ status: 'acknowledged', text: expect.stringContaining(MARKER) as string });
+  });
+
+  it('passes the deletion on to a third bot that the second one asked', async () => {
+    insertManagedBotGrant({ id: 'mbg_laptop', botId: DOCS, principal: { kind: 'machine', id: IDS.laptop, label: 'laptop' }, rights: ['view', 'request', 'reply'], projects: null }, null, world.now);
+    const connect = (where: Computer, bot: string, peer: string) => on(where, () => (where === 'desk' ? desk : laptop).handoffs.setPeer(OWNER, bot, { peer, label: 'Other', send: true, receive: true, files: false, revision: 0, operationId: op() }));
+    await connect('laptop', OPS_THERE, ref('desk', DOCS));
+    await connect('desk', DOCS, ref('laptop', OPS_THERE));
+    const { room, sent } = await ask();
+    await answer('laptop', sent.id, 'ops', 'I asked another bot.');
+    await on('laptop', async () => {
+      const name = getManagedBotChat(listManagedBotHandoffs({ botId: OPS_THERE })[0]!.chatId!)!.conversation!;
+      confirmManagedBotBoundary({ kind: 'conversation', id: name });
+      const asked = await laptop.handoffs.ask({ kind: 'token', tokenId: 't-bot', scopes: ['tell'], agentId: name, agentKind: 'conversation' }, { to: ref('desk', DOCS), text: `Where is the ${MARKER}?`, operationId: op() });
+      expect(asked.status).toBe(202);
+    });
+    expect((await inboxOf('desk', DOCS))[0]!.text).toContain(MARKER);
+    await remove(room.id, sent.id);
+    await later();
+    await later();
+    await later();
+    expect([await traces('laptop'), await traces('desk')]).toEqual([[], []]);
+    expect((await inboxOf('desk', DOCS))[0]).toMatchObject({ status: 'cancelled' });
   });
 });

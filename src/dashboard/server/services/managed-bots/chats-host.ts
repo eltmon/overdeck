@@ -10,6 +10,7 @@
  * - `GET /api/machines/work/bot-turns/:id?attempt=<n>`: that state, or 404 `unknown-turn`.
  * - `POST /api/machines/work/bot-turns/stop` a `ManagedBotAwayStop`: ends the turn of a thread. The messages it names never
  *   run here from then on, also when they arrive later than the stop.
+ * - `POST /api/machines/work/bot-turns/delete` `{ thread }`: ends the work of a thread, and nothing of its words stays (`rooms-delete.ts`).
  *
  * Only the operator of a linked computer comes in, not an agent there. Which computer it is comes from its credential, and
  * every id is made from that, so no computer reaches the bots or chats of this one or of a third one.
@@ -44,15 +45,18 @@ import { mirrorManagedBot } from '../../../../lib/overdeck/managed-bot-records.j
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { managedBotRefusals as refusals, objectWith } from './authority-admission.js';
 import type { ManagedBotAwayState, ManagedBotAwayTurn } from './chats-away.js';
-import { chatAnswer } from './chats-binding.js';
-import { keepManagedBotChatFile, type NewManagedBotChatFile } from './chats-files.js';
+import { chatAnswer, STOP_FAILED } from './chats-binding.js';
+import { forgetManagedBotChatFile, keepManagedBotChatFile, type NewManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotChatResume } from './chats-resume.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
+import { DELETED, deleteManagedBotChat } from './rooms-delete.js';
 
 export interface ManagedBotChatHost {
   turn(credential: DashboardCredential | null, body: unknown): Promise<ManagedBotAnswer>;
   state(credential: DashboardCredential | null, messageId: string, attempt: number): Promise<ManagedBotAnswer>;
   stop(credential: DashboardCredential | null, body: unknown): Promise<ManagedBotAnswer>;
+  /** What was deleted at the other computer is deleted here too. */
+  remove(credential: DashboardCredential | null, body: unknown): Promise<ManagedBotAnswer>;
 }
 
 const JOB_ID = /^mbj_[0-9a-f]{32}$/;
@@ -125,7 +129,10 @@ export function hostManagedBotChats(
         if ('error' in kept) return refusals.badRequest(kept.error);
         files.push(kept.file.id);
       }
-      const stored = inManagedBotChatTransaction((): ManagedBotAnswer | null => {
+      const refused = inManagedBotChatTransaction((): ManagedBotAnswer | null => {
+        // It was stopped, and maybe deleted, while its files were stored.
+        const meanwhile = getManagedBotChatMessage(id);
+        if (meanwhile) return stateOf(meanwhile);
         const isTheirs = mirrorManagedBot({
           ...turn.bot, hostId: self.environmentId, hostLabel: self.label, runtime: turn.runtime, projects: turn.projectKey === null ? [] : [turn.projectKey],
         }, from, deps.now());
@@ -139,7 +146,10 @@ export function hostManagedBotChats(
         const { kind } = insertManagedBotChatMessage({ id, chat, author: owner, text: message.text, files, title: turn.title }, { id, fingerprint: id }, deps.now());
         return kind === 'stored' ? null : chatAnswer(409, kind, 'This computer cannot take the message now.');
       });
-      if (stored) return stored;
+      if (refused) {
+        for (const file of files) await forgetManagedBotChatFile(file);
+        return refused;
+      }
       // It waits here for the next turn when the running one does not take it.
       if (!turn.steer || !await resume.steer(chatId, id)) resume.wake(chatId);
       return stateOf(getManagedBotChatMessage(id)!);
@@ -167,6 +177,20 @@ export function hostManagedBotChats(
       }
       if (getManagedBotChat(chatId)) await resume.halt(chatId, input['over']);
       return { status: 200, body: { ok: true } };
+    },
+
+    async remove(credential, body) {
+      const from = linked(credential);
+      if (from === null) return NOT_LINKED;
+      const thread = objectWith(body, ['thread'])?.['thread'];
+      if (!isText(thread, 40) || !JOB_ID.test(thread)) return refusals.badRequest('this is not a deletion of a managed bot');
+      try {
+        await deleteManagedBotChat(idFrom('mbc_', from, thread), { roomId: null, postId: null }, (chatId) => resume.halt(chatId, true), deps.now);
+        return DELETED;
+      } catch (error) {
+        console.error(`[managed-bot-chats] deletion of ${thread}: ${error instanceof Error ? error.message : String(error)}`);
+        return STOP_FAILED;
+      }
     },
   };
 }

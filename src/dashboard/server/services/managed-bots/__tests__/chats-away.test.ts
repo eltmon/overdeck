@@ -30,6 +30,7 @@ const { bindingManagedBotChats, defaultManagedBotChatsDeps } = await import('../
 const { hostManagedBotChats } = await import('../chats-host.js');
 const { storageManagedBotMemory } = await import('../memory-storage.js');
 const { defaultManagedBotResumeDeps, resumeManagedBotChats } = await import('../chats-resume.js');
+const { deleteManagedBotChat, deletingManagedBotRooms } = await import('../rooms-delete.js');
 
 const IDS: Record<Computer, string> = { desk: '11111111-1111-4111-8111-111111111111', laptop: '22222222-2222-4222-8222-222222222222' };
 const OPS = `mb_${'a'.repeat(32)}`;
@@ -78,11 +79,13 @@ const toLaptop: ManagedBotHostRequest = async (hostId, method, path, body) => {
   // A version that does not know the field.
   if (link === 'no context' && method === 'POST' && 'context' in (body as object)) return { status: 400, json: { error: 'this is not a turn of a managed bot', code: 'invalid-request' } };
   const { pathname, searchParams } = new URL(path, 'http://laptop.invalid');
-  log.push(`${method} ${pathname.split('/')[5] === 'stop' ? 'stop' : 'turn'}`);
+  const door = pathname.split('/')[5]!;
+  log.push(`${method} ${door === 'stop' || door === 'delete' ? door : 'turn'}`);
   const answer = await on('laptop', () => {
     if (method === 'GET') return laptop.host.state(machine(IDS.desk), pathname.split('/')[5]!, Number(searchParams.get('attempt')));
     // Through JSON, as on the wire.
     const sent = JSON.parse(JSON.stringify(body)) as unknown;
+    if (pathname.endsWith('/delete')) return laptop.host.remove(machine(IDS.desk), sent);
     return pathname.endsWith('/stop') ? laptop.host.stop(machine(IDS.desk), sent) : laptop.host.turn(machine(IDS.desk), sent);
   });
   if (link === 'lost answer' && method === 'POST') throw new Error('socket hang up');
@@ -450,6 +453,39 @@ describe('a bot on a linked computer', () => {
     await settle();
     expect(statusOf(second)).toBe('failed start-failed');
     expect(agents.size).toBe(0);
+  });
+
+  it('deletes what its session there read and said, after the stop, when the computer is back (PAN-8422)', async () => {
+    const side = await open(OWNER, { kind: 'side', title: 'Question', operationId: op() });
+    await send(OWNER, side, 'Where is the zebrafink?');
+    await settle();
+    says('The zebrafink is there.');
+    await settle();
+    await send(OWNER, side, 'Look at the zebrafink again');
+    await settle();
+    const words = (which: Computer) => on(which, () => ['managed_bot_chat_messages', 'managed_bot_jobs', 'managed_bot_notes', 'managed_bot_host_contexts'].filter((table) =>
+      getOverdeckDatabase().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE text LIKE '%zebrafink%'`).get<{ n: number }>()!.n > 0));
+    expect(await words('laptop')).toContain('managed_bot_chat_messages');
+
+    const deletions = deletingManagedBotRooms(
+      { inTurn: (_key, step) => step(), endChat: (chatId) => desk.resume.halt(chatId, true), deletionFrom: async () => ({ status: 403, body: {} }) },
+      { now: () => now, self: async () => ({ id: IDS.desk }), links: async () => [{ environmentId: IDS.laptop, revokedAt: null }], toHost: toLaptop },
+    );
+    link = 'offline';
+    await deleteManagedBotChat(side, { roomId: null, postId: null }, (chatId) => desk.resume.halt(chatId, true), () => now);
+    await deletions.pass();
+    expect([await words('desk'), log.includes('POST delete')]).toEqual([[], false]);
+    link = 'online';
+    await settle(1);
+    await deletions.pass();
+    expect(log.indexOf('POST delete')).toBeGreaterThan(log.indexOf('POST stop'));
+    expect([log.indexOf('POST stop') >= 0, await words('laptop')]).toEqual([true, []]);
+    expect(getManagedBotChat(side)).toMatchObject({ title: null, conversation: null });
+    await on('laptop', async () => {
+      const thread = `mbj_${'0'.repeat(32)}`;
+      expect((await laptop.host.remove(machine(IDS.desk), { thread })).status).toBe(200);
+      for (const who of [OWNER, ADA, machine(IDS.desk, { agentId: 'agent-pan-1' })]) expect((await laptop.host.remove(who, { thread })).status).toBe(403);
+    });
   });
 
   it('says when the computer runs a version without this door', async () => {

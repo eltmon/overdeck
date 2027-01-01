@@ -391,6 +391,7 @@ export function makeManagedBotRoomsRouteLayer(rooms: ManagedBotRooms) {
     HttpRouter.add('POST', '/api/managed-bots/rooms/:id/files', write((credential, id, body) => rooms.addFile(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/rooms/:id/stop', write((credential, id, body) => rooms.stopWork(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/rooms/:id/delete', write((credential, id, body) => rooms.remove(credential, id, body))),
+    HttpRouter.add('POST', '/api/machines/work/bot-handoffs/:id/delete', write((credential, id, body) => rooms.deleteRequest(credential, id, body))),
     HttpRouter.add('GET', '/api/managed-bots/rooms/files/:id', httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const authError = rejectUnauthorizedDashboardRequest(request);
@@ -562,6 +563,7 @@ export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
     HttpRouter.add('GET', '/api/machines/work/bot-turns/:id', read((credential, query, id) => host.state(credential, id, Number(query.get('attempt'))))),
     HttpRouter.add('POST', '/api/machines/work/bot-turns/stop', write((credential, _id, body) => host.stop(credential, body))),
+    HttpRouter.add('POST', '/api/machines/work/bot-turns/delete', write((credential, _id, body) => host.remove(credential, body))),
   );
 }
 

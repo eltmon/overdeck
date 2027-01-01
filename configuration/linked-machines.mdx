@@ -555,6 +555,21 @@ Click **Stop work** in the room. **Stop what waits** ends what has not started, 
 Until the other machine confirms the stop, the room shows the work as still open, because it may go on there. To end everything, open **Members** and click
 **Close the room**.
 
+### Delete a post
+
+Click **Delete** on the post and confirm it. The post goes, with its files and the answers of bots to it. Posts of other people under it stay, and a line says that a
+post was deleted. Work on the post is stopped. The person who runs the room can delete every post they can read. Everybody else can delete only their own. An agent can delete nothing.
+
+Your machine also asks each linked machine that got the post to delete its copy. It asks again until that machine confirms it, so you can close the page. Until then, the room names the machine.
+
+What a deletion cannot do:
+
+- A machine that is off keeps its copy until it is back. A machine that is not linked any more may keep it for good.
+- What an AI model already read stays read.
+- The record of the agent's session stays on the machine where the agent worked. The page Conversations does not show that session any more.
+- What a bot already made from the post stays, for example a file it changed or a message it sent.
+- You cannot undo a deletion.
+
 ### When a room does not go on
 
 | What you see | What to do |
@@ -564,6 +579,8 @@ Until the other machine confirms the stop, the room shows the work as still open
 | "laptop is not linked" | The link was removed. Link the machines again, ask for the bot to be shared again, and take it into the room again. |
 | "laptop does not let this person ask the bot" | Ask the operator of `laptop` for access. |
 | A stop that is not confirmed | It is confirmed when the machine is back. If you need it now, stop the work on that machine. |
+| "laptop was asked to delete its copy and has not confirmed it yet" | Start Overdeck on `laptop`, and [update it](#fleet-versions-and-update-all) when it is older. Your machine asks again by itself, at the latest after 15 minutes. |
+| "laptop is not linked any more and may keep its copy" | Your machine does not ask again, also not after you link it again. Ask the operator of `laptop` about the copy. |
 | "Cannot be reached now, so its rooms are missing" on the page Rooms | Rooms of that machine come back with it. Nothing is lost. |
 
 ## Title-bar states

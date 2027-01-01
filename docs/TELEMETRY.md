@@ -603,9 +603,11 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/work/bot-handoffs`
 - `/api/machines/work/bot-handoffs/:id`
 - `/api/machines/work/bot-handoffs/:id/cancel`
+- `/api/machines/work/bot-handoffs/:id/delete`
 - `/api/machines/work/bot-handoffs/check`
 - `/api/machines/work/bot-turns`
 - `/api/machines/work/bot-turns/:id`
+- `/api/machines/work/bot-turns/delete`
 - `/api/machines/work/bot-turns/stop`
 - `/api/machines/work/conversations`
 - `/api/machines/work/issues/:id/start`

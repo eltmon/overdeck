@@ -47,6 +47,11 @@ export const world = {
   isOnline: true,
   /** Whether an agent can be stopped. */
   canStop: true,
+  isLinked: true,
+  /** Neither computer knows the doors for a deletion yet. */
+  isOld: false,
+  /** Requests get lost on their way, and land here. */
+  lost: null as unknown[] | null,
 };
 let operations = 0;
 export const op = (): string => `operation-${++operations}`;
@@ -68,8 +73,13 @@ export async function on<T>(computer: Computer, run: () => T | Promise<T>): Prom
 let turn: Promise<unknown> = Promise.resolve();
 const linkFrom = (from: Computer): ManagedBotHostRequest => (hostId, method, path, body) => {
   if (!world.isOnline) return Promise.resolve('away');
+  if (world.isOld && path.endsWith('/delete')) return Promise.resolve({ status: 404, json: { error: 'Not found' } });
   const to: Computer = hostId === IDS.desk ? 'desk' : 'laptop';
   const sent = body === undefined ? undefined : JSON.parse(JSON.stringify(body)) as unknown;
+  if (world.lost && path === '/api/machines/work/bot-handoffs') {
+    world.lost.push(sent);
+    return Promise.reject(new Error('socket hang up'));
+  }
   const { pathname, searchParams } = new URL(path, 'http://there.invalid');
   const parts = pathname.split('/');
   const { handoffs, rooms } = computers[to];
@@ -79,6 +89,7 @@ const linkFrom = (from: Computer): ManagedBotHostRequest => (hostId, method, pat
       if (method === 'GET') return parts[4] === undefined ? rooms.list(who) : rooms.read(who, parts[4], searchParams);
       return parts[5] === 'posts' ? rooms.post(who, parts[4]!, sent) : parts[5] === 'delete' ? rooms.remove(who, parts[4]!, sent) : rooms.stopWork(who, parts[4]!, sent);
     }
+    if (pathname.endsWith('/delete')) return rooms.deleteRequest(who, parts[5]!, sent);
     if (pathname.endsWith('/check')) return handoffs.check(who, sent);
     if (method === 'GET') return handoffs.state(who, parts[5]!);
     return pathname.endsWith('/cancel') ? handoffs.cancelled(who, parts[5]!, sent) : handoffs.receive(who, sent);
@@ -90,7 +101,7 @@ const linkFrom = (from: Computer): ManagedBotHostRequest => (hostId, method, pat
 const SHARED: SharedManagedBot = { id: OPS_THERE, hostId: IDS.laptop, hostLabel: 'laptop', name: 'Ops', handle: 'ops', status: 'active', projects: [], role: 'member', rights: ['view', 'ask'] };
 const computer = (which: Computer) => {
   const other: Computer = which === 'desk' ? 'laptop' : 'desk';
-  const links = async () => [{ environmentId: IDS[other], label: other, revokedAt: null }];
+  const links = async () => [{ environmentId: IDS[other], label: other, revokedAt: world.isLinked ? null : new Date(world.now).toISOString() }];
   const admission = admissionManagedBotAuthority({ now: () => world.now, selfId: async () => IDS[which], jobOfSession: managedBotJobOfSession, messageOrigin: () => null });
   const chatsDeps = { ...defaultManagedBotChatsDeps(() => undefined), now: () => world.now, selfId: async () => IDS[which], stopConversation: async () => undefined };
   const stopMessage = async (id: string) => (moveManagedBotChatMessage(id, ['waiting', 'sending', 'running', 'unknown'], 'cancelled', null) ? 'stopped' as const : 'too-late' as const);
@@ -116,7 +127,7 @@ export const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); }
 /** Both computers look at what is due. */
 export async function later(ms = 120_000): Promise<void> {
   world.now += ms;
-  await on('laptop', () => laptop.handoffs.pass());
+  await on('laptop', async () => { await laptop.handoffs.pass(); await laptop.rooms.pass(); });
   await on('desk', async () => { await desk.handoffs.pass(); await desk.rooms.pass(); await settle(); });
 }
 export const bots: ManagedBotRoomMemberInput[] = [{ bot: ref('desk', OPS) }, { bot: ref('laptop', OPS_THERE) }, { bot: ref('desk', DOCS) }];
@@ -148,7 +159,7 @@ export async function answer(where: Computer, postId: string, memberName: string
 }
 
 beforeEach(async () => {
-  Object.assign(world, { now: T0, isOnline: true, canStop: true });
+  Object.assign(world, { now: T0, isOnline: true, canStop: true, isLinked: true, isOld: false, lost: null });
   turn = Promise.resolve();
   closeOverdeckDatabase();
   for (const home of Object.values(HOMES)) {

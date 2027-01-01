@@ -243,10 +243,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/machines/work/bot-turns', scope: 'operate' },
   { method: 'GET', path: '/api/machines/work/bot-turns/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/machines/work/bot-turns/stop', scope: 'operate' },
+  { method: 'POST', path: '/api/machines/work/bot-turns/delete', scope: 'operate' },
   { method: 'POST', path: '/api/machines/work/bot-handoffs/check', scope: 'operate' },
   { method: 'POST', path: '/api/machines/work/bot-handoffs', scope: 'operate' },
   { method: 'GET', path: '/api/machines/work/bot-handoffs/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/machines/work/bot-handoffs/:id/cancel', scope: 'operate' },
+  { method: 'POST', path: '/api/machines/work/bot-handoffs/:id/delete', scope: 'operate' },
   { method: 'POST', path: '/api/machines/work/workers', scope: 'operate' },
   { method: 'POST', path: '/api/machines/work/issues/:id/start', scope: 'operate' },
   // PAN-4651 WI-8: Auto placement (read-only; fleet routes refuse channel callers).

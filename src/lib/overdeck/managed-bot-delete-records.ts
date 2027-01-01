@@ -73,9 +73,9 @@ function ask({ peerHost, kind, ref }: Key, { roomId, postId }: ManagedBotDeletio
   `).run(peerHost, kind, ref, roomId, postId, nowMs, nowMs);
 }
 
-/** The asks for this computer whose time has come. */
-export const listDueManagedBotDeletions = (peerHost: string, nowMs: number): ManagedBotDeletionRecord[] =>
-  database().prepare("SELECT * FROM managed_bot_deletions WHERE state = 'asked' AND peer_host = ? AND next_at <= ? ORDER BY next_at, rowid LIMIT 50").all<Row>(peerHost, nowMs).map(fromRow);
+/** The asks whose time has come. */
+export const listDueManagedBotDeletions = (nowMs: number): ManagedBotDeletionRecord[] =>
+  database().prepare("SELECT * FROM managed_bot_deletions WHERE state = 'asked' AND next_at <= ? ORDER BY next_at, rowid LIMIT 50").all<Row>(nowMs).map(fromRow);
 
 /** What was asked for deletions in this room and is not confirmed. */
 export const listOpenManagedBotRoomDeletions = (roomId: string): ManagedBotDeletionRecord[] =>
@@ -84,6 +84,11 @@ export const listOpenManagedBotRoomDeletions = (roomId: string): ManagedBotDelet
 /** How an open ask went. One that is over stays as it is. */
 export function moveManagedBotDeletion({ peerHost, kind, ref }: Key, to: Pick<ManagedBotDeletionRecord, 'state' | 'code' | 'attempts' | 'nextAtMs'>): void {
   database().prepare("UPDATE managed_bot_deletions SET state = ?, code = ?, attempts = ?, next_at = ? WHERE peer_host = ? AND kind = ? AND ref = ? AND state = 'asked'").run(to.state, to.code, to.attempts, to.nextAtMs, peerHost, kind, ref);
+}
+
+/** This computer is not linked any more, so nobody can ask it. Linking it again brings nothing back. */
+export function endManagedBotDeletionsAt(peerHost: string): void {
+  database().prepare("UPDATE managed_bot_deletions SET state = 'gone', code = 'host-not-linked', next_at = NULL WHERE peer_host = ? AND state = 'asked'").run(peerHost);
 }
 
 const emptyHandoff = ({ direction, peerHost, id }: HandoffKey): void => {
@@ -199,12 +204,19 @@ function emptySession(db: SqliteDatabase, { id, name }: { readonly id: string; r
   }
 }
 
-/** Empties a side chat with its jobs and its sessions. It is never changed in part, and nobody is in it afterwards. */
-export function emptyManagedBotChat(chatId: string, nowMs: number): void {
+/** The chat this job worked for, also when it has let go of it. */
+export const managedBotChatOfDeletedJob = (jobId: string): string | null =>
+  database().prepare('SELECT m.chat_id AS id FROM managed_bot_jobs j JOIN managed_bot_chat_messages m ON m.id = substr(j.operation_id, 1, length(j.operation_id) - 9) WHERE j.id = ?').get<{ id: string }>(jobId)?.id ?? null;
+
+/** Empties a side chat with its jobs and its sessions. It is never changed in part, and nobody is in it afterwards. An agent on another computer has a copy of its own there. */
+export function emptyManagedBotChat(chatId: string, cause: ManagedBotDeletionCause, nowMs: number): void {
   if (getManagedBotChat(chatId) === null) return;
   const db = database();
   db.transaction(() => {
     for (const session of managedBotChatSessions(chatId)) emptySession(db, session, nowMs);
+    for (const { id, runner } of db.prepare(`SELECT id, runner_id AS runner FROM managed_bot_jobs WHERE runner_id LIKE '@%' AND id IN (${JOBS_OF_CHAT})`).all<{ id: string; runner: string }>(chatId)) {
+      ask({ peerHost: runner.slice(1, runner.indexOf('/')), kind: 'turn', ref: id }, cause, nowMs);
+    }
     db.prepare(`DELETE FROM managed_bot_notes WHERE job_id IN (${JOBS_OF_CHAT})`).run(chatId);
     db.prepare(`UPDATE managed_bot_jobs SET text = '', fingerprint = '' WHERE id IN (${JOBS_OF_CHAT})`).run(chatId);
     db.prepare("UPDATE managed_bot_chat_messages SET text = '', files = '[]', fingerprint = '', status = CASE WHEN status IN ('waiting', 'sending', 'running', 'unknown') THEN 'cancelled' ELSE status END WHERE chat_id = ?").run(chatId);

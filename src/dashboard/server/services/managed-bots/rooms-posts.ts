@@ -83,7 +83,7 @@ import { defaultManagedBotHostRequest, type ManagedBotHostRequest } from './chat
 import { chatAnswer, isSamePrincipal, MANAGED_BOT_OPERATOR_LABEL } from './chats-binding.js';
 import { keepManagedBotChatFile, readManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
-import { deletingManagedBotRooms } from './rooms-delete.js';
+import { deletingManagedBotRooms, type ManagedBotDeletions } from './rooms-delete.js';
 import type { ManagedBotHandoffs } from './rooms-handoff.js';
 
 export interface ManagedBotRoomDeps {
@@ -108,6 +108,8 @@ export interface ManagedBotRooms {
   stopWork(credential: DashboardCredential | null, roomId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** Deletes one post with the answers to it. The copies at bots follow. */
   remove(credential: DashboardCredential | null, roomId: string, body: unknown): Promise<ManagedBotAnswer>;
+  /** The door for linked computers: a request they sent is deleted here, with its chat and its session. */
+  deleteRequest: ManagedBotDeletions['deleteRequest'];
   /** Looks once at everything that is due or waits. */
   pass(): Promise<void>;
   start(): void;
@@ -175,7 +177,7 @@ function standing(run: ManagedBotRoomRunRecord, handoff: ManagedBotHandoffRecord
   return { status: run.code === null ? 'sending' : 'refused', code: run.code, cancel: run.isStopped ? 'asked' : null };
 }
 
-export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'identify'>, handoffs: Pick<ManagedBotHandoffs, 'askFromRoom' | 'cancelFromRoom' | 'inTurn' | 'endChat'>, deps: ManagedBotRoomDeps): ManagedBotRooms {
+export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'identify'>, handoffs: Pick<ManagedBotHandoffs, 'askFromRoom' | 'cancelFromRoom' | 'inTurn' | 'endChat' | 'deletionFrom'>, deps: ManagedBotRoomDeps): ManagedBotRooms {
   const callerOf = (credential: DashboardCredential | null) => admission.identify({ via: 'credential', credential });
   const mayAdminister = async (credential: DashboardCredential | null): Promise<boolean> => isPersonCredential(credential) && (await callerOf(credential))?.own?.includes('administer') === true;
   const deletions = deletingManagedBotRooms(handoffs, deps);
@@ -634,6 +636,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       return { status: 200, body: { deleted: 1, room: await viewOf(access, null) } };
     },
 
+    deleteRequest: deletions.deleteRequest,
     pass,
     start() {
       if (timer !== null) return;
