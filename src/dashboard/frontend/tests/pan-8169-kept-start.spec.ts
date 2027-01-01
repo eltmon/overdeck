@@ -121,7 +121,7 @@ async function shoot(page: Page, name: string): Promise<void> {
   mkdirSync(SHOT_DIR, { recursive: true });
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate((next) => document.documentElement.classList.toggle('dark', next === 'dark'), theme);
-    await page.screenshot({ path: `${SHOT_DIR}/${name}-${theme}.png` });
+    await page.screenshot({ path: `${SHOT_DIR}/${name}-${theme}.png`, animations: 'disabled' });
   }
 }
 
