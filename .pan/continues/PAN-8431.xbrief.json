@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8431",
   "created": "2027-01-01T20:14:50.342Z",
-  "updated": "2027-01-01T20:33:29.043Z",
+  "updated": "2027-01-01T20:33:29.509Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "handle-keys.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T20:33:29.043Z"
+    },
+    "single-keys": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8431",
+      "claimedAt": "2027-01-01T20:33:29.509Z"
     }
   }
 }
