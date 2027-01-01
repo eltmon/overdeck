@@ -169,7 +169,7 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
   // Settled: loaded, or failed for good. Connect and a link wait for this.
   const ready = account.isFetched && status.isFetched && publicMcp.isFetched && relay.isFetched && environment.isFetched;
   const forbidden = connectors.error instanceof BotsForbiddenError;
-  const env = environment.data ? { label: environment.data.label, serverVersion: environment.data.serverVersion } : null;
+  const env = environment.data ? { label: environment.data.label, serverVersion: environment.data.serverVersion, npmVersion: environment.data.npmVersion } : null;
 
   const addressPhaseHostedRows = (Object.keys(flows) as BotPlatform[]).filter(
     (platform) => flows[platform]?.phase === 'address' && BOT_ROW_KIND[platform] === 'hosted',

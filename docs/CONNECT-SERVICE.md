@@ -349,7 +349,7 @@ No log line, error or telemetry event holds a file's name, ticket, address or by
 
 ### Files with an answer (PAN-8250)
 
-A conversation that is tied to a place can send files with its answer: any kind that Overdeck passes on in Slack, and every kind in Google Chat, as text or as a download link (PAN-8329). The model names them, so the owner decides: such an answer always waits in "To approve", also for the owner's own question.
+A conversation that is tied to a place can send files with its answer: any kind that Overdeck passes on in Slack, and every kind in Google Chat, as text or as a download link (PAN-8329). The model names them, so the owner decides: such an answer goes to "To approve", also for the owner's own question. It goes out when the owner sends it, or after a countdown that they switched on for the person in this place (PAN-8410, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)). One with a download link always waits for the owner's Send.
 
 | File in `src/dashboard/server/services/` | What it does |
 | --- | --- |
@@ -357,7 +357,10 @@ A conversation that is tied to a place can send files with its answer: any kind 
 | `google-chat-file-text.ts` | A text file as one message in Google Chat, or the reason why no message can bring it |
 | `chat-file-lines.ts` | The names as they stand below an answer: not attached, not sent |
 | `approval-kept-answers.ts` | Keeps what Overdeck wants to post until the owner decides: `holdAnswer`, `keepAnswer` and `keepPrepared` (PAN-8348). A part of the gate |
-| `approval-gate.ts` | Sends or ends the entry when the owner decides. An answer never counts down, also not for a writer with [automatic approval](DASHBOARD-ARCHITECTURE.md) |
+| `approval-gate.ts` | Sends or ends the entry when the owner decides |
+| `approval-outgoing.ts` | Which answers with files and prepared messages may count down, and for whom (PAN-8410) |
+| `approval-last-look.ts` | The last look before a countdown sends one: the person, who joined the place, the files |
+| `approval-place-people.ts` | Who is in a place, and who of them is from outside (Slack only) |
 | `approval-answer-files.ts` | Sends the files and then the text after Send, and remembers a place that refuses files |
 
 **Naming.** The prompt of a tied message gives its id and the tool. The tool calls `POST /api/self/chat-answer-files` ([DASHBOARD-AUTH.md](DASHBOARD-AUTH.md)), which takes only the token of the conversation that works on that message. The bytes are copied then, so a later change on the disk changes nothing. A file must lie in the conversation's folder, its project or its scratch folder. One that is an access file, holds a secret (`findSecretMatches`), or is a patch that touches an access file is left out with its reason. The limits, the kinds and the folder `chat-files/` are those of a message's files. The runner takes the set when it has the answer; a call after that gets 409.
@@ -394,7 +397,7 @@ A conversation that is tied to a place can send files with its answer: any kind 
 
 ### Messages that a conversation prepares (PAN-8348)
 
-An answer ends with its turn. When something comes later, such as a file that the conversation promised, it prepares a message for its connected place with the tool `prepare_chat_message`. The message waits in "To approve", and only the owner's Send posts it.
+An answer ends with its turn. When something comes later, such as a file that the conversation promised, it prepares a message for its connected place with the tool `prepare_chat_message`. The message goes to "To approve". The owner's Send posts it, or a countdown that they switched on for the person whose message it answers.
 
 | File | What it does |
 | --- | --- |
@@ -405,20 +408,20 @@ An answer ends with its turn. When something comes later, such as a file that th
 | `chat-ties.ts` | `earlier`: the thread of an earlier message |
 | `chat-tie-look.ts` | `preparedCommand`: the command with which the door posts it |
 
-- **The entry** has the kind `answer` and `context.prepared`: the tie, the earlier message (`to`) and whether it took the place of another one (`replaced`). It is no kind of its own, so an older page or phone app still shows Send and Do not send, with the heading "Answer to" and the owner's name. It never counts down, because a countdown looks only at the kind `message`.
+- **The entry** has the kind `answer` and `context.prepared`: the tie, the earlier message (`to`) and whether it took the place of another one (`replaced`). It is no kind of its own, so an older page or phone app still shows Send and Do not send, with the heading "Answer to" and the owner's name. It counts down only as a reply to a person for whom the owner switched that on in this place (PAN-8410). One that starts a new message always waits, because nobody can be sure whom it is for.
 - **The event key** is `prepared:<id>` with a new id for each message, so two messages with the same words are two entries. The command that posts it has the event id `prepared:<place>:<id>`, which is the same for each try, so Google Chat shows a repeated post once.
-- **The place hears nothing before Send.** No line says that a message waits, and none says that it was replaced, declined or has expired. The introduction of a new tie is not posted for it either.
+- **The place hears nothing before the message goes out.** No line says that a message waits, and none says that it was replaced, declined or has expired. The introduction of a new tie is not posted for it either.
 - **One waits for each tie.** A newer message ends the older one as `withdrawn` in the same transaction, and the files of the older one are deleted. The newer one is a new entry with a new id, so nothing that the owner typed for the old text goes to the new one, and it notifies again. While the older one is being sent, the call gets 409 `being-sent`. The id of the tie counts, so this also holds after `/clear` and a handoff.
-- **Which thread.** `reply_to` is the id of an earlier chat message, which its prompt contains. A message is removed after its answer, so the tie remembers the id, the thread, the writer and the time of the last 50 that its conversation got (`ChatTie.recent`), without a word of them, until the tie ends. Without `reply_to` the message starts a new one: Slack gets no `thread_ts`, Google Chat no thread.
+- **Which thread.** `reply_to` is the id of an earlier chat message, which its prompt contains. A message is removed after its answer, so the tie remembers the id, the thread, the name of the writer, their id unless they are the owner, and the time of the last 50 that its conversation got (`ChatTie.recent`), without a word of them, until the tie ends. Without `reply_to` the message starts a new one: Slack gets no `thread_ts`, Google Chat no thread.
 - **Which place.** `reply_to` decides it, else `place`, by name or id. With one connected place neither is needed. With several and no choice, the call gets 409 `choose-place` with the list.
 - **Files** go through `AnswerFiles.copy`, with the checks, folders and limits of [files with an answer](#files-with-an-answer-pan-8250), into a set of their own under the event `prepared:<id>`. A place that refused files refuses them here too.
 - **Text** goes through the `safeAnswer` of the service. More than 10,000 characters are refused and not cut, so the conversation can shorten it.
 - **When the tie ends,** the waiting message stays. The card names its place, and the owner decides.
 - **The conversation does not hear what the owner decides.** The answer of the tool says so.
 
-**The prompt** of a tied message names the tool when the conversation has it, also in a place that refuses files. It says not to ask people to write again and to promise no time.
+**The prompt** of a tied message names the tool when the conversation has it, also in a place that refuses files. It says not to ask people to write again and to promise no time. It says that the operator decides whether something goes out, never that they look at it first, and it does not tell whether there is a countdown (PAN-8410).
 
-**Before a release.** The privacy policy must say that Slack and Google get such messages, and that the computer keeps the threads of earlier ones. The proposed words are in work item 8 of [the plan](../.pan/drafts/PAN-8348.md). No release may contain this before the operator agreed to them and they are published.
+**Before a release.** The privacy policy must say that Slack and Google get such messages, and that the computer keeps the threads of earlier ones. The operator approved the words on 2026-12-31 (P58, P161, P164, P165 and P167 in [`legal/privacy.md`](legal/privacy.md), [PAN-8352](https://github.com/eltmon/overdeck/issues/8352)). They go online together with the first release that contains this, not before. No release may contain the countdown of these messages (PAN-8410) before the operator agreed to its words and they are published; they are in work item 8 of [its plan](../.pan/drafts/PAN-8410.md).
 
 ### A place connected to a conversation (PAN-7880)
 

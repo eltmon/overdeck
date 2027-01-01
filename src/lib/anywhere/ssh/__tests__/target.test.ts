@@ -3,7 +3,7 @@
  * string, argv, failure classification, helper result parsing and SSH config
  * aliases.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   classifySshFailure,
@@ -21,6 +21,9 @@ import {
   validatePanPath,
   validateSshDestination,
 } from '../target.js';
+import { forgetNpmAnswers, knowNpmAnswer } from '../../../__tests__/npm-answer-fixture.js';
+
+afterEach(forgetNpmAnswers);
 
 const LINKER = '0f8e4c1a-2b3d-4e5f-8a9b-0c1d2e3f4a5b';
 const BASE = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3'];
@@ -182,6 +185,15 @@ describe('classifySshFailure (D-4404-9)', () => {
     expect(err.detail.stderr).toBe('l3\nl4\nl5\nl6\nl7');
     expect(err.message).toContain('l7');
     expect(err.message).not.toContain('l2');
+  });
+
+  it.each([
+    { name: 'npm has the version', listed: ['0.72.0'], sentence: 'Install it there with: npm install -g @overdeck/core@0.72.0' },
+    { name: 'npm does not have it', listed: ['0.71.0'], sentence: 'Overdeck 0.72.0 is not on npm yet; try again after the release.' },
+    { name: 'npm has not answered', listed: null, sentence: 'Install it there with: npm install -g @overdeck/core@0.72.0 If npm stops with ETARGET, npm does not have this version yet: try again after the release.' },
+  ])('says what to do for pan-missing when $name (PAN-8413)', async ({ listed, sentence }) => {
+    if (listed) await knowNpmAnswer('0.72.0', listed);
+    expect(classifySshFailure(127, '', { destination: 'desk', localVersion: '0.72.0' }).message).toBe(`pan was not found on desk. ${sentence}`);
   });
 
   it('names the install command for pan-missing and the ssh command for host-key', () => {

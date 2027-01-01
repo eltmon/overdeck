@@ -71,7 +71,7 @@ export type ToApproveAttachments =
       readonly left: readonly { readonly name: string; readonly why: string }[]
     }
 
-/** Whether a message goes on by itself (PAN-8246). `rule` belongs to the writer, the rest to this message. */
+/** Whether a message goes on by itself (PAN-8246), or out (PAN-8410). `rule` belongs to the writer, or to the person it is for; the rest to this message. */
 export interface ToApproveAutomatic {
   /** The rule for the writer of this entry; null when there is none. */
   readonly rule: { readonly id: string; readonly seconds: number } | null
@@ -89,6 +89,25 @@ export interface ToApprovePerson {
   readonly writerName: string | null
   readonly seconds: number
   readonly since: string
+}
+
+/** One person for whom Overdeck's own messages go out by themselves in one place: answers with files and prepared messages (PAN-8410). */
+export interface ToApproveRecipient {
+  readonly id: string
+  readonly service: MessageService
+  readonly personId: string
+  readonly personName: string | null
+  readonly placeLabel: string
+  readonly seconds: number
+  readonly since: string
+}
+
+/** Whether a message of Overdeck can go out by itself (PAN-8410). */
+export interface ToApproveOutgoing {
+  /** Whom it is certainly for; null when nobody can be sure. */
+  readonly person: { readonly id: string; readonly name: string | null } | null
+  /** Why it waits, also with a rule for the person: a whole sentence. Null when nothing keeps it. */
+  readonly waits: string | null
 }
 
 /** A message that a conversation prepared for its connected place (PAN-8348). It answers nobody. */
@@ -117,7 +136,7 @@ export interface ToApproveEntry {
   readonly quoteMissing?: true
   /** For an `answer`: something else was written in the conversation during its turn, so it may be about something else. */
   readonly mixed?: true
-  /** For an `answer` that is none: a conversation prepared it by itself. Only the owner's Send posts it. */
+  /** For an `answer` that is none: a conversation prepared it by itself. */
   readonly prepared?: ToApprovePrepared
   readonly thread: ToApproveThread | null
   /** How many files the message has, or the answer (PAN-8250). */
@@ -134,8 +153,10 @@ export interface ToApproveEntry {
   readonly answers: string | null
   /** Why the last try did not send it, or that its text changed. */
   readonly lastError: string | null
-  /** Only for a `message`. Absent from a machine that has no countdown. */
+  /** For a `message`, and for an outgoing one with a certain person. Absent from a machine that has no countdown. */
   readonly automatic?: ToApproveAutomatic
+  /** For an answer with files and for a prepared message. Absent from a machine that never sends them by itself. */
+  readonly outgoing?: ToApproveOutgoing
 }
 
 /** An entry that has ended, with what the owner did. */
@@ -162,6 +183,8 @@ export interface ToApproveFeed {
   readonly noticeSeen: boolean
   /** The people whose messages go on by themselves. Absent from a machine that has no countdown. */
   readonly people?: readonly ToApprovePerson[]
+  /** The people for whom Overdeck's own messages go out by themselves. Absent from a machine that never does that. */
+  readonly recipients?: readonly ToApproveRecipient[]
   /** No message counts, whoever wrote it. */
   readonly paused?: boolean
 }

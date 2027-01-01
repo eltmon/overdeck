@@ -44,6 +44,11 @@ export const EnvironmentDescriptor = Schema.Struct({
   platform: Schema.Struct({ os: Schema.String, arch: Schema.String }),
   /** Exact package version of the serving Overdeck. */
   serverVersion: Schema.String,
+  /**
+   * The version a text may name to install or run (PAN-8413): `serverVersion` when npm has it, else the
+   * newest published one that is not newer. Absent while npm has not answered, and on older servers.
+   */
+  npmVersion: Schema.optional(Schema.String),
   /** The server's `ENVIRONMENT_PROTOCOL_VERSION`. */
   protocolVersion: Schema.Number,
   capabilities: EnvironmentCapabilities,

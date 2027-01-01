@@ -1,8 +1,9 @@
 /**
  * Automatic approval on a card of "To approve" (PAN-8246): the switch for the writer, whose messages then go on by
  * themselves, and the countdown of this message. The machine counts; the page only shows the time that is left.
+ * `OutgoingApproval.tsx` uses the same switch and countdown for messages of Overdeck (PAN-8410).
  */
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { AUTOMATIC_SECONDS, countdownWords } from '@overdeck/contracts';
 
 import { useNow } from '../../hooks/useNow';
@@ -19,29 +20,45 @@ function secondsLeft({ endsAt, seconds }: { endsAt: string; seconds: number }, n
   return Math.min(seconds, Math.max(0, Math.ceil((Date.parse(endsAt) - now.getTime()) / 1_000)));
 }
 
-type Countdown = NonNullable<NonNullable<ToApproveEntry['automatic']>['countdown']>;
+type Automatic = NonNullable<ToApproveEntry['automatic']>;
+type Countdown = NonNullable<Automatic['countdown']>;
+/** A message of somebody else goes on to Overdeck, one of Overdeck goes out. */
+type Way = 'on' | 'out';
 
 /** A leaf, because it renders every second. */
-function TimeLeft({ countdown }: { countdown: Countdown }) {
+function TimeLeft({ countdown, way }: { countdown: Countdown; way: Way }) {
   const left = secondsLeft(countdown, useNow(1_000));
-  return <p data-testid="to-approve-countdown" className="text-[13px] tabular-nums text-foreground">{left === 0 ? 'Goes on now…' : `Goes on in ${timeLeft(left)}.`}</p>;
+  return <p data-testid="to-approve-countdown" className="text-[13px] tabular-nums text-foreground">{left === 0 ? `Goes ${way} now…` : `Goes ${way} in ${timeLeft(left)}.`}</p>;
 }
 
-function NextOf({ countdowns }: { countdowns: readonly Countdown[] }) {
+/** The time that is left, and nothing visible while the message does not count. */
+export function CountdownLine({ countdown, way }: { countdown: Countdown | null; way: Way }) {
+  return (
+    <>
+      {countdown && <TimeLeft countdown={countdown} way={way} />}
+      {/* Read out once at the start, not every second. */}
+      <p role="status" className="sr-only">{countdown ? `This message goes ${way} in ${countdownWords(countdown.seconds)} unless you stop it.` : ''}</p>
+    </>
+  );
+}
+
+function NextOf({ countdowns, way }: { countdowns: readonly Countdown[]; way: Way | 'on or out' }) {
   const now = useNow(1_000);
   const left = Math.min(...countdowns.map((countdown) => secondsLeft(countdown, now)));
   const time = left === 0 ? 'now' : `in ${timeLeft(left)}`;
   return (
     <p data-testid="to-approve-automatic-summary" className="px-1 text-xs tabular-nums text-foreground">
-      {countdowns.length === 1 ? `1 message goes on automatically, ${time}.` : `${countdowns.length} messages go on automatically, the next one ${time}.`}
+      {countdowns.length === 1 ? `1 message goes ${way} automatically, ${time}.` : `${countdowns.length} messages go ${way} automatically, the next one ${time}.`}
     </p>
   );
 }
 
-/** Above the cards: how many messages count, and when the next one goes on. */
+/** Above the cards: how many messages count, and when the next one goes. */
 export function AutomaticSummary({ entries }: { entries: readonly ToApproveEntry[] }) {
-  const countdowns = entries.flatMap(({ automatic }) => automatic?.countdown ?? []);
-  return countdowns.length === 0 ? null : <NextOf countdowns={countdowns} />;
+  const counting = entries.filter(({ automatic }) => automatic?.countdown);
+  if (counting.length === 0) return null;
+  const out = counting.filter(({ kind }) => kind === 'answer').length;
+  return <NextOf countdowns={counting.flatMap(({ automatic }) => automatic?.countdown ?? [])} way={out === 0 ? 'on' : out === counting.length ? 'out' : 'on or out'} />;
 }
 
 export interface AutomaticApprovalProps {
@@ -53,29 +70,28 @@ export interface AutomaticApprovalProps {
   onRemove(ruleId: string): void;
 }
 
-/** Nothing for an answer, which always waits, and nothing from a machine that has no countdown. */
-export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemove }: AutomaticApprovalProps) {
+/** Why a message with a rule does not count, or null. */
+export function stoppedText({ rule, countdown, stopped }: Automatic, paused: boolean): ReactNode {
+  if (rule === null || countdown !== null) return null;
+  if (paused) return <>Automatic approval is paused. Resume it in <SettingsPath to="anywhere-automatic-approval" />.</>;
+  return stopped === 'owner' ? 'You stopped the countdown. This message waits for you.' : null;
+}
+
+interface RuleSwitchProps extends Pick<AutomaticApprovalProps, 'disabled' | 'onSwitchOn' | 'onRemove'> {
+  readonly rule: Automatic['rule'];
+  /** The label up to the seconds. */
+  readonly before: string;
+  /** What a screen reader calls the field for the seconds. */
+  readonly fieldLabel: string;
+}
+
+/** The tick box for one person, with the seconds beside it. */
+export function RuleSwitch({ rule, before, fieldLabel, disabled, onSwitchOn, onRemove }: RuleSwitchProps) {
   const boxId = useId();
   const [typed, setTyped] = useState(String(AUTOMATIC_SECONDS.default));
-  const { automatic } = entry;
-  if (entry.kind === 'answer' || !automatic) return null;
-
-  const { rule, countdown, stopped } = automatic;
-  const writer = writerOf(entry);
   const seconds = automaticSecondsOf(typed);
-  const before = `Approve messages of ${writer} automatically after`;
-  const state = rule === null || countdown !== null
-    ? null
-    : paused
-      ? <>Automatic approval is paused. Resume it in <SettingsPath to="anywhere-automatic-approval" />.</>
-      : stopped === 'owner' ? 'You stopped the countdown. This message waits for you.' : null;
-
   return (
-    <div data-testid="to-approve-automatic" className="space-y-1 text-xs text-muted-foreground">
-      {countdown && <TimeLeft countdown={countdown} />}
-      {/* Read out once at the start, not every second. */}
-      <p role="status" className="sr-only">{countdown ? `This message goes on in ${countdownWords(countdown.seconds)} unless you stop it.` : ''}</p>
-      {state && <p className="text-foreground">{state}</p>}
+    <>
       <div className="flex items-start gap-2 text-foreground">
         <input
           id={boxId}
@@ -97,7 +113,7 @@ export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemov
               <input
                 type="number"
                 inputMode="numeric"
-                aria-label={`Seconds before a message of ${writer} goes on`}
+                aria-label={fieldLabel}
                 aria-invalid={seconds === null}
                 min={AUTOMATIC_SECONDS.min}
                 max={AUTOMATIC_SECONDS.max}
@@ -114,6 +130,29 @@ export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemov
         </div>
       </div>
       {rule === null && seconds === null && <p className="text-foreground">{`Enter a whole number from ${AUTOMATIC_SECONDS.min} to ${AUTOMATIC_SECONDS.max.toLocaleString('en-US')}.`}</p>}
+    </>
+  );
+}
+
+/** Nothing for a message of Overdeck, and nothing from a machine that has no countdown. */
+export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemove }: AutomaticApprovalProps) {
+  const { automatic } = entry;
+  if (entry.kind === 'answer' || !automatic) return null;
+
+  const writer = writerOf(entry);
+  const state = stoppedText(automatic, paused);
+  return (
+    <div data-testid="to-approve-automatic" className="space-y-1 text-xs text-muted-foreground">
+      <CountdownLine countdown={automatic.countdown} way="on" />
+      {state && <p className="text-foreground">{state}</p>}
+      <RuleSwitch
+        rule={automatic.rule}
+        before={`Approve messages of ${writer} automatically after`}
+        fieldLabel={`Seconds before a message of ${writer} goes on`}
+        disabled={disabled}
+        onSwitchOn={onSwitchOn}
+        onRemove={onRemove}
+      />
       <p className="break-words">{`Only this account of ${writer} in ${SERVICE_LABELS[entry.service]}, in every place there. Not somebody else with the same name.`}</p>
     </div>
   );

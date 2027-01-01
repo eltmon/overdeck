@@ -100,6 +100,7 @@ import { readDashboardBlockerLandings } from './services/blocker-landings.js';
 import { startProjectSleep } from './services/project-sleep.js';
 import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
+import { beginShutdown, shutdownTeardown } from './shutdown-exit.js';
 import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
@@ -246,14 +247,15 @@ await remoteAgentFolders; // PAN-7188: no request or service lists remote agents
 const main = runServer.pipe(Effect.provide(ServerConfigLayer)) as Effect.Effect<never, unknown>;
 if (typeof Bun !== 'undefined') {
   const { runMain } = await import('@effect/platform-bun/BunRuntime');
-  runMain(main as never);
+  runMain(main as never, { teardown: shutdownTeardown }); // PAN-8411: the shutdown handler ends the process
 } else {
   const { runMain } = await import('@effect/platform-node/NodeRuntime');
-  runMain(main as never);
+  runMain(main as never, { teardown: shutdownTeardown });
 }
 await whenDashboardListening();
 await networkBoot.ready; // PAN-7396: every poller and the Deacon start with the data mode known
 if (!isPeerDashboardProcess()) void import('../../lib/fleet/client-send.js').then((m) => m.resumeClientRuns()).catch((err) => console.warn('[a2a] open runs not resumed:', err instanceof Error ? err.message : err)); // PAN-8205
+if (!isPeerDashboardProcess()) void import('../../lib/npm-versions.js').then(async (m) => m.startNpmVersionWatch(await (await import('./routes/misc/shared.js')).getOverdeckVersion())).catch((err) => console.warn('[npm-versions] not watching:', err instanceof Error ? err.message : err)); // PAN-8413
 void startAnywhere({ primary: hostsMachineLinks(), startGate: startApprovalGate }).catch((err) => console.warn('[anywhere] boot failed (non-fatal):', err)); // PAN-4645 D-4645-21
 if (hostsMachineLinks()) void getShareManager().resume().catch((err) => console.warn('[share] re-park failed (non-fatal):', err)); // PAN-4479 D-3
 if (hostsMachineLinks()) void fleetUpdateService().boot().catch((err) => console.warn('[fleet-update] boot failed (non-fatal):', err)); // PAN-4654 D-4
@@ -605,7 +607,9 @@ let shuttingDown = false;
 const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   if (shuttingDown) return;
   shuttingDown = true;
-  stampDashboardRunCleanExit(); // PAN-5803: synchronous, before Effect runMain's teardown exits
+  beginShutdown(); // PAN-8411: this handler ends the process, at the latest after its limit
+  const startedAt = Date.now();
+  stampDashboardRunCleanExit(); // PAN-5803: synchronous, so the stamp holds also when the limit ends the process
   console.log(`[overdeck] received ${signal} (pid=${process.pid} ppid=${process.ppid}) — shutting down`);
   try {
     const notifiedClients = broadcastServerRestarting();
@@ -614,7 +618,8 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
     console.warn('[overdeck] failed to notify terminal clients of restart:', err);
   }
   emitShutdownActivity();
-  const forkGrace = await waitForInFlightForkPipelines(10_000);
+  await Promise.all([flushKeptAnswers(), flushLedgerWrites()]); // PAN-8411: saved before a slower step can reach the limit
+  const forkGrace = await waitForInFlightForkPipelines(2_000);
   if (forkGrace.count > 0) {
     if (forkGrace.completed) {
       console.log(`[overdeck] Waited for ${forkGrace.count} in-flight fork pipeline(s) before shutdown`);
@@ -692,6 +697,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   closeConversationSearchService();
   closeMemoryFtsDatabases();
   await flushLedgerWrites(); // PAN-7705: nobody waits for it while the server runs, so the last requests would be lost
+  console.log(`[overdeck] shutdown finished in ${Date.now() - startedAt} ms`);
   process.exit(0);
 };
 process.once('SIGTERM', () => void handleShutdownSignal('SIGTERM'));

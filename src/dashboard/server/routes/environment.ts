@@ -19,6 +19,7 @@ import { ENVIRONMENT_PROTOCOL_VERSION, EnvironmentDescriptor, LINK_PROTOCOL_VERS
 import { currentAdvertisedEndpoints } from '../../../lib/anywhere/endpoints.js';
 import { ensureMachineKey, publicKeyHex } from '../../../lib/anywhere/machine-key.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { versionOnNpm } from '../../../lib/npm-versions.js';
 import { jsonResponse } from '../http-helpers.js';
 import { WS_UPGRADE_REQUIRES_CREDENTIAL } from '../ws-auth.js';
 import { getOverdeckVersion } from './misc/shared.js';
@@ -29,12 +30,16 @@ const decodeDescriptor = Schema.decodeUnknownSync(EnvironmentDescriptor);
 export async function buildEnvironmentDescriptor(): Promise<EnvironmentDescriptor> {
   const identity = await ensureEnvironmentIdentity();
   const machineKey = await ensureMachineKey();
+  const serverVersion = await getOverdeckVersion();
+  // PAN-8413: memory only. Pairing and links use this function, so it never asks npm.
+  const npmVersion = versionOnNpm(serverVersion);
   return decodeDescriptor({
     descriptorVersion: 1,
     environmentId: identity.environmentId,
     label: identity.label,
     platform: { os: platform(), arch: arch() },
-    serverVersion: await getOverdeckVersion(),
+    serverVersion,
+    ...(npmVersion ? { npmVersion } : {}),
     protocolVersion: ENVIRONMENT_PROTOCOL_VERSION,
     capabilities: {
       pairing: true,

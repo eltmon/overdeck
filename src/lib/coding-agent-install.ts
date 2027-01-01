@@ -9,8 +9,7 @@ import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 
 import { harnessBinaryName, npmProgramPaths, resolveHarnessBinary } from './harness-binary.js';
-import { ensureManagedTool, managedToolUsable } from './managed-tools/install.js';
-import { runPiped } from './piped-run.js';
+import { runNpm, type NpmRunDeps } from './managed-tools/npm.js';
 import { programStarts } from './program-starts.js';
 import type { RuntimeName } from './runtimes/types.js';
 
@@ -38,13 +37,8 @@ export async function installedHarnessProgram(harness: RuntimeName): Promise<str
   return await programStarts(path) ? path : null;
 }
 
-const TIMEOUT_MS = 15 * 60_000;
-
-export interface CodingAgentInstallDeps {
+export interface CodingAgentInstallDeps extends NpmRunDeps {
   home?: string;
-  ensureNode?: () => ReturnType<typeof ensureManagedTool>;
-  run?: typeof runPiped;
-  platform?: NodeJS.Platform;
   arch?: NodeJS.Architecture;
   /** Rejects when the file is not there or cannot run. */
   accessExecutable?: (path: string) => Promise<void>;
@@ -68,16 +62,6 @@ async function removeLeftovers(modules: string, npmPackage: string, join: typeof
   }
 }
 
-/** What npm says went wrong. Its last line only names a log file. */
-function npmFailure(lines: readonly string[], exitCode: number): Error {
-  const errors = lines.flatMap((line) => /^npm (?:error|ERR!) (.+)/.exec(line)?.[1] ?? []);
-  const code = errors.map((line) => /^code (\S+)/.exec(line)?.[1]).find(Boolean);
-  const reasons = errors.filter((line) => !/^(?:code|errno|syscall) |^A complete log/.test(line)).slice(0, 3);
-  const message = reasons.join(' ') || lines.at(-1) || `npm install exited ${exitCode}`;
-  // `isConnectionFailure` reads the code, so a lost network makes the job wait.
-  return Object.assign(new Error(message), code ? { code } : {});
-}
-
 /** The first of these programs that exists; the error names the usual place. */
 async function firstThere(paths: readonly string[], accessExecutable: (path: string) => Promise<void>): Promise<string> {
   for (const path of paths) {
@@ -87,29 +71,11 @@ async function firstThere(paths: readonly string[], accessExecutable: (path: str
 }
 
 async function install(agent: InstallableCodingAgent, onLine: (line: string) => void, deps: CodingAgentInstallDeps): Promise<void> {
-  const node = await (deps.ensureNode ?? (() => ensureManagedTool('node')))();
-  if (!managedToolUsable(node)) throw node.status === 'failed' ? node.error : new Error(node.message);
   const windows = (deps.platform ?? process.platform) === 'win32';
-  const { delimiter, dirname, join } = windows ? win32 : posix;
-  const nodeDir = dirname(node.path);
+  const { join } = windows ? win32 : posix;
   const prefix = join(deps.home ?? homedir(), '.local');
   await removeLeftovers(join(prefix, ...(windows ? [] : ['lib']), 'node_modules'), CODING_AGENT_PACKAGES[agent], join);
-  const lines: string[] = [];
-  const exitCode = await (deps.run ?? runPiped)(
-    windows ? node.path : join(nodeDir, 'npm'),
-    // npm is a .cmd on Windows, which Node starts only through a shell, so its script runs directly.
-    [...(windows ? [join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js')] : []), 'install', '-g', '--prefix', prefix, '--no-fund', '--no-audit', `${CODING_AGENT_PACKAGES[agent]}@latest`],
-    {
-      onLine: (line) => {
-        lines.push(line);
-        onLine(line);
-      },
-      timeoutMs: TIMEOUT_MS,
-      timeoutLine: 'The install took longer than 15 minutes, so Overdeck stopped it.',
-      env: { ...process.env, PATH: [nodeDir, process.env.PATH].filter(Boolean).join(delimiter) },
-    },
-  );
-  if (exitCode !== 0) throw npmFailure(lines, exitCode);
+  await runNpm(['install', '-g', '--prefix', prefix, '--no-fund', '--no-audit', `${CODING_AGENT_PACKAGES[agent]}@latest`], onLine, deps);
   const binary = await firstThere(
     windows ? npmProgramPaths(prefix, agent, deps.arch) : [join(prefix, 'bin', agent)],
     deps.accessExecutable ?? ((path) => access(path, constants.X_OK)),

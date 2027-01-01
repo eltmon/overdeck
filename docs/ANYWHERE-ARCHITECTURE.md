@@ -411,6 +411,11 @@ route that answers. States: `connecting`, `online`, `offline`, `unsupported`, `r
   newer link protocol, this machine's version on the peer otherwise. The state detail ends
   with `npm install -g @overdeck/core@<version>` (`overdeckInstallCommand`), and
   `status().unsupported` carries the structured value for the fleet table (PAN-4654).
+  What is shown names `versionOnNpm(<version>)` (`src/lib/npm-versions.ts`, PAN-8413), so it
+  can be older than the structured value. When npm's answer is not known, the text ends with
+  `ETARGET_LINE` and the fleet row carries `install.mayBeMissing`. npm is never asked about a
+  peer's version. An SSH host needs this machine's exact version, so `installSentence` names
+  no other one and says when it is not on npm yet.
 
 ### Connections that stay open (PAN-7440)
 
@@ -1179,6 +1184,11 @@ callers are.
 Each remote step runs through `FlyApiClient.execCommand` with a 60 s deadline; anything
 longer runs detached (`setsid nohup … &`) and is polled.
 
+0. Unless the call gives `--image`, `askNpm(<home version>, 'foreground')`
+   (`src/lib/npm-versions.ts`, PAN-8413): `missing` throws `version-mismatch` before anything is
+   created; `unknown` goes on. `provisionSprite` does the same before `createSprite`, always.
+   `--image` goes around the refusal, because an image may already hold the version; the image
+   in the config and the default image do not count.
 1. `ensureApp`, and a fresh `overdeck-machine-<8 hex>` name.
 2. `createMachine` with the D-3 service, `restart: no`, `metadata.overdeck = machine` and
    `max(remote.fly.vm_memory ?? 1024, 2048)` MB (the server plus Claude Code do not fit in 1 GB).

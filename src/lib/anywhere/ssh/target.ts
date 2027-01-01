@@ -18,7 +18,9 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
-import { overdeckInstallCommand, SSH_HELPER_PROTOCOL, type SshLaunch, type SshMachineErrorCode } from '@overdeck/contracts';
+import { SSH_HELPER_PROTOCOL, type SshLaunch, type SshMachineErrorCode } from '@overdeck/contracts';
+
+import { installSentence } from '../../npm-versions.js';
 
 import { UUID_V4_LOWERCASE } from '../../environment-identity.js';
 
@@ -251,7 +253,7 @@ export function classifySshFailure(exitCode: number | null, stderr: string, ctx:
     return new SshMachineError('unreachable', `Could not connect to ${dest}: ${lastLines(stderr, 1)}`, detail);
   }
   if (exitCode === 127 || /command not found|pan: not found/.test(stderr)) {
-    const remedy = ctx.localVersion ? ` Install it there with: ${overdeckInstallCommand(ctx.localVersion)}` : '';
+    const remedy = ctx.localVersion ? ` ${installSentence(ctx.localVersion)}` : '';
     return new SshMachineError('pan-missing', `pan was not found on ${dest}.${remedy}`, detail);
   }
   return new SshMachineError(

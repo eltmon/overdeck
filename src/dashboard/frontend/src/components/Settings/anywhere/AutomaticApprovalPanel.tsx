@@ -1,30 +1,46 @@
 /**
  * Settings → Anywhere → Automatic approval (PAN-8246 WI-6): the people whose messages go on by themselves after a
- * countdown. A person is switched on at one of their messages in "To approve"; here the owner changes the seconds,
- * removes a person, or pauses all of them. Names are third-party text and render as React text only.
+ * countdown, and the people for whom messages of Overdeck go out by themselves (PAN-8410). Both are switched on at a
+ * message in "To approve"; here the owner changes the seconds, removes a person, or pauses all of them. Names are
+ * third-party text and render as React text only.
  */
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AUTOMATIC_SECONDS, settingsPlaceLabel, type ToApprovePerson } from '@overdeck/contracts';
+import { AUTOMATIC_SECONDS, type MessageService, settingsPlaceLabel } from '@overdeck/contracts';
 
 import { automaticSecondsOf, changePeople, SERVICE_LABELS, useToApprove, type PeopleChange } from '../../../lib/toApprove';
 import { TO_APPROVE_QUERY_KEY } from '../../../lib/watchedFeedKeys';
 import { RowButton } from '../../home/sheet/RowButton';
 import { settingsPlaceProps } from '../settingsPlace';
 
+const TEXT = 'px-4 py-3 text-xs text-muted-foreground';
 const DAY = { year: 'numeric', month: 'short', day: 'numeric' } as const;
 
-function PersonRow({ person, busy, onChange }: { person: ToApprovePerson; busy: boolean; onChange(change: PeopleChange): void }) {
-  const { id, service, writerId, writerName, seconds, since } = person;
+/** One rule of either direction. */
+interface Rule {
+  readonly id: string;
+  readonly service: MessageService;
+  readonly personId: string;
+  readonly personName: string | null;
+  /** The only place where the rule holds; null: everywhere in the service. */
+  readonly placeLabel: string | null;
+  readonly seconds: number;
+  readonly since: string;
+}
+
+function RuleRow({ rule, busy, onChange }: { rule: Rule; busy: boolean; onChange(change: PeopleChange): void }) {
+  const { id, service, personId, personName, placeLabel, seconds, since } = rule;
   const [typed, setTyped] = useState(String(seconds));
-  const name = writerName ?? writerId;
+  const person = personName ?? personId;
+  // The same person can stand in both lists, and in the second one once for each place.
+  const name = placeLabel === null ? person : `${person} in ${placeLabel}`;
   const wanted = automaticSecondsOf(typed);
   return (
     <li data-testid="automatic-person" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-4 py-2">
       <div className="min-w-0">
-        <p className="break-words text-sm text-foreground">{name} <span className="text-xs text-muted-foreground">· {SERVICE_LABELS[service]}</span></p>
+        <p className="break-words text-sm text-foreground">{person} <span className="text-xs text-muted-foreground">· {SERVICE_LABELS[service]}{placeLabel !== null && ` · ${placeLabel}`}</span></p>
         <p className="break-words text-xs text-muted-foreground">
-          <span className="break-all font-mono-ui">{writerId}</span>
+          <span className="break-all font-mono-ui">{personId}</span>
           {' · Switched on '}
           <time dateTime={since}>{new Date(since).toLocaleDateString(undefined, DAY)}</time>
         </p>
@@ -40,7 +56,7 @@ function PersonRow({ person, busy, onChange }: { person: ToApprovePerson; busy: 
           <input
             type="number"
             inputMode="numeric"
-            aria-label={`Seconds before a message of ${name} goes on`}
+            aria-label={placeLabel === null ? `Seconds before a message of ${name} goes on` : `Seconds before a message for ${name} goes out`}
             aria-invalid={wanted === null}
             min={AUTOMATIC_SECONDS.min}
             max={AUTOMATIC_SECONDS.max}
@@ -59,12 +75,38 @@ function PersonRow({ person, busy, onChange }: { person: ToApprovePerson; busy: 
   );
 }
 
+interface RuleListProps {
+  readonly title: string;
+  readonly rules: readonly Rule[];
+  readonly empty: string;
+  readonly busy: boolean;
+  /** What these rules do. */
+  readonly children: ReactNode;
+  onChange(change: PeopleChange): void;
+}
+
+function RuleList({ title, rules, empty, busy, children, onChange }: RuleListProps) {
+  return (
+    <section aria-label={title} className="py-1">
+      <h4 className="px-4 text-xs font-medium text-foreground">{title}</h4>
+      <p className="px-4 pb-1 text-xs text-muted-foreground">{children}</p>
+      {rules.length === 0
+        ? <p className={TEXT}>{empty}</p>
+        : (
+          <ul aria-label={title} className="divide-y divide-border">
+            {rules.map((rule) => <RuleRow key={`${rule.id} ${rule.seconds}`} rule={rule} busy={busy} onChange={onChange} />)}
+          </ul>
+        )}
+    </section>
+  );
+}
+
 export function AutomaticApprovalPanel() {
   const queryClient = useQueryClient();
   const { feed, loaded, query } = useToApprove();
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { people, paused = false } = feed;
+  const { people, recipients, paused = false } = feed;
 
   const change = async (wanted: PeopleChange) => {
     setIsBusy(true);
@@ -74,34 +116,49 @@ export function AutomaticApprovalPanel() {
     setIsBusy(false);
   };
 
-  const text = 'px-4 py-3 text-xs text-muted-foreground';
   return (
     <div {...settingsPlaceProps('anywhere-automatic-approval')} data-component="anywhere-automatic-approval-panel" className="scroll-mt-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium text-foreground">{settingsPlaceLabel('anywhere-automatic-approval')}</h3>
-        {people !== undefined && (people.length > 0 || paused) && (
+        {people !== undefined && (people.length > 0 || (recipients?.length ?? 0) > 0 || paused) && (
           <RowButton disabled={isBusy} onClick={() => void change({ paused: !paused })}>{paused ? 'Resume' : 'Pause all'}</RowButton>
         )}
       </div>
       <p className="px-4 pb-1 text-xs text-muted-foreground">
-        Messages of these people go on after a countdown, unless you stop them in To approve. No model reads one before its countdown ends or you approve it.
-        {' '}New seconds count for countdowns that start later.
+        Each list has a switch of its own. New seconds count for countdowns that start later.
       </p>
       {paused && <p role="status" className="px-4 py-1 text-xs text-foreground">Automatic approval is paused. Every message waits for you until you resume it.</p>}
       {problem !== null && <p role="alert" className="break-words px-4 py-1 text-xs text-destructive">{problem}</p>}
       {!loaded
         ? query.isError
           ? <p className="px-4 py-3 text-xs text-destructive">Could not load the people with automatic approval.</p>
-          : <p className={text}>Loading the people…</p>
+          : <p className={TEXT}>Loading the people…</p>
         : people === undefined
-          ? <p className={text}>This device cannot manage automatic approval. Open Settings on the machine itself.</p>
-          : people.length === 0
-            ? <p className={text}>No messages go on automatically. Switch it on at a message that waits in To approve.</p>
-            : (
-              <ul aria-label="People with automatic approval" className="divide-y divide-border">
-                {people.map((person) => <PersonRow key={`${person.id} ${person.seconds}`} person={person} busy={isBusy} onChange={(wanted) => void change(wanted)} />)}
-              </ul>
-            )}
+          ? <p className={TEXT}>This device cannot manage automatic approval. Open Settings on the machine itself.</p>
+          : (
+            <>
+              <RuleList
+                title="Their messages go on to Overdeck"
+                rules={people.map(({ writerId, writerName, ...rule }) => ({ ...rule, personId: writerId, personName: writerName, placeLabel: null }))}
+                empty="No messages go on automatically. Switch it on at a message that waits in To approve."
+                busy={isBusy}
+                onChange={(wanted) => void change(wanted)}
+              >
+                Messages of these people go on after a countdown, unless you stop them in To approve. No model reads one before its countdown ends or you approve it.
+              </RuleList>
+              {recipients !== undefined && (
+                <RuleList
+                  title="Overdeck’s messages go out to them"
+                  rules={recipients}
+                  empty="No messages go out automatically. Switch it on at a message for that person in To approve."
+                  busy={isBusy}
+                  onChange={(wanted) => void change(wanted)}
+                >
+                  Answers with files, and messages that a conversation prepared, go out to these people after a countdown, unless you stop them in To approve. Everybody in the place can read them.
+                </RuleList>
+              )}
+            </>
+          )}
     </div>
   );
 }

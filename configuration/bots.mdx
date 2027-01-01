@@ -479,6 +479,18 @@ it is refused or expires before the bot finishes, click **Copy again** (or
 The copied message runs [`pan mcp connector connect`](/cli/mcp#connect), the
 one-command path a bot can run again after any result.
 
+### Which version the message names
+
+The command names a version of `@overdeck/core` that npm has: this machine's
+version, or, for about two hours after a release, the newest published version
+that is not newer. If Overdeck has no answer from npm, for example offline or
+in low-data mode since its start, the message names this machine's version and
+adds one line:
+
+```text
+If npm stops with ETARGET, npm does not have this version yet: run it again with @overdeck/core@latest.
+```
+
 ### Waiting requests
 
 Every copied request appears under **Settings → Anywhere → Bots** → "Waiting

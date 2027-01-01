@@ -11,9 +11,8 @@ import { join, relative } from "node:path";
 export const SERVER_SKIP_PACKAGES = new Set([
   "playwright", // lazy import, degrades gracefully (PAN-1645)
   // playwright-core ships: see SERVER_REQUIRED_PACKAGES below.
-  // Bundled into dist/dashboard/transformers.node-*.js. Installing it would drag
-  // in ~720 MB of onnxruntime (PAN-5424). The server only reads fact vectors;
-  // embedding runs from the CLI runtime, which keeps transformers (PAN-5358).
+  // Installing it would drag in ~720 MB of onnxruntime (PAN-5424). No built file
+  // names it: the first local embedding fetches it (PAN-7650). A safety net only.
   "@huggingface/transformers",
 ]);
 
@@ -29,7 +28,7 @@ export const SERVER_REQUIRED_PACKAGES = ["playwright-core"];
 /** The scanner's externals plus SERVER_REQUIRED_PACKAGES, as a new set (the input is not changed). */
 export const withRequiredServerPackages = (scanned) => new Set([...scanned, ...SERVER_REQUIRED_PACKAGES]);
 
-/** Packages that must never appear in server/node_modules (PAN-5424). */
+/** Packages that must never appear in server/node_modules (PAN-5424) or cli/node_modules (PAN-7650). */
 export const FORBIDDEN_SERVER_PACKAGES = [
   "@huggingface/transformers",
   "onnxruntime-node",

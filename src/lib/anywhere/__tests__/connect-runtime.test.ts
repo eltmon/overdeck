@@ -121,6 +121,19 @@ describe('ensureDurableRuntime', () => {
     expect(error.message).not.toContain('line 5\n');
   });
 
+  it.each([
+    'npm error code ETARGET\nnpm error notarget No matching version found for @overdeck/core@1.2.3.',
+    'npm error notarget No matching version found for @overdeck/core@1.2.3.',
+  ])('says that the version is not on npm yet when npm answers %j (PAN-8413)', async (stderr) => {
+    const { deps } = fakeDeps({}, async () => {
+      throw Object.assign(new Error('Command failed: npm install'), { stderr });
+    });
+
+    await expect(ensureDurableRuntime(HOME, '1.2.3', deps)).rejects.toThrow(
+      'Overdeck 1.2.3 is not on npm yet, so it could not be installed into /home/a/.overdeck/runtime. Run pan connect again after the release.',
+    );
+  });
+
   it('fails when the install did not produce the supervisor bundle', async () => {
     const { deps } = fakeDeps({}, async () => ({ stdout: '', stderr: '' }));
 

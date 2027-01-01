@@ -1,0 +1,101 @@
+{
+  "version": "1",
+  "issueId": "PAN-7650",
+  "created": "2027-01-01T16:20:29.227Z",
+  "updated": "2027-01-01T17:22:00.869Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "fetch-embedding-package": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7650",
+      "claimedAt": "2027-01-01T16:20:29.227Z",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "desktop-without-package": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7650",
+      "claimedAt": "2027-01-01T16:26:39.285Z",
+      "doneAt": "2027-01-01T17:22:00.868Z"
+    },
+    "desktop-without-package.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:27:43.531Z"
+    },
+    "desktop-without-package.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:27:43.531Z"
+    },
+    "install-with-nuget-blocked": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7650",
+      "claimedAt": "2027-01-01T16:27:44.108Z",
+      "doneAt": "2027-01-01T16:43:45.604Z"
+    },
+    "install-with-nuget-blocked.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:42:14.826Z"
+    },
+    "install-with-nuget-blocked.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:42:14.826Z"
+    },
+    "npx-replace-network-failure": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7650",
+      "claimedAt": "2027-01-01T16:42:15.337Z",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "npx-replace-network-failure.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "npx-replace-network-failure.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "npx-replace-network-failure.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "npx-replace-network-failure.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "install-with-nuget-blocked.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:45.604Z"
+    },
+    "install-with-nuget-blocked.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:45.604Z"
+    },
+    "desktop-without-package.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:22:00.868Z"
+    }
+  }
+}

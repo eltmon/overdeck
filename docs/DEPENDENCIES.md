@@ -29,6 +29,7 @@ Do not delete the lines of a package from `bun.lock`: Bun then resolves everythi
 Traps:
 
 - `--frozen-lockfile` together with `--lockfile-only` checks nothing: it writes the file. To check without an install, use `bun install --frozen-lockfile --dry-run`.
+- `@huggingface/transformers` has its version in two places: the devDependency in `package.json` and `TRANSFORMERS_VERSION` in `src/lib/docs/transformers-package.ts`. Raise both together, and write no `^`; `transformers-package.test.ts` fails when they differ. Users get the package at their first local embedding, not with `@overdeck/core` (PAN-7650). So the clean install no longer sees it; the audit of the lock file does.
 - `esbuild` is in the lock several times: give it no override.
 - `@types/bun` needs `bun-types` in the overrides, at the same version.
 - TypeScript loads no `@types` package unless `types` names it. A new `tsconfig.json` must name its `types`: `["node"]` for code that runs on Node, `["vite/client"]` for a page, `[]` where the code needs none.

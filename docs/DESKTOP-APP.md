@@ -342,18 +342,17 @@ only `require` calls are found by their text.
 
 `SERVER_SKIP_PACKAGES`, exported from `apps/desktop/scripts/package-policy.mjs`,
 lists bare specifiers the scan must not treat as real server externals: two
-bun-only/lazy packages, and `@huggingface/transformers`. transformers is
-bundled into a `dist/dashboard/transformers.node-*.js` chunk (PAN-5424) — the packaged
-server's fact-retrieval path reads cached vectors and never actually loads
-it; embedding runs from the CLI runtime instead, which keeps `transformers`
-as a real dependency (PAN-5358). Skipping it keeps roughly 720 MB of
-`onnxruntime` out of the staged server.
+bun-only/lazy packages, and `@huggingface/transformers`. No built
+file names transformers any more (PAN-7650): the server reads cached vectors, and the
+CLI fetches the package on first use, when it computes the first local embedding
+([DOCS-RAG.md](DOCS-RAG.md#the-embedding-package)). The skip stays as a safety net: a literal
+import would otherwise bring roughly 720 MB of `onnxruntime` into the app.
 
 Two guards backstop that skip, both in `prepare-server-resources.mjs` and
 `build-for-publish.mjs`:
-- **Forbidden-package guard** — right after installing the server's
-  externals, `findForbiddenPackages` (`package-policy.mjs`) walks
-  `server/node_modules` recursively (including nested and scoped
+- **Forbidden-package guard** — right after each install,
+  `findForbiddenPackages` (`package-policy.mjs`) walks
+  `server/node_modules` and `cli/node_modules` recursively (including nested and scoped
   `node_modules`) for `@huggingface/transformers`, `onnxruntime-node`,
   `onnxruntime-web`, or `onnxruntime-common`, and fails the build if any is
   present.
@@ -372,12 +371,10 @@ Right after each install, `pruneUnreadPackageFiles`
 `server/node_modules` and `cli/node_modules` that the packaged app never reads,
 and the folders that become empty:
 
-- the packages `onnxruntime-web` (`transformers.node.mjs` holds its own copy and
-  loads `onnxruntime-node`), `undici-types` and `@types/*`;
+- the packages `undici-types` and `@types/*`;
 - type declarations, TypeScript sources, source maps and Flow files;
 - Markdown files. Licence texts always stay;
-- in the installers, the native binaries of other platforms (`prebuilds/` and
-  `onnxruntime-node/bin/`).
+- in the installers, the native binaries of other platforms (`prebuilds/`).
 
 The npm package keeps the native binaries of every platform: it is built once,
 on Linux, from the same `server/` folder and runs on macOS and Windows too.

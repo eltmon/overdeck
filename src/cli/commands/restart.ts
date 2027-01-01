@@ -81,6 +81,7 @@ import {
   type DashboardSpawnHandle,
   type PlatformConfig,
 } from '../../lib/platform-lifecycle.js';
+import { announceDashboardRestart } from '../../lib/dashboard-restart-notice.js';
 
 export interface RestartOptions {
   dashboard?: boolean;
@@ -843,7 +844,7 @@ async function runFullRestart(
 ): Promise<void> {
   // ── Stop phase ──
   // Dashboard first so it doesn't spam errors while sidecars die.
-  await runRestartStage('Stopping the dashboard', 'dashboard', FULL_RESTART_STAGE_LIMIT_MS.stopDashboard, () => stopDashboard(config));
+  await runRestartStage('Stopping the dashboard', 'dashboard', FULL_RESTART_STAGE_LIMIT_MS.stopDashboard, () => stopDashboard(config, { announceRestart: announceDashboardRestart }));
 
   try {
     const { stopSupervisorProcess } = await import('../../lib/supervisor.js');

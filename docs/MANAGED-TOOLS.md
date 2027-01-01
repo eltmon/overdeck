@@ -15,6 +15,7 @@ gets Node.js, Git, Herdr, GitHub CLI, CLIProxyAPI and Antigravity, and needs no 
 | --- | --- |
 | `<OVERDECK_HOME>/tools/<tool>/<version>/` | What was unpacked. A folder with the name of a version is always complete: the download is checked and unpacked beside it, then renamed. |
 | `<OVERDECK_HOME>/tools/bin/` | Links to the tools. This folder is first on PATH for the dashboard, the CLI and every local agent launcher (`src/lib/managed-tools/path.ts`). |
+| `<OVERDECK_HOME>/tools/transformers/<version>/` | The npm package for local embeddings, fetched at the first embedding (`src/lib/docs/transformers-package.ts`, [DOCS-RAG.md](DOCS-RAG.md#the-embedding-package)). |
 | `~/.local/bin/herdr` | Herdr on Linux and macOS, where its own installer puts it, so `herdr update` keeps working (`src/lib/herdr-setup/binary.ts`). |
 | `~/.local` | Coding agents the user picks, from npm (`src/lib/coding-agent-install.ts`). |
 | `~/.local/bin/agy` | Antigravity, Google's program for a Google account, on Windows `agy.exe` (`src/lib/antigravity-install.ts`). It updates itself there. |

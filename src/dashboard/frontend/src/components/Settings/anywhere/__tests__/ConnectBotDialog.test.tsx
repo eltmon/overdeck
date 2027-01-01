@@ -38,7 +38,8 @@ const ENVIRONMENT = {
   environmentId: '0f0e0d0c-0000-4000-8000-000000000000',
   label: 'desk',
   platform: { os: 'linux', arch: 'x64' },
-  serverVersion: '0.60.0',
+  serverVersion: '0.60.1',
+  npmVersion: '0.60.0',
   protocolVersion: 1,
   capabilities: {},
 };
@@ -243,6 +244,8 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     const copiedText = String(writeText.mock.calls[0]![0]);
     expect(copiedText).toContain("mcp connector connect '");
     expect(copiedText).toContain('--platform hermes');
+    expect(copiedText).toContain('npx -y @overdeck/core@0.60.0 mcp connector connect');
+    expect(copiedText).not.toContain('ETARGET');
     expect(screen.getByText('Copied — paste it into Hermes.')).toBeInTheDocument();
 
     const messageField = screen.getByLabelText('Message');

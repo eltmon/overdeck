@@ -82,9 +82,8 @@ import type {
 } from './integration-handlers.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
-import { createLinearAgentApi, type LinearAgentApi } from './linear-agent-api.js';
+import { createLinearAgentApi, isTransient, type LinearAgentApi } from './linear-agent-api.js';
 import {
-  isTransient,
   LINEAR_RETRY_AFTER_SECONDS,
   LinearCommandRun,
   NO_ISSUE_ERROR,

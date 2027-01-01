@@ -268,9 +268,20 @@ jobs:
       - name: Pack the bare-host subject
         uses: ./.github/actions/bare-host-subject
 
+      # PAN-7650: the smoke installs the subject four times. This step fills npm's
+      # cache before the line below, and the smoke installs from it without the
+      # network, so a network failure here is a setup failure.
+      - name: Download the packages of the subject
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+        run: node scripts/ci/install-deps.mjs package "$(ls "$RUNNER_TEMP"/subject/*.tgz)"
+
       - *setup-failed
 
       - name: npx replace smoke
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+          npm_config_offline: 'true'
         run: node scripts/npx-replace-smoke.mjs --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)" --work-dir "$RUNNER_TEMP/npx-replace"
 
       - uses: actions/upload-artifact@v4
@@ -830,7 +841,8 @@ jobs:
   # lockfile. The Grok packages have no build; tests/unit/integrations/ covers
   # them in the test shards. It feeds the `test` aggregator below, so a red
   # package blocks merge. It needs no bun install and no root build.
-  # The `@overdeck/core` pins match the root package version (PAN-5486).
+  # The `@overdeck/core` pins name one version that npm lists and that is not
+  # newer than the root package version (PAN-5486, PAN-8413).
   # The ChatGPT directory package passes its ZIP check (PAN-6244).
   #
   # PAN-7336: its first step is the path check of the run: which changed paths
@@ -934,7 +946,7 @@ jobs:
       - name: Shared skill copies match
         run: node integrations/shared/sync-skill.mjs --check
 
-      - name: Core pins match the package version
+      - name: Core pins are on npm
         run: node integrations/shared/sync-core-pins.mjs --check
 
       - name: ChatGPT directory package is valid

@@ -161,8 +161,16 @@ pan memory edit release-process --no-always
 After a successful write, `add` and `edit` also refresh that store's entry in the fact vector cache
 (`~/.overdeck/cache/memory-fact-vectors.json`, one file shared by every store) best-effort: a failure or
 timeout prints `vector index not refreshed: <reason>; run pan memory reindex` to stderr without
-changing the exit code or the written fact. Run it by hand, or after a bulk edit outside `pan memory`,
-with:
+changing the exit code or the written fact.
+
+With local embeddings, the first write on a computer downloads about 300 MB: the package that compares
+texts by meaning (about 180 MB) and its model (about 120 MB). Both stay in `~/.overdeck/tools/transformers/`.
+`add`, `edit` and `sync` wait at most 30 seconds for the vectors, and this download counts. So the first
+write may print `vector index not refreshed: timed out after 30000ms`. The fact is saved. Run
+`pan memory reindex` once: it has no time limit, and it finishes the download. Until then, facts are ranked
+by their words only.
+
+Run the refresh by hand, or after a bulk edit outside `pan memory`, with:
 
 ```bash
 pan memory reindex

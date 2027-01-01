@@ -212,7 +212,7 @@ describe('jobs that a pull request can skip', () => {
 describe('a job whose setup failed at the network says so (PAN-7556)', () => {
   const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'gh-shim-macos.yml', 'google-conversation.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'windows-conversation.yml', 'windows-smoke.yml', 'windows-terminal.yml'];
   const SETUP_ACTION = /^(actions\/(checkout|setup-[a-z]+|cache|download-artifact)@|oven-sh\/setup-bun@|dorny\/paths-filter@|\.\/\.github\/actions\/)/;
-  const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm)|pip install [^\n]*)$/;
+  const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm|package [^\n]+)|pip install [^\n]*)$/;
   const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release', 'Install Claude Code'];
   const isSetup = (step: Step) => SETUP_ACTION.test(step.uses ?? '') || SETUP_RUN.test(step.run?.trim() ?? '') || SETUP_NAMES.includes(step.name ?? '');
   const FETCHES = /^(actions\/(checkout|download-artifact)@|\.\/\.github\/actions\/(restore-build|bare-host-subject)$)/;
@@ -261,6 +261,18 @@ describe('a job whose setup failed at the network says so (PAN-7556)', () => {
     expect(found([checkout, { run: 'npm test' }, line])).toEqual([expect.stringContaining('new.yml: job "build": "npm test" is no setup step')]);
     expect(found([checkout, line, { run: 'pip install x' }])).toEqual([expect.stringContaining('the setup step "pip install x" stands after')]);
     expect(found([checkout, line, { run: 'npm test' }])).toEqual([]);
+  });
+
+  it('stands behind the download of npx-replace-linux, and the smoke installs from that cache without the network (PAN-7650)', () => {
+    const { steps } = jobs['npx-replace-linux']!;
+    const index = (name: string) => steps.findIndex((step) => step.name === name);
+    const download = index('Download the packages of the subject');
+    const smoke = index('npx replace smoke');
+    expect(steps[download]!.run).toMatch(/^node scripts\/ci\/install-deps\.mjs package /);
+    expect([download, index(SETUP_FAILED_STEP), smoke]).toEqual([download, download + 1, download + 2]);
+    const cache = '${{ runner.temp }}/npm-cache';
+    expect(steps[download]!.env).toEqual({ npm_config_cache: cache });
+    expect(steps[smoke]!.env).toEqual({ npm_config_cache: cache, npm_config_offline: 'true' });
   });
 
   it('runs only when a step before it failed for no other known reason, and its message begins with the line', () => {

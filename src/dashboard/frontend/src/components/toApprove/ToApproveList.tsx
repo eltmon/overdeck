@@ -40,7 +40,7 @@ function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolea
   const answer = entry.kind === 'answer';
   const outcome = entry.automaticAfter === undefined
     ? (answer ? ANSWER_OUTCOMES : OUTCOMES)[entry.status] ?? entry.status
-    : `Approved automatically after ${entry.automaticAfter} s`;
+    : `${answer ? 'Sent' : 'Approved'} automatically after ${entry.automaticAfter} s`;
   const who = entry.prepared ? 'Message from your conversation' : answer ? `Answer to ${writerOf(entry)}` : writerOf(entry);
   const text = 'whitespace-pre-wrap break-words text-foreground';
   return (

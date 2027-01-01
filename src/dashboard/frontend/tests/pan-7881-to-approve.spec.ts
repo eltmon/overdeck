@@ -249,7 +249,7 @@ for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, pho
     if (!phone) await page.getByTestId('to-approve-indicator').click();
     const card = page.getByTestId('to-approve-card');
     await expect(card.getByRole('heading')).toHaveText('Message from Fix the login page after the session expired');
-    await expect(card).toContainText('It goes into the thread of Mia’s message (2h ago). Everybody in the space can read it once you send it.');
+    await expect(card).toContainText('It goes into the thread of Mia’s message (2h ago). Everybody in the space can read it once it is sent.');
     await expect(card).toContainText('The last try to send that one ended with: Google Chat did not answer in time.');
     await expect(card.getByText('return renew(session)')).toBeVisible();
     await expect(page.getByTestId('to-approve-notice')).toHaveCount(0);
