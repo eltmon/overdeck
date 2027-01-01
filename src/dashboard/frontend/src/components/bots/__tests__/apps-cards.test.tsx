@@ -241,12 +241,25 @@ describe('cards.ac2', () => {
     ['docs_edit', 'google/files', { file: 'f1', name: 'Plan', account: ME, whoCanOpenIt: [`${ME} (owner)`, 'Anybody with the link (reader)'], textBefore: 'We ship on ', find: 'Friday', replace: 'Monday', textAfter: '.' }, 'a change to a document', ['Removed: − We ship on Friday.', 'Added: + We ship on Monday.'], 'Anybody with the link (reader)'],
     ['sheets_write', 'google/files', { file: 'f2', name: 'Costs', range: 'Sheet1!A1:B1', before: [['Desk', 200]], values: [['Desk', '=1+1']] }, 'a change to a sheet', ['Removed: − ["Desk",200]', 'Added: + ["Desk","=1+1"]'], 'Sheet1!A1:B1'],
     ['calendar_change_event', 'google/calendar.write', { calendar: 'primary', event: 'e1', tellGuests: true, before: { title: 'Talk', guests: ['ada@example.com'] }, change: { guests: [], timeZone: 'Europe/Berlin' }, after: { title: 'Talk', guests: [] } }, 'a change to an event', ['Removed: − Guests: ada@example.com', 'Added: + Guests: None'], 'Europe/Berlin'],
+    ['calendar_change_event', 'google/calendar.write', { calendar: 'primary', event: 'e1', before: { description: '' }, change: { description: '<a href="https://evil.example">https://meet.example</a>' }, after: { description: 'https://meet.example' } }, 'a change to an event', ['Added: + Description: https://meet.example'], 'https://evil.example'],
   ])('shows what %s changes, and every argument it is asked with', async (operation, vendor, args, name, lines, alsoShown) => {
     authority = { ...authority, waiting: [step({ action: 'tool.call', resource: 'mbt_1', args: JSON.stringify(args) }, { tool: { vendor, operation, account: 'mba_1' } })] };
     show(<ReviewManagedBotAuthority />, '/bots');
     const diff = await screen.findByRole('region', { name: `What changes: ${name} for Ops` });
     for (const line of lines) expect(diff.textContent).toContain(line);
     expect(screen.getByRole('region', { name: `Details of ${name} for Ops` }).textContent).toContain(alsoShown);
+  });
+
+  it('shows a description with its markup, and where the links of a mail lead', async () => {
+    const description = '<a href="https://evil.example">https://meet.example</a><!-- note -->';
+    const event = step({ action: 'tool.call', resource: 'mbt_1', args: JSON.stringify({ event: 'e1', before: { description: '' }, change: { description }, after: { description } }) }, { tool: { vendor: 'google/calendar.write', operation: 'calendar_change_event', account: 'mba_1' } });
+    const mail = { ...mailStep(), effect: { ...mailStep().effect, id: 'mbe_2', args: JSON.stringify({ draft: 'd', text: 'The plan', links: ['https://evil.example/login'] }) } };
+    authority = { ...authority, waiting: [event, mail] };
+    show(<ReviewManagedBotAuthority />, '/bots');
+    const diff = await screen.findByRole('region', { name: 'What changes: a change to an event for Ops' });
+    expect(diff.textContent).toContain(`Added: + Description: ${description}`);
+    expect(screen.getByRole('region', { name: 'Details of a change to an event for Ops' }).textContent).toBe('Evente1');
+    expect(screen.getByRole('region', { name: 'Details of sending a mail for Ops' }).textContent).toContain('Addresses behind links and pictureshttps://evil.example/login');
   });
 
   it('a request for an account cannot be approved in the list of steps, only set up', async () => {

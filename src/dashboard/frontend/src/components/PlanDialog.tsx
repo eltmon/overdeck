@@ -250,6 +250,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       setError(null);
       setMinimized(false);
       setSetupSteps([]);
+      setIsSetUp(false);
       setSessionName(null);
       setRequest(null);
     }

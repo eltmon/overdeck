@@ -38,7 +38,7 @@ export function stepName({ effect, tool }: ManagedBotWaitingEffect): string {
 export const afterNo = ({ tool }: ManagedBotWaitingEffect): string => ownStep(tool)?.[1] ?? '';
 
 const LABELS: Readonly<Record<string, string>> = {
-  account: 'Account', from: 'From', to: 'To', cc: 'Copy to', bcc: 'Hidden copy to', replyTo: 'Answers go to', subject: 'Subject', isReply: 'Is an answer', reply: 'Answers the mail', text: 'Text', textWithFormat: 'Text with format, as the receiver can see it',
+  account: 'Account', from: 'From', to: 'To', cc: 'Copy to', bcc: 'Hidden copy to', replyTo: 'Answers go to', subject: 'Subject', isReply: 'Is an answer', reply: 'Answers the mail', text: 'Text', textWithFormat: 'Text with format, as the receiver can see it', links: 'Addresses behind links and pictures',
   files: 'Files', draft: 'Draft', calendar: 'Calendar', event: 'Event', series: 'Repeats', title: 'Title', start: 'Start', end: 'End', timeZone: 'Time zone', location: 'Place', description: 'Description', guests: 'Guests', tellGuests: 'Google writes to the guests',
   name: 'File', file: 'Id of the file', whoCanOpenIt: 'Who can open it', range: 'Cells',
 };
@@ -65,8 +65,9 @@ function changeOf({ before, after, change, values, find, replace, textBefore, te
   if (!isRecord(before)) return null;
   const lines = (event: Args): string => Object.entries(event).map(([key, value]) => `${LABELS[key] ?? key}: ${words(value)}`).join('\n');
   if (!isRecord(after)) return { before: lines(before), after: '', shows: ['before'] };
-  // `after` shows each wish but the time zone.
-  return { before: lines(before), after: lines(after), shows: ['before', 'after', ...(isRecord(change) && 'timeZone' in change ? [] : ['change'])] };
+  // What is written is `change`. It is left out only when `after` says each word of it; a time zone, for example, it does not say.
+  const isShown = isRecord(change) && Object.entries(change).every(([key, value]) => JSON.stringify(value) === JSON.stringify(after[key]));
+  return { before: lines(before), after: lines(after), shows: ['before', 'after', ...(isShown ? ['change'] : [])] };
 }
 
 export function StepDetails({ args: json, tool, label }: { args: string | null; tool: Tool; label: string }): ReactNode {
