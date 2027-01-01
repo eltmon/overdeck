@@ -59,15 +59,10 @@ import { randomBytes } from 'node:crypto';
 
 import {
   type ChatFileRef,
-  chatFileWhyText,
   type MessageService,
   type MessageTarget,
   TO_APPROVE_REASON_MAX,
   TO_APPROVE_TEXT_MAX,
-  type ToApproveAttachments,
-  type ToApproveDecided,
-  type ToApproveEntry,
-  type ToApproveFeed,
   type ToApproveTarget,
 } from '@overdeck/contracts';
 
@@ -80,8 +75,6 @@ import {
   endForeignMessage,
   type ForeignCommentRef,
   type ForeignMessageContext,
-  type ForeignMessagePerson,
-  type ForeignMessageRecipient,
   type ForeignMessageRecord,
   getForeignMessage,
   getForeignMessageByEvent,
@@ -91,7 +84,6 @@ import {
   keepForeignComments,
   listEndedForeignMessages,
   listForeignMessagePeople,
-  listForeignMessageRecipients,
   purgeForeignMessage,
   listForeignMessagesWaitingSince,
   listLiveForeignMessages,
@@ -112,11 +104,12 @@ import { credentialKey, isPersonCredential } from '../person-credential.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { type AnswerFile, makeAnswerFileSender, type PostFilesHow } from './approval-answer-files.js';
 import { makeAtOnce } from './approval-at-once.js';
-import { COUNTDOWN_TEXT, isAutomaticPaused, makeApprovalCountdown, setAutomaticPaused } from './approval-countdown.js';
+import { COUNTDOWN_TEXT, makeApprovalCountdown, setAutomaticPaused } from './approval-countdown.js';
+import { DECIDED_SHOWN, makeApprovalFeed, NOTICE_SEEN } from './approval-feed.js';
 import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
 import { makeKeptAnswers } from './approval-kept-answers.js';
 import { makeLastLook, type PlacePeople } from './approval-last-look.js';
-import { automaticOf, forgetRecipients, isOutgoing, makeOutgoing, recipientsNow } from './approval-outgoing.js';
+import { forgetRecipients, isOutgoing, makeOutgoing } from './approval-outgoing.js';
 import { placePeople } from './approval-place-people.js';
 import { BAD_PEOPLE, BAD_SECONDS, DECIDED, FILES_LOADING, filesNotShown, GOES_ON_ALREADY, GOES_OUT_AT_ONCE, isSeconds, LINKS_NOT_SHOWN, NO_ANSWER_TO_HOLD, NO_FILE, NO_PERSON, NOT_OWNER, NOTHING_TO_SEND, OLD_REVISION, refuse, serviceOff, UNKNOWN, type GateResult } from './approval-refusals.js';
 import { saveShowOutgoingFirst, showsOutgoingFirst } from '../../../lib/integrations/outgoing-settings.js';
@@ -126,13 +119,12 @@ export const WAITING_PER_WRITER = 5;
 export const WAITING_MAX = 200;
 export const EXPIRES_AFTER_MS = 7 * 24 * 3_600_000;
 export const KEPT_AFTER_END_MS = 30 * 24 * 3_600_000;
-export const DECIDED_SHOWN = 20;
+export { DECIDED_SHOWN };
 /** Longer than any delivery takes. */
 export const DELIVERY_OVERDUE_MS = 3 * 60_000;
 /** How long after a refused yes a second one sends the text without the files. */
 export const TEXT_ONLY_YES_MS = 10 * 60_000;
 
-const NOTICE_SEEN = 'notice_seen';
 const answerFirstKey = (door: string, placeKey: string): string => `answer_first:${door}:${placeKey}`;
 
 declare const passed: unique symbol;
@@ -553,105 +545,17 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
 
   // ---- what the owner sees ----
 
-  function attachmentsOf(record: ForeignMessageRecord): ToApproveAttachments | null {
-    const files = filesOf(record);
-    if (files === null) return null;
-    const set = deps.files.view(files.key);
-    if (set === null) return { state: 'loading' };
-    // What an earlier Send already brought does not go again.
-    const arrived = record.kind === 'answer' ? record.passedOn?.kept ?? [] : [];
-    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)).map(({ n, name, type, size, link }) => ({ n, name, type, size, ...(link === undefined ? {} : { link }) })), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
-  }
-
-  /** An issue's agent posts no answer. */
-  const canHoldAnswer = (record: ForeignMessageRecord): boolean =>
-    record.kind === 'message' && record.target.issueId === null && doorOf(record.door)?.postAnswer !== undefined;
-
-  /** The owner looks at this answer first: they chose that for all, or for this one (PAN-8465). */
-  const looksFirst = (entryId: string | null | undefined): boolean => deps.showFirst() || (entryId != null && getForeignMessage(entryId)?.answerFirst === true);
-
-  /** A card of Overdeck that would not be one if it were made now. */
-  const waitsFromBefore = ({ kind, parentId, context }: ForeignMessageRecord): boolean =>
-    kind === 'answer' && (context.prepared !== undefined || context.answerFiles !== undefined || context.mixed === true) && !looksFirst(parentId);
-
-  function entryOf(record: ForeignMessageRecord, people: readonly ForeignMessagePerson[], recipients: readonly ForeignMessageRecipient[]): ToApproveEntry {
-    const { context } = record;
-    const { prepared } = context;
-    const attachments = attachmentsOf(record);
-    return {
-      id: record.id,
-      kind: record.kind,
-      service: record.door as MessageService,
-      status: record.status,
-      revision: record.revision,
-      writerId: record.writerId,
-      writerName: record.writerName,
-      placeLabel: record.placeLabel,
-      text: record.text,
-      quoted: context.quoted,
-      ...(context.quotedWriter === undefined ? {} : { quotedWriter: context.quotedWriter }),
-      ...(context.quoteMissing === undefined ? {} : { quoteMissing: context.quoteMissing }),
-      ...(context.mixed === undefined ? {} : { mixed: context.mixed }),
-      ...(prepared === undefined ? {} : { prepared: { to: prepared.to, ...(prepared.replaced === undefined ? {} : { replaced: prepared.replaced }) } }),
-      thread: context.thread,
-      files: context.files,
-      ...(attachments === null ? {} : { attachments }),
-      repeats: record.repeats,
-      arrivedAt: new Date(record.arrivedAtMs).toISOString(),
-      target: deps.describeTarget(record.target),
-      answerFirst: canHoldAnswer(record) ? record.answerFirst : null,
-      answers: record.parentId === null ? null : getForeignMessage(record.parentId)?.text ?? null,
-      lastError: record.lastError,
-      ...(record.kind === 'message' ? { automatic: automaticOf(record, countdown.ruleOf(record, people)) } : outgoing.partOf(record, recipients)),
-      ...(waitsFromBefore(record) ? { newOnesGoOut: true as const } : {}),
-    };
-  }
-
-  function decidedOf(record: ForeignMessageRecord): ToApproveDecided {
-    return {
-      id: record.id,
-      kind: record.kind,
-      service: record.door as MessageService,
-      status: record.status,
-      writerId: record.writerId,
-      writerName: record.writerName,
-      placeLabel: record.placeLabel,
-      text: record.text,
-      arrivedAt: new Date(record.arrivedAtMs).toISOString(),
-      endedAt: new Date(record.endedAtMs ?? record.arrivedAtMs).toISOString(),
-      editedText: record.editedText,
-      reason: record.reason,
-      // A try that failed, or that started nothing, passed nothing on.
-      ...(record.status !== 'sent' || record.reason !== null || record.passedOn === null ? {} : {
-        files: { passedOn: record.passedOn.kept, left: record.passedOn.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) },
-      }),
-      ...(record.status === 'sent' && record.autoSeconds !== null ? { automaticAfter: record.autoSeconds } : {}),
-      ...(record.context.prepared === undefined ? {} : { prepared: true }),
-    };
-  }
-
-  const peopleNow = (people = listForeignMessagePeople()): Required<Pick<ToApproveFeed, 'people' | 'recipients' | 'paused' | 'showFirst'>> => ({
-    showFirst: deps.showFirst(),
-    people: people.map(({ id, door, writerId, writerName, seconds, sinceMs }) => ({
-      id, service: door as MessageService, writerId, writerName, seconds, since: new Date(sinceMs).toISOString(),
-    })),
-    recipients: recipientsNow(),
-    paused: isAutomaticPaused(),
+  const { canHoldAnswer, looksFirst, peopleNow, feed } = makeApprovalFeed({
+    files: deps.files,
+    filesOf,
+    takesAnswers: (door) => doorOf(door)?.postAnswer !== undefined,
+    showFirst: deps.showFirst,
+    describeTarget: (target) => deps.describeTarget(target),
+    othersCanWrite: () => deps.othersCanWrite(),
+    ruleOf: (record, people) => countdown.ruleOf(record, people),
+    partOf: (record, recipients) => outgoing.partOf(record, recipients),
+    reopenCutOff,
   });
-
-  /** Nothing in it changes by itself, so a reader can compare two answers to see whether anything changed. */
-  async function feed(): Promise<ToApproveFeed> {
-    reopenCutOff();
-    const people = listForeignMessagePeople();
-    const recipients = listForeignMessageRecipients();
-    return {
-      entries: listLiveForeignMessages().filter(({ context }) => context.atOnce === undefined).map((record) => entryOf(record, people, recipients)),
-      decided: listEndedForeignMessages(DECIDED_SHOWN).map(decidedOf),
-      othersCanWrite: await deps.othersCanWrite(),
-      noticeSeen: getForeignMessageSetting(NOTICE_SEEN) !== null,
-      ...peopleNow(people),
-    };
-  }
 
   async function list(credential: DashboardCredential | null): Promise<GateResult> {
     return isPersonCredential(credential) ? { status: 200, body: await feed() } : NOT_OWNER;
