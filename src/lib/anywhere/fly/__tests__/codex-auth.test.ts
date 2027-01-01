@@ -9,12 +9,10 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type CodexAuthSnapshot, decideCodexAuthSync, parseCodexAuthSnapshot } from '../../../codex/auth-sync.js';
 import { FlyApiError } from '../../../remote/fly-api.js';
 import {
-  type CodexAuthSnapshot,
-  decideCodexAuthSync,
   type FlyExec,
-  parseCodexAuthSnapshot,
   pushVmCodexAuth,
   readHomeCodexState,
   readVmCodexAuth,

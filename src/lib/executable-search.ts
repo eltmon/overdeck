@@ -77,6 +77,8 @@ export interface ExecutableResolutionOptions {
   windowsMountRoots?: readonly string[];
   /** The system whose paths and program names count (test seam; defaults to this one). */
   platform?: NodeJS.Platform;
+  /** The processor whose npm package counts on Windows (test seam; defaults to this one). */
+  arch?: NodeJS.Architecture;
   /** Real path of an install, to list two links to one file once (test seam; defaults to `realpath`). */
   resolveRealPath?: (path: string) => Promise<string>;
 }
@@ -102,15 +104,23 @@ export const defaultRunCommand: ExecutableCommandRunner = async (command, args) 
 
 export const pathsOf = (platform: NodeJS.Platform = process.platform) => (platform === 'win32' ? win32 : posix);
 
-/** npm packages that bring an `.exe`: where it is below the npm prefix. */
-const NPM_PROGRAMS: Readonly<Record<string, readonly string[]>> = {
-  claude: ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'],
+/** The `.exe` of Codex is in a package of its own for each processor. npm puts it below `@openai/codex`, or beside it. */
+function codexPrograms(arch: NodeJS.Architecture): string[][] {
+  const cpu = { x64: 'x86_64', arm64: 'aarch64' }[arch as string];
+  if (!cpu) return [];
+  const program = ['node_modules', '@openai', `codex-win32-${arch}`, 'vendor', `${cpu}-pc-windows-msvc`, 'bin', 'codex.exe'];
+  return [['node_modules', '@openai', 'codex', ...program], program];
+}
+
+/** npm packages that bring an `.exe`: where it can be below the npm prefix, the usual place first. */
+const NPM_PROGRAMS: Readonly<Record<string, (arch: NodeJS.Architecture) => string[][]>> = {
+  claude: () => [['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe']],
+  codex: codexPrograms,
 };
 
-/** The program behind the `<name>.cmd` that npm writes into `prefix` on Windows, or null for a package without an `.exe`. */
-export function npmProgramPath(prefix: string, name: string): string | null {
-  const parts = NPM_PROGRAMS[name];
-  return parts ? win32.join(prefix, ...parts) : null;
+/** Where the program behind the `<name>.cmd` that npm writes into `prefix` on Windows can be; empty for a package without an `.exe`. */
+export function npmProgramPaths(prefix: string, name: string, arch: NodeJS.Architecture = process.arch): string[] {
+  return (NPM_PROGRAMS[name]?.(arch) ?? []).map((parts) => win32.join(prefix, ...parts));
 }
 
 /**
@@ -118,20 +128,24 @@ export function npmProgramPath(prefix: string, name: string): string | null {
  * `.cmd` of npm starts only through cmd.exe, which breaks quoting, so its
  * program is taken instead (PAN-531, PAN-8132).
  */
-export function candidatesIn(directory: string, binary: string, platform: NodeJS.Platform = process.platform): string[] {
+export function candidatesIn(
+  directory: string,
+  binary: string,
+  platform: NodeJS.Platform = process.platform,
+  arch: NodeJS.Architecture = process.arch,
+): string[] {
   if (platform !== 'win32') return [posix.join(directory, binary)];
-  const npmProgram = npmProgramPath(directory, binary);
-  return [win32.join(directory, `${binary}.exe`), ...(npmProgram ? [npmProgram] : [])];
+  return [win32.join(directory, `${binary}.exe`), ...npmProgramPaths(directory, binary, arch)];
 }
 
 async function firstExecutable(
   directories: readonly string[],
   binary: string,
-  platform: NodeJS.Platform | undefined,
+  { platform, arch }: ExecutableResolutionOptions,
   accessExecutable: (path: string) => Promise<void>,
 ): Promise<string | null> {
   const seen = new Set<string>();
-  for (const candidate of directories.filter(Boolean).flatMap((directory) => candidatesIn(directory, binary, platform))) {
+  for (const candidate of directories.filter(Boolean).flatMap((directory) => candidatesIn(directory, binary, platform, arch))) {
     if (seen.has(candidate)) continue;
     seen.add(candidate);
     try {
@@ -177,6 +191,7 @@ export function pathDirectories(options: ExecutableResolutionOptions, cwd: strin
  */
 export function wellKnownDirectories(binary: string, home: string, platform: NodeJS.Platform = process.platform): string[] {
   const { join } = pathsOf(platform);
+  const localAppData = process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local');
   return [
     join(home, '.local', 'bin'),
     join(home, '.claude', 'local'),
@@ -187,7 +202,9 @@ export function wellKnownDirectories(binary: string, home: string, platform: Nod
     // On Windows npm writes into its prefix itself; Overdeck installs into this one.
     ...(platform === 'win32' ? [join(home, '.local')] : []),
     // Where Google's own installer puts it.
-    ...(platform === 'win32' && binary === 'agy' ? [join(process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'agy', 'bin')] : []),
+    ...(platform === 'win32' && binary === 'agy' ? [join(localAppData, 'agy', 'bin')] : []),
+    // Where OpenAI's own installer puts it.
+    ...(platform === 'win32' && binary === 'codex' ? [join(localAppData, 'Programs', 'OpenAI', 'Codex', 'bin')] : []),
   ];
 }
 
@@ -245,17 +262,17 @@ export async function resolveExecutableDetailed(
     }
   }
 
-  const pathMatch = await firstExecutable(pathDirectories(options, cwd), binary, platform, accessExecutable);
+  const pathMatch = await firstExecutable(pathDirectories(options, cwd), binary, options, accessExecutable);
   if (pathMatch) return { path: pathMatch, windowsInterop };
 
-  const fixedMatch = await firstExecutable(wellKnownDirectories(binary, home, platform), binary, platform, accessExecutable);
+  const fixedMatch = await firstExecutable(wellKnownDirectories(binary, home, platform), binary, options, accessExecutable);
   if (fixedMatch) return { path: fixedMatch, windowsInterop };
 
   const npmBin = await npmGlobalBinDirectory(runCommand, cwd, platform);
-  const npmMatch = npmBin && await firstExecutable([npmBin], binary, platform, accessExecutable);
+  const npmMatch = npmBin && await firstExecutable([npmBin], binary, options, accessExecutable);
   if (npmMatch) return { path: npmMatch, windowsInterop };
 
-  const bunMatch = await firstExecutable([join(home, '.bun', 'bin')], binary, platform, accessExecutable);
+  const bunMatch = await firstExecutable([join(home, '.bun', 'bin')], binary, options, accessExecutable);
   if (bunMatch) return { path: bunMatch, windowsInterop };
 
   if (options.allowLoginShell !== false) {

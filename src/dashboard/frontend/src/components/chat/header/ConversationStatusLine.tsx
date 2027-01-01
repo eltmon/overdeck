@@ -79,6 +79,8 @@ export function ConversationStatusLine({ conversation, status, changes = null, p
     }
   }
   const cwd = conversation.cwd ?? '';
+  // PAN-8322: on Windows Overdeck picks the folder of a conversation without a project, so the line says what is in it.
+  const folder = project === null && /^[a-z]:\\/i.test(cwd) ? `Files in ${cwd}` : abbreviateHome(cwd);
   return (
     <div className={styles.conversationMetaRow}>
       <span className={styles.conversationTerminalStatus}>
@@ -100,10 +102,10 @@ export function ConversationStatusLine({ conversation, status, changes = null, p
           <Sep />
           {openDock ? (
             <button type="button" className={`font-mono ${ACTION_CLASS}`} title={cwd} onClick={() => openDock({ tab: 'files' })}>
-              {abbreviateHome(cwd)}
+              {folder}
             </button>
           ) : (
-            <span className="font-mono" title={cwd}>{abbreviateHome(cwd)}</span>
+            <span className="font-mono" title={cwd}>{folder}</span>
           )}
         </>
       )}

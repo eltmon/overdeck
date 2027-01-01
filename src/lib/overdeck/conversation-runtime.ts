@@ -11,7 +11,7 @@ import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { adoptsSuccessor, chosenModelId, launchModelId, MODEL_ID_PATTERN } from '../model-validation.js';
 import { getClaudePermissionFlagsString, ensureClaudePermissionFlag } from '../claude-permissions.js';
 import { ensureAutoApproveHookReady } from '../agents/hook-readiness.js';
-import { getDefaultCwd } from '../default-cwd.js';
+import { newConversationFolder } from '../default-cwd.js';
 import {
   listConversations,
   getConversationByName,
@@ -1043,7 +1043,7 @@ export async function handleConversationCreate(
     if (model && !SAFE_MODEL_PATTERN.test(model)) return jsonResponse({ error: 'Invalid model' }, { status: 400 });
     if (effort && !isValidConversationEffort(effort, harness)) return jsonResponse({ error: 'Invalid effort' }, { status: 400 });
     const launchEffort = effort ? resolveConversationEffort({ effort, model, harness, issueId }) : undefined;
-    const { cwd, projectKey: canonicalProjectKey } = await resolveConversationCreateTarget({ projectKey, cwd: body['cwd'] }, getDefaultCwd());
+    const { cwd, projectKey: canonicalProjectKey } = await resolveConversationCreateTarget({ projectKey, cwd: body['cwd'] }, newConversationFolder);
     if (message && message.length > 50_000) {
       return jsonResponse({ error: 'message exceeds maximum length of 50000 characters' }, { status: 400 });
     }

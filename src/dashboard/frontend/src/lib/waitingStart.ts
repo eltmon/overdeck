@@ -33,18 +33,20 @@ interface AccountChoice {
   account: StartAccount | null;
   /** The conversation whose message goes to it. Without one only the default changes. */
   conversation?: string | undefined;
+  /** Nobody clicked: a default model that somebody saved meanwhile stays, and no sign-in page opens (PAN-8322). */
+  automatic?: true | undefined;
 }
 
-/** Null: the message does not wait any more, or may have gone out, so there is nothing to choose. */
-async function postChoice({ account, conversation }: AccountChoice): Promise<StartAccountChoice | null> {
+/** Null: there is nothing to choose. The message does not wait any more or may have gone out, or the default is set. */
+async function postChoice({ account, conversation, automatic }: AccountChoice): Promise<StartAccountChoice | null> {
   const res = await fetch('/api/start-account', {
     method: 'POST',
     headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify({ account, conversation }),
+    body: JSON.stringify({ account, conversation, automatic }),
   });
   if (res.ok) return res.json();
   const { code } = await res.json().catch(() => ({})) as { code?: string };
-  if (code === 'already-started' || code === 'being-sent') return null;
+  if (code === 'already-started' || code === 'being-sent' || code === 'default-set') return null;
   throw new Error(`POST /api/start-account failed: ${res.status}`);
 }
 
@@ -52,8 +54,9 @@ export function useChooseAccount() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: postChoice,
-    onSuccess: async (choice, { account, conversation }) => {
-      noteAccountChoice(choice && account, conversation);
+    onSuccess: async (choice, { account, conversation, automatic }) => {
+      if (!automatic) noteAccountChoice(choice && account, conversation);
+      if (!choice && automatic) return queryClient.invalidateQueries({ queryKey: ['prerequisites'] });
       if (!choice) return queryClient.invalidateQueries({ queryKey: WAITING_START_QUERY_KEY });
       // A read that began before the choice must not bring the question back.
       await queryClient.cancelQueries({ queryKey: WAITING_START_QUERY_KEY });
