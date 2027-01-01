@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7650",
   "created": "2027-01-01T16:20:29.227Z",
-  "updated": "2027-01-01T16:20:29.227Z",
+  "updated": "2027-01-01T16:26:34.823Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "fetch-embedding-package": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7650",
-      "claimedAt": "2027-01-01T16:20:29.227Z"
+      "claimedAt": "2027-01-01T16:20:29.227Z",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
+    },
+    "fetch-embedding-package.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:26:34.823Z"
     }
   }
 }
