@@ -59,7 +59,7 @@ const BLOCKER_TONE: Record<FlywheelBlocker['severity'], string> = {
   'needs-you': 'text-warning-foreground',
 };
 
-/** Running is not green: a working agent is info, a blocked one is on the operator. */
+/** A working agent is info, a blocked one is on the operator. */
 const AGENT_STATE_TONE: Partial<Record<FlywheelCardAgent['state'], string>> = {
   working: 'text-info-foreground',
   blocked: 'text-warning-foreground',

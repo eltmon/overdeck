@@ -1,0 +1,12 @@
+# Greens of the dashboard that a running state chooses (PAN-7924): "<count> <path>". Only lower it: node scripts/lint-running-color.mjs --update
+1 src/dashboard/frontend/src/components/CommandDeck/ActivityView/AgentSection.tsx
+1 src/dashboard/frontend/src/components/CommandDeck/DeaconStatus.tsx
+1 src/dashboard/frontend/src/components/CommandDeck/GeneralSection.tsx
+1 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx
+1 src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css
+1 src/dashboard/frontend/src/components/ContainerDetailPanel.tsx
+2 src/dashboard/frontend/src/components/DeaconActivityView.tsx
+3 src/dashboard/frontend/src/components/HealthDashboard.tsx
+1 src/dashboard/frontend/src/components/ResourceCard.tsx
+1 src/dashboard/frontend/src/components/SpecialistAgentCard.tsx
+2 src/dashboard/frontend/src/components/SystemHealthPill.tsx

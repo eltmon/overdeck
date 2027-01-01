@@ -1,5 +1,5 @@
 /* In-pane tab strip (PAN-6039 WI-19). Broadsheet tokens; the active tab is told by surface and
-   ink, not colour; the agent dot is blue (machine), never green. */
+   ink, not colour; the agent dot is blue (machine). */
 
 .strip {
   flex: 0 0 auto;

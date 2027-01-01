@@ -5,7 +5,7 @@
  * index.css): --state-live blue = a machine is working, --state-needs-you
  * amber = a human must answer, --state-stuck red = stuck or broken,
  * --state-done emerald = done, --state-waiting warm neutral = idle; stopped
- * and remote stay muted. Running is never green.
+ * and remote stay muted.
  */
 import { cn } from '../../../lib/utils';
 import type { DirectoryDisplayState } from './directory-state';
