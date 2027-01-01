@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 
 import type { ManagedBotEffect, ManagedBotEffectStatus, ManagedBotJobNote, ManagedBotPrincipal } from '@overdeck/contracts';
 
+import type { SqliteDatabase } from '../database/driver.js';
 import { appendManagedBotReceipt, getManagedBotJob, managedBotAuthorityDatabase, type ManagedBotJobAccess, type ManagedBotJobBlock, managedBotJobAccess, stopManagedBotJobs } from './managed-bot-authority-records.js';
 import { noteInManagedBotChat } from './managed-bot-chat-records.js';
 import type { ManagedBotOperation } from './managed-bot-records.js';
@@ -66,6 +67,18 @@ export function getManagedBotEffect(id: string): ManagedBotEffect | null {
   return row ? effectFromRow(row) : null;
 }
 
+/** Who decided about it, as their key. Null for a step that nobody had to decide about. */
+export function managedBotEffectApprover(id: string): string | null {
+  return managedBotAuthorityDatabase().prepare('SELECT approver FROM managed_bot_effects WHERE id = ?').get<{ approver: string | null }>(id)?.approver ?? null;
+}
+
+/** Every step of this kind that was asked for in the jobs of one principal, oldest first, and whether its question to the operator is over (PAN-8213). */
+export function listManagedBotEffectsFor(principal: Pick<ManagedBotPrincipal, 'kind' | 'id'>, action: string): Array<ManagedBotEffect & { readonly decided: boolean }> {
+  return managedBotAuthorityDatabase().prepare(`
+    SELECT e.* FROM managed_bot_effects e JOIN managed_bot_jobs j ON j.id = e.job_id WHERE j.principal_kind = ? AND j.principal_id = ? AND e.action = ? ORDER BY e.created_at, e.id
+  `).all<EffectRow & { approver: string | null }>(principal.kind, principal.id, action).map((row) => ({ ...effectFromRow(row), decided: row.approver !== null || row.status === 'expired' }));
+}
+
 /** What waits for a decision now, oldest first. */
 export function listWaitingManagedBotEffects(nowMs: number): ManagedBotEffect[] {
   return managedBotAuthorityDatabase().prepare("SELECT * FROM managed_bot_effects WHERE status = 'waiting' AND expires_at > ? ORDER BY created_at, id").all<EffectRow>(nowMs).map(effectFromRow);
@@ -115,6 +128,27 @@ function close(effect: ManagedBotEffect, status: ManagedBotEffectStatus, code: s
   return getManagedBotEffect(effect.id)!;
 }
 
+/** The access of the job, or what the answer is whatever the step is: an earlier try with this operation id, no access, or no steps left. */
+function admit(db: SqliteDatabase, job: Pick<ManagedBotEffect, 'jobId' | 'botId' | 'hostId'>, operation: ManagedBotOperation, nowMs: number): Access | ManagedBotEffectOutcome {
+  const earlier = db.prepare('SELECT * FROM managed_bot_effects WHERE host_id = ? AND bot_id = ? AND operation_id = ?').get<EffectRow>(job.hostId, job.botId, operation.id);
+  if (earlier) return earlier.fingerprint === operation.fingerprint ? { kind: 'filed', effect: effectFromRow(earlier), replayed: true } : { kind: 'operation-reused' };
+  const access = managedBotJobAccess(job.jobId, nowMs);
+  if (!access.ok) {
+    // The job lost its access for good, so it does not stay open either.
+    if (access.code === 'access-revoked' || access.code === 'project-not-allowed') stopManagedBotJobs([job.jobId], access.code, nowMs);
+    return { kind: 'blocked', code: access.code };
+  }
+  const count = db.prepare('SELECT COUNT(*) AS n FROM managed_bot_effects WHERE job_id = ?').get<{ n: number }>(job.jobId)?.n ?? 0;
+  return count >= MANAGED_BOT_MAX_EFFECTS ? { kind: 'too-many-effects' } : access;
+}
+
+/** Asked before anything is prepared for a step. Null: it can be filed. */
+export function managedBotEffectBefore(job: Pick<ManagedBotEffect, 'jobId' | 'botId' | 'hostId'>, operation: ManagedBotOperation, nowMs: number): ManagedBotEffectOutcome | null {
+  const db = managedBotAuthorityDatabase();
+  const admitted = db.transaction(() => admit(db, job, operation, nowMs))();
+  return 'kind' in admitted ? admitted : null;
+}
+
 /**
  * Files a step. `verdict` decides inside the transaction, on the access the job has at that moment.
  * A refused step is stored without its arguments, so a repeat of it gets the same answer.
@@ -128,16 +162,8 @@ export function insertManagedBotEffect(
 ): ManagedBotEffectOutcome {
   const db = managedBotAuthorityDatabase();
   return db.transaction((): ManagedBotEffectOutcome => {
-    const earlier = db.prepare('SELECT * FROM managed_bot_effects WHERE host_id = ? AND bot_id = ? AND operation_id = ?').get<EffectRow>(effect.hostId, effect.botId, operation.id);
-    if (earlier) return earlier.fingerprint === operation.fingerprint ? { kind: 'filed', effect: effectFromRow(earlier), replayed: true } : { kind: 'operation-reused' };
-    const access = managedBotJobAccess(effect.jobId, nowMs);
-    if (!access.ok) {
-      // The job lost its access for good, so it does not stay open either.
-      if (access.code === 'access-revoked' || access.code === 'project-not-allowed') stopManagedBotJobs([effect.jobId], access.code, nowMs);
-      return { kind: 'blocked', code: access.code };
-    }
-    const count = db.prepare('SELECT COUNT(*) AS n FROM managed_bot_effects WHERE job_id = ?').get<{ n: number }>(effect.jobId)?.n ?? 0;
-    if (count >= MANAGED_BOT_MAX_EFFECTS) return { kind: 'too-many-effects' };
+    const access = admit(db, effect, operation, nowMs);
+    if ('kind' in access) return access;
 
     const decided = verdict(access);
     const code = 'code' in decided ? decided.code : null;
@@ -213,6 +239,22 @@ export function finishManagedBotEffect(id: string, status: 'done' | 'failed' | '
     if (changed === 1) receipt(effect, status, null, nowMs);
     return effect;
   })();
+}
+
+/** Ends what waits for a decision about one of these resources, because nobody may do it any more (PAN-8197). */
+export function endWaitingManagedBotEffects(action: string, resources: readonly string[], code: string, nowMs: number): void {
+  const db = managedBotAuthorityDatabase();
+  db.transaction(() => {
+    for (const resource of resources) {
+      for (const row of db.prepare("SELECT * FROM managed_bot_effects WHERE status = 'waiting' AND action = ? AND resource = ?").all<EffectRow>(action, resource)) close(effectFromRow(row), 'revoked', code, nowMs);
+    }
+  })();
+}
+
+/** How often a step with this resource was done since then, and when one was last. */
+export function managedBotEffectUses(action: string, resource: string, sinceMs: number): { readonly uses: number; readonly lastAtMs: number | null } {
+  const row = managedBotAuthorityDatabase().prepare("SELECT COUNT(*) AS uses, MAX(created_at) AS last FROM managed_bot_effects WHERE action = ? AND resource = ? AND status = 'done' AND created_at >= ?").get<{ uses: number; last: number | null }>(action, resource, sinceMs)!;
+  return { uses: row.uses, lastAtMs: row.last };
 }
 
 /** Closes what ran out of time, and what another run of the server left in the middle. */

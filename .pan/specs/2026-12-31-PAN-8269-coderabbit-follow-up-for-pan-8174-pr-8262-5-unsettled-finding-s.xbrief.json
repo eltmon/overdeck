@@ -1,0 +1,299 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T23:09:19.432Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8269: CodeRabbit follow-up for PAN-8174 (PR #8262): 5 unsettled finding(s)",
+    "updated": "2026-12-31T23:09:54.319Z"
+  },
+  "plan": {
+    "id": "pan-8269",
+    "title": "CodeRabbit follow-up for PAN-8174 (PR #8262): 5 unsettled finding(s)",
+    "status": "running",
+    "uid": "f7e9105b-f3a7-4a7d-989b-dd2fdafd5906",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T23:09:19.432Z",
+    "updated": "2026-12-31T23:09:54.319Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8269",
+        "label": "PAN-8269",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "coderabbit",
+      "docker",
+      "handoff"
+    ],
+    "narratives": {
+      "Problem": "Five CodeRabbit findings on the waiting starts and the Docker network release of PAN-8174 were still open when PR #8262 merged, and all five hold on the current code.",
+      "Proposal": "Let the Needs you row follow the current refusal, protect a newer hand-off request, show no retry time for a held start, keep networks that another running stack uses, and create a stack again when one of its containers was only created.",
+      "NonGoals": "- A guardrail refusal writes no Needs you row of its own, and the retry times and the two-hour window do not change.\n- The reclaim does not stay open because a named container was refused or has exited; only a failed creation keeps it open (PRD D-6).\n- removeComposeProjectNetworks does not change: teardown, workspace removal and reaping still disconnect every other container from the network.\n- A stopped container of another stack does not keep a network; only a running one does.\n- The restore door evicts no stack and does not create the ui profile.\n- The text \"auto-start failed: …, retrying at\" on the board and the words of the ticket and the epic page do not change.\n- No new setting, flag, environment variable or Docker call."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all five findings; reject only the second half of the finding on stack-restore.ts.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Take the row out on a guardrail refusal instead of rewording it.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Protect a newer hand-off entry also in the refused retry, not only in the stand-down.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Skip a stack whose network another stack uses, instead of detaching only the proxy during the removal.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "notice-follows-reason",
+          "expected": "The Needs you row of a waiting start names what refuses it now.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Update the notice when the refusal reason changes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-start-truth",
+            "criterion": "waiting-start-truth.ac1"
+          }
+        },
+        {
+          "id": "newer-request-survives",
+          "expected": "A stand-down of an old hand-off never ends a newer start request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A stand-down can overwrite a newer handoff request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-start-truth",
+            "criterion": "waiting-start-truth.ac3"
+          }
+        },
+        {
+          "id": "held-start-no-time",
+          "expected": "The Flywheel board shows no retry time for a start that is held.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not announce a retry time when the start is held."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-start-truth",
+            "criterion": "waiting-start-truth.ac4"
+          }
+        },
+        {
+          "id": "other-stack-stays-connected",
+          "expected": "Freeing a network never cuts off a running container of another stack.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve connections used by other running stacks."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stack-doors",
+            "criterion": "stack-doors.ac1"
+          }
+        },
+        {
+          "id": "created-database-starts",
+          "expected": "A restore does not count as done while a database was only created.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Partly failed restores can close the reclaim while a database stays `created`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stack-doors",
+            "criterion": "stack-doors.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8269-coderabbit-follow-up-for-pan-8174-pr-8262-5-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "waiting-start-truth",
+        "title": "A waiting start says what is true now",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T23:09:19.432Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8269",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/deferred-handoff.ts",
+            "src/lib/cloister/__tests__/deacon-lite-retry-deferred-handoff.test.ts",
+            "src/lib/flywheel/board.ts",
+            "tests/unit/lib/flywheel/board.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-8269.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/deacon-lite-retry-deferred-handoff.test.ts tests/unit/lib/flywheel/board.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "deacon-lite-retry-deferred-handoff.test.ts passes with the new cases of the block \"Needs you\"",
+            "board.test.ts passes with the held case",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8269.md: let the row follow the current refusal, append nothing after a newer hand-off entry, and drop the retry time of a held start on the board."
+        },
+        "items": [
+          {
+            "id": "waiting-start-truth.ac1",
+            "title": "Given the row says that Docker has no free network, when the next retry is refused by another container fault, retryDeferredHandoffs replaces the row under the same id with \"Its containers did not come up\", and a further refusal by the same fault emits nothing; an older journal entry with `announced: true` and no reason is replaced once as well",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-start-truth.ac2",
+            "title": "Given a row is shown, when a guardrail refuses the next retry, the row is removed and the new handoff.retried entry has no `announced`; a later container refusal creates the row again, and a `start-in-flight` refusal preserves it; a replacement or a removal that was not delivered is sent again at the next retry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-start-truth.ac3",
+            "title": "Given a newer handoff.requested is journaled while a stand-down takes the row out, or while the retried spawn is being refused, nothing is appended after it, and the pass 10 minutes later sends the start of the newer request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-start-truth.ac4",
+            "title": "Given Docker refused the first start while the Deacon is frozen, deriveBlocker returns the text \"waits for room in Docker, held while the Deacon is frozen\" without a time; a start that is not held shows the same text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-start-truth.ac5",
+            "title": "docs/PIPELINE-GATES.md shows which refusal replaces, removes or keeps the row, and changelog.d/pan-8269.md shows one Fixed bullet for each of the five behaviors; `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stack-doors",
+        "title": "Freeing and restoring a stack leaves nobody without containers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T23:09:19.432Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8269",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/docker-bridge-pool.ts",
+            "src/lib/__tests__/docker-bridge-pool.test.ts",
+            "src/lib/workspace/orphan-networks.ts",
+            "src/lib/workspace/__tests__/orphan-networks.test.ts",
+            "src/lib/workspace/traefik-connect.ts",
+            "src/lib/workspace/stack-network-release.ts",
+            "src/lib/workspace/__tests__/stack-network-release.test.ts",
+            "src/lib/workspace/bridge-pool-eviction.ts",
+            "src/lib/workspace/__tests__/bridge-pool-eviction.test.ts",
+            "src/lib/workspace/__tests__/bridge-pool-fake-docker.test.ts",
+            "src/lib/workspace/stack-restore.ts",
+            "src/lib/workspace/__tests__/stack-restore.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/docker-bridge-pool.test.ts src/lib/workspace/__tests__/orphan-networks.test.ts src/lib/workspace/__tests__/stack-network-release.test.ts src/lib/workspace/__tests__/bridge-pool-eviction.test.ts src/lib/workspace/__tests__/bridge-pool-fake-docker.test.ts src/lib/workspace/__tests__/stack-restore.test.ts"
+          ],
+          "expected_outputs": [
+            "the six named test files pass with the new cases"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8269.md: keep a network that a running container of another stack uses, and run the creation again when a container of the stack was only created."
+        },
+        "items": [
+          {
+            "id": "stack-doors.ac1",
+            "title": "Given a stopped stack whose pool network a running container of another project uses, releaseStoppedStackNetworks returns an empty list, runs no `docker compose down` and preserves the connection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-doors.ac2",
+            "title": "Given only overdeck-traefik runs on the network of a stopped stack, the stack is brought down and its network is removed, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-doors.ac3",
+            "title": "Given the longest idle stack has a network that another running container uses, the eviction skips it and selects the next stopped stack; in the fake Docker, with no other candidate, the rebuild returns the pool refusal and the foreign container keeps its network",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-doors.ac4",
+            "title": "Given an open reclaim and a database container of the stack in state `created`, restoreReclaimedStack creates the stack again through recreateStack; when that fails, it returns `failed` and appends no stack.restored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-doors.ac5",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md shows that a network used by a running container of another stack is neither released nor evicted, and that a container that was only created makes the restore create the stack again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

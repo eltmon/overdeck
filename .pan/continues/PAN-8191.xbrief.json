@@ -1,0 +1,84 @@
+{
+  "version": "1",
+  "issueId": "PAN-8191",
+  "created": "2026-12-31T21:42:57.377Z",
+  "updated": "2026-12-31T23:02:36.255Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T23:02Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-31T23:02:36.254Z"
+    }
+  ],
+  "items": {
+    "dispatch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8191",
+      "claimedAt": "2026-12-31T21:42:57.377Z",
+      "doneAt": "2026-12-31T21:53:41.346Z"
+    },
+    "dispatch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:53:41.346Z"
+    },
+    "dispatch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:53:41.346Z"
+    },
+    "supervise": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8191",
+      "claimedAt": "2026-12-31T21:53:41.959Z",
+      "doneAt": "2026-12-31T22:10:59.948Z"
+    },
+    "supervise.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:10:59.948Z"
+    },
+    "supervise.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:10:59.948Z"
+    },
+    "send": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8191",
+      "claimedAt": "2026-12-31T22:11:06.733Z",
+      "doneAt": "2026-12-31T22:25:13.121Z"
+    },
+    "send.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:25:13.121Z"
+    },
+    "send.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:25:13.121Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8191",
+      "claimedAt": "2026-12-31T22:25:16.796Z",
+      "doneAt": "2026-12-31T22:29:45.356Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:29:45.356Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:29:45.356Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-31T23:02:36Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8191\n\n# Review — PAN-8191\n## Verdict: CHANGES REQUESTED — A worker that reported `blocked` and is then gone stays live forever: it is never resumed, never ends, and holds a worker slot\n\n## Context\n- Run ID: agent-pan-8191-review-daa373f0\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8191/.pan/review/agent-pan-8191-review-daa373f0/context.json\n- Branch / workspace: feature/pan-8191, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8191\n- PR: https://github.com/eltmon/overdeck/pull/8380\n- HEAD reviewed: daa373f070a31a1edd65fbf571a5587c77c07781\n- Base / prior cycle SHA: e5e504ac1bb3b21158aace89dde0560f15067c68 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] A worker that reported `blocked` and is then gone wedges its work — `src/dashboard/server/services/managed-bots/work-supervise.ts:340`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (AC 4, FR-2)\n- Trigger and changed-code connection: `seenOf` returns `worker.report.status` before it looks at the worker's own status (line 340, `if (worker.report) return { task, state: worker.report.status, … }`). `blocked` counts as live (`isLive`, line 156), and it is not an end in `tend` (line 461). The usual worker brief tells a worker to report `blocked` when it needs a decision (`src/lib/agents/worker/start.ts:127`), so this is a normal report. The operator then answers with `pan tell`, or ends the worker with `pan kill <worker-id>`, as `reference/workers.mdx` advises. A crash or a reboot has the same effect.\n- Expected / observed / impact:\n  - Expected: an interrupted worker is resumed once, and a worker that a person stopped ends its task (AC 4, and \"A lost worker comes back once\" in `docs/managed-bots/work.md`).\n  - Observed: the task stays `blocked` for ever. No resume is tried. Tasks that name it in `after` wait for ever.\n  - Each such task keeps one of the three slots. After three, nothing else of that work starts, and the waiting task shows no reason.\n  - `finish` stays refused with `work-open`. The only way out is to stop the whole work, after which the bot can start nothing more for it.\n- Evidence: scratch probe on the PR's own harness (real database, broker and routes; fake workers).\n  - `a` reports `blocked` and is then `stopped`; `b` waits for `a`. Ten minutes and two passes later: `{\"a\":\"blocked\",\"b\":\"waiting after\"}`.\n  - `a`, `b` and `c` report `blocked` and are then `lost`; `d` is independent. Ten minutes and two passes later: all three `blocked`, `d` is `waiting` with no code and never starts. The log holds no `resume`.\n  - Limit: worker status is a fake. The real `worker()` dependency (line 669) returns the report and `stopped`/`lost` together, so the same input reaches `seenOf`.\n- Fix: let only `done` and `failed` reports win over the worker's status. For a `blocked` report, use the status: `lost` goes through the one resume, and `stopped` (or lost again) ends the task as failed. Add tests for blocked-then-stopped and blocked-then-lost, including the freed slot and the dependent task.\n\n### [requirements] Rally is advertised, but neither its addresses nor its starts work — `src/dashboard/server/services/managed-bots/work-supervise.ts:151`, `packages/contracts/src/managed-bot-work.ts:65`\n- Severity: !\n- Classification / requirement scope: implementation defect against the behavior this PR publishes; in_pr_scope. FR-1 does not list Rally, so removing the promise is also a valid correction.\n- Trigger and changed-code connection:\n  - `ISSUE_ID = /^[A-Z][A-Z0-9]*-\\d+$/` needs a hyphen. Rally ids have none (`US100`, see `src/lib/issue-id-pattern.ts`), so `issueRefusal` refuses both `issue.start` and `workers.start`.\n  - `parseManagedBotWorkTarget` reads no Rally address, because `parseTrackerIssueUrl` knows none.\n- Expected / observed / impact:\n  - Expected: `changelog.d/pan-8191.md`, `configuration/bots.mdx` and `docs/managed-bots/work.md` say that a Rally issue can be sent, and the first two say by address or with the full workflow.\n  - Observed: `US100` is accepted, opens a chat in `change` mode, and tells the bot to use `start_bot_issue` for US100. That step is always refused with `issue-unknown`, \"This issue does not belong to the project you work in\", which is wrong. A Rally address gives `unknown-target`.\n  - Impact: a Rally user gets a chat that can never do the work, with a misleading reason.\n- Evidence: scratch probe with a registered Rally project (`rally_project`, prefix `US`). The resolver answers project `ral`, issue `US100`, mode `change`, and the job has the same project. `issue.start` on `US100` answers 403 `issue-unknown`. Two `rally1.rallydev.com` detail addresses parse to null and the targets route answers `unknown-target`.\n- Fix: accept Rally ids in `ISSUE_ID` with the shared pattern (`isRallyId`), and add a test that starts one. Then either read Rally addresses or say in the three texts that Rally takes only the id. Otherwise refuse Rally at dispatch with its own reason and remove it from the texts.\n\n## Non-blocking Findings\n\n### [correctness] Stop can leave a finished worker running — `work-supervise.ts:369`\n- Severity: ~; implementation defect; in_pr_scope\n- `wind` stops a worker only when its state is live. If a worker has reported `done` or `failed` and the driver has not looked yet (up to 10 s, or longer while the news cannot be delivered), Stop marks the task over and never stops the session. Nothing looks at it again.\n- Evidence: probe with report `done`, then Stop, then another pass. The log holds no `stop` and the worker is still `running`. The user page says \"The workers stop\".\n- Fix: decide by `worker.status`, not by the task state.\n\n### [correctness] A request to an agent that went away cannot be sent again — `work-dispatch.ts:237`\n- Severity: ~; implementation defect; in_pr_scope\n- A replay always uses the stored agent. If that agent ended after a failed delivery, each repeat answers `not-delivered` with \"Send it again\", although no agent runs. The page keeps the same operation id (`managedBotWorkApi.ts`), so the button fails until the note changes or the page is loaded again.\n- Evidence: probe with a failed delivery, then no running agent, then the same operation id. Both answers are `not-delivered`.\n- Fix: end the unsent row, or route it again, when its agent no longer runs.\n\n### [security] A paused bot lets a teammate learn about a project they may not use — `work-dispatch.ts:182`, `:269`\n- Severity: ~; implementation defect; in_pr_scope\n- `place` checks the bot's state and computer before the project right, and `check` hides the answer only when every refusal is `project-not-allowed`. With a paused, away or remote bot, a teammate gets the issue id, the mode and whether an agent runs.\n- Evidence: probe with Ada, who may use `overdeck` only. Active bot: `project-not-allowed`. Paused bot: `issueId: \"SITE-12\", running: true`. An unknown repository still answers `project-not-allowed`, so the answers tell the two apart. The code comments and the test \"tells nobody without access what there is\" intend the opposite.\n- Not blocking: it needs a teammate with a `request` grant, and reveals no title or text.\n- Fix: check the project right first, or base `isTheirs` on that right alone.\n\n### [correctness] Work that starts from the talk in a chat does not show until the page is opened again — `managedBotWorkApi.ts:35`\n- Severity: ~; implementation defect from a static trace; in_pr_scope\n- The query stops polling for a chat without work (\"A chat that has none never gets any\"), but `keepWork` creates a row for such a chat when the operator approves a start.\n- Fix: keep a slow poll, or refetch when the chat gets a new message.\n\n### [requirements] Pull requests are looked up on `feature/<id>` only — `work-supervise.ts:494`\n- Severity: ?; not demonstrated\n- A repository with its own `branch_prefix` has another source branch, and `defaultWorkspace` already uses `sourceBranch`. Its pull request would not be shown. The issue still keeps the work open. Much of Overdeck assumes `feature/` too, so this is partly pre-existing.\n\n### Stub UI findings of the manifest\nAll four are false positives. `setIsShown`, both `setBusy` and `setIsTaskOpen` are called from handlers in the same components.\n\n### CodeRabbit and Semgrep\nCodeRabbit skipped this commit and left no findings. Semgrep is absent.\n\n## Coverage\n\n### Changed files\n\n| Files | Result |\n| --- | --- |\n| `work-dispatch.ts`, `work-targets.ts`, `work-supervise.ts` | Reviewed in full; findings above |\n| `authority-effects.ts`, `identity-directory.ts` | Reviewed. The broker still asks the operator in person for both steps: neither executor has `standing` |\n| `managed-bot-work-records.ts`, `managed-bot-authority-records.ts`, `managed-bot-context.ts`, `project-key-rename.ts` | Reviewed; no finding. Claims are single conditional updates |\n| `routes/managed-bots.ts`, `routes/workers.ts`, `route-scopes.ts`, `main.ts`, `isolated-agent-fence.ts`, `team-member-fence.ts` | Reviewed; no finding. A bot's session reaches only `GET …/work` and the broker |\n| `src/lib/agents/worker/{facts,list,start,wait}.ts`, `worker-worktrees.ts`, `worktree-exclude.ts` | Reviewed; no finding |\n| `gitlab-mr-readers.ts`, `gitlab-mr-types.ts` | Reviewed; no finding. A merge request without both project ids counts as a fork |\n| `src/lib/mcp/tools-bot-tasks.ts`, `src/cli/commands/worker.ts` | Reviewed; no finding |\n| `packages/contracts/src/managed-bot-work.ts` | Reviewed; Rally finding |\n| `index.ts`, `telemetry.ts`, `composer-commands.generated.ts` in contracts | Reviewed; only the new names, routes and flags |\n| `work-send.tsx`, `work-progress.tsx`, `managedBotWorkApi.ts`, `managedBotChatsApi.ts`, `BotTaskDialog.tsx`, `BotsPage.tsx`, `chats-thread.tsx`, `useIssueActions.ts`, `issueActions.ts` | Reviewed; polling finding. Reports and outside text are rendered as plain text |\n| Test files, `no-loss-matrix.ts`, Playwright spec | Reviewed. All unit tests are in the normal test commands |\n| `configuration/{bots,mcp,to-approve}.mdx`, `reference/workers.mdx`, `docs/managed-bots/*.md`, `docs/TELEMETRY.md`, `changelog.d/pan-8191.md`, `pan-worker/SKILL.md` | Reviewed; Rally finding |\n| `docs/design/managed-bots-work-mockup.html` | Reviewed; static mockup |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | Draft and continue file read; the spec was not read separately, its criteria come from the manifest |\n\n### Dimensions\nCorrectness, security, performance, and requirements with UX are all covered. Performance: work is read with bounded queries (300 scanned, 20 shown). `defaultHelpers` lists the workers of the issue again for each task that has a worker, on every 5-second poll of an open chat. One list for the whole answer would do. Advisory at the limit of 18 tasks; not measured.\n\n### Acceptance criteria\n\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1 | Met | `dispatch.ac1` tests: a running issue keeps its agent, equal numbers stay apart |\n| 2 | Met | `dispatch.ac2` tests for ambiguous, held, paused and unreachable |\n| 3 | Met with fakes | `supervise.ac1` tests. Merge itself stays with the existing gate; a bot has no executor for it |\n| 4 | **Unmet** | First blocking finding. The part about disabled workers is met (`workers-off`, no executor for edits, approval or release) |\n| 5 | Met | `send.ac1` tests. The Playwright spec was read, not run |\n| 6 | Met | `send.ac2` tests |\n| 7 | Met | `reference/workers.mdx`, \"Workers of a managed bot\" |\n| 8 | Met | `docs/managed-bots/work.md`; `npm run lint:docs` passed |\n\n## Verification\n- Root Vitest, 13 named files: 287 tests passed.\n- Frontend Vitest, 5 named files: 171 tests passed.\n- `npm run lint:docs`: passed.\n- `npm run lint:effect-diagnostics`: passed, no new findings (207 known). It started on the reviewed commit at 17:57, but a merge of `main` into this worktree began at 18:01:25, before the command ended. So it may have read some merged files, and I count it as unverified for this exact commit. The CI job `lint-group (effect)` was pending.\n- All tests and probes above ended by 17:57:37, on the clean reviewed commit.\n- Scratch probes ran from the session scratchpad with a temporary home. No tracked file was changed.\n- Verification gate on this commit: passed (install and typecheck).\n- CI on this commit when I looked: `dist` and `integrations` passed. The test, frontend, browser and e2e jobs were pending, so they are unverified.\n- Not run: the Playwright spec, live trackers, linked computers, and a live bot session.\n\n## Scope Note\n- GitHub reports the pull request as `CONFLICTING` with `main`. A merge with conflicts in `worker.ts` (CLI), `routes/workers.ts`, `start.ts` and `composer-commands.generated.ts` was in progress in this worktree when I finished. I did not start it and did not touch it. This verdict is about daa373f070a only; the resolved merge needs its own look, above all `src/lib/agents/worker/start.ts`.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8191/.pan/review/agent-pan-8191-review-daa373f0/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8191 -m \"Fixed review issues\"`"
+    }
+  ]
+}

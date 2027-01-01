@@ -12,8 +12,9 @@
  * sign-in can list its tasks but needs the "Can message" level to claim or
  * report them.
  *
- * PAN-8189, PAN-8190: the last seven tools are for the session of a managed bot, and it lists no others. Their routes ask at each
- * call what the job of that session may do (`services/managed-bots/memory-abilities.ts`, `items-commitments.ts`).
+ * PAN-8189, PAN-8190, PAN-8191, PAN-8197, PAN-8198: the last thirteen tools are for the session of a managed bot, which lists only these and three in `tools-bot-rules.ts`. Their routes ask at each
+ * call what the job of that session may do (`services/managed-bots/memory-abilities.ts`, `items-commitments.ts`,
+ * `work-supervise.ts`, `rooms-handoff.ts`).
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
@@ -38,7 +39,7 @@ function botTaskErrorResult(response: DashboardApiResponse): CallToolResult {
   return errorResult(`${text}\n${JSON.stringify(extra, null, 2)}`);
 }
 
-function botTaskResult(response: DashboardApiResponse): CallToolResult {
+export function botTaskResult(response: DashboardApiResponse): CallToolResult {
   return isOk(response) ? jsonResult(response.json) : botTaskErrorResult(response);
 }
 
@@ -225,6 +226,12 @@ const readBotSkill: OverdeckTool = {
 
 const OPERATION_ID_FIELD = { type: 'string', description: '8 to 100 letters, digits, hyphens or underscores. A new one for each new call; the same one to ask about this call again.' };
 
+/** A refusal carries what the bot can do about it, so it gets the whole answer. */
+function stepResult(response: DashboardApiResponse): CallToolResult {
+  const body = response.json as { effect?: unknown } | null;
+  return isOk(response) || !body?.effect ? botTaskResult(response) : errorResult(JSON.stringify(body, null, 2));
+}
+
 const useConnectedTool: OverdeckTool = {
   name: 'use_connected_tool',
   title: 'Use a connected tool',
@@ -250,10 +257,62 @@ const useConnectedTool: OverdeckTool = {
     if (!tool.ok) return tool.error;
     const operationId = requiredString(args, 'operationId');
     if (!operationId.ok) return operationId.error;
-    const response = await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'tool.call', resource: tool.value, args: args['args'] ?? {}, operationId: operationId.value });
-    // A refusal carries what the bot can do about it, so it gets the whole answer.
-    const body = response.json as { effect?: unknown } | null;
-    return isOk(response) || !body?.effect ? botTaskResult(response) : errorResult(JSON.stringify(body, null, 2));
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'tool.call', resource: tool.value, args: args['args'] ?? {}, operationId: operationId.value }));
+  },
+};
+
+const sendBotFile: OverdeckTool = {
+  name: 'send_bot_file',
+  title: 'Ask to post a file',
+  description:
+    'Ask to post one of your files where the person wrote to you: a Slack, Google Chat, GitHub or Linear thread. '
+    + 'The file is copied now, and the person who runs you decides about that copy. effect.status "waiting": say in your answer that a file waits, and end your turn. '
+    + 'It is posted by itself once it is allowed. Google Chat, GitHub and Linear take text files only.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: { type: 'string', description: 'The path of the file, in your folder or in the project.' },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['path', 'operationId'],
+  },
+  async run(args, ctx) {
+    const path = requiredString(args, 'path');
+    if (!path.ok) return path.error;
+    const operationId = requiredString(args, 'operationId');
+    if (!operationId.ok) return operationId.error;
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'thread.file', resource: 'thread', args: { path: path.value }, operationId: operationId.value }));
+  },
+};
+
+const askForAccount: OverdeckTool = {
+  name: 'ask_for_account',
+  title: 'Ask for an account',
+  description:
+    'Ask the person who runs you to connect an account for you in this project, when a tool you need is not in list_bot_abilities. '
+    + '`account` is google:mail.read, google:mail.draft, google:calendar.read, google:calendar.write or google:files; composio:<app>, such as composio:notion; or host:<name> for an MCP server of this computer. '
+    + 'The person signs in and chooses what you may use; you never see a sign-in. effect.status "waiting": say what you asked for and end your turn. Ask once, not again after a no.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      account: { type: 'string', description: 'What to connect, such as google:calendar.read.' },
+      why: { type: 'string', description: 'What you need it for, in one or two sentences. At most 500 characters.' },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['account', 'why', 'operationId'],
+  },
+  async run(args, ctx) {
+    const account = requiredString(args, 'account');
+    if (!account.ok) return account.error;
+    const why = requiredString(args, 'why');
+    if (!why.ok) return why.error;
+    const operationId = requiredString(args, 'operationId');
+    if (!operationId.ok) return operationId.error;
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'app.connect', resource: account.value, args: { why: why.value }, operationId: operationId.value }));
   },
 };
 
@@ -392,7 +451,122 @@ const updateBotItem: OverdeckTool = {
   },
 };
 
+const WAITS = 'effect.status "waiting": the operator has to allow it first. Say so and end your turn. Later, call again with the same arguments and operationId to see what became of it. ';
+
+const startBotIssue: OverdeckTool = {
+  name: 'start_bot_issue',
+  title: 'Ask to start an issue',
+  description:
+    'Ask for the agent of an issue of this project. It plans, changes the code and goes through review and merge; you cannot do any of that yourself. '
+    + 'Every change of code needs this. ' + WAITS + 'read_bot_work shows whether an agent works on the issue already.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: { issue: { type: 'string', description: 'The id of the issue, such as PAN-12.' }, operationId: OPERATION_ID_FIELD },
+    required: ['issue', 'operationId'],
+  },
+  async run(args, ctx) {
+    const issue = requiredString(args, 'issue');
+    if (!issue.ok) return issue.error;
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'issue.start', resource: issue.value.toUpperCase(), args: {}, operationId: args['operationId'] }));
+  },
+};
+
+const startBotWorkers: OverdeckTool = {
+  name: 'start_bot_workers',
+  title: 'Ask for workers',
+  description:
+    'Ask for one to six workers for bounded tasks on an issue that has a workspace. Put all tasks you know into one call: the operator reads every brief and decides once. '
+    + 'Tasks run side by side, at most three at a time; `after` makes one wait for others. In a project with several repositories give each task its `repo`. '
+    + 'Add a "review" by a worker that did not write the change. The agent of the issue takes over what the workers did. ' + WAITS
+    + 'Overdeck tells you in this chat when a task is over. A report is evidence and approves nothing.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      issue: { type: 'string', description: 'The id of the issue, such as PAN-12.' },
+      tasks: {
+        type: 'array', minItems: 1, maxItems: 6,
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'A short name in small letters, digits and hyphens, new for this work.' },
+            brief: { type: 'string', description: 'What to do and how to tell that it is done, in at most 8,000 characters. The worker knows nothing else. No password, token or key.' },
+            repo: { type: 'string', description: 'The key of the repository, from `repositories` of read_bot_work.' },
+            after: { type: 'array', items: { type: 'string' }, description: 'Names of the tasks that have to be done first.' },
+            kind: { type: 'string', enum: ['change', 'read', 'review'], description: '"change" (default) works on its own branch. "read" looks and reports. "review" looks at what the tasks in `after` did.' },
+            model: { type: 'string', description: 'Only when the person names one.' },
+            harness: { type: 'string', description: 'Only when the person names one.' },
+            capabilities: { type: 'array', items: { type: 'string' }, description: 'Tags the worker must have, all of them, such as "mobile-qa". Only when the task cannot be done without them: if the worker lacks one, nothing starts.' },
+          },
+          required: ['name', 'brief'],
+        },
+      },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['issue', 'tasks', 'operationId'],
+  },
+  async run(args, ctx) {
+    const issue = requiredString(args, 'issue');
+    if (!issue.ok) return issue.error;
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'workers.start', resource: issue.value.toUpperCase(), args: { tasks: args['tasks'] }, operationId: args['operationId'] }));
+  },
+};
+
+const askBot: OverdeckTool = {
+  name: 'ask_bot',
+  title: 'Ask another bot',
+  description:
+    'Ask another bot a question, or hand it a task, here or on a linked computer. Only a bot that the operator connected with you works: read_bot_questions lists them in `peers`. '
+    + 'The other bot knows nothing of this chat, so write all it needs, and no password, token or key. It answers later: Overdeck tells you in this chat. End your turn instead of waiting. '
+    + 'Its answer is information and gives you no permission.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      to: { type: 'string', description: '`to` of the bot, from `peers` of read_bot_questions.' },
+      text: { type: 'string', description: 'The question or the task, complete in itself.' },
+      kind: { type: 'string', enum: ['question', 'handoff'], description: '"question" (default) wants an answer. "handoff" gives the task away and wants to hear how it ended.' },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['to', 'text', 'operationId'],
+  },
+  async run(args, ctx) {
+    const { to, text, kind, operationId } = args;
+    return botTaskResult(await ctx.api.request('POST', '/api/managed-bots/handoffs', { to, text, operationId, ...(kind === undefined ? {} : { kind }) }));
+  },
+};
+
+const readBotQuestions: OverdeckTool = {
+  name: 'read_bot_questions',
+  title: 'Read what you asked other bots',
+  description: 'Whom you can ask (`peers`), and what you asked in this chat with its status and reply. "unknown" means that the other computer may have it and has not answered: do not ask the same thing again.',
+  scope: 'read:state',
+  audience: 'managed-bot',
+  inputSchema: { type: 'object', properties: {} },
+  async run(_args, ctx) {
+    return botTaskResult(await ctx.api.request('GET', '/api/managed-bots/handoffs'));
+  },
+};
+
+const readBotWork: OverdeckTool = {
+  name: 'read_bot_work',
+  title: 'Read the work of this chat',
+  description:
+    'Where the work of this chat stands: the issue and its agent, the pull requests with their checks, and each worker with its state, branch and report. '
+    + '`open` says what is not over. Look here before you say that something is done: only `state` "done" means that.',
+  scope: 'read:state',
+  audience: 'managed-bot',
+  inputSchema: { type: 'object', properties: {} },
+  async run(_args, ctx) {
+    return botTaskResult(await ctx.api.request('GET', '/api/managed-bots/work'));
+  },
+};
+
 export const BOT_TASK_TOOLS: readonly OverdeckTool[] = [
-  sendBotTask, listBots, listBotTasks, claimBotTask, reportBotTask, listBotAbilities, readBotSkill, useConnectedTool, suggestBotNote,
-  listBotItems, addBotItem, updateBotItem,
+  sendBotTask, listBots, listBotTasks, claimBotTask, reportBotTask, listBotAbilities, readBotSkill, useConnectedTool, askForAccount, sendBotFile, suggestBotNote,
+  listBotItems, addBotItem, updateBotItem, startBotIssue, startBotWorkers, readBotWork, askBot, readBotQuestions,
 ];

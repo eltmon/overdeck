@@ -824,6 +824,22 @@ describe('IssueActionMenu', () => {
       });
     });
 
+    describe('Send to bot (PAN-8191)', () => {
+      afterEach(() => window.history.replaceState(null, '', '/'));
+
+      it.each([
+        ['https://linear.app/example/issue/PAN-1/a-title', 'https://linear.app/example/issue/PAN-1/a-title'],
+        // The server knows no such page, so the id says which issue it is.
+        ['https://example.test/PAN-1', 'PAN-1'],
+      ])('opens the page that sends %s', (url, target) => {
+        mockStore({ currentIssue: issue({ url }) });
+        renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
+        fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+        fireEvent.click(screen.getByTestId('issue-action-sendToBot'));
+        expect(window.location.pathname + window.location.search).toBe(`/bots?${new URLSearchParams({ send: target })}`);
+      });
+    });
+
     it('labels the menu button Actions', () => {
       renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
 

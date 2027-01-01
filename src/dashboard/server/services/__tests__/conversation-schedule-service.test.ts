@@ -85,6 +85,7 @@ function sweepDeps(schedules: DueSchedule[], fire = vi.fn(async () => ({ ok: tru
     fire,
     clearTriage: vi.fn(() => true),
     onChanged: vi.fn(),
+    beats: (): (() => Promise<void>)[] => [],
   };
 }
 

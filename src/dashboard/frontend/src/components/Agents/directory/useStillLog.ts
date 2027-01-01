@@ -61,6 +61,8 @@ export function useStillLog(name: string, rows: Pages, summary: DelegationLogSum
   };
   const { records, changes } = still ? stillRows(recordsOf(drawn.rows), recordsOf(rows)) : { records: recordsOf(rows), changes: 0 };
   return {
+    /** What is drawn does not move now. */
+    still,
     records,
     changes,
     summary: still ? drawn.summary : summary,

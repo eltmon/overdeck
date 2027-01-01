@@ -25,9 +25,9 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 1. **`openDelegation`** (`src/lib/fleet/log-open.ts`) runs in every door before its first check. It works out the caller, the project
    and how the target is chosen, and never throws. The doors are `self-workers.ts`, `fleet-work.ts`, `machines-work.ts` (received
    work), `a2a-workers.ts` and `workers.ts`. Messages of outside callers to a published bot come from
-   `src/lib/fleet/serve-receive.ts` ([serving](./serve.md)): direction `received`, route `a2a`, and the id of a chat message in place of a worker. `startWorker` opens the row itself when no door did, for example for the CLI.
+   `src/lib/fleet/serve-receive.ts` ([serving](./serve.md)): direction `received`, route `a2a`, and the id of a chat message in place of a worker. A change at a vendor with one writer, and a refusal there, has the route `owner` ([owner](./owner.md)). `startWorker` opens the row itself when no door did, for example for the CLI.
 2. The door hands the **id** on, so one request has one row, however many doors it passes. A body cannot name an id.
-3. **`place`** records a chosen machine and what it was chosen over, or a whole decision by capabilities (`selection.match`, [match](./match.md)).
+3. **`place`** records a chosen machine and what it was chosen over, or a whole decision by capabilities (`selection.match`, [match](./match.md)). `governed` adds the version of the fleet policy, its route and the names of the house rules (`selection.policy`, [policy](./policy.md)).
 4. **`admit`** moves the row from `queued` to `running` in one SQL statement, after the budget and just before the launch or the send.
    It is false only for a canceled row, also when the write itself fails, and the start then ends with `DelegationCanceledError`.
 5. **`reported`** and **`ended`** close the row by the worker's id: from `writeWorkerReport`, from the stand-in of a remote worker, from the
@@ -36,6 +36,7 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
    database, also a success up to a day after a reported failure, marks a dead worker `lost` or `stopped`, and deletes what is over.
 
 `refuse` closes a row that got no worker. It leaves the row of a launched local worker alone, whichever door calls it, because the worker runs. Before `admit` the outcome is `refused`, after it `failed`, `rejected` or `unknown-delivery`.
+A step of a [playbook](./playbooks.md) has `playbook` in its row: the id, the version, the run and the step. `?playbookRun=` reads the rows of one run. Only the service of the playbooks sets it, never a body.
 The same request within `RETRY_JOIN_MS` after a refusal reopens its row; the fingerprint covers the caller, issue, target, capabilities and task.
 Reopening sets route, target and selection back to the request and clears `reason`. How the earlier try ended stays in `decisions`, and its decision by capabilities in `selection.earlier` (the last five).
 
@@ -69,8 +70,8 @@ leaves out the names in a decision that was made with somebody else's view ([mat
 the row as it is: `stale-revision`, `already-running` or `already-ended`. It never stops a worker. For that the page uses the worker's own
 route, `/api/workers/:id/stop` or `/api/fleet/workers/:id/stop`.
 
-Until PAN-8212 adds a limit and a waiting line, a row is `queued` only during the checks of the request. That line can use the same
-row: `queued_at` gives the order, and `admit` is the moment a place is free.
+A row is `queued` during the checks of the request and while the job stands in the line of its target ([queue](./queue.md)). The route therefore calls `cancelDelegation`
+of `queue-admit.ts`, which ends the row and its place in one transaction. `queue` of a record is its place there. `log-query.ts` adds it on read, and the log itself stores none.
 
 ## The page
 

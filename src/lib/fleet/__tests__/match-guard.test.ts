@@ -67,9 +67,9 @@ const workerDeps = (): StartWorkerDeps => ({
 const deps = (): MatchedWorkerDeps => ({
   caller,
   targets: async () => targets,
-  policy: () => policy,
+  policy: async () => ({ revision: policy.version, route: null, requires: [], forbid: [], rules: [], match: policy }),
   start: (options) => startWorker(options, workerDeps()),
-  startA2a: (credential, body, _overrides, delegationId, confirm) => handleA2aWorkerStart(credential, body, {
+  startA2a: (credential, body, _overrides, delegationId, matched) => handleA2aWorkerStart(credential, body, {
     identify: async () => ({ principal: { kind: 'operator', id: 'here', label: 'Ed' }, own: ['request'], parentJobId: null, source: 'cli', installation: 'here' }) as never,
     requireIssue: () => {}, parentExists: () => true,
     send: (async (request: SendClientRequest) => {
@@ -79,7 +79,7 @@ const deps = (): MatchedWorkerDeps => ({
       sent.push(request.agentId);
       return { id: 'agent-pan-1-worker-9', agentId: request.agentId, done: Promise.resolve() };
     }) as never,
-  }, delegationId, confirm),
+  }, delegationId, matched),
 });
 
 const post = (body: Record<string, unknown>, credential = CLI) => startMatchedWorker(credential, { issueId: 'PAN-1', prompt: 'Look at the app.', ...body }, deps());
@@ -187,7 +187,8 @@ describe('guard.ac1: a mismatch fails at every door, and an exception is for one
     expect((await startWorkerFromBody(body, async () => { throw new Error('started'); })).body).toMatchObject({ error: expect.stringContaining('cannot be used here') });
     expect((await handleFleetWorker(body, { actor: 'operator' }, {} as never)).status).toBe(400);
     expect(await code(post({ capabilities: ['code'], machine: 'auto' }))).toMatchObject({ error: expect.stringContaining('cannot be combined with machine') });
-    expect(await code(post({ capabilities: ['write:github'] }))).toMatchObject({ code: 'reserved-tag' });
+    // PAN-8213: this asks for a change at a vendor, which goes to its owner.
+    expect(await code(post({ capabilities: ['write:github'] }))).toMatchObject({ code: 'no-owner' });
     expect(await code(post({ capabilities: [] }))).toMatchObject({ code: 'nothing-asked' });
   });
 });
@@ -258,7 +259,7 @@ describe('explain: the log keeps the decision as it was', () => {
       route: 'a2a', target: { kind: 'a2a', id: 'b.example/x' }, workerId: 'agent-pan-1-worker-9', capabilities: ['code'],
       selection: {
         kind: 'matched',
-        match: { rule: 'policy-preference', ruleVersion: 1, policyVersion: 4, tags: ['code'], taskType: 'review', target: { id: 'a2a/b.example/x', label: 'x' }, reason: 'It has code, and the policy prefers it.', exception: null, missing: [], seenBy: null },
+        match: { rule: 'policy-preference', ruleVersion: 3, policyVersion: 4, tags: ['code'], taskType: 'review', target: { id: 'a2a/b.example/x', label: 'x' }, reason: 'It has code, and the policy prefers it.', exception: null, missing: [], seenBy: null },
         candidates: expect.arrayContaining([{ id: 'a2a/b.example/x', label: 'x', reason: null }, { id: WORKER, label: 'role:worker', reason: 'Another one came first.' }, { id: QA, label: 'phone', reason: 'It lacks code.' }]),
       },
     });

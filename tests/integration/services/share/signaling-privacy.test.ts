@@ -161,6 +161,7 @@ describe('signaling privacy on real workerd and werift (PAN-4482, NFR-1, AC-17)'
       records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
       openSocket: capture.openSocket('host', OWNER.login, defaultOpenSocket),
       now: () => new Date(),
+      isBotConversation: () => false,
       createHub: (ctx) =>
         new PeerHub(ctx, {
           createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,

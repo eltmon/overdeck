@@ -220,6 +220,7 @@ export async function dispatchPlanCritic(
           model: input.critic.model,
           harness: input.critic.harness,
           readOnly: true,
+          mustStart: true,
           name,
         },
         { resolveWorkspace: () => input.workspacePath, ...deps.startWorkerDeps },

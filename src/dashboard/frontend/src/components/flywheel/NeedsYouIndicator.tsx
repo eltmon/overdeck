@@ -74,14 +74,14 @@ export function NeedsYouIndicator() {
         title={reading ? label : gapLine ?? undefined}
         data-testid="flywheel-needs-you-indicator"
         onClick={() => setOpen((value) => !value)}
-        className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${tone}`}
+        className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent group-data-[out~=padding]/topbar:gap-1 group-data-[out~=padding]/topbar:px-1.5 ${tone}`}
       >
         <span
           data-testid="needs-you-dot"
           aria-hidden="true"
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${alert ? 'bg-state-needs-you' : 'bg-state-waiting'}`}
         />
-        <span className="max-sm:hidden">Needs you{reading && lastCount === null ? <span className="invisible"> · </span> : ' · '}</span>
+        <span className="max-sm:hidden group-data-[out~=sign-words]/topbar:hidden">Needs you{reading && lastCount === null ? <span className="invisible"> · </span> : ' · '}</span>
         <span data-testid="needs-you-count" className={`inline-block min-w-[1ch] text-center tabular-nums ${reading ? 'text-muted-foreground' : ''}`}>
           {reading ? lastCount : shown}
         </span>

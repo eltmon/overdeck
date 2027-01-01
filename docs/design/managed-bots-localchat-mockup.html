@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- PAN-8196 WI-3: clickable mockup of a Feishu, Lark or Messages connection on "Connected accounts": where it runs, how its receiver does, what the operator
+     allows, the private test, and disconnect. Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up.
+     Choose the state in the first row, or open ?state=receiving | host-missing | account-changed | permission-missing | offline | no-mac | empty. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feishu, Lark and Messages mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:12px 0 0}h2{font-size:15px;font-weight:500;margin:24px 0 0}p{margin:4px 0 0}.muted{color:var(--muted-foreground);font-size:12px}
+.panel,form{border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:8px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}input:not([type=radio],[type=checkbox]),select{width:100%}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}button:disabled{opacity:.5}
+dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;margin:8px 0 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}
+.badge{border:1px solid var(--border);border-radius:var(--radius);padding:0 6px;font-size:12px}.err{color:var(--destructive)}label{display:block;margin-top:8px}.check{display:flex;gap:8px;align-items:center}fieldset{border:0;padding:0;margin:8px 0 0}legend{font-weight:500;padding:0}
+@media(max-width:560px){main{padding:20px 16px}button,select,input:not([type=radio],[type=checkbox]),.check{min-height:44px}}
+</style></head><body><main id="main"></main>
+<script>
+const $=(s)=>document.querySelector(s),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(Boolean));return e},p=(t,c='')=>el('p',{textContent:t,className:c});
+const btn=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f,type:'button'});
+let state=new URLSearchParams(location.search).get('state')??'receiving',service='Feishu',notice='',form=false,host='Old desk';
+const REGION={Feishu:'Feishu, mainland China (open.feishu.cn)',Lark:'Lark, outside mainland China (open.larksuite.com)',Messages:'iMessage, on a Mac only'};
+const PROBLEM={'host-missing':()=>['On another computer',`${host} receives for it, and this is another computer. Overdeck moves nothing by itself. If Overdeck still runs on ${host}, disconnect it there first.`],
+ 'account-changed':()=>['Another account',`${service} names another account than the one you confirmed, so nothing is received or sent. Go back to that account, or disconnect this and connect it again.`],
+ 'permission-missing':()=>['Permission missing',service==='Messages'?'macOS does not let Overdeck read or send in Messages, so nothing is received or sent.':`The app has lost a permission in ${service}, so nothing is received or sent.`],
+ offline:()=>['Not reached',`${service} is not reached now. Overdeck tries again by itself.`]};
+const facts=(l)=>{const d=el('dl');for(const [n,v] of l)d.append(el('dt',{textContent:n}),el('dd',{},v));return d};
+const STEPS=['Open System Settings on that Mac, then Privacy & Security.','Under Full Disk Access, switch on the app that runs Overdeck. Overdeck needs it to read Messages.','Under Automation, switch on Messages for the same app. Overdeck needs it to send.'];
+function token(){const mac=service==='Messages',ok=el('input',{type:'checkbox',required:true}),f=el('form',{onsubmit(e){e.preventDefault();if(state==='no-mac')return void f.append(el('p',{role:'alert',className:'err',textContent:'Messages works only on a Mac, and this computer is none. Open Overdeck on one of these, and connect it there: Studio Mac.'}));state='receiving';host='Desk';form=false;notice=`${service} is received on Desk now.`;draw()}});
+ f.append(...(mac?[el('fieldset',{},el('legend',{textContent:'Whose account is it?'}),...['Mine. I write to my own address, and nobody else can ask.','One for the bot alone, on a Mac of its own. People write to it.'].map((t,i)=>el('label',{className:'check'},el('input',{type:'radio',name:'m',checked:i===0}),t))),el('ol',{},...STEPS.map((textContent)=>el('li',{textContent}))),el('label',{className:'check'},ok,'Overdeck may read and send in Messages on this Mac')]
+  :[el('label',{},'App ID',el('input',{required:true})),el('label',{},'App secret',el('input',{type:'password',required:true}))]),el('div',{className:'actions'},el('button',{className:'p',textContent:mac?'Check this Mac':'Check the app'}),btn('Cancel',()=>{form=false;draw()})));return f}
+function draw(){const bad=PROBLEM[state]?.(),pick=(l,v,o,f)=>el('label',{},l,Object.assign(el('select',{onchange(e){f(e.target.value);notice='';form=false;draw()}},...o.map((t)=>el('option',{textContent:t}))),{value:v}));
+ $('#main').replaceChildren(el('div',{className:'panel'},pick('(Mockup) Service',service,Object.keys(REGION),(v)=>service=v),pick('(Mockup) State',state,['receiving',...Object.keys(PROBLEM),'no-mac','empty'],(v)=>{state=v;host=v==='host-missing'?'Old desk':'Desk'})),
+  el('h1',{textContent:state==='empty'||state==='no-mac'?'Connect a chat app':service==='Messages'?'me@example.com in Messages':`Helper in ${service}`}),el('p',{role:'status',textContent:notice}));
+ const m=$('#main');if(state==='empty'||state==='no-mac')return m.append(p(service==='Messages'?'Overdeck reads and sends in Messages on the Mac that runs it.':`In the ${service} developer console, make an app of your own company and add a Bot.`,'muted'),token());
+ if(bad)m.append(el('p',{role:'alert'},el('span',{className:'badge',textContent:bad[0]}),' '+bad[1]));
+ if(state==='permission-missing'&&service==='Messages')m.append(el('ol',{},...STEPS.map((textContent)=>el('li',{textContent}))));
+ if(state==='host-missing'&&!form)m.append(el('div',{className:'actions'},btn('Reconnect on this computer',()=>{form=true;draw()},'p')));if(form)m.append(token());
+ m.append(facts([['Region',REGION[service]],['Runs on',host],['Receiver',bad?bad[0]:'Receives, last 1 Jan 2027, 12:00'],['Account',service==='Messages'?'me@example.com':'Example company'],['Reads',service==='Messages'?'Only your chat with yourself. Overdeck reads no other chat.':'Direct messages, and in groups only messages that mention it'],['Live check',`Nobody has tried this with a real ${service==='Messages'?'Mac':'company'} yet. Send yourself a test before you rely on it.`]]),
+  el('h2',{textContent:'Send a test to yourself'}),el('div',{className:'actions'},Object.assign(btn('Send me a test',()=>{notice=`The test was sent to Ada from ${host}, and to nobody else.`;draw()}),{disabled:state==='host-missing'})),
+  el('h2',{textContent:'Connection'}),el('div',{className:'actions'},btn('Disconnect',()=>{if(confirm('Disconnect?\n\nOverdeck receives nothing from it any more. What waits for you or waits to be sent is deleted. Who wrote and when is kept. The chats stay.')){state='empty';notice='It is disconnected, and its app secret was deleted here.';draw()}})))}
+if(state!=='host-missing')host='Desk';draw();
+</script></body></html>

@@ -46,8 +46,11 @@ import {
   type WaitOptions,
   type WaitOutcome,
   type WorkerListing,
+  type WaitingWorker,
   type WorkerReportStatus,
 } from '../../lib/agents/worker/index.js';
+import { stillQueued } from '../../lib/agents/worker/queued.js';
+import { ticketText } from '../../lib/fleet/queue-admit.js';
 import { callDashboard, errorText } from './dashboard-call.js';
 import { registerA2aCommands } from './worker-a2a.js';
 import {
@@ -74,18 +77,18 @@ const DASHBOARD_START_TIMEOUT_MS = 300_000;
 const HARNESSES: readonly RuntimeName[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 export interface WorkerCliDeps {
-  startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;
+  startWorker: (options: StartWorkerOptions) => Promise<StartedWorker | WaitingWorker>;
   waitForWorkerReport: (id: string, options: WaitOptions) => Promise<WaitOutcome>;
   writeWorkerReport: (id: string, report: { body: string; status?: WorkerReportStatus }) => Promise<number>;
-  listWorkers: (filter: { issueId?: string; parentId?: string }) => Promise<WorkerListing[]>;
+  listWorkers: (filter: { issueId?: string; parentId?: string; workId?: string }) => Promise<WorkerListing[]>;
   isAlive: (id: string) => Promise<LivenessVerdict>;
   stopWorker: (id: string) => Promise<void>;
   workerExists: (id: string) => Promise<boolean>;
   isChromeHelper: (id: string) => boolean;
   /** Asks the dashboard to stop the worker, so that a worker's own command does not end half-way. */
   stopThroughDashboard: (id: string) => Promise<void>;
-  /** PAN-8205, PAN-8208: the dashboard sends the brief to an external agent or starts a worker here (then without `a2a`); throws its refusal. */
-  startAtDashboard: (body: Record<string, unknown>) => Promise<{ id: string; message: string; a2a?: string; target?: { name: string }; reason?: string }>;
+  /** PAN-8205, PAN-8208: the dashboard sends the brief to an external agent or starts a worker here (then without `a2a`), or asks the owner of a vendor (then with `vendor`, PAN-8213); throws its refusal. */
+  startAtDashboard: (body: Record<string, unknown>) => Promise<{ id: string; message: string; a2a?: string; vendor?: string; target?: { name: string }; reason?: string }>;
   registerExternal: (request: ExternalRegisterRequest) => Promise<{ id: string; created: boolean }>;
   cwd: () => string;
   readFile: (path: string) => Promise<string>;
@@ -224,6 +227,8 @@ export interface WorkerRunOptions {
   harness?: string;
   readOnly?: boolean;
   cwd?: string;
+  /** PAN-8191: one repository of the workspace. */
+  repo?: string;
   parent?: string;
   name?: string;
   detach?: boolean;
@@ -245,6 +250,8 @@ export interface WorkerRunOptions {
   /** PAN-8208: the id of the target, as `pan agents list` shows it. */
   target?: string;
   taskType?: string;
+  /** PAN-8213: with `--capability write:<vendor>`, the account there. */
+  account?: string;
 }
 
 /** What a choice by capability cannot be combined with: another way to choose where the work runs. */
@@ -254,7 +261,7 @@ const NOT_MATCHED = [
 
 /** What `--a2a` cannot be combined with. */
 const LOCAL_ONLY = [
-  ['model', '--model'], ['harness', '--harness'], ['effort', '--effort'], ['readOnly', '--read-only'], ['cwd', '--cwd'], ['chrome', '--chrome'],
+  ['model', '--model'], ['harness', '--harness'], ['effort', '--effort'], ['readOnly', '--read-only'], ['cwd', '--cwd'], ['repo', '--repo'], ['chrome', '--chrome'],
   ['machine', '--machine'], ['needs', '--needs'], ['pushFirst', '--push-first'], ['ignoreUnpushed', '--ignore-unpushed'],
 ] as const;
 
@@ -279,9 +286,17 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     deps.stderr("--chrome cannot be combined with --machine, --needs or --cwd: the helper uses the operator's Chrome on this machine.");
     return WORKER_EXIT.usage;
   }
+  if (options.repo && (options.cwd || options.machine || options.needs || options.chrome)) {
+    deps.stderr('--repo cannot be combined with --cwd, --machine, --needs or --chrome.');
+    return WORKER_EXIT.usage;
+  }
   const matched = options.capability !== undefined || options.target !== undefined || options.taskType !== undefined;
   if (options.freshContext && !options.a2a && !matched) {
     deps.stderr('--fresh-context goes with --a2a.');
+    return WORKER_EXIT.usage;
+  }
+  if (options.account !== undefined && !options.capability?.includes('write:')) {
+    deps.stderr('--account goes with --capability write:<vendor>.');
     return WORKER_EXIT.usage;
   }
   const placed = matched ? NOT_MATCHED.filter(([field]) => options[field] !== undefined).map(([, flag]) => flag) : [];
@@ -321,13 +336,13 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     let id: string;
     let local = false;
     try {
-      const { model, harness, effort, readOnly, target, taskType } = options;
+      const { model, harness, effort, readOnly, repo, target, taskType, account } = options;
       const sent = await deps.startAtDashboard({
         a2a: options.a2a, issueId: resolveIssueId(options.issue), prompt, parentId, freshContext: options.freshContext === true, ...(options.name ? { name: options.name } : {}),
-        ...(matched ? { capabilities: options.capability?.split(',').map((tag) => tag.trim()).filter(Boolean), target, taskType, model, harness, effort, readOnly } : {}),
+        ...(matched ? { capabilities: options.capability?.split(',').map((tag) => tag.trim()).filter(Boolean), target, taskType, account, model, harness, effort, readOnly, repo } : {}),
       });
       id = sent.id;
-      local = sent.a2a === undefined;
+      local = sent.a2a === undefined && sent.vendor === undefined;
       deps.stderr(`worker ${id}: ${sent.message}${sent.target ? `. ${sent.target.name} got it: ${sent.reason}` : ''}`);
     } catch (error) {
       deps.stderr(`Not sent: ${error instanceof Error ? error.message : String(error)}`);
@@ -348,7 +363,7 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     if (code !== null) return code;
   }
 
-  let started: StartedWorker;
+  let started: StartedWorker | WaitingWorker;
   try {
     started = await deps.startWorker({
       issueId: resolveIssueId(options.issue),
@@ -358,6 +373,7 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
       harness: options.harness as RuntimeName | undefined,
       readOnly: options.readOnly === true,
       cwd: options.cwd,
+      ...(options.repo ? { repo: options.repo } : {}),
       name: options.name,
       effort: options.effort,
       ...(options.chrome ? { chrome: true } : {}),
@@ -371,12 +387,15 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     return WORKER_EXIT.usage;
   }
 
+  const queue = 'queue' in started ? started.queue : null;
+  // The dashboard starts it when its turn comes, also when this command has ended.
+  if (queue) deps.stderr(`worker ${started.id} ${ticketText(queue)}. To cancel it: pan kill ${started.id}`);
   if (options.detach) {
     deps.stdout(started.id);
     return WORKER_EXIT.done;
   }
 
-  deps.stderr(`worker ${started.id} started (cwd ${started.cwd})`);
+  if (!queue) deps.stderr(`worker ${started.id} started (cwd ${started.cwd})`);
   const outcome = await deps.waitForWorkerReport(started.id, { afterSeq: 0, timeoutMs });
   const code = reportOutcome(started.id, outcome, deps);
   if (options.stopAfterReport && outcome.kind === 'report') await stopAfterReport(started.id, deps);
@@ -527,32 +546,41 @@ export function livenessLabel(verdict: LivenessVerdict): string {
 }
 
 /** A worker that runs elsewhere: what its receipt says. */
-function standInLabel({ state, a2a, unreachableSince }: NonNullable<WorkerListing['standIn']>): string {
+function standInLabel({ state, a2a, ownerWrite, unreachableSince }: NonNullable<WorkerListing['standIn']>): string {
   if (state !== 'running') return 'stopped';
   if (unreachableSince !== null) return 'disconnected';
+  if (ownerWrite) return 'waiting for the one that writes there';
   return a2a ? `waiting for ${a2a.agentId}` : 'running';
 }
 
 export async function workerListCommand(
-  options: { issue?: string; parent?: string; json?: boolean },
+  options: { issue?: string; parent?: string; work?: string; json?: boolean },
   deps: WorkerCliDeps,
 ): Promise<number> {
   const listings = await deps.listWorkers({
     ...(options.issue ? { issueId: resolveIssueId(options.issue) } : {}),
     ...(options.parent ? { parentId: options.parent } : {}),
+    ...(options.work ? { workId: options.work } : {}),
   });
   const waits = listings.length > 0 ? await deps.approvalWaits?.() : undefined;
   const reservations = new Map(listings.flatMap(({ id }) => {
     const reservation = deps.reservationOf?.(id) ?? null;
     return reservation ? [[id, reservation] as const] : [];
   }));
+  const aboutOf = ({ facts, standIn, queued }: WorkerListing) => facts ?? standIn ?? queued;
+  const stateOf = async ({ id, standIn, queued }: WorkerListing): Promise<string> => {
+    if (standIn) return standInLabel(standIn);
+    if (queued) return await stillQueued(id) ? `waiting for ${queued.target}` : 'stopped';
+    return livenessLabel(await deps.isAlive(id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const));
+  };
   const rows = await Promise.all(listings.map(async (listing) => ({
     id: listing.id,
-    issue: listing.facts?.issueId ?? listing.standIn?.issueId ?? null,
-    parent: listing.facts?.parentId ?? listing.standIn?.parentId ?? null,
-    name: listing.facts?.name ?? listing.standIn?.name ?? null,
+    issue: aboutOf(listing)?.issueId ?? null,
+    parent: aboutOf(listing)?.parentId ?? null,
+    name: aboutOf(listing)?.name ?? null,
     readOnly: listing.facts?.readOnly ?? null,
-    state: listing.standIn ? standInLabel(listing.standIn) : livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
+    ...(listing.facts?.work ? { work: listing.facts.work } : {}),
+    state: await stateOf(listing),
     approvalWait: waits?.get(listing.id) ?? null,
     latestReport: listing.latestReport ? { seq: listing.latestReport.seq, status: listing.latestReport.status, at: listing.latestReport.at } : null,
     ...(reservations.has(listing.id) ? { reservation: reservations.get(listing.id) } : {}),
@@ -655,6 +683,7 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--effort <level>', 'Reasoning effort: low | medium | high | xhigh | max (defaults to roles.worker.effort)')
     .option('--read-only', 'Run in the issue workspace with git writes blocked')
     .option('--cwd <path>', 'Working directory inside the issue workspace')
+    .option('--repo <key>', 'In a workspace with several repositories: the one to work in')
     .option('--parent <id>', 'Spawning agent or conversation (default: $OVERDECK_AGENT_ID, then $OVERDECK_CONVERSATION)')
     .option('--name <label>', 'Label shown in the Agents Directory')
     .option('--detach', 'Print the worker id and return without waiting')
@@ -667,9 +696,10 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--ignore-unpushed', 'With --machine: start even though local commits are not pushed')
     .option('--a2a <agent>', 'Send the brief to this registered external agent (pan worker a2a list) and wait for its reply')
     .option('--fresh-context', 'With --a2a: start a new conversation with the agent')
-    .option('--capability <tags>', 'Comma-separated capabilities that the agent must have, all of them (pan agents list shows them); refused when nobody has them')
+    .option('--capability <tags>', 'Comma-separated capabilities that the agent must have, all of them (pan agents list shows them); refused when nobody has them. write:<vendor> asks the one agent that may change something there')
+    .option('--account <name>', 'With --capability write:<vendor>: the account there, when the vendor has several')
     .option('--target <id>', 'Give the brief to this agent, by its id from pan agents list')
-    .option('--task-type <kind>', 'The kind of work in a word or two, such as review; a preference of the operator can depend on it')
+    .option('--task-type <kind>', 'The kind of work in a word or two, such as review; the fleet policy can say what it needs and who gets it')
     .addHelpText('after', '\nCodex workers: in the Workspace and Auto-review permission modes, a writable worker can commit when its directory is a linked git worktree (the default) or inside one. In a standalone repository those modes keep .git read-only, so the commit needs an approval or fails. Full access has no such limits. If a Codex turn ends with an error, the worker records a failed report (exit 4) and stops.')
     .action(async (options: WorkerRunOptions) => exitCli(await workerRunCommand(options, deps())));
 
@@ -695,8 +725,9 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .description('List workers with their parent, live state and newest report')
     .option('--issue <id>', 'Only this issue\'s workers')
     .option('--parent <id>', 'Only workers of this parent')
+    .option('--work <id>', 'Only workers for this work of a managed bot (mbw_...)')
     .option('--json', 'Print JSON')
-    .action(async (options: { issue?: string; parent?: string; json?: boolean }) =>
+    .action(async (options: { issue?: string; parent?: string; work?: string; json?: boolean }) =>
       exitCli(await workerListCommand(options, deps())));
 
   worker

@@ -9,7 +9,7 @@
  *
  * The log carries ids and outcomes only, never a text or a name.
  */
-import type { DelegationProvider, ToApprovePrepared } from '@overdeck/contracts';
+import type { MessageService, ToApprovePrepared } from '@overdeck/contracts';
 
 import {
   answerWithFilesKey,
@@ -42,7 +42,7 @@ export interface PreparedMessage {
   /** New for each message, and the same for every try to send it. */
   readonly id: string;
   readonly tieId: string;
-  readonly door: DelegationProvider;
+  readonly door: MessageService;
   /** What the door needs to post it, now or after a restart. */
   readonly payload: unknown;
   readonly owner: { readonly id: string; readonly name: string };

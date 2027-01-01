@@ -17,6 +17,9 @@ import { getDefaultConversationModelApi } from '../../../lib/settings-api.js';
 import { type JiraTriggerTarget, listTriggers } from '../../../lib/triggers/store.js';
 import { cachedIssueTitle } from './cached-issue-title.js';
 import { lastKnownOwnerId } from './gate-owners.js';
+import { getManagedBotChat } from '../../../lib/overdeck/managed-bot-chat-records.js';
+import { listManagedBotMessengerPeople, listManagedBotMessengers } from '../../../lib/overdeck/managed-bot-messenger-records.js';
+import { getManagedBot } from '../../../lib/overdeck/managed-bot-records.js';
 import { currentIntegrationInstalls } from './integration-installs.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { getPlanUsageSnapshot } from './plan-usage-service.js';
@@ -24,6 +27,8 @@ import { getPlanUsageSnapshot } from './plan-usage-service.js';
 /** The model that will read the message: the running one, else the default of what starts. */
 function modelOf(target: MessageTarget): string | null {
   try {
+    // A chat keeps the model it began with.
+    if (target.bot) return ((target.bot.chat ? getManagedBotChat(target.bot.chat) : null) ?? getManagedBot(target.bot.id))?.runtime.model ?? null;
     if (target.issueId !== null) {
       return getAgentState(normalizeAgentId(target.issueId))?.model ?? resolveModel('work', undefined, loadConfigSync().config);
     }
@@ -95,6 +100,7 @@ async function jiraOwnerId({ projectKey }: JiraTriggerTarget): Promise<string | 
 export async function othersCanWrite(): Promise<boolean> {
   const installs = currentIntegrationInstalls()?.peek() ?? [];
   if (installs.some(({ installer, allowlist }) => hasOther(allowlist.map(({ id }) => id), installer.id))) return true;
+  if (listManagedBotMessengers().some((messenger) => hasOther(listManagedBotMessengerPeople(messenger).map(({ id }) => id), messenger.owner?.id ?? null))) return true;
   const { rally } = loadConfigSync().config.integrations;
   if (rally.delegation && hasOther(rally.allowedUsers, lastKnownOwnerId('rally'))) return true;
   // A trigger file that cannot be read must not hide the messages that wait.

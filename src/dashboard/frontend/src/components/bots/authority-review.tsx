@@ -17,11 +17,14 @@ import { MANAGED_BOT_GRANTEE_KINDS, type ManagedBotAuthorityOverview, type Manag
 
 import { useConfirm } from '../DialogProvider';
 import formStyles from '../shared/ModalForm.module.css';
+import { AskFacts, isAsk } from './apps-ask';
+import { afterNo, StepDetails, stepName } from './apps-step';
+import { plain } from './bot-text';
+import { appWords } from './managedBotAppsApi';
+import { goToBots } from './managedBotChatsApi';
 import { addGrant, decideEffect, MANAGED_BOT_AUTHORITY_QUERY_KEY, revokeGrant, useManagedBotAuthority } from './managedBotAuthorityApi';
 
-/** Control characters except tab and newline, and every character that is invisible or changes the direction of a text. */
-const HIDDEN = /[\p{Cf}\p{Zl}\p{Zp}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u115f\u1160\u3164\uffa0]/gu;
-export const plain = (text: string): string => text.replace(HIDDEN, (char) => `\\u{${char.codePointAt(0)!.toString(16)}}`);
+export { plain };
 
 const when = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 /** A person's name can hold hidden characters as well. */
@@ -51,6 +54,10 @@ const RECEIPT_TEXT: Record<string, (who: string, bot: string, step: string) => s
   'request:stopped': (who, bot) => `The work ${who} asked ${bot} for was stopped.`,
   'grant:granted': (who, bot) => `You let ${who} ask ${bot}.`,
   'grant:revoked': (who, bot) => `You took away the access of ${who} to ${bot}.`,
+  'grant:app-added': (_who, bot, step) => `You began to connect ${step} for ${bot}.`,
+  'grant:app-connected': (_who, bot, step) => `You signed in to ${step} for ${bot}.`,
+  'grant:app-changed': (_who, bot, step) => `You changed what ${bot} reaches with ${step}.`,
+  'grant:app-removed': (_who, bot, step) => `You disconnected ${step} from ${bot}.`,
   'authorization:approved': (_who, bot, step) => `You approved ${step} for ${bot}.`,
   'authorization:denied': (_who, bot, step) => `You denied ${step} for ${bot}.`,
   'effect:waiting': (_who, bot, step) => `${bot} asked for ${step}.`,
@@ -66,12 +73,9 @@ const RECEIPT_TEXT: Record<string, (who: string, bot: string, step: string) => s
 
 function receiptText(receipt: ManagedBotReceipt, bot: string): string {
   const who = receipt.principal.kind === 'operator' ? 'You' : nameOf(receipt.principal);
-  const step = !receipt.action || receipt.action === 'other' ? 'an unknown step' : receipt.action;
+  const [, kind, access] = /^app\.(google|composio|host) (.+)$/.exec(receipt.action ?? '') ?? [];
+  const step = kind && access ? appWords(kind, access).title : !receipt.action || receipt.action === 'other' ? 'an unknown step' : receipt.action;
   return RECEIPT_TEXT[`${receipt.kind}:${receipt.outcome}`]?.(who, bot, step) ?? `${receipt.kind} ${receipt.outcome}: ${bot}`;
-}
-
-function argumentRows(args: string | null): Array<[string, string]> {
-  return Object.entries(JSON.parse(args ?? '{}') as Record<string, unknown>).map(([key, value]) => [plain(key), plain(typeof value === 'string' ? value : JSON.stringify(value, null, 2))]);
 }
 
 function accessText({ grant, principal }: ManagedBotWaitingEffect): string {
@@ -80,17 +84,14 @@ function accessText({ grant, principal }: ManagedBotWaitingEffect): string {
   return `You let them ask on ${when(grant.createdAt)}${grant.expiresAt ? `, until ${when(grant.expiresAt)}` : ''}`;
 }
 
-/** A connected tool is known by its name. Its `resource` is only the id of what was allowed (PAN-8189). */
-export const stepName = ({ effect, tool }: ManagedBotWaitingEffect): string => (tool ? `${plain(tool.operation)} of ${tool.vendor}` : effect.action);
-
 function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitingEffect; busy: boolean; onDecide: (decision: 'approve' | 'deny') => void; onRevoke: (grant: ManagedBotGrant) => void }) {
   const { effect, principal, grant, chain, tool } = entry;
   const step = stepName(entry);
   const bot = chain.at(-1)?.botName ?? effect.botId;
-  const args = argumentRows(effect.args);
+  const ask = isAsk(entry);
   const facts: Array<[string, ReactNode]> = [
     ['Step', step],
-    ['On', tool ? `account ${tool.account.slice(0, 12)}` : plain(effect.resource)],
+    ['On', tool ? `${plain(tool.operation)}, account ${tool.account.slice(0, 12)}` : plain(effect.resource)],
     ...(effect.revision === null ? [] : [['Version', plain(effect.revision)] as [string, string]]),
     ['Asked by', principal.kind === 'operator' ? 'You' : `${nameOf(principal)} (${idOf(principal)}), through ${entry.source}`],
     ['Path', [principal.kind === 'operator' ? 'You' : nameOf(principal), ...chain.map((hop) => hop.botName)].join(' → ')],
@@ -113,18 +114,11 @@ function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitin
           </div>
         ))}
       </dl>
-      {args.length > 0 && (
-        <div role="region" aria-label={`Details of ${step} for ${bot}`} tabIndex={0} className="mt-2 max-h-80 overflow-auto rounded-md border border-border bg-card p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-          {args.map(([key, value]) => (
-            <div key={key} className="mb-2 last:mb-0">
-              <p className="text-xs text-muted-foreground">{key}</p>
-              <pre className="whitespace-pre-wrap break-words font-mono text-xs text-foreground">{value}</pre>
-            </div>
-          ))}
-        </div>
-      )}
+      {ask ? <AskFacts entry={entry} /> : <StepDetails args={effect.args} tool={tool} label={`${step} for ${bot}`} />}
       <div className="mt-3 flex flex-wrap gap-2">
-        {button('Approve once', `Approve once: ${step} for ${bot}`, () => onDecide('approve'), formStyles.primaryButton)}
+        {ask
+          ? button('Set it up', `Set up ${step} for ${bot}`, () => goToBots({ bot: effect.botId, view: 'apps', ...(entry.chatId === null ? {} : { chat: entry.chatId }) }), formStyles.primaryButton)
+          : button('Approve once', `Approve once: ${step} for ${bot}`, () => onDecide('approve'), formStyles.primaryButton)}
         {button('Deny', `Deny ${step} for ${bot}`, () => onDecide('deny'))}
         {grant && button('Take away access', `Take away the access behind ${step} for ${bot}`, () => onRevoke(grant))}
       </div>
@@ -241,7 +235,7 @@ export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: b
     setBusy(false);
     if (result.ok) {
       const told = principal.kind === 'operator' ? '' : ` ${nameOf(principal)} sees only that a step was not allowed.`;
-      return settle(decision === 'deny' ? `You denied ${step}.${told}` : `You approved ${step}. ${STATUS_TEXT[result.value.status]}`);
+      return settle(decision === 'deny' ? [`You denied ${step}.${told}`, afterNo(entry)].filter(Boolean).join(' ') : `You approved ${step}. ${STATUS_TEXT[result.value.status]}`);
     }
     const { failure } = result;
     setError(failure.effect ? `${step} was not run. ${STATUS_TEXT[failure.effect.status]} If it is still needed, the bot has to ask again.` : failure.error);

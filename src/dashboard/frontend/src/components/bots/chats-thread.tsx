@@ -13,15 +13,18 @@ import { MANAGED_BOT_CHAT_MAX_FILES, MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_REQ
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { HARNESS_OPTIONS } from '../shared/ModelPicker';
 import formStyles from '../shared/ModalForm.module.css';
-import { plain, stepName } from './authority-review';
+import { AppsInChat, isAsk } from './apps-ask';
+import { stepName } from './apps-step';
+import { plain, touchable } from './bot-text';
 import { useManagedBotAuthority } from './managedBotAuthorityApi';
 import { actOnManagedBotChat, computerOf, goToBots, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
+import { STATE_WORDS, useManagedBotChatDeliveries, WHAT_WORDS } from './managedBotRoutesApi';
+import { ManagedBotWorkOfChat, WithTrackerTexts } from './work-progress';
 
 const OPEN_POLL_MS = 2000;
 const QUIET_POLL_MS = 5000;
 
-/** On the phone a finger has to hit it. */
-export const touchable = 'max-md:min-h-11';
+export { touchable };
 const BUTTON = `${formStyles.button} ${touchable}`;
 
 export interface ChatDraft {
@@ -38,6 +41,7 @@ const isOpen = ({ status }: ManagedBotChatMessage): boolean => status === 'waiti
 
 const WHY: Record<string, string> = {
   'access-revoked': 'The access to this bot was taken away.',
+  'budget-stopped': 'The budget of this bot, or the most that one request may cost, was used up. Send it again once there is budget.',
   'agent-not-supported': 'Overdeck cannot run a bot with this harness yet. Choose Claude Code for the bot.',
   'answer-refused': 'The bot answered, but you may not have the answer.',
   'author-left': 'The person who wrote it may not ask this bot any more, or is not in this chat any more.',
@@ -67,6 +71,9 @@ export function stateOf(message: ManagedBotChatMessage, open: readonly ManagedBo
         case 'host-offline': return { label: `Waiting for ${bot.hostLabel}`, why: 'It is offline. The message goes out once it is back.' };
         case 'quota': return { label: 'Waiting', why: 'The account is at its usage limit. It goes on by itself.' };
         case 'bot-unavailable': return { label: 'Waiting', why: `${bot.name} is paused. It goes on when the bot does.` };
+        case 'budget-reached': return { label: 'Waiting', why: `The budget of ${bot.name} is used up. It goes on after the reset, or when the operator raises it.` };
+        case 'budget-busy': return { label: 'Waiting', why: `${bot.name} works on as much as its budget allows at once.` };
+        case 'budget-not-enforceable': return { label: 'Waiting', why: `${bot.name} has a spending limit that Overdeck cannot keep to for this work, so nothing starts by itself.` };
         case 'too-many-jobs': return { label: 'Waiting', why: 'Too many chats with this bot are open. Close one.' };
         default: return { label: 'Queued', why: running.length > 0 ? 'It goes to the bot after this answer.' : '' };
       }
@@ -103,7 +110,7 @@ function Message({ message, open, bot, canSend, onAct }: {
       </p>
       {message.from === 'bot'
         ? <div className="mt-1 min-w-0 break-words text-sm text-foreground"><ChatMarkdown text={message.text} /></div>
-        : <div className="mt-1 whitespace-pre-wrap break-words rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground">{message.text}</div>}
+        : <div className="mt-1 whitespace-pre-wrap break-words rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground"><WithTrackerTexts text={message.text} /></div>}
       {message.files.length > 0 && (
         <ul aria-label="Files" className="mt-1 flex flex-wrap gap-x-3 text-xs">
           {message.files.map((file) => <li key={file.id} className="min-w-0 break-all"><a href={managedBotChatFileUrl(file.id)} download={file.name} className="text-primary underline-offset-2 hover:underline">{file.name}</a></li>)}
@@ -223,7 +230,7 @@ function Composer({ fieldRef, takeFocus, bot, draft, projects, sending, blocked,
  * while it is closed. They are decided where everything the decision covers is on the screen.
  */
 function WaitingApprovals({ chatId }: { chatId: string }) {
-  const waiting = (useManagedBotAuthority().data?.waiting ?? []).filter((entry) => entry.chatId === chatId);
+  const waiting = (useManagedBotAuthority().data?.waiting ?? []).filter((entry) => entry.chatId === chatId && !isAsk(entry));
   if (waiting.length === 0) return null;
   return (
     <ul aria-label="Waiting for your approval" className="border-t border-border">
@@ -231,6 +238,21 @@ function WaitingApprovals({ chatId }: { chatId: string }) {
         <li key={entry.effect.id} className="mx-auto flex max-w-2xl flex-wrap items-center gap-2 px-4 py-2 text-sm text-foreground">
           <span className="min-w-0 flex-1 basis-48 break-words">{entry.chain.at(-1)?.botName ?? 'The bot'} needs your approval: {stepName(entry)}{entry.tool ? '' : ` on ${plain(entry.effect.resource)}`}</span>
           <button type="button" className={BUTTON} aria-label={`Look at ${stepName(entry)} and decide`} onClick={() => goToBots({ view: 'approvals' })}>Look and decide</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What did not get to the thread outside that this chat belongs to (PAN-8195). Only the operator sees it, and the words and files themselves are in the chat. */
+function NotDelivered({ chatId }: { chatId: string }) {
+  const missing = (useManagedBotChatDeliveries(chatId).data?.deliveries ?? []).filter(({ state }) => state !== 'delivered');
+  if (missing.length === 0) return null;
+  return (
+    <ul aria-label="Not delivered" className="max-h-32 overflow-y-auto border-t border-border">
+      {missing.slice(0, 5).map(({ id, what, state, reason, place, at }) => (
+        <li key={id} data-testid="bot-chat-delivery" className="mx-auto max-w-2xl break-words px-4 py-2 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{WHAT_WORDS[what]} to {plain(place)}: {STATE_WORDS[state].toLowerCase()}.</span>{reason && ` ${reason}`} <time dateTime={at}>{timeOf(at)}</time>
         </li>
       ))}
     </ul>
@@ -373,6 +395,7 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
       {query.isError && !isGone && (
         <p role="alert" className="border-b border-border px-4 py-2 text-sm text-destructive">{messages.length > 0 ? 'This chat may be old.' : 'Could not load this chat.'} {query.error.message}</p>
       )}
+      {chatId !== null && <ManagedBotWorkOfChat chatId={chatId} />}
       <div
         ref={scroller}
         role="log"
@@ -389,6 +412,8 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
           {messages.map((message) => <Message key={message.id} message={message} open={open} bot={bot} canSend={!closed && blocked === null} onAct={(action) => void actOnMessage(action)} />)}
         </ol>
       </div>
+      {chatId !== null && !isHome && <NotDelivered chatId={chatId} />}
+      {chatId !== null && <AppsInChat botId={bot.id} chatId={chatId} />}
       {chatId !== null && <WaitingApprovals chatId={chatId} />}
       {closed
         ? <p className="border-t border-border px-4 py-3 text-center text-sm text-muted-foreground">This chat is closed. Its messages stay here. Open it again to go on.</p>

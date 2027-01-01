@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { DelegationTarget, DelegationTargetsResponse, RegistryPreview, RegistryView, TargetChange } from '@overdeck/contracts';
+import type { DelegationLimitChange, DelegationTarget, DelegationTargetsResponse, FleetPolicyView, RegistryPreview, RegistryView, TargetChange } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 
@@ -18,10 +18,10 @@ export class TagsError extends Error {
   }
 }
 
-export async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${DIRECTORY}${path}`, init);
+    response = await fetch(url, init);
   } catch {
     throw new TagsError(0, null, 'Overdeck could not be reached. Try again.');
   }
@@ -29,6 +29,8 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.ok && body !== null) return body;
   throw new TagsError(response.status, body?.code ?? null, body?.error ?? 'Overdeck could not do this. Try again.');
 }
+
+export const call = <T>(path: string, init?: RequestInit): Promise<T> => request<T>(`${DIRECTORY}${path}`, init);
 
 export const change = async <T>(method: 'POST' | 'DELETE', path: string, body: unknown = {}): Promise<T> =>
   call<T>(path, { method, credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });
@@ -42,9 +44,20 @@ export const useTargetHistory = (id: string, revision: number) => useQuery({
   ...POLITE, queryKey: [TARGETS_KEY, 'history', id, revision], queryFn: () => call<{ changes: TargetChange[] }>(`/targets/history?id=${encodeURIComponent(id)}`),
 });
 
+export const useLimitHistory = (id: string, revision: number) => useQuery({
+  ...POLITE, queryKey: [TARGETS_KEY, 'limit-history', id, revision], queryFn: () => call<{ changes: DelegationLimitChange[] }>(`/targets/limit/history?id=${encodeURIComponent(id)}`),
+});
+
 export const useRegistry = () => useQuery({ ...POLITE, queryKey: [TARGETS_KEY, 'registry'], queryFn: () => call<{ registry: RegistryView | null }>('/registry'), refetchInterval: 60_000 });
 
+/** The policy of a project, or of the operator. It has the key of the targets, so an edit of a tag reads it again too. */
+export const usePolicy = (project: string) => useQuery({
+  ...POLITE, queryKey: [TARGETS_KEY, 'policy', project], queryFn: () => call<FleetPolicyView>(`/policy${project ? `?projectKey=${encodeURIComponent(project)}` : ''}`), refetchInterval: 30_000,
+});
+
 export const editTarget = (body: { id: string; revision: number; tags: string[]; description: string }) => change<{ revision: number }>('POST', '/targets/edit', body);
+/** `limit: null` is the standard of its kind. */
+export const setLimit = (body: { id: string; revision: number; limit: number | null; waitMinutes: number }) => change<{ revision: number }>('POST', '/targets/limit', body);
 export const previewRegistry = (url: string) => change<RegistryPreview>('POST', '/registry/preview', { url });
 export const importRegistry = ({ url, digest, version }: RegistryPreview) => change<{ registry: RegistryView }>('POST', '/registry/import', { url, digest, version });
 export const refreshRegistry = () => change<{ registry: RegistryView }>('POST', '/registry/refresh');

@@ -1,5 +1,10 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderTable } from '../../../scripts/windows-smoke/summarize.mjs';
+import { NATIVE_ENVS, renderTable, requireStep } from '../../../scripts/windows-smoke/summarize.mjs';
 
 type Step = { id: string; status: string; command: string; exitCode: number | null; evidence: string; note: string };
 
@@ -64,5 +69,42 @@ describe('windows-smoke summarize renderTable', () => {
     expect(details).toContain('<summary>3c vault resume --no-launch · windows-pwsh · fail</summary>');
     expect(details).toContain('npm warn EBADENGINE noise\nError: spawn EINVAL | claude.cmd\nat ChildProcess');
     expect(details).not.toContain('3a vault join');
+  });
+});
+
+describe('windows-smoke summarize --require', () => {
+  const allPass = NATIVE_ENVS.map((env) => results(env, [step('1c', 'pass')]));
+
+  it('gives no line when every native leg passed the step', () => {
+    expect(requireStep(allPass, '1c')).toEqual([]);
+  });
+
+  it('names the environment and the note of a leg that failed', () => {
+    const failed = results('windows-pwsh', [step('1c', 'fail', '', 'server up, GET / -> 404')]);
+
+    expect(requireStep([failed, ...allPass.slice(1)], '1c')).toEqual(['windows-pwsh: 1c server up, GET / -> 404']);
+  });
+
+  it('gives a line for a missing results file and for a missing step', () => {
+    expect(requireStep([results('windows-pwsh', []), allPass[1]!], '1c')).toEqual([
+      'windows-pwsh: 1c missing',
+      'windows-pwsh-autocrlf-false: 1c no results file',
+    ]);
+  });
+
+  it('exits 1 with an ::error line for the failed leg, else 0 without a line', () => {
+    const script = fileURLToPath(new URL('../../../scripts/windows-smoke/summarize.mjs', import.meta.url));
+    const dir = mkdtempSync(join(tmpdir(), 'windows-smoke-require-'));
+    const write = (result: ReturnType<typeof results>) => writeFileSync(join(dir, `${result.env}.json`), JSON.stringify(result));
+    const run = () => spawnSync(process.execPath, [script, dir, '--require', '1c'], { encoding: 'utf8' });
+    try {
+      allPass.forEach(write);
+      expect(run()).toMatchObject({ status: 0, stdout: '' });
+
+      write(results('windows-gitbash', [step('1c', 'fail', '', 'no HTTP answer')]));
+      expect(run()).toMatchObject({ status: 1, stdout: '::error title=windows-smoke 1c::windows-gitbash: 1c no HTTP answer\n' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

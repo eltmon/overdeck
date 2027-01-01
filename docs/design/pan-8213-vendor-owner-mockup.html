@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- PAN-8213 WI-3: clickable mockup of "Who writes at a vendor", below the tags in "Capabilities" on the Agents page: the
+     changes that wait because their owner cannot work, who owns which account, and the form that says so. Broadsheet light
+     tokens as in pan-8206-serving-mockup.html. All data is made up. ?state=empty | error | nokeys. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendor owner mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:12px/1.6 Geist,system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:16px}section{max-width:760px;display:grid;gap:8px}h2,h3{font-weight:500;margin:0}h2{font-size:14px}h3{font-size:13px}p,blockquote{margin:0;overflow-wrap:anywhere}.muted{color:var(--muted-foreground)}.err{color:var(--destructive)}
+blockquote{border-left:2px solid var(--border);padding-left:8px;white-space:pre-wrap}label{display:grid;gap:2px;color:var(--muted-foreground)}
+select,input,button{font:inherit;color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:2px 10px;max-width:100%}
+.main{background:var(--primary);border-color:var(--primary);color:#fff}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}legend{color:var(--muted-foreground);padding:0}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--border);padding:12px 0;display:grid;gap:6px}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:end}form{display:grid;gap:8px;max-width:460px;border-top:1px solid var(--border);padding-top:12px}
+@media(max-width:640px){select,button,input{min-height:44px}}
+</style></head>
+<body><main><section aria-labelledby="h"><h2 id="h" tabindex="-1">Who writes at a vendor</h2>
+<p class="muted">One bot can be the only agent that changes something in a vendor account. No other agent here gets a key that can write there, and you approve each step of that bot.</p>
+<p role="status" id="said"></p><div id="view"></div></section></main>
+<script>
+const state=new URLSearchParams(location.search).get('state'),bots=['Ops','Docs'];
+let owned=state?[]:[{v:'GitHub',a:'acme',o:'Ops',w:1,r:0}],asks=state?[]:[{by:'agent-pan-12',v:'GitHub',a:'acme',i:'PAN-12',t:'Close issue 7, it is done.',wait:false}],mode=null,said='';
+const $=s=>document.querySelector(s),opts=b=>b.map(x=>'<option>'+x+'</option>').join(''),draw=()=>{$('#said').textContent=said;
+ if(state=='error')return $('#view').innerHTML='<p class="err" role="alert">The owners could not be loaded. <button>Try again</button></p>';
+ $('#view').innerHTML=(asks.length?'<h3>Changes that wait</h3><ul aria-label="Changes that wait">'+asks.map((q,i)=>'<li><p>'+q.by+' asks for a change at '+q.v+', account '+q.a+', for '+q.i+'. Ops is paused.</p><blockquote>'+q.t+'</blockquote><p class="muted">'+(q.wait?'You said to wait. It goes on when Ops works again, and ends in 24 hours.':'Nobody else gets it. Without a decision it ends in 24 hours.')+'</p>'
+ +(mode=='give'?'<form data-give="'+i+'"><label>New owner of the account<select id="new">'+opts(['Docs'])+'</select></label><p class="muted">Docs becomes the one that writes at GitHub, account acme, for everybody. What you approved for Ops is void.</p><div class="actions"><button class="main">Give it the account</button><button type="button" data-x="1">Back</button></div></form>':'<div class="actions">'+(q.wait?'':'<button data-wait="'+i+'">Wait for Ops</button>')+'<button data-g="1">Choose another owner</button><button data-cancel="'+i+'">Cancel the change</button></div>')+'</li>').join('')+'</ul>':'')
+ +(owned.length?'<ul aria-label="Owners">'+owned.map((o,i)=>'<li><h3>'+o.v+' <span class="muted">account '+o.a+'</span></h3><p>'+o.o+' writes there, with '+o.w+' key. '+(o.r?'The others read with a key of their own.':'There is no key that can only read, so nobody else can look anything up there.')+'</p>'+(mode=='move'?'<form data-move="'+i+'"><label>New owner<select id="to">'+opts(bots.filter(b=>b!=o.o))+'</select></label><div class="actions"><button class="main">Transfer</button><button type="button" data-x="1">Back</button></div></form>':'<div class="actions"><button data-m="1">Transfer</button><button data-free="'+i+'">End the rule</button></div>')+'</li>').join('')+'</ul>':'<p class="muted">No vendor has an owner, so the keys of a project go to all its agents.</p>')
+ +(state=='nokeys'?'<p>No project has a connected server with a key. Connect one first.</p>':mode=='add'?'<form data-add="1"><label>Vendor<select id="ven"><option>GitHub</option><option>Linear</option></select></label><label>Account there<input id="acc" required placeholder="acme"></label><label>The one bot that writes there<select id="bot">'+opts(bots)+'</select></label><fieldset><legend>Connected servers with a key for it</legend><label>github in overdeck<select><option>Can write</option><option>Can only read</option><option>Another account</option></select></label></fieldset><p>While a vendor has an owner, Overdeck starts only workers that it can keep from the key: Claude Code with agent isolation on (Settings → Agent isolation).</p><div class="actions"><button class="main">Make it the owner</button><button type="button" data-x="1">Cancel</button></div></form>':'<div class="actions"><button data-a="1">Choose an owner</button></div>')};
+document.addEventListener('submit',e=>{e.preventDefault();const d=e.target.dataset;if(d.add){owned.push({v:$('#ven').value,a:$('#acc').value,o:$('#bot').value,w:1,r:0});said=$('#bot').value+' is the only one that writes there now.'}if(d.move){owned[d.move].o=$('#to').value;said='The account has a new owner.'}if(d.give){owned[0].o=$('#new').value;asks.splice(d.give,1);said='Docs has the account and the change.'}mode=null;draw()});
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.a){mode='add';draw();$('#ven').focus()}if(d.m){mode='move';draw();$('#to').focus()}if(d.g){mode='give';draw();$('#new').focus()}if(d.x){mode=null;draw()}if(d.wait){asks[d.wait].wait=true;said='It waits for Ops.';draw()}if(d.cancel&&confirm('Cancel this change?')){asks.splice(d.cancel,1);said='The change is canceled.';draw()}if(d.free&&confirm('End the rule? All agents get the keys of their projects again.')){owned.splice(d.free,1);said='Nobody owns it any more.';draw()}});
+draw();
+</script></body></html>

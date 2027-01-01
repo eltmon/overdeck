@@ -84,6 +84,8 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
       <div className="flex flex-wrap gap-2">
         {mayManage && bot.status !== 'archived' && button('Chat with', () => goToBots({ bot: bot.id }))}
         {button('Memory and tools', () => goToBots({ bot: bot.id, view: 'memory' }), `Memory and tools of ${bot.name}`)}
+        {mayManage && button('Budget and upkeep', () => goToBots({ bot: bot.id, view: 'upkeep' }), `Budget and upkeep of ${bot.name}`)}
+        {mayManage && bot.status !== 'archived' && button('People and other bots', () => goToBots({ bot: bot.id, view: 'people' }), `People and other bots of ${bot.name}`)}
         {mayManage && (bot.status === 'archived' ? button('Restore', () => onAction('restore')) : (
             <>
               {button('Edit', onEdit)}

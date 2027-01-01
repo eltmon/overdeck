@@ -17,7 +17,7 @@ import type { BrowserDownloadInput, BrowserDownloadResult } from '@overdeck/cont
 import type { Download } from 'playwright-core';
 
 import { click } from './agent-actions.js';
-import { capTimeout } from './agent-browser.js';
+import { capTimeout, ownedVendorError } from './agent-browser.js';
 import type { BrowserCaller } from './agent-caller.js';
 import { denyForeignData, resolveAgentWritePath, type ObserveRuntime } from './agent-observe-runtime.js';
 import { BrowserAgentError } from './agent-refs.js';
@@ -85,5 +85,8 @@ export async function download(
   }
   const entry = await awaitTabDownload(tabId, downloadId!, remaining());
   if (!entry) throw new BrowserAgentError('bad_request', `No download ${downloadId} on this tab.`);
+  // PAN-8213: a click on another site can download from a vendor with one writer, with the operator's sign-in.
+  const owned = caller.kind === 'agent' ? ownedVendorError(entry.item.url) : null;
+  if (owned) throw owned;
   return answer(caller, entry, copyTo);
 }

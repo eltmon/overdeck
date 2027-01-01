@@ -173,6 +173,44 @@ describe('the messages of one delivery (D-4)', () => {
 });
 
 describe('keepMessageForStart', () => {
+  it('stores a message that is sent again under its id only once (PAN-8248)', () => {
+    create();
+    const woken: string[] = [];
+    const stop = kept.onKeptStartWake((name) => woken.push(name));
+    const stored = kept.keepMessageForStart(NAME, 'second', 'id-1');
+    expect(kept.keepMessageForStart(NAME, 'second', 'id-1')).toEqual(stored);
+    stop();
+    expect(woken).toEqual([NAME]);
+    expect(rows().map(([text]) => text)).toEqual(['first', 'second']);
+  });
+
+  it('answers with the stored message also after the conversation started (PAN-8248)', () => {
+    create('');
+    kept.keepMessageForStart(NAME, 'only', 'id-1');
+    const token = kept.beginStartAttempt(NAME)!;
+    kept.claimKeptMessages(NAME, token);
+    kept.finishStart(NAME, token);
+    expect(kept.keepMessageForStart(NAME, 'only', 'id-1')).toMatchObject({ status: 'kept', message: { text: 'only', status: 'delivered' } });
+    expect(kept.keepMessageForStart(NAME, 'only', 'id-2')).toEqual({ status: 'not-waiting' });
+    expect(rows()).toEqual([['only', 'delivered', 'start']]);
+  });
+
+  it('starts no new try of a failed conversation for a message that it has (PAN-8248)', () => {
+    create();
+    kept.keepMessageForStart(NAME, 'second', 'id-1');
+    kept.failStart(NAME, kept.beginStartAttempt(NAME)!, 'x');
+    expect(kept.keepMessageForStart(NAME, 'second', 'id-1')).toMatchObject({ status: 'kept' });
+    expect(state()).toBe('failed');
+  });
+
+  it('keeps the same text twice when it was sent twice, with other ids or without one (PAN-8248)', () => {
+    create();
+    for (const id of ['id-1', 'id-2', undefined, undefined]) kept.keepMessageForStart(NAME, 'go on', id);
+    expect(rows().map(([text]) => text)).toEqual(['first', 'go on', 'go on', 'go on', 'go on']);
+    create('other', 'plain');
+    expect(kept.keepMessageForStart('plain', 'go on', 'id-1')).toMatchObject({ status: 'kept', message: { conversationName: 'plain' } });
+  });
+
   it('refuses bad text, a full queue and a conversation that does not wait', () => {
     create('');
     expect(kept.keepMessageForStart(NAME, ' ')).toMatchObject({ status: 'invalid', code: 'empty' });

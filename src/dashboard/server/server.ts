@@ -1,5 +1,5 @@
 import type { Server as NodeServer } from 'node:http';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { jsonResponse } from "./http-helpers.js";
 /**
  * Dashboard HTTP server — Effect-based with dual-runtime support (PAN-428 B5)
@@ -74,6 +74,7 @@ import { parkedRouteLayer } from './routes/parked.js'
 import { velocityRouteLayer } from './routes/velocity.js'
 import { agentsRouteLayer } from './routes/agents.js'
 import { agentDirectoryRouteLayer } from './routes/agent-directory.js'
+import { playbooksRouteLayer } from './routes/playbooks.js'
 import { agentServingRouteLayer } from './routes/agent-serving.js'
 import { workersRegisterRouteLayer } from './routes/workers-register.js'
 import { workersRouteLayer } from './routes/workers.js'
@@ -126,6 +127,7 @@ import { fleetProjectsRouteLayer } from './routes/fleet-projects.js'
 import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
 import { keepFirstPageFiles, keptFileResponse, staticFileResponse } from './static-file.js'
+import { staticRootOf } from './static-root.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
 import { pageStatusRouteLayer } from './routes/page-status.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
@@ -413,21 +415,9 @@ const healthRouteLayer = HttpRouter.add(
 
 // ─── Static file route ────────────────────────────────────────────────────────
 
-/**
- * Resolve static directory: OVERDECK_FRONTEND_DIR env var or default
- * When running from source (Bun): import.meta.dir = src/dashboard/server → ../../.. = project root
- * When running from bundle (Node): import.meta.url = dist/dashboard/server.js → ../.. = project root
- * Fallback: CWD (works if started from project root)
- */
+/** The static files: OVERDECK_FRONTEND_DIR (read on each call), else dist/dashboard/public. */
 function resolveStaticRoot(): string {
-  const selfUrl = new URL(import.meta.url);
-  const selfPath = selfUrl.protocol === 'file:' ? dirname(selfUrl.pathname) : process.cwd();
-  // Detect if we're in dist/ (bundled) or src/ (source)
-  const inDist = selfPath.includes('/dist/');
-  const projectRoot = inDist
-    ? resolve(selfPath, '..', '..')  // dist/dashboard/ → project root
-    : resolve(selfPath, '..', '..', '..'); // src/dashboard/server/ → project root
-  return resolve(process.env['OVERDECK_FRONTEND_DIR'] ?? resolve(projectRoot, 'dist', 'dashboard', 'public'));
+  return resolve(process.env['OVERDECK_FRONTEND_DIR'] ?? staticRootOf(import.meta.url));
 }
 
 const staticRouteLayer = HttpRouter.add(
@@ -549,6 +539,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   velocityRouteLayer,
   agentsRouteLayer,
   agentDirectoryRouteLayer,
+  playbooksRouteLayer,
   agentServingRouteLayer, // PAN-8206
   workersRegisterRouteLayer,
   workersRouteLayer,

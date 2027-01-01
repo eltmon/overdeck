@@ -4,7 +4,7 @@
  * They belong to the chat, so they stay when the conversation behind it is replaced. A bot never reads this folder
  * (`OVERDECK_HOME_SECRET_ENTRIES`): when a message goes to its session, the files are copied into the attachment folder of
  * that session, the one folder with files of people that it may read. The checks and limits are the composer's. A
- * file that nobody sends within a day is deleted. Nothing here opens, runs or logs a file.
+ * file that nobody sends within a day is deleted, unless it still waits to go to a thread (`routes-reply.ts`). Nothing here opens, runs or logs a file.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -12,7 +12,8 @@ import { join } from 'node:path';
 
 import { MANAGED_BOT_CHAT_FILE_NAME_MAX, type ManagedBotChatFile, type ManagedBotPrincipal } from '@overdeck/contracts';
 
-import { dropLooseManagedBotChatFiles, getManagedBotChatFile, insertManagedBotChatFile } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { dropLooseManagedBotChatFiles, dropManagedBotChatFile, getManagedBotChatFile, insertManagedBotChatFile } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { listOpenManagedBotRouteFiles } from '../../../../lib/overdeck/managed-bot-route-deliveries.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 
 const LOOSE_KEPT_MS = 24 * 3_600_000;
@@ -40,12 +41,18 @@ export async function keepManagedBotChatFile(chatId: string, owner: Pick<Managed
   const refused = validateUploadPayload(name, type || 'application/octet-stream', bytes);
   if (refused) return { error: refused.error };
 
-  for (const loose of dropLooseManagedBotChatFiles(nowMs - LOOSE_KEPT_MS)) await rm(pathOf(loose.chatId, loose.id), { force: true }).catch(() => undefined);
+  for (const loose of dropLooseManagedBotChatFiles(nowMs - LOOSE_KEPT_MS, listOpenManagedBotRouteFiles())) await rm(pathOf(loose.chatId, loose.id), { force: true }).catch(() => undefined);
   const file = { id: `mbf_${randomBytes(16).toString('hex')}`, name, size: bytes.length };
   await mkdir(join(getOverdeckHome(), 'managed-bot-files', chatId), { recursive: true, mode: 0o700 });
   await writeFile(pathOf(chatId, file.id), bytes, { mode: 0o600 });
   insertManagedBotChatFile({ ...file, chatId, type: type || 'application/octet-stream' }, owner, nowMs);
   return { file };
+}
+
+/** Deletes a file that is in no message. */
+export async function forgetManagedBotChatFile(id: string): Promise<void> {
+  const file = getManagedBotChatFile(id);
+  if (file && dropManagedBotChatFile(id)) await rm(pathOf(file.chatId, id), { force: true });
 }
 
 export async function readManagedBotChatFile(id: string): Promise<{ name: string; type: string; bytes: Buffer } | null> {

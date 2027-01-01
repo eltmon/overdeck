@@ -1,0 +1,135 @@
+{
+  "version": "1",
+  "issueId": "PAN-8405",
+  "created": "2027-01-01T10:01:35.384Z",
+  "updated": "2027-01-01T10:10:52.195Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "disconnect-purges": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8405",
+      "claimedAt": "2027-01-01T10:01:35.384Z",
+      "doneAt": "2027-01-01T10:04:22.237Z"
+    },
+    "disconnect-purges.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:04:22.237Z"
+    },
+    "disconnect-purges.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:04:22.237Z"
+    },
+    "disconnect-purges.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:04:22.237Z"
+    },
+    "disconnect-purges.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:04:22.237Z"
+    },
+    "disconnect-purges.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:04:22.237Z"
+    },
+    "posts-keep-connection": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8405",
+      "claimedAt": "2027-01-01T10:04:31.186Z",
+      "doneAt": "2027-01-01T10:07:47.206Z"
+    },
+    "posts-keep-connection.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:07:47.206Z"
+    },
+    "posts-keep-connection.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:07:47.206Z"
+    },
+    "posts-keep-connection.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:07:47.206Z"
+    },
+    "posts-keep-connection.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:07:47.206Z"
+    },
+    "messages-on-the-mac": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8405",
+      "claimedAt": "2027-01-01T10:07:47.721Z",
+      "doneAt": "2027-01-01T10:09:32.094Z"
+    },
+    "lark-groups-threads": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8405",
+      "claimedAt": "2027-01-01T10:08:57.863Z",
+      "doneAt": "2027-01-01T10:09:33.107Z"
+    },
+    "messages-on-the-mac.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:32.094Z"
+    },
+    "messages-on-the-mac.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:32.094Z"
+    },
+    "messages-on-the-mac.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:32.094Z"
+    },
+    "messages-on-the-mac.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:32.094Z"
+    },
+    "messages-on-the-mac.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:32.094Z"
+    },
+    "lark-groups-threads.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:33.107Z"
+    },
+    "lark-groups-threads.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:33.107Z"
+    },
+    "lark-groups-threads.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:33.107Z"
+    },
+    "lark-groups-threads.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:09:33.107Z"
+    },
+    "checked-account-texts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8405",
+      "claimedAt": "2027-01-01T10:09:33.837Z",
+      "doneAt": "2027-01-01T10:10:52.195Z"
+    },
+    "checked-account-texts.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:10:52.195Z"
+    },
+    "checked-account-texts.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:10:52.195Z"
+    },
+    "checked-account-texts.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:10:52.195Z"
+    },
+    "checked-account-texts.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:10:52.195Z"
+    },
+    "checked-account-texts.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T10:10:52.195Z"
+    }
+  }
+}

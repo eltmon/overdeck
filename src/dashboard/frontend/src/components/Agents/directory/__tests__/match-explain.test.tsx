@@ -22,7 +22,7 @@ const record = (more: Partial<DelegationLogRecord> = {}, decided: DelegationMatc
     kind: 'matched', rule: 'required-capabilities', ruleVersion: 2, override: null, routeRef: null, match: decided,
     candidates: decided ? [{ id: 'a2a/phone', label: 'phone', reason: null }, { id: 'here/role:worker', label: 'worker', reason: 'It lacks mobile-qa.' }] : [],
   },
-  playbook: null, workerId: 'agent-pan-1-worker-1', summary: 'Look at the app.', hasText: false, state: 'running', queuePosition: null, outcome: null, reason: null, decisions: [], attempts: 1,
+  playbook: null, workerId: 'agent-pan-1-worker-1', summary: 'Look at the app.', hasText: false, state: 'running', queue: null, outcome: null, reason: null, decisions: [], attempts: 1,
   requestedAt: new Date().toISOString(), startedAt: new Date().toISOString(), endedAt: null, durationMs: null,
   usage: { tokens: null, costUsd: null, basis: 'unknown', callerModelUsd: null }, ...more,
 });
@@ -50,6 +50,7 @@ beforeEach(() => {
     asked.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (refuse === 'offline') throw new TypeError('Failed to fetch');
     if (refuse !== null) return Response.json({ error: 'phone and worker are private.' }, { status: refuse });
+    if (url.pathname === '/api/playbooks/runs') return Response.json({ runs: [], mayDecide: false });
     if (url.pathname.endsWith('/allow')) return allowAnswer();
     if (url.pathname.endsWith('/summary')) return Response.json({ truncated: false, overall: { total: 0 }, pairs: [], capabilities: [], callers: [], projects: [] });
     // The list is empty, as it is when the delegation is older than the chosen time.
@@ -87,11 +88,24 @@ describe('explain.ac1: the target, the tags and the decision itself', () => {
     expect(await screen.findByRole('heading', { name: 'The delegation you opened' })).toBeInTheDocument();
     expect(fact('Chosen by')).toBe('Matched on mobile-qa, screenshots');
     expect(fact('Why')).toBe('It has mobile-qa, screenshots, and no other agent that has this can take the work.');
-    expect(fact('Rule')).toBe('only-match, version 1. Preferences version 4');
+    expect(fact('Rule')).toBe('only-match, version 1. Fleet policy version 4');
     expect(fact('Passed over')).toBe('worker: It lacks mobile-qa.');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText('The delegation you opened')).toBeNull();
     expect(window.location.search).toBe('?view=log');
+  });
+
+  it('says which version of the fleet policy and which house rules went along, and nothing when none did', async () => {
+    const base = record();
+    kept = { ...base, selection: { ...base.selection, policy: { revision: 4, route: 'phone-test', rules: ['read-only', 'billing'] } } };
+    show(<ViewLog />);
+    await screen.findByRole('heading', { name: 'The delegation you opened' });
+    expect(fact('Fleet policy')).toBe('Version 4, the route phone-test. House rules: read-only, billing');
+    cleanup();
+    kept = base;
+    show(<ViewLog />);
+    await screen.findByRole('heading', { name: 'The delegation you opened' });
+    expect(screen.queryByText('Fleet policy', { selector: 'dt' })).toBeNull();
   });
 
   it('is gone from a conversation an hour after the end, and was never there without a delegation', async () => {

@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- PAN-8209 WI-3: clickable mockup of "Policy" on the Agents page: who gets which kind of work, the house rules that go along,
+     and what is wrong in the file. Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet policy mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--border)}header b{font-weight:500;flex:1}
+main{max-width:1100px;margin:auto;padding:16px}h2{font-size:14px;font-weight:500;margin:28px 0 4px}p{margin:4px 0}.muted{color:var(--muted-foreground)}.err{color:var(--destructive)}
+label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted-foreground)}.filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}.filters label:first-child,.filters label:nth-child(2){width:180px}
+.check{flex-direction:row;align-items:center;gap:8px;min-height:32px;color:var(--foreground)}
+select,input:not([type=checkbox]),textarea,button{font:inherit;color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:2px 10px;max-width:100%}
+textarea{width:100%;min-height:64px}.form{display:grid;gap:8px;max-width:620px;margin:8px 0}.main{background:var(--primary);border-color:var(--primary);color:#fff}.link{border:0;background:none;color:var(--primary);padding:0 8px 0 0}
+a{color:var(--primary)}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}main>div>ul>li{border-top:1px solid var(--border);padding:8px 0}.row{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:4px 16px}
+.open{border:0;padding:4px 0;text-align:left;background:none;cursor:pointer;overflow-wrap:anywhere}.tags{display:flex;flex-wrap:wrap;gap:4px}.tag{border:1px solid var(--border);border-radius:var(--radius);padding:0 6px;font-size:12px}
+dl{display:grid;grid-template-columns:110px 1fr;gap:2px 12px;margin:8px 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:640px){.filters label{width:calc(50% - 6px)!important}.filters .check{width:100%!important}.row{grid-template-columns:1fr}select,button,input:not([type=checkbox]),.check{min-height:44px}}
+table{width:100%;border-collapse:collapse}th{font-weight:400;text-align:left;color:var(--muted-foreground);font-size:12px}td{border-top:1px solid var(--border);padding:8px 16px 8px 0;vertical-align:top;overflow-wrap:anywhere}td:last-child{padding-right:0}
+@media(max-width:640px){thead{position:absolute;clip-path:inset(50%)}tr{display:block;border-top:1px solid var(--border);padding:8px 0}td{display:grid;grid-template-columns:120px 1fr;border:0;padding:2px 0}td:first-child{display:block;font-weight:500}td[data-l]::before{content:attr(data-l);color:var(--muted-foreground)}}
+</style></head>
+<body>
+<header><b>Agents</b><a href="#">Capabilities</a><a href="#" aria-current="page">Policy</a></header>
+<main><div class="filters"><label>Policy of<select id="scope"><option value="op">The operator</option><option value="shop">Shop</option></select></label>
+<label>Case<select id="case"><option value="ok">Valid</option><option value="route">Error in one route</option><option value="all">Error in the whole file</option><option value="none">No file</option><option value="agent">Read by an agent</option><option value="offline">Offline</option></select></label></div>
+<div id="view"></div></main>
+<script>
+const $=q=>document.querySelector(q);let version=4;
+const row=(t,r,s,f)=>'<tr><td>'+t+'</td><td data-l="Required tags">'+r+'</td><td data-l="Specialist">'+s+'</td><td data-l="Fallback">'+f+'</td></tr>';
+function draw(){const c=$('#case').value,shop=$('#scope').value=='shop',R=c=='agent'?'<span class="muted">Restricted</span>':0;
+ if(c=='offline')return $('#view').innerHTML='<p role="alert">The policy could not be loaded. <button class="link" id="again">Try again</button></p>';
+ if(c=='none')return $('#view').innerHTML='<p>There is no policy yet, so no kind of work has a preferred agent. The standard house rules go along with every task.</p><p class="muted">The file would be ~/.overdeck/context/fleet.yaml</p>'+rules(0);
+ const bad=c=='route'||c=='all';
+ $('#view').innerHTML='<p>'+(c=='all'?'<span class="err" role="alert">The policy has an error, so no delegation starts.</span> Below is version 3, the last valid one.':c=='route'?'<span class="err" role="alert">The policy has an error. Work of a blocked kind does not start.</span>':'Version '+(version+(shop?1:0))+'. It counts for the next delegation.')+'</p>'
+ +(bad?'<h2>To correct</h2><ul><li>No agent has the tag "holograms".<br><span class="muted">~/.overdeck/context/fleet.yaml:4:16</span></li></ul>':'')
+ +'<h2>Who gets which work</h2><table><thead><tr><th>Kind of work</th><th>Required tags</th><th>Preferred specialist</th><th>Fallback</th></tr></thead><tbody>'
+ +row('review'+(bad?' <span class="err">Blocked</span>':''),'code-review',R||(shop?'gw.example/second-eye':'gw.example/reviewer'),'worker')+row('phone test','mobile-qa, screenshots',R||'gw.example/phone','Nobody')+'</tbody></table>'
+ +'<p class="muted">Overdeck chooses again when the work starts, and passes over an agent that it cannot reach.</p><h2>Writes to a vendor</h2><p>No vendor has an owner.</p><h2>In no route</h2><p>'+(R||'gw.example/writer')+'</p>'+rules(shop)}
+const rules=s=>'<h2>House rules</h2><ul><li>Work read-only, unless the task itself asks for a change.<br><span class="muted">Standard</span></li><li>Only the operator approves.<br><span class="muted">Standard</span></li>'+(s?'<li>Do not change the billing service.<br><span class="muted">From the project, not for external agents</span></li>':'')+'</ul>';
+document.addEventListener('change',draw);document.addEventListener('click',e=>{if(e.target.id=='again'){$('#case').value='ok';draw()}});draw();
+</script></body></html>

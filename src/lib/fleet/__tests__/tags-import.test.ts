@@ -81,7 +81,7 @@ describe('import.ac1: an import is repeatable and owns only its tags', () => {
   it('keeps manual tags, and takes away only what the registry had brought', async () => {
     catalogTags.edit(OWNER, QA, 0, { tags: ['screenshots', 'mine'] });
     await approve();
-    const tags = () => catalogTags.list([QA], () => ({ visible: true, denied: null }))[0]!.tags;
+    const tags = () => catalogTags.list([QA], () => ({ visible: true, denied: null }), new Map())[0]!.tags;
     expect(tags()).toEqual([{ tag: 'mine', origins: ['operator'] }, { tag: 'mobile-qa', origins: ['registry'] }, { tag: 'screenshots', origins: ['operator', 'registry'] }]);
 
     serve([{ name: 'Phone QA', capabilities: [] }]);
@@ -188,10 +188,12 @@ describe('the look each hour', () => {
     await approve();
     requests = [];
     respond = () => new Response(null, { status: 304 });
-    const stop = startRegistryRefresh(deps);
+    const looked = vi.fn(async () => {});
+    const stop = startRegistryRefresh(deps, looked);
     await vi.advanceTimersByTimeAsync(REGISTRY_REFRESH_MS + 60_000);
     expect(requests.map(({ headers }) => (headers as Record<string, string>)['if-none-match'])).toEqual(['"v1"']);
     expect(importTags.view()).toMatchObject({ revision: 1, problem: null });
+    expect(looked).toHaveBeenCalledTimes(1);
 
     respond = () => new Response(null, { status: 500 });
     const waits: number[] = [];

@@ -118,8 +118,8 @@ export function managedBotCallerOf(credential: DashboardCredential | null, deps:
   return job === null ? null : caller;
 }
 
-/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), and what its harness reports about its own turns. */
-const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|[^/]+\/(?:requests|items))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
+/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), the work of its chat (PAN-8191), its rules (PAN-8192), what it asks other bots (PAN-8198), and what its harness reports about its own turns. */
+const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+|work|rules|rules\/[^/]+|handoffs|handoffs\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|handoffs|handoffs\/[^/]+\/cancel|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|rules\/[^/]+\/change|[^/]+\/(?:requests|items|rules|rules\/preview))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
 
 function managedBotMayCall(caller: IsolatedCaller, method: string, lower: string): boolean {
   if (MANAGED_BOT_CALLS.test(`${method} ${lower}`)) return true;
@@ -310,6 +310,8 @@ const ISSUE_MEMBERS_PATH = /^\/api\/issues\/[^/]+\/members\/?$/;
 /** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking widens an isolated conversation's
  * own-issue reach, so the write is fenced for every target, the caller itself included. */
 const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
+/** PAN-8192: a rule starts agents later. Of the isolated agents, only the session of a managed bot writes one, and `managedBotMayCall` judges that before. */
+const BOT_RULE_PATH = /^\/api\/managed-bots\/(?:rules\/[^/]+\/change|[^/]+\/rules(?:\/preview)?)\/?$/;
 /**
  * Cross-conversation read feeds (PAN-6231): each returns content or needs-you text drawn from
  * every conversation, so it cannot be scoped by a path segment. An isolated agent has no need to
@@ -374,9 +376,12 @@ const ORDER_GET_PATH = /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/;
 // text of an issue or pull request (`pan review discussion`).
 const GITHUB_STATE_GET_PATH = /^\/api\/github\/(pull-requests\/(by-issue\/[^/]+|[^/]+\/[^/]+\/\d+(\/wait)?)|discussions\/[^/]+\/[^/]+\/\d+|ci\/[^/]+\/[^/]+(\/wait)?)$/;
 
+// PAN-8214: the playbooks for its own issue, and the runs that it asked for itself. The service judges both by the token.
+const PLAYBOOK_GET_PATH = /^\/api\/playbooks(\/runs(\/[^/]+(\/wait)?)?)?$/;
+
 function isolatedGetAllowed(lower: string, lowerNoSlash: string): boolean {
   if (ISOLATED_GET_ALLOWLIST_EXACT.has(lower) || ISOLATED_GET_ALLOWLIST_EXACT.has(lowerNoSlash)) return true;
-  if (ORDER_GET_PATH.test(lower) || GITHUB_STATE_GET_PATH.test(lower)) return true;
+  if (ORDER_GET_PATH.test(lower) || GITHUB_STATE_GET_PATH.test(lower) || PLAYBOOK_GET_PATH.test(lower)) return true;
   return ISOLATED_GET_ALLOWLIST_PREFIXES.some((prefix) => lower === prefix.slice(0, -1) || lower.startsWith(prefix));
 }
 
@@ -402,6 +407,7 @@ export function isolatedAgentFence(
   if (FENCED_READ_FEEDS.has(lower) || FENCED_READ_FEEDS.has(lowerNoSlash)) return ISOLATED_FENCED;
   // PAN-6985: linking a conversation to a ticket is fenced for every target, the caller included.
   if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_ISSUE_LINK_PATH.test(lower)) return ISOLATED_FENCED;
+  if (method !== 'GET' && method !== 'HEAD' && BOT_RULE_PATH.test(lower)) return ISOLATED_FENCED;
 
   // PAN-6231: a read of a specific conversation is held to the caller's own targets, like a write
   // is, so it cannot read another conversation by any spelling the handlers resolve (a stored

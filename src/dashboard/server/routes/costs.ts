@@ -12,6 +12,7 @@ import { jsonResponse } from "../http-helpers.js";
  *   POST /api/costs/sync-wal
  *   POST /api/costs/reconcile
  *   GET  /api/costs/rolling
+ *   GET  /api/costs/managed-bots
  */
 
 import { Data, Effect, Layer, Option } from 'effect';
@@ -30,6 +31,7 @@ import { syncWalFromAllProjects } from '../../../lib/costs/sync-wal.js';
 import { readComputeCostSnapshot } from '../../../lib/costs/compute-cost.js';
 import { buildCostSummary } from '../services/cost-summary.js';
 import { createListDelta, LIST_MARK_HEADER } from '../services/list-delta.js';
+import { managedBotCosts } from '../services/managed-bots/upkeep-limits.js';
 import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, type HeaderMap } from './origin-validation.js';
 // PAN-1938: overdeck read door — CostResolver replaces direct DB calls for read endpoints.
@@ -336,6 +338,15 @@ const getCostsRollingRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: GET /api/costs/managed-bots ──────────────────────────────────────
+// PAN-8193: what the managed bots spent this month, by bot, job, requester, computer, source and kind of turn.
+
+const getCostsManagedBotsRoute = HttpRouter.add(
+  'GET',
+  '/api/costs/managed-bots',
+  httpHandler(Effect.sync(() => jsonResponse(managedBotCosts(Date.now())))),
+);
+
 // ─── Compose all routes into a single Layer ───────────────────────────────────
 
 export const costsRouteLayer = Layer.mergeAll(
@@ -349,6 +360,7 @@ export const costsRouteLayer = Layer.mergeAll(
   getCostsExperimentsRoute,
   getCostsComputeRoute,
   getCostsRollingRoute,
+  getCostsManagedBotsRoute,
 );
 
 export default costsRouteLayer;

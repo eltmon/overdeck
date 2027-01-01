@@ -38,6 +38,7 @@ import { resolveAgentTranscriptCandidate } from '../../../lib/agents/transcript-
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { listClientAgents } from '../../../lib/fleet/client-register.js';
 import { type A2aAgent, credentialHeaders } from '../../../lib/fleet/client-transport.js';
+import { a2aQueueTarget, type QueueTarget } from '../../../lib/fleet/queue-admit.js';
 import type { TargetCandidate } from '../../../lib/fleet/tags-catalog.js';
 import type { TranscriptCandidate, TranscriptCandidateKind } from '../../../lib/session-history.js';
 
@@ -142,6 +143,11 @@ export async function listExternalCandidates(
   );
 }
 
+/** A target with the line that its work stands in, when this computer keeps its limit (PAN-8212). */
+export interface WorkTarget extends TargetCandidate {
+  queue?: QueueTarget;
+}
+
 export const SPECIALIST_LOST_MS = 10 * 60_000;
 const DID_NOT_REACH: ReadonlySet<unknown> = new Set(['not-delivered', 'unknown-delivery', 'lost']);
 
@@ -164,18 +170,18 @@ const defaultSpecialistSources: SpecialistSources = {
   checkKey: (agent) => credentialHeaders(agent.endpoint, agent),
 };
 
-export async function listRegisteredSpecialists(ownerId: string, now: number, sources: SpecialistSources = defaultSpecialistSources): Promise<TargetCandidate[]> {
+export async function listRegisteredSpecialists(ownerId: string, now: number, sources: SpecialistSources = defaultSpecialistSources): Promise<WorkTarget[]> {
   const agents = await sources.listAgents();
   if (agents.length === 0) return [];
   const runs = (await sources.listRuns()).map(({ standIn }) => standIn);
-  return Promise.all(agents.map(async (agent): Promise<TargetCandidate> => {
+  return Promise.all(agents.map(async (agent): Promise<WorkTarget> => {
     const newest = runs.filter(({ a2a }) => a2a?.agentId === agent.id && a2a.registeredAt === agent.registeredAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const host = agent.id.split('/')[0]!;
     const hasKey = await sources.checkKey(agent).then(() => true, () => false);
     return {
       id: `a2a/${agent.id}`, kind: 'a2a', hostId: host, hostLabel: host, name: agent.id, aliases: [], ownerId, description: null,
       reachability: !hasKey || gotLost(newest, now) ? 'unreachable' : 'reachable',
-      closed: hasKey ? null : 'The key of its gateway is missing or was changed. The operator must store it again.',
+      closed: hasKey ? null : 'The key of its gateway is missing or was changed. The operator must store it again.', queue: a2aQueueTarget(agent),
     };
   }));
 }

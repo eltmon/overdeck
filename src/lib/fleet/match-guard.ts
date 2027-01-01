@@ -50,7 +50,7 @@ export interface GuardedChoice extends Omit<MatchChoice, 'rule'> {
 }
 
 export type GuardResult =
-  | { readonly ok: true; readonly choice: GuardedChoice; /** Throws `MatchRefusedError`. */ readonly confirm: () => Promise<void> }
+  | { readonly ok: true; readonly choice: GuardedChoice; /** Throws `MatchRefusedError`. */ readonly confirm: () => Promise<void>; readonly again: MatchAgain }
   | { readonly ok: false; readonly refusal: MatchRefusal };
 
 export interface GuardedRequest {
@@ -61,6 +61,15 @@ export interface GuardedRequest {
   readonly seenBy: string | null;
   /** Who asks and every input that changes the work, for the digest. Nothing of it is kept. */
   readonly job: Readonly<Record<string, unknown>>;
+}
+
+/** The chosen match as plain data, for a job that waits for a place at its target (PAN-8212) and is matched again when its turn comes. */
+export interface MatchAgain {
+  readonly tags: readonly string[];
+  readonly taskType: string | null;
+  readonly targetId: string;
+  /** The digest that an exception of the operator is for. */
+  readonly job: string;
 }
 
 export interface GuardDeps {
@@ -184,19 +193,24 @@ export async function guardMatch(request: GuardedRequest, deps: GuardDeps): Prom
     };
   }
 
-  const { target } = choice;
   record(request, choice);
+  const again: MatchAgain = { tags: request.match.tags, taskType: request.match.taskType ?? null, targetId: choice.target.id, job };
   return {
     ok: true,
     choice,
-    async confirm() {
-      const again = resolveMatch({ ...request.match, targetId: target.id }, await deps.targets(), policy());
-      if (again.ok) return;
-      const covered = again.code === 'capability-mismatch' && exceptionFor(job, again, now()) !== null
-        && database().prepare('UPDATE match_exceptions SET used_at = ? WHERE job = ? AND used_at IS NULL AND approved_at > ?').run(now(), job, now() - EXCEPTION_MS).changes > 0;
-      if (!covered) throw new MatchRefusedError(again.code, `This changed before the start, so nothing was started or sent. ${again.error}`);
-    },
+    confirm: () => confirmMatch(again, request.match.refuses, deps),
+    again,
   };
+}
+
+/** The second match, with the targets and the policy of now. Throws `MatchRefusedError`. It can use up an exception, so ask it once for a start. */
+export async function confirmMatch({ tags, taskType, targetId, job }: MatchAgain, refuses: MatchRequest['refuses'], deps: GuardDeps): Promise<void> {
+  const now = deps.now ?? Date.now;
+  const again = resolveMatch({ tags, taskType, targetId, refuses }, await deps.targets(), (deps.policy ?? (() => NO_PREFERENCES))());
+  if (again.ok) return;
+  const covered = again.code === 'capability-mismatch' && exceptionFor(job, again, now()) !== null
+    && database().prepare('UPDATE match_exceptions SET used_at = ? WHERE job = ? AND used_at IS NULL AND approved_at > ?').run(now(), job, now() - EXCEPTION_MS).changes > 0;
+  if (!covered) throw new MatchRefusedError(again.code, `This changed before the start, so nothing was started or sent. ${again.error}`);
 }
 
 /** What the operator can allow, or allowed, for a delegation. Null when it was not refused for a missing tag. */
