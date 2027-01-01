@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8405",
+  "created": "2027-01-01T10:01:35.384Z",
+  "updated": "2027-01-01T10:01:35.384Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "disconnect-purges": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8405",
+      "claimedAt": "2027-01-01T10:01:35.384Z"
+    }
+  }
+}
