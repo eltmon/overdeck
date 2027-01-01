@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7924",
   "created": "2027-01-01T23:05:12.803Z",
-  "updated": "2027-01-01T23:18:27.028Z",
+  "updated": "2027-01-01T23:22:03.956Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -116,9 +116,22 @@
       "doneAt": "2027-01-01T23:18:26.482Z"
     },
     "lib-comments": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7924",
-      "claimedAt": "2027-01-01T23:18:27.028Z"
+      "claimedAt": "2027-01-01T23:18:27.028Z",
+      "doneAt": "2027-01-01T23:22:03.956Z"
+    },
+    "lib-comments.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:22:03.956Z"
+    },
+    "lib-comments.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:22:03.956Z"
+    },
+    "lib-comments.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:22:03.956Z"
     }
   }
 }
