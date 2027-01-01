@@ -1,0 +1,1108 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T15:51:11Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8316: First hour 2/6: \"Which account do you have?\" comes after the wish, and the message goes to that account",
+    "updated": "2027-01-01T15:51:12.725Z"
+  },
+  "plan": {
+    "id": "pan-8316",
+    "title": "First hour 2/6: \"Which account do you have?\" comes after the wish, and the message goes to that account",
+    "status": "proposed",
+    "uid": "dba979ad-e3c5-4626-b2b4-94d6a16d2257",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T15:51:11Z",
+    "updated": "2027-01-01T15:51:12.725Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8316",
+        "label": "PAN-8316",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "home",
+      "first-hour",
+      "kept-start",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "A new person who sends a wish waits for Claude Code, although they may have only a ChatGPT or Google account, and the page that says so is the full Overdeck.",
+      "Proposal": "The server keeps the message at a question before any check or install, Home asks for the account in plain words, and the choice sends the message there once and becomes the default.",
+      "NonGoals": "- No sign-in without a terminal window, and no \"Finish signing in in your browser\" (#8317)\n- No own folder for what is made (#8318)\n- No change of the conversation page except the account buttons (#8319)\n- No way back for everybody, no trial and no offer after a long time (#8326)\n- No install of ChatGPT's program on Windows (#8322); it is offered by itself once Overdeck can install it\n- No question for conversations from the full view, a bot, the CLI or MCP\n- No choice of a model on these screens\n- No second message from the simple view while one waits, and no change or cancel of the saved one there; both stay in the conversation\n- No feature flag, no environment variable and no setting for the question\n- No raised row in a baseline or allowlist, and no skipped check\n- No release with 0.104.0"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The question is two new values of awaiting_start, stored with the message",
+        "rationale": "PRD D-1 and D-2: a row that is \"waiting\" for even one check starts the install of Claude Code, which the issue forbids"
+      },
+      {
+        "summary": "Another signed-in account is used without a question and without a change of the default",
+        "rationale": "PRD D-3: the issue says that somebody who is signed in does not see the question, and #8326 says that their default model stays"
+      },
+      {
+        "summary": "The model of an account is its sonnet tier, or the current default when it belongs to that account",
+        "rationale": "PRD D-4: it is the middle tier of each provider and needs no model id in the new code"
+      },
+      {
+        "summary": "The choice also turns the provider on in config.yaml",
+        "rationale": "PRD D-5: otherwise the full view would not offer the model that is the default"
+      },
+      {
+        "summary": "The account cannot change after a delivery that could not be checked",
+        "rationale": "PRD D-7: the message may have arrived, and only the transcript of the old program could tell"
+      },
+      {
+        "summary": "Home stays open until the message has gone out",
+        "rationale": "PRD D-10: the issue wants the states at full size in the state of step 1"
+      },
+      {
+        "summary": "\"Show everything\" stays on these screens although the mockup leaves it out",
+        "rationale": "PRD D-11: without it, a state that these screens cannot solve would be a dead end"
+      },
+      {
+        "summary": "The plan does not wait for #8326",
+        "rationale": "PRD D-14: it has no pull request yet; the server items touch none of its pages, and this pull request stays a draft"
+      },
+      {
+        "summary": "ChatGPT is proved with a stand-in only, and the pull request says that no account without a paid plan was tried",
+        "rationale": "PRD WI-7 and WI-8: no test account exists, and the capability table marks the model for paid plans"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The waiting state, the door and the screens only work together, and the issue is already step 2 of 6 of its epic. Many of the files are one-line rows in route lists and their contract tests.",
+      "expectedBehaviors": [
+        {
+          "id": "question-after-wish",
+          "expected": "After Send without an account, the sentence and the question show",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Their sentence stays on the screen with \"Your message is saved\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ask-on-home",
+            "criterion": "ask-on-home.ac1"
+          }
+        },
+        {
+          "id": "goes-to-chosen-once",
+          "expected": "The message reaches the chosen account once, also after a reload or a restart",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "exactly once"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac1"
+          }
+        },
+        {
+          "id": "asked-before-install",
+          "expected": "Nothing is installed for an account that nobody chose",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "asked before the check for the program"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "kept-question",
+            "criterion": "kept-question.ac1"
+          }
+        },
+        {
+          "id": "signed-in-not-asked",
+          "expected": "Somebody who is signed in does not see the question",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Somebody who is signed in already does not see the question."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac4"
+          }
+        },
+        {
+          "id": "becomes-default",
+          "expected": "The chosen account counts for the next messages, and no model name shows",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nobody sees the name of a model"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "account-door",
+            "criterion": "account-door.ac1"
+          }
+        },
+        {
+          "id": "parts-go-on",
+          "expected": "Loading parts are said in words, and it goes on by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "You don't have to do anything."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac5"
+          }
+        },
+        {
+          "id": "none-of-these",
+          "expected": "\"I have none of these\" says that one is needed and leads to a new Google account",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "I have none of these"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ask-on-home",
+            "criterion": "ask-on-home.ac2"
+          }
+        },
+        {
+          "id": "other-account",
+          "expected": "\"Use another account\" leads back until the message has gone out, and the message goes once to the new account",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "as long as the message has not gone out"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac3"
+          }
+        },
+        {
+          "id": "failure-words",
+          "expected": "A failure shows the agreed words and Try again",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "This did not work, and it is not your fault. Your message is saved."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-screens",
+            "criterion": "waiting-screens.ac3"
+          }
+        },
+        {
+          "id": "only-offered",
+          "expected": "Only accounts that work on this computer are offered",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If only one account can be offered, the question names that one and says that the others come later."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ask-on-home",
+            "criterion": "ask-on-home.ac3"
+          }
+        },
+        {
+          "id": "full-view-as-today",
+          "expected": "After \"Show everything\" the conversation shows these states as today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After \"Show everything\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ask-on-home",
+            "criterion": "ask-on-home.ac5"
+          }
+        },
+        {
+          "id": "draft-with-pictures",
+          "expected": "The pull request stays a draft and carries the pictures",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request stays a draft until the operator has seen it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pr",
+            "criterion": "docs-and-pr.ac3"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "start account report",
+          "owner": "browser-journeys",
+          "check": "A real server with one signed-in stand-in: the first screen names that account, and a wish goes there without a question"
+        },
+        {
+          "interface": "change of account",
+          "owner": "browser-journeys",
+          "check": "Claude chosen, then Google: only the log of the Google stand-in has the message"
+        },
+        {
+          "interface": "account wait",
+          "owner": "browser-journeys",
+          "check": "The same waiting conversation shows the question on Home, and after Show everything the account buttons in the conversation"
+        },
+        {
+          "interface": "waiting start",
+          "owner": "browser-journeys",
+          "check": "A restart of the server on the same home brings back the same sentence and state without a click"
+        },
+        {
+          "interface": "account choice",
+          "owner": "browser-journeys",
+          "check": "After a choice, config.yaml of the isolated home has the new default, and the next message needs no question"
+        },
+        {
+          "interface": "account question",
+          "owner": "browser-journeys",
+          "check": "The question opens from the help answer without a saved sentence, and from a wish with it"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8316-first-hour-2-6-which-account-do-you-have-comes-after-the-wish-and-the-message-goes-to-that-account.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "account-answer",
+        "title": "One server answer says which account counts and which can be offered",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:51:11Z",
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8316.md: add the account table, the rule that decides, and the startAccount field of the prerequisites report."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/start-account.ts",
+            "packages/contracts/src/index.ts",
+            "src/lib/overdeck/start-account.ts",
+            "src/lib/overdeck/__tests__/start-account.test.ts",
+            "src/lib/coding-agent-readiness.ts",
+            "tests/unit/lib/coding-agent-readiness.test.ts",
+            "src/dashboard/server/routes/misc/prerequisites-report.ts",
+            "tests/unit/dashboard/prerequisites-report.test.ts",
+            "src/dashboard/frontend/src/components/home/setUpReport.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/start-account.test.ts tests/unit/lib/coding-agent-readiness.test.ts tests/unit/dashboard/prerequisites-report.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "owns": [
+            "deciding which account a message goes to",
+            "mapping an account to its program and model"
+          ],
+          "interfaces": [
+            {
+              "name": "start account report",
+              "expects": "GET /api/prerequisites has startAccount: { account, signedIn, asks, offered } or null"
+            }
+          ]
+        },
+        "items": [
+          {
+            "id": "account-answer.ac1",
+            "title": "Given each of the six cases of PRD D-3, when decideStartAccount runs, then it returns keep, use with the named account, or ask, as the case says; a signed-in row account never returns ask",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-answer.ac2",
+            "title": "Given an account that is chosen, when the default model belongs to its provider, then programForAccount returns that model; for another provider it returns the sonnet tier model of the chosen one, and for Claude the built-in default conversation model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-answer.ac3",
+            "title": "Given a program that is not installed and whose install target is blocked, when offeredAccounts runs, then it returns the other accounts only; an installed program with a blocked target stays in the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-answer.ac4",
+            "title": "Given GET /api/prerequisites, when the accounts can be checked, then the body renders startAccount with account, signedIn, asks and offered; when the check throws, startAccount returns null and the rest of the report survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-question",
+        "title": "A kept message waits for the account before anything is checked or installed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:51:11Z",
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8316.md: add the two waiting values, answer the question in the driver, and close the race of a change during a check."
+        },
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8316",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/kept-start.ts",
+            "src/lib/overdeck/kept-start-driver.ts",
+            "src/lib/overdeck/start-wait-registry.ts",
+            "src/lib/overdeck/start-readiness.ts",
+            "packages/contracts/src/start-wait.ts",
+            "src/dashboard/server/services/kept-start-service.ts",
+            "src/lib/overdeck/__tests__/kept-start.test.ts",
+            "src/lib/overdeck/__tests__/kept-start-driver.test.ts",
+            "src/lib/overdeck/__tests__/kept-start-harness.ts",
+            "src/lib/overdeck/__tests__/kept-start-crash.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/kept-start.test.ts src/lib/overdeck/__tests__/kept-start-driver.test.ts src/lib/overdeck/__tests__/kept-start-crash.test.ts src/lib/overdeck/__tests__/start-readiness.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the kept-start tests pass, the old ones included",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "account-door",
+            "ask-on-home"
+          ],
+          "owns": [
+            "the values of conversations.awaiting_start",
+            "launching a waiting conversation"
+          ],
+          "excludes": [
+            "storing the chosen account and the default model"
+          ],
+          "interfaces": [
+            {
+              "name": "change of account",
+              "expects": "changeStartAccount(name, { harness, model, effort } | null) returns 'changed' | 'not-waiting' | 'being-sent'"
+            },
+            {
+              "name": "account wait",
+              "expects": "ConversationStartWait { state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } }"
+            }
+          ]
+        },
+        "items": [
+          {
+            "id": "kept-question.ac1",
+            "title": "Given a message from the simple view and nobody signed in, when the driver checks it, then the wait returns the kind account, the installer starts nothing and nothing launches; a message from the full view starts its check at once as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-question.ac2",
+            "title": "Given a conversation at the question, when another driver starts on the same database, or a person stops and resumes it, then awaiting_start preserves ask-account or change-account, and no session launches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-question.ac3",
+            "title": "Given a conversation at ask-account, when one of the three accounts becomes signed in, then the next check moves it to that program and delivers the message once; a conversation at change-account stays at the question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-question.ac4",
+            "title": "Given a check that runs for Claude Code, when the account changes to ChatGPT before it ends, then beginStartAttempt returns null, no old wait is published, and the launch follows only after a check of Codex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-question.ac5",
+            "title": "Given a start message that is sending, or a start that failed because the delivery could not be checked, when changeStartAccount runs, then it returns being-sent and writes nothing; for waiting, failed and both question values it returns changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-door",
+        "title": "A choice moves the message, becomes the default and reaches every page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:51:11Z",
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8316.md: add the two routes, the write of the default model, and the page status feed waitingStart."
+        },
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-default-write.ts",
+            "src/lib/__tests__/conversation-default-write.test.ts",
+            "src/lib/overdeck/start-account-choice.ts",
+            "src/lib/overdeck/waiting-start.ts",
+            "src/lib/overdeck/__tests__/waiting-start.test.ts",
+            "packages/contracts/src/start-account.ts",
+            "packages/contracts/src/telemetry.ts",
+            "src/dashboard/server/routes/start-account.ts",
+            "src/dashboard/server/routes/__tests__/start-account-route.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/link-fence.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/services/page-status-wake.ts",
+            "src/dashboard/server/services/kept-start-service.ts",
+            "src/dashboard/server/services/__tests__/page-status.test.ts",
+            "src/dashboard/server/routes/__tests__/page-status.test.ts",
+            "src/dashboard/frontend/src/lib/watchedFeedKeys.ts",
+            "src/dashboard/frontend/src/components/__tests__/PageStatusSync.test.tsx",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/conversation-default-write.test.ts src/lib/overdeck/__tests__/waiting-start.test.ts src/dashboard/server/routes/__tests__/start-account-route.test.ts src/dashboard/server/services/__tests__/page-status.test.ts src/dashboard/server/routes/__tests__/page-status.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/PageStatusSync.test.tsx",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the new and the page status tests pass",
+            "the route contract tests pass with the two new routes",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "owns": [
+            "storing the chosen account and the default model",
+            "the answer waitingStart"
+          ],
+          "excludes": [
+            "deciding which account a message goes to",
+            "launching a waiting conversation"
+          ],
+          "interfaces": [
+            {
+              "name": "waiting start",
+              "expects": "GET /api/waiting-start and the feed waitingStart return { waiting: { name, text, wait, account, canChangeAccount } | null }"
+            },
+            {
+              "name": "account choice",
+              "expects": "POST /api/start-account { account, conversation? } returns { model, waiting }, or 409 with not-offered, already-started or being-sent"
+            },
+            {
+              "name": "change of account",
+              "expects": "changeStartAccount(name, { harness, model, effort } | null) returns 'changed' | 'not-waiting' | 'being-sent'"
+            },
+            {
+              "name": "account wait",
+              "expects": "ConversationStartWait { state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } }"
+            }
+          ]
+        },
+        "items": [
+          {
+            "id": "account-door.ac1",
+            "title": "Given a message at the question, when POST /api/start-account names google, then the row persists harness antigravity with a Gemini model, config.yaml persists that model as the default with Google on, and comments and other keys survive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-door.ac2",
+            "title": "Given a start message that is being sent, when the POST names an account or null, then it returns 409 with code being-sent, and neither config.yaml nor the row changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-door.ac3",
+            "title": "Given a write of config.yaml that fails, when the POST names an account, then it returns 500 without a path in the text, and the row preserves the question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-door.ac4",
+            "title": "Given two waiting conversations of the simple view and one of the full view, when GET /api/waiting-start runs, then it returns the newest of the simple view with its text, wait, account and canChangeAccount; stopped ones and ones without a kept message are left out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-door.ac5",
+            "title": "Given an isolated agent, when it calls either route, then the fence rejects it; the fence of linked machines rejects the POST of an agent; the page status returns waitingStart only to a reader with read:conversations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ask-on-home",
+        "title": "Home asks for the account under the saved sentence",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:51:11Z",
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8316.md: keep Home open after Send, show the question and the answer to \"I have none of these\", and give the conversation its account buttons."
+        },
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/lib/waitingStart.ts",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.tsx",
+            "src/dashboard/frontend/src/components/home/simple/WaitingMessage.tsx",
+            "src/dashboard/frontend/src/components/home/simple/waitingScreen.ts",
+            "src/dashboard/frontend/src/components/home/simple/AccountQuestion.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SimpleHome.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/AccountQuestion.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/waitingScreen.test.ts",
+            "src/dashboard/frontend/src/components/chat/StartWaitNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/StartWaitNotice.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/simple/__tests__/SimpleHome.test.tsx src/components/home/simple/__tests__/AccountQuestion.test.tsx src/components/home/simple/__tests__/waitingScreen.test.ts src/components/home/__tests__/HomeComposer.test.tsx src/components/chat/__tests__/StartWaitNotice.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "owns": [
+            "the page between Send and the start",
+            "the account question"
+          ],
+          "interfaces": [
+            {
+              "name": "account question",
+              "expects": "AccountQuestion renders with or without a waiting conversation and sends POST /api/start-account"
+            },
+            {
+              "name": "start account report",
+              "expects": "GET /api/prerequisites has startAccount: { account, signedIn, asks, offered } or null"
+            },
+            {
+              "name": "waiting start",
+              "expects": "GET /api/waiting-start and the feed waitingStart return { waiting: { name, text, wait, account, canChangeAccount } | null }"
+            },
+            {
+              "name": "account choice",
+              "expects": "POST /api/start-account { account, conversation? } returns { model, waiting }, or 409 with not-offered, already-started or being-sent"
+            },
+            {
+              "name": "account wait",
+              "expects": "ConversationStartWait { state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } }"
+            }
+          ],
+          "excludes": [
+            "the screens for parts, sign-in and failure"
+          ]
+        },
+        "items": [
+          {
+            "id": "ask-on-home.ac1",
+            "title": "Given Send on the first screen and nobody signed in, when the server answers, then the address stays / and Home renders the sentence, \"Your message is saved\", \"Which account do you have?\" and the four buttons with the words of PRD WI-4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-on-home.ac2",
+            "title": "Given \"I have none of these\", when it is pressed, then Home renders \"You need one of these accounts\" with \"Make a Google account\", which sends the choice google, and \"Go back\", which renders the question again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-on-home.ac3",
+            "title": "Given only Google in offered, when the question shows, then it renders \"Do you have a Google account?\" and \"Other accounts come later.\" and no button for Claude or ChatGPT",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-on-home.ac4",
+            "title": "Given a waiting message that has gone out, when a fresh read of /api/waiting-start agrees, then the page opens /conv/<name>; an older answer without the new message leaves Home as it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-on-home.ac5",
+            "title": "Given the same conversation in the full view, when it waits for the account, then StartWaitNotice renders one button for each offered account, and the other waits render as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "waiting-screens",
+        "title": "Getting parts, signing in and a failure have a screen each, and the account can change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:51:11Z",
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8316.md: render the other waiting states with \"Use another account\", \"Try again\" and \"Get them now\"."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/simple/WaitingMessage.tsx",
+            "src/dashboard/frontend/src/components/home/simple/waitingScreen.ts",
+            "src/dashboard/frontend/src/components/home/simple/helpSteps.ts",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/WaitingMessage.test.tsx",
+            "src/dashboard/frontend/src/lib/waitingStart.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/simple/__tests__/WaitingMessage.test.tsx src/components/home/simple/__tests__/waitingScreen.test.ts"
+          ],
+          "expected_outputs": [
+            "the two test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ],
+          "excludes": [
+            "the account question"
+          ],
+          "owns": [
+            "the screens for parts, sign-in and failure"
+          ],
+          "interfaces": [
+            {
+              "name": "waiting start",
+              "expects": "GET /api/waiting-start and the feed waitingStart return { waiting: { name, text, wait, account, canChangeAccount } | null }"
+            },
+            {
+              "name": "account choice",
+              "expects": "POST /api/start-account { account, conversation? } returns { model, waiting }, or 409 with not-offered, already-started or being-sent"
+            }
+          ]
+        },
+        "items": [
+          {
+            "id": "waiting-screens.ac1",
+            "title": "Given a wait with the state working, when Home shows it, then it renders \"Overdeck is still getting its parts\" and \"Your message is safe. You don't have to do anything. Overdeck goes on by itself.\", and no name of a program",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-screens.ac2",
+            "title": "Given a wait for the sign-in, when \"Use another account\" is pressed, then the page sends account null and renders the question again; \"Sign in to ChatGPT\" opens the sign-in window of Codex and nothing opens by itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-screens.ac3",
+            "title": "Given a start that failed, when Home shows it, then it renders \"This did not work, and it is not your fault\", \"Your message is saved.\" and \"Try again\", which resumes the conversation once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-screens.ac4",
+            "title": "Given a failed start whose delivery is not known, when Home shows it, then it renders the sentence about arriving twice, and no \"Use another account\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-screens.ac5",
+            "title": "Given \"Show everything\" on any of these screens, when it is pressed, then the view changes for the whole Overdeck and the conversation opens in the full view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "help-and-line",
+        "title": "The line about the account and the help answer name the account that counts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:51:11Z",
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8316.md: read startAccount in the line, the steps and the button, and open the question from the help answer."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/simple/simpleAccount.ts",
+            "src/dashboard/frontend/src/components/home/simple/helpSteps.ts",
+            "src/dashboard/frontend/src/components/home/simple/HelpAnswer.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/simpleAccount.test.ts",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/helpSteps.test.ts",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/HelpAnswer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/simple/__tests__/simpleAccount.test.ts src/components/home/simple/__tests__/helpSteps.test.ts src/components/home/simple/__tests__/HelpAnswer.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "start account report",
+              "expects": "GET /api/prerequisites has startAccount: { account, signedIn, asks, offered } or null"
+            },
+            {
+              "name": "account question",
+              "expects": "AccountQuestion renders with or without a waiting conversation and sends POST /api/start-account"
+            }
+          ]
+        },
+        "items": [
+          {
+            "id": "help-and-line.ac1",
+            "title": "Given nobody is signed in, when the first screen shows, then it renders \"You need a Claude, ChatGPT or Google account. We ask for it next.\"; with ChatGPT signed in it renders \"You are signed in with ChatGPT.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-and-line.ac2",
+            "title": "Given the help answer without a chosen account, when \"Choose your account\" is pressed, then the question renders without a saved sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-and-line.ac3",
+            "title": "Given the choice Google in the help answer, when its program is missing, then the button \"Sign in to Google\" starts the install of agy, and after it opens the sign-in window; \"Use another account\" renders the question again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-journeys",
+        "title": "All four buttons are walked in a browser, and every state has a picture",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T15:51:11Z",
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8316.md: add the stand-in programs, the journeys, the pictures at 1440 and 390 px, and the README of step 2."
+        },
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "testing",
+          "issueLabel": "pan-8316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8316-which-account.spec.ts",
+            "src/dashboard/frontend/tests/pan-8316-pictures.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/stand-in-accounts.ts",
+            "src/dashboard/frontend/tests/pan-8315-first-screen.spec.ts",
+            "docs/design/pan-8158/step-2/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8316-which-account.spec.ts tests/pan-8315-first-screen.spec.ts tests/pan-8169-kept-start.spec.ts tests/pan-7440-first-paint.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8316-pictures.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "the four browser specs pass against the built dashboard",
+            "one PNG for each state at 1440 and 390 px in docs/design/pan-8158/step-2"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ],
+          "reviews": [
+            "the account question",
+            "the screens for parts, sign-in and failure"
+          ]
+        },
+        "items": [
+          {
+            "id": "browser-journeys.ac1",
+            "title": "Given stand-ins for the three programs, when a wish is sent and Claude, ChatGPT or Google (directly, and through \"I have none of these\") is chosen and signed in, then the log of that program returns the message exactly once and the others return nothing; if the checkpoint of PRD WI-7 falls back, the log for ChatGPT returns exactly one start of codex instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-journeys.ac2",
+            "title": "Given the question on the screen, when the page reloads or the server restarts on the same home, then the same sentence and question render, and the message still arrives once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-journeys.ac3",
+            "title": "Given Claude chosen and not signed in, when \"Use another account\" leads to Google and its sign-in succeeds, then only the stand-in of Google returns the message, once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-journeys.ac4",
+            "title": "Given one account is signed in already, when a wish is sent, then the question never renders and the message arrives once; after a choice, the next message goes to the same account without a question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-journeys.ac5",
+            "title": "Given parts that still load, when they arrive, then the screen \"Overdeck is still getting its parts\" goes away and the message arrives without a click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-pr",
+        "title": "The docs describe the question, and the pull request waits as a draft",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:51:11Z",
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8316.md: update the architecture doc, the two user pages and the changelog, and write the text of the draft pull request."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "quickstart.mdx",
+            "changelog.d/pan-8316.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"ask-account\" docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n \"Use another account\" features/dashboard-views.mdx quickstart.mdx",
+            "ls changelog.d/pan-8316.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep prints at least one line for each file",
+            "the changelog entry exists"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "items": [
+          {
+            "id": "docs-and-pr.ac1",
+            "title": "Given the table of awaiting_start in docs/DASHBOARD-ARCHITECTURE.md, when a reader looks up ask-account and change-account, then it returns who ends each one, and the section about the driver names when the account can no longer change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac2",
+            "title": "Given quickstart.mdx and features/dashboard-views.mdx, when a reader follows the first message, then both pages show the question, the three accounts with what each costs, and \"Use another account\", and no longer say that only Claude works there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac3",
+            "title": "Given the pull request, when pan done has run, then gh pr view returns isDraft true, and its text shows the picture tables, \"not for 0.104.0\" and that no real account was used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "account-answer",
+        "to": "kept-question",
+        "type": "blocks"
+      },
+      {
+        "from": "account-answer",
+        "to": "account-door",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-question",
+        "to": "account-door",
+        "type": "blocks"
+      },
+      {
+        "from": "account-door",
+        "to": "ask-on-home",
+        "type": "blocks"
+      },
+      {
+        "from": "ask-on-home",
+        "to": "waiting-screens",
+        "type": "blocks"
+      },
+      {
+        "from": "ask-on-home",
+        "to": "help-and-line",
+        "type": "blocks"
+      },
+      {
+        "from": "waiting-screens",
+        "to": "help-and-line",
+        "type": "blocks"
+      },
+      {
+        "from": "help-and-line",
+        "to": "browser-journeys",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-journeys",
+        "to": "docs-and-pr",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
