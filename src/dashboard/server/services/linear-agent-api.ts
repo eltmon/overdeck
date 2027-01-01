@@ -31,6 +31,7 @@ import { outboundCall } from '../../../lib/network/outbound.js';
 import { isLinearMutation, LINEAR_GRAPHQL_URL } from '../../../lib/tracker/linear-client.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
 import { keepLineBreaks } from './answer-line-breaks.js';
+import { IntegrationRequestError } from './integration-requests.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 import { ProviderUnauthorizedError } from './integration-tokens.js';
 
@@ -49,6 +50,13 @@ export class LinearApiError extends Error {
     super(message, options);
     this.name = 'LinearApiError';
   }
+}
+
+/** D-4: a Linear or directory failure that a later redelivery may not meet. */
+export function isTransient(error: unknown): boolean {
+  if (error instanceof LinearApiError) return error.code === 'unavailable';
+  if (error instanceof IntegrationRequestError) return error.code === 'offline' || error.code === 'timeout' || error.code === 'upstream_unavailable';
+  return false;
 }
 
 export type LinearActivity =

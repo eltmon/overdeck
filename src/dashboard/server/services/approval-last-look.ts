@@ -19,7 +19,6 @@ import type { ChatPlaceRef } from '../../../lib/overdeck/chat-place-records.js';
 import type { ForeignMessageRecord } from '../../../lib/overdeck/foreign-message-records.js';
 import { readFileInside } from '../../../lib/read-inside.js';
 import { settleWithin } from '../../../lib/time-limit.js';
-import type { GateDoor } from './approval-gate.js';
 import type { ChatFiles } from './chat-files.js';
 
 /** How long one look may take in all. */
@@ -51,7 +50,12 @@ export interface LastLookDeps {
   readonly files: Pick<ChatFiles, 'view' | 'read'>;
 }
 
-type Door = Pick<GateDoor<unknown>, 'account' | 'allows'>;
+/** What the look needs of a door of the gate. */
+export interface LastLookDoor {
+  account(payload: unknown): string;
+  /** Is this person on the owner's list? Absent where no message goes out by itself. */
+  allows?(payload: unknown, personId: string): Promise<boolean>;
+}
 
 const NOT_SENT = {
   notAllowed: (person: string) => `Not sent: ${person} is not on your list any more.`,
@@ -65,7 +69,7 @@ const NOT_SENT = {
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 
 /** The place of an entry; null for a service without channels or spaces. */
-export function placeOf({ door: provider, payload, placeKey: place }: Pick<ForeignMessageRecord, 'door' | 'payload' | 'placeKey'>, door: Pick<Door, 'account'>): ChatPlaceRef | null {
+export function placeOf({ door: provider, payload, placeKey: place }: Pick<ForeignMessageRecord, 'door' | 'payload' | 'placeKey'>, door: Pick<LastLookDoor, 'account'>): ChatPlaceRef | null {
   return provider === 'slack' || provider === 'google-chat' ? { provider, installationId: door.account(payload), place } : null;
 }
 
@@ -95,7 +99,7 @@ export function makeLastLook({ people, files }: LastLookDeps) {
     return null;
   }
 
-  async function look(record: ForeignMessageRecord, door: Door, rule: ChosenPerson): Promise<string | null> {
+  async function look(record: ForeignMessageRecord, door: LastLookDoor, rule: ChosenPerson): Promise<string | null> {
     const { payload, placeLabel, context } = record;
     const ref = placeOf(record, door);
     if (ref === null || door.allows === undefined) return NOT_SENT.notRead(placeLabel);
@@ -109,7 +113,7 @@ export function makeLastLook({ people, files }: LastLookDeps) {
     /** Who is in the place now, for the moment when the owner switches it on. Throws like `PlacePeople.members`, and after 30 seconds. */
     members: (ref: ChatPlaceRef): Promise<readonly string[] | null> => inTime(people.members(ref)),
     /** Why the message may not go out now, as a whole sentence for the owner; null: it may. Never rejects. */
-    trouble: (record: ForeignMessageRecord, door: Door, rule: ChosenPerson): Promise<string | null> =>
+    trouble: (record: ForeignMessageRecord, door: LastLookDoor, rule: ChosenPerson): Promise<string | null> =>
       inTime(look(record, door, rule)).catch((error: unknown) => (error instanceof PlaceTooBig ? NOT_SENT.tooBig : NOT_SENT.notRead)(record.placeLabel)),
   };
 }

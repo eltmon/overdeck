@@ -28,8 +28,7 @@ import {
   releaseForeignMessage,
 } from '../../../lib/overdeck/foreign-message-records.js';
 import { isAutomaticPaused, type OutgoingCountdown } from './approval-countdown.js';
-import type { GateDoor } from './approval-gate.js';
-import { type LastLook, placeOf } from './approval-last-look.js';
+import { type LastLook, type LastLookDoor, placeOf } from './approval-last-look.js';
 import { DECIDED, type GateResult, NO_CERTAIN_PERSON, PEOPLE_NOT_READ, serviceOff } from './approval-refusals.js';
 import type { ChatFiles } from './chat-files.js';
 
@@ -54,7 +53,7 @@ export interface OutgoingDeps {
   now(): number;
   newId(): string;
   log(id: string, outcome: string): void;
-  door(name: string): GateDoor<unknown> | null;
+  door(name: string): LastLookDoor | null;
   readonly files: Pick<ChatFiles, 'view'>;
   readonly lastLook: LastLook;
   /** Posts in the thread of an answer that it waits. */

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../needs-you-state.js', () => ({ wakeNeedsYouWatch: vi.fn() }));
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { getForeignMessage, listForeignMessageRecipients } from '../../../../lib/overdeck/foreign-message-records.js';
 import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
@@ -462,7 +463,7 @@ describe('a prepared message that replaces another one', () => {
       vi.setSystemTime(Date.now() + 1_000);
     }
     void gate.tick();
-    await vi.waitFor(() => expect(getForeignMessage(cut)?.status).toBe('sending'));
+    await eventually(() => expect(getForeignMessage(cut)?.status).toBe('sending'));
     gate = startGate();
     vi.setSystemTime(Date.now() + DELIVERY_OVERDUE_MS + 1);
     await gate.tick();

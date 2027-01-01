@@ -57,8 +57,7 @@ import { RequestTimeLimitError, unlessAborted, withRequestLimit } from '../../..
 import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
-import { INTEGRATION_USER_ID_RE, memberText, type LinearMember } from './linear-agent-api.js';
-import { isTransient } from './linear-command-run.js';
+import { INTEGRATION_USER_ID_RE, isTransient, memberText, type LinearMember } from './linear-agent-api.js';
 
 const SLACK_API_BASE = 'https://slack.com/api/';
 /** The host the network door knows Slack by. */

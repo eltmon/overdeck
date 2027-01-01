@@ -15,7 +15,7 @@ import type { ApprovedMessage, Passed } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
 import { IntegrationRequestError } from './integration-requests.js';
-import { LinearApiError, type LinearActivity, type LinearAgentApi } from './linear-agent-api.js';
+import { isTransient, type LinearActivity, type LinearAgentApi } from './linear-agent-api.js';
 import type { LinearPendingTurn, LinearSessionRecord, LinearSessionState, LinearSessionStore } from './linear-sessions.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 
@@ -30,13 +30,6 @@ export const trackerMismatchError = (teamKey: string, projectName: string, track
 
 export type RunCommand = Extract<DelegationEffect, { kind: 'run' }>['command'];
 export type PostResult = 'posted' | 'transient' | 'permanent';
-
-/** D-4: a Linear or directory failure that a later redelivery may not meet. */
-export function isTransient(error: unknown): boolean {
-  if (error instanceof LinearApiError) return error.code === 'unavailable';
-  if (error instanceof IntegrationRequestError) return error.code === 'offline' || error.code === 'timeout' || error.code === 'upstream_unavailable';
-  return false;
-}
 
 /**
  * PAN-7396: Linear, or overdeck.ai which hands out its token, was not reached.
