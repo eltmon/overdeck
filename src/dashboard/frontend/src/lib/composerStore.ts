@@ -33,6 +33,7 @@ import {
 } from './composerSend';
 import { reconcileComposerEchoes, type SendIdentity } from './composerEchoes';
 import { enqueueConversationSend, resetConversationSendQueues } from './composerSendQueue';
+import { heldRowId } from './heldMessages';
 import { create } from 'zustand';
 import type { ChatMessage, FailedMessage, SubagentSummary } from '../components/chat/chat-types';
 import { ATTACHMENT_ACCEPT, classifyAttachmentKind } from './attachmentTypes';
@@ -677,7 +678,13 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
       return null;
     };
     const found = find();
-    if (!found) return;
+    if (!found) {
+      // PAN-8450: a waiting row has the id of the bubble it becomes, and its entry is still in the outbox.
+      const held = Object.values(get().byConversation).flatMap((slice) => slice.failed)
+        .find((entry) => entry.heldOffline && heldRowId(entry) === messageId);
+      if (held) get().cancelHeldOffline(held.id);
+      return;
+    }
     const { name, message } = found;
     const id = message.clientMessageId;
     const held = message.deliveryState === 'held';

@@ -7,15 +7,19 @@
  *
  * `npm run build` first: the fixture serves the built frontend from `dist`.
  *
- * The fixture home cannot host a live conversation (that needs a harness), so the conversation list and
- * transcript are intercepted. A message goes out on the open `/ws/rpc` socket, or by POST when it cannot, so
- * the spec counts both. The notice, the outage and the reconnect are real.
+ * The fixture home cannot host a live conversation (that needs a harness), so the conversation list, transcript
+ * and message `POST` are intercepted. The sign-in answer is passed on without `messageDelivery`, so the page
+ * sends by that `POST` (PAN-8450); the spec still counts `/ws/rpc` sends, so that a second send cannot hide
+ * there. The notice, the outage and the reconnect are real.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { connectionSign } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import {
+  expectSamePlace, expectWaiting, heldAnswer, messageRow, signInWithoutSocketSends, WAITING_SIZES,
+} from './fixtures/waiting-message.js';
 
 test.setTimeout(180_000);
 
@@ -43,7 +47,8 @@ test.afterEach(async () => {
 });
 
 /** Open the conversation with a live stream, and record every text the message box ever says about an outage. */
-async function openConversation(context: BrowserContext, sent: Sent): Promise<Page> {
+async function openConversation(context: BrowserContext, sent: Sent, answer = Promise.resolve()): Promise<Page> {
+  await signInWithoutSocketSends(context);
   await context.addInitScript(() => {
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
     // A check at single moments would miss a short red line, so every change of the page is recorded.
@@ -57,11 +62,12 @@ async function openConversation(context: BrowserContext, sent: Sent): Promise<Pa
   await context.route('**/api/conversations', (route) => (
     route.request().method() === 'GET' ? route.fulfill({ json: [CONVERSATION] }) : route.fallback()
   ));
-  await context.route('**/api/conversations/**', (route) => {
+  await context.route('**/api/conversations/**', async (route) => {
     const request = route.request();
     const url = request.url();
     if (request.method() === 'POST' && url.endsWith('/message')) {
       sent.push((request.postDataJSON() as { message: string }).message);
+      await answer;
       return route.fulfill({ json: {} });
     }
     if (url.includes('/pending-input')) return route.fulfill({ json: [] });
@@ -107,40 +113,48 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
-test('shows the amber line through a planned restart and sends the message written meanwhile', async ({ browser }) => {
-  const context = await browser.newContext();
-  try {
-    const messages: Sent = [];
-    const page = await openConversation(context, messages);
-    const line = page.getByTestId('composer-outage');
-    const sent = () => messages.filter((message) => message === 'held ping').length;
+for (const size of WAITING_SIZES) {
+  test(`shows the amber line through a planned restart and sends the message written meanwhile, at ${size.width} px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: size });
+    try {
+      const messages: Sent = [];
+      const answer = heldAnswer();
+      const page = await openConversation(context, messages, answer.released);
+      const line = page.getByTestId('composer-outage');
+      const sent = () => messages.filter((message) => message === 'held ping').length;
 
-    await announceRestart();
-    await expect(line).toContainText(AMBER);
+      await announceRestart();
+      await expect(line).toContainText(AMBER);
 
-    await dashboard.stop({ keepHome: true });
-    await page.locator('[contenteditable="true"][aria-placeholder]').last().click();
-    await page.keyboard.type('held ping');
-    await page.getByTitle('Send message (Enter)').click();
-    await expect(page.getByText('Waiting to send — will send when the server reconnects')).toBeVisible();
-    expect(sent()).toBe(0);
-    await shoot(page, 'restarting');
+      await dashboard.stop({ keepHome: true });
+      await page.locator('[contenteditable="true"][aria-placeholder]').last().click();
+      await page.keyboard.type('held ping');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('messages-timeline-scroll').locator('..').getByText('held ping')).toBeVisible();
+      expect(sent()).toBe(0);
+      await shoot(page, `restarting-${size.width}`);
+      const waiting = await expectWaiting(page, 'Goes out when Overdeck is back, in a few seconds');
 
-    dashboard = await startIsolatedDashboard({ port: dashboard.port, home: dashboard.home });
+      dashboard = await startIsolatedDashboard({ port: dashboard.port, home: dashboard.home });
 
-    await expect.poll(sent, { timeout: 90_000 }).toBe(1);
-    await expect(line).toHaveCount(0);
-    // Time for a second send to show up before "exactly once" is asserted.
-    await page.waitForTimeout(3_000);
-    expect(sent()).toBe(1);
-    await shoot(page, 'back');
-    const texts = await outageTexts(page);
-    expect(texts.length).toBeGreaterThan(0);
-    expect(texts.filter((text) => !text.startsWith(AMBER))).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
+      await expect.poll(sent, { timeout: 90_000 }).toBe(1);
+      await expect(line).toHaveCount(0);
+      await expectSamePlace(page, 'Sending…', waiting);
+      answer.release();
+      await expectSamePlace(page, 'Sent · waiting for transcript', waiting);
+      // Time for a second send to show up before "exactly once" is asserted.
+      await page.waitForTimeout(3_000);
+      expect(sent()).toBe(1);
+      await expect(messageRow(page)).toHaveCount(1);
+      await shoot(page, `back-${size.width}`);
+      const texts = await outageTexts(page);
+      expect(texts.length).toBeGreaterThan(0);
+      expect(texts.filter((text) => !text.startsWith(AMBER))).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}
 
 test('shows the red line when the server stops without a notice', async ({ browser }) => {
   const context = await browser.newContext();

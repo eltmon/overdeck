@@ -1518,8 +1518,10 @@ door that does not exist; a real record read door would be a separate change.
   `subagent` ("Delivered to subagent · `<description>`" — Claude Code routed the message
   into a running subagent instead of this conversation; PAN-4247), `held` ("Waiting:
   the agent needs a permission answer first"; see "Terminal permission prompts and held
-  messages" below, PAN-4278), or `scheduled` (a server-held message waiting for a usage
-  limit to reset; see "Scheduled messages: send when limits reset" below, PAN-4641).
+  messages" below, PAN-4278), `held-offline` (a message that waits for the server; see
+  "Held composer messages" below, PAN-4279, PAN-8450), or `scheduled` (a server-held message
+  waiting for a usage limit to reset; see "Scheduled messages: send when limits reset" below,
+  PAN-4641).
   A prompt Send clears the composer and its `conv-draft:<name>` key at once; the bubble
   carries the text (PAN-5184). The composer stays editable, so the operator can send again
   while earlier sends are in flight. `lib/composerSendQueue.ts` runs a conversation's
@@ -1545,8 +1547,8 @@ door that does not exist; a real record read door would be a separate change.
   has no receipts, so it can be cancelled only while queued or held. A cancelled message's text
   goes back into the mounted composer when it is empty (blank text, no pending attachments or
   citations; `useComposerRestoreTarget`); otherwise it stays in the outbox as **Cancelled**,
-  whose **Resend** sends it with a fresh `clientMessageId` as a normal message. An offline-held
-  outbox entry has **Cancel** too, which stops the reconnect send the same way. Before pasting, the
+  whose **Resend** sends it with a fresh `clientMessageId` as a normal message. A message that
+  waits for the server has **Cancel** too, which stops the reconnect send the same way. Before pasting, the
   composer route checks Claude Code's agent selector and switches input back to the main
   agent (PAN-4268); if that cannot be confirmed the route answers 409
   `input-target-not-main`, the toast shows the reason, and the message moves to the
@@ -3313,10 +3315,16 @@ stops and starts a server and compares every position.
   HTTP works. Mutations outside the issue-action registry keep failing with
   their own error toasts.
 - **Held composer messages.** A prompt submitted while `unreachable` or
-  `restarting` is not POSTed. `holdSend` keeps it in the composer outbox as
-  "Waiting to send — will send when the server reconnects", and it is sent
-  once, oldest first, when the phase returns to `live`, keeping its
-  `clientMessageId`. A `/pan` command is not held: it shows "Can't reach the
+  `restarting` is not POSTed. `holdSend` keeps it in the composer outbox, and it
+  is sent once, oldest first, when the phase returns to `live`, keeping its
+  `clientMessageId`. The conversation draws it as a row of the timeline, in the
+  normal user bubble (`lib/heldMessages.ts`, PAN-8450): after every other entry,
+  in the order the messages were written, under the id of the bubble it becomes
+  (`optimistic-<clientMessageId>`), so it stays where it is when it goes out.
+  Under the text it says "Goes out when Overdeck is back, in a few seconds"
+  (`restarting`) or "Goes out when the connection is back" (every other phase but
+  `live`, where it reads "Sending…" while it waits its turn). **Cancel** is its
+  only button. A `/pan` command is not held: it shows "Can't reach the
   Overdeck server — commands need a live connection" and keeps the draft. Held
   messages live in the in-memory composer store, so a full page reload drops
   them; drafts already persist in localStorage.

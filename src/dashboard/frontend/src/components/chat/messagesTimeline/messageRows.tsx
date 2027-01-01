@@ -22,6 +22,7 @@ import { ContextEnvelopeBlock } from './ContextEnvelopeBlock';
 import { useCitationHighlight } from '../citations/citationHighlight';
 import { useChannelMediaSrc } from '../../../lib/useChannelMediaSrc';
 import { useConnectionPhase } from '../../../lib/connectionState';
+import { heldMessageLine } from '../../../lib/heldMessages';
 import { flywheelTickNote, stripFlywheelTickLines } from '../../../lib/flywheelTickLine';
 
 /** PAN-4642 WI-8: wraps a citable row body, painting pending-citation highlights.
@@ -168,6 +169,8 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
         : message.deliveryState === 'unknown' ? 'Delivery not confirmed'
           : message.received ? 'Sent' : 'Sending…';
   const pendingSpinner = message.cancelState !== 'too-late' && message.cancelState !== 'unconfirmed' && pendingLabel !== 'Sent';
+  // PAN-8450: a message that waits for the server says so, in the normal bubble. Live, it only waits its turn.
+  const waitingLine = message.deliveryState === 'held-offline' ? heldMessageLine(connectionPhase) : null;
   const isCitable = !!citeConversationName && !isPending && !isOptimistic;
   // PAN-6041: notes sent in a context envelope render as collapsed blocks after the text.
   const { text: visibleText, entries: contextEntries } = splitContextEnvelope(message.text);
@@ -186,8 +189,8 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
     <div className={`${styles.userMessageRow} group/msg`} data-message-id={message.id}>
       <div
         className={styles.userMessageBubble}
-        style={isPending && !message.received ? { opacity: 0.6 } : undefined}
-        title={isPending ? 'Pending — waiting for agent to process' : undefined}
+        style={isPending && !message.received && !waitingLine ? { opacity: 0.6 } : undefined}
+        title={isPending && !waitingLine ? 'Pending — waiting for agent to process' : undefined}
       >
         {isCitable ? (
           <CitableText conversationName={citeConversationName!} messageId={message.id} text={visibleText} role="user" className={styles.userMessageText}>
@@ -198,14 +201,20 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
         )}
         <ContextEnvelopeBlock entries={contextEntries} />
         <AttachmentThumbnails text={message.text} />
-        <span className={styles.messageTimestamp}>
+        <span className={waitingLine ? styles.waitingMessageStatus : styles.messageTimestamp}>
           {message.author && (
             <span data-testid="user-message-author" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginRight: '6px' }}>
               <img src={message.author.avatarUrl} alt="" width={16} height={16} style={{ width: '16px', height: '16px', borderRadius: '2px' }} />
               <span className="font-mono">@{message.author.login}</span>
             </span>
           )}
-          {isPending ? (
+          {waitingLine ? (
+            // Plain inline text, so a long line wraps as a sentence on a narrow screen.
+            <span>
+              {waitingLine}
+              {canCancel && <CancelMessageButton messageId={message.id} />}
+            </span>
+          ) : isPending ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
               {pendingSpinner && (
                 <svg style={{ width: '10px', height: '10px', animation: 'spin 1s linear infinite', color: 'var(--activity)' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -289,7 +298,7 @@ function ForkFromHereButton({ conversationName, messageId, lastRowId }: { conver
   );
 }
 
-/** PAN-5237: ` · Cancel` on a Sending… or held bubble. */
+/** PAN-5237: ` · Cancel` on a Sending…, held or waiting bubble. */
 function CancelMessageButton({ messageId }: { messageId: string }) {
   return (
     <>

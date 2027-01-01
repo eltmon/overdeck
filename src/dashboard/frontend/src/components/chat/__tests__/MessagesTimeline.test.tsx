@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MessagesTimeline, type RoundMarker } from '../MessagesTimeline';
@@ -169,38 +169,51 @@ describe('MessagesTimeline — search', () => {
     expect(retry).toHaveBeenCalledWith('cancelled', 'never mind');
   });
 
-  it('offers Cancel on an offline-held entry and keeps Discard (PAN-5237)', async () => {
+  const heldEntry = (id: string, text: string, createdAt = '2027-01-01T10:00:00.000Z') => (
+    { id, text, kind: 'prompt' as const, createdAt, clientMessageId: `client-${id}`, retryable: true, heldOffline: true }
+  );
+
+  it.each([
+    ['a planned restart', { serverReachable: false, streamLive: false, restarting: true }, 'Goes out when Overdeck is back, in a few seconds'],
+    ['an unreachable server', { serverReachable: false, streamLive: false, restarting: false }, 'Goes out when the connection is back'],
+    ['delayed live updates', { serverReachable: true, streamLive: false, restarting: false }, 'Goes out when the connection is back'],
+    ['a live server', { serverReachable: true, streamLive: true, restarting: false }, 'Sending…'],
+  ])('shows a held message as a normal bubble with Cancel as its only button during %s (PAN-8450)', async (_name, connection, line) => {
     const { useComposerStore } = await import('../../../lib/composerStore');
-    const cancelHeldOffline = vi.spyOn(useComposerStore.getState(), 'cancelHeldOffline').mockImplementation(() => {});
+    const cancelSend = vi.spyOn(useComposerStore.getState(), 'cancelSend').mockImplementation(async () => {});
+    useConnectionState.setState(connection);
     try {
-      render(<MessagesTimeline messages={[]} workLog={[]} streaming={false}
-        failedMessages={[{ id: 'held', text: 'held ping', kind: 'prompt', createdAt: '', retryable: true, heldOffline: true }]} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(cancelHeldOffline).toHaveBeenCalledWith('held');
-      expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+      const { container } = render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} failedMessages={[heldEntry('held', 'held ping')]} />);
+      const row = container.querySelector('[data-message-id="optimistic-client-held"]') as HTMLElement;
+      expect(row).toHaveTextContent('held ping');
+      expect(row).toHaveTextContent(line);
+      expect(within(row).getAllByRole('button')).toHaveLength(1);
+      expect(container.querySelector('[class*="failedMessage"]')).toBeNull();
+      fireEvent.click(within(row).getByRole('button', { name: 'Cancel this message' }));
+      expect(cancelSend).toHaveBeenCalledWith('optimistic-client-held');
     } finally {
-      cancelHeldOffline.mockRestore();
+      cancelSend.mockRestore();
+      useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false });
     }
   });
 
-  it('labels a held message and offers Resend only once the server is live (PAN-4279)', () => {
-    const held = [{ id: 'held', text: 'held ping', kind: 'prompt' as const, createdAt: '', retryable: true, heldOffline: true }];
-    useConnectionState.setState({ serverReachable: false, streamLive: false, restarting: false });
-    try {
-      const { unmount } = render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} failedMessages={held} />);
-      expect(screen.getByText('Waiting to send — will send when the server reconnects')).toBeInTheDocument();
-      expect(screen.queryByText('Failed to send')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Resend' })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
-      unmount();
+  it('keeps two waiting messages in the order they were written when the first goes out (PAN-8450)', () => {
+    const first = heldEntry('first', 'first ping');
+    const second = heldEntry('second', 'second ping', '2027-01-01T10:00:01.000Z');
+    const texts = (container: HTMLElement) => [...container.querySelectorAll('[data-message-id^="optimistic-"]')].map((row) => row.textContent);
+    const { container, rerender } = render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} failedMessages={[first, second]} />);
+    const firstRow = container.querySelector('[data-message-id="optimistic-client-first"]');
+    expect(texts(container)).toEqual([expect.stringContaining('first ping'), expect.stringContaining('second ping')]);
 
-      useConnectionState.setState({ serverReachable: true, streamLive: true });
-      render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} failedMessages={held} />);
-      expect(screen.getByRole('button', { name: 'Resend' })).toBeInTheDocument();
-    } finally {
-      useConnectionState.setState({ serverReachable: true, streamLive: false });
-    }
+    // Going out, the first message gets a new time, later than the second one's.
+    const sent: ChatMessage = {
+      id: 'optimistic-client-first', clientMessageId: 'client-first', role: 'user', text: 'first ping',
+      createdAt: '2027-01-01T10:05:00.000Z', deliveryState: 'pending', sendPhase: 'queued',
+    };
+    rerender(<MessagesTimeline messages={[sent]} workLog={[]} streaming={false} failedMessages={[second]} />);
+    expect(texts(container)).toEqual([expect.stringContaining('first ping'), expect.stringContaining('second ping')]);
+    expect(texts(container)[1]).toContain('Sending…');
+    expect(container.querySelector('[data-message-id="optimistic-client-first"]')).toBe(firstRow);
   });
 
   it('renders a not-found outbox entry with Resend and copies its text to the clipboard (PAN-4247 AC4)', () => {

@@ -39,6 +39,7 @@ import {
   estimateMessagesTimelineRowHeight,
   type MessagesTimelineRow,
 } from '../MessagesTimeline.logic';
+import { heldToChatMessages } from '../../../lib/heldMessages';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 import type { MessagesTimelineProps, RoundMarker } from './types';
 import { RoundDivider } from './dividers';
@@ -150,7 +151,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const [flash, setFlash] = useState<{ rowId: string; durationMs: number } | null>(null);
   const flashRowId = flash?.rowId ?? null;
 
-  const timelineEntries = useMemo(() => deriveTimelineEntries(messages, workLog), [messages, workLog]);
+  // PAN-8450: held messages follow every sorted entry, in the order they were written. Sorting them by time
+  // would swap two of them while the first goes out, because a sent message gets a new time.
+  const timelineEntries = useMemo(() => [
+    ...deriveTimelineEntries(messages, workLog),
+    ...heldToChatMessages(failedMessages ?? []).map((message) => ({ id: message.id, kind: 'message' as const, createdAt: message.createdAt, message })),
+  ], [messages, workLog, failedMessages]);
   // PAN-4558 FR-14: a boundary older than the oldest loaded row would render
   // at the top of a partial history, so show it only once its rows are loaded.
   const visibleCompactBoundaries = useMemo(() => {
@@ -856,7 +862,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       </div>
     )}
 
-    <FailedMessages messages={failedMessages ?? []} cwd={cwd} issueId={issueId} onRetry={onRetryFailed} onDiscard={onDiscardFailed} />
+    <FailedMessages messages={(failedMessages ?? []).filter((entry) => !entry.heldOffline)} cwd={cwd} issueId={issueId} onRetry={onRetryFailed} onDiscard={onDiscardFailed} />
 
     {/* Scroll-to-bottom button — appears when user has scrolled up */}
     {showScrollToBottom && (
