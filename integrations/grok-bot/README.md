@@ -202,7 +202,7 @@ prints looks like this:
       "command": "npx",
       "args": [
         "-y",
-        "@overdeck/core@0.104.1",
+        "@overdeck/core@0.104.0",
         "mcp",
         "connector",
         "serve",

@@ -830,7 +830,8 @@ jobs:
   # lockfile. The Grok packages have no build; tests/unit/integrations/ covers
   # them in the test shards. It feeds the `test` aggregator below, so a red
   # package blocks merge. It needs no bun install and no root build.
-  # The `@overdeck/core` pins match the root package version (PAN-5486).
+  # The `@overdeck/core` pins name one version that npm lists and that is not
+  # newer than the root package version (PAN-5486, PAN-8413).
   # The ChatGPT directory package passes its ZIP check (PAN-6244).
   #
   # PAN-7336: its first step is the path check of the run: which changed paths
@@ -934,7 +935,7 @@ jobs:
       - name: Shared skill copies match
         run: node integrations/shared/sync-skill.mjs --check
 
-      - name: Core pins match the package version
+      - name: Core pins are on npm
         run: node integrations/shared/sync-core-pins.mjs --check
 
       - name: ChatGPT directory package is valid
