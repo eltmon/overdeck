@@ -13,6 +13,8 @@ export interface StartConstraintWarningDeps {
   timeoutMs?: number;
   /** True when the issue already has a plan; picks the D-21 wording. Default true. */
   planned?: boolean;
+  /** True for `--dry-run`, which starts nothing (PAN-8202). */
+  dryRun?: boolean;
 }
 
 /** The warning line, or null when nothing holds the issue back or the dashboard cannot say. Never throws. */
@@ -33,6 +35,7 @@ export async function startConstraintWarning(issueId: string, deps: StartConstra
     const body = await response.json() as { constraintSentence?: unknown };
     const sentence = typeof body.constraintSentence === 'string' ? body.constraintSentence : null;
     if (!sentence) return null;
+    if (deps.dryRun) return `Warning: ${sentence} pan start only warns about this.`;
     return deps.planned === false
       ? `Warning: ${sentence} pan start plans it now; work starts on its own only once the wait clears, or run pan start again after planning to start it anyway.`
       : `Warning: ${sentence} Starting anyway because you ran pan start.`;

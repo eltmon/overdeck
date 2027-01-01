@@ -11,7 +11,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { Duplex } from 'node:stream';
-import type { DirectoryMachine, DirectoryToMachineFrame, MachineToDirectoryFrame } from '@overdeck/contracts';
+import { type DirectoryMachine, type DirectoryToMachineFrame, type MachineToDirectoryFrame, RELAY_PLAN_MESSAGE } from '@overdeck/contracts';
 
 import { ChannelOpenError, type RtcDialer, setRtcDialer } from '../../../lib/anywhere/channel/open.js';
 import { type RTCIceServerLike, type RtcSignalingPort, RtcTransport } from '../../../lib/anywhere/channel/rtc-transport.js';
@@ -133,7 +133,7 @@ export function createDirectoryRtc(
       return Promise.reject(new ChannelOpenError('unreachable', 'The other machine is not online in the directory'));
     }
     if (!relayRoute) return transport.dial(environmentId, { relay: false, purpose: 'link', signal });
-    const refused = relay ? relay.refusal() : 'The relay needs the relay plan';
+    const refused = relay ? relay.refusal() : RELAY_PLAN_MESSAGE;
     if (refused) return Promise.reject(new ChannelOpenError('unreachable', refused));
     return transport.dial(environmentId, { relay: true, purpose: 'link', signal }).then((raw) => {
       relay?.track(raw as MeteredTransport);

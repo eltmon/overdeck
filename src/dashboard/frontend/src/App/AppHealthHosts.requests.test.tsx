@@ -1,5 +1,5 @@
 /** PAN-7177, PAN-7355 — how many requests an idle tab's own pollers send in one minute: visible, hidden, while Overdeck speaks and without the event stream. */
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -130,9 +130,10 @@ describe('requests of an idle tab (PAN-7177)', () => {
     expect(useConnectionState.getState().serverReachable).toBe(true);
   });
 
-  it('checks CLIProxy every 10 s while it is down', async () => {
-    ANSWERS['/api/cliproxy/status'] = { running: false };
+  it.each([true, false])('checks CLIProxy every 10 s while it is down, and shows the strip only when it is needed (%s)', async (needed) => {
+    ANSWERS['/api/cliproxy/status'] = { running: false, needed };
     await wait(60_000);
+    expect(screen.queryAllByRole('button', { name: 'Restart CLIProxy' })).toHaveLength(needed ? 1 : 0);
     expect((await requestsIn(60_000))['/api/cliproxy/status']).toBe(6);
   });
 });

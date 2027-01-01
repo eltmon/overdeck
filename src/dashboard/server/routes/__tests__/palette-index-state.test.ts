@@ -19,13 +19,15 @@ vi.mock('../../../../lib/overdeck/conversation-title-search.js', () => ({
 }));
 
 vi.mock('../../services/conversation-search-service.js', () => ({
-  searchConversationChunks: vi.fn(async () => ({ hits: [], semantic: { state: 'off' } })),
+  searchConversationChunks: vi.fn(async () => ({ hits: [], semantic: { state: 'off' }, capped: false })),
 }));
 
 vi.mock('../../services/conversation-search-status.js', () => ({
   getConversationSearchStatus: vi.fn(),
 }));
 
+import type { RuntimeName } from '@overdeck/contracts';
+import { beginHarnessCoverage, recordTranscriptCoverage, resetHarnessCoverage } from '../../../../lib/conversation-search/harness-coverage.js';
 import { searchConversationTitles } from '../../../../lib/overdeck/conversation-title-search.js';
 import { searchConversationChunks } from '../../services/conversation-search-service.js';
 import { getConversationSearchStatus } from '../../services/conversation-search-status.js';
@@ -35,7 +37,7 @@ describe('palette search conversationIndex (PAN-3771)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(searchConversationTitles).mockReturnValue([]);
-    vi.mocked(searchConversationChunks).mockResolvedValue({ hits: [], semantic: { state: 'off' } });
+    vi.mocked(searchConversationChunks).mockResolvedValue({ hits: [], semantic: { state: 'off' }, capped: false });
   });
 
   afterEach(() => {
@@ -85,5 +87,46 @@ describe('palette search conversationIndex (PAN-3771)', () => {
 
     expect(result.conversations).toEqual([]);
     expect('conversationIndex' in result).toBe(false);
+  });
+});
+
+describe('palette search conversationCoverage (PAN-2649)', () => {
+  const transcript = (harness: RuntimeName, path: string) => ({ harness, path, mtimeMs: 0 });
+  const search = async () => {
+    vi.mocked(searchConversationTitles).mockReturnValue([{
+      conversationId: 'a-hit', projectKey: null, title: 'Personal portfolio', archived: false, sessionId: null, cwd: '/p',
+      lastActivityAt: '2026-06-02T00:00:00.000Z', startedBy: 'operator', startedFrom: null, harness: 'pi', model: null,
+    }]);
+    const result = await runPaletteSearch('portfolio', 5);
+    expect(result.conversations).toHaveLength(1);
+    return result;
+  };
+
+  beforeEach(() => { vi.mocked(searchConversationChunks).mockResolvedValue({ hits: [], semantic: { state: 'off' }, capped: false }); });
+  afterEach(() => resetHarnessCoverage());
+
+  it('names Codex, Pi and Muse Code with their reasons beside the hits', async () => {
+    const codex = Array.from({ length: 1150 }, (_, index) => transcript('codex', `/codex/${index}.jsonl`));
+    beginHarnessCoverage({
+      transcripts: [...codex, transcript('muse', '/muse/a'), transcript('muse', '/muse/b'), transcript('grok', '/grok/a')],
+      unreadable: new Set(['pi']),
+      withoutCursor: codex.slice(0, 412).map(({ path }) => path),
+    });
+    recordTranscriptCoverage('/muse/a', 'failed');
+    recordTranscriptCoverage('/muse/b', 'failed');
+
+    const { conversationCoverage } = await search();
+    expect(conversationCoverage?.text).toBe("Not fully searched: Pi (folder can't be read), Codex (412 of 1,150 conversations still being indexed), Muse Code (2 conversations could not be indexed).");
+    expect(conversationCoverage?.missing).toContainEqual({ harness: 'codex', files: 1150, indexed: 738, reason: 'pending', affected: 412 });
+  });
+
+  it('is absent when every transcript is indexed, before the first sweep, and once the search is off', async () => {
+    expect('conversationCoverage' in await search()).toBe(false);
+    beginHarnessCoverage({ transcripts: [transcript('codex', '/codex/a')], unreadable: new Set(), withoutCursor: [] });
+    expect('conversationCoverage' in await search()).toBe(false);
+    beginHarnessCoverage({ transcripts: [transcript('codex', '/codex/a'), transcript('codex', '/codex/b')], unreadable: new Set(), withoutCursor: ['/codex/b'] });
+    expect('conversationCoverage' in await search()).toBe(true);
+    resetHarnessCoverage();
+    expect('conversationCoverage' in await search()).toBe(false);
   });
 });

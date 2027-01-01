@@ -40,7 +40,7 @@ export function ResumeOfferButton() {
     const sessions = offered === 1 ? 'session' : 'sessions';
     text = (
       <>
-        <span className="max-sm:hidden">Resume </span>
+        <span className="max-sm:hidden group-data-[out~=sign-words]/topbar:hidden">Resume </span>
         <span className="tabular-nums">{offered}</span>
       </>
     );
@@ -50,7 +50,7 @@ export function ResumeOfferButton() {
     const { finished, total, waitingForPressure } = running;
     text = (
       <>
-        <span className="max-sm:hidden">Resuming </span>
+        <span className="max-sm:hidden group-data-[out~=sign-words]/topbar:hidden">Resuming </span>
         <span className="tabular-nums">{finished}/{total}</span>
       </>
     );
@@ -72,7 +72,7 @@ export function ResumeOfferButton() {
       aria-label={label}
       title={title}
       onClick={() => useRestartRecoveryDialogStore.getState().openDialog()}
-      className="chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
+      className="chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent group-data-[out~=padding]/topbar:gap-1 group-data-[out~=padding]/topbar:px-1.5"
     >
       <span
         aria-hidden="true"

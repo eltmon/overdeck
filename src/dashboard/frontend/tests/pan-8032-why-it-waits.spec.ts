@@ -228,7 +228,7 @@ for (const width of WIDTHS) {
     await sends(page, server, () => book.getByRole('button', { name: 'One at a time' }).click(), '/api/orders/book/items', { item: { issue: 'PAN-1', lane: 'B' } });
 
     // The number of another issue opens that issue.
-    await part(page).getByTestId('why-dependents').getByRole('button', { name: 'PAN-4' }).click();
+    await part(page).getByTestId('why-dependents').getByRole('link', { name: 'PAN-4' }).click();
     await expect(drawer(page)).toHaveAccessibleName('Issue PAN-4');
   });
 
@@ -344,6 +344,60 @@ for (const width of WIDTHS) {
     await start.click();
     await sends(page, server, () => question.getByRole('button', { name: 'Start anyway' }).click(), '/api/agents', { issueId: 'PAN-1' }, 'Started PAN-1.');
     await expect(question).toHaveCount(0);
+  });
+
+  test(`at ${width} px a start says when the wait could not be checked, and "Try again" reads again (PAN-8078)`, async ({ page }) => {
+    const server = backlog();
+    server.failing.now = true;
+    await open(page, server, width);
+    const start = band(page).getByRole('button', { name: 'Start work' });
+    const question = page.getByRole('alertdialog', { name: 'Start PAN-1?' });
+
+    await start.click({ timeout: 30_000 });
+    await expect(question).toContainText('Overdeck could not check what this issue waits for.');
+    await expect(question.getByRole('button', { name: /Cancel|Try again|Start anyway/ })).toHaveText(['Cancel', 'Try again', 'Start anyway']);
+    await look(page, question, 'start-not-checked', width);
+    // The server still fails: the same question once more.
+    const reads = server.reads.length;
+    await question.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => server.reads.length).toBeGreaterThan(reads);
+    await expect(question).toContainText('Overdeck could not check what this issue waits for.');
+    // It answers again: the question is now about the wait.
+    server.failing.now = false;
+    await question.getByRole('button', { name: 'Try again' }).click();
+    await expect(question).toContainText('It waits for PAN-2, Show the size of a download (Building).');
+    await expect(question).not.toContainText('could not check');
+    expect(server.sent).toEqual([]);
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toHaveCount(0);
+    expect(server.sent).toEqual([]);
+  });
+
+  test(`at ${width} px a parked issue that also waits asks once from the Actions menu (PAN-8078)`, async ({ page }) => {
+    const server = backlog({ parked: true });
+    await open(page, server, width);
+    await expect(band(page).getByRole('button', { name: 'Unpark' })).toBeVisible({ timeout: 30_000 });
+    const question = page.getByRole('alertdialog');
+    const press = async () => {
+      await openMenu(page);
+      await menu(page).getByTestId('issue-action-startAgent').click();
+      await expect(question).toHaveCount(1);
+      await expect(question).toContainText('It was set aside, so nothing starts it by itself. It keeps that mark.');
+      await expect(question).toContainText('It waits for PAN-2, Show the size of a download (Building).');
+    };
+
+    await press();
+    await expect(question.getByRole('button', { name: /Cancel|Start/ })).toHaveText(['Cancel', 'Start anyway']);
+    await look(page, question, 'start-parked', width);
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toHaveCount(0);
+    expect(server.sent).toEqual([]);
+
+    await press();
+    await sends(page, server, () => question.getByRole('button', { name: 'Start anyway' }).click(), '/api/agents', { issueId: 'PAN-1' }, 'Started PAN-1.');
+    await expect(question).toHaveCount(0);
+    // The mark stays.
+    await expect(band(page).getByRole('button', { name: 'Unpark' })).toBeVisible();
   });
 
   test(`at ${width} px the wait shows on the tab Plan, and "Why it waits" opens the Overview`, async ({ page }) => {

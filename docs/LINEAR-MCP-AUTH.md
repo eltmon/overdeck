@@ -336,7 +336,8 @@ has not yet been notified:
     mechanism from the monitor spool.)
   - **Resume paths (suspended/stopped/zombie)** never let a keyed message
     ride the resume kickoff prompt: the kickoff is delivered by components
-    that cannot enforce the key. The agent is resumed with its bare
+    that cannot enforce the key. Only a copy that was saved earlier rides it,
+    and the session file proves that one. The agent is resumed with its bare
     auto-continue prompt and the keyed message then goes through the keyed
     door of the new session.
   - **Remote agents** run the same two-phase marker protocol against the
@@ -352,7 +353,12 @@ has not yet been notified:
     same durable entry instead of stacking a second copy; the outcome is
     recorded honestly as `queued`. This is the only mail path keyed payloads
     take, and it is distinct from the monitor spool: the message is enqueued
-    at most once and the wake is never reported as delivered.
+    at most once and the wake is never reported as delivered. The next resume
+    delivers the entry in its first prompt (PAN-8371, see
+    [saved messages](MONITOR-TRANSPORT.md#saved-messages)). When the agent has
+    answered that prompt, a later send of the same key is answered as
+    `deduplicated` and types nothing. Until then it is answered as not
+    delivered, and the caller tries the key again.
 - **Recovery semantics.** An agent stays in the wake set until a completion
   DomainEvent lands. When a pass finds no completion, it reads the keyed
   entry (one exact-path async read — no directory scans, no content or

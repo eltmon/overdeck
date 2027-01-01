@@ -34,6 +34,11 @@ export interface LauncherConfig extends CodexNativeEndpointOption, MemberLaunchO
   role: Role;
   spawnMode?: LauncherSpawnMode;
   workingDir: string;
+  /**
+   * The opted-in workspace .env: `await launchWorkspaceEnv(workingDir)`. Required, so that no launch path can forget that
+   * the credentials of a vendor with one writer have to go (PAN-8213).
+   */
+  workspaceEnv: Readonly<Record<string, string>>;
 
   /**
    * Which coding-agent harness this launcher targets. Defaults to
@@ -364,7 +369,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   // builds the index through a separate path that never sources this launcher.
   lines.push('export SKIP_DOCS_INDEX=1');
   // PAN-5062; PAN-5754: never for an isolated launch, whose agent can write the .env (see workspace-env.ts).
-  if (config.spawnMode !== 'remote' && !config.isolation) lines.push(...workspaceEnvLauncherLines(config.workingDir));
+  if (config.spawnMode !== 'remote' && !config.isolation) lines.push(...workspaceEnvLauncherLines(config.workspaceEnv ?? {}));
 
   // Terminal env (TERM/COLORTERM/LANG/LC_ALL)
   if (config.setTerminalEnv) {

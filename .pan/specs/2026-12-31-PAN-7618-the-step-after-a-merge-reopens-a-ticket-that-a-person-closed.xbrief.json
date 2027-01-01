@@ -1,0 +1,212 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T10:05:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7618: The step after a merge reopens a ticket that a person closed",
+    "updated": "2026-12-31T10:10:38.570Z"
+  },
+  "plan": {
+    "id": "pan-7618",
+    "title": "The step after a merge reopens a ticket that a person closed",
+    "status": "running",
+    "uid": "ecceeb8c-d317-42e9-a13e-c8b0e0d4ad7f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T10:05:06Z",
+    "updated": "2026-12-31T10:10:38.570Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7618",
+        "label": "PAN-7618",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "merge",
+      "github",
+      "lifecycle"
+    ],
+    "narratives": {
+      "Problem": "The step after a merge reopens every closed ticket, so it also undoes the close of a person.",
+      "Proposal": "The question about the ticket also asks what closed it last, and only a close by a merged pull request is reopened, in the one write and in the older single steps.",
+      "NonGoals": "- No change to transitionTo in issue-lifecycle.ts: pan reopen, the Reopen button and the start of an agent still reopen a closed ticket, whoever closed it\n- No change to the labels: a ticket that a person closed gets merged and verifying-on-main like every other merged ticket\n- No change to the automatic close-out or to pan close, and no change to which closed tickets they take\n- No change for tickets in Linear, Jira, Rally or GitLab\n- No new activity entry, setting or comment about a ticket that stays closed\n- No correction of the dashboard's own row: it can hold the status verifying_on_main for a ticket that stays closed until the next read of GitHub\n- Tickets that were wrongly reopened before this change are not closed again\n- No second look for a ticket that only a commit message closes and that is still open at the first look; that stays as today"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A ticket that a person closed before its merge still gets merged and verifying-on-main, and loses the workflow labels.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The older single steps follow the same rule; the path of an open epic never reopens and needs nothing.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "When GitHub does not say who closed the ticket, it stays closed and a warning is logged.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A commit that came in with a merged pull request counts as a close by that merge; a commit pushed without one does not, and that ticket stays closed until pan close.",
+        "rationale": "PRD D-1"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "closed-before-merge-stays-closed",
+          "expected": "A ticket that a person closed before its pull request merged is still closed after the merge.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A person closes the ticket, and its pull request merges afterwards."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reopen-only-after-merge",
+            "criterion": "reopen-only-after-merge.ac1"
+          }
+        },
+        {
+          "id": "closed-in-ten-seconds-stays-closed",
+          "expected": "A ticket that a person closes in the 10 seconds before the second look stays closed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A person closes the ticket in the 10 seconds before the second look"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reopen-only-after-merge",
+            "criterion": "reopen-only-after-merge.ac2"
+          }
+        },
+        {
+          "id": "merge-closed-is-reopened",
+          "expected": "A ticket that GitHub closed with the merge is still reopened.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "reopen only when the last close was done by a merged pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reopen-only-after-merge",
+            "criterion": "reopen-only-after-merge.ac3"
+          }
+        },
+        {
+          "id": "same-rule-on-the-older-steps",
+          "expected": "The older single steps do not reopen a ticket that a person closed either.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Overdeck never reopens what a person closed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reopen-only-after-merge",
+            "criterion": "reopen-only-after-merge.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-7618-the-step-after-a-merge-reopens-a-ticket-that-a-person-closed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "reopen-only-after-merge",
+        "title": "Reopen a ticket after its merge only when the merge closed it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T10:05:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7618",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/issue-state-write.ts",
+            "src/lib/cloister/merged-ticket-write.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/dashboard/server/services/github-client.ts",
+            "src/lib/lifecycle/__tests__/issue-state-write.test.ts",
+            "src/lib/cloister/__tests__/merge-agent-labels.test.ts",
+            "src/lib/cloister/__tests__/merge-agent-checks-passed.test.ts",
+            "src/lib/cloister/__tests__/merge-agent-activity-audience.test.ts",
+            "src/dashboard/server/services/__tests__/issue-lifecycle-label-calls.test.ts",
+            "tests/unit/lib/cloister/postmerge-cleanup-async.test.ts",
+            "tests/integration/registered-project-issue.test.ts",
+            "tests/unit/lib/cloister/postmerge-auto-retro.test.ts",
+            "tests/unit/lib/cloister/postmerge-merge-train.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7618.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/issue-state-write.test.ts src/lib/cloister/__tests__/merge-agent-labels.test.ts src/lib/cloister/__tests__/merge-agent-checks-passed.test.ts src/lib/cloister/__tests__/merge-agent-activity-audience.test.ts src/dashboard/server/services/__tests__/issue-lifecycle-label-calls.test.ts tests/unit/lib/cloister/postmerge-cleanup-async.test.ts tests/integration/registered-project-issue.test.ts tests/unit/lib/cloister/postmerge-auto-retro.test.ts tests/unit/lib/cloister/postmerge-merge-train.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all nine named test files pass",
+            "file-size guard passed",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7618.md: ask GitHub what closed the ticket last, and reopen it only when a merge did."
+        },
+        "items": [
+          {
+            "id": "reopen-only-after-merge.ac1",
+            "title": "Given a ticket whose last close has no closer, when the step after its merge runs, then one question and one write are sent, the write adds merged and verifying-on-main and removes the workflow labels, and it contains no reopenIssue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-only-after-merge.ac2",
+            "title": "Given an open ticket with a closing pull request that a person closes during the 10 second wait, when the second look reads it, then no second write is sent and the ticket stays closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-only-after-merge.ac3",
+            "title": "Given a ticket whose last closer is a merged pull request, or a commit that came in with one, when the first or the second look finds it closed, then the write reopens it after the labels; a commit without a merged pull request returns no reopen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-only-after-merge.ac4",
+            "title": "Given a ticket that spans projects or for which the first question got no answer, when the older single steps run, then they ask GitHub who closed it and send a reopen only for a close by a merge; without an answer the step succeeds, sends no reopen and emits a warning with the ticket's id and the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-only-after-merge.ac5",
+            "title": "Given docs/MERGE-WORKFLOW.md and changelog.d/pan-7618.md, when an operator reads what happens to a ticket they closed before its merge, then the text states that it stays closed, which labels it gets, that pan close finishes it, and that an unknown closer returns no reopen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

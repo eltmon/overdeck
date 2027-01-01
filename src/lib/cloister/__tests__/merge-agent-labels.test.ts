@@ -21,9 +21,10 @@ import { writesLabelsAtOnce } from '../merged-ticket-write.js';
 
 const oneByOne = vi.fn(async () => undefined);
 const step = () => transitionIssueToVerifyingOnMain('PAN-7', '/repo', oneByOne);
-const ticket = (state: string, labels: string[]) => ({ errors: [], data: { repository: {
-  issue: { id: 'I7', state, labels: { totalCount: labels.length, nodes: labels.map((name) => ({ id: `L-${name}`, name })) } }, l0: { id: 'L-merged' }, l1: { id: 'L-verifying-on-main' },
+const ticket = (state: string, labels: string[], closer: object | null = { merged: true }) => ({ errors: [], data: { repository: {
+  issue: { id: 'I7', state, labels: { totalCount: labels.length, nodes: labels.map((name) => ({ id: `L-${name}`, name })) }, lastClose: { nodes: [{ closer }] } }, l0: { id: 'L-merged' }, l1: { id: 'L-verifying-on-main' },
 } } });
+const commands = () => mocks.runGh.mock.calls.map(([args]) => (args as string[]).slice(0, 2).join(' '));
 const answers = (refused: Record<string, string> = {}) => async (mutation: string) => ({
   data: Object.fromEntries([...mutation.matchAll(/(\w+):\w+\(input/g)].map(([, alias]) => [alias, refused[alias!] ? null : {}])),
   errors: Object.entries(refused).map(([alias, message]) => ({ path: [alias], message })),
@@ -57,6 +58,15 @@ describe('the labels after a merge', () => {
     expect(mocks.send.mock.calls[0]![0]).not.toContain('reopenIssue');
   });
 
+  it('are written to a ticket that a person closed, which stays closed (PAN-7618)', async () => {
+    mocks.ask.mockResolvedValue(ticket('CLOSED', ['in-review'], null));
+    await step();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    const [mutation, variables] = mocks.send.mock.calls[0]!;
+    expect(variables).toEqual({ id: 'I7', add0: ['L-merged'], add1: ['L-verifying-on-main'], remove: ['L-in-review'] });
+    expect(mutation).not.toContain('reopenIssue');
+  });
+
   it('fail the step when verifying-on-main is refused, with the reason', async () => {
     mocks.send.mockImplementation(answers({ add1: 'no right to it' }));
     await expect(step()).rejects.toThrow('no right to it');
@@ -74,8 +84,33 @@ describe('the labels after a merge', () => {
     mocks.ask.mockRejectedValue(new Error('502'));
     await step();
     expect(oneByOne).toHaveBeenCalledTimes(1);
-    expect(mocks.send).not.toHaveBeenCalled();
-    expect(mocks.runGh.mock.calls.map(([args]) => (args as string[]).slice(0, 2).join(' '))).toEqual(['issue view', 'label create', 'issue edit', 'issue reopen']);
+    expect(commands()).toEqual(['issue view', 'label create', 'issue edit']);
+  });
+
+  describe('when the first question fails, the older steps ask who closed it (PAN-7618)', () => {
+    beforeEach(() => { mocks.ask.mockRejectedValueOnce(new Error('502')); });
+
+    it('and reopen a ticket that the merge closed', async () => {
+      await step();
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      expect(mocks.send.mock.calls[0]![0]).toBe('mutation IssueState($id:ID!){reopen:reopenIssue(input:{issueId:$id}){clientMutationId}}');
+      expect(commands()).not.toContain('issue reopen');
+    });
+
+    it('and send no reopen for a ticket that a person closed', async () => {
+      mocks.ask.mockResolvedValue(ticket('CLOSED', [], null));
+      await step();
+      expect(mocks.send).not.toHaveBeenCalled();
+      expect(commands()).not.toContain('issue reopen');
+    });
+
+    it('and send no reopen without an answer, warn, and succeed', async () => {
+      mocks.ask.mockRejectedValue(new Error('502 again'));
+      await expect(step()).resolves.toBeUndefined();
+      expect(mocks.send).not.toHaveBeenCalled();
+      expect(commands()).not.toContain('issue reopen');
+      expect(console.warn).toHaveBeenCalledWith('[merge-agent] PAN-7 was not reopened: 502 again');
+    });
   });
 
   it.each([

@@ -23,10 +23,22 @@ async function openServeUrlInBrowser(url: string): Promise<void> {
   await Effect.runPromise(openBrowser(url).pipe(Effect.provide(nodeServicesLayer)));
 }
 
+/**
+ * Resolves when the dashboard answers its health request. Rejects after 60 s,
+ * or as soon as `ended()` says that the server process is gone.
+ */
+async function waitForServeDashboard(port: number, ended: () => boolean): Promise<void> {
+  const { StageError, waitForDashboardHealth } = await import('../../lib/platform-lifecycle.js');
+  await waitForDashboardHealth(port, {
+    timeoutMs: 60_000,
+    pollFailure: async () => (ended() ? new StageError({ stage: 'dashboard', reason: 'the server ended' }) : null),
+  });
+}
+
 export interface ServeDeps {
   readonly spawn?: typeof spawnChildProcess;
   readonly openBrowser?: (url: string) => Promise<void>;
-  readonly openDelayMs?: number;
+  readonly waitForDashboard?: (port: number, ended: () => boolean) => Promise<void>;
   readonly ensurePanCommand?: () => Promise<void>;
   /** The working directory of a dashboard run from a copy, or null (PAN-7119 D-5). */
   readonly copyWorkingDirectory?: () => string | null;
@@ -47,7 +59,7 @@ export interface ServeDeps {
 export async function serveCommand(options: { port: string; open?: boolean }, deps: ServeDeps = {}): Promise<void> {
   const spawn = deps.spawn ?? spawnChildProcess;
   const openBrowser = deps.openBrowser ?? openServeUrlInBrowser;
-  const openDelayMs = deps.openDelayMs ?? 1_500;
+  const waitForDashboard = deps.waitForDashboard ?? waitForServeDashboard;
   const ensurePanCommand = deps.ensurePanCommand ?? ensurePanCommandForLaunch;
   const copyWorkingDirectory = deps.copyWorkingDirectory ?? dashboardCopyWorkingDirectory;
 
@@ -83,6 +95,11 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
     return exitCli(1);
   });
 
+  let ended = false;
+  server.once('exit', () => {
+    ended = true;
+  });
+
   const panCommand = ensurePanCommand();
 
   if (options.open === false) {
@@ -91,13 +108,18 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
     return;
   }
 
-  // Open browser after server has had a moment to start
-  setTimeout(async () => {
-    console.log(`  ${chalk.cyan(url)}`);
-    await openBrowser(browserUrl).catch(() => {
-      // If openBrowser fails, show URL for manual opening
-      console.log(chalk.dim(`  Open your browser to: ${browserUrl}`));
+  // Open the browser when the dashboard answers: on Windows it listens seconds
+  // after the start (PAN-4420). Not awaited, the command returns while the server runs.
+  void waitForDashboard(port, () => ended)
+    // No answer after 60 s: open anyway.
+    .catch(() => {})
+    .then(async () => {
+      if (ended) return;
+      console.log(`  ${chalk.cyan(url)}`);
+      await openBrowser(browserUrl).catch(() => {
+        // If openBrowser fails, show URL for manual opening
+        console.log(chalk.dim(`  Open your browser to: ${browserUrl}`));
+      });
     });
-  }, openDelayMs);
   await panCommand;
 }

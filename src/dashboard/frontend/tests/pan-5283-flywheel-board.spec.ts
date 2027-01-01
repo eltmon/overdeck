@@ -1,5 +1,6 @@
 /**
- * Flywheel lane board at rail and phone widths, light and dark (PAN-5283 D20).
+ * The step board of the Flywheel at desktop and phone widths, light and dark (PAN-5283 D20). It is the filter
+ * "Flywheel" of Work since PAN-8035.
  *
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
  * the operator's live dashboard on :3011). `npm run build` first: the fixture
@@ -28,8 +29,7 @@ const STATUS = JSON.parse(readFileSync(path.join(HERE, 'fixtures', 'flywheel-boa
 
 type Theme = 'light' | 'dark';
 const VIEWPORTS = {
-  // The 560 px default rail beside the conversation column.
-  rail: { width: 1440, height: 2200 },
+  desktop: { width: 1440, height: 2200 },
   phone: { width: 390, height: 3200 },
 } as const;
 const PHONE_DEVICE = { hasTouch: true, isMobile: true } as const;
@@ -61,7 +61,7 @@ async function openBoard(browser: Browser, viewport: keyof typeof VIEWPORTS, the
   // A fresh context has no WS credential on the isolated server; close it so
   // the page never waits on a bootstrap that cannot succeed.
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
-  await page.goto(`${dashboard.baseUrl}/flywheel`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${dashboard.baseUrl}/work/${viewport === 'phone' ? 'list' : 'board'}?show=flywheel`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('flywheel-lane-board')).toBeVisible({ timeout: 60_000 });
   if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
@@ -69,24 +69,20 @@ async function openBoard(browser: Browser, viewport: keyof typeof VIEWPORTS, the
 }
 
 async function assertBoard(page: Page): Promise<void> {
-  // No horizontal page scroll, and the rail itself does not overflow sideways.
+  // Neither the page nor the panel of Work scrolls sideways; only the columns do.
   const widths = await page.evaluate(() => {
-    const rail = document.querySelector('[aria-label="Flywheel control rail"]') as HTMLElement | null;
+    const panel = document.getElementById('work-panel')!;
     return {
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
-      railScroll: rail?.scrollWidth ?? 0,
-      railClient: rail?.clientWidth ?? 0,
+      panelScroll: panel.scrollWidth,
+      panelClient: panel.clientWidth,
     };
   });
   expect(widths.scrollWidth).toBeLessThanOrEqual(widths.innerWidth);
-  expect(widths.railScroll).toBeLessThanOrEqual(widths.railClient);
+  expect(widths.panelScroll).toBeLessThanOrEqual(widths.panelClient);
 
-  // The header count equals the number of in-flight cards.
-  const header = await page.getByTestId('flywheel-inflight-count').textContent();
-  const inFlight = Number(/(\d+) in flight/.exec(header ?? '')?.[1]);
-  await expect(page.locator('[data-testid^="flywheel-card-"]')).toHaveCount(inFlight);
-  expect(inFlight).toBe(STATUS.inFlight.length);
+  await expect(page.locator('[data-testid^="flywheel-card-"]')).toHaveCount(STATUS.inFlight.length);
 
   // A gate-queued card shows its blocker, never "no agent".
   const gated = page.getByTestId('flywheel-card-PAN-5275');
@@ -94,15 +90,14 @@ async function assertBoard(page: Page): Promise<void> {
   await expect(gated).not.toContainText('no agent');
 }
 
-for (const viewport of ['rail', 'phone'] as const) {
+for (const viewport of ['desktop', 'phone'] as const) {
   for (const theme of ['light', 'dark'] as const) {
     test(`board at ${viewport} width in ${theme} theme`, async ({ browser }) => {
       const page = await openBoard(browser, viewport, theme);
       await assertBoard(page);
       // Let fonts settle before the screenshot.
       await page.waitForTimeout(500);
-      const target = viewport === 'rail' ? page.locator('[aria-label="Flywheel control rail"]') : page.locator('body');
-      await target.screenshot({ path: path.join(SHOT_DIR, `board-${viewport}-${theme}.png`) });
+      await page.locator('body').screenshot({ path: path.join(SHOT_DIR, `board-${viewport}-${theme}.png`) });
       await page.context().close();
     });
   }

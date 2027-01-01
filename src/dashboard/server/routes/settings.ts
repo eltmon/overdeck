@@ -1,4 +1,3 @@
-import { getAvailableModelsWithOpenCodeApi } from '../../../lib/settings-model-catalog.js';
 import { jsonResponse } from "../http-helpers.js";
 /**
  * Settings route module — Effect HttpRouter.Layer (PAN-428 B15)
@@ -50,6 +49,8 @@ import { validateOrigin } from './origin-validation.js';
 import { getConversationSearchStatus } from '../services/conversation-search-status.js';
 import { servedPageAnswer } from '../services/page-status-wake.js';
 import { conversationSearchReindexRouteLayer } from './conversation-search-reindex.js';
+import { a2aAgentsRouteLayer } from './a2a-agents.js';
+import { answerAvailableModels, settingsGatewayRouteLayer } from './settings-gateways.js';
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
 
@@ -137,10 +138,10 @@ const getSettingsRoute = HttpRouter.add(
 const getAvailableModelsRoute = HttpRouter.add(
   'GET',
   '/api/settings/available-models',
-  httpHandler(Effect.tryPromise({
-    try: async () => jsonResponse(await getAvailableModelsWithOpenCodeApi()),
+  httpHandler(Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => Effect.tryPromise({
+    try: () => answerAvailableModels(request.url),
     catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-  })),
+  }))),
 );
 
 // ─── Route: GET /api/settings/optimal-defaults ───────────────────────────────
@@ -926,7 +927,7 @@ const postOpenRouterTestKeyRoute = HttpRouter.add(
 
 // ─── Route: GET /api/settings/harness-policy ────────────────────────────────
 
-const SAFE_MODEL_PATTERN = /^[a-zA-Z0-9_.:\/[\]-]+$/;
+const SAFE_MODEL_PATTERN = /^[a-zA-Z0-9_.:@\/[\]-]+$/;
 
 const getHarnessPolicyRoute = HttpRouter.add(
   'GET',
@@ -968,8 +969,9 @@ const postProviderEnvConflictsRoute = HttpRouter.add(
         return jsonResponse({ error: 'Valid model parameter is required' }, { status: 400 });
       }
       try {
-        // PAN-7431: Gemini runs only on Antigravity, which needs no provider env.
-        const providerEnv = await getProviderEnvForModel(model, getProviderForModel(model).name === 'google' ? 'antigravity' : undefined);
+        // PAN-7431: Gemini runs only on Antigravity, which needs no provider env. PAN-8204: Claude Code runs no custom gateway.
+        const harness = ({ google: 'antigravity', custom: 'pi' } as Record<string, 'antigravity' | 'pi' | undefined>)[getProviderForModel(model).name];
+        const providerEnv = await getProviderEnvForModel(model, harness);
         const conflicts = await Effect.runPromise(detectProviderEnvConflicts(providerEnv));
         // PAN-5695: the values are provider keys and tokens; report them masked.
         return jsonResponse({ conflicts: conflicts.map((c) => ({ ...c, userValue: maskSecret(c.userValue), proposedValue: maskSecret(c.proposedValue) })) });
@@ -994,6 +996,8 @@ export const settingsRouteLayer = Layer.mergeAll(
   postValidateApiKeyRoute,
   getConversationSearchStatusRoute,
   conversationSearchReindexRouteLayer,
+  settingsGatewayRouteLayer,
+  a2aAgentsRouteLayer,
   putSettingsRoute,
   putUiThemeRoute,
   putDesignLanguageRoute,

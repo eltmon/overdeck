@@ -353,6 +353,20 @@ describe('conversation-embeddings-db', () => {
       expect(rows.map((row) => row.sessionId)).toEqual(['session-mar', 'session-feb', 'session-jan']);
     });
 
+    it("order 'recent' returns the newest match of each session and no injected text (PAN-2649)", () => {
+      handle = indexNeedleChunks(makeTmpDir());
+      handle.upsertChunk(makeChunk({ sessionId: 'session-jan', byteOffset: 100, ts: '2026-04-01T00:00:00.000Z', text: 'the newest needle of January' }));
+      handle.upsertChunk(makeChunk({ sessionId: 'session-feb', byteOffset: 100, ts: '2026-05-01T00:00:00.000Z', text: 'an injected needle', origin: 'injected' }));
+      handle.upsertChunk(makeChunk({ sessionId: 'session-injected', byteOffset: 0, ts: '2026-06-01T00:00:00.000Z', text: 'an injected needle', origin: 'injected' }));
+      const rows = handle.searchBm25('needle', 10, 'recent');
+      expect(rows.map(({ sessionId, byteOffset, ts, text }) => [sessionId, byteOffset, ts, text])).toEqual([
+        ['session-jan', 100, '2026-04-01T00:00:00.000Z', 'the newest needle of January'],
+        ['session-mar', 0, '2026-03-01T00:00:00.000Z', 'a single needle mention'],
+        ['session-feb', 0, '2026-02-01T00:00:00.000Z', 'needle mentioned once here'],
+        ['session-null', 0, null, 'needle with no timestamp'],
+      ]);
+    });
+
     it('default order returns the strongest BM25 match first, unchanged from before this change', () => {
       const dir = makeTmpDir();
       handle = indexNeedleChunks(dir);

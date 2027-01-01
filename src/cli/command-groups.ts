@@ -226,6 +226,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/artifacts.js'),
     register: (mod, program) => mod.registerArtifactCommands(program),
   }),
+  agents: group({
+    names: ['agents'],
+    load: () => import('./commands/agents.js'),
+    register: (mod, program) => mod.registerAgentsCommands(program),
+  }),
   bot: group({
     names: ['bot'],
     load: () => import('./commands/bot.js'),

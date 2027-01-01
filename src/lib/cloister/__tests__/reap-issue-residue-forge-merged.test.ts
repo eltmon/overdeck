@@ -332,6 +332,17 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
       expect(existsSync(workspacePath)).toBe(false);
     });
 
+    it('still reaps when a commit after the PR head adds only a draft and a continue file (PAN-8279)', async () => {
+      commitFile(workspacePath, '.pan/drafts/zzq-41.md', '# PRD\n', 'chore: draft');
+      commitFile(workspacePath, '.pan/continues/ZZQ-41.xbrief.json', '{}\n', 'chore: record status');
+
+      const actions = await reapIssueResidue(projectPath, ISSUE);
+
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
+      expect(existsSync(workspacePath)).toBe(false);
+      expect(actions.filter((action) => /not proven|work kept/.test(action))).toEqual([]);
+    });
+
     it('reaps nothing when a commit after the PR head is reverted (an empty diff is not proof)', async () => {
       commitFile(workspacePath, 'more.txt', 'post-merge work\n', 'post-merge work');
       git(workspacePath, 'revert', '--no-edit', 'HEAD');

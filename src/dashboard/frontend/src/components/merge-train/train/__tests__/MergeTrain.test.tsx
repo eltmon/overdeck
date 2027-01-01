@@ -98,6 +98,37 @@ describe('MergeTrain (all projects)', () => {
   });
 });
 
+describe('MergeTrain with the project filter of its page (PAN-8036)', () => {
+  const STORED = JSON.stringify(['myn', 'gone']);
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.localStorage.setItem(MERGE_TRAIN_PROJECT_FILTER_KEY, STORED);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it.each([
+    ['one project', 'overdeck', ['overdeck']],
+    ['all projects', null, ['overdeck', 'myn']],
+  ])('shows %s without chips, and leaves the stored choice alone', async (_name, projectFilter, shown) => {
+    mockFetch({ '/api/merge-train/board': BOARD });
+    renderWithClient(<MergeTrain placement="all-projects" projectFilter={projectFilter} />);
+    await screen.findByTestId('merge-train-project-overdeck');
+    expect(['overdeck', 'myn'].filter((key) => screen.queryByTestId(`merge-train-project-${key}`))).toEqual(shown);
+    expect(screen.queryByTestId('merge-train-project-filter')).toBeNull();
+    expect(window.localStorage.getItem(MERGE_TRAIN_PROJECT_FILTER_KEY)).toBe(STORED);
+  });
+
+  it('says that nothing waits for a project that is not on the board', async () => {
+    mockFetch({ '/api/merge-train/board': BOARD });
+    renderWithClient(<MergeTrain placement="all-projects" projectFilter="elsewhere" />);
+    expect(await screen.findByText('Nothing is waiting to merge. When work passes review and checks, it lines up here.')).toBeTruthy();
+    expect(screen.queryByTestId('merge-train-idle-footer')).toBeNull();
+  });
+});
+
 describe('MergeTrain (project)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

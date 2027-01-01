@@ -7,7 +7,7 @@
  * Every fetcher returns `{ status, body }` so a caller can branch on 403 (a
  * paired device's session cannot create pairing links or add addresses).
  */
-import type { McpSignInApproval } from '@overdeck/contracts';
+import type { DirectoryPlan, McpSignInApproval } from '@overdeck/contracts';
 import type { EnvironmentDescriptor } from '@overdeck/contracts';
 
 import { firstVisitSession } from '../../../lib/firstVisitSession';
@@ -65,7 +65,7 @@ export interface AnywhereStatus {
   /** Who is asking (PAN-4455 D-3); null when no credential resolves. */
   viewer: { kind: 'root-session' | 'device' | 'token' | 'internal-token' | 'machine' | null };
   /** The overdeck.ai directory (PAN-2356); null when signed out; absent on older servers. */
-  directory?: { state: 'off' | 'connecting' | 'online' | 'refused'; plan: 'free' | 'tester' | null; url: string | null; refusal: string | null } | null;
+  directory?: { state: 'off' | 'connecting' | 'online' | 'refused'; plan: DirectoryPlan | null; url: string | null; refusal: string | null } | null;
   /** The relay add-on (PAN-2356); null when the plan has no relay; absent on older servers. */
   relay?: { using: boolean; bytesUsed: number; capBytes: number; stopped: boolean } | null;
 }
@@ -142,7 +142,9 @@ export interface TriggerRow {
     | { kind: 'conversation'; conversation: string }
     | { kind: 'project'; projectKey: string; model?: string; harness?: string; effort?: string }
     /** PAN-6508: runs Jira issues of a project; created with `pan triggers add --jira-project`. */
-    | { kind: 'jira'; projectKey: string; startLabel: string; allowedActors: Array<{ id: string; name: string }> };
+    | { kind: 'jira'; projectKey: string; startLabel: string; allowedActors: Array<{ id: string; name: string }> }
+    /** PAN-8192: starts a rule of a managed bot; created with `pan triggers add --bot-rule`. */
+    | { kind: 'bot-rule'; ruleId: string };
   template: string | null;
   verify: 'none' | 'github' | 'stripe';
   signingSecretSet: boolean;

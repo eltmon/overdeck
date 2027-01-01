@@ -135,7 +135,6 @@
   "src/dashboard/frontend/src/components/resources/HistorySection.tsx",
   "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
   "src/dashboard/frontend/src/components/resources/TeardownModal.tsx",
-  "src/dashboard/frontend/src/components/search/SearchModal.tsx",
   "src/dashboard/frontend/src/components/sessionFeed/GitFeedCard.tsx",
   "src/dashboard/frontend/src/components/sessionFeed/useMergedFeed.ts",
   "src/dashboard/frontend/src/components/sidebar/AddProjectToMachineDialog.tsx",

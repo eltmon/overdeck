@@ -5,7 +5,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Conversation } from '../CommandDeck/ConversationList';
-import { buildMessagesQueryFn } from './messagesQuery';
+import { buildMessagesQueryFn, retryHistoryRead } from './messagesQuery';
 import type { TranscriptSource } from './useComposerEchoes';
 import { conversationMessagesQueryKey, useConversationMessagesStream } from './useConversationMessagesStream';
 
@@ -17,6 +17,7 @@ export function useSessionMessages(conversation: Conversation, agentId?: string)
   const { data, isError } = useQuery({
     queryKey,
     queryFn,
+    retry: retryHistoryRead,
     enabled: !streamEnabled,
     refetchInterval: !streamEnabled && conversation.sessionAlive ? 2000 : false,
   });

@@ -1,7 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Zap } from 'lucide-react';
 import { toast } from 'sonner';
-import { RetiredModelNotice, RetiredModelOption } from '../shared/RetiredModelNotice';
+import { RetiredModelNotice, storedModelName } from '../shared/RetiredModelNotice';
+import { readAvailableModels } from '../../lib/modelCatalogRead';
 
 const WORKHORSE_SLOTS = [
   {
@@ -57,17 +58,12 @@ const PROVIDER_LABELS: Record<string, string> = {
   dashscope: 'Alibaba DashScope',
   meta: 'Meta (Muse)',
   openrouter: 'OpenRouter',
+  custom: 'Custom gateways',
 };
 
 async function fetchSettings(): Promise<SettingsResponse> {
   const res = await fetch('/api/settings');
   if (!res.ok) throw new Error('Failed to fetch settings');
-  return res.json();
-}
-
-async function fetchAvailableModels(): Promise<AvailableModelsResponse> {
-  const res = await fetch('/api/settings/available-models');
-  if (!res.ok) throw new Error('Failed to fetch available models');
   return res.json();
 }
 
@@ -134,7 +130,7 @@ export function WorkhorsePanel() {
   });
   const availableModelsQuery = useQuery({
     queryKey: ['available-models'],
-    queryFn: fetchAvailableModels,
+    queryFn: () => readAvailableModels<AvailableModelsResponse>(),
     staleTime: 60000,
   });
   const claudeAuthQuery = useQuery({
@@ -207,7 +203,8 @@ export function WorkhorsePanel() {
                 className="w-full px-3 py-2 bg-popover border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
               >
                 {!value && <option value="">Select a model…</option>}
-                <RetiredModelOption value={value} />
+                {/* A stored model that no list offers now, such as one of a gateway that does not answer. Without it the select shows another model. */}
+                {value && !providerForModel(value, providerGroups) && <option value={value}>{storedModelName(value)}</option>}
                 {providerGroups.map((group) => (
                   <optgroup key={group.provider} label={group.label}>
                     {group.models.map((model) => (

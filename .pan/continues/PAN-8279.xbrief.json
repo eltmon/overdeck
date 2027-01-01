@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "issueId": "PAN-8279",
+  "created": "2026-12-31T06:55:57.851Z",
+  "updated": "2026-12-31T07:02:09.836Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "notes-aside": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8279",
+      "claimedAt": "2026-12-31T06:55:57.851Z",
+      "doneAt": "2026-12-31T06:58:58.420Z"
+    },
+    "notes-aside.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:58:58.420Z"
+    },
+    "notes-aside.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:58:58.420Z"
+    },
+    "notes-aside.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:58:58.420Z"
+    },
+    "notes-aside.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:58:58.420Z"
+    },
+    "notes-aside.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:58:58.420Z"
+    },
+    "polyrepo-notes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8279",
+      "claimedAt": "2026-12-31T06:58:58.939Z",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "ask-agent-once": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8279",
+      "claimedAt": "2026-12-31T07:00:51.889Z",
+      "doneAt": "2026-12-31T07:02:09.835Z"
+    },
+    "ask-agent-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:02:09.835Z"
+    },
+    "ask-agent-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:02:09.835Z"
+    },
+    "ask-agent-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:02:09.835Z"
+    },
+    "ask-agent-once.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:02:09.835Z"
+    },
+    "ask-agent-once.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:02:09.835Z"
+    }
+  }
+}

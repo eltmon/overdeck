@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "issueId": "PAN-4420",
+  "created": "2026-12-31T22:36:21.283Z",
+  "updated": "2026-12-31T23:14:44.983Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "static-root": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4420",
+      "claimedAt": "2026-12-31T22:36:21.282Z",
+      "doneAt": "2026-12-31T22:37:42.107Z"
+    },
+    "static-root.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:37:42.107Z"
+    },
+    "static-root.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:37:42.107Z"
+    },
+    "static-root.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:37:42.107Z"
+    },
+    "static-root.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:37:42.107Z"
+    },
+    "static-root.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:37:42.107Z"
+    },
+    "open-when-ready": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4420",
+      "claimedAt": "2026-12-31T22:37:46.758Z",
+      "doneAt": "2026-12-31T22:38:30.522Z"
+    },
+    "open-when-ready.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:38:30.522Z"
+    },
+    "open-when-ready.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:38:30.522Z"
+    },
+    "open-when-ready.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:38:30.522Z"
+    },
+    "open-when-ready.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:38:30.522Z"
+    },
+    "open-when-ready.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:38:30.522Z"
+    },
+    "smoke-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4420",
+      "claimedAt": "2026-12-31T22:38:32.038Z",
+      "doneAt": "2026-12-31T23:14:44.983Z"
+    },
+    "smoke-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:14:44.983Z"
+    },
+    "smoke-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:14:44.983Z"
+    },
+    "smoke-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:14:44.983Z"
+    },
+    "smoke-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:14:44.983Z"
+    },
+    "smoke-gate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:14:44.983Z"
+    }
+  }
+}

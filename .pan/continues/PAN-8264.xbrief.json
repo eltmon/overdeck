@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-8264",
+  "created": "2026-12-31T04:01:40.902Z",
+  "updated": "2026-12-31T04:41:09.908Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stop-aurora": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8264",
+      "claimedAt": "2026-12-31T04:01:40.902Z",
+      "doneAt": "2026-12-31T04:41:09.907Z"
+    },
+    "stop-aurora.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T04:41:09.907Z"
+    },
+    "stop-aurora.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T04:41:09.907Z"
+    },
+    "stop-aurora.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T04:41:09.907Z"
+    },
+    "stop-aurora.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T04:41:09.907Z"
+    },
+    "stop-aurora.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T04:41:09.907Z"
+    }
+  }
+}

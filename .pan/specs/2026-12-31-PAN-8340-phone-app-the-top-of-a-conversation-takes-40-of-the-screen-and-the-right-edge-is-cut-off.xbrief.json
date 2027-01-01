@@ -1,0 +1,559 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T17:17:37.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8340: Phone app: the top of a conversation takes 40 % of the screen, and the right edge is cut off",
+    "updated": "2026-12-31T17:22:16.945Z"
+  },
+  "plan": {
+    "id": "pan-8340",
+    "title": "Phone app: the top of a conversation takes 40 % of the screen, and the right edge is cut off",
+    "status": "running",
+    "uid": "7bbf82a8-7695-484a-9db1-4ce1421b212f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T17:17:37.000Z",
+    "updated": "2026-12-31T17:22:16.945Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8340",
+        "label": "PAN-8340",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7941",
+        "label": "PAN-7941",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "phone",
+      "conversation-header",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "On the phone a conversation shows two headers that take almost half of the screen, and wide content, the Agents strip and probably the zoom of iOS cut off its right edge.",
+      "Proposal": "One bar with Back, a state mark, the title and \"⋯\" replaces both headers, a sheet behind \"⋯\" holds everything they had, and each cause of the cut-off edge is fixed at its element.",
+      "NonGoals": "- No terminal on the phone: PAN-7955 builds it. The sheet only names it as unavailable.\n- No visible Changes button, timeline change or steering from PAN-7950.\n- No change to the desktop header, its menu, its styles or command-deck.module.css, also not in a narrow window.\n- No Stop button for the turn of a harness that has none today, and no server route change.\n- No overflow-x: hidden or clip on the page or the conversation panel.\n- No limit on zooming in the viewport tag of either index.html.\n- No build, upload or release of the phone app; a new build needs the operator's yes.\n- No new token scope or route right for a phone: the entries hidden in the app today stay hidden there.\n- No setting, flag or environment variable for the new header.\n- No change to other phone pages that use PhoneBackHeader."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Terminal is in the sheet, but disabled with the text \"Not on the phone yet. Use a computer.\"",
+        "rationale": "PRD D-4. The issue lists it, but today's toggle does nothing on the phone and PAN-7955 owns the phone terminal."
+      },
+      {
+        "summary": "Stop in the bar appears only for Pi and Oh My Pi, as today; \"Stop the agent\" is in the sheet for all.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Browser and Chat tools move from the header into the sheet.",
+        "rationale": "PRD D-3; the approved design has only \"⋯\" at the right."
+      },
+      {
+        "summary": "ConversationPanel gets one prop for the phone's header, against the old rule that it is never edited for the phone.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The state mark is the one of the Chats list; idle and ended both count as stopped.",
+        "rationale": "PRD D-6 and WI-2"
+      },
+      {
+        "summary": "The Agents strip is hidden on the phone; \"Subagents\" in the sheet opens the list.",
+        "rationale": "PRD WI-3; the strip takes 30 px at the edge that the issue calls cut off."
+      },
+      {
+        "summary": "Text fields get 16 px on the phone, although the zoom of iOS was not seen on a device.",
+        "rationale": "PRD Cause 4; the change is small and follows the documented rule of iOS."
+      },
+      {
+        "summary": "The skills panel is mounted in the phone app, where its button opens nothing today.",
+        "rationale": "PRD WI-2; the issue asks that the button is reachable."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-bar",
+          "expected": "A conversation on the phone has one header row, at most 56 px high, with Back, the title on one line and \"⋯\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On the phone page of a conversation there is one header row"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-overflow",
+            "criterion": "no-overflow.ac1"
+          }
+        },
+        {
+          "id": "sheet-has-everything",
+          "expected": "\"⋯\" opens a sheet with everything that today's headers have.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Everything that stands in the header today is one or two taps away"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-bar",
+            "criterion": "phone-bar.ac2"
+          }
+        },
+        {
+          "id": "terminal-choice",
+          "expected": "The sheet names the views Conversation and Terminal; Terminal is shown as not available on the phone yet.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Conversation or Terminal, the button beside it (sparkles)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-bar",
+            "criterion": "phone-bar.ac2"
+          }
+        },
+        {
+          "id": "about-facts",
+          "expected": "\"About this conversation\" shows status, project, folder, branch and cost, and the full path can be read and copied.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The full path can be read and copied there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-bar",
+            "criterion": "phone-bar.ac3"
+          }
+        },
+        {
+          "id": "new-answer-dot",
+          "expected": "\"⋯\" has a dot while My questions has something new.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when \"My questions\" has something new"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-bar",
+            "criterion": "phone-bar.ac4"
+          }
+        },
+        {
+          "id": "state-mark",
+          "expected": "A mark beside the title shows the state, with a text for screen readers.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "as a mark beside the title with a text for screen readers"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-bar",
+            "criterion": "phone-bar.ac1"
+          }
+        },
+        {
+          "id": "stop-in-reach",
+          "expected": "A running turn that the header can stop today can be stopped without opening the sheet.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "While the agent works, Stop stays reachable without opening the sheet, as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-bar",
+            "criterion": "phone-bar.ac4"
+          }
+        },
+        {
+          "id": "nothing-cut-off",
+          "expected": "At 360, 390 and 402 px and with large text nothing is wider than the screen, and long code scrolls in its own box.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no element of the page is wider than the screen"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-overflow",
+            "criterion": "no-overflow.ac2"
+          }
+        },
+        {
+          "id": "desktop-unchanged",
+          "expected": "The desktop header stays as it is, also in a narrow window.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "**The desktop stays as it is**, also in a narrow window that is not the phone page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "header-seam",
+            "criterion": "header-seam.ac1"
+          }
+        },
+        {
+          "id": "proof-in-pr",
+          "expected": "The draft pull request has the pictures and says whether a new app build is needed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request stays a draft until then."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures",
+            "criterion": "pictures.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8340-phone-app-the-top-of-a-conversation-takes-40-of-the-screen-and-the-right-edge-is-cut-off.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "header-seam",
+        "title": "The conversation panel and the ⋯ menu can draw their header elsewhere",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T17:17:37.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-8340",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.header.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ConversationPanel.header.test.tsx src/components/chat/__tests__/ConversationPanel.native.test.tsx src/components/chat/__tests__/ConversationPanel.test.tsx src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx src/components/chat/header/__tests__/headerBrowserButton.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo && npm run lint:harness-branches && npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "typecheck completes without errors",
+            "the three ratchets report no raised count"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "foundationFor": [
+            "phone-bar"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8340.md: add renderSurface to ConversationHeaderMenu, export useConversationHeaderActions from ConversationHeader.tsx, and add renderHeader to ConversationPanel."
+        },
+        "items": [
+          {
+            "id": "header-seam.ac1",
+            "title": "Given a ConversationPanel without renderHeader, then it renders the same ConversationHeader, the same menu entries in the same order and the same About drawer as before, and the existing ConversationPanel and header tests pass without a change to their expectations.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-seam.ac2",
+            "title": "Given a ConversationPanel with renderHeader, then it renders the returned node instead of ConversationHeader and does not render the About drawer itself, and passes the drawer as the second argument while aboutOpen is true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-seam.ac3",
+            "title": "Given a header from renderHeader, when it calls useConversationQuestions() and useConversationBookmarks(), then both return the values of this conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-seam.ac4",
+            "title": "Given renderSurface on ConversationHeaderMenu, when the menu is open, then the entries render in that surface without the desktop overlay, and the entries hidden in the phone app stay hidden there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-bar",
+        "title": "One bar with a ⋯ sheet replaces the two headers of a phone conversation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T17:17:37.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8340",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/PhoneConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/phoneConversation.css",
+            "src/dashboard/frontend/src/components/mobile/phoneActions.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserEntry.tsx",
+            "apps/mobile/src/shell/MachineView.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneConversationHeader.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx",
+            "src/dashboard/frontend/tests/pan-7942-phone-themes.spec.ts",
+            "src/dashboard/frontend/tests/pan-7945-phone-navigation.spec.ts",
+            "configuration/phone-app.mdx",
+            "configuration/phone.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "apps/mobile/README.md",
+            "changelog.d/pan-8340.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneConversationHeader.test.tsx src/components/mobile/__tests__/PhoneHome.test.tsx src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7942-phone-themes.spec.ts tests/pan-7945-phone-navigation.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three named Vitest files pass",
+            "both Playwright specs pass in an isolated browser",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8340.md: build PhoneConversationHeader with its sheet and About view, mount it from MobileConversations, remove the Browser and Chat tools buttons, and update the tests and docs named there. It is safe to run in its own slot once header-seam is done: no-overflow, the only item that shares its files, waits for it."
+        },
+        "items": [
+          {
+            "id": "phone-bar.ac1",
+            "title": "Given a conversation on the phone page, then one bar shows Back, a state mark, the title on one line and \"⋯\", no second header follows, and a screen reader gets the state as text for working, waiting for you, stopped and error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-bar.ac2",
+            "title": "Given the \"⋯\" sheet, then it shows My questions with its number, Skills, Conversation (checked) and Terminal (disabled, with its reason), Rename where the desktop has its pencil, Browser, issue, project and Usage, and every entry the menu has today under the same conditions; each row is at least 48 px high.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-bar.ac3",
+            "title": "Given \"About this conversation\" in the sheet, then it shows the full title, status, project, full folder path, branch and cost, the path is selectable text, and \"Copy folder\" copies the full path or says that the browser does not let the page copy.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-bar.ac4",
+            "title": "Given a new answer in My questions, then \"⋯\" shows a dot and its accessible name states the number; given a working Pi conversation, then \"Stop current turn\" is in the bar and posts to /abort; a Claude Code conversation shows no such button, and \"Stop the agent\" is in the sheet.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-bar.ac5",
+            "title": "configuration/phone-app.mdx and configuration/phone.mdx describe the \"⋯\" button and its sheet and no longer name \"Chat tools\", and changelog.d/pan-8340.md states the change and that the phone app shows it only after a new build.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-overflow",
+        "title": "Nothing in a phone conversation is wider than the screen",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T17:17:37.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8340",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/phoneConversation.css",
+            "src/dashboard/frontend/tests/pan-8340-phone-conversation.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8340-phone-conversation.spec.ts tests/pan-7942-phone-themes.spec.ts tests/pan-5585-phone-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "the three Playwright specs pass in an isolated browser"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8340.md: remove the overflow-x mask, fix the table, the Agents strip and the field text size in phoneConversation.css, and add the browser test."
+        },
+        "items": [
+          {
+            "id": "no-overflow.ac1",
+            "title": "Given 360, 390 and 402 px and a long title, path, branch and wide output, at normal text size, then the browser test measures at most 56 px for everything above the conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-overflow.ac2",
+            "title": "Given the same widths at normal and 200% text, and 390 px with the keyboard open, then scrollWidth is not above clientWidth for the document, main, the conversation panel and the message list, and no element ends right of the screen except inside the scroll box of a code block, a table or a tool output; .phone-conversation-panel has no overflow-x: hidden or clip.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-overflow.ac3",
+            "title": "Given a conversation with a subagent, then \"Bottom\", the message box and the tool cards end at the same distance from the right edge as without one, and \"Subagents\" in the sheet opens the list of agents.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-overflow.ac4",
+            "title": "Given the message field and each other text field of the conversation and its sheet, then the computed font size is 16 px or more.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-overflow.ac5",
+            "title": "Given taps only, then the browser test reaches each entry that the issue lists for the \"⋯\" sheet, and Back closes the sheet and keeps the conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pictures",
+        "title": "Pictures before and after, and a draft pull request that waits for the operator",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T17:17:37.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8340",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/acceptance/PAN-8340.md",
+            "apps/mobile/acceptance/pan-8340-*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "ls apps/mobile/acceptance/pan-8340-*.png",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "five picture files are listed",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8340.md: take the pictures, write the acceptance page, put both in the pull request and set it back to draft after pan done."
+        },
+        "items": [
+          {
+            "id": "pictures.ac1",
+            "title": "apps/mobile/acceptance/PAN-8340.md shows five pictures: 390 px before and after in light and in dark, and one after with 200% text; both sides use the same conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures.ac2",
+            "title": "The page and the pull request show the sentence that no iPhone was tested, and that the 16 px field text applies the known rule of iOS and rests on no device check; the browser test produces the only measurement.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures.ac3",
+            "title": "The pull request shows the pictures, states that /m needs only a dashboard update while the app needs a new build with the operator's yes, and GitHub reports it as a draft after the last pan done.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "header-seam",
+        "to": "phone-bar",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-bar",
+        "to": "no-overflow",
+        "type": "blocks"
+      },
+      {
+        "from": "no-overflow",
+        "to": "pictures",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

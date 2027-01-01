@@ -19,6 +19,9 @@ import { PANEL_SEPARATOR_CLASS, guardedLayoutStorage } from '../panel-layout-sto
 import { DirectoryDetail } from './DirectoryDetail';
 import { DirectoryList } from './DirectoryList';
 import { DirectoryTree } from './DirectoryTree';
+import { ExplainMatch } from './match-explain';
+import { ControlsQueue } from './queue-controls';
+import { ServedNote } from './serve-grants';
 import { buildDirectoryTree, entriesForNode, filterRows, visibleNodes, type DirectoryNode } from './directory-tree';
 import { useAgentDirectory } from './useAgentDirectory';
 import { useDirectoryUrlState } from './useDirectoryUrlState';
@@ -206,7 +209,15 @@ export function AgentsDirectory() {
             onKeyDown={onDetailKeyDown}
             className="min-h-0 min-w-0 flex-1 overflow-hidden outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <DirectoryDetail entry={selectedEntry} entriesById={entriesById} onSelectEntry={selectEntry} />
+            <DirectoryDetail entry={selectedEntry} entriesById={entriesById} onSelectEntry={selectEntry} note={(
+                <>
+                  {selectedEntry?.servedOutside && <ServedNote />}
+                  {selectedEntry && (selectedEntry.role === 'worker' || selectedEntry.delegation) && <ExplainMatch workerId={selectedEntry.id} />}
+                  {selectedEntry && (selectedEntry.kind === 'agent' || selectedEntry.kind === 'conversation') && (
+                    <ControlsQueue callerId={selectedEntry.transcript?.route === 'conversation' ? `conv-${selectedEntry.transcript.conversationName}` : selectedEntry.id} live={selectedEntry.state === 'working'} className="mt-2" />
+                  )}
+                </>
+              )} />
           </div>
         </Panel>
       </Group>

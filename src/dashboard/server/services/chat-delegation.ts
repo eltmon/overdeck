@@ -24,10 +24,15 @@
  * A quoted message does, as background: the owner chose it, or saw it on the card (PAN-8023 D-2). One that cannot be
  * passed on is told to the agent or conversation, and to the thread; a tied place hears it with the answer.
  *
+ * PAN-8194: a message for a named bot goes to that bot and to nothing else. Which one it is for, and whether its writer may ask it,
+ * is decided in `managed-bots/routes-thread.ts`; the approval gate comes before it as before everything else.
+ *
  * PAN-7881: what somebody other than the owner wrote reaches this module only through the approval gate.
  * `written` says what a message would do, for the owner's card, and `approved` does it with the text, the
  * project and the thread that the owner saw. Both decide with `plan`, as `start` and `steer` do, so the
  * card and the work cannot differ. Nobody but the owner is ever asked for a project.
+ *
+ * PAN-8192: a message that passed is also handed to the rules of the managed bots (`chat-rule-events.ts`), beside what it does here.
  *
  * The files of a message (PAN-7891) are loaded on the thread's chain, just before it goes to the conversation
  * or the agent, and forgotten when that work is over. The thread hears which ones did not go along.
@@ -44,18 +49,23 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { ChatFileFacts, ChatFileRef, ChatQuoteFacts, DelegationProvider, DerivedIssueState, MessageTarget } from '@overdeck/contracts';
+import { type DerivedIssueState, MANAGED_BOT_CHAT_MAX_FILES, type MessageTarget } from '@overdeck/contracts';
 
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
-import type { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
+import type { ChatPlaceRef, offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
+import type { ManagedBotIncomingEvent } from './managed-bots/automation-event-port.js';
+import { changedSinceCard, currentManagedBotRoutes, type ManagedBotRouteMatch, type ManagedBotRoutePort, type ManagedBotRouteRefusal, targetOfManagedBot } from './managed-bots/routes-port.js';
+import type { RunResult } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
+import type { ChatAsk, ChatPort, ChatStopTexts, ChatWritten } from './chat-delegation-port.js';
+import { noteChatForRules, tellManagedBotRules } from './chat-rule-events.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
-import { allLeft, chatFileKey, chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
+import { allLeft, chatFileKey, chatFileRefs, chatFiles, firstFiles, NO_CHAT_FILES, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import {
   agentMessage,
+  botRequest,
   asksNothing,
   conversationPrompt,
   conversationReply,
@@ -64,14 +74,12 @@ import {
   parseProjectChoice,
   projectButtons,
   type ChatButton,
-  type ChatName,
   type ChatPromptInput,
   type ChatRequest,
-  type ChatTexts,
   type ChatThreadMessages,
 } from './chat-request.js';
 import { tieText, type TieLine } from './chat-tie-text.js';
-import type { ChatTie, ChatTies, TiePlace } from './chat-ties.js';
+import type { ChatTie, ChatTies } from './chat-ties.js';
 import { hasWork, type ChatConversationTurn, type ChatThreadRecord, type ChatThreadStore } from './chat-threads.js';
 import {
   deliverOnce,
@@ -92,30 +100,10 @@ import { getSharedIssueService } from './issue-service-singleton.js';
 import { conversationLastMessageId } from './linear-conversation-activity.js';
 import { matchProjectAnswer, type ProjectEntry } from './linear-project-choice.js';
 
+export type { ChatAsk, ChatPort, ChatStopTexts } from './chat-delegation-port.js';
+
 /** How many requests wait in memory for their project. */
 export const WAITING_REQUESTS_MAX = 100;
-
-/** One message or click and the record it belongs to. A provider adds where it was written. */
-export interface ChatAsk extends ChatFileFacts, ChatQuoteFacts {
-  /** The key of the record. */
-  readonly key: string;
-  readonly installationId: string;
-  readonly eventId: string;
-  readonly deliveryId: string;
-  /** The provider's id of the person. */
-  readonly requester: string;
-  /** The message as a person reads it, or the value of the clicked button. */
-  readonly text: string;
-  /**
-   * The writer's own words when the message opens its thread: its answer from a tied conversation is then posted
-   * in the place itself (PAN-7990). Never the text as the owner edited it.
-   */
-  readonly asked?: string;
-  /** How the gate let it through; null while the gate still asks what it is. */
-  readonly passed: Passed | null;
-  /** What the owner approved; absent for a message of the owner. */
-  readonly approved?: ApprovedMessage;
-}
 
 /** What a message does now. Reading it changes nothing. */
 type ChatPlan =
@@ -128,76 +116,18 @@ type ChatPlan =
   /** To the conversation that the place is tied to. */
   | { readonly kind: 'tie'; readonly conversation: string }
   | { readonly kind: 'conversation'; readonly projectKey: string }
+  /** To a named bot (PAN-8194). */
+  | ManagedBotRouteMatch
   | { readonly kind: 'ask' };
-
-/** What the gate needs to know of a message that a chat provider brings. */
-export interface ChatWritten {
-  readonly noModel: boolean;
-  readonly target: MessageTarget;
-  /** The earlier messages of the thread go with it. */
-  readonly withThread: boolean;
-}
-
-export interface ChatPost {
-  /** Names the post within its record; the same for a post that is made again. */
-  readonly what: string;
-  readonly text: string;
-  readonly buttons?: readonly ChatButton[];
-}
-
-export interface ChatStopTexts {
-  readonly cancelled: string;
-  readonly nothingRuns: string;
-  readonly stopped: (id: string) => string;
-  /** The issue's agent was started from somewhere else, and keeps running. */
-  readonly unfollowed: (id: string) => string;
-  readonly notStopped: (id: string) => string;
-  readonly conversationStopped: string;
-  readonly conversationNotStopped: string;
-}
-
-/** What a provider does in its own way. `R` is its record and `A` its message. */
-export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
-  readonly provider: DelegationProvider;
-  readonly name: ChatName;
-  /** Opens every log line: `slack-agent`. */
-  readonly logTag: string;
-  /** The caller name a message to an agent carries: `slack-reply`. */
-  readonly caller: string;
-  /** Stands before the event id in the key of such a message: `slack`. */
-  readonly dedupPrefix: string;
-  /** How many project buttons one post can hold. */
-  readonly buttonsMax: number;
-  readonly texts: ChatTexts;
-  newRecord(ask: A, now: number): R;
-  /** The message without the app's mention, to compare with a project's name. */
-  plainText(ask: A): string;
-  /** The messages of the thread before this one; null when there are none. Rejects when the provider refuses. */
-  earlierMessages(ask: A): Promise<ChatThreadMessages | null>;
-  /** Loads one file of the message. Absent: the provider names no files. */
-  loadFile?(ask: A, ref: ChatFileRef): ReturnType<ChatFileLoader>;
-  post(ask: A, post: ChatPost): Promise<void>;
-  /** Only the person who wrote or clicked sees it. */
-  tellPerson(ask: A, post: ChatPost): Promise<void>;
-  /** The place and thread it was written in; null for a direct message, which never has a tie. */
-  placeOf(ask: A): (TiePlace & { readonly thread: string | null }) | null;
-  /** A failed post that a later try may not meet. */
-  isTransient(error: unknown): boolean;
-  /** Absent: "stop" is an ordinary message. */
-  readonly stop?: {
-    readonly texts: ChatStopTexts;
-    conversation(name: string): Promise<DoorAnswer>;
-    /** Every record of this provider that follows the issue. */
-    runsOf(issueId: string): Promise<readonly R[]>;
-  };
-}
 
 export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
   /** Absent: no place is tied to a conversation. */
   readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop' | 'mentioned'>;
-  /** Absent: a new place is not offered to the owner (PAN-7895). */
-  readonly places?: { readonly offer: typeof offerPlace };
+  /** Absent: a new place is not offered to the owner (PAN-7895). `everybodyAllowed` never rejects; a place where it is true needs no notice (PAN-8220). */
+  readonly places?: { readonly offer: typeof offerPlace; readonly everybodyAllowed?: (place: ChatPlaceRef) => Promise<boolean> };
+  /** The named bots of the connected chats (PAN-8194). Null: this server has none, and no message is for one. */
+  bots?(): Pick<ManagedBotRoutePort, 'resolve' | 'accept' | 'deliver' | 'stop'> | null;
   /** The conversation that the one of a tie means now; the same name when there is none. */
   tiedConversation(name: string): string;
   listProjects(): Promise<readonly ProjectEntry[]>;
@@ -218,6 +148,8 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   createConversation(body: { readonly message: string; readonly projectKey: string; readonly draftId?: string; readonly attachments?: readonly string[] }): Promise<DoorAnswer>;
   messageConversation(name: string, message: string): Promise<DoorAnswer>;
   conversationLastMessageId(name: string): Promise<string | null>;
+  /** PAN-8192: tells the rules of the managed bots. Rejects when that could not be stored; absent: no rule hears of a chat. */
+  noteEvent?(event: ManagedBotIncomingEvent): Promise<void>;
   now(): number;
   newId(): string;
   log(line: string): void;
@@ -246,6 +178,8 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
     createConversation: defaultCreateConversation,
     messageConversation: defaultMessageConversation,
     conversationLastMessageId,
+    noteEvent: tellManagedBotRules,
+    bots: currentManagedBotRoutes,
     now: Date.now,
     newId: randomUUID,
     log: (line) => console.info(line),
@@ -306,6 +240,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const { texts } = this.port;
     const record = await this.deps.store.get(ask.key);
     const tie = await this.tieOf(ask);
+    const bot = await this.botOf(ask, request, record, tie !== null, projects);
+    if (bot !== null) return bot.kind === 'bot' ? bot : { kind: 'text', text: bot.text, outcome: `bot_${bot.code.replace('-', '_')}` };
     switch (request?.kind) {
       case 'several_issues':
         return { kind: 'text', text: texts.severalIssues, outcome: 'several_issues' };
@@ -343,8 +279,10 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   private async carryOut(ask: A, plan: ChatPlan, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
     if (plan.kind === 'text') return this.notice(ask, plan.text, plan.outcome);
     if (plan.kind === 'drop') return this.done(ask, 'dropped');
+    if (plan.kind === 'bot' && plan.isStop) return this.notice(ask, (await this.deps.bots!()!.stop(plan)) ? this.port.texts.botStopped(plan.botName) : this.port.texts.botIdle(plan.botName), 'bot_stop');
     // For example `no-model`: no model would have read it, and something changed since. The event comes again.
     if (ask.passed?.by !== 'owner' && ask.passed?.by !== 'approval') throw new Error('this message has to wait for the owner');
+    await noteChatForRules(this.deps, this.port.provider, ask, plan);
     switch (plan.kind) {
       case 'issue':
         await this.claim(ask, null, (startId) => this.startIssue(ask, plan.issueId, startId));
@@ -356,6 +294,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       case 'conversation':
         await this.claim(ask, plan.projectKey, (startId) => this.startConversation(ask, plan.projectKey, startId));
         return this.done(ask, 'conversation_claimed');
+      case 'bot':
+        return this.passToBot(ask, plan);
       case 'tie':
         return (await this.passToTie(ask)) === 'full' ? this.tieNotice(ask, 'full') : this.done(ask, 'passed_to_tie');
       case 'ask':
@@ -373,7 +313,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (places === undefined || at === null || ask.passed?.by !== 'owner') return;
     const { provider, installationId, place } = at;
     const failed = () => this.log(ask, 'place_not_offered');
-    const offer = async (done: boolean) => {
+    const offer = async (settled: boolean) => {
+      const done = settled || (await places.everybodyAllowed?.(at)) === true;
       const name = done ? null : await label(); // Nobody sees the name of a place that is done.
       if (name === undefined || !places.offer({ provider, installationId, place, label: name, done, now: this.deps.now() }) || done) return;
       this.tellPerson(ask, this.port.texts.allowPeople(this.port.name.place), 'allow_people');
@@ -409,6 +350,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       case 'chosen':
       case 'conversation':
         return { noModel: false, target: target({ projectKey: plan.projectKey }), ...context };
+      case 'bot':
+        return { noModel: plan.isStop, target: target(targetOfManagedBot(plan)), ...context };
       case 'tie':
         return { noModel: false, target: target({ conversation: plan.conversation }), ...context };
       case 'ask': {
@@ -422,6 +365,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   async approved(ask: A, request: ChatRequest | null, projects: readonly ProjectEntry[]): Promise<RunResult> {
     const plan = await this.plan(ask, request, projects);
     if (plan.kind === 'text') return plan.outcome === ISSUE_CLOSED ? { ok: true, nothingStarted: plan.text } : { ok: false, reason: plan.text };
+    const changed = changedSinceCard(ask.approved?.target, plan.kind === 'bot' ? plan : null);
+    if (changed !== null) return { ok: false, reason: changed };
     if (plan.kind === 'drop') return { ok: false, reason: 'Nothing works in this thread now, and a reply starts nothing.' };
     if (plan.kind === 'ask') {
       const isLost = (ask.approved?.target.conversation ?? null) !== null;
@@ -521,11 +466,52 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     return this.notice(ask, tieText(line, this.port.name.place), `tie_${line.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`);
   }
 
-  /** The thread hears it when there is a quote that cannot be passed on. */
-  private promptInput(ask: A, thread: ChatThreadMessages | null, { kept }: ChatFileSet): ChatPromptInput {
-    if (ask.quote?.text === null) this.tieNotice(ask, 'quote');
+  // ---- named bots (PAN-8194) ----
+
+  /** The bot the message is for, or why it reaches none; null when it goes where it went before. */
+  private async botOf(ask: A, request: ChatRequest | null, record: R | null, isTied: boolean, projects: readonly ProjectEntry[]): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null> {
+    const bots = this.deps.bots?.() ?? null;
+    if (bots === null) return null;
+    const isWork = hasWork(record) || this.chosenInWords(ask, record, projects) !== null;
+    const isNamed = isTied || (request !== null && request.kind !== 'unresolved' && !(request.kind === 'project' && request.fromPlace));
+    return bots.resolve({
+      ...this.port.routeOf(ask),
+      sender: { provider: this.port.provider as ManagedBotRouteMatch['message']['sender']['provider'], installationId: ask.installationId, id: ask.requester, label: ask.approved?.writer.name ?? ask.requester },
+      hasFiles: (ask.files ?? 0) > 0 && !this.withoutFiles(ask), isReply: request === null, otherwise: isWork ? 'work' : isNamed ? 'named' : null,
+    });
+  }
+
+  /** Stores the message for the bot before the event is done. Its thread and its files follow on the thread's chain. */
+  private async passToBot(ask: A, match: ManagedBotRouteMatch): Promise<IntegrationHandlerOutcome> {
+    const { deps } = this;
+    const bots = deps.bots!()!;
+    const now = deps.now();
+    // The answer is posted over this record (`chat-rooms.ts`).
+    await deps.store.update(ask.key, (current) => current ?? this.port.newRecord(ask, now), now);
+    const text = botRequest(this.port.name, { ...this.inputOf(ask, null, NO_CHAT_FILES), threadLost: true });
+    const { turnId, replayed, needsThread } = await bots.accept(match, { eventId: ask.eventId, entryId: ask.passed?.entryId ?? null, roomKey: ask.key, title: this.port.plainText(ask), text });
+    this.queue(ask, async () => {
+      const set = firstFiles(await this.filesOf(ask), MANAGED_BOT_CHAT_MAX_FILES);
+      const files = await Promise.all(set.kept.map(async ({ n, name, type }) => ({ name, type, bytes: await deps.files.read(this.fileKey(ask), n) })));
+      const thread = needsThread ? await this.readThread(ask) : null;
+      const failed = await bots.deliver(turnId, botRequest(this.port.name, this.inputOf(ask, thread, set)), files.flatMap(({ bytes, ...file }) => (bytes === null ? [] : [{ ...file, bytes }])));
+      if (failed !== null) return this.tell(ask, 'bot_not_asked', failed);
+      this.log(ask, 'bot_asked');
+      if (!replayed) this.saysWorkBegan(ask, this.port.texts.botWorks(match.botName));
+      return this.tellLeftOut(ask, set);
+    });
+    return this.done(ask, 'bot_claimed');
+  }
+
+  private inputOf(ask: A, thread: ChatThreadMessages | null, { kept }: ChatFileSet): ChatPromptInput {
     const writer = ask.approved === undefined ? null : approvedWriter(this.port.name.label, ask.approved.writer);
     return { text: ask.text, requester: ask.requester, thread, quote: ask.quote, writer, files: kept.map(({ name }) => name) };
+  }
+
+  /** The thread hears it when there is a quote that cannot be passed on. */
+  private promptInput(ask: A, thread: ChatThreadMessages | null, set: ChatFileSet): ChatPromptInput {
+    if (ask.quote?.text === null) this.tieNotice(ask, 'quote');
+    return this.inputOf(ask, thread, set);
   }
 
   // ---- the files of the message ----

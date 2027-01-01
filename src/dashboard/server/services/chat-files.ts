@@ -18,7 +18,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
-import { CHAT_FILE_LIMITS, type ChatFileFacts, type ChatFileRef, type ChatFileWhy, type DelegationProvider } from '@overdeck/contracts';
+import { CHAT_FILE_LIMITS, type ChatFileFacts, type ChatFileRef, type ChatFileWhy, type DelegationProvider, UNNAMED_FILE } from '@overdeck/contracts';
 
 import { getOverdeckHome } from '../../../lib/paths.js';
 
@@ -30,8 +30,6 @@ const UNFINISHED_KEPT_MS = 3_600_000;
 export const LOAD_MAX_TRIES = 3;
 /** How long the files of one message may wait in all when the service asks for time. */
 export const LOAD_PATIENCE_MS = 2 * 60_000;
-/** The name of a file that has none. */
-export const UNNAMED_FILE = 'a file';
 /** How many files of one message are listed. The ones after the tenth are all left out. */
 const LISTED_MAX = 40;
 
@@ -89,6 +87,11 @@ export function hasLoadableFile({ fileRefs = [] }: ChatFileFacts): boolean {
 /** Every file left out for the same reason; one that is in Google Drive or not in Slack keeps its own. */
 export function allLeft(refs: readonly ChatFileRef[], why: ChatFileWhy): ChatFileSet {
   return { kept: [], left: refs.map((ref) => ({ name: ref.name ?? UNNAMED_FILE, why: ref.why ?? why })) };
+}
+
+/** The first `max` files; a bot takes fewer than a chat gives. */
+export function firstFiles({ kept, left }: ChatFileSet, max: number): ChatFileSet {
+  return { kept: kept.slice(0, max), left: [...left, ...kept.slice(max).map(({ name }) => ({ name, why: 'too_many_for_bot' as const }))] };
 }
 
 /** For a kind without an extension in the name. The composer's check reads the extension. */

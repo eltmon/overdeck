@@ -158,6 +158,10 @@ describe('ProjectSettingsDisclosure', () => {
       if (method === 'GET' && url === '/api/projects/overdeck/status-owner') {
         return Response.json({ value: 'overdeck', tracker: null });
       }
+      // PAN-8091: the tickets repository.
+      if (method === 'GET' && url === '/api/projects/overdeck/issues-repo') {
+        return Response.json({ value: null, code: 'eltmon/overdeck', unsupported: null, openWorkspaces: [] });
+      }
       if (method === 'GET' && url === '/api/projects/overdeck/version-sync') {
         if (versionSyncLoadFails) return Response.json({ error: 'registry unavailable' }, { status: 503 });
         return Response.json({ config: versionSyncConfig, lastOutcome: versionShipOutcome });
@@ -395,11 +399,11 @@ describe('ProjectSettingsDisclosure', () => {
     card.remove();
   });
 
-  it('opens Awaiting Merge when the page has no merge train card (sparse project Home)', async () => {
+  it('opens Work, Merge for the project when the page has no merge train card (sparse project Home)', async () => {
     const pushState = vi.spyOn(window.history, 'pushState');
     renderDisclosure();
     fireEvent.click(await screen.findByRole('link', { name: /Merge train ↓/ }));
-    expect(pushState).toHaveBeenCalledWith({}, '', '/awaiting-merge');
+    expect(pushState).toHaveBeenCalledWith({}, '', '/work/merge?project=overdeck');
     pushState.mockRestore();
   });
 

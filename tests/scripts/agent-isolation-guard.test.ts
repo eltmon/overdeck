@@ -167,7 +167,7 @@ describe('agent-isolation-guard', () => {
   it('the command of a new launch blocks when Node or the guard file is gone', () => {
     const policy = JSON.parse(readFileSync(policyFile, 'utf8')) as object
     const status = (guard: string, node: string) => {
-      const settings = renderIsolationClaudeSettings({ ...policy, denyRead: [], allowRead: [], claudeProjects: { root: '/p', own: [] } } as unknown as IsolationPolicy, guard, policyFile, node)
+      const settings = renderIsolationClaudeSettings({ ...policy, denyRead: [], allowRead: [], allowedDomains: ['*'], deniedTools: [], claudeProjects: { root: '/p', own: [] } } as unknown as IsolationPolicy, guard, policyFile, node)
       const [{ hooks: [hook] }] = (settings.hooks as { PreToolUse: [{ hooks: [{ command: string }] }] }).PreToolUse
       return spawnSync('sh', ['-c', hook.command], { input: JSON.stringify({ tool_input: { file_path: join(workspace, 'a.ts') } }), encoding: 'utf8' }).status
     }

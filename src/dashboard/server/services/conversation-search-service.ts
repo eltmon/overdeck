@@ -10,9 +10,8 @@
  * the whole search: waiting jobs are dropped and no health outcome is recorded.
  */
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../../../lib/config-yaml.js';
-import { closeChunkSearchHandles, type ChunkSearchJobResult } from '../../../lib/conversation-search/chunk-search-jobs.js';
+import { closeChunkSearchHandles, type ChunkSearchJobResult, type LiveConversationSession } from '../../../lib/conversation-search/chunk-search-jobs.js';
 import { conversationEmbeddingKeyFingerprint, createConversationEmbeddingProvider, type ConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
-import type { ConversationSearchSort } from '../../../lib/conversation-search/group-hits.js';
 import { recordConversationSearchFailure, recordConversationSearchSuccess } from '../../../lib/conversation-search/health.js';
 import {
   appendRecentRows,
@@ -22,11 +21,12 @@ import {
   type RankedChunkRow,
   type VectorLegResult,
 } from '../../../lib/conversation-search/ranker.js';
+import { isClaudeSessionId } from '../../../lib/conversation-search/transcript-paths.js';
 import { runDashboardDbJob, type DashboardDbOperation } from './dashboard-db-task.js';
 
 /** Budget for each BM25 / vector leg, counted from submission so queue wait counts. */
 export const CHUNK_SCAN_DEADLINE_MS = 4_000;
-/** Budget for the live-transcript filter; on a miss the hits are returned unfiltered. */
+/** Budget for the live-transcript filter; on a miss the Claude hits are returned unfiltered. */
 export const LIVE_FILTER_DEADLINE_MS = 2_000;
 /** Prompt vector leg size: prompt chunks only, from the same vector job (PAN-5850). */
 export const PROMPT_VECTOR_LIMIT = 50;
@@ -35,6 +35,8 @@ export const PROMPT_VECTOR_LIMIT = 50;
 export interface ConversationChunkSearchResult {
   hits: ConversationSearchHit[];
   semantic: ConversationSemanticStatus;
+  /** More conversations may match: the newest-match query was full, or a leg did not answer (PAN-2649 D-10). */
+  capped: boolean;
 }
 
 const SEMANTIC_OFF: ConversationSemanticStatus = { state: 'off' };
@@ -72,10 +74,11 @@ function signatureForConfig(config: NormalizedConversationSearchConfig): string 
   });
 }
 
-function getHandle(config: NormalizedConversationSearchConfig): ConversationSearchServiceHandle | null {
+/** The handle, or why there is none. */
+function getHandle(config: NormalizedConversationSearchConfig): ConversationSearchServiceHandle | { off: ConversationSemanticStatus } {
   if (!config.enabled) {
     closeConversationSearchService();
-    return null;
+    return { off: SEMANTIC_OFF };
   }
 
   const signature = signatureForConfig(config);
@@ -83,7 +86,7 @@ function getHandle(config: NormalizedConversationSearchConfig): ConversationSear
 
   closeConversationSearchService();
   const provider = createConversationEmbeddingProvider({ config });
-  if (!provider.enabled) return null;
+  if (!provider.enabled) return { off: provider.unavailableKind ? { state: 'off', reason: provider.unavailableKind } : SEMANTIC_OFF };
 
   activeHandle = { signature, provider };
   return activeHandle;
@@ -122,13 +125,14 @@ async function runLeg<T>(
   }
 }
 
+/** The rows of one keyword scan; null when it missed its deadline. */
 async function runScanLeg(
   operation: 'searchConversationBm25',
   payload: unknown,
   signal: AbortSignal | undefined,
-): Promise<RankedChunkRow[]> {
+): Promise<RankedChunkRow[] | null> {
   const result = await runLeg<RankedChunkRow[]>(operation, payload, CHUNK_SCAN_DEADLINE_MS, signal);
-  if ('deadline' in result) return [];
+  if ('deadline' in result) return null;
   if (!result.available) throw new EmbeddingsDbUnavailable(result.reason);
   return result.value;
 }
@@ -141,24 +145,33 @@ async function runVectorLeg(payload: unknown, signal: AbortSignal | undefined): 
   return result.value;
 }
 
-/** Keep hits whose transcript still exists; on a deadline keep them all. */
+/**
+ * Keep hits whose transcript still exists, each with its path. On a deadline keep the hits of
+ * Claude Code, Muse and Prime Agent, whose ids are UUIDs and open without a path.
+ */
 async function filterLiveHits(
   config: NormalizedConversationSearchConfig,
   hits: ConversationSearchHit[],
   signal: AbortSignal | undefined,
-): Promise<ConversationSearchHit[]> {
-  if (hits.length === 0) return hits;
+): Promise<{ hits: ConversationSearchHit[]; timedOut: boolean }> {
+  if (hits.length === 0) return { hits, timedOut: false };
   const sessionIds = [...new Set(hits.map((hit) => hit.sessionId))];
-  const result = await runLeg<string[]>(
+  const result = await runLeg<LiveConversationSession[]>(
     'filterLiveConversationSessions',
     { dbPath: config.dbPath, model: config.model, sessionIds },
     LIVE_FILTER_DEADLINE_MS,
     signal,
   );
-  if ('deadline' in result) return hits;
+  if ('deadline' in result) {
+    return { hits: hits.filter((hit) => hit.parentSessionId || isClaudeSessionId(hit.sessionId)), timedOut: true };
+  }
   if (!result.available) throw new EmbeddingsDbUnavailable(result.reason);
-  const live = new Set(result.value);
-  return hits.filter((hit) => live.has(hit.sessionId));
+  const pathOf = new Map(result.value.map(({ sessionId, filePath }) => [sessionId, filePath]));
+  const live = hits.flatMap((hit) => {
+    const filePath = pathOf.get(hit.sessionId);
+    return filePath ? [{ ...hit, filePath }] : [];
+  });
+  return { hits: live, timedOut: false };
 }
 
 export async function searchConversationChunks(input: {
@@ -168,14 +181,15 @@ export async function searchConversationChunks(input: {
   candidateLimit?: number;
   config?: NormalizedConversationSearchConfig;
   signal?: AbortSignal;
-  sort?: ConversationSearchSort;
 }): Promise<ConversationChunkSearchResult> {
   const { signal } = input;
   signal?.throwIfAborted();
   const config = input.config ?? getConversationSearchConfig();
   const handle = getHandle(config);
-  if (!handle) return { hits: [], semantic: SEMANTIC_OFF };
+  if ('off' in handle) return { hits: [], semantic: handle.off, capped: false };
   const dbRef = { dbPath: config.dbPath, model: config.model };
+  let capped = false;
+  const recentLimit = input.candidateLimit ?? input.limit;
 
   try {
     // The relevance scan's own `store.searchBm25` call is itself deferred by
@@ -192,11 +206,11 @@ export async function searchConversationChunks(input: {
       limit: input.limit,
       candidateLimit: input.candidateLimit,
       store: {
-        searchBm25: (_query, candidateLimit) => runScanLeg(
-          'searchConversationBm25',
-          { ...dbRef, matchQuery: input.matchQuery, limit: candidateLimit },
-          signal,
-        ),
+        searchBm25: async (_query, candidateLimit) => {
+          const rows = await runScanLeg('searchConversationBm25', { ...dbRef, matchQuery: input.matchQuery, limit: candidateLimit }, signal);
+          if (!rows) capped = true;
+          return rows ?? [];
+        },
         searchVector: (embedding, candidateLimit) => runVectorLeg(
           { ...dbRef, embedding, limit: candidateLimit, promptLimit: PROMPT_VECTOR_LIMIT },
           signal,
@@ -205,33 +219,33 @@ export async function searchConversationChunks(input: {
       provider: handle.provider,
       signal,
       // PAN-3771: a failed query embedding must not read as "no results"; the
-      // banner shows the reason while BM25 + title rows still return.
+      // banner or the Settings card shows the reason while BM25 + title rows still return.
       onEmbedFailure: recordConversationSearchFailure,
-      onEmbedSuccess: recordConversationSearchSuccess,
+      onEmbedSuccess: () => recordConversationSearchSuccess({ embedded: true }),
     });
 
-    const recentLeg: Promise<RankedChunkRow[]> = input.sort === 'recent'
-      ? Promise.resolve().then(() => runScanLeg(
-          'searchConversationBm25',
-          { ...dbRef, matchQuery: input.matchQuery, limit: input.candidateLimit ?? input.limit, order: 'recent' },
-          signal,
-        )).catch((error: unknown) => {
-          if (!signal?.aborted) console.warn('[conversation-search] recent leg failed; using relevance results only:', error);
-          return [];
-        })
-      : Promise.resolve([]);
+    // The newest match of each session, for both sorts (PAN-2649 D-7): the relevance scan returns passages, and a few
+    // long conversations can fill it.
+    const recentLeg: Promise<RankedChunkRow[]> = Promise.resolve().then(async () => {
+      const rows = await runScanLeg('searchConversationBm25', { ...dbRef, matchQuery: input.matchQuery, limit: recentLimit, order: 'recent' }, signal);
+      if (!rows || rows.length >= recentLimit) capped = true;
+      return rows ?? [];
+    }).catch((error: unknown) => {
+      capped = true;
+      if (!signal?.aborted) console.warn('[conversation-search] recent leg failed; using relevance results only:', error);
+      return [];
+    });
 
     const { hits, semantic } = await searchPromise;
-    const pool = input.sort === 'recent'
-      ? appendRecentRows({ hits, recentRows: await recentLeg, query: input.rawQuery })
-      : hits;
-    return { hits: await filterLiveHits(config, pool, signal), semantic };
+    const pool = appendRecentRows({ hits, recentRows: await recentLeg, query: input.rawQuery });
+    const live = await filterLiveHits(config, pool, signal);
+    return { hits: live.hits, semantic, capped: capped || live.timedOut || semantic.state === 'dropped' || semantic.state === 'building' };
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
-    if (error instanceof EmbeddingsDbUnavailable) return { hits: [], semantic: SEMANTIC_OFF };
-    // PAN-3771: record any other failure so the dashboard banner can surface it.
+    if (error instanceof EmbeddingsDbUnavailable) return { hits: [], semantic: SEMANTIC_OFF, capped: true };
+    // PAN-3771: record any other failure so the dashboard can show it.
     recordConversationSearchFailure(error);
     console.error('[conversation-search] service search failed:', error);
-    return { hits: [], semantic: SEMANTIC_OFF };
+    return { hits: [], semantic: SEMANTIC_OFF, capped: true };
   }
 }

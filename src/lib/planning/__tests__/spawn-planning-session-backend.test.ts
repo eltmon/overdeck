@@ -7,9 +7,9 @@
  * Herdr socket.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Effect } from 'effect';
 import type { TerminalBackendName } from '../../terminal-backends/types.js';
 import { fakeTerminalBackend, type FakeTerminalBackend } from '../../../../tests/helpers/fake-terminal-backend.js';
@@ -22,6 +22,12 @@ const mocks = vi.hoisted(() => ({
   tmuxSessionExists: vi.fn(() => Effect.succeed(true)),
   tmuxSetOption: vi.fn(() => Effect.succeed(undefined)),
   tmuxExecAsync: vi.fn(async () => ({ stdout: '', stderr: '' })),
+  createWorkspace: vi.fn(async () => ({ success: true, steps: [], errors: [] })),
+}));
+
+vi.mock('../../workspace-manager.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../workspace-manager.js')>()),
+  createWorkspace: mocks.createWorkspace,
 }));
 
 vi.mock('../../terminal-backends/select.js', async (importOriginal) => {
@@ -76,6 +82,7 @@ vi.mock('../../agents.js', async (importOriginal) => {
 });
 
 import { spawnPlanningSession } from '../spawn-planning-session.js';
+import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../projects.js';
 import { registerTerminalBackend } from '../../terminal-backends/registry.js';
 import { getAgentState } from '../../agents.js';
 import { isAgentStartInFlight, startClaimPath } from '../../agents/start-claim.js';
@@ -114,7 +121,7 @@ afterEach(() => {
   rmSync(workspace, { recursive: true, force: true });
 });
 
-function spawnPlanner(sessionName: string) {
+function spawnPlanner(sessionName: string, paths = { workspacePath: workspace, projectPath: workspace }) {
   // The caller (start-planning route / CLI) creates the agent dir first.
   mkdirSync(join(tempHome, '.overdeck', 'agents', sessionName), { recursive: true });
   return spawnPlanningSession({
@@ -126,8 +133,7 @@ function spawnPlanner(sessionName: string) {
       url: 'https://github.com/eltmon/overdeck/issues/3960',
       source: 'github',
     },
-    workspacePath: workspace,
-    projectPath: workspace,
+    ...paths,
     sessionName,
     workspaceLocation: 'local',
     model: 'claude-sonnet-5',
@@ -248,5 +254,50 @@ describe('spawnPlanningSession holds a start claim for the whole launch (PAN-606
     expect(result).toEqual({ success: true });
     expect(inFlightDuringLaunch).toBe(true);
     expect(existsSync(startClaimPath(sessionName))).toBe(false);
+  });
+});
+
+describe('spawnPlanningSession and the issue folder (PAN-8091)', () => {
+  let project: string;
+  let workspacePath: string;
+  let calls: string;
+
+  beforeEach(() => {
+    mocks.host = 'herdr';
+    project = join(tempHome, 'notes');
+    workspacePath = join(project, 'workspaces', 'feature-pan-3960');
+    mkdirSync(project);
+    // A `pan` and a `git` that record how they were called.
+    calls = join(tempHome, 'calls');
+    const bin = join(tempHome, 'bin');
+    mkdirSync(bin);
+    for (const name of ['pan', 'git']) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $@" >> '${calls}'\nexit 1\n`, { mode: 0o755 });
+    vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    saveProjectsConfig({ projects: { notes: { name: 'Notes', path: project, issue_prefix: 'PAN', workspace: { default_branch: 'main' } } } });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(PROJECTS_CONFIG_FILE, { force: true });
+  });
+
+  it('is a normal directory in a folder without Git: no worktree, and no pan workspace create', async () => {
+    expect(await spawnPlanner('planning-pan-3960-plain', { workspacePath, projectPath: project })).toEqual({ success: true });
+    expect(mocks.createWorkspace).not.toHaveBeenCalled();
+    // The launch asks git about the folder and goes on without an answer.
+    expect(existsSync(calls) ? readFileSync(calls, 'utf-8') : '').not.toMatch(/^pan |^git (worktree|init|commit)/m);
+    expect(statSync(workspacePath).isDirectory()).toBe(true);
+    // Nothing else, so that a later worktree can be made around it.
+    expect(readdirSync(workspacePath).filter((name) => name !== '.pan')).toEqual(['.overdeck']);
+    expect(herdr.starts[0]!.spec).toMatchObject({ cwd: workspacePath });
+    const prompt = readFileSync(join(tempHome, '.overdeck', 'agents', 'planning-pan-3960-plain', 'planning-prompt.md'), 'utf-8');
+    expect(prompt).toContain(`The project's files are in \`${project}\``);
+  });
+
+  it('gets a worktree around its plan files once the folder is a repository', async () => {
+    mkdirSync(join(project, '.git'));
+    for (const dir of ['.pan', '.overdeck']) mkdirSync(join(workspacePath, dir), { recursive: true });
+    await spawnPlanner('planning-pan-3960-repo', { workspacePath, projectPath: project });
+    expect(mocks.createWorkspace).toHaveBeenCalledWith(expect.objectContaining({ featureName: 'pan-3960' }));
   });
 });

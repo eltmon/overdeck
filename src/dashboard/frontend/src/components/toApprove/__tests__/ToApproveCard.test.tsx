@@ -6,7 +6,7 @@ import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
 import { IssueDrawerAvailableContext } from '../../drawer/issueDrawerAvailableContext';
 import { PhoneCapabilitiesContext } from '../../mobile/phoneCapabilities';
-import { useToApprove, useToApproveDrafts, type ToApproveFeed } from '../../../lib/toApprove';
+import { approveEntry, useToApprove, useToApproveDrafts, type ToApproveEntry, type ToApproveFeed } from '../../../lib/toApprove';
 import { ToApproveList } from '../ToApproveList';
 import { decided, entry, feedOf, machine, renderWithClient } from './fixtures';
 
@@ -37,7 +37,7 @@ describe('a card of To approve', () => {
     machine(feedOf(entry({ target: { ...target, projectKey: null, issueId: 'OPS-7', issueTitle: 'Login fails', issueUrl: 'https://tracker.test/OPS-7' } })));
     renderWithClient(<IssueDrawerAvailableContext.Provider value><List /></IssueDrawerAvailableContext.Provider>);
     const card = await screen.findByTestId('to-approve-card');
-    fireEvent.click(within(card).getByRole('button', { name: 'OPS-7 Login fails' }));
+    fireEvent.click(within(card).getByRole('link', { name: 'OPS-7 Login fails' }));
     expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'OPS-7', trackerUrl: 'https://tracker.test/OPS-7' });
     expect(within(card).getByRole('link', { name: 'Open OPS-7 on its tracker' })).toHaveAttribute('href', 'https://tracker.test/OPS-7');
     act(() => useDashboardStore.getState().closeIssue());
@@ -115,6 +115,12 @@ describe('a card of To approve', () => {
     await waitFor(() => expect(screen.getByTestId('to-approve-text')).toHaveTextContent('Delete the login page'));
     expect(screen.getByRole('textbox')).toHaveValue('my edit');
     expect(screen.getByRole('alert')).toHaveTextContent('Read it again');
+  });
+
+  it('names the bot that gets the message, and what an approval does not cover', async () => {
+    await show(feedOf(entry({ target: { ...target, projectKey: 'web', projectName: 'Website', bot: { id: 'mb_1', name: 'Ops' } } })));
+    expect(document.body).toHaveTextContent('For the bot Ops in Website. Approving passes the message on. What the bot wants to change still waits for you.');
+    expect(document.body).not.toHaveTextContent('Starts a conversation');
   });
 
   it('declines with an optional answer to the writer', async () => {
@@ -256,6 +262,152 @@ describe('a card of To approve', () => {
       click('Approve selected (3)');
       await waitFor(() => expect(sent).toHaveLength(3));
       expect(sent.map(({ body }) => body)).toEqual([{ revision: 1, withFiles: true }, { revision: 1 }, { revision: 1 }]);
+    });
+  });
+
+  describe('a message that a conversation prepared (PAN-8348)', () => {
+    const prepared = (more: Partial<ToApproveEntry> = {}) => entry({
+      id: 'x', kind: 'answer', service: 'slack', placeLabel: '#launch', writerName: 'Olive', text: 'The budget is ready.', answerFirst: null, prepared: { to: null },
+      target: { ...target, projectKey: null, conversation: 'otter', conversationTitle: 'Budget plan' }, ...more,
+    });
+
+    it('a prepared message says where it goes and what it replaces', async () => {
+      await show(feedOf(prepared({ prepared: { to: null, replaced: { trouble: 'Slack did not answer.' } } })));
+      const card = screen.getByTestId('to-approve-card');
+      expect(within(card).getByRole('heading')).toHaveTextContent('Message from Budget plan');
+      expect(card).toHaveTextContent('It starts a new message in the channel. Everybody in the channel can read it once you send it.');
+      expect(card).toHaveTextContent('It takes the place of an earlier message that you did not send. The last try to send that one ended with: Slack did not answer.');
+      expect(card).not.toHaveTextContent('Olive');
+    });
+
+    it('names the message whose thread it goes into', async () => {
+      const at = new Date(Date.now() - 7_200_000).toISOString();
+      await show(feedOf(
+        prepared({ service: 'google-chat', prepared: { to: { writer: 'Mia', at } }, target }),
+        prepared({ id: 'y', prepared: { to: { writer: null, at }, replaced: { trouble: null } } }),
+      ));
+      const [first, second] = screen.getAllByTestId('to-approve-card');
+      expect(first).toHaveTextContent(/Message from your conversation.*It goes into the thread of Mia’s message \(2h ago\)\. Everybody in the space can read it once you send it\./);
+      expect(second).toHaveTextContent('It goes into the thread of your message (2h ago). Everybody in the channel');
+      expect(second).toHaveTextContent('It takes the place of an earlier message that you did not send.');
+      expect(second).not.toHaveTextContent('The last try');
+      expect(screen.getAllByRole('checkbox', { name: 'Select the message to #launch' })).toHaveLength(2);
+    });
+
+    it('is edited and sent like a message, and its files are not those of an answer', async () => {
+      const { sent } = await show(feedOf(prepared({ files: 1, attachments: { state: 'ready', kept: [{ n: 1, name: 'budget.csv', type: 'text/csv', size: 3 }], left: [] } })), undefined, { '/api/to-approve/x/files/1': 'a,b' });
+      expect(screen.getByTestId('to-approve-card')).toHaveTextContent('Without the files, the message ends with: Not sent with this message: budget.csv.');
+      click('Edit');
+      fireEvent.change(screen.getByRole('textbox', { name: 'The message to #launch' }), { target: { value: 'Here is the budget.' } });
+      click('Send the edited message with 1 file');
+      await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ revision: 1, text: 'Here is the budget.', withFiles: true }]));
+    });
+  });
+
+  describe('an answer with files (PAN-8250)', () => {
+    type Kept = Extract<ToApproveEntry['attachments'], { state: 'ready' }>['kept'];
+    const PATCH = '--- a/login.ts\n+++ b/login.ts\n-old\n+new';
+    const KEPT: Kept = [{ n: 1, name: 'shot.png', type: 'image/png', size: 7 }, { n: 2, name: 'fix.patch', type: 'text/x-patch', size: 40 }];
+    const LEFT = [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }];
+    const answer = (kept: Kept = KEPT, more: Partial<ToApproveEntry> = {}) => entry({
+      id: 'x', kind: 'answer', answerFirst: null, text: 'Here it is.', files: kept.length + LEFT.length, attachments: { state: 'ready', kept, left: LEFT }, ...more,
+    });
+    const buttons = () => within(screen.getByTestId('to-approve-card')).getAllByRole('button').map((button) => button.textContent).filter((name) => name !== 'Download');
+
+    it('shows the picture, the text of the patch and why a file is not attached', async () => {
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
+      vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+      await show(feedOf(answer(KEPT, { service: 'slack' })), undefined, { '/api/to-approve/x/files/1': 'picture', '/api/to-approve/x/files/2': PATCH });
+      expect(await screen.findByRole('img', { name: 'shot.png' })).toHaveAttribute('src', 'blob:shot');
+      expect((await screen.findByText((shown) => shown.startsWith('--- a/login.ts'))).textContent).toBe(PATCH);
+      expect(screen.getByRole('list', { name: 'Files that are not attached' })).toHaveTextContent('Not attached: .env (it may hold a key, a password or a sign-in)');
+      expect(screen.getByText('Everybody in the channel can open these files. Look at each one before you send it.')).toBeInTheDocument();
+    });
+
+    it('says in Google Chat that a file goes out as text', async () => {
+      await show(feedOf(answer([KEPT[1]!], { service: 'google-chat' })), undefined, { '/api/to-approve/x/files/2': PATCH });
+      expect(screen.getByText('This file goes out as text: a message with its name and its whole content, which everybody in the space can read. Look at it before you send it.')).toBeInTheDocument();
+      expect(await screen.findByText((shown) => shown.startsWith('--- a/login.ts'))).toBeInTheDocument();
+      expect(buttons()[0]).toBe('Send with 1 file');
+      cleanup();
+      await show(feedOf(answer([KEPT[1]!, { ...KEPT[1]!, n: 3, name: 'notes.md' }], { service: 'google-chat' })));
+      expect(screen.getByText('These files go out as text: one message for each, with its name and its whole content, which everybody in the space can read. Look at each one before you send it.')).toBeInTheDocument();
+    });
+
+    it('shows a long text in full before the press, and folds it again', async () => {
+      const long = `${'+const a = 1;\n'.repeat(400)}the last line`;
+      await show(feedOf(answer([KEPT[1]!], { service: 'google-chat' })), undefined, { '/api/to-approve/x/files/2': long });
+      const file = screen.getByTestId('to-approve-file');
+      const text = () => within(file).getByText((shown) => shown.startsWith('+const a')).textContent;
+      expect(await within(file).findByText('These are the first 2,000 of 5,613 characters.')).toBeInTheDocument();
+      expect(text()).toBe(long.slice(0, 2_000));
+      const all = within(file).getByRole('button', { name: 'Show all of fix.patch' });
+      expect(all).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(all);
+      expect(text()).toBe(long);
+      expect(file).toHaveTextContent('These are all 5,613 characters.');
+      fireEvent.click(within(file).getByRole('button', { name: 'Show less of fix.patch' }));
+      expect(text()).toHaveLength(2_000);
+    });
+
+    it('shows the line that the answer ends with when it goes without the files, as the machine writes it', async () => {
+      await show(feedOf(answer([KEPT[0]!, { ...KEPT[1]!, name: 'login_fix.patch' }])));
+      const card = screen.getByTestId('to-approve-card');
+      expect(card).toHaveTextContent('Without the files, the answer ends with: Not sent with this answer: shot.png, login fix.patch.');
+      expect(card).toHaveTextContent('Only you see this list:');
+      cleanup();
+      await show(feedOf(answer([])));
+      expect(screen.getByTestId('to-approve-card')).not.toHaveTextContent('Without the files');
+    });
+
+    it('names the number on the button and sends the files that are shown', async () => {
+      const { sent } = await show(feedOf(answer()));
+      expect(buttons()).toEqual(['Send with 2 files', 'Send without the files', 'Edit', 'Do not send']);
+      click('Send with 2 files');
+      await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1, withFiles: true } }]));
+    });
+
+    it('sends the edited text without the files', async () => {
+      const { sent } = await show(feedOf(answer([KEPT[1]!], { service: 'slack' })));
+      expect(screen.getByText('Everybody in the channel can open this file. Look at it before you send it.')).toBeInTheDocument();
+      expect(buttons()[0]).toBe('Send with 1 file');
+      click('Edit');
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: ' ' } });
+      for (const name of ['Send the edited answer with 1 file', 'Send without the files']) expect(screen.getByRole('button', { name })).toBeDisabled();
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Later.' } });
+      click('Send without the files');
+      await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1, text: 'Later.', withoutFiles: true } }]));
+    });
+
+    it('is sent as before when no file was kept', async () => {
+      const { sent } = await show(feedOf(answer([])));
+      expect(buttons()).toEqual(['Send', 'Edit', 'Do not send']);
+      expect(screen.getByTestId('to-approve-card')).not.toHaveTextContent(/everybody in the/i);
+      click('Send');
+      await waitFor(() => expect(sent[0]?.body).toEqual({ revision: 1, withFiles: true }));
+    });
+
+    it('shows the sentence of the server when the files were refused, and both buttons stay usable', async () => {
+      const lastError = 'Not sent: Google Chat does not let Overdeck send files to this space. Try again, or press Send without the files.';
+      await show(feedOf(answer(KEPT, { lastError })));
+      expect(screen.getByRole('alert')).toHaveTextContent(lastError);
+      for (const name of ['Send with 2 files', 'Send without the files']) expect(screen.getByRole('button', { name })).toBeEnabled();
+    });
+
+    it('waits 170 seconds for a send with files, and 60 for one without', async () => {
+      machine(feedOf());
+      const limit = vi.spyOn(AbortSignal, 'timeout');
+      await approveEntry(answer());
+      expect(limit).toHaveBeenLastCalledWith(170_000);
+      await approveEntry(answer(), {}, true);
+      expect(limit).toHaveBeenLastCalledWith(60_000);
+    });
+
+    it('is under Decided with the names that were sent and that were not', async () => {
+      await show({ ...feedOf(), decided: [decided({ kind: 'answer', files: { passedOn: ['fix.patch'], left: LEFT } })] });
+      const row = screen.getByTestId('to-approve-decided-row');
+      expect(within(row).getByText('Sent: fix.patch')).toBeInTheDocument();
+      expect(within(row).getByText('Not sent: .env (it may hold a key, a password or a sign-in)')).toBeInTheDocument();
     });
   });
 

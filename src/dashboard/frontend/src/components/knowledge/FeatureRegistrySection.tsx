@@ -1,9 +1,7 @@
 /**
  * PAN-6033 (FR-15, D-2) — the Feature registry: feature ownership across
  * issues, workspaces and agents, fed by `GET /api/registry/features`. It
- * lived on Advanced Home as "Knowledge Registry"; it now renders at the end of
- * the Knowledge page in every state of that page. Home's Memory activity shows
- * the entry count and links here.
+ * renders at the end of the Knowledge page in every state of that page.
  */
 import { useQuery } from '@tanstack/react-query';
 import type { FeatureRegistryEntry } from '@overdeck/contracts';
@@ -12,9 +10,9 @@ interface FeatureRegistryResponse {
   entries: FeatureRegistryEntry[];
 }
 
-export const FEATURE_REGISTRY_QUERY_KEY = ['feature-registry'] as const;
+const FEATURE_REGISTRY_QUERY_KEY = ['feature-registry'] as const;
 
-export async function fetchFeatureRegistry(): Promise<FeatureRegistryEntry[]> {
+async function fetchFeatureRegistry(): Promise<FeatureRegistryEntry[]> {
   const response = await fetch('/api/registry/features');
   if (!response.ok) throw new Error(`Registry request failed (${response.status})`);
   const data = await response.json() as Partial<FeatureRegistryResponse>;

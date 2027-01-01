@@ -14,6 +14,7 @@ import path from 'node:path';
 import type { Page } from 'playwright-core';
 
 import type { AgentBrowser, TargetTab } from './agent-browser.js';
+import { ownedSites } from '../fleet/owner-assign.js';
 import { insideUploadRoots, type BrowserCaller } from './agent-caller.js';
 import { BrowserAgentError } from './agent-refs.js';
 import type { AgentSessions } from './agent-sessions.js';
@@ -37,6 +38,16 @@ export function denyForeignData(caller: BrowserCaller, target: TargetTab): void 
     'browser_profile_data_denied',
     `This tab uses ${target.snapshot.profileId}. Agents cannot read or change its cookies, storage, clipboard, captured requests, request handling, environment or downloads. Open your own tab with browser_open.`,
   );
+}
+
+/**
+ * PAN-8213: whether an address is one that this caller may see in the records of a tab. A vendor whose write access has one
+ * owner is none for an agent, also when the tab shows another site now. Requests there can carry the operator's sign-in.
+ */
+export function visibleTo(caller: BrowserCaller): (url: string) => boolean {
+  if (caller.kind === 'operator') return () => true;
+  const owned = ownedSites();
+  return (url) => !/^(https?|wss?):/i.test(url) || !owned(url);
 }
 
 /** Keeps a path segment to letters, digits, `_`, `.` and `-` (as `saveCapture` does). */

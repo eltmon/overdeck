@@ -111,7 +111,7 @@ export interface GitHubClientShape {
   ) => Effect.Effect<GitHubLabel, GitHubClientError>;
 
   /**
-   * PAN-7541: sets and takes off labels and reopens a closed issue, in one write. False when GitHub did not say how the
+   * PAN-7541: sets and takes off labels and reopens an issue that a merge closed, in one write. False when GitHub did not say how the
    * issue is now: then nothing was written, and the single calls do it. A client without it always uses those.
    */
   readonly writeState?: (

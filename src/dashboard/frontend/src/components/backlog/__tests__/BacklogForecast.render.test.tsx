@@ -41,7 +41,9 @@ describe('BacklogForecast (PAN-6396)', () => {
     expect(screen.getByRole('region', { name: 'Wave 1' })).toHaveTextContent('Nothing holds it back');
     const second = screen.getByRole('region', { name: 'Wave 2' });
     expect(second).toHaveTextContent('After A-2 lands');
-    fireEvent.click(within(second).getByRole('button'));
+    const box = within(second).getByRole('link');
+    expect(box).toHaveAttribute('href', '/issues/A-3');
+    fireEvent.click(box);
     expect(onSelectIssue).toHaveBeenCalledWith('A-3');
   });
 
@@ -72,6 +74,8 @@ describe('BacklogForecast (PAN-6396)', () => {
 
   it('words each reason, and none for a missing slot', () => {
     expect(forecastReason({ kind: 'blocked-by', blockers: ['A-9'] })).toBe('After A-9 lands');
+    expect(forecastReason({ kind: 'blocked-by', blockers: ['A-9'], landings: { 'A-9': { state: 'main-red' } } })).toBe('After main is green for A-9');
+    expect(forecastReason({ kind: 'blocked-by', blockers: ['A-9'], landings: { 'A-9': { state: 'taken-back' } } })).toBe('After A-9 lands');
     expect(forecastReason(zoneWait)).toBe('After A-1, same area: Map drawing');
     expect(forecastReason({ kind: 'no-slot' })).toBeNull();
     expect(forecastReason(undefined)).toBeNull();

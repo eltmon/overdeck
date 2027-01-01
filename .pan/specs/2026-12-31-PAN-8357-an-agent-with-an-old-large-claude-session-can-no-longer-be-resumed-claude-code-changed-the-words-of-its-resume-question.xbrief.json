@@ -1,0 +1,523 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T19:57:24Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8357: An agent with an old, large Claude session can no longer be resumed: Claude Code changed the words of its resume question",
+    "updated": "2026-12-31T20:13:56.871Z"
+  },
+  "plan": {
+    "id": "pan-8357",
+    "title": "An agent with an old, large Claude session can no longer be resumed: Claude Code changed the words of its resume question",
+    "status": "running",
+    "uid": "d47fa5fa-e114-4e54-ba54-2c4749c706e0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T19:57:24Z",
+    "updated": "2026-12-31T20:13:56.871Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8357",
+        "label": "PAN-8357",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agents",
+      "resume",
+      "claude-code",
+      "herdr",
+      "tmux"
+    ],
+    "narratives": {
+      "Problem": "Claude Code changed the words of its resume question and shows it after Overdeck's one look, so an agent with an old, large session cannot be resumed.",
+      "Proposal": "Recognise the question by its two defining options, wait until the screen has settled, answer it once also during delivery, and return the reason when a resume fails.",
+      "NonGoals": "- No automatic answer to any other menu, dialog or permission prompt, and never the option \"Don't ask again\"\n- No automatic answer for conversations: there the user decides, as today\n- No setting, flag or environment variable\n- No change to delivery for other senders: src/lib/agents/delivery.ts, herdr-submit.ts and tmux.ts stay as they are\n- No change to recoverAgent: it starts Claude fresh and never meets this question\n- No support for the new words of Claude Code's trust question (\"Trust this repository and your home folder?\"); that is a separate issue\n- No use of an original transcript, and no resume of the agent of PAN-7821, as a test"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The question is recognised by two options, not by the number of options or the third label.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "A screen that has not settled after 20 seconds goes on to delivery.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The answer during delivery lives in a wrapper that only resumeAgent uses.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The card shows \"Resume from summary\" with its Recommended badge, without the word \"instant\".",
+        "rationale": "PRD D-2"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "resume-question-answered",
+          "expected": "An agent with an old, large Claude session resumes, with the old and the new words of the question",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Both the old and the new words work."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recognise-question",
+            "criterion": "recognise-question.ac1"
+          }
+        },
+        {
+          "id": "other-menus-untouched",
+          "expected": "Overdeck answers no other menu by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every other menu stays untouched, as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recognise-question",
+            "criterion": "recognise-question.ac2"
+          }
+        },
+        {
+          "id": "late-question-answered",
+          "expected": "A question that comes up after the first look is answered once and the continue message is typed after it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it is answered once and the prompt is typed after it, in place of a second blind try"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-late-question",
+            "criterion": "answer-late-question.ac2"
+          }
+        },
+        {
+          "id": "conversation-card-recommends",
+          "expected": "The card of a conversation names the recommended choice with the new words too",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "its card still names the recommended choice"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recognise-question",
+            "criterion": "recognise-question.ac3"
+          }
+        },
+        {
+          "id": "failure-names-question",
+          "expected": "A failed resume says in plain words which question stopped it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the message names the menu in plain words"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-late-question",
+            "criterion": "answer-late-question.ac3"
+          }
+        },
+        {
+          "id": "semantic-resume-menu",
+          "expected": "The summary resume menu is recognized from its meaning on both the old and new screens, and other menus are left untouched.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The menu is recognised by what it means: the option that begins with \"Resume from summary\" and is marked as recommended, together with \"Resume full session\". Both the old and the new words work. Every other menu stays untouched, as today."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "recognise-question"
+          }
+        },
+        {
+          "id": "late-menu-delivery",
+          "expected": "If the summary resume menu appears just before prompt delivery, it is answered once and the prompt is then typed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When delivery finds this menu (`menu-before-paste`), it is answered once and the prompt is typed after it, in place of a second blind try."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "answer-late-question",
+            "criterion": "answer-late-question.ac2"
+          }
+        },
+        {
+          "id": "plain-failure-message",
+          "expected": "A failed resume names the blocking menu in plain words.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When a resume fails, the message names the menu in plain words, not only \"did not become a confirmed turn\"."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "answer-late-question"
+          }
+        },
+        {
+          "id": "menu-tests",
+          "expected": "Tests cover both screen wordings in Herdr and tmux, plus a menu that appears after the first look.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests with both screens as text, in Herdr and tmux, and one in which the menu appears after the first look."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "recognise-question"
+          }
+        },
+        {
+          "id": "live-copy-proof",
+          "expected": "A real session older than 100k tokens is resumed in a live proof using a copy of its transcript.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A live proof with a real old session of more than 100k tokens: a copy, never the original transcript."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "live-proof",
+            "criterion": "live-proof.ac1"
+          }
+        },
+        {
+          "id": "changelog-entry",
+          "expected": "The fix appears in the changelog.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A changelog entry."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "answer-late-question",
+            "criterion": "answer-late-question.ac5"
+          }
+        },
+        {
+          "id": "old-word-references",
+          "expected": "Every place that depends on the old resume menu wording is found and updated as needed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "All places that know the old words: search for `Resume from summary`, `Don't ask me again` and `(recommended)`."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "recognise-question",
+            "criterion": "recognise-question.ac5",
+            "added": true
+          }
+        },
+        {
+          "id": "late-menu-cause-proof",
+          "expected": "The reported timing explanation is checked against the log and code and supported with evidence.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "So at the one look after the ready signal the menu was not there yet; it came before the prompt was typed. (Read from the log and the code; please prove it.)"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "live-proof",
+            "criterion": "live-proof.ac1"
+          }
+        },
+        {
+          "id": "conversation-card",
+          "expected": "The dashboard conversation card recognizes the new menu words and still names the recommended choice.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for conversations: check what the dashboard shows there with the new words, and that its card still names the recommended choice."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "recognise-question",
+            "criterion": "recognise-question.ac3"
+          }
+        }
+      ],
+      "sizeJustification": "About 450 changed lines in four source files. The other subsystems counted are tests, one fixture, two doc pages, the changelog entry and the evidence file. The two code items cannot ship as separate issues: with the new words alone the question still comes after the look, and with the wait alone it is still an unknown menu, so an agent resumes only with both.",
+      "canonicalFilename": "2026-12-31-PAN-8357-an-agent-with-an-old-large-claude-session-can-no-longer-be-resumed-claude-code-changed-the-words-of-its-resume-question.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "recognise-question",
+        "title": "Recognise the resume question with the old and the new words",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T19:57:24Z",
+        "metadata": {
+          "issueLabel": "pan-8357",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "answer-late-question",
+            "live-proof"
+          ],
+          "files_scope": [
+            "src/lib/pane-choice-menu.ts",
+            "src/lib/agents/resume-pane-choice.ts",
+            "src/cli/commands/agent-status.ts",
+            "src/cli/commands/__tests__/agent-status-detect.test.ts",
+            "tests/fixtures/claude-resume-question.ts",
+            "tests/lib/pane-choice-menu.test.ts",
+            "src/lib/agents/__tests__/resume-pane-choice.test.ts",
+            "src/lib/overdeck/__tests__/conversation-pane-choice-backend.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/PaneChoiceCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/lib/pane-choice-menu.test.ts src/lib/agents/__tests__/resume-pane-choice.test.ts src/lib/overdeck/__tests__/conversation-pane-choice-backend.test.ts src/cli/commands/__tests__/agent-status-detect.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/PaneChoiceCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass with both screens as text",
+            "PaneChoiceCard.test.tsx passes with the choice of the new screen"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8357.md: recognise the question by its two defining options and read the longer recommended suffix."
+        },
+        "items": [
+          {
+            "id": "recognise-question.ac1",
+            "title": "Given the screen with \"(instant, recommended)\" and \"Don't ask again\", or the one with \"(recommended)\" and \"Don't ask me again\", when an agent with the role work, review, test or strike is resumed on Herdr or on tmux, then Overdeck selects \"Resume from summary\" with exactly one Enter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recognise-question.ac2",
+            "title": "Given a permission prompt, the account dialog, the copy confirmation, or a menu that lacks the full-session option or a recommended summary option, when an agent is resumed, then Overdeck sends no key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recognise-question.ac3",
+            "title": "Given a conversation that shows the new screen, when its pending choice is read and rendered, then the card shows \"Resume from summary\" with the only Recommended badge, and the other two options without one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recognise-question.ac4",
+            "title": "Given either screen, when pan agent-status reads the pane, then it returns the status stuck with \"Stuck at session resume prompt\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recognise-question.ac5",
+            "title": "Given a search of the non-test code in src for \"Resume from summary\", \"Don't ask me again\" and \"(recommended)\", when the item is done, then no code outside src/lib/pane-choice-menu.ts returns a decision from the literal old words.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "answer-late-question",
+        "title": "Answer a question that comes late, and say what stopped a resume",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T19:57:24Z",
+        "metadata": {
+          "issueLabel": "pan-8357",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/agents/resume-pane-choice.ts",
+            "src/lib/agents/resume.ts",
+            "src/lib/agents/__tests__/resume-pane-choice.test.ts",
+            "src/lib/agents/__tests__/resume-terminal-backend.test.ts",
+            "src/lib/agents/__tests__/resume-kimi-code.test.ts",
+            "src/lib/agents/__tests__/resume-effort.test.ts",
+            "src/lib/agents/__tests__/recovery-terminal-backend.test.ts",
+            "docs/TERMINAL-BACKENDS.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-8357.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/resume-pane-choice.test.ts src/lib/agents/__tests__/resume-terminal-backend.test.ts src/lib/agents/__tests__/resume-kimi-code.test.ts src/lib/agents/__tests__/resume-effort.test.ts src/lib/agents/__tests__/recovery-terminal-backend.test.ts",
+            "npm run lint:circular",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:circular reports no new cycle",
+            "lint:docs reports no error"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8357.md: wait for the screen to settle, answer a question that delivery still meets, and return the reason of a failure."
+        },
+        "items": [
+          {
+            "id": "answer-late-question.ac1",
+            "title": "Given a pane that is blank at the ready signal and shows the resume question some reads later, when a Claude agent is resumed, then Overdeck answers the question once before it sends the continue message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-late-question.ac2",
+            "title": "Given the question comes up only when the continue message is delivered, when Herdr refuses before typing or the tmux paste throws MessageDeliveryFailed, then Overdeck sends one Enter in the whole resume and delivers the message once more; after an error of the PTY supervisor it sends neither.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-late-question.ac3",
+            "title": "Given another menu stops the delivery, when the resume ends, then Overdeck sends no key and no second delivery, and resumeAgent returns \"Could not resume <agent id>: \" followed by the title of the menu and its choices.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-late-question.ac4",
+            "title": "Given a permission prompt, a missing ready signal, an exit of Claude Code or a message that started no turn, when the resume fails, then resumeAgent returns the reason that the PRD table names for that case, and the pane is closed as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-late-question.ac5",
+            "title": "docs/TERMINAL-BACKENDS.md describes the wait and the one answer and no longer says that Herdr misses this question, features/conversations.mdx says that agents get the summary and users decide in a conversation, and changelog.d/pan-8357.md contains a Fixed entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-proof",
+        "title": "Prove it live with a copy of an old, large session",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T19:57:24Z",
+        "metadata": {
+          "issueLabel": "pan-8357",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "research",
+          "requiresInspection": false,
+          "files_scope": [
+            ".pan/drafts/PAN-8357-live-checkpoint.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "test -s .pan/drafts/PAN-8357-live-checkpoint.md"
+          ],
+          "expected_outputs": [
+            ".pan/drafts/PAN-8357-live-checkpoint.md holds the screens, times and the landed message"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8357.md: run the branch against a copied session of more than 100k tokens and record the result."
+        },
+        "items": [
+          {
+            "id": "live-proof.ac1",
+            "title": "Given a copy of a session of more than 100k tokens and older than one day, when resumeAgent of this branch resumes it, then it returns success and messageDelivered true, and the evidence file shows the times of the ready signal and of the question, the answer, and the message as a user record in the copy.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-proof.ac2",
+            "title": "Given the same copy and no wait before the look, when delivery meets the question, then the evidence file shows one answer and the message typed after it, on tmux and on Herdr, or states why Herdr could not run live.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-proof.ac3",
+            "title": "Given the end of the proof, when the evidence file is written, then it records that the size and time of the original transcript are unchanged and that the copied credentials are removed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "recognise-question",
+        "to": "answer-late-question",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-late-question",
+        "to": "live-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

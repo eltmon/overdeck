@@ -38,7 +38,7 @@ import { getAgentRuntimeState, getAgentState, listRunningAgents } from '../../..
 import type { ModelOriginData } from '../../../lib/config-yaml.js';
 import { enrichSessionsWithModelOrigin } from '../services/model-origin-enrich.js';
 import type { AwaitingInputDetection } from '../../../lib/agent-input-detection.js';
-import { syncCache, getCostsForIssue } from '../../../lib/costs/index.js';
+import { getIssueCostFromRollup } from '../../../lib/overdeck/cost-sync.js';
 import { capturePane, listSessionNames } from '../../../lib/tmux.js';
 import { issueRecordsFolder } from '../../../lib/workspaces/kept-records.js';
 import { buildLintSessionNode } from './command-deck-lint-node.js';
@@ -524,8 +524,8 @@ export async function fetchActivityDataWithContext(
       aggregateCost = cached.data.totalCost;
       costByStage = cached.data.costByStage;
     } else {
-      syncCache();
-      const issueData = getCostsForIssue(cacheKey);
+      // PAN-4544: the database, never the by-issue.json cache: reading that one scans the whole cost log synchronously.
+      const issueData = getIssueCostFromRollup(cacheKey);
       if (issueData) {
         aggregateCost = issueData.totalCost;
         costByStage = Object.fromEntries(

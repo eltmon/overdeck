@@ -32,12 +32,13 @@ import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { gapsOf, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { simpleNeedsYouCards, simpleSecondarySections, type SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
-import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import type { Decision } from '../../lib/useDecisions';
 import { useDecisions } from '../../lib/useDecisions';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { queueItemKind } from '../needsYou/DecisionAnswer';
-import { matchesWorkQuery, workUrlForTab } from '../../lib/work/workRoute';
+import { openHome } from '../../lib/homeRoute';
+import { matchesWorkQuery } from '../../lib/work/workRoute';
 import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { QuestionCard } from '../needsYou/QuestionCard';
@@ -73,16 +74,17 @@ export function NeedsYouRow({
 
   return (
     <div className={`flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm ${KIND_TONE[kind]}`} data-needs-you={item.issue.identifier}>
+      {/* PAN-8276: the words stay on one line and the sentence below has two, so the board keeps its place when they change. */}
       <div className="flex items-center gap-2">
-        <IssueOpener issueId={item.issue.identifier} className="font-mono text-[10px] text-muted-foreground" />
-        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+        <IssueOpener issueId={item.issue.identifier} className="shrink-0 font-mono text-[10px] text-muted-foreground" />
+        <span title={label} className="min-w-0 truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
         {kind === 'question' && <span className="text-[10px] text-muted-foreground">Question</span>}
       </div>
-      <button onClick={() => onOpen(item.issue.identifier)} className="mt-1 block w-full truncate text-left text-xs font-medium hover:underline">
+      <IssueOpener issueId={item.issue.identifier} data-testid="board-strip-title" className="mt-1 block w-fit max-w-full truncate text-xs font-medium">
         {item.issue.title}
-      </button>
+      </IssueOpener>
       {asks ? <QuestionCard item={asks} className="mt-2 max-h-60 overflow-y-auto" /> : (
-        <div className="mt-1 text-[11.5px] text-muted-foreground line-clamp-2" title={startProblem?.raw ?? undefined}>
+        <div className="mt-1 min-h-[2lh] text-[11.5px] text-muted-foreground line-clamp-2" title={startProblem?.raw ?? undefined}>
           {startProblem ? `${startProblem.text} ${startProblem.todo}` : item.display.sentence}
         </div>
       )}
@@ -111,7 +113,7 @@ export function NeedsYouRow({
             onClick={() => agent && actions.recover.mutate({ agentId: agent.id })}
             className="h-7 rounded-md bg-primary px-2.5 text-[11px] font-medium text-primary-foreground disabled:opacity-40"
           >
-            Get it unstuck
+            {RECOVER_LABEL}
           </button>
         )}
         <button
@@ -276,13 +278,10 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
         <button
           type="button"
           data-testid="needs-you-strip-more"
-          onClick={() => {
-            window.history.pushState({ tab: 'loop' }, '', workUrlForTab('loop'));
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }}
+          onClick={() => openHome(project)}
           className="flex flex-none items-center px-2 text-xs text-muted-foreground hover:text-foreground hover:underline"
         >
-          {stillReading(needsGaps) ? 'More in Loop' : `+${moreCount} more in Loop`}
+          {stillReading(needsGaps) ? 'More on Home' : `+${moreCount} more on Home`}
         </button>
       )}
       {filteredReadyToStart.length > 0 && (

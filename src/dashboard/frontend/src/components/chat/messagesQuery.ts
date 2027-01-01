@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { EffortSource } from '@overdeck/contracts';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
 import type { BackgroundTaskOutput, ChatMessage, CompactBoundary, ContextUsage, ConversationWindow, ProposedPlan, SubagentSummary, WorkLogEntry } from './chat-types';
 import { mergeWindowIntoCache, type HistoryRows } from './conversationHistory';
 
@@ -54,6 +55,16 @@ export async function fetchMessages(name: string, signal?: AbortSignal, agentId?
   }
   if (!res.ok) throw new Error('Failed to fetch messages');
   return res.json();
+}
+
+/**
+ * PAN-6128: a history read that passed the 20 s limit of `fetchWithTimeout` is sent once more while the
+ * skeleton stays, because the server still holds the read or its result. Other failures retry as every
+ * query does.
+ */
+export function retryHistoryRead(failureCount: number, error: unknown): boolean {
+  if (error instanceof DOMException && error.name === 'TimeoutError') return failureCount < 1;
+  return DEFAULT_QUERY_CLIENT_OPTIONS.queries.retry(failureCount, error);
 }
 
 /**

@@ -17,7 +17,9 @@ import type { ChunkInsert, EmbeddingsDbHandle } from '../../database/conversatio
 import type { ConversationEmbeddingProvider } from '../embedding-provider.js';
 import type { NormalizedConversationSearchConfig } from '../../config-yaml.js';
 import { encodeClaudeProjectDir } from '../../runtimes/storage/claude-code.js';
-import { parentSessionIdFromPath } from '../transcript-paths.js';
+import { removeConversationSearchFileJob, closeChunkSearchHandles } from '../chunk-search-jobs.js';
+import { parentSessionIdFromPath, sessionIdFromPath } from '../transcript-paths.js';
+import { FIXTURE_CWD, FIXTURE_TS, jsonl, TRANSCRIPT_FIXTURES, TRANSCRIPT_KINDS, writeTranscript } from './transcript-fixtures.js';
 
 let tmpDir: string | undefined;
 
@@ -46,6 +48,7 @@ function fakeDb(): EmbeddingsDbHandle & { chunks: ChunkInsert[]; cursors: Map<st
     dimensions: 2,
     chunks,
     cursors,
+    getChunkText: (sessionId, byteOffset) => chunks.find((chunk) => chunk.sessionId === sessionId && chunk.byteOffset === byteOffset)?.text ?? null,
     upsertChunk(chunk) {
       const existing = chunks.findIndex((row) => row.sessionId === chunk.sessionId && row.byteOffset === chunk.byteOffset);
       if (existing >= 0) chunks[existing] = chunk;
@@ -555,5 +558,162 @@ describe('scanConversationFileForUpgrade (PAN-5850)', () => {
 
     await expect(scanConversationFileForUpgrade({ filePath, config: config(), db, provider: fakeProvider() }))
       .resolves.toEqual({ blobRanges: [], queuedChunksIndexed: 0 });
+  });
+});
+
+describe('transcripts of every harness (PAN-2649)', () => {
+  const filler = (word: string) => Array.from({ length: 700 }, (_, index) => `${word}${index}`).join(' ');
+  const embedded = (provider: ConversationEmbeddingProvider) => vi.mocked(provider.embed).mock.calls.flatMap(([texts]) => texts);
+
+  function open(home: string) {
+    const cfg = config({ dbPath: join(home, 'embeddings.db') });
+    const db = openEmbeddingsDb(cfg.dbPath, 1536);
+    const provider = fakeProvider();
+    vi.mocked(provider.embed).mockImplementation(async (texts) => ({ embeddings: texts.map(() => new Float32Array(1536).fill(0.1)), model: 'm' }));
+    return { cfg, db, provider, index: (filePath: string) => indexConversationFile({ filePath, config: cfg, db, provider }) };
+  }
+
+  it.each(TRANSCRIPT_KINDS)('finds a word from the middle of a %s conversation, in a question and in an answer', async (kind) => {
+    const home = makeTmpDir();
+    const { user, answer } = TRANSCRIPT_FIXTURES[kind];
+    const path = writeTranscript(kind, home, 'conv-one',
+      user(`${filler('a')} quokka ${filler('b')}`) + answer(`${filler('c')} narwhal ${filler('d')}`) + user('the end'));
+    const { db, index } = open(home);
+    try {
+      expect((await index(path)).errors).toEqual([]);
+
+      const sessionId = sessionIdFromPath(path);
+      expect(db.searchBm25('quokka', 10)[0]).toMatchObject({ sessionId, role: 'user', origin: 'prompt', ts: FIXTURE_TS });
+      expect(db.searchBm25('narwhal', 10)[0]).toMatchObject({ sessionId, role: 'assistant', origin: null });
+      for (const hidden of ['hiddenthought', 'hiddenoutput', 'hiddencommand']) expect(db.searchBm25(hidden, 10)).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('keeps the transcripts apart whose files have the same name', async () => {
+    const home = makeTmpDir();
+    const paths = (['acp-jsonl', 'kimi-wire-jsonl', 'muse-jsonl'] as const).flatMap((kind) =>
+      ['conv-one', 'conv-two'].map((name) => writeTranscript(kind, home, name, TRANSCRIPT_FIXTURES[kind].user(`sharedword ${kind} ${name}`))));
+    const { cfg, db, index } = open(home);
+    try {
+      for (const path of paths) await index(path);
+      const sessions = () => db.searchBm25('sharedword', 20).map((row) => row.sessionId).sort();
+      expect(new Set(sessions()).size).toBe(6);
+
+      removeConversationSearchFileJob({ filePath: paths[0]!, config: cfg });
+      expect(sessions()).toEqual(paths.slice(1).map(sessionIdFromPath).sort());
+    } finally {
+      closeChunkSearchHandles();
+      db.close();
+    }
+  });
+
+  it.each(TRANSCRIPT_KINDS)('sends only the appended text of %s to the embedder', async (kind) => {
+    const home = makeTmpDir();
+    const { user, answer } = TRANSCRIPT_FIXTURES[kind];
+    const path = writeTranscript(kind, home, 'conv-one', user('first') + answer('second'));
+    const db = fakeDb();
+    const provider = fakeProvider();
+    await indexConversationFile({ filePath: path, config: config(), db, provider });
+    vi.mocked(provider.embed).mockClear();
+
+    appendFileSync(path, user('third'));
+    await indexConversationFile({ filePath: path, config: config(), db, provider });
+
+    expect(embedded(provider)).toEqual(['third']);
+    expect(db.chunks.map((chunk) => chunk.text)).toEqual(['first', 'second', 'third']);
+  });
+
+  it('replaces the rows of an ACP answer that grew, and moves on when it ended', async () => {
+    const home = makeTmpDir();
+    const acp = (role: string, content: string, extra = {}) => jsonl({ timestamp: FIXTURE_TS, role, content, ...extra });
+    const path = writeTranscript('acp-jsonl', home, 'conv-one', acp('user', 'question') + acp('assistant', `${filler('a')} mock`));
+    const db = fakeDb();
+    const provider = fakeProvider();
+    const index = () => indexConversationFile({ filePath: path, config: config(), db, provider });
+    await index();
+    expect(db.getCursor(path)).toBe(Buffer.byteLength(acp('user', 'question')));
+
+    appendFileSync(path, acp('assistant', `up ${filler('b')}`));
+    await index();
+    const answers = db.chunks.filter((chunk) => chunk.role === 'assistant');
+    expect(answers.filter((chunk) => /\bmockup\b/.test(chunk.text))).toHaveLength(1);
+    expect(answers.some((chunk) => /\bmock\b/.test(chunk.text))).toBe(false);
+    expect(answers).toHaveLength(3); // 1401 words in windows of 512 that overlap by 64
+    expect(db.chunks.filter((chunk) => chunk.text === 'question')).toHaveLength(1);
+
+    appendFileSync(path, acp('system', '', { event: 'turn_completed' }) + acp('user', 'thanks'));
+    await index();
+    vi.mocked(provider.embed).mockClear();
+    await index();
+    expect(provider.embed).not.toHaveBeenCalled();
+    expect(db.getCursor(path)).toBe(readFileSync(path).length);
+  });
+
+  it('embeds the last answer of a finished ACP conversation once, and only what grew of it', async () => {
+    const home = makeTmpDir();
+    const { user, answer } = TRANSCRIPT_FIXTURES['acp-jsonl'];
+    const path = writeTranscript('acp-jsonl', home, 'conv-one', user('question') + answer(`${filler('a')} ${filler('b')}`));
+    const { db, index, provider } = open(home);
+    const embed = vi.mocked(provider.embed);
+    try {
+      await index(path);
+      embed.mockClear();
+      expect(await index(path)).toMatchObject({ chunksIndexed: 0, errors: [] });
+      expect(embed).not.toHaveBeenCalled();
+
+      appendFileSync(path, jsonl({ timestamp: FIXTURE_TS, role: 'assistant', content: ' and quokka' }));
+      await index(path);
+      expect(embed.mock.calls.flatMap(([texts]) => texts)).toEqual([expect.stringMatching(/ and quokka$/)]);
+      expect(db.searchBm25('quokka', 10)).toHaveLength(1);
+    } finally {
+      db.close();
+    }
+  });
+
+  it.each(['guardian_review', 'subagent'])('leaves out a Codex rollout with thread_source %s and does not read it again', async (threadSource) => {
+    const home = makeTmpDir();
+    const path = writeTranscript('codex-rollout-jsonl', home, 'conv-one', '');
+    writeFileSync(path, jsonl({ type: 'session_meta', payload: { cwd: FIXTURE_CWD, thread_source: threadSource } }) + TRANSCRIPT_FIXTURES['codex-rollout-jsonl'].user('machine text'));
+    const db = fakeDb();
+    const provider = fakeProvider();
+    const setCursor = vi.spyOn(db, 'setCursor');
+
+    await indexConversationFile({ filePath: path, config: config(), db, provider });
+    expect(setCursor).toHaveBeenCalledExactlyOnceWith(path, readFileSync(path).length);
+    await indexConversationFile({ filePath: path, config: config(), db, provider });
+
+    // At the cursor the indexer returns before it opens the file or writes anything.
+    expect(setCursor).toHaveBeenCalledTimes(1);
+    expect(db.chunks).toEqual([]);
+    expect(provider.embed).not.toHaveBeenCalled();
+  });
+
+  it('keeps the keys of Claude chunks, and an existing index as it is', async () => {
+    const home = makeTmpDir();
+    const { user, answer } = TRANSCRIPT_FIXTURES['claude-jsonl'];
+    const question = user('claudeword question');
+    const path = writeTranscript('claude-jsonl', home, 'conv-one', question + answer('claudeword answer'));
+    const first = open(home);
+    await first.index(path);
+    const rows = first.db.searchBm25('claudeword', 10);
+    const state = first.db.vectorIndexState();
+    first.db.close();
+    expect(rows.map(({ sessionId, projectId, origin, byteOffset, text }) => ({ sessionId, projectId, origin, byteOffset, text }))
+      .sort((a, b) => a.byteOffset - b.byteOffset)).toEqual([
+      { sessionId: path.split('/').at(-1)!.replace('.jsonl', ''), projectId: encodeClaudeProjectDir(FIXTURE_CWD), origin: 'prompt', byteOffset: question.indexOf('claudeword'), text: 'claudeword question' },
+      { sessionId: path.split('/').at(-1)!.replace('.jsonl', ''), projectId: encodeClaudeProjectDir(FIXTURE_CWD), origin: null, byteOffset: question.length + answer('claudeword answer').indexOf('claudeword'), text: 'claudeword answer' },
+    ]);
+
+    const second = open(home);
+    try {
+      await second.index(path);
+      expect(second.provider.embed).not.toHaveBeenCalled();
+      expect(second.db.vectorIndexState()).toEqual(state);
+      expect(second.db.searchBm25('claudeword', 10)).toEqual(rows);
+    } finally {
+      second.db.close();
+    }
   });
 });

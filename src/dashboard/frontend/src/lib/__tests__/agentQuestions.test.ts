@@ -1,8 +1,13 @@
 /** PAN-7201: how a question joins the shared Needs-you list. */
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('../wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
+}));
+
 import { useAgentQuestionDialogStore } from '../agentQuestionDialogStore';
-import { type AgentQuestion, fetchAgentQuestions, namedQuestionIds, questionIssueIds } from '../agentQuestions';
+import { type AgentQuestion, fetchAgentQuestions, namedQuestionIds, postAgentQuestion, questionIssueIds } from '../agentQuestions';
 import { buildNeedsYouItems } from '../selectors/needsYou';
 import { agentQuestionDecisions } from '../useDecisions';
 
@@ -58,6 +63,16 @@ describe('agent questions in Needs you', () => {
     const row = { key: 'k', text: 'accept and close epic PAN-5848', label: 'accept and close epic PAN-5848' };
     expect(items([], [row]).find((i) => i.kind === 'flywheel')?.title).toBe('accept and close epic PAN-5848');
     expect(items([], [row], new Map([['PAN-5848', 'Resources']])).find((i) => i.kind === 'flywheel')?.title).toContain('Resources');
+  });
+
+  it('waits two minutes for an answer, which may first start a conversation, and not for a dismissal', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    expect(await postAgentQuestion('q-0000000a', 'answer', { answer: 'Close' })).toBeNull();
+    expect(await postAgentQuestion('q-0000000a', 'dismiss')).toBeNull();
+    expect(timeout.mock.calls).toEqual([[120_000], [20_000]]);
+    timeout.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('keeps the last rows when a read fails, by throwing', async () => {

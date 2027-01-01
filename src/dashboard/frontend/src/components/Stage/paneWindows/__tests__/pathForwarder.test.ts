@@ -103,6 +103,7 @@ describe('installPathForwarder (PAN-6404 D13)', () => {
       click(link('/board'), { button: 1 }),
       click(link('/files/a.txt', { download: '' })),
       click(link('/home/op/repo/a.md:3', { 'data-file-link': '' })),
+      click(link('/issues/PAN-1', { 'data-issue-link': '' })),
       click(link('/popout/pane?deck=proj&pane=p2')),
     ]
     expect(forward).not.toHaveBeenCalled()

@@ -136,6 +136,7 @@ async function startMember(facts: CouncilFacts, member: CouncilMember, prompt: s
         model: member.model,
         harness: member.harness,
         readOnly: true,
+        mustStart: true,
         name: memberWorkerName(facts.id, member.letter),
       },
       { resolveWorkspace: () => facts.tree },

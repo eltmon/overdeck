@@ -38,6 +38,18 @@ export async function viewGitLabMr(projectPath: string, iid: number, host?: stri
   return JSON.parse(stdout) as GitLabMrView;
 }
 
+/** One GitLab issue. `host` is the one of its address; without it the direct client is not used. */
+export async function viewGitLabIssue(projectPath: string, iid: number, host: string): Promise<{ title?: string; description?: string | null }> {
+  const direct = await tryGitLabSlugApi<{ title?: string; description?: string | null }>(projectPath, (p) => `projects/${p}/issues/${iid}`, host);
+  if (direct.used) return direct.data;
+  const { stdout } = await gitLabCall({ op: 'GET issues/:iid', host }, () => execFileRead(
+    'glab',
+    ['api', '--hostname', host, `projects/${encodeURIComponent(projectPath)}/issues/${iid}`],
+    { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+  ));
+  return JSON.parse(stdout) as { title?: string; description?: string | null };
+}
+
 /** The host (with any port) of a GitLab MR web URL, or null. */
 export function parseGitLabHost(url: string | undefined | null): string | null {
   if (!url) return null;

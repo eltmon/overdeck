@@ -186,6 +186,30 @@ describe('useSubagentTranscript', () => {
     expect(queryClient.getQueryData(subagentTranscriptQueryKey('conv-x', 'sub-1'))).toBeUndefined();
   });
 
+  it('reads an ended subagent transcript again after a timeout', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fetchMocks.fetchWithTimeout
+        .mockRejectedValueOnce(new DOMException('signal timed out', 'TimeoutError'))
+        .mockResolvedValue(Response.json({
+          messages: [{ id: 'ended', role: 'assistant', text: 'Done', createdAt: '2026-01-01T00:00:00Z' }],
+          workLog: [],
+          streaming: false,
+        }));
+      const { result } = renderHook(
+        () => useSubagentTranscript(base({ endedAt: '2026-01-01T00:00:00Z' }), 'sub-1'),
+        { wrapper: wrapper(createQueryClient()) },
+      );
+
+      await act(() => vi.advanceTimersByTimeAsync(1100));
+      await waitFor(() => expect(result.current.data?.messages[0]?.text).toBe('Done'));
+      expect(result.current.isError).toBe(false);
+      expect(fetchMocks.fetchWithTimeout).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('fetches an ended subagent transcript once over HTTP and clears it on deselect', async () => {
     fetchMocks.fetchWithTimeout.mockResolvedValue(new Response(JSON.stringify({
       messages: [{ id: 'ended', role: 'assistant', text: 'Done', createdAt: '2026-01-01T00:00:00Z' }],

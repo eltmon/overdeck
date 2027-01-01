@@ -7,10 +7,16 @@
  * PAN-6602 D-2: `readAgentPermissionPrompt` and `answerAgentPermissionPrompt` are
  * the prompt door of an agent. The menu doors reject the long "always allow"
  * label, and the conversation door needs a row that a planner never gets.
+ *
+ * PAN-8213: nobody allows a tool that writes at a vendor with one writer, in a session that got the tool before the
+ * vendor had its owner. The owner's own calls are decided by the broker, never by this prompt.
  */
 import { latePermissionAnswerRefusal } from '@overdeck/contracts';
 
 import { getAgentJsonlPath } from '../agent-enrichment.js';
+import { noteOwnerDenial } from '../fleet/owner-log.js';
+import { ownedToolRefusal } from '../fleet/owner-restrict.js';
+import { vendorsNamedIn } from '../fleet/owner-vendors.js';
 import { noteGivenAnswer } from '../given-answers.js';
 import { parsePermissionPrompt, type PermissionChoice, type PermissionPrompt } from '../agents/permission-prompt.js';
 import { waitingToolCall } from '../agents/permission-prompt-start.js';
@@ -24,6 +30,7 @@ import {
   type PermissionPromptAnswer,
 } from './conversation-permission.js';
 import { getConversationByTmuxSession } from './conversations.js';
+import { managedBotPromptRefusal } from './managed-bot-runner.js';
 
 export interface SessionPermissionGuardOptions {
   via: string;
@@ -43,12 +50,19 @@ export async function guardSessionPermissionAnswer(
   const conv = getConversationByTmuxSession(sessionName);
   if (conv) return guardConversationPermissionAnswer(conv, prompt, choice, confirmedSince, options);
 
+  const nothing = () => {};
+  const forBot = choice === 'deny' ? null : managedBotPromptRefusal(sessionName);
+  if (forBot) return { refusal: { body: forBot, status: 409 }, answered: nothing, failed: nothing };
   const nowMs = (options.now ?? Date.now)();
   const path = await (options.transcriptPath ?? getAgentJsonlPath)(sessionName).catch(() => null);
   const call = path ? await waitingToolCall(prompt, path) : null;
+  const owned = choice === 'deny' ? null : await ownedToolRefusal(call?.toolName);
+  if (owned) {
+    await noteOwnerDenial({ actorId: sessionName, issueId: options.issueId, vendors: vendorsNamedIn(call!.toolName), what: 'A tool', code: owned.code, reason: owned.error });
+    return { refusal: { body: owned, status: 409 }, answered: nothing, failed: nothing };
+  }
   const answeredAt = new Date(nowMs).toISOString();
   const since = call?.startedAt ?? answeredAt;
-  const nothing = () => {};
   const refusal = choice === 'deny' ? null : latePermissionAnswerRefusal({ since, nowMs, confirmedSince });
   if (refusal) return { refusal: { body: { ...refusal }, status: 409 }, answered: nothing, failed: nothing };
   return {

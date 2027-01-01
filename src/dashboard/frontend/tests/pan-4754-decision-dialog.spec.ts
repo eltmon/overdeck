@@ -84,7 +84,8 @@ async function openDecision(browser: Browser, theme: Theme, row: ReturnType<type
   }, theme);
   const page = await context.newPage();
   await fakeNeedsYouFeeds(page, { pendingInput: [row] });
-  await page.goto(`${dashboard!.baseUrl}/`, { waitUntil: 'domcontentloaded' });
+  // Home answers the question in its row, so no window opens there (PAN-8037).
+  await page.goto(`${dashboard!.baseUrl}/settings`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60_000 });
   if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
