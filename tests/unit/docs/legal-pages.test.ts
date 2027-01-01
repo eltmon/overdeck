@@ -11,8 +11,11 @@ import {
   INTEGRATION_ALLOWLIST_MAX,
   INTEGRATION_HOLD_MS,
 } from '../../../packages/contracts/src/connect.ts';
+import { MANAGED_BOT_APP_KINDS, type ManagedBotAppKind } from '../../../packages/contracts/src/managed-bot-apps.ts';
+import { MANAGED_BOT_MESSENGER_PROVIDERS, type ManagedBotMessengerProvider } from '../../../packages/contracts/src/managed-bot-messengers.ts';
 import { AUTOMATIC_SECONDS } from '../../../packages/contracts/src/to-approve.ts';
 import { DRAFT_LINE, checkLegal, parseLegal, renderLegal } from '../../../scripts/render-legal.mjs';
+import { KEPT_AFTER_END_MS } from '../../../src/dashboard/server/services/approval-gate.ts';
 import { EARLIER_MAX } from '../../../src/dashboard/server/services/chat-ties.ts';
 import { ACCOUNT_SESSION_TTL_MS } from '../../../services/account/src/account-page/session.ts';
 import { DEVICE_GRANT_TTL_MS } from '../../../services/account/src/device-flow.ts';
@@ -133,11 +136,21 @@ describe('docs/legal', () => {
       HOST_RECONNECT_WINDOW_MS: `or ${minutes(HOST_RECONNECT_WINDOW_MS)} after the host is gone`,
       AUTOMATIC_SECONDS: `a countdown of ${AUTOMATIC_SECONDS.min} seconds to ${AUTOMATIC_SECONDS.max * 1000 / HOUR} hour`,
       EARLIER_MAX: `the last ${EARLIER_MAX} messages that a connected conversation answered`,
+      'KEPT_AFTER_END_MS (waiting)': `where and when, for ${days(KEPT_AFTER_END_MS)}`,
+      'KEPT_AFTER_END_MS (decided)': `keeps its words until ${days(KEPT_AFTER_END_MS)} after its end`,
       SESSION_MAX_AGE_S: `joining a shared session in the browser works for ${days(SESSION_MAX_AGE_S * 1000)}.`,
     };
     expect(RETENTION.billingUnresolvedMs, 'the text gives one time for both kinds of message ids').toBe(RETENTION.billingEventsMs);
     const wrong = Object.entries(phrases).filter(([, phrase]) => !privacy.includes(phrase)).map(([name, phrase]) => `${name}: ${phrase}`);
     expect(wrong, 'limits that docs/legal/privacy.md does not state').toEqual([]);
+  });
+
+  it('every chat app and app service of a bot is named', () => {
+    // A new one has no name here, so this case fails until the policy says what it receives.
+    const chatApps: Record<ManagedBotMessengerProvider, string> = { telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages app' };
+    const appServices: Record<ManagedBotAppKind, string> = { google: 'Google account', composio: 'Composio', host: 'tool server' };
+    const names = [...MANAGED_BOT_MESSENGER_PROVIDERS.map((id) => chatApps[id]), ...MANAGED_BOT_APP_KINDS.map((id) => appServices[id])];
+    expect(names.filter((name) => !privacy.includes(name)), 'not named in docs/legal/privacy.md').toEqual([]);
   });
 
   it('no placeholder or draft line is left', () => {
