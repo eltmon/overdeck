@@ -227,7 +227,7 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/routes/fleet-work.ts|return yield* handleFleetIssueStart(params[\'id\'] ?? \'\', body, caller, { ...defaultFleetWorkerDeps(), spawn: spawnIssueAgentForRoute });', 'open: PAN-7886'],
   ['dashboard/server/routes/fleet-work.ts|startLocal: (options) => startWorker(options),', 'open: PAN-7886'],
   // PAN-8208: the same door (POST /api/fleet/workers) with required capabilities. A linked machine has no grant for a role, so it gets a refusal.
-  ['dashboard/server/routes/workers.ts|const { id } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm });', 'open: PAN-7886'],
+  ['dashboard/server/routes/workers.ts|const { id } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy });', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work-lanes.ts|launch: (spec, context) => launchOwnedLane(spec, context),', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|create: async (body) => readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|spawn: spawnIssueAgentForRoute,', 'open: PAN-7886'],
