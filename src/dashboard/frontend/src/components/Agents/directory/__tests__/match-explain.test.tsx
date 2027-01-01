@@ -50,6 +50,7 @@ beforeEach(() => {
     asked.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (refuse === 'offline') throw new TypeError('Failed to fetch');
     if (refuse !== null) return Response.json({ error: 'phone and worker are private.' }, { status: refuse });
+    if (url.pathname === '/api/playbooks/runs') return Response.json({ runs: [], mayDecide: false });
     if (url.pathname.endsWith('/allow')) return allowAnswer();
     if (url.pathname.endsWith('/summary')) return Response.json({ truncated: false, overall: { total: 0 }, pairs: [], capabilities: [], callers: [], projects: [] });
     // The list is empty, as it is when the delegation is older than the chosen time.

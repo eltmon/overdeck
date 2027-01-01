@@ -115,6 +115,15 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agent-directory/log/export.jsonl', scope: 'read:costs' },
   { method: 'GET', path: '/api/agent-directory/log/:id', scope: 'read:costs' },
   { method: 'POST', path: '/api/agent-directory/log/:id/cancel', scope: 'operate' },
+  // PAN-8214: the service limits an agent to its own issue and its own runs. To decide about a step (/api/playbooks/runs/:id/decide) needs admin, so it has no row.
+  { method: 'GET', path: '/api/playbooks', scope: 'read:state' },
+  { method: 'POST', path: '/api/playbooks/preview', scope: 'read:state' },
+  { method: 'GET', path: '/api/playbooks/runs', scope: 'read:state' },
+  { method: 'POST', path: '/api/playbooks/runs', scope: 'operate' },
+  { method: 'GET', path: '/api/playbooks/runs/:id', scope: 'read:state' },
+  { method: 'GET', path: '/api/playbooks/runs/:id/wait', scope: 'read:state' },
+  { method: 'POST', path: '/api/playbooks/runs/:id/retry', scope: 'operate' },
+  { method: 'POST', path: '/api/playbooks/runs/:id/cancel', scope: 'operate' },
   { method: 'GET', path: '/api/flywheel/status', scope: 'read:state' },
   { method: 'GET', path: '/api/pipeline/membership', scope: 'read:state' },
   // PAN-5093: the phone's Needs-you shows the disk alert.

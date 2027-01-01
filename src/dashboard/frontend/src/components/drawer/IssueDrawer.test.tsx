@@ -118,6 +118,7 @@ function mockFetch(workspaceOverride?: Record<string, unknown>) {
     }
     if (url.includes('/has-session')) return Response.json({ lifecycle: { canResumeSession: false } });
     if (url === '/api/agent-requests') return Response.json({ requests: [] });
+    if (url.startsWith('/api/playbooks/runs?')) return Response.json({ runs: [], mayDecide: false });
     return Response.json({ success: true });
   });
 }

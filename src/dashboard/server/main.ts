@@ -78,6 +78,7 @@ import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { capabilityRegistryRefresh } from './routes/agent-directory.js';
+import { playbookRuns } from './services/playbooks-service.js';
 import { delegationQueue } from './services/queue-drain-service.js';
 import { ownerWrites } from './services/managed-bots/write-route.js';
 import { setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
@@ -646,6 +647,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   managedBotItemResume.stop();
   managedBotWorkSupervision.stop();
   waitingLine.stop();
+  playbookRuns.close();
   setCurrentManagedBotEvents(null);
   await Promise.all(managedBotMessengers.map((messenger) => messenger.stop()));
   setCurrentManagedBotRoutes(null);
@@ -833,6 +835,7 @@ if (!isPeerDashboard) managedBotChatResume.start();
 if (!isPeerDashboard) managedBotItemResume.start();
 if (!isPeerDashboard) managedBotWorkSupervision.start();
 if (!isPeerDashboard) waitingLine.start(); // PAN-8212
+if (!isPeerDashboard) playbookRuns.startLooking(); // PAN-8214
 if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
 // PAN-8193: only the server that sweeps the schedules runs them.
 addScheduleBeat(managedBotSuggestions.pass);

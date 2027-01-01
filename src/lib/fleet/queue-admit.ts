@@ -400,6 +400,12 @@ export function queueEntryOf(workerId: string): QueueEntry | null {
   return row ? entryOf(row) : null;
 }
 
+/** By its row in the delegation log, whatever became of it. */
+export function queueEntryOfDelegation(delegationId: string): QueueEntry | null {
+  const row = queueDatabase().prepare('SELECT * FROM delegation_queue WHERE delegation_id = ?').get<QueueRow>(delegationId);
+  return row ? entryOf(row) : null;
+}
+
 /** What somebody who waits may read; null when it does not wait. */
 export function queueTicketOf(workerId: string): DelegationQueueTicket | null {
   const entry = queueEntryOf(workerId);

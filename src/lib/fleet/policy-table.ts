@@ -124,7 +124,8 @@ export function policyScopes(): PolicyScope[] {
   return [...(existsSync(fleetPolicyFile(null)) ? [OPERATOR_SCOPE] : []), ...projects];
 }
 
-async function writeIfChanged(file: string, text: string): Promise<void> {
+/** In one step, so a reader never sees half of it. */
+export async function writeIfChanged(file: string, text: string): Promise<void> {
   if (await readFile(file, 'utf8').catch(() => null) === text) return;
   await mkdir(dirname(file), { recursive: true });
   const draft = `${file}.${randomUUID()}.tmp`;

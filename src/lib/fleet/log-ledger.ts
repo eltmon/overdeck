@@ -16,6 +16,8 @@
  * The log is a record for people. Nothing decides from it except a cancellation. A write that fails is
  * logged and never stops the work, and `admit` then lets the work go on.
  *
+ * - A step of a playbook (PAN-8214) has the playbook, its version, the run and the step. `playbooks-run.ts` sets them, never a request.
+ *
  * What is kept: the start of the task without secrets, and with `delegation_log.full_text: true` also
  * the whole task without secrets. Both go after `delegation_log.retention_days` (30): a read leaves out
  * older rows, the next new row or read deletes them, and a trigger deletes the text with its row. Turning
@@ -25,7 +27,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 
 import {
-  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationMatch, type DelegationParty, type DelegationPolicyReceipt,
+  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationMatch, type DelegationParty, type DelegationPlaybook, type DelegationPolicyReceipt,
   type DelegationRoute, type DelegationSelection, type DelegationWrite,
 } from '@overdeck/contracts';
 import yaml from 'js-yaml';
@@ -61,6 +63,8 @@ const CREATE = [
   'CREATE TABLE IF NOT EXISTS `delegation_log_text` (`delegation_id` text PRIMARY KEY NOT NULL, `body` text NOT NULL)',
   'CREATE TRIGGER IF NOT EXISTS `delegation_log_text_goes` AFTER DELETE ON `delegation_log` BEGIN DELETE FROM `delegation_log_text` WHERE `delegation_id` = OLD.`id`; END',
 ].join(';\n');
+/** PAN-8214; an older table has neither. */
+const PLAYBOOK_COLUMNS = { playbook_revision: 'integer', playbook_run: 'text' };
 
 export interface DelegationRow {
   id: string;
@@ -82,6 +86,8 @@ export interface DelegationRow {
   selection: string;
   playbook_id: string | null;
   playbook_step: string | null;
+  playbook_revision: number | null;
+  playbook_run: string | null;
   worker_id: string | null;
   summary: string;
   state: DelegationLogState;
@@ -106,7 +112,7 @@ export interface NewDelegation {
   target: DelegationParty;
   capabilities: readonly string[];
   selection: DelegationSelection;
-  playbook?: { id: string; step: string | null } | null;
+  playbook?: DelegationPlaybook | null;
   /** Never stored as it is. */
   task: string;
   /** Other inputs that make it another request. Only the fingerprint knows them. */
@@ -119,6 +125,8 @@ export interface DelegationFilter {
   callerId?: string;
   /** The worker that got the work. */
   workerId?: string;
+  /** The steps of one run of a playbook. */
+  playbookRun?: string;
   /** Only what was not started yet. */
   isQueued?: boolean;
   fromMs?: number;
@@ -137,6 +145,8 @@ export function delegationDatabase(): SqliteDatabase {
   const db = getOverdeckDatabase();
   if (!ready.has(db)) {
     db.exec(CREATE);
+    const columns = new Set(db.prepare('PRAGMA table_info(delegation_log)').all<{ name: string }>().map(({ name }) => name));
+    for (const [name, type] of Object.entries(PLAYBOOK_COLUMNS)) if (!columns.has(name)) db.exec(`ALTER TABLE delegation_log ADD COLUMN ${name} ${type}`);
     ready.add(db);
   }
   return db;
@@ -247,11 +257,11 @@ function open(input: NewDelegation): string | null {
       db.prepare(`
         INSERT INTO delegation_log (
           id, fingerprint, revision, route, caller_label, caller_model, target_kind, target_id, target_label, selection,
-          direction, parent_id, caller_kind, caller_id, project_key, issue_id, capabilities, playbook_id, playbook_step, summary, state, decisions, attempts, receipt_seq, requested_at, queued_at
-        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', '[]', 1, 0, ?, ?)
+          direction, parent_id, caller_kind, caller_id, project_key, issue_id, capabilities, playbook_id, playbook_step, playbook_revision, playbook_run, summary, state, decisions, attempts, receipt_seq, requested_at, queued_at
+        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', '[]', 1, 0, ?, ?)
       `).run(
         id, fingerprint, ...asked, input.direction, input.parentId, input.caller.kind, input.caller.id, input.projectKey, input.issueId,
-        JSON.stringify(input.capabilities.map((tag) => oneLine(tag, LABEL_MAX))), input.playbook?.id ?? null, input.playbook?.step ?? null, oneLine(input.task, SUMMARY_MAX), now, now,
+        JSON.stringify(input.capabilities.map((tag) => oneLine(tag, LABEL_MAX))), input.playbook?.id ?? null, input.playbook?.step ?? null, input.playbook?.revision ?? null, input.playbook?.run ?? null, oneLine(input.task, SUMMARY_MAX), now, now,
       );
       if (settings().fullText) db.prepare('INSERT INTO delegation_log_text (delegation_id, body) VALUES (?, ?)').run(id, redactSensitiveText(input.task));
       return id;
@@ -427,7 +437,7 @@ function recordOf(db: SqliteDatabase, row: DelegationRow): DelegationLogRecord {
     targetModel: row.target_model,
     capabilities: JSON.parse(row.capabilities) as string[],
     selection: JSON.parse(row.selection) as DelegationSelection,
-    playbook: row.playbook_id === null ? null : { id: row.playbook_id, step: row.playbook_step },
+    playbook: row.playbook_id === null ? null : { id: row.playbook_id, revision: row.playbook_revision!, run: row.playbook_run!, step: row.playbook_step! },
     workerId: row.worker_id,
     summary: row.summary,
     hasText: db.prepare('SELECT 1 FROM delegation_log_text WHERE delegation_id = ?').get(row.id) !== undefined,
@@ -469,6 +479,7 @@ export function delegationWhere(filter: DelegationFilter, now: number = Date.now
   if (filter.projectKey !== undefined) { conditions.push('project_key = ?'); values.push(filter.projectKey); }
   if (filter.callerId !== undefined) { conditions.push('caller_id = ?'); values.push(filter.callerId); }
   if (filter.workerId !== undefined) { conditions.push('worker_id = ?'); values.push(filter.workerId); }
+  if (filter.playbookRun !== undefined) { conditions.push('playbook_run = ?'); values.push(filter.playbookRun); }
   if (filter.isQueued) conditions.push("state = 'queued'");
   return { sql: conditions.join(' AND '), values };
 }

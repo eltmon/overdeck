@@ -75,6 +75,7 @@ beforeEach(() => {
       Object.assign(found, { state: 'ended', outcome: 'canceled', revision: found.revision + 1 });
       return Response.json({ code: 'canceled', record: recordOf(found) });
     }
+    if (path === '/api/playbooks/runs') return Response.json({ runs: [], mayDecide: false });
     if (path === '/log/summary') return Response.json({ truncated: false, overall: { total: 0 }, pairs: [], capabilities: [], callers: [], projects: [] });
     if (path === '/log') {
       const caller = url.searchParams.get('callerId');
