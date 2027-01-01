@@ -278,5 +278,160 @@
       "failed": 0
     }
   },
-  "live": []
+  "live": [
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "authority.approve"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T21:51:04Z",
+      "operations": [
+        "a step waited across a restart",
+        "the bot could not approve it itself",
+        "one yes led to one call, and a second yes to none"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "memory.abilities"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T21:49:29Z",
+      "operations": [
+        "called an allowed tool",
+        "was refused the tool after it was taken away"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "chats.home",
+        "chats.recover",
+        "memory.shared",
+        "identity.recover"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:19:24Z",
+      "operations": [
+        "two chats kept their own words",
+        "both went on after all sessions ended and a restart",
+        "a new chat knew the facts of its bot, and another bot did not",
+        "a bot came back from the archive"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "rules.time"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:18:00Z",
+      "operations": [
+        "a rule ran at its time",
+        "made up once for a time it had missed"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "upkeep.limits",
+        "upkeep.look"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:29:19Z",
+      "operations": [
+        "a turn waited at the budget of the day and went on after it was raised",
+        "one suggestion for a late item, and nothing changed"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "upkeep.tidy"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:52:18Z",
+      "operations": [
+        "proposed to take a double note away",
+        "accepted it, and took that back"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "surfaces.desk",
+        "rooms.handoff"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:27:21Z",
+      "operations": [
+        "opened a folder, a search hit and the page of a bot",
+        "one bot asked another and brought the answer back"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "job.bug-investigation",
+        "job.dependency-updates",
+        "job.workspace-cleanup",
+        "job.security-check",
+        "job.release-readiness",
+        "job.release-notes",
+        "job.project-briefing",
+        "job.docs-upkeep",
+        "job.spec-drafting",
+        "job.feedback-digest",
+        "job.incident-notes",
+        "job.on-call-handoff",
+        "job.daily-standup"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:27:00Z",
+      "operations": [
+        "each job found the fact that was planted for it"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "job.replies-owed",
+        "job.pull-request-review",
+        "job.support-triage",
+        "job.email-digest",
+        "job.meeting-prep",
+        "job.deploy-watch",
+        "job.unreviewed-work",
+        "job.ci-failures",
+        "job.github-issue-triage",
+        "job.backlog-cleanup",
+        "job.bug-intake"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:10:00Z",
+      "operations": [
+        "each job said which account is missing and invented nothing"
+      ],
+      "evidence": ".pan/uat/pan-8445/claude-code.md"
+    }
+  ]
 }

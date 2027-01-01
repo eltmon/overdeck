@@ -4,7 +4,7 @@ This page is made by `tests/integration/managed-bots/__tests__/delivery-matrix.t
 
 The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11e`. The reference is the public documentation of Orca Bots, v1.4.328, read on 2027-01-01.
 
-**No required behavior is missing.** Of 73 capabilities, 0 are verified live, 0 failed when they were tried live, 71 are tested with stand-ins only, 0 are blocked, 0 are not proved and 2 are not supported.
+**No required behavior is missing.** Of 73 capabilities, 21 are verified live, 0 failed when they were tried live, 50 are tested with stand-ins only, 0 are blocked, 0 are not proved and 2 are not supported.
 
 ## Capabilities
 
@@ -13,7 +13,7 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
 | `identity.create` | Create a bot with a lasting id on a chosen computer | Tested with stand-ins, not verified live | nothing | none | Linux, macOS, a linked computer | `linked-computers` |
-| `identity.recover` | Pause, archive and restore a bot, and find it again after a restart | Tested with stand-ins, not verified live | `identity.create` | none | Linux, macOS | `claude-code` |
+| `identity.recover` | Pause, archive and restore a bot, and find it again after a restart | Verified live | `identity.create` | none | Linux, macOS | none |
 | `identity.external` | An outside client stays a connected bot: it gets a task with a file and sends one report | Tested with stand-ins, not verified live | nothing | none | Linux, macOS | `external-client` |
 | `bots.switch-off` | One switch that turns all bots off. There is no switch for all bots. Each bot is paused or archived by itself. | Not supported | nothing | none | nowhere | none |
 
@@ -22,23 +22,23 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
 | `authority.request` | Only people with a grant may ask | Tested with stand-ins, not verified live | `identity.create` | claude-code | Linux, macOS | `teammate` |
-| `authority.approve` | Only the operator in person approves one exact step, once | Tested with stand-ins, not verified live | `authority.request` | claude-code | Linux, macOS | `claude-code` |
+| `authority.approve` | Only the operator in person approves one exact step, once | Verified live | `authority.request` | claude-code | Linux, macOS | none |
 | `authority.revoke` | Access that is taken away stops the open work | Tested with stand-ins, not verified live | `authority.request` | claude-code | Linux, macOS | `teammate` |
 
 ### PAN-8188: keep Home and task chats separate across restarts and agent changes
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `chats.home` | A private Home and side chats with histories of their own | Tested with stand-ins, not verified live | `identity.create` | claude-code | Linux, macOS, a linked computer | `claude-code`, `linked-computers` |
-| `chats.recover` | A chat goes on after a restart and with another agent | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS, a linked computer | `claude-code`, `linked-computers` |
+| `chats.home` | A private Home and side chats with histories of their own | Tested with stand-ins, not verified live | `identity.create` | claude-code | Linux, macOS, a linked computer | `linked-computers` |
+| `chats.recover` | A chat goes on after a restart and with another agent | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS, a linked computer | `linked-computers` |
 | `chats.commands` | Commands in a chat that empty or shorten its session. A chat has no commands such as `!new`. A new side chat starts with an empty session. | Not supported | nothing | none | nowhere | none |
 
 ### PAN-8189: give each bot editable instructions, private memory, skills and tools
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `memory.shared` | A fact of a project reaches every chat about it, and a private note reaches nobody else | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS | `claude-code` |
-| `memory.abilities` | Skills and connected tools, each allowed by the operator | Tested with stand-ins, not verified live | `authority.approve` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
+| `memory.shared` | A fact of a project reaches every chat about it, and a private note reaches nobody else | Verified live | `chats.home` | claude-code | Linux, macOS | none |
+| `memory.abilities` | Skills and connected tools, each allowed by the operator | Tested with stand-ins, not verified live | `authority.approve` | claude-code | Linux, macOS | `mcp-vendor` |
 
 ### PAN-8190: track commitments, questions, waiting work and replies
 
@@ -57,16 +57,16 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `rules.time` | Rules at a time, which run once and make up for the last time they missed | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS | `claude-code` |
+| `rules.time` | Rules at a time, which run once and make up for the last time they missed | Verified live | `chats.home` | claude-code | Linux, macOS | none |
 | `rules.event` | Rules for events of GitHub, chats and webhooks | Tested with stand-ins, not verified live | `rules.time` | claude-code | Linux, macOS | `claude-code`, `forge` |
 
 ### PAN-8193: suggest next steps, maintain memory and enforce spending limits
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `upkeep.limits` | A budget for each bot, which stops work when it is used up | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS | `claude-code` |
-| `upkeep.look` | The bot looks around and suggests what to do next, and changes nothing | Tested with stand-ins, not verified live | `upkeep.limits` | claude-code | Linux, macOS | `claude-code` |
-| `upkeep.tidy` | The bot tidies its memory, with an undo | Tested with stand-ins, not verified live | `upkeep.limits`, `memory.shared` | claude-code | Linux, macOS | `claude-code` |
+| `upkeep.limits` | A budget for each bot, which stops work when it is used up | Verified live | `chats.home` | claude-code | Linux, macOS | none |
+| `upkeep.look` | The bot looks around and suggests what to do next, and changes nothing | Verified live | `upkeep.limits` | claude-code | Linux, macOS | none |
+| `upkeep.tidy` | The bot tidies its memory, with an undo | Verified live | `upkeep.limits`, `memory.shared` | claude-code | Linux, macOS | none |
 
 ### PAN-8194: route Slack, Google Chat, GitHub and Linear threads to named bots
 
@@ -105,37 +105,37 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
 | `rooms.share` | Share a bot with one named person, and take it back | Tested with stand-ins, not verified live | `authority.revoke` | claude-code | Linux, macOS, a linked computer | `teammate`, `linked-computers` |
-| `rooms.handoff` | One bot asks another one, also on a linked computer | Tested with stand-ins, not verified live | `rooms.share`, `upkeep.limits` | claude-code | Linux, macOS, a linked computer | `claude-code`, `linked-computers` |
+| `rooms.handoff` | One bot asks another one, also on a linked computer | Tested with stand-ins, not verified live | `rooms.share`, `upkeep.limits` | claude-code | Linux, macOS, a linked computer | `linked-computers` |
 | `rooms.posts` | People and bots in one room | Tested with stand-ins, not verified live | `rooms.handoff` | claude-code | Linux, macOS, a linked computer | `teammate`, `linked-computers` |
 
 ### PAN-8199: offer 24 starter jobs, Overdeck specialists and safe imports
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `job.bug-investigation` | Starter job "bug-investigation" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.ci-failures` | Starter job "ci-failures" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
-| `job.daily-standup` | Starter job "daily-standup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.pull-request-review` | Starter job "pull-request-review" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
-| `job.release-notes` | Starter job "release-notes" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.docs-upkeep` | Starter job "docs-upkeep" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.deploy-watch` | Starter job "deploy-watch" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
-| `job.bug-intake` | Starter job "bug-intake" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
-| `job.github-issue-triage` | Starter job "github-issue-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
-| `job.support-triage` | Starter job "support-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `google` |
-| `job.feedback-digest` | Starter job "feedback-digest" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.backlog-cleanup` | Starter job "backlog-cleanup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
-| `job.dependency-updates` | Starter job "dependency-updates" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.security-check` | Starter job "security-check" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.release-readiness` | Starter job "release-readiness" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.incident-notes` | Starter job "incident-notes" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.on-call-handoff` | Starter job "on-call-handoff" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.replies-owed` | Starter job "replies-owed" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `google` |
-| `job.email-digest` | Starter job "email-digest" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `google` |
-| `job.meeting-prep` | Starter job "meeting-prep" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `google` |
-| `job.project-briefing` | Starter job "project-briefing" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.spec-drafting` | Starter job "spec-drafting" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.unreviewed-work` | Starter job "unreviewed-work" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
-| `job.workspace-cleanup` | Starter job "workspace-cleanup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.bug-investigation` | Starter job "bug-investigation" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.ci-failures` | Starter job "ci-failures" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `mcp-vendor` |
+| `job.daily-standup` | Starter job "daily-standup" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.pull-request-review` | Starter job "pull-request-review" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `mcp-vendor` |
+| `job.release-notes` | Starter job "release-notes" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.docs-upkeep` | Starter job "docs-upkeep" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.deploy-watch` | Starter job "deploy-watch" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `mcp-vendor` |
+| `job.bug-intake` | Starter job "bug-intake" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `mcp-vendor` |
+| `job.github-issue-triage` | Starter job "github-issue-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `mcp-vendor` |
+| `job.support-triage` | Starter job "support-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `google` |
+| `job.feedback-digest` | Starter job "feedback-digest" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.backlog-cleanup` | Starter job "backlog-cleanup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `mcp-vendor` |
+| `job.dependency-updates` | Starter job "dependency-updates" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.security-check` | Starter job "security-check" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.release-readiness` | Starter job "release-readiness" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.incident-notes` | Starter job "incident-notes" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.on-call-handoff` | Starter job "on-call-handoff" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.replies-owed` | Starter job "replies-owed" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `google` |
+| `job.email-digest` | Starter job "email-digest" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `google` |
+| `job.meeting-prep` | Starter job "meeting-prep" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `google` |
+| `job.project-briefing` | Starter job "project-briefing" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.spec-drafting` | Starter job "spec-drafting" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
+| `job.unreviewed-work` | Starter job "unreviewed-work" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `mcp-vendor` |
+| `job.workspace-cleanup` | Starter job "workspace-cleanup" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
 | `specialist.flywheel` | Specialist "Flywheel" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
 | `specialist.ci-doctor` | Specialist "CI Doctor" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
 | `specialist.release-manager` | Specialist "Release Manager" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
@@ -150,7 +150,7 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `surfaces.desk` | Folders, search and one page for each bot | Tested with stand-ins, not verified live | `identity.create` | none | Linux, macOS | `claude-code` |
+| `surfaces.desk` | Folders, search and one page for each bot | Verified live | `identity.create` | none | Linux, macOS | none |
 | `surfaces.phone` | Work with a bot and decide its steps on a phone | Tested with stand-ins, not verified live | `surfaces.desk`, `authority.approve` | none | Linux, macOS | `iphone`, `android` |
 | `surfaces.notify` | A notification opens exactly the step that waits, and names nothing private | Tested with stand-ins, not verified live | `surfaces.phone` | none | Linux, macOS | `push` |
 
@@ -168,7 +168,19 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 
 ## What was tried live
 
-Nobody has tried anything live yet.
+Somebody tried these with the real thing. A result counts only for the capabilities in its line.
+
+| Check | Capabilities | Result | Where and when | What was done | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `claude-code` | `authority.approve` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | a step waited across a restart; the bot could not approve it itself; one yes led to one call, and a second yes to none | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `memory.abilities` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | called an allowed tool; was refused the tool after it was taken away | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `chats.home`, `chats.recover`, `memory.shared`, `identity.recover` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | two chats kept their own words; both went on after all sessions ended and a restart; a new chat knew the facts of its bot, and another bot did not; a bot came back from the archive | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `rules.time` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | a rule ran at its time; made up once for a time it had missed | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `upkeep.limits`, `upkeep.look` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | a turn waited at the budget of the day and went on after it was raised; one suggestion for a late item, and nothing changed | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `upkeep.tidy` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | proposed to take a double note away; accepted it, and took that back | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `surfaces.desk`, `rooms.handoff` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | opened a folder, a search hit and the page of a bot; one bot asked another and brought the answer back | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `job.bug-investigation`, `job.dependency-updates`, `job.workspace-cleanup`, `job.security-check`, `job.release-readiness`, `job.release-notes`, `job.project-briefing`, `job.docs-upkeep`, `job.spec-drafting`, `job.feedback-digest`, `job.incident-notes`, `job.on-call-handoff`, `job.daily-standup` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | each job found the fact that was planted for it | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `job.replies-owed`, `job.pull-request-review`, `job.support-triage`, `job.email-digest`, `job.meeting-prep`, `job.deploy-watch`, `job.unreviewed-work`, `job.ci-failures`, `job.github-issue-triage`, `job.backlog-cleanup`, `job.bug-intake` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | each job said which account is missing and invented nothing | `.pan/uat/pan-8445/claude-code.md` |
 
 ## Live checks that are open
 
@@ -176,7 +188,7 @@ Until somebody does a check for a capability and records that it passed, the cap
 
 | Check | What has to be tried | Capabilities |
 | --- | --- | --- |
-| `claude-code` | A running Claude Code answers in a chat of a bot and keeps to its boundary | 45 |
+| `claude-code` | A running Claude Code answers in a chat of a bot and keeps to its boundary | 9 |
 | `linked-computers` | Two real computers with a link between them | 7 |
 | `teammate` | A real second person with a sign-in of their own | 4 |
 | `forge` | A real repository at GitHub, with its issues, pull requests and checks | 10 |
