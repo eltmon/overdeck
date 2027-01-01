@@ -139,7 +139,8 @@ export function fleetCaller(credential: DashboardCredential | null, sender: stri
     return { actor: tokenLinkActor(credential), ceiling: credentialScopes(credential).filter((scope): scope is AccessTokenScope => scope !== 'admin') as AccessTokenScope[], mayCreateFly, viaToken: true, grant: grantOf(credential), ...(askedBy === null ? {} : { askedBy }) };
   }
   const actor = actorForSender(sender);
-  return actor === null ? null : { actor, mayCreateFly, grant: grantOf(credential) };
+  const grant = grantOf(credential);
+  return actor === null ? null : { actor, mayCreateFly, ...(grant ? { grant } : {}) };
 }
 
 /** A work door gets this long to create the conversation or worker on the owner. */
