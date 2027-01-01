@@ -35,9 +35,18 @@ Claude Code 2.1.358, Codex 0.180.0 and agy 1.6.7, 2027-01-01. All cells are from
 
 ### macOS
 
+The same versions and the same date, arm64. All cells are from the probe.
+
 | | Claude Code | Codex | agy |
 | --- | --- | --- | --- |
-| Every row of the table above | not proved | not proved | not proved |
+| Opens the page itself | yes | yes: a browser started | yes |
+| Printed address | the one of Linux, **not** the opened one | the one of Linux | the one of Linux, the opened one |
+| Waits with | `Paste code here if prompted >`, always | nothing to answer | nothing to answer |
+| Refused in the browser | exit 1 | exit 1 | exit 1 |
+| Ctrl+C | exit 130 | ends by the signal | exit 1 |
+| Its terminal is closed | ends | ends | **lives on** |
+| No network | not proved | not proved | not proved |
+| Good end | not proved | not proved | not proved |
 
 ### Windows
 
@@ -63,7 +72,7 @@ the versions and the date from above; macOS and Windows always have a screen for
 
 ## The lines
 
-The text of each program on Linux, without the query of an address. A line outside this list makes Overdeck offer the
+The text of each program on Linux and macOS, without the query of an address. A line outside this list makes Overdeck offer the
 window.
 
 ```text

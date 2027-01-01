@@ -69,6 +69,10 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then tar="$SYSTEMROOT/System32/tar.exe"; else tar=tar; fi
           "$tar" -xf subject/agy-archive -C subject/agy
 
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
       - name: Run the sign-ins
         run: |
           modules="$PWD/subject/node_modules"
