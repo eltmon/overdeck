@@ -20,8 +20,8 @@ import { join } from 'node:path';
 
 import {
   closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name, nothingMissing, noToolWindow,
-  ORIGIN, pidsOf, readHerdrPaneText, reply, request, row, say, startApp, step, toolsArrive, trial, until, waitsFor,
-  watchWindows, windowsAsBefore, windowsOfApp, withoutPrograms,
+  ORIGIN, pidsOf, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, startApp, step, toolsArrive, trial,
+  until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp, withoutPrograms,
 } from './trial-kit.mjs';
 
 const { QUESTION, startStandInOpenAi } = await import('./stand-in-openai.mjs');
@@ -158,6 +158,8 @@ await trial(async () => {
     await until('the end of the login', 20_000, () => pidsOf('codex.exe').length === 0);
     return address;
   });
+
+  await step('the same login runs without a window, and ends when the page stops it', () => signInWithoutWindow('codex'));
 
   await step('after the sign-in the kept message is sent and answered once', async () => {
     mkdirSync(join(homedir(), '.codex'), { recursive: true });

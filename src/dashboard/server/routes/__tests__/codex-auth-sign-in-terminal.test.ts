@@ -42,7 +42,7 @@ vi.mock('../../../../lib/terminal-backends/dashboard-terminal.js', async (import
   };
 });
 
-const { codexAuthRouteLayer, consumeReauthTerminalToken, startAuthTerminal } = await import('../codex-auth.js');
+const { authTerminalCookie, codexAuthRouteLayer, consumeReauthTerminalToken, startAuthTerminal } = await import('../codex-auth.js');
 
 async function postReauth(): Promise<{ sessionName: string; existing?: boolean }> {
   const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/settings/codex-reauth', { method: 'POST' }));
@@ -100,5 +100,17 @@ describe('startAuthTerminal', () => {
       vi.mocked(terminals.listDashboardTerminals).mockReset();
       platform.mockRestore();
     }
+  });
+
+  it('names a hidden terminal so that it still needs the cookie, and hands on the screen (PAN-8317)', async () => {
+    vi.stubEnv('DISPLAY', ':7');
+    vi.stubEnv('WAYLAND_DISPLAY', '');
+    const { sessionName, cookie } = await startAuthTerminal('agy login', { hidden: true });
+    expect(sessionName).toMatch(/^reauth-hidden-/);
+    expect(tmux.envs.at(-1)).toMatchObject({ DISPLAY: ':7' });
+    expect(tmux.envs.at(-1)).not.toHaveProperty('WAYLAND_DISPLAY');
+    expect(authTerminalCookie(sessionName)).toBe(cookie);
+    expect(authTerminalCookie('reauth-hidden-unknown')).toBeNull();
+    vi.unstubAllEnvs();
   });
 });

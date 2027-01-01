@@ -135,6 +135,10 @@ const registryBefore = registry();
 const visibleWindows = () => (existsSync(windowsLog) ? readFileSync(windowsLog, 'utf8') : '')
   .split(/\r?\n/).slice(0, -1).map((line) => JSON.parse(line));
 
+/** The windows of a tool of Overdeck, or of a terminal, that opened after the start of the script. */
+const toolWindows = () => visibleWindows().filter(({ before: old, path, name }) => old === false &&
+  ([tools, join(homedir(), '.local')].some((folder) => path?.toLowerCase().startsWith(folder.toLowerCase())) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '')));
+
 /** The answer to a request; `body` is sent as JSON, or as it is when it is a form. */
 export async function ask(method, path, body, ms = 120_000) {
   const form = body instanceof FormData;
@@ -233,12 +237,34 @@ export async function toolsArrive() {
   return `${megabytes}; the first two are one download job`;
 }
 
+/** The login of this program runs without a window, asks nothing, and ends when the page stops it (PAN-8317). */
+export async function signInWithoutWindow(program) {
+  const image = `${program}.exe`;
+  const signIn = async (body) => JSON.parse(await request(body ? 'POST' : 'GET', `/api/sign-in/${program}`, body));
+  const others = new Set(pidsOf(image));
+  const own = () => pidsOf(image).filter((pid) => !others.has(pid));
+  const first = await signIn({ do: 'open' });
+  if (first.way !== 'browser') throw new Error(JSON.stringify(first));
+  await until(`the login of ${image}`, 60_000, () => own().length > 0);
+  // The page is told "asks" after two reads of a line that Overdeck does not know, or 15 s without an address.
+  for (const end = Date.now() + 20_000; Date.now() < end; await sleep(1_000)) {
+    const { run } = await signIn();
+    if (run?.state !== 'open' || run.page !== null) throw new Error(`the sign-in is ${JSON.stringify(run)}`);
+  }
+  if (toolWindows().length > 0) throw new Error(`a window opened: ${JSON.stringify(toolWindows())}`);
+  const { run } = await signIn({ do: 'stop' });
+  if (run) throw new Error(`after the stop it is ${JSON.stringify(run)}`);
+  await until('the end of the login', 20_000, () => own().length === 0);
+  const { snapshot } = await herdr.call('session.snapshot', {});
+  const left = snapshot.panes.filter(({ tokens }) => tokens?.dashboardTerminal?.startsWith('reauth-hidden-'));
+  if (left.length > 0) throw new Error(`${left.length} hidden terminals are left`);
+}
+
 /** Of all windows since `watchWindows`, none belongs to a tool. */
 export function noToolWindow() {
   windowWatch.kill();
   const opened = visibleWindows().filter((window) => window.before === false);
-  const isTool = ({ path, name }) => [tools, join(homedir(), '.local')].some((folder) => path?.toLowerCase().startsWith(folder.toLowerCase())) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '');
-  if (opened.some(isTool)) throw new Error(JSON.stringify(opened.filter(isTool)));
+  if (toolWindows().length > 0) throw new Error(JSON.stringify(toolWindows()));
   if (!opened.some(({ name }) => name === basename(app, '.exe'))) throw new Error(`the window of the app itself was not seen, so this proves nothing: ${JSON.stringify(opened)}`);
   return `opened: ${opened.map(({ name, title }) => `${name} '${title}'`).join(', ')}`;
 }

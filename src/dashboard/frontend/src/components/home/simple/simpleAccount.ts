@@ -2,21 +2,22 @@
  * The account that the first screens speak of. The server decides which one counts (`startAccount` of the
  * report, PAN-8316), with the same rule as for a message that waits.
  */
-import type { StartAccount } from '@overdeck/contracts';
+import { isSignInProgram, SIGN_IN_PROGRAM_OF, START_ACCOUNTS, type SignInProgram, type StartAccount } from '@overdeck/contracts';
 import type { CodingAgentStatus, GetSetUpReport } from '../setUpReport';
 
 /** What people call them. */
 export const ACCOUNT_NAMES: Record<StartAccount, string> = { claude: 'Claude', chatgpt: 'ChatGPT', google: 'Google' };
 
-/** The program of each account, by `prerequisiteId`. */
-const PROGRAMS: Record<StartAccount, string> = { claude: 'claude', chatgpt: 'codex', google: 'agy' };
+/** The name of the account that a program signs in to. */
+export const accountNameOf = (program: SignInProgram): string =>
+  ACCOUNT_NAMES[START_ACCOUNTS.find((account) => SIGN_IN_PROGRAM_OF[account] === program)!];
 
 /** The program that the first message goes to: the one of the account, else the one of the default model. */
 export function firstProgram(report: GetSetUpReport | undefined): CodingAgentStatus | undefined {
   const codingAgents = report?.codingAgents;
   const account = report?.startAccount?.account;
   const harness = codingAgents?.defaultHarness ?? 'claude-code';
-  return codingAgents?.agents.find((agent) => (account ? agent.prerequisiteId === PROGRAMS[account] : agent.harness === harness));
+  return codingAgents?.agents.find((agent) => (account ? agent.prerequisiteId === SIGN_IN_PROGRAM_OF[account] : agent.harness === harness));
 }
 
 /** `asks`: no account was chosen, and nobody is signed in with one. */
@@ -26,8 +27,8 @@ export function accountState(report: GetSetUpReport | undefined): { program: Cod
 }
 
 export function signInLabel(program: CodingAgentStatus | undefined): string {
-  const account = (Object.keys(PROGRAMS) as StartAccount[]).find((key) => PROGRAMS[key] === program?.prerequisiteId);
-  return account ? `Sign in to ${ACCOUNT_NAMES[account]}` : 'Sign in';
+  const id = program?.prerequisiteId;
+  return isSignInProgram(id) ? `Sign in to ${accountNameOf(id)}` : 'Sign in';
 }
 
 /** "Claude, ChatGPT or Google" */

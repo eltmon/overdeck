@@ -7,6 +7,7 @@
  * PAN-8238: files attached to a message reach that API as they are, and an install of Claude Code
  * that is cut off is done again.
  * PAN-8228: a close request ends the app at its first start, after its dialog and with it open.
+ * PAN-8317: the sign-in also runs without a window, and ends when the page says so.
  * PAN-8315: that dialog waits while Home shows the first screen, so it comes at the second start.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
@@ -29,8 +30,8 @@ import { crc32, deflateSync } from 'node:zlib';
 
 import {
   app, APP_WINDOW, ask, closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name,
-  nothingMissing, noToolWindow, pidsOf, powershell, readHerdrPaneText, reply, request, row, say, sleep, startApp,
-  step, text, tool, tools, toolsArrive, trial, until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp,
+  nothingMissing, noToolWindow, pidsOf, powershell, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, sleep,
+  startApp, step, text, tool, tools, toolsArrive, trial, until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp,
   withoutPrograms,
 } from './trial-kit.mjs';
 
@@ -254,6 +255,8 @@ await trial(async () => {
       return address;
     });
   });
+
+  await step('the same login runs without a window, and ends when the page stops it', () => signInWithoutWindow('claude'));
 
   await step('after the sign-in the kept message is sent and answered', async () => {
     // Nobody can sign in here. A gateway token is a sign-in too, and it sends Claude Code to the stand-in API.

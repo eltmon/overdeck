@@ -25,6 +25,8 @@
  *     On Linux without a keyring agy keeps the sign-in in a file below its home, so there every
  *     one of these commands runs with a home whose `.gemini` links to the data folder that
  *     `agy acp` reads (`agyCommandEnv`, PAN-8321).
+ *     A sign-in without a window (PAN-8317) reads the terminal of `agy login` only to learn whether
+ *     it asks something. That text is never logged, stored or sent.
  *   - R2: agy keeps its own agent loop over ACP; Overdeck never uses it as a raw model proxy.
  *   - R3: one operator's sign-in is never used for another person's agents, enforced at the
  *     machine-link work doors.

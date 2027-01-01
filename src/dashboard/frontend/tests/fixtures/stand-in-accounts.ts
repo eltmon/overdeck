@@ -6,8 +6,12 @@
  *
  * Codex needs `codex: { transport: tui }` in config.yaml, and CLIProxy, which a test home never gets by
  * itself: `prepareHomeForCodex` gives it both. No real account, program or network takes part.
+ *
+ * A sign-in (PAN-8317) prints the lines of docs/SIGN-IN-PROGRAMS.md, notes the page that the real program would
+ * open, and waits for the word of the test. The one of agy outlives its terminal, like the real one.
  */
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { EFFORT_LEVELS } from '../../../../../packages/contracts/src/effort.js';
 import { MANAGED_TOOLS } from '../../../../lib/managed-tools/pins.js';
@@ -32,6 +36,9 @@ export async function endConversations({ baseUrl, home }: IsolatedDashboard): Pr
   await Promise.all(conversations.map(({ name }) => fetch(`${baseUrl}/api/conversations/${encodeURIComponent(name)}/stop`, { method: 'POST', headers })));
 }
 
+/** What the sign-in of ChatGPT shows without a screen. */
+export const CODE_PAGE = { address: 'https://auth.openai.com/codex/device', code: 'ABCD-12345' } as const;
+
 const base64 = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
 /** Its token has lapsed, as some hours after the last use. Claude Code renews it, so this is a sign-in. */
 const CLAUDE_SIGN_IN = JSON.stringify({ claudeAiOauth: { accessToken: 'none', refreshToken: 'none', expiresAt: 1, subscriptionType: 'pro' } });
@@ -40,6 +47,63 @@ const codexSignIn = (): string => JSON.stringify({
   last_refresh: new Date().toISOString(),
   tokens: { access_token: [base64({ alg: 'none' }), base64({ exp: 4_102_444_800 }), 'none'].join('.'), refresh_token: 'none' },
 });
+
+const CLAUDE_LINES = ['Opening browser to sign in…', "If the browser didn't open, visit:", '', 'https://claude.ai/oauth/authorize?code=true', '', 'Paste code here if prompted > '];
+
+/** What a sign-in prints with a screen and without one, the page it is for, and what it says to a refusal. */
+const SIGN_IN_LINES: Record<StandIn, { arg: string; screen: string[]; noScreen: string[]; refused: string }> = {
+  claude: {
+    arg: 'auth login --claudeai',
+    screen: CLAUDE_LINES,
+    noScreen: CLAUDE_LINES,
+    refused: "Couldn't log in: No authorization code received",
+  },
+  codex: {
+    arg: 'login',
+    screen: [
+      'Starting local login server on http://localhost:1455.', 'If your browser did not open, navigate to this URL to authenticate:', '',
+      'https://auth.openai.com/oauth/authorize?state=none', '', 'On a remote or headless machine? Use `codex login --device-auth` instead.',
+    ],
+    noScreen: [
+      'Welcome to Codex [v0.180.0]', "OpenAI's command-line coding agent", '',
+      'Follow these steps to sign in with ChatGPT using device code authorization:', '',
+      '1. Open this link in your browser and sign in to your account', `   ${CODE_PAGE.address}`, '',
+      '2. Enter this one-time code (expires in 15 minutes)', `   ${CODE_PAGE.code}`, '',
+      'Continue only if you started this login in Codex. If a website or another person gave you this code, cancel.',
+    ],
+    refused: 'Error logging in: Sign-in failed: access_denied',
+  },
+  agy: {
+    arg: 'login',
+    screen: [
+      'Opening your browser to sign in with Google...', "If the browser doesn't open automatically, visit:", '',
+      'https://accounts.google.com/o/oauth2/auth?state=none', '', 'Waiting for sign-in to complete...',
+    ],
+    noScreen: ['Open this URL in a browser to sign in with Google:', '', 'https://accounts.google.com/o/oauth2/auth?state=none', '', 'Paste the authorization code (or full callback URL) and press enter:'],
+    refused: 'Error: sign-in was denied in the browser (access_denied)',
+  },
+};
+
+/** The sign-in of a stand-in, until the test says how it goes on. */
+const signInSource = (program: StandIn, word: string): string => `
+const signIn = () => {
+  const LINES = ${JSON.stringify(SIGN_IN_LINES[program])};
+  const noScreen = !process.env.DISPLAY || args.includes('--device-auth') || args.includes('--no-browser');
+  ${program === 'agy' ? "process.on('SIGHUP', () => {}).on('SIGINT', () => process.exit(1));" : ''}
+  process.stdout.write(LINES[noScreen ? 'noScreen' : 'screen'].join('\\n'));
+  log('sign-ins', noScreen ? 'no page' : 'a page');
+  setInterval(() => {
+    let word;
+    try { word = fs.readFileSync(${JSON.stringify(word)}, 'utf8'); } catch { return; }
+    fs.rmSync(${JSON.stringify(word)});
+    if (word === 'works') signedInNow();
+    if (word === 'refused') { console.log('\\n' + LINES.refused); process.exit(1); }
+    if (word === 'asks') {
+      process.stdout.write('\\nWhich of your two plans do you want to use? ');
+      process.stdin.once('data', (answer) => { log('answers', String(answer).trim()); signedInNow(); });
+    }
+  }, 100);
+};`;
 
 /** An input line that shows what it holds. Like the real programs, only an Enter that comes alone sends the text. */
 const INPUT_LINE = `
@@ -71,8 +135,8 @@ const inputLine = (send) => {
 
 const claude = (home: string): string => `
 if (args[0] === '--version' || args[0] === '-v') { console.log('2.1.358 (Claude Code)'); process.exit(0); }
+if (args[0] === 'auth' && args[1] === 'login') { signIn(); return; }
 if (args[0] === 'auth') {
-  if (args[1] === 'login') signIn();
   const loggedIn = signedIn();
   console.log(JSON.stringify({ loggedIn }));
   process.exit(loggedIn ? 0 : 1);
@@ -94,7 +158,8 @@ inputLine((text) => {
 
 const codex = (): string => `
 if (args[0] === '--version' || args[0] === '-V') { console.log('codex-cli 0.160.0'); process.exit(0); }
-if (args[0] === 'login') { if (args[1] !== 'status') signIn(); process.exit(signedIn() ? 0 : 1); }
+if (args[0] === 'login' && args[1] !== 'status') { signIn(); return; }
+if (args[0] === 'login') process.exit(signedIn() ? 0 : 1);
 if (args[0] && !args[0].startsWith('-') && args[0] !== 'resume') process.exit(1);
 log('starts', args.join(' '));
 const id = require('node:crypto').randomUUID(), now = new Date().toISOString();
@@ -117,7 +182,8 @@ inputLine((text) => {
 
 const agy = (): string => `
 if (args[0] === '--version') { console.log('1.4.0'); process.exit(0); }
-if (args[0] === 'login') { if (args[1] !== '--status') signIn(); process.exit(signedIn() ? 0 : 1); }
+if (args[0] === 'login' && args[1] !== '--status') { signIn(); return; }
+if (args[0] === 'login') process.exit(signedIn() ? 0 : 1);
 if (args[0] !== 'acp') process.exit(1);
 log('starts', args.join(' '));
 const models = ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen'];
@@ -149,18 +215,42 @@ const BODIES: Record<StandIn, (home: string) => string> = { claude, codex, agy }
 
 export interface StandInAccounts {
   /** What a dashboard with these programs needs in its environment. */
-  env: { HOME: string; PATH: string };
+  env: Record<'HOME' | 'PATH' | 'DISPLAY' | 'WAYLAND_DISPLAY' | 'NODE_OPTIONS', string>;
   /** Lets the `npm install` that runs, or the next one, end: with the program of `leaveOut` in place, or with an error. */
   endInstall: (how: 'works' | 'fails') => void;
   signIn: (program: StandIn) => void;
+  /** Says how the sign-in that runs goes on: the browser finished, a person refused, or the program asks something. */
+  say: (program: StandIn, word: 'works' | 'refused' | 'asks') => void;
+  /** Each sign-in that was started: whether the real program would have opened a page. */
+  signIns: (program: StandIn) => string[];
+  /** What a person typed when a sign-in asked something. */
+  answers: (program: StandIn) => string[];
+  /** The sign-ins that run on this computer now, by process id. */
+  runningSignIns: () => string[];
+  /** Whether the providers can be reached, as the dashboard sees it. */
+  setOffline: (offline: boolean) => void;
   /** The messages that reached a program, in order. */
   messages: (program: StandIn) => string[];
   /** How often a program was started to work, and not only asked something. */
   starts: (program: StandIn) => number;
 }
 
-/** `root`: an empty folder of the test. `leaveOut`: the npm program that Overdeck has to install. */
-export function makeStandInAccounts(root: string, leaveOut?: 'claude' | 'codex'): StandInAccounts {
+/** The dashboard looks up the host of a provider to learn whether there is a network. Here a file decides. */
+const networkSource = (offline: string): string => `
+const dns = require('node:dns/promises'), lookup = dns.lookup;
+dns.lookup = async (host, ...rest) => {
+  if (!['claude.ai', 'auth.openai.com', 'accounts.google.com'].includes(host)) return lookup(host, ...rest);
+  if (require('node:fs').existsSync(${JSON.stringify(offline)})) throw new Error('getaddrinfo ENOTFOUND ' + host);
+  return { address: '127.0.0.1', family: 4 };
+};
+require('node:module').syncBuiltinESMExports();
+`;
+
+/**
+ * `root`: an empty folder of the test. `leaveOut`: the npm program that Overdeck has to install. `screen: false`:
+ * a computer without one. No page is ever opened on the screen of this computer.
+ */
+export function makeStandInAccounts(root: string, leaveOut?: 'claude' | 'codex', { screen = true }: { screen?: boolean } = {}): StandInAccounts {
   const home = join(root, 'home');
   const bin = join(home, '.local/bin');
   const folder = (program: StandIn) => join(root, program);
@@ -170,14 +260,19 @@ export function makeStandInAccounts(root: string, leaveOut?: 'claude' | 'codex')
   })[program];
   const markerText = (program: StandIn) => ({ claude: CLAUDE_SIGN_IN, codex: codexSignIn(), agy: '' })[program];
 
+  const signInWord = (program: StandIn) => join(folder(program), 'word');
+
   const source = (program: StandIn): string => `#!${process.execPath}
+(() => {
 const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2);
 const MARKER = ${JSON.stringify(marker(program))};
 const signedIn = () => fs.existsSync(MARKER);
-const signIn = () => { fs.writeFileSync(MARKER, ${JSON.stringify(markerText(program))}); process.exit(0); };
+const signedInNow = () => { fs.writeFileSync(MARKER, ${JSON.stringify(markerText(program))}); process.exit(0); };
 const log = (name, text) => fs.appendFileSync(path.join(${JSON.stringify(folder(program))}, name + '.log'), JSON.stringify(text) + '\\n');
+${signInSource(program, signInWord(program))}
 ${INPUT_LINE}
 ${BODIES[program](home)}
+})();
 `;
   const lines = (program: StandIn, name: string): string[] => {
     try {
@@ -206,11 +301,30 @@ rm '${word}'
 [ "$how" = works ] || { echo 'npm error code E500'; echo 'npm error the stand-in says no'; exit 1; }
 ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'` : ''}
 `, { mode: 0o755 });
+  const offlineFile = join(root, 'offline');
+  const network = join(root, 'network.cjs');
+  writeFileSync(network, networkSource(offlineFile));
+  const signInEnds = STAND_INS.map((program) => `/${program} ${SIGN_IN_LINES[program].arg}`);
   return {
     // The server puts the folder of its node in front when PATH lacks it, and real programs can be there.
-    env: { HOME: home, PATH: [bin, process.env.PATH, dirname(process.execPath)].join(delimiter) },
+    env: {
+      HOME: home,
+      PATH: [bin, process.env.PATH, dirname(process.execPath)].join(delimiter),
+      // CI has no screen. This one does not exist, and nothing here looks for it.
+      DISPLAY: screen ? ':8317' : '',
+      WAYLAND_DISPLAY: '',
+      NODE_OPTIONS: `--require=${network}`,
+    },
     endInstall: (how) => writeFileSync(word, how),
     signIn: (program) => writeFileSync(marker(program), markerText(program)),
+    say: (program, word) => writeFileSync(signInWord(program), word),
+    signIns: (program) => lines(program, 'sign-ins'),
+    answers: (program) => lines(program, 'answers'),
+    // The shell around a sign-in holds the same words, but not at the end.
+    runningSignIns: () => execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' }).split('\n')
+      .filter((line) => line.includes(root) && signInEnds.some((end) => line.replace(/ --(device-auth|no-browser)$/, '').endsWith(end)))
+      .map((line) => line.trim().split(' ')[0]!),
+    setOffline: (offline) => (offline ? writeFileSync(offlineFile, '') : rmSync(offlineFile, { force: true })),
     messages: (program) => lines(program, 'messages'),
     starts: (program) => lines(program, 'starts').length,
   };

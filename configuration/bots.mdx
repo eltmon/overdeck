@@ -492,6 +492,49 @@ Nobody has tried this with a real company in Feishu or Lark, or with a real Mac.
 Pause and Archive work while the bot's computer is offline or no longer linked. Neither changes a connected bot
 or its sign-in.
 
+### Check that it works for you
+
+Overdeck keeps a list of everything a managed bot can do, with the proof of each line:
+[what is proved](https://github.com/eltmon/overdeck/blob/main/docs/managed-bots/parity.md). It also lists what nobody has tried with the real service
+yet, such as a notification on a real phone or Messages on a real Mac. **"Tested with stand-ins" means that Overdeck's part works. It does not mean that
+your Slack, your Google account or your phone was tried.** So do a small trial before you rely on a bot.
+
+**Before you start:** Overdeck runs, Claude Code is signed in, and you have one project. You need no other account for the first two steps.
+
+1. Open **Bots**, click **Start from a ready-made job**, then **Look at CI Doctor**. You see what it finds now, or an example. Nothing is saved.
+2. Click **Make the bot** and then **Send**. The bot answers in its private chat.
+3. Open **Bots** on the **Home** page of your phone. The same chats and work are there. A question of the bot that waits on the computer waits there too, and one answer ends it on both.
+4. Connect one service, for example Slack, with **Show accounts**. Use a channel for tests and made-up text, and ask the bot there.
+5. Let one other person ask it in that channel. When the bot wants to do more than answer, the step waits for you under **Requests and approvals**.
+
+**Who may approve:** only you. The other person asked for the work, and that gives them no say in it. When somebody else, or an agent, tries to decide
+about a step, Overdeck refuses and the step goes on waiting for you:
+
+```
+Only the operator can do this, from their own sign-in.
+```
+
+**When a step is gone:** a step waits one hour. After that the link in an old notification says "waited too long" and no longer shows what the step would have
+done. To recover, ask the bot for it again, and decide about the new step. A yes to the old one is never used for the new one.
+
+**When a link opens nothing:** a link to a chat or a job shows no name and no text to somebody who may not see it. A phone that you removed shows only the
+page for pairing. Pair it again to use it.
+
+**To stop the trial,** click **Take away** beside the person, **Disconnect** the service under **Connected accounts**, and click **Archive** on the bot.
+
+Keep private accounts apart: everybody who may ask a bot gets answers that it made with its allowed tools. Connect your own mail and calendar
+only to a bot that nobody else may ask.
+
+**To run all the proofs yourself** you need a checkout of Overdeck and no account of any service:
+
+```bash
+bun install
+npx vitest run tests/integration/managed-bots/__tests__/delivery-matrix.test.ts
+```
+
+This compares the list with the product and with the recorded results. It fails when a promised behavior has no passed result, or when Overdeck gained or
+lost one that the list does not know. The list names the commands that run the tests of each line again. The ones in a browser need `npm run build` first.
+
 ### When something goes wrong
 
 | You see | What to do |

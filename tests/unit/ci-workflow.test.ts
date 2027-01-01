@@ -210,10 +210,10 @@ describe('jobs that a pull request can skip', () => {
 });
 
 describe('a job whose setup failed at the network says so (PAN-7556)', () => {
-  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'gh-shim-macos.yml', 'google-conversation.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'windows-conversation.yml', 'windows-smoke.yml', 'windows-terminal.yml'];
+  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'gh-shim-macos.yml', 'google-conversation.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'sign-in-programs.yml', 'windows-conversation.yml', 'windows-smoke.yml', 'windows-terminal.yml'];
   const SETUP_ACTION = /^(actions\/(checkout|setup-[a-z]+|cache|download-artifact)@|oven-sh\/setup-bun@|dorny\/paths-filter@|\.\/\.github\/actions\/)/;
   const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm|package [^\n]+)|pip install [^\n]*)$/;
-  const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release', 'Install Claude Code'];
+  const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release', 'Install Claude Code', 'Install Claude Code and Codex from npm', 'Download Antigravity from the pin of Overdeck'];
   const isSetup = (step: Step) => SETUP_ACTION.test(step.uses ?? '') || SETUP_RUN.test(step.run?.trim() ?? '') || SETUP_NAMES.includes(step.name ?? '');
   const FETCHES = /^(actions\/(checkout|download-artifact)@|\.\/\.github\/actions\/(restore-build|bare-host-subject)$)/;
 
