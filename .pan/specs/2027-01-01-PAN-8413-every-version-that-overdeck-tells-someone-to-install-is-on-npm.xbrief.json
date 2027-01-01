@@ -4,17 +4,17 @@
     "created": "2027-01-01T15:11:42Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8413: every version that Overdeck tells someone to install is on npm",
-    "updated": "2027-01-01T15:11:45.641Z"
+    "updated": "2027-01-01T15:12:23.950Z"
   },
   "plan": {
     "id": "pan-8413",
     "title": "Every version that Overdeck tells someone to install is on npm",
-    "status": "proposed",
+    "status": "running",
     "uid": "4f2fe3af-71e0-4eeb-8b2e-eec528bf1b63",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T15:11:42Z",
-    "updated": "2027-01-01T15:11:45.641Z",
+    "updated": "2027-01-01T15:12:23.950Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8413",
@@ -794,5 +794,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
