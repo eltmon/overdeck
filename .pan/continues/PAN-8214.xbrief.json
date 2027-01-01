@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8214",
   "created": "2027-01-01T06:11:18.831Z",
-  "updated": "2027-01-01T06:58:02.263Z",
+  "updated": "2027-01-01T06:58:02.700Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "trace.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T06:58:02.262Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8214",
+      "claimedAt": "2027-01-01T06:58:02.700Z"
     }
   }
 }
