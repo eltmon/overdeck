@@ -490,6 +490,16 @@ export function getManagedBotChatFile(id: string): ManagedBotChatFileRecord | nu
   return row ? { id: row.id, chatId: row.chat_id, name: row.name, type: row.type, size: row.size, messageId: row.message_id } : null;
 }
 
+/** Puts loose files of `owner` into the message `messageId`. All or none; false when one of them is not theirs or went already. Call it in a transaction. */
+export function claimManagedBotChatFiles(ids: readonly string[], chatId: string, owner: Pick<ManagedBotPrincipal, 'kind' | 'id'>, messageId: string): boolean {
+  const db = database();
+  const claim = db.prepare('UPDATE managed_bot_chat_files SET message_id = ? WHERE id = ? AND chat_id = ? AND owner_kind = ? AND owner_id = ? AND message_id IS NULL');
+  const claimed = ids.filter((id) => claim.run(messageId, id, chatId, owner.kind, owner.id).changes === 1);
+  if (claimed.length === ids.length) return true;
+  db.prepare('UPDATE managed_bot_chat_files SET message_id = NULL WHERE message_id = ?').run(messageId);
+  return false;
+}
+
 /** Forgets one file, when it is in no message. */
 export function dropManagedBotChatFile(id: string): boolean {
   return database().prepare('DELETE FROM managed_bot_chat_files WHERE id = ? AND message_id IS NULL').run(id).changes === 1;

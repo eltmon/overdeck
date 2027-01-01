@@ -426,6 +426,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/managed-bots/handoffs', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/handoffs/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/handoffs/:id/cancel', scope: 'operate' },
+  // PAN-8198: rooms of people and bots. Who is in one is set by the operator, which has no row (admin).
+  { method: 'GET', path: '/api/managed-bots/rooms', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/rooms/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/rooms/:id/posts', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/rooms/:id/files', scope: 'tell' },
+  { method: 'GET', path: '/api/managed-bots/rooms/files/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/rooms/:id/stop', scope: 'operate' },
   // PAN-8189: the instructions and notes of a bot; the service decides who reads and writes which.
   { method: 'GET', path: '/api/managed-bots/:id/memory', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/:id/memory', scope: 'tell' },

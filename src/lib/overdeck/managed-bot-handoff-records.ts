@@ -202,6 +202,10 @@ export function listManagedBotHandoffs(of: { readonly botId: string } | { readon
   return database().prepare(`SELECT * FROM managed_bot_handoffs WHERE ${where} ORDER BY created_at DESC, rowid DESC LIMIT ?`).all<Row>(...values, limit).map(fromRow);
 }
 
+/** What posts in rooms of this computer asked for and nobody has stopped, as long as it is not over. */
+export const listOpenManagedBotRoomHandoffs = (): ManagedBotHandoffRecord[] =>
+  database().prepare("SELECT * FROM managed_bot_handoffs WHERE next_at IS NOT NULL AND room_id IS NOT NULL AND direction = 'out' AND cancel IS NULL").all<Row>().map(fromRow);
+
 /** Every row with this id: two when both bots are on this computer. */
 export const findManagedBotHandoffs = (id: string): ManagedBotHandoffRecord[] => database().prepare('SELECT * FROM managed_bot_handoffs WHERE id = ? ORDER BY direction DESC').all<Row>(id).map(fromRow);
 

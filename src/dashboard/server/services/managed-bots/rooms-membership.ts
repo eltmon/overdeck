@@ -56,6 +56,7 @@ import {
   withdrawManagedBotInvite,
 } from '../../../../lib/overdeck/managed-bot-member-records.js';
 import { getManagedBot, listManagedBots, managedBotMirrorOf, type ManagedBotOperation } from '../../../../lib/overdeck/managed-bot-records.js';
+import { endManagedBotRoomMembersOf } from '../../../../lib/overdeck/managed-bot-room-records.js';
 import { closeDeviceConnections, registerDeviceConnection } from '../../device-connections.js';
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
@@ -400,10 +401,11 @@ export function membershipManagedBotRooms(
   };
 }
 
-/** A linked computer is not linked any more. Its operator is out of every bot here, and linking it again brings nothing back. */
+/** A linked computer is not linked any more. Its operator is out of every bot and room here, its bots are out of the rooms, and linking it again brings nothing back. */
 export function endManagedBotSharingWith(environmentId: string, nowMs: number = Date.now()): string[] {
   const principal = { kind: 'machine', id: environmentId } as const;
   const bots = endManagedBotMembersOf(principal, nowMs);
+  endManagedBotRoomMembersOf(environmentId, nowMs);
   for (const botId of bots) closeDeviceConnections(personKey(botId, principal));
   return bots;
 }

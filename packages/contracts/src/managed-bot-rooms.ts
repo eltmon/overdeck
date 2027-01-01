@@ -5,7 +5,7 @@
  * door of the server asks: without the grant there is no membership. Nobody gets the right to approve a step with it, and only
  * the operator administers.
  */
-import type { ManagedBotChatView } from "./managed-bot-chats"
+import type { ManagedBotChatFile, ManagedBotChatView } from "./managed-bot-chats"
 import type { ManagedBotGranteeKind, ManagedBotJobRight, ManagedBotPrincipal } from "./managed-bot-authority"
 import type { ManagedBotStatus } from "./managed-bots"
 
@@ -173,4 +173,146 @@ export interface ManagedBotHandoffView {
   readonly createdAt: string
   readonly updatedAt: string
   readonly history: readonly ManagedBotHandoffEvent[]
+}
+
+export const MANAGED_BOT_ROOM_NAME_MAX = 80
+export const MANAGED_BOT_ROOM_TEXT_MAX = 16_000
+export const MANAGED_BOT_ROOM_MEMBERS_MAX = 40
+/** Bots that one post can ask. */
+export const MANAGED_BOT_ROOM_ASKED_MAX = 8
+
+/** A bot or a person in a room. Somebody who was taken out and comes back is a new member. */
+export interface ManagedBotRoomMember {
+  readonly id: string
+  readonly kind: "bot" | "person"
+  readonly name: string
+  /** What stands before the slash of `address`. Two members can have the same one. */
+  readonly handle: string
+  /** `<handle>/<computer>`, and nobody else in the room has it. */
+  readonly address: string
+  /** The name of its computer; for a teammate `team`. */
+  readonly computer: string
+  /** It is a bot of a linked computer, or the operator of one. */
+  readonly isRemote: boolean
+  /** Null for a bot. Who reads only is a `viewer`. */
+  readonly role: ManagedBotRole | null
+  /** The reader. */
+  readonly mine: boolean
+}
+
+/** What became of one bot that a post asked. */
+export interface ManagedBotRoomRun {
+  readonly id: string
+  readonly member: string
+  readonly name: string
+  readonly computer: string
+  readonly isRemote: boolean
+  readonly status: ManagedBotHandoffStatus
+  /** Null also when it is nothing for the reader. */
+  readonly code: string | null
+  /** `asked`: its computer has not confirmed the stop, so the bot may still work. */
+  readonly cancel: "asked" | "confirmed" | null
+  readonly reply: string | null
+  /** The same on both computers. */
+  readonly correlationId: string | null
+  readonly updatedAt: string
+}
+
+export interface ManagedBotRoomPost {
+  readonly id: string
+  readonly seq: number
+  /** The first post of its thread; null for that one. */
+  readonly thread: string | null
+  readonly author: string
+  readonly mine: boolean
+  readonly text: string
+  readonly files: readonly ManagedBotChatFile[]
+  readonly kind: ManagedBotHandoffKind
+  /** Only its author and the people it names read it, with its answers. */
+  readonly direct: boolean
+  /** Names of everybody it is for. */
+  readonly to: readonly string[]
+  /** `scheduled`: nobody was asked yet. */
+  readonly state: "posted" | "scheduled" | "cancelled"
+  readonly code: string | null
+  /** When it was posted, or will be. */
+  readonly at: string
+  readonly runs: readonly ManagedBotRoomRun[]
+}
+
+/** Work that is not over and that the reader can see or stop. */
+export interface ManagedBotRoomOpenRun {
+  readonly id: string
+  readonly name: string
+  readonly computer: string
+  readonly isRemote: boolean
+  /** `waiting`: the bot has not begun, as far as this computer knows. */
+  readonly state: "waiting" | "running"
+  readonly isStopping: boolean
+  readonly mayStop: boolean
+}
+
+export interface ManagedBotRoomSummary {
+  readonly id: string
+  /** The computer that keeps the room. */
+  readonly hostId: string
+  readonly hostLabel: string
+  readonly name: string
+  readonly projectKey: string | null
+  readonly isClosed: boolean
+  readonly role: ManagedBotRole
+  readonly lastPostAt: string | null
+}
+
+export interface ManagedBotRoomView extends ManagedBotRoomSummary {
+  /** A change of the members names the revision it was made from. */
+  readonly revision: number
+  readonly members: readonly ManagedBotRoomMember[]
+  /** Oldest first. */
+  readonly posts: readonly ManagedBotRoomPost[]
+  readonly hasMore: boolean
+  readonly open: readonly ManagedBotRoomOpenRun[]
+}
+
+/** Whom the operator can take into a room: bots here and bots that linked computers share, and people who are in a bot here. */
+export type ManagedBotRoomMemberInput =
+  | { readonly bot: string }
+  | { readonly person: { readonly kind: ManagedBotInviteeKind; readonly id: string }; readonly role: ManagedBotInvitedRole }
+
+export interface ManagedBotRoomCandidates {
+  readonly bots: readonly { readonly ref: string; readonly name: string; readonly computer: string; readonly isRemote: boolean }[]
+  readonly people: readonly ManagedBotPrincipal[]
+  readonly projects: readonly string[]
+}
+
+export interface ManagedBotRoomMentions<T> {
+  /** Each once, in the order of the text. */
+  readonly named: readonly T[]
+  /** A name that two or more have. It names nobody. */
+  readonly ambiguous: readonly { readonly name: string; readonly members: readonly T[] }[]
+  readonly unknown: readonly string[]
+}
+
+const MENTION = /(?<![\p{L}\p{N}_./@-])@([a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?)(?![\p{L}\p{N}_@])/giu
+
+/** Letters, digits and hyphens of a name, as they stand after an `@`. */
+export const managedBotRoomHandle = (name: string): string =>
+  name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "")
+
+/**
+ * Whom a text names. The composer shows this and the server decides with it. There is no name for everybody, and a name that
+ * two members have is never taken for one of them: only the whole address says which.
+ */
+export function managedBotRoomMentions<T extends Pick<ManagedBotRoomMember, "id" | "name" | "handle" | "address">>(text: string, members: readonly T[]): ManagedBotRoomMentions<T> {
+  const named: T[] = []
+  const ambiguous = new Map<string, readonly T[]>()
+  const unknown = new Set<string>()
+  for (const [, written] of text.matchAll(MENTION)) {
+    const name = written!.toLowerCase()
+    const meant = members.filter((member) => (name.includes("/") ? member.address === name : member.handle === name || managedBotRoomHandle(member.name) === name))
+    if (meant.length === 0) unknown.add(name)
+    else if (meant.length > 1) ambiguous.set(name, meant)
+    else if (!named.includes(meant[0]!)) named.push(meant[0]!)
+  }
+  return { named, ambiguous: [...ambiguous].map(([name, who]) => ({ name, members: who })), unknown: [...unknown] }
 }
