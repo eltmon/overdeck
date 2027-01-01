@@ -9,6 +9,12 @@ describe('the sign-in probe (PAN-8317)', () => {
     expect(cutSecrets(text, '/tmp/sign-in-x')).toBe('https://auth.openai.com/oauth/authorize?…\n   *****\n<home>/.codex');
   });
 
+  it('reads the jumps of the Windows terminal as new lines and spaces, and still cuts a code that text follows', () => {
+    const text = 'code\x1b[1C(expires in 15 minutes)\x1b[9;4HZ69W-94W71\x1b[11;1HContinue only if';
+    expect(cutSecrets(text, '/h')).toBe('code (expires in 15 minutes)\n*****\nContinue only if');
+    expect(cutSecrets('Z69W-94W71Continue', '/h')).not.toMatch(/Z69W|94W71/);
+  });
+
   it('keeps what a program asks', () => {
     expect(cutSecrets('Paste code here if prompted > ', '/h')).toBe('Paste code here if prompted >');
   });

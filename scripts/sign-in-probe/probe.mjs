@@ -58,13 +58,18 @@ export function probeEnv(home, { screen, env = process.env } = {}) {
   };
 }
 
+/** The terminal of Windows sends a jump to a place where the program sent a new line or spaces. */
+const unfoldJumps = (text) => text
+  .replace(/\x1b\[(?:\d+(?:;\d+)?)?H/g, '\n')
+  .replace(/\x1b\[(\d*)C/g, (_, count) => ' '.repeat(Number(count || 1)));
+
 /** The text without its colors, without the query of an address, without a one-time code and without the home. */
 export function cutSecrets(text, home) {
-  return text
+  return unfoldJumps(text)
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|[()][A-Z0-9]|[=>78])/g, '')
     .replace(/\b(https?:\/\/[^\s?#]+)[?#]\S+/g, '$1?…')
-    .replace(/\b[A-Z0-9]{4}-[A-Z0-9]{4,6}\b/g, '*****')
+    .replace(/(?<![A-Za-z0-9])[A-Z0-9]{4}-[A-Z0-9]{4,6}(?![A-Z0-9])/g, '*****')
     .replaceAll(home, '<home>')
     .split(/\r?\n/)
     .map((line) => line.slice(line.lastIndexOf('\r') + 1).trimEnd())
@@ -129,6 +134,15 @@ function newHome() {
   return home;
 }
 
+function removeHome(home) {
+  try {
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  } catch (error) {
+    // On the machines of CI, which are thrown away, a browser may still hold a file of it.
+    if (!windows) throw error;
+  }
+}
+
 const openedIn = (home) => (existsSync(join(home, 'opened')) ? readFileSync(join(home, 'opened'), 'utf8').trim().split('\n') : []);
 
 /** Where the page sends the browser at the end, when that is this computer. */
@@ -142,7 +156,7 @@ function callbackOf(address) {
   return refused;
 }
 
-const BROWSERS = /^(msedge|chrome|firefox|iexplore|Safari)(\.exe)?$/i;
+const isBrowser = (entry) => /^(msedge|chrome|firefox|iexplore|Safari)(\.exe)?$/i.test(entry.name.split('/').pop());
 
 async function run(spawnPty, file, args, { screen, end, wait }) {
   const home = newHome();
@@ -158,6 +172,7 @@ async function run(spawnPty, file, args, { screen, end, wait }) {
   pty.onExit(({ exitCode, signal }) => { exit = { code: exitCode, signal: signal || null, at: Date.now() }; });
   const result = { asked: Date.now(), note: '' };
   let tree = [];
+  let browsers = [];
   try {
     if (!wait) {
       await until(WAIT_MS, () => exit || /https:\/\//.test(text));
@@ -165,12 +180,13 @@ async function run(spawnPty, file, args, { screen, end, wait }) {
     } else await until(WAIT_MS, () => exit);
     tree = treeOf(pty.pid);
     const shownBy = text.length;
-    result.browser = processes().some((entry) => !before.has(entry.pid) && BROWSERS.test(entry.name.split('/').pop()));
+    browsers = processes().filter((entry) => !before.has(entry.pid) && isBrowser(entry));
+    result.browser = browsers.length > 0;
     const opened = openedIn(home);
     if (!exit) {
       result.asked = Date.now();
       if (end === 'refused') {
-        const printed = text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').match(/https:\/\/\S+/g) ?? [];
+        const printed = unfoldJumps(text).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').match(/https:\/\/\S+/g) ?? [];
         const callback = [...opened, ...printed].map(callbackOf).find(Boolean);
         if (!callback) result.note = 'no callback to this computer in any address, so nobody could refuse';
         else {
@@ -185,17 +201,18 @@ async function run(spawnPty, file, args, { screen, end, wait }) {
     await sleep(500);
     result.end = exit ? `exit ${exit.code}${exit.signal ? `, signal ${exit.signal}` : ''} after ${((exit.at - result.asked) / 1000).toFixed(1)} s` : `no end within ${((ended - result.asked) / 1000).toFixed(0)} s`;
     if (exit && exit.at < result.asked) result.end = `exit ${exit.code} by itself, ${((exit.at - started) / 1000).toFixed(1)} s after its start`;
-    result.left = alive(tree).map((entry) => entry.name.split('/').pop());
+    result.left = alive(tree).filter((entry) => !isBrowser(entry)).map((entry) => entry.name.split('/').pop());
     result.waiting = cutSecrets(text.slice(0, shownBy), home);
     result.after = cutSecrets(text.slice(shownBy), home);
     const plain = text.match(/https:\/\/[^\s\x1b]+/g) ?? [];
     result.opened = opened.map((address) => `${cutSecrets(address, home)} (${plain.includes(address) ? 'the printed address' : 'not the printed address'})`);
     return result;
   } finally {
-    endLeftovers(tree);
+    // A browser that the program started has its profile in the new home and keeps it open.
+    endLeftovers(windows ? [...tree, ...browsers] : tree);
     if (!exit) try { pty.kill(); } catch { /* It is gone. */ }
     await sleep(300);
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    removeHome(home);
   }
 }
 
@@ -228,7 +245,7 @@ async function main() {
     } catch (error) {
       version = `unknown version (${error.code ?? error.status})`;
     }
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    removeHome(home);
     say(`\n## ${name} ${version}`);
     const cases = [
       ['a screen, then Ctrl+C', screen, { screen: true, end: 'ctrl-c', wait: true }],
