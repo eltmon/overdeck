@@ -164,6 +164,8 @@ vi.mock('../../../src/lib/isolation-prereqs/step.js', () => ({
   installIsolationPrerequisites: vi.fn().mockResolvedValue(undefined),
   isolationPrerequisitesReady: vi.fn().mockResolvedValue(true),
 }));
+// PAN-8209: the fleet policy step reads the agent directory; policy-compile.test.ts and policy-table.test.ts cover it.
+vi.mock('../../../src/cli/commands/fleet-policy-step.js', () => ({ fleetPolicyStep: vi.fn(async () => ({ errors: 0, warnings: 0 })) }));
 // PAN-6336: the browser engine step would download Chromium; no test reaches a real download.
 vi.mock('../../../src/lib/browser/engine-install-step.js', () => ({ ensureBrowserEngineStep: vi.fn(async () => {}) }));
 

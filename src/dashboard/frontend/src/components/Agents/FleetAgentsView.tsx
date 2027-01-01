@@ -37,7 +37,7 @@ const VIEWS = Object.keys(VIEW_LABEL) as AgentsViewMode[];
  */
 const BAR = cn(
   'sm:[&>[data-component=top-bar-segmented-control]]:ml-auto sm:[&>[data-component=top-bar-actions]]:ml-0',
-  "max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2 max-sm:before:order-1 max-sm:before:w-full max-sm:before:content-['']",
+  "max-sm:h-auto max-sm:px-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2 max-sm:before:order-1 max-sm:before:w-full max-sm:before:content-['']",
   'max-sm:[&>[data-component=top-bar-breadcrumb]]:min-h-[18px] max-sm:[&>[data-component=top-bar-segmented-control]]:order-2 max-sm:[&>[data-component=top-bar-actions]]:order-2',
 );
 
@@ -152,7 +152,7 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
           </nav>
         }
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 max-sm:gap-0">
             {viewMode === 'live' && (
               <button
                 type="button"

@@ -73,6 +73,9 @@ function defaultResponse(method: string, url: string): Response | undefined {
   if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   // PAN-7880: the bar above the composer reads the connected chat spaces.
   if (method === 'GET' && url === '/api/anywhere/chat-ties') return Response.json({ ties: [] });
+  if (method === 'GET' && url === '/api/questions') return Response.json({ questions: [], endedIds: [] });
+  // PAN-8208: the line that says who got the work of this conversation.
+  if (method === 'GET' && url.startsWith('/api/agent-directory/log?callerId=')) return Response.json({ records: [], nextCursor: null });
   return undefined;
 }
 
