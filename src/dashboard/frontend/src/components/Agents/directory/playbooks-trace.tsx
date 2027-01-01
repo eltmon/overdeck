@@ -30,11 +30,13 @@ const ENDED_MS = 3_600_000;
 const TALL = 'max-sm:min-h-11';
 export const LINK = 'text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
 
+/** Of a step of a run, not of an issue. */
+const HAS_AGENT = { text: 'With its agent', tone: 'text-state-live' };
 const STEP: Record<PlaybookStepState, { text: string; tone: string }> = {
   pending: { text: 'Comes later', tone: 'text-muted-foreground' },
   asking: { text: 'Waits for a decision', tone: 'text-state-needs-you' },
   starting: { text: 'Starting', tone: 'text-state-live' },
-  working: { text: 'At work', tone: 'text-state-live' },
+  working: HAS_AGENT,
   accepted: { text: 'Accepted', tone: 'text-state-done' },
   stopped: { text: 'Stopped', tone: 'text-state-stuck' },
 };
