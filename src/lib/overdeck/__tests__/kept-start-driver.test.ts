@@ -398,6 +398,19 @@ describe('a launch that fails', () => {
     expect(delivered(world)).toEqual([text]);
   });
 
+  it('is tried once when another try cannot help, and says why also after a restart of Overdeck', async () => {
+    world.launchError = "Codex exited before readiness.\n\nError: Cannot find module 'codex-app-server-host.js'";
+    const { deps } = await drive();
+    create();
+    await pass(10 * 60_000);
+    expect(deps.startRuntime).toHaveBeenCalledTimes(1);
+    const shown = { state: 'failed', line: 'Claude Code did not start, because a part of Overdeck is missing. Install Overdeck again.', action: { kind: 'retry' } };
+    expect(wait()).toEqual(shown);
+    setStartWait(NAME, null); // what the memory of a new process holds
+    expect(wait()).toEqual(shown);
+    expect(conv().spawnError).toBe(world.launchError);
+  });
+
   it('waits out the pause also when a message is added', async () => {
     world.launchError = 'the pane is gone';
     const { deps } = await drive();

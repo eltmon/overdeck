@@ -49,7 +49,7 @@ import { conversationWriteRefusal } from './conversation-release.js';
 import { readHomeViewState } from './home-view.js';
 import { createKeptConversation, retryStart, wakeKeptStart } from './kept-start.js';
 import { readStartWait } from './start-wait-registry.js';
-import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js';
+import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js'; import { launchStderrFile, readLaunchOutput, startFailureText } from './start-failure.js';
 import { closeConversationPane, conversationHarnessAlive, conversationSessionAlive, waitForConversationSession } from './conversation-liveness.js';
 import { isSupersededConversation, resolveClearChainHead } from './conversation-clear-chain.js';
 import {
@@ -725,6 +725,7 @@ export async function spawnConversationSession(
         ],
         providerExports: providerExportsStr || undefined,
         trapHup: true,
+        stderrFile: acpFields || primeLaunch || codexTransport === 'app-server' ? launchStderrFile(tmuxSession) : undefined, // PAN-8476
         baseCommand: runtimeCommand,
         // PAN-4185: bare = no launch bundle, so no compose or receipt step either.
         appendSystemPromptFiles: bareContext
@@ -873,6 +874,8 @@ export interface StartConversationRuntimeDeps {
   recordFirstMessage?: typeof recordFirstMessageDelivery;
   /** Goes to the spawn as it is; the start driver checks under its lock that the start is still its own. */
   placePane?: PlacePane;
+  /** PAN-8476: what the tool wrote last. */
+  readOutput?: typeof readLaunchOutput;
   /** PAN-8169: what a failed start leaves behind; default is `spawn_error` and an event for open pages. */
   recordFailure?: (name: string, reason: string) => void;
 }
@@ -903,6 +906,7 @@ export async function startConversationRuntime(
   const contextInFirstMessage = caps.contextChannel === 'initial-message-envelope' && !launchContext.bareContext;
   // PAN-6891: a launch can wait minutes for a CLI update; the lifecycle poller must not end the row meanwhile.
   const respawn = markRespawnPending(tmuxSession);
+  const startedAt = Date.now();
   try {
     await spawn(tmuxSession, cwd, claudeSessionId, model, effort, issueId, false, harness, false, deps.placePane ? { ...launchContext, placePane: deps.placePane } : launchContext);
     console.log(`[conversations] tmux session ${tmuxSession} spawned, sessionId: ${claudeSessionId}`);
@@ -927,7 +931,8 @@ export async function startConversationRuntime(
     }
     return { ok: true };
   } catch (spawnErr: unknown) {
-    const msg = startFailureMessage(spawnErr); // PAN-7119 FR-8: a missing own chunk stores the cause and the fix.
+    // PAN-7119 FR-8: a missing own chunk stores the cause and the fix. PAN-8476: read before the stop below closes the pane.
+    const msg = startFailureText(startFailureMessage(spawnErr), await (deps.readOutput ?? readLaunchOutput)(tmuxSession, startedAt));
     console.error(`[conversations] background spawn failed for ${tmuxSession}: ${msg}`);
     // PAN-1837: a failed capture must not leave a running session with no owned native identity.
     if (caps.stopRuntimeOnStartFailure) await stop(conv, name);
