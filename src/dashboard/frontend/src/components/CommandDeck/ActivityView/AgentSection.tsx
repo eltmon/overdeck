@@ -6,6 +6,10 @@ import { ConversationPanel } from '../../chat/ConversationPanel';
 import { ChatMarkdown } from '../../chat/ChatMarkdown';
 import type { Conversation } from '../ConversationList';
 import { Money } from '../../shared/Money';
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from '../../shared/resizeHandle';
+
+const MIN_HEIGHT = 80;
+const MAX_HEIGHT = 2000;
 
 interface ActivitySection {
   type: string;
@@ -155,7 +159,7 @@ export function AgentSection({ section, isUnread, onClick, cost, defaultExpanded
     const handleMouseMove = (e: MouseEvent) => {
       if (!isDragging.current) return;
       const delta = e.clientY - startY.current;
-      const newHeight = Math.max(80, Math.min(2000, startHeight.current + delta));
+      const newHeight = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, startHeight.current + delta));
       setCustomHeight(newHeight);
     };
 
@@ -322,7 +326,13 @@ export function AgentSection({ section, isUnread, onClick, cost, defaultExpanded
 
           {/* Resize handle — drag to constrain, double-click to toggle */}
           <div
-            className={styles.sectionResizeHandle}
+            {...resizeHandleProps({
+              label: 'Resize transcript', orientation: 'horizontal', grow: 'ArrowDown', step: 16,
+              value: customHeight ?? MAX_HEIGHT, min: MIN_HEIGHT, max: MAX_HEIGHT, // no limit counts as the largest
+              measure: (handle) => (handle.previousElementSibling as HTMLElement | null)?.offsetHeight ?? 0,
+              onResize: setCustomHeight,
+            })}
+            className={`${styles.sectionResizeHandle} ${RESIZE_HANDLE_FOCUS}`}
             onMouseDown={handleResizeMouseDown}
             onDoubleClick={handleResizeDoubleClick}
             title={isConstrained ? 'Drag to resize, double-click to unconstrain' : 'Drag to constrain height, double-click to set default'}

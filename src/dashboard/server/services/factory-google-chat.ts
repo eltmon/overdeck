@@ -389,6 +389,8 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
           arrived(name);
         }
       },
+      // Every post has an id of its own content, so the same one again is no second message.
+      mayRepeat: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
     },
     /** A click gets no notice: its card says nothing that is still true. */
     recorded({ command }): void {

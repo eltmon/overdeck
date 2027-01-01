@@ -11,6 +11,10 @@
  * An answer with files and a prepared message keep whom they are for, when that is certain, and whether a secret was found
  * in them (PAN-8410). The answer to a question of the owner is for nobody else.
  *
+ * Unless the owner chose to see messages of Overdeck first, none of them waits (PAN-8465): `keepAnswer` and
+ * `sendPrepared` keep an entry that `approval-at-once.ts` sends straight away. Only an answer that the owner asked to
+ * see, with "Show me the answer first", still waits.
+ *
  * The log carries ids and outcomes only, never a text or a name.
  */
 import type { MessageService, ToApprovePrepared } from '@overdeck/contracts';
@@ -40,6 +44,12 @@ export interface KeptAnswersPort {
   changed(): void;
   /** A countdown will send the entry by itself (PAN-8410), so the thread hears that it waits only when that ends. */
   willCount(id: string): boolean;
+  /** The owner chose to see messages of Overdeck before they go out. */
+  showFirst(): boolean;
+  /** `approval-at-once.ts`: sends the entry and reports what did not arrive, without a wait. */
+  sendAndReport(id: string): void;
+  /** The same for a caller that reads why nothing arrived; null: it was sent. */
+  send(id: string): Promise<string | null>;
   /** Tells the thread that the answer waits: for a look the owner asked for, or because it has files. */
   tellWaits(entry: Pick<ForeignMessageRecord, 'id' | 'door' | 'payload'>, ownerName: string | null, why: 'first' | 'files'): void;
 }
@@ -105,7 +115,7 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
    * owner sends it, or a countdown of theirs the one with files. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
    * could never be posted.
    */
-  function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files, secret }: KeptAnswer): boolean {
+  function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files, secret, conversation }: KeptAnswer): boolean {
     const eventKey = files === undefined ? `answer:mixed:${answer}` : answerWithFilesKey(answer);
     if (getForeignMessageByEvent(eventKey) !== null) return true;
     const parent = 'entryId' in from ? getForeignMessage(from.entryId) : null;
@@ -117,13 +127,21 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     const { door, payload, writerId, writerName, placeKey, placeLabel, threadKey, target, context } = source;
     if (text.trim() === '' || !port.takesAnswers(door)) return false;
     const id = port.newId();
+    // A mixed one never goes out by itself: its conversation is asked to send it (`looksFirst` of the gate).
+    const atOnce = mixed || parent?.answerFirst || port.showFirst()
+      ? undefined
+      : { conversation: conversation ?? target.conversation ?? '', messageId: answer };
     insertForeignMessage({
       id, eventKey, kind: 'answer', parentId: parent?.id ?? null, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
       target: { ...target, projects: [] },
-      context: { ownerName: context.ownerName, quoted: null, thread: null, files: files?.names.length ?? 0, ...(mixed ? { mixed } : {}), ...(files === undefined ? {} : { answerFiles: files, outgoing: outgoingOf(parent === null ? null : { id: parent.writerId, name: parent.writerName }, secret) }) },
+      context: { ownerName: context.ownerName, quoted: null, thread: null, files: files?.names.length ?? 0, ...(mixed ? { mixed } : {}), ...(files === undefined ? {} : { answerFiles: files, outgoing: outgoingOf(parent === null ? null : { id: parent.writerId, name: parent.writerName }, secret) }), ...(atOnce === undefined ? {} : { atOnce }) },
       answerFirst: false,
       arrivedAtMs: port.now(),
     });
+    if (atOnce !== undefined) {
+      port.sendAndReport(id);
+      return true;
+    }
     port.log(id, `${mixed ? 'mixed_answer' : 'answer'}${files === undefined ? '' : '_with_files'}_waits`);
     const kept = getForeignMessage(id);
     if (kept !== null) port.loadFiles(kept);
@@ -167,5 +185,25 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     return before === null ? 'waits' : 'replaced';
   }
 
-  return { holdAnswer, keepAnswer, keepPrepared };
+  /**
+   * Sends a prepared message at once (PAN-8465). It takes the place of none that waits: what waits is for the owner.
+   * `off` and `empty` as in `keepPrepared`, and the caller deletes the files; null: it was sent; else why it was not.
+   */
+  async function sendPrepared(message: PreparedMessage): Promise<'off' | 'empty' | { readonly why: string } | null> {
+    const { tieId, door, payload, owner, place, threadKey, conversation, text, to, person, secret, files } = message;
+    if (text.trim() === '') return 'empty';
+    if (!port.takesAnswers(door)) return 'off';
+    const id = port.newId();
+    insertForeignMessage({
+      id, eventKey: `prepared:${message.id}`, kind: 'answer', parentId: null, door, payload, writerId: owner.id, writerName: owner.name, placeKey: place.key, placeLabel: place.label, threadKey, text,
+      target: { issueId: null, conversation, projectKey: null, projects: [] },
+      context: { ownerName: owner.name, quoted: null, thread: null, files: files?.names.length ?? 0, prepared: { tieId, to }, outgoing: outgoingOf(person, secret), atOnce: { conversation, messageId: null }, ...(files === undefined ? {} : { answerFiles: files }) },
+      answerFirst: false,
+      arrivedAtMs: port.now(),
+    });
+    const why = await port.send(id);
+    return why === null ? null : { why };
+  }
+
+  return { holdAnswer, keepAnswer, keepPrepared, sendPrepared };
 }

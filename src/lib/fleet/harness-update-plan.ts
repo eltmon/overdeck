@@ -14,9 +14,11 @@ import { promisify } from 'node:util';
 
 import type { HarnessCapabilities } from '@overdeck/contracts';
 
+import { versionCall } from '../program-starts.js';
+
 const execFileAsync = promisify(execFile);
 
-/** `<binary> --version` gets this long before it counts as no answer. */
+/** `<binary> --version` gets this long before it counts as no answer; on Windows longer (`versionCall`). */
 export const VERSION_TIMEOUT_MS = 8_000;
 /** A version read is reused this long for the same real path and modification time (NFR-2). */
 export const VERSION_CACHE_MS = 60_000;
@@ -54,7 +56,7 @@ async function canAccess(path: string, mode: number): Promise<boolean> {
 
 async function defaultExecVersion(binaryPath: string): Promise<string> {
   try {
-    const { stdout, stderr } = await execFileAsync(binaryPath, ['--version'], { timeout: VERSION_TIMEOUT_MS, encoding: 'utf8' });
+    const { stdout, stderr } = await execFileAsync(binaryPath, ['--version'], { ...versionCall(VERSION_TIMEOUT_MS), encoding: 'utf8' });
     return `${stdout}\n${stderr}`;
   } catch (error) {
     // A CLI that prints its version and exits non-zero still reports it.

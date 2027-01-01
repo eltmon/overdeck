@@ -77,7 +77,7 @@ export function listArchivedConversationsWithEnrichment(options: ArchivedConvers
   ensureDiscoveredSessionsSchema();
   const db = getOverdeckDatabase();
 
-  const conditions: string[] = ['c.archived_at IS NOT NULL'];
+  const conditions: string[] = ['c.archived_at IS NOT NULL', 'c.content_deleted_at IS NULL'];
   const params: unknown[] = [];
 
   const lastTs = `COALESCE(ds.last_ts, c.archived_at)`;

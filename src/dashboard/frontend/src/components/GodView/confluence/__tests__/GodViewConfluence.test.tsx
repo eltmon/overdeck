@@ -200,6 +200,19 @@ describe('GodViewConfluence field guide and fullscreen controls', () => {
     expect(screen.getByRole('dialog', { name: 'Confluence field guide' })).toBeInTheDocument();
   });
 
+  it('h, ? and f do nothing while single-key shortcuts are off; Escape still closes the help (PAN-8431)', () => {
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: false }));
+    render(<GodViewPage />);
+    for (const key of ['h', '?', 'f']) expect(fireEvent.keyDown(window, { key })).toBe(true);
+    expect(screen.queryByRole('dialog', { name: 'Confluence field guide' })).not.toBeInTheDocument();
+    expect(requestFullscreen).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Confluence field guide' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    localStorage.removeItem('overdeck.ui.preferences');
+    expect(screen.queryByRole('dialog', { name: 'Confluence field guide' })).not.toBeInTheDocument();
+  });
+
   it('toggles the God View root fullscreen from f and the top-bar button', () => {
     const { container } = render(<GodViewPage />);
     const root = container.querySelector('.god-view');

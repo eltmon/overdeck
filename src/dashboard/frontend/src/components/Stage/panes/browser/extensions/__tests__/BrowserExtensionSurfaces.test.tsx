@@ -118,6 +118,14 @@ describe('BrowserExtensionSidePanel', () => {
     expect(ws.sent).toContainEqual(expect.objectContaining({ type: 'resize', width: 640 }))
   })
 
+  it('ArrowLeft on the handle widens the panel one step (PAN-8431)', async () => {
+    renderWithBrowserChrome(<BrowserExtensionSidePanel />, fakeBrowserChrome({ extensionSurfaces: { popup: null, sidePanel } }))
+    const ws = await socket()
+    fireEvent.keyDown(screen.getByRole('separator', { name: 'Resize side panel' }), { key: 'ArrowLeft' })
+    expect(screen.getByRole('complementary', { name: 'Notes side panel' }).style.width).toBe('376px')
+    expect(ws.sent).toContainEqual({ type: 'resize', width: 376, height: 500 })
+  })
+
   it('sends extensionSidePanel open false from Close side panel', () => {
     const chrome = fakeBrowserChrome({ extensionSurfaces: { popup: null, sidePanel } })
     renderWithBrowserChrome(<BrowserExtensionSidePanel />, chrome)

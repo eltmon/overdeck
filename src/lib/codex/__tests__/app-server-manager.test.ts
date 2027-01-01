@@ -64,6 +64,17 @@ describe('CodexAppServerManager', () => {
     bareManager.stop();
   });
 
+  it.each([[true, true], [undefined, false]])('hides the window only when asked (%s, PAN-8322)', async (hideWindow, windowsHide) => {
+    const fake = createFakeAppServer((message, server) => {
+      if (message.method === 'initialize') server.send({ id: message.id, result: {} });
+    });
+    const spawnProcess = vi.fn((_args: readonly string[], _options: object) => fake.child);
+    const manager = new CodexAppServerManager({ cwd: '/tmp', hideWindow, readVersion: async () => '0.180.0', spawnProcess });
+    await manager.start();
+    expect(spawnProcess.mock.calls[0]![1]).toMatchObject({ windowsHide });
+    manager.stop();
+  });
+
   it('times out unanswered requests with fake timers', async () => {
     vi.useFakeTimers();
     const fake = createFakeAppServer();
@@ -359,6 +370,23 @@ describe('CodexAppServerManager', () => {
       expect(spawned).toEqual([['app-server']]);
       expect(connectNative).not.toHaveBeenCalled();
       expect(manager.getTransportInfo()).toMatchObject({ kind: 'stdio', unavailableReason: reason });
+      manager.stop();
+    });
+
+    it('uses stdio and says unsupported-platform on Windows', async () => {
+      const fake = createFakeAppServer((message, server) => {
+        if (message.method === 'initialize') server.send({ id: message.id, result: {} });
+      });
+      const connectNative = vi.fn();
+      const spawnProcess = vi.fn((_args: readonly string[], _options: object) => fake.child);
+      // An old CLI and a long path are true here too; the system is the reason that helps the user.
+      const manager = new CodexAppServerManager({
+        cwd: '/tmp', platform: 'win32', readVersion: async () => '0.153.3', nativeSocketPath: `/${'x'.repeat(120)}/app.sock`, spawnProcess, connectNative,
+      });
+      await manager.start();
+      expect(spawnProcess.mock.calls.map(([args]) => args)).toEqual([['app-server']]);
+      expect(connectNative).not.toHaveBeenCalled();
+      expect(manager.getTransportInfo()).toMatchObject({ kind: 'stdio', unavailableReason: 'unsupported-platform' });
       manager.stop();
     });
 

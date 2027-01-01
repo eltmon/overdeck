@@ -1,8 +1,9 @@
 # Step 3: signing in happens in the browser, mockup and running dashboard
 
-Pictures for #8317, the third of six steps of #8158. "Running" is the built dashboard on a new, empty home with stand-in
-programs, in which nobody is signed in. How far the sign-in is, and what the message waits for, are faked, so that each
-state stands still. The conversation is a real one. No real account was used. The code in the pictures is made up.
+Pictures for #8317, the third of six steps of #8158. The last four of each width, with the field for a code, are from
+#8447. "Running" is the built dashboard on a new, empty home with stand-in programs, in which nobody is signed in. How
+far the sign-in is, and what the message waits for, are faked, so that each state stands still. The conversation is a
+real one. No real account was used. The codes in the pictures are made up.
 
 To take them again: `npm run build`, then `npx playwright test tests/pan-8317-pictures.spec.ts` in
 `src/dashboard/frontend`.
@@ -26,6 +27,8 @@ The plan gave most of the words. These were added while building:
   page again**.
 - A code that is not there yet: "One moment. Overdeck is getting ready."
 - A question of the sign-in without an internet connection: "There is no internet connection right now."
+- #8447: "Open this page, sign in, and copy the code that it shows:", "Your idea is saved. Get a new code, and type it in
+  here.", and in a conversation "Open this page, sign in, and copy the code:".
 
 ## 1440 px
 
@@ -50,6 +53,10 @@ The plan gave most of the words. These were added while building:
 | Conversation: the sign-in failed | not in the mockup | <img src="1440-17-conversation-did-not-work.png" width="430" alt="Running: Conversation: the sign-in failed"> |
 | Conversation: nothing for ten minutes | not in the mockup | <img src="1440-18-conversation-nothing-came-back.png" width="430" alt="Running: Conversation: nothing for ten minutes"> |
 | Conversation: signed in | not in the mockup | <img src="1440-19-conversation-one-moment.png" width="430" alt="Running: Conversation: signed in"> |
+| Claude or Google without a screen: a link and a field | not in the mockup | <img src="1440-20-link-and-field.png" width="430" alt="Running: Claude or Google without a screen: a link and a field"> |
+| The code did not work | not in the mockup | <img src="1440-21-code-did-not-work.png" width="430" alt="Running: The code did not work"> |
+| Conversation: a link and a field | not in the mockup | <img src="1440-22-conversation-link-and-field.png" width="430" alt="Running: Conversation: a link and a field"> |
+| Conversation: the code did not work | not in the mockup | <img src="1440-23-conversation-code-did-not-work.png" width="430" alt="Running: Conversation: the code did not work"> |
 
 ## 390 px
 
@@ -74,3 +81,7 @@ The plan gave most of the words. These were added while building:
 | Conversation: the sign-in failed | not in the mockup | <img src="390-17-conversation-did-not-work.png" width="220" alt="Running: Conversation: the sign-in failed"> |
 | Conversation: nothing for ten minutes | not in the mockup | <img src="390-18-conversation-nothing-came-back.png" width="220" alt="Running: Conversation: nothing for ten minutes"> |
 | Conversation: signed in | not in the mockup | <img src="390-19-conversation-one-moment.png" width="220" alt="Running: Conversation: signed in"> |
+| Claude or Google without a screen: a link and a field | not in the mockup | <img src="390-20-link-and-field.png" width="220" alt="Running: Claude or Google without a screen: a link and a field"> |
+| The code did not work | not in the mockup | <img src="390-21-code-did-not-work.png" width="220" alt="Running: The code did not work"> |
+| Conversation: a link and a field | not in the mockup | <img src="390-22-conversation-link-and-field.png" width="220" alt="Running: Conversation: a link and a field"> |
+| Conversation: the code did not work | not in the mockup | <img src="390-23-conversation-code-did-not-work.png" width="220" alt="Running: Conversation: the code did not work"> |

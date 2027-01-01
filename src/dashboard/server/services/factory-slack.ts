@@ -314,6 +314,9 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
         });
         for (const { name } of files) arrived(name);
       },
+      // A message that Slack may have taken is not sent again. Files are shared by one last call, which is `unconfirmed`
+      // when it got no answer, so every other passing failure left nothing in the channel.
+      mayRepeat: (error, what) => (what === 'files' ? isSlackTransient(error) : error instanceof SlackApiError && error.code === 'rate_limited'),
     },
     /** A reply gets no notice: it would repeat the one of the start. */
     recorded({ command }): void {

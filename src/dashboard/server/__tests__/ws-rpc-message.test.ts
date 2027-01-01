@@ -27,6 +27,7 @@ vi.mock('../../../lib/overdeck/conversation-diffs.js', async (importOriginal) =>
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../lib/access-tokens.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
+import { newestActivityMs } from '../../../lib/overdeck/long-absence.js';
 import { jsonResponse } from '../http-helpers.js';
 import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
@@ -144,6 +145,17 @@ describe('pan.deliverConversationMessage', () => {
 
     await sendConversationMessageAs({ kind: 'root-session' }, '7', { message: 'by post', clientMessageId: 'm2' });
     expect(deliver.mock.calls[1]![2].sender).toEqual(deps.sender);
+  });
+
+  it('ends the offer of the simple view with a message that was taken, not with one that was refused (PAN-8326)', async () => {
+    const person = { kind: 'root-session' } as const;
+    deliver.mockImplementationOnce(async () => jsonResponse({ error: 'No session' }, { status: 409 }));
+    await sendConversationMessageAs(person, '7', { message: 'refused', clientMessageId: 'offer-1' });
+    const before = newestActivityMs();
+    const sentAt = Date.now();
+    await sendConversationMessageAs(person, '7', { message: 'taken', clientMessageId: 'offer-2' });
+    expect(before).toBeNull();
+    expect(newestActivityMs()).toBeGreaterThanOrEqual(sentAt);
   });
 
   it('says at once that it has the message, long before the delivery is settled (PAN-7275)', async () => {

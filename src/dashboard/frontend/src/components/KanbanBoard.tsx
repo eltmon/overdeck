@@ -45,6 +45,7 @@ import { useDragDrop } from './KanbanBoard/hooks/useDragDrop';
 import { DoneMore } from './work/DoneMore';
 import { COLUMN_COLORS, applyDerivedStateToIssue } from './KanbanBoard/kanban-utils';
 import type { IssueCost, PlanningState } from './KanbanBoard/types';
+import { singleKeysOn } from '../lib/shortcuts/singleKeys';
 
 export {
   applyDerivedStateToIssue,
@@ -152,6 +153,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
     handleDragEnd,
     handleDragOver,
     handleDragStart,
+    moveCard,
     sensors,
   } = useDragDrop(groups, filters.sort);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
@@ -440,6 +442,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
         return;
       }
 
+      if (!singleKeysOn()) return;
       e.preventDefault();
 
       if (boardFlatIds.length === 0) return;
@@ -574,6 +577,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
                     focusedIssueId={focusedIssueId}
                     onSelectIssue={onSelectIssue}
                     onOpenIssue={openIssue}
+                    onMoveCard={moveCard}
                     onPlan={openPlanWindow}
                     onViewTasks={setTasksDialogIssue}
                     onViewXBrief={(issue) => openXbriefViewer(issue.identifier)}

@@ -100,7 +100,7 @@ The ids of requests that were already handled, so that none runs twice. <!-- P39
 
 The service reads a request once while it receives it. After that only your machine can open the stored copy. <!-- P42 -->
 
-**How long.** The record stays until the connection is removed. A waiting request is deleted after 24 hours at the latest. <!-- P43 -->
+**How long.** The record stays until the connection is removed. When Linear refuses our access, the connection needs a new sign-in. If nobody signs in again, we delete the record after 30 days. A waiting request is deleted after 24 hours at the latest. <!-- P43 -->
 
 The ids of handled requests are deleted after 24 hours. An installation that you started and did not finish is valid for 15 minutes and is then deleted. Until then it can hold your Linear name. <!-- P44 -->
 
@@ -108,7 +108,7 @@ The ids of handled requests are deleted after 24 hours. An installation that you
 
 **How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Uninstall. We ask Linear to end both tokens and delete the record, also when Linear does not answer. <!-- P46 -->
 
-If you remove Overdeck only inside Linear, the names can stay with us. Uninstall it in Overdeck too. <!-- P47 -->
+If you remove Overdeck only inside Linear, Linear tells us. We check that our access has ended and then delete the record. If Linear had already refused our access, the record goes after the 30 days above. If Linear does not answer our check, the record can stay. To be sure, press Uninstall in Overdeck too. <!-- P47 -->
 
 ## Slack
 
@@ -128,7 +128,7 @@ Which threads Overdeck works in, as ids of the channel and the thread (at most 5
 
 The service reads a message once while it receives it. After that only your machine can open the stored copy. <!-- P55 -->
 
-**How long.** The record stays until the connection is removed. A waiting message is deleted after 24 hours at the latest. <!-- P56 -->
+**How long.** The record stays until the connection is removed. When Slack refuses our access, the connection needs a new sign-in. If nobody signs in again, we delete the record after 30 days. A waiting message is deleted after 24 hours at the latest. <!-- P56 -->
 
 A thread counts for 30 days after its last message to Overdeck. Then its ids are deleted. The ids of handled messages are deleted after 24 hours. <!-- P57 -->
 
@@ -200,7 +200,7 @@ In rare cases our note of which connection a space or a person belongs to stays 
 
 **How it is protected.** Both tokens are stored encrypted with AES-256-GCM. The service holds the key, because it has to renew the tokens. So the people who run overdeck.ai could decrypt them. Only the machine you signed in on receives an access token. <!-- P64 -->
 
-**How long.** Until you disconnect the site, remove that machine, or delete your account. <!-- P65 -->
+**How long.** Until you disconnect the site, remove that machine, or delete your account. When Atlassian refuses to renew the sign-in and nobody signs in again, we delete the record after 30 days. <!-- P65 -->
 
 **Who sees it.** The machine you signed in on, the people who run overdeck.ai, and Cloudflare, which hosts the service. When your machine works on an issue from Jira, it writes to the issue itself: Atlassian receives status changes, comments with the state of the work and the questions of the agents and your answers to them, and the link of the pull request. <!-- P66 -->
 
@@ -292,7 +292,7 @@ To limit abuse, the shared address counts requests per IP address. These counts 
 
 **What others can start.** A question of somebody whom you invited to a bot or took into a room, of a bot on a linked computer, or of an outside agent does not wait for your approval. The bot starts at once and can answer without your yes. A message from a chat app, GitHub or Linear still waits as described above. A step that needs a yes waits for the person who runs the computer of that bot. For an outside agent it is refused. <!-- P184 -->
 
-**How long, and how to delete it.** The posts stay on the computer that keeps the room, also after the room is closed, and Overdeck has no button that deletes them. What a bot received stays on its computer. On the Bots page you can take a person out of a bot or out of a room, and close a room. Do both for a person: somebody who is only taken out of a bot can still read its rooms, and somebody who is only taken out of a room can still ask the bot. A bot of theirs stays in a room until you take it out. People in a closed room can still read it. In the settings of Overdeck, under Anywhere, you can unlink a computer, which takes its person and its bots out of your bots and rooms. What they received stays with them. <!-- P185 -->
+**How long, and how to delete it.** The posts stay on the computer that keeps the room, also after the room is closed, until somebody deletes them. On the Bots page, whoever wrote a post can delete it as long as they are in the room. Whoever runs the computer that keeps the room can delete each post that they can read there, and a closed room with everything in it. The post, its files and the answers of bots to it are then removed from that computer. A bot that still works on a later post of the same thread keeps its copy until that work is over. The room shows only that a post of this person was deleted. Overdeck asks the linked computers that got it to delete their copies too. A computer that is off, unlinked or has an older Overdeck may keep its copy. Deleting does not reach everything: what an AI model already read stays read, and the session record of the agent with its search index, what a bot made from the post, such as notes, tasks and messages, and a record of who asked which bot and when, without the words, stay. You can also take a person out of a bot or out of a room, and close a room. Do both for a person: somebody who is only taken out of a bot can still read its rooms, and somebody who is only taken out of a room can still ask the bot. A bot of theirs stays in a room until you take it out. People in a closed room can still read it until it is deleted. In the settings of Overdeck, under Anywhere, you can unlink a computer, which takes its person and its bots out of your bots and rooms. What they received and was not deleted before stays with them. <!-- P185 -->
 
 ## Payment
 

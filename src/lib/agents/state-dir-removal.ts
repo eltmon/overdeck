@@ -9,6 +9,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { AGENTS_DIR } from '../paths.js';
 import { noteAgentStateChange } from './agent-state-changes.js';
+import { getAgentDir } from './agent-state-read.js';
 
 export interface RemoveAgentStateDirResult {
   removedFiles: number;
@@ -399,4 +400,19 @@ export async function removeCodexPluginCaches(
  */
 export async function removeAgentSecretsDir(ownerDir: string): Promise<void> {
   await rm(join(ownerDir, 'secrets'), { recursive: true, force: true });
+}
+
+/**
+ * PAN-8422: what hooks and deliveries copied of the words an agent got, for a deletion of these words: tool calls, events that
+ * were not sent, and messages. Transcripts and their index (`sessions.json`) stay.
+ */
+export async function removeAgentMessageCopies(agentId: string): Promise<void> {
+  const dir = getAgentDir(agentId);
+  const names = await readdir(dir).catch((error: unknown): string[] => {
+    if (hasErrorCode(error, 'ENOENT')) return [];
+    throw error;
+  });
+  for (const name of names) {
+    if (name === 'mail' || /^(?:activity|pending-events)\.jsonl/.test(name)) await rm(join(dir, name), { recursive: true, force: true });
+  }
 }

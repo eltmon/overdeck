@@ -15,6 +15,7 @@ import { serviceBusyKey, stackBusyKey } from './StackCard';
 import type { ServiceAction, StackAction } from './StackActions';
 import { TeardownModal } from './TeardownModal';
 import { VitalsStrip } from './VitalsStrip';
+import { singleKeysOn } from '../../lib/shortcuts/singleKeys';
 
 type MachineRoomRow =
   { id: string; kind: 'container'; label: string; issue: string; status: string; container: ContainerStats };
@@ -53,6 +54,7 @@ export function MachineRoom({
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (!singleKeysOn()) return;
       const target = event.target as HTMLElement | null;
       if (event.key === '/' && target?.tagName !== 'INPUT') {
         event.preventDefault();

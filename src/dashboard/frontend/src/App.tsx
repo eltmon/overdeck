@@ -73,6 +73,7 @@ import {
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { IssueAddressRoute } from './App/IssueAddressRoute';
+import { MAIN_CONTENT_ID, SkipLink } from './App/SkipLink';
 import { CommandPaletteHost } from './components/CommandPaletteHost';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
@@ -517,6 +518,7 @@ function DesktopApp() {
   return (
     <IssueDrawerAvailableContext.Provider value>
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
+      {!frameHeld && <SkipLink />}
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
       <BackendHealthPoller />
@@ -556,8 +558,9 @@ function DesktopApp() {
         />}
         <div className="relative flex min-w-0 flex-1" data-testid="page-host">
         <main
+          id={MAIN_CONTENT_ID}
           data-drawer-open={drawerOpen ? 'true' : undefined}
-          className="relative min-w-0 flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
+          className="relative min-w-0 flex-1 flex overflow-hidden outline-none data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
         >
           <IssueAddressRoute issueId={issueAddress} onNoProject={openIssueWithoutProject} onDone={forgetIssueAddress}>
           <ConversationLinkOpenerProvider>

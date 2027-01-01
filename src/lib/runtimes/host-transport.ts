@@ -13,7 +13,8 @@
  *
  * On Windows Node cannot listen on a file path, so the host listens on the named pipe
  * called after that path and leaves an empty marker file at it (PAN-8321). The path stays
- * the answer to "is there a host?"; `hostEndpoint(path)` is the address to connect to.
+ * the answer to "is there a host?"; `hostEndpoint(path)` is the address to connect to. The
+ * Codex app-server host (`appserver-<agentId>.sock`) uses the same two functions (PAN-8322).
  */
 import { chmod, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:http';

@@ -1,6 +1,7 @@
 /**
  * PAN-8198: rooms of bots and people, in `overdeck.db` (`managed_bot_rooms`, `managed_bot_room_members`, `managed_bot_room_posts`,
- * `managed_bot_room_runs`). This is the only module that writes them. See docs/managed-bots/rooms.md.
+ * `managed_bot_room_runs`). This is the only module that writes them, but for deleted posts (`managed-bot-delete-records.ts`).
+ * See docs/managed-bots/rooms.md.
  *
  * - The computer where the operator made a room keeps it. Nothing of it is stored on another one.
  * - A member has an id for the time it is in. Whoever is taken out and comes back has another one, so what was meant for the
@@ -46,7 +47,8 @@ export interface ManagedBotRoomMemberRecord {
 }
 export type NewManagedBotRoomMember = Pick<ManagedBotRoomMemberRecord, 'id' | 'ref' | 'principal' | 'role' | 'name' | 'handle' | 'computer'>;
 
-export type ManagedBotRoomPostState = 'posted' | 'scheduled' | 'cancelled';
+/** `deleted`: only the row is left. Its code is `not-posted` when it never went out, and then nobody sees it. */
+export type ManagedBotRoomPostState = 'posted' | 'scheduled' | 'cancelled' | 'deleted';
 
 export interface ManagedBotRoomPostRecord {
   readonly id: string;

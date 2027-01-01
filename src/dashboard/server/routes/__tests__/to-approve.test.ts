@@ -40,7 +40,7 @@ let ids = 0;
 const PICTURE = [0x89, 0x50, 0x4e, 0x47, 1, 2, 3];
 const PAGE = '<script>alert(1)</script>';
 const FILES: Record<string, string | number[]> = { F1: PICTURE, F2: PAGE };
-const gate = makeApprovalGate({ now: () => Date.now(), newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, files: new ChatFiles(), people: { members: async () => ['U-MEMBER'], isOutside: async () => false }, log: () => {} });
+const gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => Date.now(), newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, files: new ChatFiles(), people: { members: async () => ['U-MEMBER'], isOutside: async () => false }, log: () => {} });
 gate.register({
   name: 'slack',
   account: () => 'T1',

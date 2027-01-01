@@ -4,10 +4,10 @@ import type { HomeViewState } from "@overdeck/contracts";
 import { mayAskAutoStart, mayShowWindowsNotice, readHomeView } from "../src/first-questions.js";
 
 const at = "2026-12-31T10:00:00.000Z";
-const NEW: HomeViewState = { view: "simple", choice: null, answered: false };
-const CHOSE_ALL: HomeViewState = { view: "everything", choice: { view: "everything", at }, answered: false };
-const CHOSE_SIMPLE: HomeViewState = { view: "simple", choice: { view: "simple", at }, answered: true };
-const EXISTING: HomeViewState = { view: "everything", choice: null, answered: false };
+const NEW: HomeViewState = { view: "simple", choice: null, answered: false, offerSimple: false };
+const CHOSE_ALL: HomeViewState = { view: "everything", choice: { view: "everything", at }, answered: false, offerSimple: false };
+const CHOSE_SIMPLE: HomeViewState = { view: "simple", choice: { view: "simple", at }, answered: true, offerSimple: false };
+const EXISTING: HomeViewState = { view: "everything", choice: null, answered: false, offerSimple: false };
 
 describe("the rules", () => {
   it.each<[string, HomeViewState | null, boolean, boolean]>([

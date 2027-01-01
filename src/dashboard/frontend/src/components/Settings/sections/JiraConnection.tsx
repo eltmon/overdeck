@@ -30,6 +30,7 @@ import { ACCOUNT_QUERY_KEY, type AccountView, loadAccount } from '../anywhere/ac
 import { apiError, isOk, type ApiResult } from '../anywhere/anywhereApi';
 import {
   activateJira,
+  deletionDay,
   fetchIntegrations,
   INTEGRATIONS_QUERY_KEY,
   IntegrationsLoadError,
@@ -615,6 +616,7 @@ interface SiteRowProps {
 
 function SiteRow({ entry, data, busy, offered, onReconnect, onDisconnect, onUseToken }: SiteRowProps) {
   const grant = ownGrants(data).find((candidate) => candidate.workspaceId === entry.workspaceId);
+  const day = grant === undefined ? null : deletionDay(grant);
   const { signedIn } = data.directory;
   const signedOut = entry.state === 'selected' && !signedIn;
   const unknown = entry.state === 'selected' && signedIn && data.installs === null;
@@ -635,6 +637,7 @@ function SiteRow({ entry, data, busy, offered, onReconnect, onDisconnect, onUseT
           </span>
         </div>
         {grant?.jiraPerson !== undefined && <p className="mt-0.5 break-words text-xs text-muted-foreground">Signed in as {grant.jiraPerson}</p>}
+        {day !== null && <p className="mt-0.5 text-xs text-muted-foreground">Reconnect by {day}. After that, overdeck.ai deletes this sign-in.</p>}
         {unknown && <p className="mt-0.5 text-xs text-muted-foreground">{data.installsError?.message ?? 'overdeck.ai could not be reached.'}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -677,7 +680,9 @@ function GrantList({ title, grants, busy, onUse, onRemove }: GrantListProps) {
               {grant.jiraPerson === undefined
                 ? `Sign-in from ${formatRelativeTime(new Date(grant.installedAt).toISOString())} on ${hostOf(siteOf(grant))}`
                 : `${grant.jiraPerson} on ${hostOf(siteOf(grant))}`}
-              {grant.status !== 'active' && <span className="text-muted-foreground"> · no longer works</span>}
+              {grant.status !== 'active' && (
+                <span className="text-muted-foreground"> · no longer works{deletionDay(grant) === null ? '' : `, deleted on ${deletionDay(grant)}`}</span>
+              )}
             </span>
             <span className="flex gap-2">
               {grant.status === 'active' && (

@@ -12,10 +12,12 @@
  * that the parser gives them (`id`, `sequence`). `transcript-facts.ts` adds what "My questions" needs (PAN-7670).
  */
 import { stat } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { userMessagePreview, type OutlineRow } from '@overdeck/contracts';
 import { readCursorPrefixHash } from '../../../../lib/costs/cursor-prefix.js';
 import { streamCompleteLines } from '../../../../lib/costs/transcript-line-stream.js';
 import type { SqliteDatabase } from '../../../../lib/database/driver.js';
+import { isSessionContentDeleted } from '../../../../lib/overdeck/discovered-sessions.js';
 import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { messageKind } from '../../../../lib/overdeck/message-kinds.js';
 import { isBuiltInSlashCommandRecord } from '../../../../lib/transcript-slash-commands.js';
@@ -114,6 +116,9 @@ export async function updateTranscriptIndex(
 ): Promise<IndexStep> {
   const db = options.db ?? getOverdeckDatabase();
   const stepBytes = options.stepBytes ?? INDEX_STEP_BYTES;
+  // Its post was deleted (PAN-8422): the previews of its messages must not come back. Asked again before they are stored.
+  const isDeleted = (): boolean => isSessionContentDeleted(basename(path, '.jsonl'), db);
+  if (isDeleted()) return { transcript: null, complete: true };
   let info: Awaited<ReturnType<typeof stat>>;
   try {
     info = await stat(path);
@@ -149,6 +154,7 @@ export async function updateTranscriptIndex(
   }
 
   const prefixHash = await readCursorPrefixHash(path, endOffset);
+  if (isDeleted()) return { transcript: null, complete: true };
   db.transaction(() => {
     if (!continues) {
       db.prepare('DELETE FROM transcript_outline WHERE path = ?').run(path);

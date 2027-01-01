@@ -117,10 +117,10 @@ describe('what this machine can do', () => {
 });
 
 describe('startAccountReport', () => {
-  const report = (agents: CodingAgentStatus[], more: { model?: string; harness?: CodingAgentStatus['harness']; chosen?: StartAccount } = {}) =>
+  const report = (agents: CodingAgentStatus[], more: { model?: string; harness?: CodingAgentStatus['harness']; chosen?: StartAccount; defaultModelSet?: boolean } = {}) =>
     startAccountReport({
       codingAgents: { agents, defaultHarness: more.harness ?? 'claude-code', defaultModel: more.model ?? 'claude-opus-5-5' },
-      targets: targets(), chosen: more.chosen ?? null,
+      targets: targets(), chosen: more.chosen ?? null, defaultModelSet: more.defaultModelSet ?? true,
     });
 
   it('says what the next message does', () => {
@@ -128,6 +128,24 @@ describe('startAccountReport', () => {
     expect(report([agent('google', 'ok')])).toEqual({ account: 'google', signedIn: true, asks: false, offered: ALL });
     expect(report([], { chosen: 'claude' })).toEqual({ account: 'claude', signedIn: false, asks: false, offered: ALL });
     expect(report([], { harness: 'pi', model: PROVIDERS.kimi.tierModels!.opus })).toEqual({ account: null, signedIn: false, asks: false, offered: ALL });
+  });
+
+  it('names the only account that is signed in, when nobody chose a default model (PAN-8322)', () => {
+    const becomes = (agents: CodingAgentStatus[], more: Parameters<typeof report>[1] = {}) => report(agents, { defaultModelSet: false, ...more }).becomesDefault;
+    const chatgpt = agent('chatgpt', 'ok');
+    expect(becomes([chatgpt])).toBe('chatgpt');
+    expect(becomes([chatgpt, agent('claude', 'missing'), agent('google', 'missing')])).toBe('chatgpt');
+    expect(becomes([agent('google', 'ok')])).toBe('google');
+    // A model that somebody chose stays.
+    expect(becomes([chatgpt], { defaultModelSet: true })).toBeUndefined();
+    expect(becomes([chatgpt], { chosen: 'google' })).toBeUndefined();
+    // Two accounts, one that nobody can check, the account of the model itself, a model of none of them.
+    expect(becomes([chatgpt, agent('google', 'ok')])).toBeUndefined();
+    expect(becomes([chatgpt, agent('google', 'unchecked')])).toBeUndefined();
+    expect(becomes([chatgpt, agent('claude', 'unchecked')])).toBeUndefined();
+    expect(becomes([agent('claude', 'ok')])).toBeUndefined();
+    expect(becomes([chatgpt], { harness: 'pi', model: PROVIDERS.kimi.tierModels!.opus })).toBeUndefined();
+    expect(becomes([])).toBeUndefined();
   });
 });
 

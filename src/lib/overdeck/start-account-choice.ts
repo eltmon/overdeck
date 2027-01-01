@@ -18,12 +18,14 @@ import { setStartWait } from './start-wait-registry.js';
 
 export type StartAccountChoiceResult =
   | { readonly kind: 'done'; readonly model: string }
-  | { readonly kind: 'refused'; readonly code: 'no-conversation' | 'not-offered' | 'already-started' | 'being-sent' };
+  | { readonly kind: 'refused'; readonly code: 'no-conversation' | 'not-offered' | 'already-started' | 'being-sent' | 'default-set' };
 
 export interface StartAccountChoiceInput {
   readonly account: StartAccount | null;
   /** The conversation whose message waits. Without one only the default changes. */
   readonly conversation?: string | undefined;
+  /** Overdeck chose the only account, not the person: a default model that is there by now stays (PAN-8322). */
+  readonly automatic?: boolean | undefined;
   readonly targets: InstallTargets;
 }
 
@@ -48,7 +50,7 @@ function moveConversation(name: string, program: StartProgram | null): StartAcco
   return null;
 }
 
-export async function chooseStartAccount({ account, conversation, targets }: StartAccountChoiceInput): Promise<StartAccountChoiceResult> {
+export async function chooseStartAccount({ account, conversation, automatic, targets }: StartAccountChoiceInput): Promise<StartAccountChoiceResult> {
   if (conversation !== undefined && !getConversationByName(conversation)) return refused('no-conversation');
   const refusal = conversation === undefined ? null : startAccountChangeRefusal(conversation);
   if (refusal) return refusedChange(refusal);
@@ -66,7 +68,8 @@ export async function chooseStartAccount({ account, conversation, targets }: Sta
 
   const conv = conversation === undefined ? null : getConversationByName(conversation);
   const program = startProgramFor(account, { effort: conv?.effort ?? null, issueId: conv?.issueId ?? null }, config);
-  await writeDefaultConversationModel(program.model, ACCOUNT_PROGRAMS[account].provider);
+  const written = await writeDefaultConversationModel(program.model, ACCOUNT_PROGRAMS[account].provider, { onlyIfUnset: automatic });
+  if (!written) return refused('default-set');
   setSetting(START_ACCOUNT_SETTING, account);
   return (conversation === undefined ? null : moveConversation(conversation, program)) ?? { kind: 'done', model: program.model };
 }

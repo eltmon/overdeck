@@ -24,12 +24,13 @@ const HIDDEN_STYLE: CSSProperties = { position: 'fixed', visibility: 'hidden', t
 // Measure the anchor's rect and the dropdown's own width, never the dropdown's own rect —
 // a portaled dropdown's rect depends on whether it opened above or below, which would make
 // that choice toggle every measurement. See usePickerPosition.ts for the non-portaled sibling.
+// `placed` is false while the dropdown is hidden for its first measurement: a browser does not focus a hidden element.
 export function useFloatingPickerPosition(
   open: boolean,
   anchorRef: RefObject<HTMLElement | null>,
   dropdownRef: RefObject<HTMLElement | null>,
   { preferredHeight = 400 }: FloatingPickerOptions = {},
-): { style: CSSProperties } {
+): { style: CSSProperties; placed: boolean } {
   const [measured, setMeasured] = useState<Measured | null>(null);
   const wasOpenRef = useRef(false);
 
@@ -107,5 +108,5 @@ export function useFloatingPickerPosition(
       }
     : HIDDEN_STYLE;
 
-  return { style };
+  return { style, placed: measured !== null };
 }

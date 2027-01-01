@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent,
 import type { DesignLanguage } from '@overdeck/contracts';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { focusableElements, wrapTab } from '../../lib/focusables';
 import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
 import styles from './Modal.module.css';
 
@@ -50,18 +51,9 @@ export interface ModalProps {
   children: ReactNode;
 }
 
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 // Render order of every Modal. A nested Modal renders after its parent, so a
 // higher number is a higher layer even when both mount in the same commit.
 let modalLayerSeq = 0;
-
-function focusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => !element.closest('[hidden]'),
-  );
-}
 
 const SIZE_CLASS: Record<ModalSize, string | undefined> = {
   narrow: styles.sizeNarrow,
@@ -149,22 +141,7 @@ export function Modal({
       onClose();
       return;
     }
-    if (event.key === 'Tab') {
-      const panel = panelRef.current;
-      if (!panel) return;
-      const items = focusableElements(panel);
-      if (items.length === 0) return;
-      const first = items[0]!;
-      const last = items[items.length - 1]!;
-      const active = document.activeElement;
-      if (!event.shiftKey && (active === last || active === panel)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && (active === first || active === panel)) {
-        event.preventDefault();
-        last.focus();
-      }
-    }
+    wrapTab(event, panelRef.current);
   };
 
   const onScrimMouseDown = (event: MouseEvent<HTMLDivElement>) => {

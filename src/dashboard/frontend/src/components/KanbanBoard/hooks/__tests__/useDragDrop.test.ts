@@ -39,6 +39,24 @@ describe('useDragDrop (PAN-8035)', () => {
     expect(result.current.activeDragGroup).toBeNull();
   });
 
+  it('moves a card one place up or down, and keeps that place under its own sort only (PAN-8431)', () => {
+    const { result, rerender } = setup();
+    const move = (...args: Parameters<Hook['current']['moveCard']>) => act(() => result.current.moveCard(...args));
+    move('PAN-1', 'PAN-2', 'after');
+    expect(order(result)).toEqual(['PAN-2 PAN-1 PAN-3', 'PAN-4 PAN-5']);
+    move('PAN-1', 'PAN-3', 'after');
+    expect(order(result)).toEqual(['PAN-2 PAN-3 PAN-1', 'PAN-4 PAN-5']);
+    move('PAN-1', 'PAN-3', 'before');
+    expect(order(result)).toEqual(['PAN-2 PAN-1 PAN-3', 'PAN-4 PAN-5']);
+    for (const target of ['PAN-4', 'PAN-1', 'PAN-99']) move('PAN-1', target, 'before');
+    expect(order(result)).toEqual(['PAN-2 PAN-1 PAN-3', 'PAN-4 PAN-5']);
+    const groups = [group('planned', [1, 2, 3]), group('building', [4, 5])];
+    rerender({ groups, sort: 'newest' });
+    expect(order(result)[0]).toBe('PAN-1 PAN-2 PAN-3');
+    rerender({ groups, sort: null });
+    expect(order(result)[0]).toBe('PAN-2 PAN-1 PAN-3');
+  });
+
   it('keeps the order while issues come and go, puts a new one last, and gives way to another sort', () => {
     const { result, rerender } = setup();
     drop(result, 3, 'id-1');

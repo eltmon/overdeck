@@ -150,7 +150,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 
 /** As after a start of the server: nothing but the files and the database is left from before. */
 function makeMessages(): void {
-  gate = makeApprovalGate({ now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
+  gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
   messages = messagesManagedBotLocalchat({
     platform, home: TEST_HOME, run: osascript, gate, store: new MessengerThreadStore('imessage'), files: new ChatFiles(), routes: () => routes, selfId: async () => HERE, pairedMacs: async () => macs, noteEvent: async () => undefined, pollMs: 5,
     now: () => now, log: (line) => { logs.push(line); },
