@@ -50,6 +50,8 @@ When a delegation cannot run, because delegation is off on this machine or no ha
 
 An installation shows **Needs reconnect** when Linear refuses to renew its access. Press **Reconnect** in the panel, or run `pan integrations install`, on the machine that should receive events, and approve the app in Linear again. The allowlist is kept. Reconnecting from another machine moves the installation's events to that machine.
 
+If nobody reconnects within 30 days, overdeck.ai deletes the installation and its allowlist. The panel and `pan integrations list` show the day. After that, install Overdeck again and add the people again.
+
 ## Uninstall
 
 Press **Uninstall** in the panel and confirm, or run:
