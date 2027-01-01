@@ -140,6 +140,7 @@ describe('forced relay through Cloudflare Realtime TURN (PAN-4482, NFR-7, AC-15)
       openSocket: capture.openSocket('host', OWNER.login, defaultOpenSocket),
       now: () => new Date(),
       isBotConversation: () => false,
+      prompts: { end: () => undefined, endExcept: () => undefined },
       createHub: (ctx) =>
         new PeerHub(ctx, {
           createPeerConnection: (config) => {
@@ -151,6 +152,7 @@ describe('forced relay through Cloudflare Realtime TURN (PAN-4482, NFR-7, AC-15)
             parseInitial: (sessionFile) => parseEntireConversation(sessionFile, { flushPendingToolUse: false }),
             watch: () => ({ stop: () => undefined }),
           }),
+          gate: { admit: async () => 'passed', statuses: () => [] },
           queue: {
             deliver: async () => ({ status: 200, body: {} }),
             activity: async () => ({ working: false, lastMessageId: null }),

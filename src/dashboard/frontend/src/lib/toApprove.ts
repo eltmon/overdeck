@@ -22,6 +22,7 @@ export const EMPTY_TO_APPROVE: ToApproveFeed = { entries: [], decided: [], other
 export const SERVICE_LABELS: Record<MessageService, string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
   telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages',
+  'shared-session': 'Shared session', team: 'Team',
 };
 
 /** The one-time notice for people who already let others write (FR-12). */

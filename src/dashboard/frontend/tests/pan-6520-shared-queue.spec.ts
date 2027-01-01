@@ -59,6 +59,13 @@ function task(issueId: string, title: string, overrides: Record<string, unknown>
   };
 }
 
+/** PAN-7885: what the teammate asked for, one of it with a word that fits in no line. */
+const MESSAGES = [
+  { id: 'm-1', kind: 'answer', issueId: 'PAN-12', text: 'Yes', state: 'waits', status: "Your message waits for octo-host's approval. No model has read it." },
+  { id: 'm-2', kind: 'message', issueId: 'PAN-13', text: `Please look at\n${'migration_'.repeat(30)}`, state: 'approved', status: 'Octo-host approved your message. Overdeck works on it now.' },
+  { id: 'm-3', kind: 'start', issueId: 'PAN-14', text: 'Start PAN-14.', state: 'ended', status: 'Octo-host declined your message. They wrote: "After the release"' },
+];
+
 function memberQueue(tasks: unknown[]) {
   return {
     projectKey: 'alpha',
@@ -66,6 +73,7 @@ function memberQueue(tasks: unknown[]) {
     role: 'editor',
     canAnswer: true,
     generatedAt: '2026-12-14T09:00:00.000Z',
+    messages: tasks.length === 0 ? [] : MESSAGES,
     assignees: [],
     tasks,
   };
@@ -78,6 +86,7 @@ function operatorQueue(tasks: unknown[]) {
     role: 'operator',
     canAnswer: true,
     generatedAt: '2026-12-14T09:00:00.000Z',
+    messages: [],
     assignees: [{ userId: MATE, login: 'octo-teammate' }, { userId: SECOND, login: 'octo-second' }],
     tasks,
   };
@@ -196,6 +205,7 @@ async function expectMemberState(page: Page, state: State, unreachable: Promise<
       await expect(page.getByText('Apply the migration now?')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Claim' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Release' })).toBeVisible();
+      await expect(page.getByRole('list', { name: 'Your messages' }).getByRole('listitem')).toHaveCount(3);
       break;
     case 'denied':
       await expect(page.getByRole('alert')).toHaveText('This access was revoked. Ask the host for a new link.');

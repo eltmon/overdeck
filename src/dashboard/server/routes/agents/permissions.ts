@@ -165,12 +165,14 @@ export const getAgentPendingQuestionsRoute = HttpRouter.add(
 // PAN-6520 D-11: with `exactToolUseId` (the team paths), an unmatched toolUseId is
 // `409 decision-closed` instead of the first-question fallback, and a failed
 // AskUserQuestion delivery is `502 delivery-failed`; without it nothing changes.
+// PAN-7885: `answeredBy` names a teammate. The agent reads that name, and nothing records an answer of the operator.
 
 export async function handlePostAgentAnswerQuestion(
   id: string,
   body: Record<string, unknown>,
-  opts: { exactToolUseId?: boolean } = {},
+  opts: { exactToolUseId?: boolean; answeredBy?: string } = {},
 ): Promise<{ body: Record<string, unknown>; status?: number }> {
+  const who = opts.answeredBy ?? 'Operator';
   if (!id.trim()) return { body: { error: 'missing agent id' }, status: 400 };
   const answers = body['answers'];
   if (!Array.isArray(answers) || answers.length === 0) {
@@ -205,17 +207,17 @@ export async function handlePostAgentAnswerQuestion(
   if (isOperatorDecisionToolId(questionSet.toolId)) {
     const questionId = questionSet.toolId.slice(OPERATOR_DECISION_TOOL_ID_PREFIX.length);
     const question = questionSet.questions[0]?.question ?? '';
-    const message = `Operator answered your decision request (${questionId}):\n\nQ: ${question}\nA: ${answers[0]}`;
+    const message = `${who} answered your decision request (${questionId}):\n\nQ: ${question}\nA: ${answers[0]}`;
     const result = await deliverAgentMessage(id, message, 'operator-decision-answer');
     if (!result.ok) {
       return { body: { error: result.failure ?? 'delivery failed', code: 'delivery-failed' }, status: 502 };
     }
     // PAN-5111: the push history credits this answer to the question it reached.
-    noteOperatorAnswer(`auq:${questionSet.toolId}`);
+    if (opts.answeredBy === undefined) noteOperatorAnswer(`auq:${questionSet.toolId}`);
     const workspace = getAgentState(id)?.workspace;
     const decision = workspace ? readOpenOperatorDecision(workspace) : null;
     if (workspace && decision?.questionId === questionId) {
-      answerOperatorDecision(workspace, decision, answers[0], 'dashboard-answer');
+      answerOperatorDecision(workspace, decision, answers[0], opts.answeredBy === undefined ? 'dashboard-answer' : 'teammate-answer');
     }
     return { body: { success: true, agentId: id, delivered: 1 } };
   }
@@ -226,12 +228,12 @@ export async function handlePostAgentAnswerQuestion(
     const q = questions[i].question ?? `Question ${i + 1}`;
     lines.push(`Q: ${q}\nA: ${answers[i]}`);
   }
-  const message = `Operator answered the pending question${answers.length > 1 ? 's' : ''}:\n\n${lines.join('\n\n')}`;
+  const message = `${who} answered the pending question${answers.length > 1 ? 's' : ''}:\n\n${lines.join('\n\n')}`;
 
   const delivery = await deliverAgentMessage(id, message, 'ask-user-question-answer');
   // PAN-5111: note the question the handler answered, never a stale caller id.
   if (delivery.ok) {
-    noteOperatorAnswer(`auq:${questionSet.toolId}`);
+    if (opts.answeredBy === undefined) noteOperatorAnswer(`auq:${questionSet.toolId}`);
     // PAN-7905: a chat ask of this question names the answer once it is closed.
     noteGivenAnswer(id, questionSet.toolId, { answers });
   } else if (opts.exactToolUseId) return { body: { error: delivery.failure ?? 'delivery failed', code: 'delivery-failed' }, status: 502 };

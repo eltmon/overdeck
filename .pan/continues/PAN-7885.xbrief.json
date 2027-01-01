@@ -1,0 +1,179 @@
+{
+  "version": "1",
+  "issueId": "PAN-7885",
+  "created": "2027-01-01T17:43:29.444Z",
+  "updated": "2027-01-01T18:09:45.691Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "gate-services": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T17:43:29.444Z",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "gate-services.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "gate-services.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "gate-services.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "gate-services.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:45:54.689Z"
+    },
+    "guest-prompts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T17:45:55.778Z",
+      "doneAt": "2027-01-01T17:53:14.858Z"
+    },
+    "guest-prompts.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:53:14.858Z"
+    },
+    "guest-prompts.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:53:14.858Z"
+    },
+    "guest-prompts.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:53:14.858Z"
+    },
+    "guest-prompts.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:53:14.858Z"
+    },
+    "guest-prompts.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:53:14.858Z"
+    },
+    "guest-status": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T17:53:15.414Z",
+      "doneAt": "2027-01-01T17:57:26.668Z"
+    },
+    "guest-status.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:57:26.668Z"
+    },
+    "guest-status.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:57:26.668Z"
+    },
+    "guest-status.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:57:26.668Z"
+    },
+    "guest-status.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:57:26.668Z"
+    },
+    "member-terminal": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T17:57:27.203Z",
+      "doneAt": "2027-01-01T17:59:24.775Z"
+    },
+    "member-terminal.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:59:24.775Z"
+    },
+    "member-terminal.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:59:24.775Z"
+    },
+    "member-terminal.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:59:24.775Z"
+    },
+    "member-terminal.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:59:24.775Z"
+    },
+    "team-requests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T17:59:25.357Z",
+      "doneAt": "2027-01-01T18:03:48.363Z"
+    },
+    "team-requests.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.363Z"
+    },
+    "team-requests.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.363Z"
+    },
+    "team-requests.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.363Z"
+    },
+    "team-requests.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.363Z"
+    },
+    "team-requests.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:03:48.363Z"
+    },
+    "team-answers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T18:03:49.739Z",
+      "doneAt": "2027-01-01T18:08:00.485Z"
+    },
+    "team-answers.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:08:00.485Z"
+    },
+    "team-answers.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:08:00.485Z"
+    },
+    "team-answers.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:08:00.485Z"
+    },
+    "team-answers.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:08:00.485Z"
+    },
+    "team-answers.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:08:00.485Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T18:08:01.372Z",
+      "doneAt": "2027-01-01T18:09:45.690Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:09:45.690Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:09:45.690Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:09:45.690Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:09:45.690Z"
+    }
+  }
+}

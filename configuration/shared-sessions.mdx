@@ -27,8 +27,8 @@ Shared sessions shipped in v0.74.0. What they cover:
   the conversation's live terminal, read-only. Anything that terminal shows is visible to
   them, including tool calls or thinking the agent prints there. A browser viewer has no
   Terminal view.
-- Viewers can suggest prompts. Contributors can also send prompts straight to the
-  conversation.
+- Viewers can suggest prompts. Contributors can also send prompts. Each of these waits
+  until the host approves it.
 
 ## Before you start
 
@@ -54,7 +54,7 @@ The share dialog lists the people waiting to join and the people in the room. Fo
 person you can:
 
 - **Admit** them, so they start to see the conversation.
-- **Admit as contributor**, so they can also send prompts straight to the conversation.
+- **Admit as contributor**, so they can also send prompts, which wait for your approval.
 - **Grant contributor** / **Remove contributor** for someone already in the room.
 - **Kick** them out. They can ask to join again.
 - **Revoke** them. They are blocked from this share and cannot ask again.
@@ -142,7 +142,7 @@ out** on the page to sign this browser out of overdeck.ai.
   starts as controller and can hand control to a viewer.
 - **Viewer**: a person the host admitted. Viewers watch the conversation live and can
   suggest prompts.
-- **Contributor**: a viewer who can also send prompts straight to the conversation.
+- **Contributor**: a viewer who can also send prompts. Each one waits until the host approves it.
 
 ## Suggestions and contributor prompts
 
@@ -151,32 +151,61 @@ out** on the page to sign this browser out of overdeck.ai.
 - The host sees the suggestions in the share dialog. Click **Use** on one, edit it if you
   want, and click **Send**. The person who suggested it sees "The host sent your
   suggestion."
-- A contributor also gets **Send prompt** (or Ctrl/Cmd+Enter), which sends the prompt
-  straight to the conversation.
-- Every prompt waits its turn: the agent finishes the current turn first, and the line
+- A contributor also gets **Send prompt** (or Ctrl/Cmd+Enter). The prompt then waits in
+  [To approve](/configuration/to-approve) on the host's dashboard.
+- Every approved prompt waits its turn: the agent finishes the current turn first, and the line
   **Agent is working · N queued** shows the wait.
 - Prompts cannot start with `/`, `!` or `#`, so nobody can run a slash command, a shell
   command or a memory note through a shared session. A prompt that contains control
   characters (other than tabs and line breaks) is refused too.
 - The conversation shows who sent each shared prompt.
 
-**Only make someone a contributor if you trust them to prompt your agent as you.** Their
-prompts run on your machine, with your agent's permissions.
+### When a guest sends a prompt
+
+What a guest sends, as contributor or as controller, goes to nobody until you approve it. No
+model reads it before that. Your own prompts never wait, also when you join your own session
+from a second computer: Overdeck knows you by your GitHub account.
+
+**Example.** You share "Fix the login", and `@alice` is a contributor.
+
+1. Alice writes "Also run the tests" and clicks **Send prompt**. Under her prompt box she reads
+   "Your message waits for octo-host's approval. No model has read it."
+2. Your **To approve** list shows `alice`, the shared session "Fix the login" and the whole
+   text.
+3. You click **Approve**. Alice reads "Octo-host approved your message. Overdeck works on it
+   now.", and the prompt joins the queue of the conversation.
+
+If you click **Decline** instead, nothing reaches the agent, and Alice reads "Octo-host declined
+your message.", with your reason if you wrote one.
+
+- **Edit** changes the text before the agent gets it. Alice does not hear that it was changed.
+- Five prompts of one person can wait. A sixth one is refused.
+- A person whom you removed, or whose contributor role you took away, can send nothing any more.
+  If you then approve an older prompt of theirs, nothing is sent and the entry ends.
+- When the shared session ends, its waiting prompts end with it, and their text is deleted.
+- When a controller sends the suggestion of another guest, the card names the controller as the
+  writer and adds "suggested by @bob".
+- You can let the prompts of one guest
+  [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown).
+  That ends with the shared session.
+
+**Read a prompt before you approve it.** It runs on your machine, with your agent's permissions.
 
 ## Hand over control
 
 1. In the share dialog, click **Hand control to @name** next to a person in the room.
 2. That person's page shows **You have control**. They can now admit, kick and revoke
    people, grant or remove contributor, send prompts with **Send prompt**, pick and send
-   suggestions, and hand control to someone else or back to you.
+   suggestions, and hand control to someone else or back to you. Each prompt and suggestion
+   that they send [waits for you](#when-a-guest-sends-a-prompt).
 3. While someone else has control, your share dialog says "@name has control." and shows
    only **Reclaim control**. Click it to take control back at once. It always works.
 
 Only the host can un-revoke a blocked person or end the share. Reclaim control first to
 un-revoke; **End share** works whoever has control.
 
-**Only hand control to someone you trust to prompt your agent as you.** The controller's
-prompts run on your machine, with your agent's permissions.
+**Only hand control to someone you trust to decide who is in the room.** The controller's
+prompts wait for you, but the people they admit see the conversation at once.
 
 ## What viewers see
 
@@ -220,6 +249,8 @@ prompts run on your machine, with your agent's permissions.
 - **Agent is working · N queued**: the host's agent is busy and N shared prompts wait for
   their turn.
 - **Queued (#N)**: your prompt is number N in the queue.
+- **Your message waits for …'s approval.**: the host has not decided about your prompt yet. Each
+  prompt that waits and the last one that ended has such a line, with the host's decision.
 - **The host sent your suggestion.**: the host picked your suggestion and sent it.
 - **You can no longer send prompts directly.**: the host removed your contributor role.
 
@@ -344,9 +375,10 @@ their own revocable member credential, and every request they make is checked on
 against their current access to the project.
 
 <Warning>
-Editor and owner access let a teammate start and steer agents and open terminals. Those run as
-your OS user on this machine, so a teammate with editor or owner access can run any command
-here, including reading your secrets. Give viewer access to anyone you would not give a shell.
+An agent runs as your OS user on this machine. What a teammate asks for waits until you approve it,
+so read each start, message and answer before you do: after your yes, it can run commands here. A
+teammate with editor or owner access also watches the live terminal of an agent, and sees
+everything that it prints, including secrets.
 </Warning>
 
 What each access level may do on your dashboard:
@@ -354,7 +386,7 @@ What each access level may do on your dashboard:
 | Access | May do |
 | --- | --- |
 | Viewer | See the project's issues, agents, live events and shared queue. |
-| Editor | Also start an issue's work, answer agent questions in the shared queue, claim and release tasks, send an agent a plain-text message, and open its terminal. |
+| Editor | Also ask to start an issue's work, send an agent a plain-text message and answer agent questions in the shared queue. Each of these waits in [To approve](/configuration/to-approve) until you approve it. Claim and release tasks, and watch an agent's terminal. Nobody but you types there. |
 | Owner | Also stop an agent. |
 
 Only you, the host operator, can merge, deep-wipe, close issues, change settings or manage the
@@ -379,18 +411,28 @@ team on your dashboard, whatever a teammate's access is.
    ```
 
    The answer carries an `odk_…` token, shown once.
-4. With it they start work on an issue:
+4. With it they ask to start work on an issue:
 
    ```bash
    curl -X POST -H 'Authorization: Bearer odk_…' -H 'Content-Type: application/json' \
      https://your-dashboard/api/team/projects/alpha/issues/ALP-1/start
    ```
 
-   The start succeeds, and the agent's owner is `octo-teammate`. Every teammate `POST` needs
+   The dashboard answers `202`, and nothing has started yet:
+
+   ```json
+   { "waiting": true, "id": "…", "message": "Your message waits for octo-host's approval. No model has read it." }
+   ```
+
+   Your **To approve** list shows "Start ALP-1." from `octo-teammate`. After you approve, the work
+   starts, and the agent's owner is `octo-teammate`. If the issue cannot start, for example because
+   it has no plan, the entry waits again and says why. With five requests waiting, the next one
+   answers `429`. Every teammate `POST` needs
    `Content-Type: application/json`, even with no body; without it the dashboard answers `400`.
 5. You lower `octo-teammate` to **Viewer** in the Team section. Their next start answers `403`
    `{ "error": "team-forbidden", "reason": "role-too-low" }`.
-6. Open **Access log** in the Team section. It shows the allowed start and the refused one.
+6. Open **Access log** in the Team section. It shows the start that waited (`202`), the
+   one that ran after your approval, and the refused one.
 
 To end their access, click **Revoke** on their credential. Their next request answers `401`,
 and their open event streams and terminals close at once. Removing them from the team, or
@@ -402,7 +444,9 @@ dropping their access, ends it within 30 seconds.
   team for 90 seconds, every teammate request answers `503` until it can again.
 - On the `/team` page a teammate answers questions and claims or releases tasks. Starting,
   messaging and stopping agents go through the routes above (for example with `curl`).
-- A teammate cannot open a read-only terminal; viewers get no terminal.
+- An editor or owner watches an agent's terminal and cannot type there; viewers get no terminal.
+- `/team` shows a teammate under **Your messages** what waits for you and the last five requests
+  that ended, with your decision.
 - `pan team` is read-only: `pan team whoami`, `members`, `access` and `audit`. Giving and
   revoking access needs your browser session. See [pan team](/cli/team).
 - There is no `--as` option: who a request acts as comes only from its credential.
@@ -416,20 +460,22 @@ With no member credentials, your dashboard behaves exactly as before.
 Everyone with access to a shared project sees the same **shared queue**: the project's open
 tasks, who owns each one, and the questions its agents are waiting on. Teammates see it on
 `/team`; you see it in the Team dialog under **Shared queue**. The owner of a task answers its
-questions. If nobody owns a task, the first person who answers one of its questions becomes the
-owner, and the owner's number (the ownership revision, shown as `#1`, `#2`, …) goes up by one on
-every change.
+questions. An answer of a teammate waits until you approve it. If nobody owns a task, the first
+person whose answer reaches the agent becomes the owner, and the owner's number (the ownership
+revision, shown as `#1`, `#2`, …) goes up by one on every change.
 
 Example:
 
 1. `octo-teammate` and `octo-second` both have **Editor** access and both open `/team`.
 2. The agent on `PAN-12` asks "Apply the migration now?". Nobody owns `PAN-12`.
-3. `octo-teammate` picks **Yes** and presses **Send**. The answer reaches the agent, and
-   `octo-teammate` becomes the owner of `PAN-12` (`#1`).
+3. `octo-teammate` picks **Yes** and presses **Send**. The answer waits in your **To approve**
+   list, below the question. You approve it. The agent reads that `octo-teammate` answered, and
+   `octo-teammate` becomes the owner of `PAN-12` (`#1`). Until you approve, the question stays
+   open and nobody owns the task.
 4. A moment later `octo-second` answers the same question from a page that has not refreshed
    yet. It shows "This question was already answered or withdrawn." (code `decision-closed`).
-   Had both answers arrived at the same moment, the second would show "octo-teammate is
-   answering this question now." (`decision-busy`). When the agent asks its next question on
+   Had that answer waited in your list already, your approval would send nothing, and the entry
+   would say that the question was already answered. When the agent asks its next question on
    `PAN-12`, an answer from `octo-second` shows "octo-teammate owns this task now."
    (`owned-by-other`), and an answer sent from a queue that is out of date shows "This task
    changed hands. The queue was refreshed." (`stale-revision`).
@@ -591,8 +637,8 @@ through it.
 - If the host's machine stays away from the share service for more than 5 minutes, the
   room ends and the link stops working. Share again to get a new link, and everyone joins
   through the lobby.
-- A queue holds at most 20 prompts, at most 3 from one contributor, each up to 8,000
-  characters.
+- At most 5 prompts of one guest wait for your approval. The queue of the conversation holds at
+  most 20 prompts, each up to 8,000 characters.
 
 ## Get help
 
