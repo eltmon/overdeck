@@ -12,18 +12,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { TAB_PATHS } from '../src/App/routes.js';
 import { runAxe } from './fixtures/axe.js';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { installPainter, lowContrast } from './fixtures/paint.js';
 import { newPhone, open as openPhone, servePhoneScreens, stopPhoneScreens } from './fixtures/phone-screens.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
-import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
-import { setLook, SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage, type ThemePage } from './fixtures/theme-pages.js';
+import { SEEDS, TABS } from './fixtures/tab-pages.js';
+import { setLook, SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage } from './fixtures/theme-pages.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = resolve(HERE, '../test-results/pan-7927');
-const DESKTOP = { width: 1280, height: 900 };
+const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../test-results/pan-7927');
 const LOOKS = DESIGN_LANGUAGE_IDS.flatMap((theme) => [{ theme, dark: false }, { theme, dark: true }]);
 const INTERACTIVE = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"]), [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="link"]';
 type Surface = 'desktop' | 'phone view' | 'phone app';
@@ -375,63 +371,6 @@ async function measureAll(page: Page, target: Target, size: { width: number; hei
   // Last: a key may open something.
   await keyboard(page, target);
 }
-
-const json = (page: Page, path: string | RegExp, body: unknown) => page.route(path, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: body }) : route.fallback()));
-const AT = '2026-12-23T12:00:00.000Z';
-const ranked = (issueId: string, rank: number) => ({
-  issueId, title: `Keep the page readable (${issueId})`, rank, place: rank, line: rank, wait: null, frees: [], blockers: [], heldZones: [], size: 'M', importance: 'medium', score: 90 - rank, condition: 'ok',
-  dependsOn: [], effectiveZones: [], suggestedZones: [], why: 'Other pages wait for this one.', gate: 'auto', planning: 'planned', isEpic: false, inPipeline: false, hasPrd: false, ready: true,
-  state: { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, epic: false, gate: 'auto' },
-});
-const BOOK = {
-  id: 'book-active', name: 'December intake', status: 'ready', phase: 'active', queuePosition: 1, finished: false, settings: { laneAConcurrency: 2, posture: 'open' }, createdAt: AT, updatedAt: AT,
-  items: [{ issue: 'PAN-301', lane: 'A', order: 1, prereqs: [], reVerify: false, addedAt: AT, addedBy: 'operator' }],
-  progress: { total: 1, landed: 0, drained: false, items: [{ issue: 'PAN-301', closed: false, parked: false, terminal: false }] }, validation: { blocks: [], warns: [] },
-};
-
-/** Short seeds after the specs of each page; the other paths open empty and are recorded with `seeded: false`. */
-const SEEDS: Record<string, (page: Page) => Promise<void>> = {
-  backlog: async (page) => {
-    await json(page, '**/api/backlog/sequence*', { nodes: [1, 2, 3, 4].map((n) => ranked(`PAN-730${n}`, n)), edges: [], zones: [], unranked: [], project: 'overdeck', autoPickupBacklog: false, slots: { inUse: 4, free: 1 } });
-    await json(page, '**/api/backlog/sequencer-status*', { running: false, total: 0, processed: 0, startedAt: null });
-    await json(page, '**/api/orders*', { books: [] });
-  },
-  flywheel: async (page) => {
-    await json(page, '**/api/flywheel/status', JSON.parse(readFileSync(join(HERE, 'fixtures/flywheel-board-status.json'), 'utf8')));
-    await json(page, /\/api\/orders(\?|$)/, { books: [BOOK] });
-    await json(page, '**/api/merge-train/config', { auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: true, batch_size: 3, batch_wait_minutes: 30 });
-    await json(page, '**/api/merge-train/board*', { masterEnabled: true, projects: [] });
-  },
-  orders: async (page) => {
-    await json(page, '**/api/registered-projects', [{ key: 'overdeck', name: 'Overdeck', path: '/home/dev/overdeck' }]);
-    await json(page, /\/api\/orders(\?|$)/, { books: [{ ...BOOK, project: 'overdeck', projectName: 'Overdeck' }], project: 'overdeck', projectName: 'Overdeck', reading: 0, failed: [] });
-  },
-  health: async (page) => {
-    await json(page, '**/api/health/agents', ['healthy', 'idle', 'waiting', 'warning', 'stalled'].map((status, n) => ({ id: `agent-pan-${n}`, status, reasons: [] })));
-    await json(page, '**/api/specialists/projects', []);
-  },
-};
-
-const TABS: ThemePage[] = Object.entries(TAB_PATHS).map(([tab, path]) => ({
-  id: `tab-${tab}`, viewport: DESKTOP, open: async (page, baseUrl) => {
-    await seedEmptySnapshot(page);
-    await page.addInitScript(() => {
-      localStorage.setItem('overdeck:ui-mode', 'advanced');
-      localStorage.setItem('overdeck:bots-hint-seen', '1');
-    });
-    await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
-    // Without this an experimental page sends the browser to Home.
-    await page.route('**/api/settings', async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
-      if (fetched) await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
-    });
-    await SEEDS[tab]?.(page);
-    await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('main, [role="main"], #root > *').first()).toBeVisible({ timeout: 30_000 });
-    await page.waitForTimeout(2_500);
-  },
-}));
 
 test.describe('desktop', () => {
   let dashboard: IsolatedDashboard;

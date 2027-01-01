@@ -5,6 +5,9 @@ Measured on 2027-01-01 on the development state after version 0.104.1, against W
 
 ## 1. Summary
 
+**Repaired since:** [PAN-8432](https://github.com/eltmon/overdeck/issues/8432) repaired A11Y-02, 03, 04, 13, 14 and 34, so 28 findings remain. The text below describes the day of the
+review.
+
 Overdeck does not meet WCAG 2.2 AA today. Most pages can be used with the keyboard alone, and zoom, the question
 dialog and error messages work well, but 34 findings remain. One of them stops a person completely: the keyboard
 cannot leave the terminal. The ten findings after it need a detour or the help of somebody else. Several
@@ -15,8 +18,8 @@ come from shared parts (colors, focus ring, message box, switch), so one repair 
 - **People who use only a keyboard:** the terminal keeps them (A11Y-01). In the issue window and the model list they
   walk through the page behind first (A11Y-06, A11Y-07). Moving an issue to another column has no keyboard way that
   was proved to work, and the order of an order book has none (A11Y-10).
-- **People who use a screen reader:** they do not hear that an answer came (A11Y-02), what command they approve
-  (A11Y-04), or anything in the terminal (A11Y-03). 44 controls in Settings have no name (A11Y-08).
+- **People who use a screen reader:** they did not hear that an answer came (A11Y-02), what command they approve
+  (A11Y-04), or anything in the terminal (A11Y-03); PAN-8432 repaired these three. 44 controls in Settings have no name (A11Y-08).
 - **People with low vision:** faint field borders, message times and focus rings (A11Y-05, A11Y-11, A11Y-16, A11Y-17).
 - **People who use forced colors:** the switches in Settings do not show whether they are on (A11Y-09).
 
@@ -49,9 +52,9 @@ phone app. Files are below `src/dashboard/frontend/src/`.
 | ID | What happens to whom | Surface and file | WCAG rule | Sev. | Gr. | Seen by | Ticket |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | A11Y-01 | Who uses only a keyboard cannot leave the terminal. Tab, Shift+Tab, Escape, F6 and Ctrl+Tab all stay in it, and so do the dashboard shortcuts that were tried (Ctrl+K, Ctrl+J, Ctrl+Alt+1). | Every terminal. `components/XTerminal.tsx` | 2.1.2 No Keyboard Trap | S1 | D | keyboard | [#8431](https://github.com/eltmon/overdeck/issues/8431) |
-| A11Y-02 | A blind person is not told that an answer came. They have to go back and search for it. | Conversation. `components/chat/MessagesTimeline.tsx` | 4.1.3 Status Messages | S2 | E | Orca | [#8432](https://github.com/eltmon/overdeck/issues/8432) |
-| A11Y-03 | A blind person hears nothing of the text in the terminal. For a conversation, its message view is the detour. | Every terminal. `components/XTerminal.tsx` | 1.1.1 Non-text Content | S2 | E | Orca | [#8432](https://github.com/eltmon/overdeck/issues/8432) |
-| A11Y-04 | A blind person hears "Permission needed" and the tool, but not the command. The buttons "Allow once" and "Deny" do not name it either, so they may approve something they did not hear. ([picture](pan-7927/permission.png)) | Conversation. `components/chat/ConversationPermissionCard.tsx`, `App/hooks/usePermissionNotifications.ts` | 4.1.3 Status Messages, 1.3.1 Info and Relationships | S2 | E | Orca, keyboard | [#8432](https://github.com/eltmon/overdeck/issues/8432) |
+| A11Y-02 | A blind person is not told that an answer came. They have to go back and search for it. | Conversation. `components/chat/MessagesTimeline.tsx` | 4.1.3 Status Messages | S2 | E | Orca | repaired by PAN-8432, [#8432](https://github.com/eltmon/overdeck/issues/8432) |
+| A11Y-03 | A blind person hears nothing of the text in the terminal. For a conversation, its message view is the detour. | Every terminal. `components/XTerminal.tsx` | 1.1.1 Non-text Content | S2 | E | Orca | repaired by PAN-8432, [#8432](https://github.com/eltmon/overdeck/issues/8432) |
+| A11Y-04 | A blind person hears "Permission needed" and the tool, but not the command. The buttons "Allow once" and "Deny" do not name it either, so they may approve something they did not hear. ([picture](pan-7927/permission.png)) | Conversation. `components/chat/ConversationPermissionCard.tsx`, `App/hooks/usePermissionNotifications.ts` | 4.1.3 Status Messages, 1.3.1 Info and Relationships | S2 | E | Orca, keyboard | repaired by PAN-8432, [#8432](https://github.com/eltmon/overdeck/issues/8432) |
 | A11Y-05 | In 14 of 16 looks the focus ring of "New" and of its arrow is nearly the color of the button (from 1.0:1, 3:1 is needed), so the focus seems lost. ([picture](pan-7927/focus-ring.png)) | 42 desktop pages. `components/frame/NewConversationButton.tsx` | 2.4.7 Focus Visible, 1.4.11 Non-text Contrast | S2 | C | keyboard, picture | [#8430](https://github.com/eltmon/overdeck/issues/8430) |
 | A11Y-06 | The model list opens, but the focus stays on its button. Escape does not close it, and Tab goes on in the page; the list stands at the end of the document. | Every message box. `components/chat/ModelPicker.tsx` | 2.4.3 Focus Order, 4.1.2 Name, Role, Value | S2 | D | keyboard | [#8431](https://github.com/eltmon/overdeck/issues/8431) |
 | A11Y-07 | The issue window covers the page and says it is a dialog, but the focus stays on the page behind it. Tab walks through what is covered (189 stops in all), and a screen reader is not told that it opened. ([picture](pan-7927/issue-window.png)) | Issue window. `components/drawer/IssueDrawer.tsx` | 2.4.3 Focus Order, 2.4.11 Focus Not Obscured | S2 | D | keyboard, picture | [#8431](https://github.com/eltmon/overdeck/issues/8431) |
@@ -60,8 +63,8 @@ phone app. Files are below `src/dashboard/frontend/src/`.
 | A11Y-10 | The status of an issue on the board, and the place of an issue in an order book, change only by dragging. The board has a keyboard sensor that was not proved to work; the order book has none. | Board, Order books. `components/KanbanBoard.tsx`, `components/orders/BookIssueList.tsx` | 2.5.7 Dragging Movements, 2.1.1 Keyboard | S2 | D | code | [#8431](https://github.com/eltmon/overdeck/issues/8431) |
 | A11Y-11 | Nothing shows where the focus is. On the Context page a style asks for a ring in a form the browser rejects, `hsl(var(--ring))`, and removes the browser's own ring. ([picture](pan-7927/context-no-ring.png): "Edit source" has the focus) | `/context`: `components/context/ContextPage.css`. A field at the foot of an issue that can merge: `components/issue-detail/IssueDrawerDetails.tsx` | 2.4.7 Focus Visible | S2 | C | keyboard, picture | [#8430](https://github.com/eltmon/overdeck/issues/8430) |
 | A11Y-12 | The message box has no name. A screen reader reads the grey hint, which changes from page to page. | Home, conversation, issue, phone. `components/chat/ComposerPromptEditor.tsx` | 4.1.2 Name, Role, Value | S3 | A | axe, Orca | [#8428](https://github.com/eltmon/overdeck/issues/8428) |
-| A11Y-13 | After Enter nothing says that the message was sent. | Conversation. `components/chat/` | 4.1.3 Status Messages | S3 | E | Orca | [#8432](https://github.com/eltmon/overdeck/issues/8432) |
-| A11Y-14 | Nobody can jump to a conversation or a message by heading: its title and messages are none. Eleven pages have no main heading. | Conversation, Project home, `/health`, `/agents`, `/god-view` and others | 1.3.1 Info and Relationships, 2.4.6 Headings and Labels | S3 | E | Orca, axe | [#8432](https://github.com/eltmon/overdeck/issues/8432) |
+| A11Y-13 | After Enter nothing says that the message was sent. | Conversation. `components/chat/` | 4.1.3 Status Messages | S3 | E | Orca | repaired by PAN-8432, [#8432](https://github.com/eltmon/overdeck/issues/8432) |
+| A11Y-14 | Nobody can jump to a conversation or a message by heading: its title and messages are none. Eleven pages have no main heading. | Conversation, Project home, `/health`, `/agents`, `/god-view` and others | 1.3.1 Info and Relationships, 2.4.6 Headings and Labels | S3 | E | Orca, axe | repaired by PAN-8432, [#8432](https://github.com/eltmon/overdeck/issues/8432) |
 | A11Y-15 | In the list a screen reader reads about 50 words for each conversation, with the names of five buttons; the title comes three times. | Conversation list. `components/CommandDeck/ConversationRow.tsx` | 4.1.2 Name, Role, Value | S3 | A | Orca | [#8428](https://github.com/eltmon/overdeck/issues/8428) |
 | A11Y-16 | The time under each message is hardly to be seen: 1.4:1 at 10 px, 4.5:1 is needed. axe did not report it. ([picture](pan-7927/permission.png)) | Conversation. `.messageTimestamp` in `components/CommandDeck/styles/command-deck.module.css` | 1.4.3 Contrast (Minimum) | S3 | C | picture | [#8430](https://github.com/eltmon/overdeck/issues/8430) |
 | A11Y-17 | The border of nearly every field, list and text box is fainter than 3:1, in all looks. Half of them are below 1.5:1. | All three surfaces. `--input`, `--border` in `index.css`, `themes/*.css` | 1.4.11 Non-text Contrast | S3 | C | measured | [#8430](https://github.com/eltmon/overdeck/issues/8430) |
@@ -81,7 +84,7 @@ phone app. Files are below `src/dashboard/frontend/src/`.
 | A11Y-31 | The message box is 36 px high; the issue asks for 44 px on a phone. WCAG asks for 24 px, so this is no breach of AA. | `/m?conversation=…` | 2.5.5 Target Size (Enhanced, AAA) | S4 | H | measured | [#8435](https://github.com/eltmon/overdeck/issues/8435) |
 | A11Y-32 | At 400 percent an open Activity feed covers the whole page until it is closed. ([picture](pan-7927/zoom-400.png)) | Every desktop page | 1.4.10 Reflow | S4 | F | picture | [#8433](https://github.com/eltmon/overdeck/issues/8433) |
 | A11Y-33 | Roles that do not fit: a tab list with a menu button in it, a table head without a table, two buttons without a name in an issue, `aria-expanded` on a text field, a definition list with other content. | `components/Stage/PaneBar.tsx`, issue table, `components/workspace/new/SmartWorkspaceField.tsx`, `ship-progress-facts`, `/god-view` | 4.1.2 Name, Role, Value; 1.3.1 Info and Relationships | S4 | B | axe, lint | [#8429](https://github.com/eltmon/overdeck/issues/8429) |
-| A11Y-34 | Settings, Bots, Knowledge and Order books have two main areas, the top bar belongs to no area, and eight pages skip a heading level. | Every desktop page | 1.3.1 Info and Relationships (best practice) | S4 | E | axe | [#8432](https://github.com/eltmon/overdeck/issues/8432) |
+| A11Y-34 | Settings, Bots, Knowledge and Order books have two main areas, the top bar belongs to no area, and eight pages skip a heading level. | Every desktop page | 1.3.1 Info and Relationships (best practice) | S4 | E | axe | repaired by PAN-8432, [#8432](https://github.com/eltmon/overdeck/issues/8432) |
 
 ### Every rule that axe or lint reported
 

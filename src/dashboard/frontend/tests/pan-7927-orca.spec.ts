@@ -4,8 +4,9 @@
  *
  * `scripts/a11y-orca.sh` starts Orca without sound on a virtual screen and runs this spec in it. The
  * keys go through the X server (`xdotool`), because Orca never sees the ones Playwright sends. Each
- * step writes what Orca said to test-results/pan-7927/orca/journeys.json. The spec judges nothing:
- * it fails only when a page does not open or Orca is silent from start to end.
+ * step writes what Orca said to test-results/pan-7927/orca/journeys.json. The spec fails when a page does
+ * not open, when Orca is silent from start to end, and when a message of PAN-8432 is not spoken: that a
+ * message was sent, the answer, the command of a permission prompt and the text of the terminal.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -160,6 +161,9 @@ test.afterAll(async () => {
 async function onPage(browser: Browser, id: string, open: (page: Page, baseUrl: string) => Promise<void>, journey: (page: Page) => Promise<void>, point: [number, number] = [720, 880]): Promise<void> {
   await withLookPage(browser, dashboard.baseUrl, { id, viewport: VIEWPORT, open: (page, baseUrl) => open(page, baseUrl) }, 'light', async (page) => {
     await listen(page, id, 'page opens', () => page.mouse.click(...point));
+    // Orca may read the whole page aloud after it has loaded, and takes the letters meanwhile. Control stops that.
+    press('Control_L');
+    await quiet(page);
     await journey(page);
   });
 }
@@ -196,11 +200,12 @@ test('a conversation: send a message and hear the answer', async ({ browser }) =
     await listen(page, 'conversation', 'Shift+Tab, away from the message box', () => press('shift+Tab'));
     await listen(page, 'conversation', 'Tab, into the message box', () => press('Tab'));
     await listen(page, 'conversation', 'type a message', () => type('And the tea'));
-    await listen(page, 'conversation', 'Enter sends it', () => press('Return'));
-    await listen(page, 'conversation', 'the answer arrives', async () => {
+    const sent = await listen(page, 'conversation', 'Enter sends it', () => press('Return'), 'Message sent.');
+    const answer = await listen(page, 'conversation', 'the answer arrives', async () => {
       chat.say('a2', 'The tea is beside the kettle.');
       await expect(page.getByText('The tea is beside the kettle.').first()).toBeVisible();
     }, 'The tea is beside the kettle.');
+    expect([sent.result, answer.result]).toEqual(['spoken', 'spoken']);
   });
 });
 
@@ -210,13 +215,14 @@ test('a question and a permission prompt', async ({ browser }) => {
     signature: 'Bash command::x::1:Yes|2:No', answerable: true, agentLabel: 'Main agent', agentKey: 'main', toolName: 'Bash', header: 'Bash command', clipped: false, inputPreview: null,
     detailLines: ['rm old-list.txt'], reason: 'The command removes a file.', options: [{ choice: 'allow-once', label: 'Yes' }, { choice: 'deny', label: 'No' }], since: AT,
   } };
-  for (const [id, pending, words] of [['question', question, 'Which color has the door?'], ['permission', permission, 'Permission needed']] as const) {
+  for (const [id, pending, shown, words] of [['question', question, 'Which color has the door?', 'Which color has the door?'], ['permission', permission, 'Permission needed', 'rm old-list.txt']] as const) {
     const waiting: unknown[] = [];
     await onPage(browser, id, talk([ROW], waiting).open, async (page) => {
-      await listen(page, id, 'it arrives', async () => {
+      const arrives = await listen(page, id, 'it arrives', async () => {
         waiting.push(pending);
-        await page.getByText(words).first().waitFor({ timeout: 30_000 });
+        await page.getByText(shown).first().waitFor({ timeout: 30_000 });
       }, words);
+      expect(arrives.result).toBe('spoken');
       await pressEach(page, id, 'Tab', 6);
     });
   }
@@ -264,6 +270,14 @@ test('the terminal', async ({ browser }) => {
     await listen(page, 'terminal', 'the terminal gets the focus', () => page.locator('.xterm-helper-textarea').first().focus());
     await listen(page, 'terminal', 'Up', () => press('Up'));
     await listen(page, 'terminal', 'Tab', () => press('Tab'));
-    await listen(page, 'terminal', 'Shift+Tab', () => press('shift+Tab'));
+    const back = await listen(page, 'terminal', 'Shift+Tab', () => press('shift+Tab'));
+    expect(back.focus).toContain('Terminal input');
+    // The text stands in the page below the header, so the arrow keys of Orca's reading mode get there.
+    await listen(page, 'terminal', 'the view switch gets the focus', () => page.getByRole('group', { name: 'Conversation view' }).or(page.getByRole('tablist', { name: 'Conversation view' })).or(page.getByRole('radiogroup', { name: 'Conversation view' })).getByText('Terminal').focus());
+    // On the switch Orca gives the arrow keys to the page. The button after it turns the reading mode on.
+    await listen(page, 'terminal', 'Tab, to the button after the switch', () => press('Tab'));
+    const heard: string[] = [];
+    for (let i = 1; i <= 30 && !heard.some((words) => words.includes('All tests passed.')); i += 1) heard.push(...(await listen(page, 'terminal', `Down ${i}`, () => press('Down'))).heard);
+    expect(heard.join('\n')).toContain('All tests passed.');
   });
 });
