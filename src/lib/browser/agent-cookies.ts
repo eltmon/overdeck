@@ -5,11 +5,14 @@
  * A cookie belongs to the profile, not the tab (D-4), so set and delete change every tab of that
  * profile; D-3 keeps agents out of other profiles (cookies include HttpOnly sign-ins). `get` is a
  * read on the observe lane and answers page data (`untrusted: true`); set and delete claim the tab.
+ * The tab says nothing about whose cookies these are, so for an agent the address, the domain and each cookie are checked
+ * against the vendors with one writer (PAN-8213).
  */
 import type { BrowserCookie, BrowserCookiesInput, BrowserCookiesResult } from '@overdeck/contracts';
 
+import { ownedVendorError } from './agent-browser.js';
 import type { BrowserCaller } from './agent-caller.js';
-import { denyForeignData, type ObserveRuntime } from './agent-observe-runtime.js';
+import { denyForeignData, visibleTo, type ObserveRuntime } from './agent-observe-runtime.js';
 import { BrowserAgentError } from './agent-refs.js';
 import type { ServerTab } from './host-types.js';
 
@@ -22,6 +25,9 @@ const isHttpUrl = (url: string) => {
   }
 };
 
+/** The site of a cookie, whose domain can start with a dot. */
+const siteOf = (domain: string) => `https://${domain.trim().replace(/^\.+/, '')}/`;
+
 /** The URL cookies are read for: the given one, or the page's. */
 const cookieUrl = (tab: ServerTab, url: string | undefined) => {
   const resolved = url ?? tab.page.url();
@@ -29,13 +35,16 @@ const cookieUrl = (tab: ServerTab, url: string | undefined) => {
   return resolved;
 };
 
-const pageCookies = async (tab: ServerTab, url: string | undefined, filter: { readonly name?: string; readonly domain?: string; readonly path?: string }) =>
-  (await tab.page.context().cookies(cookieUrl(tab, url))).filter(
+const pageCookies = async (caller: BrowserCaller, tab: ServerTab, url: string | undefined, filter: { readonly name?: string; readonly domain?: string; readonly path?: string }) => {
+  const visible = visibleTo(caller);
+  return (await tab.page.context().cookies(cookieUrl(tab, url))).filter(
     (cookie) =>
+      visible(siteOf(cookie.domain)) &&
       (filter.name === undefined || cookie.name === filter.name) &&
       (filter.domain === undefined || cookie.domain === filter.domain) &&
       (filter.path === undefined || cookie.path === filter.path),
   ) as BrowserCookie[];
+};
 
 async function setCookie(tab: ServerTab, input: BrowserCookiesInput): Promise<void> {
   const where =
@@ -64,9 +73,12 @@ async function setCookie(tab: ServerTab, input: BrowserCookiesInput): Promise<vo
 export async function cookies(rt: Pick<ObserveRuntime, 'browser'>, caller: BrowserCaller, input: BrowserCookiesInput): Promise<BrowserCookiesResult> {
   const target = await rt.browser.resolveTarget(caller, input.tabId);
   denyForeignData(caller, target);
+  const named = [...(input.url === undefined ? [] : [input.url]), ...(input.domain === undefined ? [] : [siteOf(input.domain)])];
+  const owned = caller.kind === 'agent' ? named.map(ownedVendorError).find((error) => error !== null) : undefined;
+  if (owned) throw owned;
   if (input.action === 'get') {
     return rt.browser.runRead(target, async (tab) => ({
-      cookies: await pageCookies(tab, input.url, { ...(input.name === undefined ? {} : { name: input.name }) }),
+      cookies: await pageCookies(caller, tab, input.url, { ...(input.name === undefined ? {} : { name: input.name }) }),
       untrusted: true,
     }));
   }
@@ -75,7 +87,7 @@ export async function cookies(rt: Pick<ObserveRuntime, 'browser'>, caller: Brows
       await setCookie(tab, input);
       return { untrusted: true };
     }
-    const matches = await pageCookies(tab, input.url, {
+    const matches = await pageCookies(caller, tab, input.url, {
       name: input.name!,
       ...(input.domain === undefined ? {} : { domain: input.domain }),
       ...(input.path === undefined ? {} : { path: input.path }),

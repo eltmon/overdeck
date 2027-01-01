@@ -10,7 +10,8 @@
  *   registered as read-only stays, because the vendor itself refuses every write with it. A project without such a server
  *   gives its agents no access at all.
  * - The MCP servers of the user, for agents that work on their own (`--strict-mcp-config`).
- * - Variables with a credential of the vendor, by their name or by their value.
+ * - Variables with a credential of the vendor, by their name or by their value. `guardPane` takes them out of what Overdeck gives
+ *   a pane and out of what its terminal has. `launchAgentPane` asks it, which every launch and every relaunch goes through.
  * - Files on this computer with such a credential, for a sandboxed agent: sign-ins of command line tools, the secrets file
  *   of a project, `projects.yaml` when somebody wrote the key into it, and launch files of agents from before.
  *
@@ -28,6 +29,7 @@ import { getHarnessBehavior } from '@overdeck/contracts';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { GLOBAL_CONFIG_PATH } from '../config-yaml/defaults.js';
 import { loadConfigNoMigration } from '../config-yaml/load.js';
+import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { parseEnvFile } from '../env-loader.js';
 import { CLAUDE_OVERDECK_MCP_CONFIG_FILE } from '../mcp/overdeck-mcp-args.js';
 import { getOverdeckHome } from '../paths.js';
@@ -118,6 +120,12 @@ const CREDENTIAL_PATTERN = `${CREDENTIAL_WORDS.map((word) => `*${word}*`).join('
 
 const matches = (pattern: string, name: string): boolean => new RegExp(`^${pattern.replaceAll('*', '.*')}$`).test(name);
 
+export interface PaneStart {
+  readonly project: Readonly<Record<string, string>>;
+  readonly own: Readonly<Record<string, string>>;
+  readonly argv: readonly string[];
+}
+
 export class LaunchRestriction {
   constructor(
     readonly vendors: readonly string[],
@@ -129,7 +137,7 @@ export class LaunchRestriction {
 
   /** Whether an agent that is not the owner may have this server. */
   allows(name: string, server: ProjectMcpServer): boolean {
-    if (server.type === 'http') return accessOf({ name, url: server.url, headers: server.headers }, this.nowMs).kind !== 'write';
+    if (server.type === 'http') return accessOf({ name, url: server.url, headers: server.headers }, this.nowMs).kind !== 'write' && !this.holds(JSON.stringify(server));
     // Overdeck cannot see what a program does with its key, so there is no read-only one.
     const words = [name, server.command, ...server.args, ...Object.keys(server.env)];
     return !words.some((word) => vendorsNamedIn(word).some((vendor) => this.vendors.includes(vendor))) && !this.holds(JSON.stringify(server));
@@ -152,18 +160,30 @@ export class LaunchRestriction {
   }
 
   /**
-   * Lines for a launcher. They look at the variables when it runs, because a terminal has others than the dashboard.
-   * `known` adds names whose value gives them away.
+   * Commands for a shell. They look at the variables when it runs, because a terminal has others than the dashboard.
+   * `known` adds names whose value gives them away, and `keep` has the names that were looked at already.
    */
-  launcherLines(known: Readonly<Record<string, string | undefined>> = process.env): string[] {
+  shellCommands(known: Readonly<Record<string, string | undefined>> = process.env, keep: readonly string[] = []): string[] {
     const words = [...new Set(this.vendors.flatMap(vendorWords))].map(wordPattern).join('|');
-    const byValue = Object.entries(known).filter(([name, value]) => value !== undefined && VARIABLE.test(name) && !name.startsWith('OVERDECK_') && this.holds(value)).map(([name]) => name);
+    const byValue = Object.entries(known).filter(([name, value]) => value !== undefined && VARIABLE.test(name) && !name.startsWith('OVERDECK_') && !keep.includes(name) && this.holds(value)).map(([name]) => name);
     return [
       'shopt -s nocasematch',
-      `while IFS= read -r _od_name; do case "$_od_name" in OVERDECK_*) ;; *) case "_\${_od_name}_" in ${words}) case "_\${_od_name}_" in ${CREDENTIAL_PATTERN}) unset "$_od_name" ;; esac ;; esac ;; esac; done < <(compgen -e)`,
+      `while IFS= read -r _od_name; do case "$_od_name" in ${['OVERDECK_*', ...keep.filter((name) => VARIABLE.test(name))].join('|')}) ;; *) case "_\${_od_name}_" in ${words}) case "_\${_od_name}_" in ${CREDENTIAL_PATTERN}) unset "$_od_name" ;; esac ;; esac ;; esac; done < <(compgen -e)`,
       'shopt -u nocasematch; unset _od_name',
       ...byValue.map((name) => `unset ${name}`),
     ];
+  }
+
+  /**
+   * What a pane starts with. `project` has the secrets of the project, and `own` what Overdeck itself sets. The variable of a
+   * model key goes only when its value is a credential of an owned vendor, because the agent cannot think without it. The
+   * program runs in a shell that first drops what its terminal inherited.
+   */
+  guardPane({ project, own, argv }: PaneStart): { env: Record<string, string>; argv: string[] } {
+    const stays = ([name, value]: [string, string]): boolean => (Object.hasOwn(BLANKED_PROVIDER_ENV, name) ? !this.holds(value) : !this.isCredential(name, value));
+    const env = { ...this.withoutCredentials(project), ...Object.fromEntries(Object.entries(own).filter(stays)) };
+    const commands = this.shellCommands({ ...process.env, ...project, ...own }, Object.keys(env));
+    return { env, argv: ['bash', '-c', [...commands, 'exec "$@"'].join('; '), 'overdeck-launch', ...argv] };
   }
 
   /** Whether a tool of this name, as Claude Code writes it, belongs to a server that can write there. */
@@ -171,7 +191,7 @@ export class LaunchRestriction {
     const name = /^mcp__(.+?)__/.exec(toolName)?.[1];
     if (name === undefined) return false;
     const servers = this.connected.filter((server) => server.name === name);
-    if (servers.length > 0) return servers.some((server) => accessOf(server, this.nowMs).kind === 'write');
+    if (servers.length > 0) return servers.some((server) => accessOf(server, this.nowMs).kind === 'write' || this.holds(JSON.stringify(server)));
     return vendorsNamedIn(name).some((vendor) => this.vendors.includes(vendor));
   }
 
@@ -226,6 +246,11 @@ export async function restrictOwner(nowMs: number = Date.now()): Promise<LaunchR
   const connected = await everyServer();
   const values = connected.filter((server) => accessOf(server, nowMs).kind === 'write').flatMap(credentialsOfServer);
   return new LaunchRestriction(vendors, [...new Set(values)].filter((value) => value.length >= VALUE_MIN), connected, nowMs);
+}
+
+/** What a pane starts with: everything while no vendor has an owner. Throws when nobody can say what has to go, so that the pane does not start. */
+export async function guardPane(start: PaneStart): Promise<{ env: Record<string, string>; argv: readonly string[] }> {
+  return (await restrictOwner())?.guardPane(start) ?? { env: { ...start.project, ...start.own }, argv: start.argv };
 }
 
 /** Refuses a worker that could read the files of this computer while a vendor has an owner. `harness` left out: it is not chosen yet. */

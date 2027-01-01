@@ -26,7 +26,7 @@ import type { VendorAccess, VendorOwnerParty, VendorOwnership, VendorOwnerState 
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { findSecretMatches } from '../secret-redaction.js';
-import { canonicalVendor, credentialDigest, vendorLabel } from './owner-vendors.js';
+import { canonicalVendor, credentialDigests, vendorLabel } from './owner-vendors.js';
 import type { TagEditor, TargetCandidate } from './tags-catalog.js';
 
 /** After this a write that nobody ended counts as over. */
@@ -106,8 +106,8 @@ function database(): SqliteDatabase {
   return db;
 }
 
-const digestOf = (db: SqliteDatabase, server: Pick<AccountCredential, 'url' | 'headers'>): string | null =>
-  credentialDigest(server, db.prepare('SELECT salt FROM vendor_credential_salt WHERE id = 1').get<{ salt: string }>()!.salt);
+const digestsOf = (db: SqliteDatabase, server: Pick<AccountCredential, 'url' | 'headers'>): ReturnType<typeof credentialDigests> =>
+  credentialDigests(server, db.prepare('SELECT salt FROM vendor_credential_salt WHERE id = 1').get<{ salt: string }>()!.salt);
 
 function note(db: SqliteDatabase, row: Pick<OwnerRow, 'vendor' | 'account' | 'revision'>, event: 'assigned' | 'transfer' | 'release' | 'active' | 'released', ownerId: string | null, author: string, nowMs: number): void {
   db.prepare('INSERT INTO vendor_owner_history (at, vendor, account, revision, event, owner_id, author) VALUES (?, ?, ?, ?, ?, ?, ?)').run(nowMs, row.vendor, row.account, row.revision, event, ownerId, author);
@@ -186,7 +186,7 @@ function keep(db: SqliteDatabase, { vendor, account }: { vendor: string; account
   db.prepare('DELETE FROM vendor_credentials WHERE vendor = ? AND account = ?').run(vendor, account);
   const access = new Map<string, VendorAccess>();
   for (const credential of credentials) {
-    const digest = digestOf(db, credential);
+    const digest = digestsOf(db, credential).all;
     if (digest === null) throw new OwnerError('invalid-credential', 'This server has no key, so it belongs to no account.');
     if ((access.get(digest) ?? credential.access) !== credential.access) throw new OwnerError('invalid-credential', 'This is one key twice. It can write, so it is no read-only key.');
     access.set(digest, credential.access);
@@ -287,11 +287,16 @@ export function writeTags(nowMs: number = Date.now()): ReadonlyMap<string, reado
   return tags;
 }
 
-/** The account that a connected server signs in to, and what its key can do there. Null for a key that no account has. */
+/**
+ * The account that a connected server signs in to, and what its key can do there. Null for a key that no account has. A key
+ * that can write counts also beside another one, as a proxy sends them. One that can only read does not: the other may write.
+ */
 export function accountOfServer(server: Pick<AccountCredential, 'url' | 'headers'>, nowMs: number = Date.now()): { vendor: string; account: string; access: VendorAccess } | null {
   const db = settled(nowMs);
-  const digest = digestOf(db, server);
-  return (digest !== null && db.prepare('SELECT vendor, account, access FROM vendor_credentials WHERE digest = ?').get<{ vendor: string; account: string; access: VendorAccess }>(digest)) || null;
+  const { all, each } = digestsOf(db, server);
+  const find = db.prepare('SELECT vendor, account, access FROM vendor_credentials WHERE digest = ?');
+  const accountFor = (digest: string) => find.get<{ vendor: string; account: string; access: VendorAccess }>(digest);
+  return (all !== null && accountFor(all)) || each.map(accountFor).find((found) => found?.access === 'write') || null;
 }
 
 /** What `ownerId` can start writes with at an account, or why it cannot. */
@@ -323,6 +328,12 @@ export function endWrite(id: string, nowMs: number = Date.now()): void {
   const db = database();
   db.prepare('DELETE FROM vendor_writes WHERE id = ?').run(id);
   settle(db, nowMs);
+}
+
+/** Whether an address is one of a vendor that has an owner. Reads the owners once, for many addresses. */
+export function ownedSites(nowMs: number = Date.now()): (address: string) => boolean {
+  const owned = new Set(listOwnerships(nowMs).map(({ vendor }) => vendor));
+  return (address) => owned.size > 0 && owned.has(canonicalVendor(address) ?? '');
 }
 
 /**

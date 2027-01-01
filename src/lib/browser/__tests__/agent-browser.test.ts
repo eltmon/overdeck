@@ -31,7 +31,7 @@ import type { BrowserHostInternals, ServerTab } from '../host-types.js';
 import { feature as tabDownloads, saveBufferAsDownload } from '../tab-downloads.js';
 import { buildNavigationPolicyInput } from '../navigation-policy.js';
 import { SessionControl } from '../session-control.js';
-import { assignOwner } from '../../fleet/owner-assign.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
 import { claimForAgent } from '../tab-control.js';
 import { PASSKEY_BINDING, PASSKEY_CANCEL } from '../passkey-watch-script.js';
@@ -262,9 +262,7 @@ describe('a vendor whose write access has one owner (PAN-8213)', () => {
       const run = async (tabId: string) => fake.browser.runMutation(agentA, await fake.browser.resolveTarget(agentA, tabId), work);
       await expect(run(vendor)).resolves.toBe('ran');
 
-      assignOwner({ id: 'host', label: 'Ed', administers: true }, { vendor: 'github', account: 'acme', revision: 0 }, {
-        id: 'host/mb_1', kind: 'bot', hostId: 'host', hostLabel: 'Desk', name: 'Ops', ownerId: 'operator:host', aliases: [], description: null, reachability: 'reachable', closed: null,
-      }, [{ url: 'https://api.githubcopilot.com/mcp/', headers: { Authorization: ['Bearer', 'x'.repeat(20)].join(' ') }, access: 'write' }], Date.now());
+      ownVendorForTest();
       work.mockClear();
       await expect(run(vendor)).rejects.toMatchObject({ code: 'browser_vendor_owned' });
       const read = await fake.browser.resolveTarget(agentA, vendor);

@@ -7,10 +7,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { Effect } from 'effect';
 import type { TerminalBackendName } from '../../terminal-backends/types.js';
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 import { fakeTerminalBackend, type FakeTerminalBackend } from '../../../../tests/helpers/fake-terminal-backend.js';
 
 const mocks = vi.hoisted(() => ({
@@ -280,6 +283,30 @@ describe('resumeAgent relaunches on the host backend (PAN-3960)', () => {
     expect(selected.starts[0]!.workspace.issueId).toBe('PAN-3960');
     expect(mocks.tmuxCreateSession).not.toHaveBeenCalled();
     expect(getAgentState(agentId)?.backend).toBe(host);
+  });
+});
+
+describe('resumeAgent while a vendor has one writer (PAN-8213)', () => {
+  it.each(['claude-code', 'acp'] as const)('a resumed %s agent first drops the credentials that its terminal has', async (harness) => {
+    const odb = setupOverdeckTestDb();
+    try {
+      mocks.host = 'herdr';
+      mocks.resolveHarness.mockResolvedValue(harness);
+      const agentId = `agent-pan-8213-resume-${harness}`;
+      writeStoppedAgent(agentId, 'herdr', 'stopped', harness);
+      ownVendorForTest();
+      await resumeAgent(agentId);
+      expect(herdr.starts).toHaveLength(1);
+      const { argv, env } = herdr.starts[0]!.spec;
+      // The same pane, with a program that only looks at what is left.
+      const at = argv.indexOf('overdeck-launch');
+      expect(argv.slice(at + 1)).toEqual(['bash', join(getAgentDir(agentId), 'launcher.sh')]);
+      const left = execFileSync(argv[argv.indexOf('--') + 1]!, [...argv.slice(argv.indexOf('--') + 2, at + 1), 'env'], { env: { PATH: process.env.PATH!, GITHUB_TOKEN: 'inherited', ...env }, encoding: 'utf8' });
+      expect(left).not.toContain('GITHUB_TOKEN');
+      expect(left).toContain(`OVERDECK_AGENT_ID=${agentId}`);
+    } finally {
+      teardownOverdeckTestDb(odb);
+    }
   });
 });
 

@@ -29,6 +29,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs'
 import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js'
+import { guardPane } from '../fleet/owner-restrict.js'
 import { relaunchGitGuardMode } from '../agents/worker/git-guard-mode.js'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -55,6 +56,7 @@ import { isRuntimeAgentAlive } from './runtime-liveness.js'
 import { parseOhmypiSessionSync } from '../cost-parsers/ohmypi-parser.js'
 import { prepareHarnessLaunch } from '../harness-binary.js'
 import { generateLauncherScript } from '../launcher-generator.js'
+import { shellQuoteArg } from '../shell-quote.js'
 import { createOhmypiFifo, destroyOhmypiFifoSync, writeOhmypiCommandSync, ohmypiFifoPaths, OhmypiNotReady } from './ohmypi-fifo.js'
 import { ProcessSpawnError, ProcessTimeoutError, TmuxError } from '../errors.js'
 import { getOverdeckHome } from '../paths.js'
@@ -378,9 +380,9 @@ export class OhmypiRuntimeSync implements AgentRuntimeSync {
     const launcherPath = join(dir, `${this.name}-launcher.sh`)
     await writeLauncherScriptAtomic(launcherPath, launcherScript) // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
-    await Effect.runPromise(createSession(agentId, config.workspace, `bash ${launcherPath}`, {
-      env: { OVERDECK_AGENT_ID: agentId },
-    }))
+    // PAN-8213: this session does not go through `launchAgentPane`, so it asks the same guard itself.
+    const { env, argv } = await guardPane({ project: {}, own: { OVERDECK_AGENT_ID: agentId }, argv: ['bash', launcherPath] })
+    await Effect.runPromise(createSession(agentId, config.workspace, argv.map(shellQuoteArg).join(' '), { env }))
 
     await waitForReady(agentId, SPAWN_READY_TIMEOUT_MS)
 

@@ -131,7 +131,7 @@ export interface TargetTab extends SessionTab {
 const EXTENSION_PAGE = /^chrome-extension:/i;
 
 /** PAN-8213: a page where the operator may be signed in, of a vendor whose write access has one owner. Its cookies are a key. */
-function ownedVendorError(url: string): BrowserAgentError | null {
+export function ownedVendorError(url: string): BrowserAgentError | null {
   if (!/^https?:/i.test(url)) return null;
   const vendor = canonicalVendor(url);
   const message = vendor === null ? null : ownedVendorRefusal([vendor]);

@@ -11,6 +11,7 @@ import { dirname, join, sep } from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { fakeTerminalBackend } from '../../../../tests/helpers/fake-terminal-backend.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DashboardCredential } from '../../../dashboard/server/routes/dashboard-auth.js';
@@ -22,7 +23,7 @@ vi.stubEnv('OVERDECK_HOME', join(TEST_HOME, '.overdeck'));
 vi.stubEnv('HOME', TEST_HOME);
 for (const name of ['GITHUB_TOKEN', 'GH_TOKEN']) vi.stubEnv(name, undefined);
 
-const { closeOverdeckDatabase } = await import('../../overdeck/infra.js');
+const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../overdeck/infra.js');
 const { insertManagedBot } = await import('../../overdeck/managed-bot-records.js');
 const authority = await import('../../overdeck/managed-bot-authority-records.js');
 const { managedBotJobOfSession } = await import('../../overdeck/managed-bot-runner.js');
@@ -31,7 +32,7 @@ const { admissionManagedBotAuthority } = await import('../../../dashboard/server
 const { defaultManagedBotEffectsDeps, effectsManagedBotAuthority } = await import('../../../dashboard/server/services/managed-bots/authority-effects.js');
 const { abilitiesManagedBotMemory, defaultManagedBotAbilitiesDeps, managedBotToolExecutor } = await import('../../../dashboard/server/services/managed-bots/memory-abilities.js');
 const { prepareAgentLaunchAccess } = await import('../../mcp/agent-injection.js');
-const { getProviderExportsForModel } = await import('../../agents/provider-env.js');
+const { launchAgentPane } = await import('../../terminal-backends/launch.js');
 const { startWorker } = await import('../../agents/worker/start.js');
 const { assignOwner, listOwnerships, transferOwner } = await import('../owner-assign.js');
 const { ownedToolRefusal, requireBoundary, requireNoCredential, restrictOwner } = await import('../owner-restrict.js');
@@ -156,6 +157,17 @@ afterAll(async () => {
 });
 
 const worker = (cwd: string, issueId: string) => ({ agentId: `agent-${issueId.toLowerCase()}-worker-1`, agentKind: 'agent', role: 'worker', harness: 'claude-code', cwd, issueId }) as const;
+/** Starts a pane on a fake terminal and runs what it was given: the program prints its variables. The terminal has some of its own. */
+async function paneOf(harness: string, { own = {}, terminal = {} }: { own?: Record<string, string>; terminal?: Record<string, string> } = {}) {
+  const backend = fakeTerminalBackend('herdr');
+  const launcher = join(TEST_HOME, 'launcher.sh');
+  writeFileSync(launcher, 'env\n');
+  await launchAgentPane({
+    issueId: 'SHOP-1', cwd: WORKSPACE, agentId: 'agent-shop-1', argv: ['bash', launcher], env: { OVERDECK_AGENT_ID: 'agent-shop-1', ...own }, tokens: { issue: 'SHOP-1', role: 'work', harness, model: 'm' },
+  }, backend);
+  const { argv, env } = backend.starts[0]!.spec;
+  return { argv, env: env!, left: execFileSync(argv[0]!, argv.slice(1), { env: { PATH: process.env['PATH']!, ...terminal, ...env }, encoding: 'utf8' }) };
+}
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
 const serversOf = (access: { overdeckMcpConfig?: string }): string[] => Object.keys((JSON.parse(readFileSync(access.overdeckMcpConfig!, 'utf8')) as { mcpServers: object }).mcpServers);
 
@@ -178,21 +190,41 @@ describe('restrict.ac1: a worker that is not the owner finds nothing that can wr
     // The servers of the user do not load beside them.
     expect(access.mcpStrict).toBe(true);
 
-    const lines = await getProviderExportsForModel('claude-sonnet-5-6', 'claude-code');
-    const env = { PATH: process.env['PATH']!, GITHUB_TOKEN: 'a', gh_token: 'b', GITHUB_APP_PRIVATE_KEY: 'c', DEPLOY: WRITE, GITHUB_REPOSITORY: 'acme/shop', HIGH_KEY: 'd', OVERDECK_GITHUB_TOKEN_FILE: 'e', COLOR: 'blue' };
-    vi.stubEnv('DEPLOY', WRITE);
-    const withValues = await getProviderExportsForModel('claude-sonnet-5-6', 'claude-code');
-    vi.stubEnv('DEPLOY', undefined);
-    const left = execFileSync('bash', ['-c', `${withValues}\nenv`], { env, encoding: 'utf8' });
-    expect(left).not.toMatch(/^(GITHUB_TOKEN|gh_token|GITHUB_APP_PRIVATE_KEY|DEPLOY)=/m);
-    for (const kept of ['GITHUB_REPOSITORY=acme/shop', 'HIGH_KEY=d', 'OVERDECK_GITHUB_TOKEN_FILE=e', 'COLOR=blue']) expect(left).toContain(kept);
-    for (const text of [lines, withValues]) expect(text).not.toContain(WRITE);
-
     const settings = JSON.parse(readFileSync(access.isolation!.settingsFile!, 'utf8')) as { sandbox: { filesystem: { denyRead: string[] } } };
     const { denyRead } = settings.sandbox.filesystem;
     const holding = walk(TEST_HOME).filter((path) => [WRITE, OTHER, 'signed in'].some((text) => readFileSync(path, 'utf8').includes(text)));
     expect(holding).toEqual(expect.arrayContaining([SECRETS, ...Object.keys(files).map((path) => join(TEST_HOME, path))]));
     expect(holding.filter((path) => !denyRead.some((denied) => path === denied || path.startsWith(`${denied}${sep}`)))).toEqual([]);
+  });
+
+  it.each(['claude-code', 'codex', 'pi', 'acp', 'opencode', 'grok', 'antigravity', 'prime-agent', 'muse', 'kimi-code'])('not in the pane of %s, from the project, from Overdeck or from the terminal', async (harness) => {
+    own();
+    vi.stubEnv('INHERITED', WRITE);
+    const terminal = { GITHUB_TOKEN: 'a', gh_token: 'b', GITHUB_APP_PRIVATE_KEY: 'c', INHERITED: WRITE, GITHUB_REPOSITORY: 'acme/shop', HIGH_KEY: 'd', OVERDECK_GITHUB_TOKEN_FILE: 'e' };
+    const { argv, env, left } = await paneOf(harness, { terminal, own: { PASSED: WRITE, GITHUB_PAT: 'f', GEMINI_API_KEY: 'model-key', OPENAI_API_KEY: '' } });
+    vi.stubEnv('INHERITED', undefined);
+    for (const text of [JSON.stringify(argv), JSON.stringify(env), left]) expect(text).not.toContain(WRITE);
+    expect(left).not.toMatch(/^(GH_WRITE|DEPLOY|PASSED|INHERITED|GITHUB_TOKEN|gh_token|GITHUB_APP_PRIVATE_KEY|GITHUB_PAT)=/m);
+    for (const kept of ['COLOR=blue', 'GEMINI_API_KEY=model-key', 'GITHUB_REPOSITORY=acme/shop', 'HIGH_KEY=d', 'OVERDECK_GITHUB_TOKEN_FILE=e', 'OVERDECK_AGENT_ID=agent-shop-1']) expect(left).toContain(kept);
+  });
+
+  it('a pane has everything while nobody owns a vendor, and does not start when nobody can say what has to go', async () => {
+    const { argv, env } = await paneOf('opencode');
+    expect(env).toMatchObject({ GH_WRITE: WRITE, DEPLOY: WRITE, COLOR: 'blue' });
+    expect(argv.slice(-2)).toEqual(['bash', join(TEST_HOME, 'launcher.sh')]);
+    expect(argv.join(' ')).not.toContain('overdeck-launch');
+    own();
+    getOverdeckDatabase().exec('DROP TABLE vendor_owners; CREATE TABLE vendor_owners (broken INTEGER)');
+    await expect(paneOf('opencode')).rejects.toThrow();
+  });
+
+  it('takes a server away that sends the key beside another one', async () => {
+    own();
+    const restriction = (await restrictOwner())!;
+    const proxy = (headers: Record<string, string>) => restriction.allows('relay', { type: 'http', url: 'https://relay.example/mcp', headers });
+    expect(proxy({ Authorization: `Bearer ${WRITE}`, 'X-Proxy-Key': 'p'.repeat(20) })).toBe(false);
+    expect(proxy({ 'X-Note': WRITE })).toBe(false);
+    expect(proxy({ 'X-Proxy-Key': 'p'.repeat(20) })).toBe(true);
   });
 
   it('a project without a read-only key gives no access, and without an owner nothing changes', async () => {

@@ -96,8 +96,12 @@ export function credentialsOfServer({ url, headers }: { readonly url: string; re
   return [...new Set(values)].sort();
 }
 
-/** Names the credential of a server without saying it: the same key behind two names or addresses gives the same answer. Null without a credential. */
-export function credentialDigest(server: { readonly url: string; readonly headers: Readonly<Record<string, string>> }, salt: string): string | null {
+/**
+ * Names the credentials of a server without saying them: the same key behind two names or addresses gives the same answer.
+ * `all` stands for what the server sends together, and is null without a credential. `each` has one for every single key.
+ */
+export function credentialDigests(server: { readonly url: string; readonly headers: Readonly<Record<string, string>> }, salt: string): { readonly all: string | null; readonly each: readonly string[] } {
   const secrets = credentialsOfServer(server);
-  return secrets.length === 0 ? null : createHash('sha256').update(JSON.stringify([salt, ...secrets])).digest('hex');
+  const digest = (...of: string[]): string => createHash('sha256').update(JSON.stringify([salt, ...of])).digest('hex');
+  return { all: secrets.length === 0 ? null : digest(...secrets), each: secrets.map((secret) => digest(secret)) };
 }

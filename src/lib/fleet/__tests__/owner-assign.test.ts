@@ -21,7 +21,7 @@ import { requiredScopeFor } from '../../../dashboard/server/route-scopes.js';
 import { buildTargetDirectory } from '../../../dashboard/server/services/agent-directory-targets.js';
 import type { A2aAgent } from '../client-transport.js';
 import { accountOfServer, endWrite, listOwnerships, startWrite, writeGrantFor, WRITE_MAX_MS, writeTags } from '../owner-assign.js';
-import { canonicalVendor, credentialDigest, vendorsNamedIn, vendorsOfServer } from '../owner-vendors.js';
+import { canonicalVendor, credentialDigests, vendorsNamedIn, vendorsOfServer } from '../owner-vendors.js';
 import type { LoadedPolicy } from '../policy-load.js';
 import { policyTable } from '../policy-table.js';
 import { catalogDatabase, parseTags } from '../tags-catalog.js';
@@ -255,7 +255,7 @@ describe('the names of a vendor', () => {
   });
 
   it('knows one key behind two schemes, and another key as another one', () => {
-    const digest = (headers: Record<string, string>, url = 'https://a.example/mcp') => credentialDigest({ url, headers }, 'salt');
+    const digest = (headers: Record<string, string>, url = 'https://a.example/mcp') => credentialDigests({ url, headers }, 'salt').all;
     expect(digest({ Authorization: 'Bearer k1' })).toBe(digest({ 'x-api-key': 'k1' }, 'https://b.example/'));
     expect(digest({ Authorization: 'Bearer k1' })).not.toBe(digest({ Authorization: 'Bearer k2' }));
     expect(digest({ Accept: 'text/plain' })).toBeNull();

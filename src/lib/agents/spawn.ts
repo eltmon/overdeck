@@ -51,7 +51,7 @@ import { clearReadySignal } from './identity.js';
 import { spawnEffortFields } from './relaunch-effort.js';
 import { pickLaunchEffort, type LaunchEffort } from './launch-effort.js';
 import { deliverAgentMessage, deliverInitialPromptWithRetry } from './delivery.js';
-import { determineModel, getProviderEnvForModel, getProviderExportsForModel, vendorUnsetLines } from './provider-env.js';
+import { determineModel, getProviderEnvForModel, getProviderExportsForModel } from './provider-env.js';
 import {
   claudeSystemPromptFiles,
   getAcpLauncherFields,
@@ -397,8 +397,7 @@ async function spawnRunWithoutConsentClaim(
   // PAN-1557: interactive convoy wiring is already present in the initial
   // AgentState saved before launch, so the Stop-hook can always deliver
   // REVIEWER_READY even if a later running-state cache write is contended.
-  // ACP and Prime Agent have no provider exports, which carry the unset lines elsewhere.
-  const extraEnvExports = [harnessLaunch.pathExport, ...(isAcp || isPrime ? await vendorUnsetLines() : []), ...(options.extraEnvExports ?? [])];
+  const extraEnvExports = [harnessLaunch.pathExport, ...(options.extraEnvExports ?? [])];
   if (role === 'knowledge' && !extraEnvExports.includes('export PATH="$HOME/.overdeck/bin:$PATH"')) {
     extraEnvExports.push('export PATH="$HOME/.overdeck/bin:$PATH"');
   }

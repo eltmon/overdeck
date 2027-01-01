@@ -217,16 +217,16 @@ export function providerExportLine(key: string, value: string): string {
   return `export ${key}='${value.replace(/'/g, `'\\''`)}'`;
 }
 
-/** PAN-8213: launcher lines that drop the credentials of vendors with one writer. Before the exports: a model key set there stays. */
+/** PAN-8213: lines that drop the credentials of vendors with one writer, for a shell that `launchAgentPane` does not start. Before the exports of a model. */
 export async function vendorUnsetLines(): Promise<string[]> {
-  return (await restrictOwner())?.launcherLines() ?? [];
+  return (await restrictOwner())?.shellCommands() ?? [];
 }
 
 export async function getProviderExportsForModel(model: string, harness?: RuntimeName): Promise<string> {
   const envVars = await getProviderEnvForModel(model, harness);
   const gatewayEnv = isGatewayModel(model) ? (await launchGateway(model, harness ?? 'claude-code')).env : {};
   // PAN-8204: a gateway key of the dashboard's own environment reaches no agent that did not choose that gateway.
-  const unsetLines = [...PROVIDER_ENV_KEYS.map(key => `unset ${key}`), 'unset "${!GATEWAY_@}"', ...await vendorUnsetLines()];
+  const unsetLines = [...PROVIDER_ENV_KEYS.map(key => `unset ${key}`), 'unset "${!GATEWAY_@}"'];
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
   const exportLines = Object.entries({ ...envVars, ...gatewayEnv }).map(([k, v]) => providerExportLine(k, v));
   if (contextPolicy.maxContextTokens !== undefined) {
