@@ -27,7 +27,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
-import type { DelegationQueueTicket } from '@overdeck/contracts';
+import type { DelegationLimitChange, DelegationQueueTicket, TargetLoad } from '@overdeck/contracts';
 
 import type { AccessTokenKind } from '../access-tokens.js';
 import type { SqliteDatabase } from '../database/driver.js';
@@ -45,6 +45,7 @@ export const QUEUE_WAIT_MINUTES_DEFAULT = 15;
 export const QUEUE_WAIT_MINUTES_MAX = 24 * 60;
 /** How long a row that is over stays, for whoever asks how it ended. */
 const ENDED_KEPT_MS = 24 * 3_600_000;
+const HISTORY_MAX = 50;
 const MINUTE_MS = 60_000;
 
 export type QueueKind = 'local' | 'a2a';
@@ -130,17 +131,19 @@ export interface QueueLimit {
   readonly isSet: boolean;
 }
 
+const standardOf = (kind: QueueKind): number | null => (kind === 'a2a' ? A2A_LIMIT_DEFAULT : null);
+
 export function queueLimitOf({ key, kind }: Pick<QueueTarget, 'key' | 'kind'>): QueueLimit {
   const row = queueDatabase().prepare('SELECT max_active, wait_minutes, revision FROM delegation_limits WHERE target = ?').get<{ max_active: number | null; wait_minutes: number; revision: number }>(key);
   return {
-    limit: row?.max_active ?? (kind === 'a2a' ? A2A_LIMIT_DEFAULT : null),
+    limit: row?.max_active ?? standardOf(kind),
     waitMinutes: row?.wait_minutes ?? QUEUE_WAIT_MINUTES_DEFAULT,
     revision: row?.revision ?? 0,
     isSet: (row?.max_active ?? null) !== null,
   };
 }
 
-export type QueueLimitErrorCode = 'not-allowed' | 'invalid-limit' | 'invalid-wait' | 'stale-revision';
+export type QueueLimitErrorCode = 'not-allowed' | 'kept-elsewhere' | 'invalid-limit' | 'invalid-wait' | 'stale-revision';
 
 /** A refusal whose text is safe to show. */
 export class QueueLimitError extends Error {
@@ -152,9 +155,14 @@ export class QueueLimitError extends Error {
 
 const isWhole = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max;
 
-/** The operator in person sets the limit of a target. `limit: null` goes back to the default of its kind. */
-export function setQueueLimit(editor: TagEditor | null, target: QueueTarget, { limit, waitMinutes, revision }: { limit: unknown; waitMinutes: unknown; revision: unknown }, now: number = Date.now()): QueueLimit {
-  if (!editor?.administers) throw new QueueLimitError('not-allowed', 'Only the operator can change a limit, from their own sign-in.');
+function requireOperator(editor: TagEditor | null): asserts editor is TagEditor {
+  if (!editor?.administers) throw new QueueLimitError('not-allowed', 'Only the operator can see who changed a limit, and change it, from their own sign-in.');
+}
+
+/** The operator in person sets the limit of a target. `limit: null` goes back to the default of its kind. `target` is null for one whose limit is not kept here. */
+export function setQueueLimit(editor: TagEditor | null, target: QueueTarget | null, { limit, waitMinutes, revision }: { limit: unknown; waitMinutes: unknown; revision: unknown }, now: number = Date.now()): QueueLimit {
+  requireOperator(editor);
+  if (target === null) throw new QueueLimitError('kept-elsewhere', 'This computer does not keep the limit of this agent. A bot has its limit in its own settings, where it runs.');
   if (limit !== null && !isWhole(limit, QUEUE_LIMIT_MAX)) throw new QueueLimitError('invalid-limit', `The limit is a whole number from 1 to ${QUEUE_LIMIT_MAX}, or empty for the default.`);
   if (!isWhole(waitMinutes, QUEUE_WAIT_MINUTES_MAX)) throw new QueueLimitError('invalid-wait', `The longest wait is a whole number of minutes from 1 to ${QUEUE_WAIT_MINUTES_MAX}.`);
   const db = queueDatabase();
@@ -171,6 +179,15 @@ export function setQueueLimit(editor: TagEditor | null, target: QueueTarget, { l
   return after;
 }
 
+/** Newest first. It names authors, so it is for the operator only. */
+export function queueLimitHistory(editor: TagEditor | null, target: QueueTarget | null): DelegationLimitChange[] {
+  requireOperator(editor);
+  if (target === null) return [];
+  return queueDatabase().prepare('SELECT at, revision, author, max_active, wait_minutes FROM delegation_limit_history WHERE target = ? ORDER BY seq DESC LIMIT ?')
+    .all<{ at: number; revision: number; author: string; max_active: number | null; wait_minutes: number }>(target.key, HISTORY_MAX)
+    .map(({ at, revision, author, max_active, wait_minutes }) => ({ at: new Date(at).toISOString(), revision, author, limit: max_active, waitMinutes: wait_minutes }));
+}
+
 function entryOf(row: QueueRow): QueueEntry {
   return {
     seq: row.seq, workerId: row.worker_id, delegationId: row.delegation_id, target: { key: row.target, kind: row.kind, label: row.target_label }, state: row.state,
@@ -180,6 +197,12 @@ function entryOf(row: QueueRow): QueueEntry {
 
 const runningAt = (key: string): number =>
   queueDatabase().prepare("SELECT COUNT(*) AS count FROM delegation_queue WHERE target = ? AND state IN ('leased', 'active')").get<{ count: number }>(key)!.count;
+
+/** How busy a target is, for everybody who may see the target. */
+export function queueLoadOf(target: QueueTarget): TargetLoad {
+  const line = queueDatabase().prepare("SELECT COUNT(*) AS waiting, MIN(queued_at) AS since FROM delegation_queue WHERE target = ? AND state = 'waiting'").get<{ waiting: number; since: number | null }>(target.key)!;
+  return { ...queueLimitOf(target), standard: standardOf(target.kind), active: runningAt(target.key), waiting: line.waiting, waitingSince: line.since === null ? null : new Date(line.since).toISOString() };
+}
 
 /** The place of a waiting entry now. */
 function ticketOf({ seq, target, queuedAt, deadlineAt }: QueueEntry): DelegationQueueTicket {
@@ -381,4 +404,10 @@ export function queueEntryOf(workerId: string): QueueEntry | null {
 export function queueTicketOf(workerId: string): DelegationQueueTicket | null {
   const entry = queueEntryOf(workerId);
   return entry?.state === 'waiting' ? ticketOf(entry) : null;
+}
+
+/** The same for whoever reads the log. */
+export function queueTicketOfDelegation(delegationId: string): DelegationQueueTicket | null {
+  const row = queueDatabase().prepare("SELECT * FROM delegation_queue WHERE delegation_id = ? AND state = 'waiting'").get<QueueRow>(delegationId);
+  return row ? ticketOf(entryOf(row)) : null;
 }

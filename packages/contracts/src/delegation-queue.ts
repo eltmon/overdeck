@@ -13,3 +13,14 @@ export interface DelegationQueueTicket {
   /** Then it stops waiting, and nothing is started. */
   readonly deadlineAt: string
 }
+
+/** One change of the limit of a target. Changes are never edited or deleted. */
+export interface DelegationLimitChange {
+  readonly at: string
+  readonly revision: number
+  /** The name of the operator who made it. */
+  readonly author: string
+  /** Null is the standard of its kind. */
+  readonly limit: number | null
+  readonly waitMinutes: number
+}

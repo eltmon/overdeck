@@ -1,5 +1,6 @@
 // The delegation log (PAN-8211): one record for each piece of work that one agent or person hands to another.
 import type { CostBasis, DelegationOutcome } from "./agent-directory"
+import type { DelegationQueueTicket } from "./delegation-queue"
 
 /** How a delegation ended. `refused` is Overdeck's own answer; `rejected` is the target's. */
 export type DelegationLogOutcome = DelegationOutcome | "refused"
@@ -165,8 +166,8 @@ export interface DelegationLogRecord {
   /** Whether the full task is stored too. */
   readonly hasText: boolean
   readonly state: DelegationLogState
-  /** 1 is next; null once it is not waiting. */
-  readonly queuePosition: number | null
+  /** Its place in the line of its target (PAN-8212); null while it is checked or started, and once it is not waiting. */
+  readonly queue: DelegationQueueTicket | null
   readonly outcome: DelegationLogOutcome | null
   readonly reason: string | null
   readonly decisions: readonly DelegationDecision[]

@@ -1,4 +1,4 @@
-/** One target in Capabilities (PAN-8207): its tags, whether it takes work, and on request the facts, the operator's own values and the history. */
+/** One target in Capabilities (PAN-8207): its tags, whether it takes work, and on request the facts, the operator's own values, its limit (PAN-8212) and the history. */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
@@ -9,6 +9,7 @@ import { useNow } from '../../../hooks/useNow';
 import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { cn } from '../../../lib/utils';
 import Button from '../../primitives/Button';
+import { EditLimit, limitFacts, LimitHistory } from './queue-controls';
 import { changeText, editTarget, ownValues, splitTags, TARGETS_KEY, TagsError, useTargetHistory, useTargets } from './tags-data';
 
 const FIELD = 'w-full rounded-[var(--radius-sm)] border border-border bg-card px-2 py-1 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-sm:min-h-11';
@@ -85,7 +86,7 @@ function History({ target }: { target: DelegationTarget }) {
   const now = useNow(30_000);
   const history = useTargetHistory(target.id, target.revision);
   if (history.data === undefined) return <p className="text-muted-foreground">{history.isError ? 'The history could not be loaded. Close it and open it again.' : 'Loading…'}</p>;
-  if (history.data.changes.length === 0) return <p className="text-muted-foreground">Nothing was changed yet.</p>;
+  if (history.data.changes.length === 0) return <p className="text-muted-foreground">The tags were not changed yet.</p>;
   return (
     <ol aria-label={`History of ${target.name}`} className="grid gap-1">
       {history.data.changes.map((change) => (
@@ -97,14 +98,19 @@ function History({ target }: { target: DelegationTarget }) {
   );
 }
 
-export function TargetRow({ target, mayEdit, editing, onEdit }: { target: DelegationTarget; mayEdit: boolean; editing: boolean; onEdit: (editing: boolean) => void }) {
-  const [open, setOpen] = useState(editing);
+/** Which form of a target is open. */
+export type TargetEdit = 'tags' | 'limit';
+
+export function TargetRow({ target, mayEdit, editing, onEdit }: { target: DelegationTarget; mayEdit: boolean; editing: TargetEdit | null; onEdit: (editing: TargetEdit | null) => void }) {
+  const [open, setOpen] = useState(editing !== null);
   const [history, setHistory] = useState(false);
+  const now = useNow(30_000);
   const editButton = useRef<HTMLButtonElement>(null);
+  const limitButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(editing);
   useEffect(() => {
     // The button that was pressed went away with the form.
-    if (wasEditing.current && !editing) editButton.current?.focus();
+    if (wasEditing.current && !editing) (wasEditing.current === 'limit' ? limitButton : editButton).current?.focus();
     wasEditing.current = editing;
   }, [editing]);
   const detailsId = `target-${target.id}`;
@@ -113,6 +119,7 @@ export function TargetRow({ target, mayEdit, editing, onEdit }: { target: Delega
     ...(target.description === null ? [] : [['Description', <>{target.description}{said && <span className="block text-muted-foreground">{said}</span>}</>] as [string, ReactNode]]),
     ['Reachable', REACHABLE[target.reachability]],
     ['Your grant', target.grant === 'granted' ? 'Yes' : 'None'],
+    ...limitFacts(target, now),
     ['Id', <span className="font-mono-ui">{target.id}</span>],
   ];
   return (
@@ -133,12 +140,12 @@ export function TargetRow({ target, mayEdit, editing, onEdit }: { target: Delega
         </button>
         <div className="min-w-0 pl-6 @2xl:w-[360px] @2xl:shrink-0 @2xl:pl-0">
           {target.tags.length > 0 && <span className="mb-0.5 flex flex-wrap gap-1">{target.tags.map(({ tag }) => <Tag key={tag}>{tag}</Tag>)}</span>}
-          <span className="block text-[12px] text-muted-foreground">{target.unavailable ?? 'Can take work'}</span>
+          <span className="block text-[12px] text-muted-foreground">{target.unavailable ?? 'Can take work'}{target.load?.waiting ? `, ${target.load.waiting} waiting` : ''}</span>
         </div>
       </div>
       {(open || editing) && (
         <div id={detailsId} hidden={!open} className="pb-3 pl-6 text-[12px]">
-          {editing ? <EditTarget target={target} onClose={() => onEdit(false)} /> : (
+          {editing === 'tags' ? <EditTarget target={target} onClose={() => onEdit(null)} /> : editing === 'limit' && target.load ? <EditLimit target={target} load={target.load} onClose={() => onEdit(null)} /> : (
             <>
               <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1">
                 {facts.flatMap(([name, value]) => [
@@ -147,12 +154,13 @@ export function TargetRow({ target, mayEdit, editing, onEdit }: { target: Delega
                 ])}
               </dl>
               {mayEdit && (
-                <div className="mt-3 flex gap-2">
-                  <Button ref={editButton} variant="ghost" className={TALL} onClick={() => onEdit(true)}>Edit tags</Button>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button ref={editButton} variant="ghost" className={TALL} onClick={() => onEdit('tags')}>Edit tags</Button>
+                  {target.load && <Button ref={limitButton} variant="ghost" className={TALL} onClick={() => onEdit('limit')}>Change the limit</Button>}
                   <Button variant="ghost" className={TALL} aria-expanded={history} onClick={() => setHistory(!history)}>History</Button>
                 </div>
               )}
-              {mayEdit && history && <div className="mt-2"><History target={target} /></div>}
+              {mayEdit && history && <div className="mt-2"><History target={target} />{target.load && <LimitHistory target={target} load={target.load} />}</div>}
             </>
           )}
         </div>

@@ -18,11 +18,12 @@ const record = (more: Partial<DelegationLogRecord> = {}): DelegationLogRecord =>
   id: 'dlg_1', revision: 1, direction: 'sent', route: 'local', parentId: 'agent-pan-1', caller: { kind: 'agent', id: 'agent-pan-1', label: 'work' }, callerModel: 'big-model',
   projectKey: 'overdeck', issueId: 'PAN-1', target: { kind: 'local', id: 'pi/small-model', label: 'small-model' }, targetModel: 'small-model', capabilities: ['gpu'],
   selection: { kind: 'policy', rule: 'worker-role', ruleVersion: 1, override: null, candidates: [], routeRef: null }, playbook: null, workerId: 'agent-pan-1-worker-1',
-  summary: 'Fix the tests.', hasText: false, state: 'ended', queuePosition: null, outcome: 'completed', reason: null, decisions: [], attempts: 1,
+  summary: 'Fix the tests.', hasText: false, state: 'ended', queue: null, outcome: 'completed', reason: null, decisions: [], attempts: 1,
   requestedAt: new Date().toISOString(), startedAt: new Date().toISOString(), endedAt: new Date().toISOString(), durationMs: 192_000,
   usage: { tokens: null, costUsd: null, basis: 'unknown', callerModelUsd: null }, ...more,
 });
-const QUEUED = record({ state: 'queued', queuePosition: 2, outcome: null, workerId: null, startedAt: null, endedAt: null, durationMs: null });
+const LINE = { target: 'desk', limit: 1, active: 1, position: 2, queuedAt: '2026-12-31T12:00:00.000Z', deadlineAt: '2026-12-31T12:15:00.000Z' };
+const QUEUED = record({ state: 'queued', queue: LINE, outcome: null, workerId: null, startedAt: null, endedAt: null, durationMs: null });
 
 const group = (more: Partial<DelegationGroup> = {}): DelegationGroup => ({
   key: 'k', total: 1, outcomes: { completed: 1, refused: 0, failed: 0, canceled: 0, waiting: 0, open: 0 }, refusals: { count: 0, of: 0 }, failures: { count: 0, of: 0 },
@@ -165,7 +166,7 @@ describe('one delegation', () => {
     const bodies: unknown[] = [];
     onPost = (url, body) => {
       bodies.push([url.pathname, body]);
-      records = [{ ...QUEUED, revision: 2, state: 'ended', queuePosition: null, outcome: 'canceled' }];
+      records = [{ ...QUEUED, revision: 2, state: 'ended', queue: null, outcome: 'canceled' }];
       return Response.json({ code: 'canceled', record: records[0] });
     };
     const first = show();

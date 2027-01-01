@@ -25,7 +25,7 @@ import {
 import { latestWorkerReport } from '../agents/worker/report.js';
 import { endWithoutReport, WAIT_STARTUP_GRACE_MS } from '../agents/worker/wait.js';
 import { delegationDatabase, delegationWhere, type DelegationFilter, ledgerLog, LIST_MAX } from './log-ledger.js';
-import { cancelDelegation } from './queue-admit.js';
+import { cancelDelegation, queueTicketOfDelegation } from './queue-admit.js';
 import { tellEnded } from './queue-drain.js';
 import { settleServed } from './serve-receive.js';
 
@@ -43,8 +43,9 @@ function within(access: DelegationAccess, filter: DelegationFilter): DelegationF
   return { ...filter, callerId: access.callerId };
 }
 
-/** The record as this caller may read it. Not every agent may see who owns a vendor (PAN-8213). */
-export function forReader(access: DelegationAccess, full: DelegationLogRecord): DelegationLogRecord {
+/** The record as this caller may read it, with its place in the line. Not every agent may see who owns a vendor (PAN-8213). */
+export function forReader(access: DelegationAccess, logged: DelegationLogRecord): DelegationLogRecord {
+  const full: DelegationLogRecord = logged.state === 'queued' ? { ...logged, queue: queueTicketOfDelegation(logged.id) } : logged;
   const { write } = full.selection;
   const record: DelegationLogRecord = access === 'all' || write === undefined ? full
     : { ...full, target: { kind: 'bot', id: 'owner', label: 'the owner' }, selection: { ...full.selection, write: { ...write, owner: null } } };

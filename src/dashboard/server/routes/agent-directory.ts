@@ -10,13 +10,14 @@
  *
  * The delegation log (PAN-8211, `lib/fleet/log-query.ts`), never cached by a browser:
  *
- * - `GET /api/agent-directory/log?windowHours=&from=&before=&projectKey=&callerId=&workerId=&limit=&cursor=` (`read:costs`): one page, newest first.
+ * - `GET /api/agent-directory/log?windowHours=&from=&before=&projectKey=&callerId=&workerId=&state=queued&limit=&cursor=` (`read:costs`): one page, newest first.
  * - `GET /api/agent-directory/log/summary` (`read:costs`): the numbers for the same filter.
  * - `GET /api/agent-directory/log/export.jsonl` (`read:costs`): the same filter, one JSON line for each delegation.
  * - `GET /api/agent-directory/log/:id` (`read:costs`): one delegation, with its text when that is kept, the exception that the operator can allow, and the review route behind the caller.
  * - `POST /api/agent-directory/log/:id/allow` `{ reason }` (PAN-8208, `lib/fleet/match-guard.ts`): the operator allows one job that was refused
  *   because the named agent lacks a capability. It needs admin and the operator's own sign-in, as an edit of the tags does.
- * - `POST /api/agent-directory/log/:id/cancel` `{ revision }` (`operate`): cancel it while it waits; 409 with how it is now otherwise.
+ * - `POST /api/agent-directory/log/:id/cancel` `{ revision }` (`operate`): cancel it while it waits, and take it out of the line (PAN-8212);
+ *   409 with how it is now otherwise.
  *
  * Who is good for what (PAN-8207, `services/agent-directory-targets.ts`):
  *
@@ -31,6 +32,9 @@
  * - `POST /api/agent-directory/targets/edit` `{ id, revision, tags?, description? }`: the operator's own tags; 409 with the
  *   revision it has now when somebody was faster.
  * - `GET /api/agent-directory/targets/history?id=`: who changed what. Like the edit, it needs admin and the operator's own sign-in.
+ * - `POST /api/agent-directory/targets/limit` `{ id, revision, limit, waitMinutes }` (PAN-8212, `lib/fleet/queue-admit.ts`): how many jobs the
+ *   target does at once, null for the standard, and how long a job waits. 409 as for the tags. Only the operator's own sign-in.
+ * - `GET /api/agent-directory/targets/limit/history?id=`: who changed the limit. The same access.
  *
  * The capability tags of an approved registry (PAN-8207, `lib/fleet/tags-import.ts`). These paths have no row in `route-scopes.ts`, so they
  * need admin, and the service takes only the operator's own sign-in:
@@ -65,6 +69,7 @@ import { requiredTags } from '../../../lib/fleet/match-resolve.js';
 import { type AccountCredential, accountOfServer, assignOwner, listOwnerships, OwnerError, releaseOwner, transferOwner } from '../../../lib/fleet/owner-assign.js';
 import { canonicalVendor, credentialsOfServer, vendorsOfServer } from '../../../lib/fleet/owner-vendors.js';
 import { type ConnectedServer, connectedServers } from '../../../lib/mcp/connected-servers.js';
+import { queueLimitHistory, QueueLimitError, setQueueLimit } from '../../../lib/fleet/queue-admit.js';
 import { applyPolicy, policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
 import { OPERATOR_SCOPE, type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
 import { readPolicyTable, writePolicyTables } from '../../../lib/fleet/policy-table.js';
@@ -182,7 +187,9 @@ export function parseDelegationFilter(query: URLSearchParams): DelegationFilter 
   const projectKey = query.get('projectKey');
   const callerId = query.get('callerId');
   const workerId = query.get('workerId');
-  return { ...filter, ...(projectKey ? { projectKey } : {}), ...(callerId ? { callerId } : {}), ...(workerId ? { workerId } : {}) };
+  const state = query.get('state');
+  if (state !== null && state !== 'queued') return { error: 'state must be queued when given' };
+  return { ...filter, ...(state ? { isQueued: true } : {}), ...(projectKey ? { projectKey } : {}), ...(callerId ? { callerId } : {}), ...(workerId ? { workerId } : {}) };
 }
 
 const queryOf = (request: HttpServerRequest.HttpServerRequest): URLSearchParams => new URL(request.url, 'http://localhost').searchParams;
@@ -258,6 +265,7 @@ const UNKNOWN_TARGET = { code: 'unknown-target', error: 'There is no such agent 
 
 const statusOfTagError = ({ code }: TagError): number => (code === 'not-allowed' ? 403 : code === 'stale-revision' ? 409 : 400);
 const statusOfOwnerError = ({ code }: OwnerError): number => (code === 'not-allowed' ? 403 : code.startsWith('invalid-') || code === 'not-an-owner' ? 400 : code === 'no-owner' ? 404 : 409);
+const statusOfLimitError = ({ code }: QueueLimitError): number => (code === 'not-allowed' ? 403 : code === 'stale-revision' ? 409 : 400);
 const statusOfRegistryError = ({ code }: RegistryError): number => (code === 'bad-address' ? 400 : code === 'no-registry' ? 404 : code === 'stale-revision' || code === 'registry-changed' ? 409 : 502);
 
 /** What only the operator may do with tags, in person. `run` gets null for everybody else, and refuses. It answers null for an unknown target. */
@@ -275,6 +283,7 @@ function curate(directory: TargetDirectory, method: 'GET' | 'POST' | 'DELETE', p
         return done === null ? answer(unknown, 404) : answer(done);
       } catch (error) {
         if (error instanceof TagError) return answer({ code: error.code, error: error.message, ...(error.revision === undefined ? {} : { revision: error.revision }) }, statusOfTagError(error));
+        if (error instanceof QueueLimitError) return answer({ code: error.code, error: error.message, ...(error.revision === undefined ? {} : { revision: error.revision }) }, statusOfLimitError(error));
         if (error instanceof OwnerError) return answer({ code: error.code, error: error.message, ...(error.revision === undefined ? {} : { revision: error.revision }) }, statusOfOwnerError(error));
         if (error instanceof ExceptionError) return answer({ code: error.code, error: error.message }, error.code === 'reason-needed' ? 400 : 409);
         if (error instanceof RegistryError) return answer({ code: error.code, error: error.message }, statusOfRegistryError(error));
@@ -314,6 +323,7 @@ export function parseTargetFilter(query: URLSearchParams): TargetFilter | null {
 
 export function makeTargetRouteLayer(directory: TargetDirectory) {
   const path = '/api/agent-directory/targets';
+  const targetOf = async (id: unknown) => (await directory.candidates()).find((candidate) => candidate.id === id) ?? null;
   return Layer.mergeAll(
     HttpRouter.add('GET', path, httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
@@ -365,8 +375,8 @@ export function makeTargetRouteLayer(directory: TargetDirectory) {
     curate(directory, 'POST', `${path}/edit`, async (editor, { id, revision, tags, description }) => {
       requireEditor(editor);
       if (tags !== undefined && !Array.isArray(tags)) throw new TagError('invalid-tag', 'The tags must be a list.');
-      const target = (await directory.candidates()).find((candidate) => candidate.id === id);
-      if (target === undefined) return null;
+      const target = await targetOf(id);
+      if (target === null) return null;
       const edited = catalogTags.edit(editor, target, Number(revision), { tags, description });
       await refreshPolicyText(directory);
       return { revision: edited };
@@ -374,6 +384,16 @@ export function makeTargetRouteLayer(directory: TargetDirectory) {
     curate(directory, 'GET', `${path}/history`, (editor, _body, query) => {
       requireEditor(editor);
       return { changes: catalogTags.history(query.get('id') ?? '') };
+    }),
+    curate(directory, 'POST', `${path}/limit`, async (editor, { id, revision, limit, waitMinutes }) => {
+      requireEditor(editor);
+      const target = await targetOf(id);
+      return target && setQueueLimit(editor, target.queue ?? null, { limit, waitMinutes, revision });
+    }),
+    curate(directory, 'GET', `${path}/limit/history`, async (editor, _body, query) => {
+      requireEditor(editor);
+      const target = await targetOf(query.get('id'));
+      return target && { changes: queueLimitHistory(editor, target.queue ?? null) };
     }),
   );
 }

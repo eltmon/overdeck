@@ -119,6 +119,8 @@ export interface DelegationFilter {
   callerId?: string;
   /** The worker that got the work. */
   workerId?: string;
+  /** Only what was not started yet. */
+  isQueued?: boolean;
   fromMs?: number;
   beforeMs?: number;
 }
@@ -430,8 +432,8 @@ function recordOf(db: SqliteDatabase, row: DelegationRow): DelegationLogRecord {
     summary: row.summary,
     hasText: db.prepare('SELECT 1 FROM delegation_log_text WHERE delegation_id = ?').get(row.id) !== undefined,
     state: row.state,
-    queuePosition: row.state !== 'queued' ? null
-      : db.prepare("SELECT COUNT(*) + 1 AS at FROM delegation_log WHERE state = 'queued' AND (queued_at, id) < (?, ?)").get<{ at: number }>(row.queued_at, row.id)!.at,
+    // `log-query.ts` adds it for whoever reads the log.
+    queue: null,
     outcome: row.outcome,
     reason: row.reason,
     decisions: JSON.parse(row.decisions) as DelegationDecision[],
@@ -467,6 +469,7 @@ export function delegationWhere(filter: DelegationFilter, now: number = Date.now
   if (filter.projectKey !== undefined) { conditions.push('project_key = ?'); values.push(filter.projectKey); }
   if (filter.callerId !== undefined) { conditions.push('caller_id = ?'); values.push(filter.callerId); }
   if (filter.workerId !== undefined) { conditions.push('worker_id = ?'); values.push(filter.workerId); }
+  if (filter.isQueued) conditions.push("state = 'queued'");
   return { sql: conditions.join(' AND '), values };
 }
 

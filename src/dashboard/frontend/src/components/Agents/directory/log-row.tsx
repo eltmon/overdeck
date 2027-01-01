@@ -14,13 +14,13 @@ import { IssueAnchor } from '../../issue-link/IssueAnchor';
 import { Money } from '../../shared/Money';
 import { formatTokenCount } from '../../usage/format';
 import { SERVED_HREF } from './serve-grants';
-import { cancelDelegation, DELEGATION_LOG_KEY, OUTCOME_TEXT, stateOf, stopDelegatedWorker, useLogDetail } from './log-data';
+import { DELEGATION_LOG_KEY, OUTCOME_TEXT, stateOf, stopDelegatedWorker, useLogDetail } from './log-data';
 import { AllowOne, chosenBy, policyOf, ruleOf } from './match-explain';
+import { placeText, ROW_BUTTON as BUTTON, useCancelWaiting, waitedText } from './queue-controls';
 
 /** History reaches back this far. */
 const HISTORY_MS = 168 * 3_600_000;
 const LINK = 'text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
-const BUTTON = 'min-h-8 shrink-0 rounded-[var(--radius-sm)] border border-border bg-card px-2.5 text-[12px] text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 max-sm:min-h-11';
 
 function duration(ms: number | null): string {
   if (ms === null) return 'Unavailable';
@@ -57,6 +57,7 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
   const now = useNow();
   const detail = useLogDetail(record.id);
   const { match } = selection;
+  const waited = waitedText(record);
   const passedOver = selection.candidates.filter(({ reason }) => reason !== null).map(({ label, reason }) => `${label}: ${reason}`);
   if (match?.candidatesLeftOut) passedOver.push(`${match.candidatesLeftOut} more`);
   // A worker that asked something waits for the answer. An external agent does not.
@@ -81,6 +82,8 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
     ['Capabilities', record.capabilities.join(', ') || 'None asked for'],
     record.reason === null ? null : ['Reason', record.reason],
     record.attempts === 1 ? null : ['Attempts', `${record.attempts}. Before: ${earlier(record)}`],
+    record.queue === null ? null : ['Waiting line', placeText(record.queue, now)],
+    waited === null ? null : ['Waited', waited],
     ['Time', duration(record.durationMs)],
     ['Tokens', usage.tokens === null ? 'Unavailable' : `${formatTokenCount(usage.tokens.input + usage.tokens.cacheRead + usage.tokens.cacheWrite)} in, ${formatTokenCount(usage.tokens.output)} out`],
     ['Cost', usage.costUsd === null ? 'Unavailable' : <><Money usd={usage.costUsd} className="text-signal-cost" /> {usage.basis}</>],
@@ -123,13 +126,7 @@ export function LogRow({ record, opened = false }: { record: DelegationLogRecord
     toggle.current?.focus();
     void queryClient.invalidateQueries({ queryKey: [DELEGATION_LOG_KEY] });
   };
-  const cancel = useMutation({
-    networkMode: 'always',
-    mutationFn: () => cancelDelegation(record),
-    onSuccess: ({ code, error }) => { if (code === 'canceled') toast.success('Canceled. Nothing was started.'); else toast.error(error ?? 'The delegation changed.'); },
-    onError: () => toast.error('The cancellation did not reach Overdeck. The delegation may still start.'),
-    onSettled: settled,
-  });
+  const cancel = useCancelWaiting(record, () => toggle.current?.focus());
   const stop = useMutation({
     networkMode: 'always',
     mutationFn: () => stopDelegatedWorker(record),
@@ -140,12 +137,6 @@ export function LogRow({ record, opened = false }: { record: DelegationLogRecord
     onError: () => toast.error('The worker could not be stopped.'),
     onSettled: settled,
   });
-  const askToCancel = async () => {
-    if (await confirm({
-      title: 'Cancel this delegation?', message: `${record.summary}\n\n${record.target.label} will not start it.`,
-      confirmLabel: 'Cancel the delegation', cancelLabel: 'Keep it', variant: 'destructive',
-    })) cancel.mutate();
-  };
   const askToStop = async () => {
     if (await confirm({
       title: 'Stop this worker?', message: `${record.summary}\n\n${record.route === 'a2a' ? 'Overdeck asks the external agent to cancel, and stops following it. The agent may still work on it.'
@@ -178,7 +169,7 @@ export function LogRow({ record, opened = false }: { record: DelegationLogRecord
         <div className={cn('flex shrink-0 items-center gap-3 @2xl:min-h-0 @2xl:w-[240px] @2xl:justify-end @2xl:pl-0', waited ? 'min-h-8 justify-between pl-6 max-sm:min-h-11' : 'max-w-[40%] justify-end @2xl:max-w-none')}>
           <span data-component="delegation-state" className={cn('text-[12px] @2xl:text-right', !waited && 'text-right', tone)}>{text}</span>
           {record.state === 'queued' && (
-            <button type="button" aria-label={`Cancel: ${record.summary}`} disabled={cancel.isPending} onClick={() => void askToCancel()} className={BUTTON}>Cancel</button>
+            <button type="button" aria-label={`Cancel: ${record.summary}`} disabled={cancel.isPending} onClick={cancel.ask} className={BUTTON}>Cancel</button>
           )}
         </div>
       </div>
