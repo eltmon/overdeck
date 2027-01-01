@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8432",
   "created": "2027-01-01T21:07:38.998Z",
-  "updated": "2027-01-01T21:26:16.802Z",
+  "updated": "2027-01-01T21:26:17.716Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "one-main-area.ac3": {
       "status": "completed",
       "doneAt": "2027-01-01T21:26:16.802Z"
+    },
+    "structure-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8432",
+      "claimedAt": "2027-01-01T21:26:17.716Z"
     }
   }
 }
