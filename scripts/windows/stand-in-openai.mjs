@@ -3,7 +3,8 @@
  *
  * `codex-conversation.mjs` runs it in its own process. What it answers depends only on the end of the thread:
  *   "ask me …"          a call of Codex's own question tool, which returns at once
- *   "run a command …"   a command that writes a file and prints it, valid in PowerShell
+ *   "run a command"     a command that writes a file and prints it, valid in PowerShell
+ *   "run a command in <folder>"   the same, with the file in that folder
  *   the operator's answer to that question   `mock-reply:answered <answer>`
  *   the result of the command                `mock-reply:done <its last line>`
  *   everything else     `mock-reply:<text>`
@@ -13,7 +14,7 @@ import { createServer } from 'node:http';
 import { zstdDecompressSync } from 'node:zlib';
 
 export const QUESTION = 'Which color do you want?';
-const COMMAND = 'Set-Content mock-output.txt mock-output; Get-Content mock-output.txt';
+const commandFor = (file) => `Set-Content ${file} mock-output; Get-Content ${file}`;
 
 const textsOf = (content) => (typeof content === 'string' ? [content] : (content ?? []).map(({ text }) => text ?? ''));
 
@@ -48,9 +49,11 @@ export function answerTo({ input = [] }) {
     };
   }
   if (said.startsWith('run a command')) {
+    const folder = /^run a command in (\w+)$/.exec(said)?.[1];
+    const command = commandFor(folder ? `${folder}/mock-output.txt` : 'mock-output.txt');
     return {
       type: 'custom_tool_call', id: `ctc_${id}`, call_id: `call_run_${id}`, namespace: 'functions', name: 'exec',
-      input: `const r = await tools.exec_command({ cmd: ${JSON.stringify(COMMAND)} }); text(r.output);`,
+      input: `const r = await tools.exec_command({ cmd: ${JSON.stringify(command)} }); text(r.output);`,
     };
   }
   return words(`mock-reply:${said}`);

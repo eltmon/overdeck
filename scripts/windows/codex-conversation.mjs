@@ -50,6 +50,25 @@ const waiting = async () => {
   return pendingInputKinds?.length > 0 || pendingAskUserQuestion ? JSON.stringify({ pendingInputKinds, pendingAskUserQuestion }) : null;
 };
 
+/** Let Codex run a command that writes this file. Nobody may be asked, and no reviewer either. */
+async function commandWrites(words, file) {
+  if (existsSync(file)) throw new Error(`${file} is already there`);
+  const results = () => api.requests.filter(({ item }) => item.content?.[0].text.startsWith('mock-reply:done'));
+  const before = results().length;
+  await say(words);
+  await until('the result of the command', 90_000, async () => {
+    const asked = await waiting();
+    if (asked) throw new Error(`the conversation waits: ${asked}`);
+    return results().length > before;
+  });
+  if (!existsSync(file)) throw new Error(`the command gave ${JSON.stringify(results().at(-1).result)}`);
+  if (readFileSync(file, 'utf8').trim() !== 'mock-output') throw new Error(`${file} holds ${JSON.stringify(readFileSync(file, 'utf8'))}`);
+  // The reviewer that Codex can ask instead of the user is a model of its own.
+  const models = [...new Set(api.requests.map(({ model }) => model))];
+  if (models.join() !== MODEL) throw new Error(`the stand-in was asked for ${models.join(', ')}`);
+  return file;
+}
+
 /** A ChatGPT sign-in that nobody issued: its tokens have no signature, and they end in 30 days. */
 function madeUpSignIn() {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -148,22 +167,30 @@ await trial(async () => {
     answeredOnce('second message');
   });
 
-  await step('a command writes a file into the folder of the conversation, and nobody is asked', async () => {
+  // Codex never makes the whole profile writable. It takes the folders in it instead, without those for secrets
+  // (`resolve_profile_roots_for` in its windows-sandbox-rs). So a new file right in the profile is refused.
+  await step('a command writes a file into a folder of the profile, and nobody is asked', async () => {
+    mkdirSync(join(homedir(), 'notes'));
+    return await commandWrites('run a command in notes', join(homedir(), 'notes', 'mock-output.txt'));
+  });
+  await step('a command may or may not write a file right into the profile', async () => {
+    await commandWrites('run a command', join(homedir(), 'mock-output.txt')).then(() => 'it may', (error) => `it may not: ${error.message}`);
     const file = join(homedir(), 'mock-output.txt');
-    if (existsSync(file)) throw new Error(`${file} is already there`);
-    await say('run a command please');
-    await until('the result of the command', 90_000, async () => {
-      const asked = await waiting();
-      if (asked) throw new Error(`the conversation waits: ${asked}`);
-      return (await messages()).includes('mock-reply:done');
-    });
-    const { result } = api.requests.findLast((entry) => entry.item.content?.[0].text.startsWith('mock-reply:done')) ?? {};
-    if (answered('done mock-output') !== 1 || !existsSync(file)) throw new Error(`the command gave ${JSON.stringify(result)}`);
-    if (readFileSync(file, 'utf8').trim() !== 'mock-output') throw new Error(`${file} holds ${JSON.stringify(readFileSync(file, 'utf8'))}`);
-    // The reviewer that Codex can ask instead of the user is a model of its own.
-    const models = [...new Set(api.requests.map(({ model }) => model))];
-    if (models.join() !== MODEL) throw new Error(`the stand-in was asked for ${models.join(', ')}`);
-    return file;
+    return existsSync(file) ? `it wrote ${file}` : `it wrote nothing: ${JSON.stringify(api.requests.at(-1).result)}`;
+  });
+  await step('in a conversation with a folder of its own, a command writes into that folder, and nobody is asked', async () => {
+    const first = name;
+    const folder = join(homedir(), 'trial folder');
+    mkdirSync(folder);
+    followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'message in a folder', harness: 'codex', model: MODEL, cwd: folder })));
+    try {
+      await reply('message in a folder', 150_000);
+      const written = await commandWrites('run a command', join(folder, 'mock-output.txt'));
+      await request('POST', conversation('stop'));
+      return written;
+    } finally {
+      followConversation({ name: first });
+    }
   });
 
   await step('the page shows a question of Codex, and the answer given there arrives', async () => {
