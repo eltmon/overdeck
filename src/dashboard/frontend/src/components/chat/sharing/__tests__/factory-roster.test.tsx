@@ -196,6 +196,7 @@ function props(overrides: Partial<SharedJoin> = {}): SharedJoin & { code: string
     setMyDraft: vi.fn(),
     submitPrompt: vi.fn(),
     submitStatus: null,
+    prompts: [],
     draftSentNotice: false,
     selfGithubId: null,
     isController: false,

@@ -3151,6 +3151,16 @@
   padding: 12px 16px;
 }
 
+/* A message that has not gone out yet: the dashed edge says so, and the text stays readable. */
+.waitingMessageBubble {
+  border: 1px dashed color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}
+
+.waitingMessageStatus {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+
 .userMessageText {
   margin: 0;
   font-size: 14px;

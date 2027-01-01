@@ -99,6 +99,19 @@ describe('useConversationMessagesStream', () => {
 
     expect(result.current.receivedFirstPayload).toBe(false);
   });
+
+  it('subscribes again when a waiting conversation gets another program (PAN-8316)', () => {
+    const { rerender } = renderHook(
+      ({ harness }) => useConversationMessagesStream({ ...conversation, harness }),
+      { initialProps: { harness: 'claude-code' as 'claude-code' | 'codex' }, wrapper: createWrapper() },
+    );
+    rerender({ harness: 'claude-code' });
+    expect(transportMock.factories).toHaveLength(1);
+
+    rerender({ harness: 'codex' });
+
+    expect(transportMock.factories).toHaveLength(2);
+  });
 });
 
 describe('applyConversationMessagesEvent', () => {

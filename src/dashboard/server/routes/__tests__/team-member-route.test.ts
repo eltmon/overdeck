@@ -15,12 +15,17 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import type { AgentState } from '../../../../lib/agents/agent-state-read.js';
 import { memberStartedBy } from '../../../../lib/agents/provenance.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
+import { listLiveForeignMessages } from '../../../../lib/overdeck/foreign-message-records.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { _resetTeamAuditForTests, appendTeamAudit, readTeamAudit } from '../../../../lib/teams/team-audit.js';
 import { jsonResponse } from '../../http-helpers.js';
 import type { TeamLink } from '../../../../lib/teams/team-links.js';
+import { approvalGate } from '../../services/approval-gate.js';
+import { TEAM_PRIMARY_ONLY_BODY } from '../../services/factory-queue.js';
+import { teamDoor } from '../../services/team-door.js';
 import { createTeamMembership, TEAM_MEMBERSHIP_MAX_AGE_MS, type TeamMembership } from '../../services/team-membership.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
-import { _setTeamMemberRouteDepsForTests, teamMemberRouteLayer } from '../team-member.js';
+import { _setTeamMemberRouteDepsForTests, teamMemberRouteDeps, teamMemberRouteLayer } from '../team-member.js';
 
 const INTERNAL_TOKEN = 'team-member-route-internal-token';
 const ORG_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -55,6 +60,7 @@ const AGENTS = [
 const originalHome = process.env.OVERDECK_HOME;
 let home: string;
 let membership: TeamMembership;
+let unregister: () => void;
 let getOrg: ReturnType<typeof vi.fn>;
 let memberRecords: Array<{ id: string; memberUserId: string; memberLogin: string; orgId: string }>;
 let doors: { spawn: ReturnType<typeof vi.fn>; message: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; audit: ReturnType<typeof vi.fn> };
@@ -91,6 +97,10 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'pan-630-team-member-route-'));
   process.env.OVERDECK_HOME = home;
   process.env.OVERDECK_INTERNAL_TOKEN = INTERNAL_TOKEN;
+  closeOverdeckDatabase();
+  // The gate keeps the requests; what its door does after a yes is in team-door.test.ts.
+  unregister = approvalGate.register(teamDoor({} as never));
+  vi.spyOn(console, 'info').mockImplementation(() => undefined);
   _resetInternalTokenCacheForTests();
   _resetDashboardSessionTokenForTests();
   _resetAccessTokensForTests();
@@ -125,6 +135,7 @@ beforeEach(async () => {
     audit: vi.fn((entry: Parameters<typeof appendTeamAudit>[0]) => appendTeamAudit(entry)),
   };
   _setTeamMemberRouteDepsForTests({
+    hasGate: () => true,
     spawn: doors.spawn as never,
     message: doors.message as never,
     stop: doors.stop as never,
@@ -147,6 +158,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   _setTeamMemberRouteDepsForTests();
+  unregister();
+  closeOverdeckDatabase();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   await _settleAccessTokenWritesForTests();
   _resetAccessTokensForTests();
@@ -257,13 +271,42 @@ describe('teammate read routes (PAN-630)', () => {
   });
 
   // AC member-actions.ac1
-  it('starts an editor\'s issue through the spawn door with a server-built body and the teammate as owner', async () => {
+  it('keeps an editor\'s start for the owner, with a server-built text, and starts nothing (PAN-7885)', async () => {
     const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
     await membership.refreshNow();
     const res = await sendPost('/api/team/projects/alpha/issues/ALP-1/start', editor, { model: 'x', harness: 'codex', startedBy: 'operator:dashboard', issueId: 'BET-1' });
-    expect(res.status).toBe(200);
-    expect(doors.spawn).toHaveBeenCalledTimes(1);
-    expect(doors.spawn).toHaveBeenCalledWith({ body: { issueId: 'ALP-1' }, internalRequest: false, startedBy: memberStartedBy(TEAMMATE) });
+    expect(res.status).toBe(202);
+    const [entry] = listLiveForeignMessages();
+    expect(res.json).toEqual({ waiting: true, id: entry?.id, message: "Your message waits for octo-host's approval. No model has read it." });
+    expect(entry).toMatchObject({
+      door: 'team', writerId: TEAMMATE, writerName: 'mate', text: 'Start ALP-1.', placeLabel: expect.stringContaining('ALP-1'),
+      payload: { kind: 'start', member: { userId: TEAMMATE, orgId: ORG_A, login: 'mate' }, projectKey: 'alpha', issueId: 'ALP-1', agentId: null, requestPath: '/api/team/projects/alpha/issues/ALP-1/start' },
+    });
+    expect(doors.spawn).not.toHaveBeenCalled();
+  });
+
+  it('starts and delivers at once for the operator, who never waits', async () => {
+    const operator = { [INTERNAL_TOKEN_HEADER]: INTERNAL_TOKEN };
+    expect((await sendPost('/api/team/projects/alpha/issues/ALP-1/start', operator)).status).toBe(200);
+    expect(doors.spawn).toHaveBeenCalledExactlyOnceWith({ body: { issueId: 'ALP-1' }, internalRequest: false, startedBy: 'operator:dashboard' });
+    expect((await sendPost('/api/team/projects/alpha/agents/agent-alp-1/message', operator, { message: 'go on' })).status).toBe(200);
+    expect(doors.message).toHaveBeenCalledExactlyOnceWith('agent-alp-1', 'go on', expect.objectContaining({ closesDecision: true }));
+    expect(listLiveForeignMessages()).toEqual([]);
+  });
+
+  it('answers 429 to the sixth request that waits, 503 in a peer dashboard, and 500 when the gate fails', async () => {
+    const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
+    await membership.refreshNow();
+    const say = (message: string) => sendPost('/api/team/projects/alpha/agents/agent-alp-1/message', editor, { message });
+    for (let n = 1; n <= 5; n++) expect((await say(`message ${n}`)).status).toBe(202);
+    expect(await say('message 6')).toEqual({ status: 429, json: { error: expect.stringContaining('5 messages waiting for octo-host'), code: 'writer_limit' } });
+    _setTeamMemberRouteDepsForTests({ ...teamMemberRouteDeps(), hasGate: () => false });
+    expect(await say('message 7')).toEqual({ status: 503, json: TEAM_PRIMARY_ONLY_BODY });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    _setTeamMemberRouteDepsForTests({ ...teamMemberRouteDeps(), hasGate: () => true, admit: async () => { throw new Error('the database is locked'); } });
+    expect((await say('message 8')).status).toBe(500);
+    expect(listLiveForeignMessages()).toHaveLength(5);
+    expect(doors.message).not.toHaveBeenCalled();
   });
 
   // AC member-actions.ac2
@@ -281,17 +324,17 @@ describe('teammate read routes (PAN-630)', () => {
   });
 
   // AC member-actions.ac3
-  it('delivers an editor\'s plain message once and refuses a slash command', async () => {
+  it('keeps an editor\'s plain message for the owner and refuses a slash command', async () => {
     const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
     await membership.refreshNow();
     const sent = await sendPost('/api/team/projects/alpha/agents/agent-alp-1/message', editor, { message: 'please rebase' });
-    expect(sent.status).toBe(200);
-    expect(doors.message).toHaveBeenCalledTimes(1);
-    expect(doors.message).toHaveBeenCalledWith('agent-alp-1', 'please rebase', { sender: { id: 'member:mate' }, closesDecision: false });
+    expect(sent).toMatchObject({ status: 202, json: { waiting: true } });
+    expect(listLiveForeignMessages()).toEqual([expect.objectContaining({ text: 'please rebase', payload: expect.objectContaining({ kind: 'message', agentId: 'agent-alp-1', issueId: 'ALP-1' }) })]);
     const slash = await sendPost('/api/team/projects/alpha/agents/agent-alp-1/message', editor, { message: '  /reload' });
     expect(slash.status).toBe(403);
     expect(slash.json).toEqual({ error: 'team-forbidden', reason: 'composer-command' });
-    expect(doors.message).toHaveBeenCalledTimes(1);
+    expect(listLiveForeignMessages()).toHaveLength(1);
+    expect(doors.message).not.toHaveBeenCalled();
   });
 
   // AC member-actions.ac4
@@ -317,11 +360,11 @@ describe('teammate read routes (PAN-630)', () => {
     const failed = await sendPost('/api/team/projects/alpha/issues/ALP-1/start', editor);
     expect(failed.status).toBe(503);
     expect(failed.json).toEqual({ error: 'audit-unavailable' });
-    expect(doors.spawn).not.toHaveBeenCalled();
+    expect(listLiveForeignMessages()).toEqual([]);
 
-    expect((await sendPost('/api/team/projects/alpha/issues/ALP-1/start', editor)).status).toBe(200);
+    expect((await sendPost('/api/team/projects/alpha/issues/ALP-1/start', editor)).status).toBe(202);
     const lines = (await readTeamAudit({ projectKey: 'alpha', limit: 10 })).reverse();
-    expect(lines.map((line) => [line.action, line.outcome, line.status ?? null])).toEqual([['team.start', 'pending', null], ['team.start', 'allowed', 200]]);
+    expect(lines.map((line) => [line.action, line.outcome, line.status ?? null])).toEqual([['team.start', 'pending', null], ['team.start', 'allowed', 202]]);
     expect(lines[0]!.requestId).toBeDefined();
     expect(lines[1]!.requestId).toBe(lines[0]!.requestId);
   });

@@ -153,6 +153,8 @@ function setup(
     onPeer?: (peer: FakePeer) => void;
     attach?: PeerHubDeps['bridge']['attach'];
     queue?: Partial<SubmitQueueDeps>;
+    admit?: PeerHubDeps['gate']['admit'];
+    statuses?: PeerHubDeps['gate']['statuses'];
     terminalAttach?: PeerHubDeps['terminal']['attach'];
   } = {},
 ) {
@@ -168,6 +170,8 @@ function setup(
     activity: vi.fn(options.queue?.activity ?? (async () => ({ working: false, lastMessageId: null }))),
     now: options.queue?.now ?? (() => Date.now()),
   };
+  // The data owner's answer, so a test about something else never waits.
+  const gate = { admit: vi.fn(options.admit ?? (async () => 'passed' as const)), statuses: options.statuses ?? (() => []) };
   const terminal = { attach: vi.fn(options.terminalAttach ?? (async () => () => undefined)), close: vi.fn() };
   const deps: PeerHubDeps = {
     createPeerConnection: (config) => {
@@ -177,6 +181,7 @@ function setup(
       return peer;
     },
     bridge,
+    gate,
     queue,
     terminal,
     streamLabel: options.streamLabel ?? (async () => 'Fixture conversation'),
@@ -196,7 +201,7 @@ function setup(
   hubs.push(hub);
   const ofType = <T extends HostFrame['type']>(type: T) =>
     frames.filter((frame): frame is Extract<HostFrame, { type: T }> => frame.type === type);
-  return { hub, frames, peers, bridge, queue, terminal, ofType };
+  return { hub, frames, peers, bridge, gate, queue, terminal, ofType };
 }
 
 /** Admits a viewer and brings its peer connection up to a sent offer. */
@@ -821,6 +826,7 @@ describe('PeerHub prompts', () => {
     if (!seven) throw new Error('no peer');
     negotiate(seven);
     seven.channel('control').onMessage.emit(viewerSubmit('c1', 'Do it'));
+    await settle();
     expect(controlPayloads(seven)).toEqual([{ kind: 'submit-ack', clientId: 'c1', status: 'queued', position: 1 }]);
     await vi.advanceTimersByTimeAsync(QUEUE_TICK_MS);
     expect(s.queue.deliver).toHaveBeenCalledWith('Do it');
@@ -861,6 +867,10 @@ describe('PeerHub prompts', () => {
     negotiate(seven);
     seven.channel('control').onMessage.emit(viewerSubmit('c1', 'Do it'));
     seven.channel('control').onMessage.emit(viewerSubmit('c1', 'Do it', 3));
+    await settle();
+    seven.channel('control').onMessage.emit(viewerSubmit('c1', 'Do it', 4));
+    await settle();
+    expect(s.gate.admit).toHaveBeenCalledTimes(1);
     expect(controlPayloads(seven)).toHaveLength(1);
     expect(s.hub.queueView().items).toHaveLength(1);
   });
@@ -871,6 +881,7 @@ describe('PeerHub prompts', () => {
     if (!seven) throw new Error('no peer');
     negotiate(seven);
     seven.channel('control').onMessage.emit(viewerSubmit('c1', 'Do it'));
+    await settle();
     s.hub.onSnapshot(snapshot(participant(7, 'admitted')));
     expect(controlPayloads(seven).at(-1)).toEqual({ kind: 'submit-ack', clientId: 'c1', status: 'rejected', reason: 'grant_revoked' });
     expect(s.hub.queueView().items).toEqual([]);
@@ -884,6 +895,7 @@ describe('PeerHub prompts', () => {
     seven.channel('presence').open();
     seven.channel('control').onMessage.emit(viewerSubmit('c1', 'One'));
     seven.channel('control').onMessage.emit(viewerSubmit('c2', 'Two', 3));
+    await settle();
     await vi.advanceTimersByTimeAsync(QUEUE_TICK_MS);
     const last = envelopes(seven.channel('presence')).at(-1)?.payload as { streams: Array<Record<string, unknown>> };
     expect(last.streams[0]).toMatchObject({ agentWorking: true, queued: 2 });
@@ -1082,6 +1094,179 @@ function viewerControl(payload: Record<string, unknown>, seq = 2): string {
   return JSON.stringify({ v: 1, ch: 'control', streamId: 'conv-a', seq, t: 1, payload });
 }
 
+describe('PeerHub prompts at the approval gate (PAN-7885)', () => {
+  const OWNER = { githubId: 1, login: 'owner', avatarUrl: 'https://a/1' };
+  const SEVEN = { githubId: 7, login: 'user7', avatarUrl: 'https://a/7' };
+  const contributor = (githubId: number): RoomParticipant => ({ ...participant(githubId, 'admitted'), contributor: true });
+
+  /** One viewer with a negotiated hello: a contributor, or the controller. */
+  async function guest(s: ReturnType<typeof setup>, as: 'contributor' | 'controller', ...others: RoomParticipant[]): Promise<FakePeer> {
+    const me = as === 'contributor' ? contributor(7) : participant(7, 'admitted');
+    for (const { githubId } of [me, ...others]) s.hub.admit(githubId);
+    s.hub.onSnapshot(snapshot(me, ...others));
+    await settle();
+    s.hub.onIceServers([]);
+    await settle();
+    const peer = s.peers[0];
+    if (!peer) throw new Error('no peer');
+    peer.channel('control').open();
+    peer.channel('control').onMessage.emit(viewerHello());
+    if (as === 'controller') {
+      s.hub.appoint(7);
+      s.hub.onSnapshot({ ...snapshot(me, ...others), controllerGithubId: 7 });
+    }
+    return peer;
+  }
+  /** The two ways in which a guest sends a prompt. */
+  const press = async (peer: FakePeer, as: 'contributor' | 'controller', text = 'Do it'): Promise<void> => {
+    const payload = { kind: as === 'contributor' ? 'submit' : 'controller-send', clientId: 'c1', text };
+    peer.channel('control').onMessage.emit(viewerControl(payload, 2));
+    await settle();
+  };
+  const answers = (peer: FakePeer) => controlPayloads(peer).filter((p) => p['kind'] === 'submit-ack' || p['kind'] === 'command-ack');
+
+  describe.each(['contributor', 'controller'] as const)('from a %s', (as) => {
+    it('asks the gate, and queues nothing while the prompt waits', async () => {
+      const s = setup({ admit: async () => 'waits' });
+      const peer = await guest(s, as);
+      await press(peer, as);
+      expect(s.gate.admit).toHaveBeenCalledWith({ clientId: 'c1', source: as, writer: SEVEN, draft: null }, 'Do it', OWNER, expect.any(Function));
+      expect(s.hub.queueView().items).toEqual([]);
+      expect(answers(peer)).toEqual([as === 'contributor'
+        ? { kind: 'submit-ack', clientId: 'c1', status: 'queued' }
+        : { kind: 'command-ack', clientId: 'c1', status: 'accepted' }]);
+      await press(peer, as);
+      expect(s.gate.admit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['refuses', async () => 'refused' as const, 'queue_full', 'queue_full'],
+      ['throws', async () => { throw new Error('the database is locked'); }, 'delivery_refused', 'invalid_command'],
+    ])('rejects the prompt when the gate %s', async (_case, admit, submitReason, commandReason) => {
+      const s = setup({ admit });
+      const peer = await guest(s, as);
+      await press(peer, as);
+      expect(answers(peer)).toEqual([as === 'contributor'
+        ? { kind: 'submit-ack', clientId: 'c1', status: 'rejected', reason: submitReason }
+        : { kind: 'command-ack', clientId: 'c1', status: 'rejected', reason: commandReason }]);
+      expect(s.hub.queueView().items).toEqual([]);
+      expect(s.queue.deliver).not.toHaveBeenCalled();
+    });
+
+    it('does not ask the gate for a prompt that breaks the rules', async () => {
+      const s = setup();
+      const peer = await guest(s, as);
+      await press(peer, as, '/clear');
+      expect(answers(peer)).toEqual([expect.objectContaining({ status: 'rejected', reason: 'invalid_prompt' })]);
+      expect(s.gate.admit).not.toHaveBeenCalled();
+    });
+
+    it('queues nothing when the share ended while the gate was asked', async () => {
+      let isThere = true;
+      const s = setup({ admit: async (_prompt, _text, _owner, holds) => {
+        s.hub.close();
+        isThere = holds();
+        return 'passed';
+      } });
+      const peer = await guest(s, as);
+      await press(peer, as);
+      expect(isThere).toBe(false);
+      expect(s.hub.queueView().items).toEqual([]);
+    });
+  });
+
+  it('hands the suggestion that a controller sends to the gate, and keeps it while the prompt waits', async () => {
+    const s = setup({ admit: async () => 'waits' });
+    const peer = await guest(s, 'controller', participant(8, 'admitted'));
+    const eight = s.peers[1];
+    if (!eight) throw new Error('no peer');
+    eight.channel('control').open();
+    eight.channel('control').onMessage.emit(viewerHello());
+    eight.channel('drafts').onMessage.emit(viewerDraft({ text: 'my idea' }));
+    peer.channel('control').onMessage.emit(viewerControl({ kind: 'controller-send', clientId: 'c1', text: 'my better idea', draftGithubId: 8 }, 2));
+    await settle();
+    const draft = { githubId: 8, login: 'user8', avatarUrl: 'https://a/8', text: 'my idea' };
+    const prompt = { clientId: 'c1', source: 'controller', writer: SEVEN, draft } as const;
+    expect(s.gate.admit).toHaveBeenCalledWith(prompt, 'my better idea', OWNER, expect.any(Function));
+    expect(s.hub.draftsView()).toHaveLength(1);
+
+    expect(s.hub.enqueueApproved(prompt, 'my better idea', null)).toEqual({ ok: true, position: 1 });
+    expect(s.hub.queueView().items).toEqual([expect.objectContaining({ login: 'user8', text: 'my better idea' })]);
+    expect(controlPayloads(eight)).toContainEqual({ kind: 'draft-sent' });
+    expect(s.hub.draftsView()).toEqual([]);
+  });
+
+  it('keeps a suggestion that its author changed while the prompt waited', async () => {
+    const s = setup();
+    const peer = await guest(s, 'contributor');
+    peer.channel('drafts').onMessage.emit(viewerDraft({ text: 'another idea' }));
+    const draft = { ...SEVEN, text: 'my idea' };
+    s.hub.enqueueApproved({ clientId: 'c1', source: 'controller', writer: { ...SEVEN, githubId: 8 }, draft }, 'my idea', null);
+    expect(s.hub.draftsView().map(({ text }) => text)).toEqual(['another idea']);
+    expect(controlPayloads(peer)).not.toContainEqual({ kind: 'draft-sent' });
+  });
+
+  it('says who may still send: nobody is known without a snapshot, and being offline is no reason', async () => {
+    const s = setup();
+    expect(s.hub.standingOf(7, 'contributor')).toBeNull();
+    for (const id of [7, 8]) s.hub.admit(id);
+    s.hub.onSnapshot(snapshot({ ...contributor(7), connected: false }, participant(8, 'admitted')));
+    expect(s.hub.standingOf(7, 'contributor')).toBe(true);
+    expect(s.hub.standingOf(8, 'contributor')).toBe(false);
+    expect(s.hub.standingOf(8, 'controller')).toBe(true);
+    expect(s.hub.standingOf(9, 'controller')).toBe(false);
+    s.hub.remove(7);
+    expect(s.hub.standingOf(7, 'contributor')).toBe(false);
+  });
+
+  it('tells a guest again after every hello, right after the identity, and no other guest', async () => {
+    const row = { clientId: 'c1', state: 'waits', text: 'It waits.', excerpt: 'Do it' } as const;
+    const s = setup({ statuses: (githubId) => (githubId === 7 ? [row, { ...row, clientId: 'c0', state: 'ended' }] : []) });
+    const kinds = (peer: FakePeer) => peer.channel('control').sent.map((data) => JSON.parse(data).payload)
+      .filter((p) => p.kind === 'identity' || p.kind === 'prompt-status').map((p) => p.clientId ?? p.kind);
+    const first = await guest(s, 'contributor', participant(8, 'admitted'));
+    s.peers[1]?.channel('control').open();
+    s.peers[1]?.channel('control').onMessage.emit(viewerHello());
+    expect(kinds(first)).toEqual(['identity', 'c1', 'c0']);
+    expect(kinds(s.peers[1] as FakePeer)).toEqual(['identity']);
+
+    s.hub.onSnapshot(snapshot({ ...contributor(7), connected: false }));
+    s.hub.onSnapshot(snapshot(contributor(7)));
+    await settle();
+    const again = s.peers.at(-1) as FakePeer;
+    expect(again).not.toBe(first);
+    again.channel('control').open();
+    again.channel('control').onMessage.emit(viewerHello());
+    expect(kinds(again)).toEqual(['identity', 'c1', 'c0']);
+  });
+
+  it('goes on without the list when it cannot be read', async () => {
+    const s = setup({ statuses: () => { throw new Error('the database is locked'); } });
+    const peer = await guest(s, 'contributor');
+    await press(peer, 'contributor');
+    expect(answers(peer)).toEqual([expect.objectContaining({ status: 'queued' })]);
+  });
+
+  it('tells only the writer what became of a prompt, and an older viewer that it was refused', async () => {
+    const s = setup({ admit: async () => 'waits' });
+    const peer = await guest(s, 'contributor', participant(8, 'admitted'));
+    const other = s.peers[1];
+    if (!other) throw new Error('no peer');
+    other.channel('control').open();
+    other.channel('control').onMessage.emit(viewerHello());
+    await press(peer, 'contributor');
+    const prompt = { clientId: 'c1', source: 'contributor', writer: SEVEN, draft: null } as const;
+    s.hub.tellWriter(prompt, { state: 'waits', text: 'It waits.', excerpt: 'Do it' });
+    s.hub.tellWriter(prompt, { state: 'ended', text: 'Owner declined.', excerpt: 'Do it' });
+    expect(controlPayloads(peer).slice(1)).toEqual([
+      { kind: 'prompt-status', clientId: 'c1', state: 'waits', text: 'It waits.', excerpt: 'Do it' },
+      { kind: 'submit-ack', clientId: 'c1', status: 'rejected', reason: 'delivery_refused' },
+      { kind: 'prompt-status', clientId: 'c1', state: 'ended', text: 'Owner declined.', excerpt: 'Do it' },
+    ]);
+    expect(controlPayloads(other)).toEqual([]);
+  });
+});
+
 describe('PeerHub controller handoff (PAN-4478)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -1251,6 +1436,7 @@ describe('PeerHub controller handoff (PAN-4478)', () => {
     const b = await viewerB(s);
     handTo(s);
     send(b, { kind: 'controller-send', clientId: 's1', text: 'Run the tests' });
+    await settle();
     expect(acks(b)).toEqual([{ kind: 'command-ack', clientId: 's1', status: 'accepted', position: 1 }]);
     expect(s.hub.queueView().items).toEqual([
       expect.objectContaining({ login: `user${B}`, source: 'controller', text: 'Run the tests' }),

@@ -151,6 +151,7 @@ function deps(): FactoryQueueDeps {
     issueProject: (issueId) => issueProject(issueId),
     listAgents: () => w.agents,
     agentState: (agentId) => w.agents.find((a) => a.id === agentId) ?? null,
+    messagesOf: (member, projectKey) => [{ id: `m-${member.login}-${projectKey}`, kind: 'start', issueId: 'PAN-1', text: 'Start PAN-1.', state: 'waits', status: 'It waits.' }],
     pendingQuestions: async (agentId) => w.pending.get(agentId) ?? [],
     readOwnership: async (projectKey, issueId) => {
       if (w.failOwnership) throw new Error('Cannot read team-ownership.json: unexpected shape');
@@ -441,7 +442,10 @@ describe('queue applies the configured behavior', () => {
     expect(pan1!.decisions[0]!.questions[0]).toEqual({ question: 'Apply the migration now?', header: 'Migration', context: 'One table', multiSelect: false, options: [{ label: 'Yes', description: 'apply' }, { label: 'No', description: 'wait' }] });
     expect(pan3).toMatchObject({ owner: { kind: 'operator', login: 'host-op' }, ownerRevision: 4, ownerStatus: 'active', decisions: [] });
     expect(body.assignees.map((assignee) => assignee.login)).toEqual(['octo-a', 'octo-b', 'octo-owner']);
-    const keys = keysDeep(body);
+    // The caller's own requests to the owner are the only messages in it (PAN-7885).
+    const { messages, ...rest } = body;
+    expect(messages.every((message) => Object.keys(message).sort().join() === 'id,issueId,kind,state,status,text')).toBe(true);
+    const keys = keysDeep(rest);
     for (const forbidden of ['plan', 'transcript', 'messages', 'toolOutput']) expect(keys.has(forbidden)).toBe(false);
 
     const editor = (await buildQueue(A, 'alpha', deps())).body as QueueBody;
@@ -559,5 +563,14 @@ describe('the project of a task (PAN-7807)', () => {
     } finally {
       cleanup();
     }
+  });
+});
+
+describe('the requests of the caller (PAN-7885)', () => {
+  it('lists those of the member who asks, in this project, and none for the operator', async () => {
+    const messagesFor = async (actor: Principal) => ((await buildQueue(actor, 'alpha', deps())).body as QueueBody).messages.map(({ id }) => id);
+    expect(await messagesFor(A)).toEqual(['m-octo-a-alpha']);
+    expect(await messagesFor(B)).toEqual(['m-octo-b-alpha']);
+    expect(await messagesFor(OPERATOR)).toEqual([]);
   });
 });

@@ -1,0 +1,463 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T17:00:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8402: privacy words for the release after 0.104.1",
+    "updated": "2027-01-01T16:50:48.733Z"
+  },
+  "plan": {
+    "id": "pan-8402",
+    "title": "Privacy words for the release after 0.104.1: Telegram, Discord and the other new bot features",
+    "status": "running",
+    "uid": "45f0735e-080d-4b44-9684-0f20a1409ea4",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T17:00:00Z",
+    "updated": "2027-01-01T16:50:48.733Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8402",
+        "label": "PAN-8402",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "privacy",
+      "docs",
+      "release",
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Overdeck now sends data to chat apps, app services and other computers that the privacy policy does not name, so the next release would make the published page wrong.",
+      "Proposal": "Record every change of the release with its proof, let the operator approve the drafted words and the deploy of the connect Worker in one question, then write the texts and a draft pull request for the page.",
+      "NonGoals": "- No deploy, no migration, no merge of the page and no release\n- No change to the code of a feature\n- No change to the terms\n- No words for the vault, only its new block numbers\n- No work on PAN-8316\n- No legal judgment: the words say what the code does"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The words are drafted in the plan, and the work agent only checks them against the code",
+        "rationale": "The issue asks for a proposal; drafting needs the audit that planning did."
+      },
+      {
+        "summary": "One question covers the new words, P127, P128, P130 and the deploy of the connect Worker",
+        "rationale": "PRD D-3; the issue asks for one question, and nobody approved those three blocks yet."
+      },
+      {
+        "summary": "The deploy, the merge of the page and the release are not part of this ticket",
+        "rationale": "PRD D-6; the release waits for this ticket, so the ticket cannot wait for the release."
+      },
+      {
+        "summary": "PAN-8329 keeps P168 to P170, this ticket takes P171 to P188, the vault takes P189 to P194",
+        "rationale": "PRD D-2; P168 to P170 are on main, and the vault words are only in a comment."
+      },
+      {
+        "summary": "P167 names rules for bots as a fifth way past To approve",
+        "rationale": "PRD D-4; the code gives a bot the words of an event without an approval."
+      },
+      {
+        "summary": "P114 covers every connected service, and P152 stays",
+        "rationale": "PRD D-5; P114 is a promise, so the question names it."
+      },
+      {
+        "summary": "Two items make no commit here: the question and the pull request in the other repository",
+        "rationale": "Their result is an answer and an address, so they close with --result."
+      },
+      {
+        "summary": "A yes to the deploy covers the pending account migrations and the connect Worker, not the account Worker",
+        "rationale": "PRD D-3; the connect code works with an older account Worker, and PAN-8223 keeps the yes for the rest."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "change-table",
+          "expected": "docs/legal/EVIDENCE.md says for each change of the release whether the page needs words, with block and proof",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A table in `docs/legal/EVIDENCE.md`: each change, yes or no, block number, proof in the code."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "change-table",
+            "criterion": "change-table.ac1"
+          }
+        },
+        {
+          "id": "words-approved",
+          "expected": "The operator sees old and new words side by side and approves them before anything is published",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The operator approves them before anything is published."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "operator-yes",
+            "criterion": "operator-yes.ac1"
+          }
+        },
+        {
+          "id": "page-says-it",
+          "expected": "The policy says who receives what, who can read it and how to stop it, for every new way in which data leaves the computer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Who receives what, who in a chat can read it, how to stop it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "approved-texts",
+            "criterion": "approved-texts.ac1"
+          }
+        },
+        {
+          "id": "countdown-words",
+          "expected": "The sentences about the countdown also cover messages of Overdeck",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The sentence about the countdown on the privacy page needs new words."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "approved-texts",
+            "criterion": "approved-texts.ac1"
+          }
+        },
+        {
+          "id": "one-question",
+          "expected": "The deploy of the connect Worker, its exact commit and its list are in the same question as the words",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "So there is one question to the operator, asked when these words are ready"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "operator-yes",
+            "criterion": "operator-yes.ac2"
+          }
+        },
+        {
+          "id": "landing-draft",
+          "expected": "A draft pull request holds the page",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a draft pull request for the page in `eltmon/overdeck-landing`, which goes online together with the release"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "landing-draft",
+            "criterion": "landing-draft.ac2"
+          }
+        },
+        {
+          "id": "free-numbers",
+          "expected": "P168 to P173 no longer stand in two proposals",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Give one of them new numbers."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "landing-draft",
+            "criterion": "landing-draft.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8402-privacy-words-for-the-release-after-0-104-1-telegram-discord-and-the-other-new-bot-features.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "change-table",
+        "title": "EVIDENCE.md answers for each change of the release whether the page needs words",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8402",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/EVIDENCE.md",
+            "tests/unit/docs/legal-pages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8402.md: add the change table, the merges since 8aa501a8786, and the test case for its rows. Do not touch docs/legal/privacy.md."
+        },
+        "items": [
+          {
+            "id": "change-table.ac1",
+            "title": "docs/legal/EVIDENCE.md shows the section What changed since 0.104.1 with a row for every change of the PRD table and for every later merge on origin/main that touches src, services, packages, apps or scripts, each with yes or no, its blocks and a proof path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "change-table.ac2",
+            "title": "The test case fails for a row without yes or no, for a block number that docs/legal/privacy.md does not have, and for a proof path that does not exist.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "change-table.ac3",
+            "title": "The row of PAN-8316 shows whether it is merged, and names its blocks or says no when it is.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-yes",
+        "title": "The operator answers one question about the words and the deploy",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2027-01-01T17:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "decision",
+          "issueLabel": "pan-8402",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 8402 --repo eltmon/overdeck --comments"
+          ],
+          "expected_outputs": [
+            "the comment with the old and new words, and the operator's answer"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8402.md: look again at main, do the read-only preflight, post the proposal, ask with pan ask PAN-8402 and wait. Make no commit and do not deploy."
+        },
+        "items": [
+          {
+            "id": "operator-yes.ac1",
+            "title": "A comment on PAN-8402 shows the old and the new words side by side for each block of the PRD and for P127, P128 and P130, with the exact commit, what the deploy carries and the account migrations that are missing or unknown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-yes.ac2",
+            "title": "Given no answer yet, when the work agent reaches this item, then pan ask PAN-8402 shows one question with the options Words and deploy, Words only and Change the words, and git log shows no commit that changes docs/legal/privacy.md.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-yes.ac3",
+            "title": "Given the operator answered, when the item is closed, then its result records the id of the answer, the day, the chosen option and the commit, and it records a yes to the words alone as no yes to the deploy.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "approved-texts",
+        "title": "The policy, its proof and the rollout have the approved words",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8402",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "tests/unit/docs/legal-pages.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-8402.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "node scripts/render-legal.mjs docs/legal/privacy.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts passes",
+            "the script prints the HTML of the policy without an error",
+            "lint:docs reports no error"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8402.md: write the words that the operator approved in operator-yes, their proof rows, the two test ties, the rollout order and the changelog entry. Do not publish and do not deploy."
+        },
+        "items": [
+          {
+            "id": "approved-texts.ac1",
+            "title": "docs/legal/privacy.md contains each block exactly as the operator approved it, and scripts/render-legal.mjs prints it as HTML without an error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-texts.ac2",
+            "title": "docs/legal/EVIDENCE.md contains one proof row for each block from P171 on, and the rows of the changed blocks name the answer of the operator.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-texts.ac3",
+            "title": "legal-pages.test.ts fails when a chat app or an app service of a bot has no name in the policy, and when KEPT_AFTER_END_MS is not the 30 days that P175 states.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-texts.ac4",
+            "title": "docs/CONNECT-SERVICE.md shows one ordered list for the day of the release: PAN-8316 and the Google sign-in on Windows, the unchanged Worker code since the approved commit, a table row for every later merge with a stop when words are missing, the date, the migrations, the Worker, the release and the page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-texts.ac5",
+            "title": "changelog.d/pan-8402.md contains one entry under Improved, and npm run lint:docs shows no error for it: the entry says that the privacy policy describes chat apps, accounts and rooms of managed bots, and messages that go out after a countdown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "landing-draft",
+        "title": "A draft pull request has the page, and the vault proposal has free numbers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T17:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "research",
+          "issueLabel": "pan-8402",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh pr list --repo eltmon/overdeck-landing --head pan-8402-privacy --state open --json url,isDraft",
+            "gh issue view 8162 --repo eltmon/overdeck --comments"
+          ],
+          "expected_outputs": [
+            "one open draft pull request",
+            "the comment with the numbers P189 to P194"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8402.md: open the draft pull request from a worktree of eltmon/overdeck-landing and comment on PAN-8162. Close it with --result and the address of the pull request. Merge and deploy nothing."
+        },
+        "items": [
+          {
+            "id": "landing-draft.ac1",
+            "title": "The rebuilt text of the published page shows no difference to https://overdeck.ai/privacy before the first change, and the pull request quotes that check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-draft.ac2",
+            "title": "An open draft pull request in eltmon/overdeck-landing shows the approved words in site/privacy/index.html, leaves out the blocks that the chosen option keeps off the page, and begins with the sentence that it waits for the release.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-draft.ac3",
+            "title": "The ticket PAN-8162 shows a comment that lists P189 to P194 as the numbers in place of P168 to P173.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "change-table",
+        "to": "operator-yes",
+        "type": "blocks"
+      },
+      {
+        "from": "operator-yes",
+        "to": "approved-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "approved-texts",
+        "to": "landing-draft",
+        "type": "blocks"
+      },
+      {
+        "from": "change-table",
+        "to": "approved-texts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

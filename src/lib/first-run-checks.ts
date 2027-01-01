@@ -10,10 +10,14 @@
  * `src/dashboard/`.
  */
 
+import { homedir } from 'node:os';
+
 import { Effect } from 'effect';
 import { getClaudeAuthStatus } from './claude-auth.js';
+import { isClaudeSignedIn, readClaudeStatus } from './claude-code/sign-in-status.js';
 import { runGh } from './github-quota/run-gh.js';
 import { isGhTokenGood } from './github-quota/user-token.js';
+import { resolveHarnessBinary } from './harness-binary.js';
 import { connectHerdrSocket } from './herdr-setup/server-probe.js';
 import { hostTerminalBackendName, probeHerdrAvailability } from './terminal-backends/select.js';
 import type { TerminalBackendName } from './terminal-backends/types.js';
@@ -55,20 +59,27 @@ function memoized<T>(key: string, force: boolean | undefined, probe: () => Promi
   return value;
 }
 
+/** What Claude Code itself says, as the launch asks it. An error or a missing program is no yes. */
+async function claudeSaysSignedIn(): Promise<boolean> {
+  try {
+    const program = await resolveHarnessBinary('claude-code');
+    return program !== null && isClaudeSignedIn(await readClaudeStatus(program, { cwd: homedir() })) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The credential file gives only the quick yes. Claude Code renews a token that has lapsed, and it can
+ * sign in without the file, so before a no it is asked itself (PAN-8316).
+ */
 async function probeClaudeLogin(): Promise<ClaudeLoginCheck> {
   const status = await Effect.runPromise(getClaudeAuthStatus());
-  const ok = (status.loggedIn && !status.expired) || status.hasAnthropicApiKey;
-  let detail: string;
-  if (status.loggedIn && !status.expired) {
-    detail = `Signed in (${status.subscriptionType ?? 'unknown'})`;
-  } else if (status.hasAnthropicApiKey) {
-    detail = 'Using ANTHROPIC_API_KEY';
-  } else if (status.loggedIn && status.expired) {
-    detail = 'Sign-in expired';
-  } else {
-    detail = 'Not signed in';
-  }
-  return { ok, detail };
+  const signedIn = { ok: true, detail: `Signed in (${status.subscriptionType ?? 'unknown'})` };
+  if (status.loggedIn && !status.expired) return signedIn;
+  if (status.hasAnthropicApiKey) return { ok: true, detail: 'Using ANTHROPIC_API_KEY' };
+  if (await claudeSaysSignedIn()) return status.loggedIn ? signedIn : { ok: true, detail: 'Signed in' };
+  return { ok: false, detail: status.loggedIn ? 'Sign-in expired' : 'Not signed in' };
 }
 
 /** Only the yes comes without a request, and only while no person asks for a new check (PAN-7755). Every other answer is GitHub's. */
@@ -104,6 +115,11 @@ async function probeHostBackend(options?: CheckOptions & { tmuxFound?: boolean }
 
 export function checkClaudeLogin(options?: CheckOptions): Promise<ClaudeLoginCheck> {
   return memoized('claude', options?.force, probeClaudeLogin);
+}
+
+/** PAN-8316: a start found somebody signed in, so an answer from before the sign-in no longer counts. */
+export function forgetClaudeLogin(): void {
+  memo.delete('claude');
 }
 
 export function checkGhLogin(options?: CheckOptions): Promise<GhLoginCheck> {

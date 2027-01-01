@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, chmodSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -8,6 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installWithRetry, NETWORK_ERROR, runCommand } from '../../../scripts/ci/install-deps.mjs';
 
 const scriptPath = join(process.cwd(), 'scripts', 'ci', 'install-deps.mjs');
+
+/** PAN-7650: what npm printed in `npx-replace-linux` when api.nuget.org did not answer. */
+const INCIDENT = [
+  'npm error code 1', 'npm error path /tmp/install-package-x/node_modules/onnxruntime-node', 'npm error command failed',
+  'npm error command sh -c node ./script/install', 'npm error Error: connect ETIMEDOUT 150.171.109.117:443', "npm error   code: 'ETIMEDOUT',",
+].join('\n');
 
 type Scenario = { code: number; stdout?: string; stderr?: string };
 
@@ -245,6 +251,7 @@ process.exitCode = scenario.code;
     it.each([
       'error: failed to download x@1.0.0: 403 Forbidden', 'warn: GET https://registry.npmjs.org/x/-/x-1.0.0.tgz - 503', 'npm error code E429',
       'npm error 502 Bad Gateway - GET https://registry.npmjs.org/x', 'npm error code ECONNRESET', 'npm error network request failed, reason: getaddrinfo EAI_AGAIN registry.npmjs.org',
+      INCIDENT,
       'error: ConnectionRefused downloading package manifest x', 'npm error network socket hang up',
     ])('is the network for: %s', async (output) => {
       expect(output).toMatch(NETWORK_ERROR);
@@ -299,11 +306,33 @@ process.exitCode = scenario.code;
       expect(readFileSync(recordFile, 'utf8')).toBe('ci');
     });
 
-    it('exits 2 with a usage line on stderr for an unknown installer', () => {
-      const result = spawnSync(process.execPath, [scriptPath, 'yarn'], { encoding: 'utf8' });
+    it('package mode installs the file into a folder of its own and removes that folder', () => {
+      const recordFile = join(dir, 'record.txt');
+      const binDir = writeFakeBin('npm', recordFile);
+
+      const result = spawnSync(process.execPath, [scriptPath, 'package', 'core.tgz'], {
+        encoding: 'utf8', cwd: dir,
+        env: { ...process.env, TMPDIR: dir, PATH: `${binDir}${delimiter}${process.env['PATH'] ?? ''}` },
+      });
+
+      expect(result.status, result.stderr).toBe(0);
+      const [, prefix] = /^install --prefix (\S+) --no-audit --no-fund \S+\/core\.tgz$/.exec(readFileSync(recordFile, 'utf8'))!;
+      expect(prefix).toContain('install-package-');
+      expect(existsSync(prefix!)).toBe(false);
+    });
+
+    it('package mode says that a failure was not the network', () => {
+      const env = { ...process.env, PATH: dir, GITHUB_ENV: join(dir, 'github-env') };
+      expect(spawnSync(process.execPath, [scriptPath, 'package', 'core.tgz'], { env }).status).toBe(1);
+      expect(readFileSync(env.GITHUB_ENV, 'utf8')).toBe('SETUP_FAULT=install\n');
+    });
+
+    it.each([['yarn'], ['package']])('exits 2 with a usage line on stderr for: %s', (mode) => {
+      const result = spawnSync(process.execPath, [scriptPath, mode], { encoding: 'utf8' });
 
       expect(result.status).toBe(2);
       expect(result.stderr).toContain('usage: node scripts/ci/install-deps.mjs <bun|npm>');
+      expect(result.stderr).toContain('install-deps.mjs package <file.tgz>');
     });
   });
 });

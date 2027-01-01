@@ -8,6 +8,7 @@ import type { ForeignMessageRecord } from '../../../lib/overdeck/foreign-message
 const SERVICE_NAMES: Record<MessageService, string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
   telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages',
+  'shared-session': 'Shared session', team: 'Team',
 };
 
 export interface GateResult {

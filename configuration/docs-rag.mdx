@@ -35,6 +35,8 @@ pan docs reindex
 
 That `docs/` folder, `CLAUDE.md` and `.claude/rules/` do not ship in the published npm package. Running `pan docs reindex` from an installed copy does not fail or warn: it silently rebuilds from whatever sources are still present (Overdeck's bundled skills and rules) and replaces your existing index with that smaller one. That is enough to create a missing index on an npm install; rebuilding an index that covers `docs/` needs a source checkout of Overdeck.
 
+The first `pan docs reindex` on an npm install also downloads the package that computes the embeddings (about 180 MB) and its model (about 120 MB), and keeps both in `~/.overdeck/tools/transformers/`. Later runs use that copy. `pan docs query` and prompt injection never download anything. If the package cannot be downloaded, the command ends with an error that names the reason, and the rest of Overdeck works as before.
+
 ## Turn it off
 
 ```bash

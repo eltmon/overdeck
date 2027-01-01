@@ -458,6 +458,67 @@ describe('useSharedJoin drafts and prompts (PAN-4476 WI-13)', () => {
     expect(peer.drafts.at(-1)).toBe('');
   });
 
+  describe('what became of the prompts (PAN-7885)', () => {
+    const status = (clientId: string, state: 'waits' | 'approved' | 'ended') => ({ clientId, state, text: `${clientId} ${state}`, excerpt: 'Do it' });
+    type Live = Awaited<ReturnType<typeof live>>;
+    const tell = ({ peer }: Live, ...steps: ReturnType<typeof status>[]) => act(() => { for (const step of steps) peer.callbacks.onPromptStatus?.(step); });
+    const texts = ({ result }: Live) => result.current.prompts.map(({ text }) => text);
+
+    it('keeps every prompt that waits, and the last decided one', async () => {
+      const l = await live(true);
+      tell(l, status('c1', 'waits'), status('c2', 'waits'), status('c3', 'waits'));
+      expect(texts(l)).toEqual(['c1 waits', 'c2 waits', 'c3 waits']);
+      tell(l, status('c1', 'approved'));
+      expect(texts(l)).toEqual(['c2 waits', 'c3 waits', 'c1 approved']);
+      tell(l, status('c2', 'ended'));
+      expect(texts(l)).toEqual(['c3 waits', 'c2 ended']);
+      tell(l, status('c4', 'waits'), status('c3', 'approved'), status('c3', 'waits'));
+      expect(texts(l)).toEqual(['c4 waits', 'c3 waits']);
+    });
+
+    it('shows no queued or sent for a prompt with a row, whichever comes first', async () => {
+      const l = await live(true);
+      act(() => l.peer.callbacks.onSubmitAck?.({ clientId: 'c1', status: 'rejected', reason: 'delivery_refused' }));
+      expect(l.result.current.submitStatus).not.toBeNull();
+      tell(l, status('c1', 'ended'), status('c2', 'waits'));
+      expect(l.result.current.submitStatus).toBeNull();
+      act(() => l.peer.callbacks.onSubmitAck?.({ clientId: 'c2', status: 'queued' }));
+      tell(l, status('c2', 'approved'), status('c3', 'waits'), status('c3', 'approved'));
+      act(() => l.peer.callbacks.onSubmitAck?.({ clientId: 'c2', status: 'sent' }));
+      expect(l.result.current.submitStatus).toBeNull();
+      expect(texts(l)).toEqual(['c3 approved']);
+    });
+
+    it('says that the delivery failed after the yes, and a reconnect does not take that back', async () => {
+      const l = await live(true);
+      tell(l, status('c1', 'waits'));
+      act(() => l.peer.callbacks.onSubmitAck?.({ clientId: 'c1', status: 'rejected', reason: 'delivery_refused' }));
+      expect(texts(l)).toEqual(['c1 waits']);
+      tell(l, status('c1', 'approved'));
+      act(() => l.peer.callbacks.onSubmitAck?.({ clientId: 'c1', status: 'rejected', reason: 'delivery_refused' }));
+      expect(texts(l)).toEqual(['The host could not deliver your prompt.']);
+      tell(l, status('c2', 'waits'));
+      act(() => l.peer.callbacks.onIdentity?.(7));
+      expect(texts(l)).toEqual(['The host could not deliver your prompt.']);
+      tell(l, status('c1', 'approved'));
+      expect(texts(l)).toEqual(['The host could not deliver your prompt.']);
+    });
+
+    it('gives a controller no queue position for a prompt with a row', async () => {
+      const l = await live(true);
+      const send = async (listed: boolean) => {
+        let sent: Promise<number | null> = Promise.resolve(-1);
+        act(() => { sent = l.result.current.sendControllerPrompt('Do it'); });
+        const clientId = l.peer.controls.at(-1)?.clientId ?? '';
+        if (listed) tell(l, status(clientId, 'waits'));
+        act(() => l.peer.callbacks.onCommandAck?.({ clientId, status: 'accepted' }));
+        return sent;
+      };
+      expect(await send(true)).toBeNull();
+      expect(await send(false)).toBe(0);
+    });
+  });
+
   it('keeps the text and reports a rejected status when the channel cannot send the submit', async () => {
     const { peer, result } = await live(true);
     vi.useFakeTimers();

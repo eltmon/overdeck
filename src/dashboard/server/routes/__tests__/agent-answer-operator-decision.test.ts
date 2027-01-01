@@ -94,6 +94,21 @@ describe('handlePostAgentAnswerQuestion for an operator decision', () => {
     expect(readOpenOperatorDecision(workspace)).toBeNull();
   });
 
+  it('names a teammate in the message and in the journal, and notes no answer of the operator (PAN-7885)', async () => {
+    const decision = ask();
+    mocks.deliverAgentMessage.mockResolvedValue({ ok: true, path: 'tmux' });
+    const toolUseId = `operator-decision:${decision.questionId}`;
+    await handlePostAgentAnswerQuestion(agentId, { answers: ['Yes'], toolUseId }, { exactToolUseId: true, answeredBy: 'Teammate mate, approved by the owner of this Overdeck,' });
+    expect(mocks.deliverAgentMessage).toHaveBeenCalledWith(
+      agentId,
+      `Teammate mate, approved by the owner of this Overdeck, answered your decision request (${decision.questionId}):\n\nQ: Rotate the leaked token?\nA: Yes`,
+      'operator-decision-answer',
+    );
+    expect(readPipelineJournal(workspace).at(-1)).toMatchObject({ source: 'teammate-answer', data: { via: 'teammate-answer', answer: 'Yes' } });
+    expect(readOpenOperatorDecision(workspace)).toBeNull();
+    expect(noted(`auq:${toolUseId}`)).toBe(false);
+  });
+
   it('returns 502 and appends nothing when delivery fails', async () => {
     const decision = ask();
     mocks.deliverAgentMessage.mockResolvedValue({ ok: false, path: 'tmux', failure: 'pane gone' });

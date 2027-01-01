@@ -88,6 +88,7 @@ function memberQueue() {
     role: 'editor',
     canAnswer: true,
     generatedAt: new Date(NOW).toISOString(),
+    messages: [],
     assignees: [],
     tasks: [{ issueId: 'PAN-12', title: 'Add the billing column to users', state: 'In Progress', owner: null, ownerRevision: 0, ownerStatus: null, agents: [], decisions: [] }],
   };

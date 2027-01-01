@@ -568,8 +568,16 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
 - **The way back:** `BackToSimpleView` on the full Home while a choice is stored and there is no project, and the
   entry in the Help menu while a choice is stored. The help answer has a history entry of its own
   (`useHelpAnswer.ts`), so Back in the browser leads to the question.
-- **One account:** the line and the button name the account of the default model's program
-  (`simpleAccount.ts`), because only that one works from here until PAN-8316.
+- **The account** (PAN-8316): Claude, ChatGPT or Google. When nobody is signed in and nobody chose, the first message
+  waits for the answer to "Which account do you have?" (see "Messages kept until a conversation can start").
+  `startAccountReport` (`src/lib/overdeck/start-account.ts`, `startAccount` of `GET /api/prerequisites`) uses the same
+  rule as the start, so the line under the box and the button of the help answer name the account that counts.
+  Only accounts whose program is here or can be installed here are offered.
+- **Home stays after Send** (PAN-8316): `WaitingMessage.tsx` shows the message that waits until it has gone out, and then
+  its conversation opens. The message is the one of the newest waiting conversation that began in the simple view
+  (`GET /api/waiting-start`, page status `waitingStart`), so a reload and a second page show it too. `waitingScreen.ts`
+  picks the screen. The line of the start, the message of an install job and `spawn_error` name programs, so none of
+  them shows. "Show everything" opens the conversation.
 - **The parts:** the box is `HomeComposer` with its `plain` prop. `callForHelp.ts` decides whether a sentence
   asks Overdeck itself for help; in doubt it is a wish for the AI. `HelpAnswer.tsx` shows the steps of
   `helpSteps.ts`, and `troubleLine.ts` has the one line for what stops everything. The words there
@@ -1862,7 +1870,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
 - **"To approve" is a list of its own (PAN-7881).** What somebody other than the owner writes waits there until the owner approves it or a countdown that the owner switched on for the writer ends, and no model reads it before that. It is never an item of "Needs you": `needs-you-list.ts` does not read the feed `toApprove`, so the two numbers do not mix.
   - **The gate.** `services/approval-gate.ts` stands in front of every door that hands words from a service to an agent or a conversation. A door registers a `GateDoor` and asks `admit`. Only this module makes a `Passed`, and `IntegrationHandler.handle` takes one, so code that skips the gate does not compile. The rows are in `overdeck.db` (`src/lib/overdeck/foreign-message-records.ts`).
   - **One status line (PAN-8249).** `GateDoor.status` is optional: a door that has it shows "waits", the countdown (PAN-8246) and "approved" or "went on automatically" as one message, changed in place. Slack and Google Chat have it, through `HandlerDoor.status` and `services/chat-status-line.ts`. A door without it gets each of these texts through `tell`, and `intakeDoor` passes `status` on only when the handler has one. Every other text of the gate is a post of its own.
-  - **Which doors.** All six services (PAN-7892). Slack, Google Chat and Linear pass through the intake, which registers `intakeDoor` for each handler (`factory-intake.ts`). GitHub, Jira and Rally do not, so each registers a door of its own (`githubDoor`, `jiraDoor`, `rallyDoor`) and asks `admit` after the ledger's claim and the access checks. A message for a service without a registered door throws, and nothing runs. Guests, team members, linked machines and apps do not wait yet ([#7885](https://github.com/eltmon/overdeck/issues/7885), [#7886](https://github.com/eltmon/overdeck/issues/7886)).
+  - **Which doors.** All six services (PAN-7892). Slack, Google Chat and Linear pass through the intake, which registers `intakeDoor` for each handler (`factory-intake.ts`). GitHub, Jira and Rally do not, so each registers a door of its own (`githubDoor`, `jiraDoor`, `rallyDoor`) and asks `admit` after the ledger's claim and the access checks. Shared sessions and teams have doors too (PAN-7885): `sharedSessionDoor` (`shared-session-door.ts`, registered by `ShareManager`; its account is the short code, so the end of a share is `forgetAccount`) and `teamDoor` (`team-door.ts`, registered by `routes/team-door-layer.ts`, which keeps the Effect services that a start needs). A message for a service without a registered door throws, and nothing runs. Linked machines and apps do not wait yet ([#7886](https://github.com/eltmon/overdeck/issues/7886)).
   - **Who the owner is.** Always an id, never a name: the installer in Slack, Google Chat and Linear, and `services/gate-owners.ts` for the others. That is the GitHub account of overdeck.ai, else of `gh`; the Jira account of the trigger's project; the user of the Rally key. A Jira or Rally id is kept for one hour. When it cannot be read, everybody waits.
   - **Gate lines.** In GitHub and Jira the gate tells the writer through the status comment (`services/gate-lines.ts`): `gateLines` on the delegation record, one line per writer, at most five. They are no `note`, because the gate tells "approved" after the run has written its note. While `gateLines` is set, the status comment of that request goes on as the comment of the run.
   - **Questions of a run** show in Linear, GitHub and Jira only when `startedByOwner` is true on the run. It is written when the run opens and never changes. Otherwise the tracker says "A decision is waiting in Overdeck.", and that line never counts as a shown question, so a reply to it is a message.
@@ -1925,7 +1933,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
   - **Every surface shows the same item.** They read `useNeedsYouItems()` and render `NeedsYouRowActions` (`components/needsYou/`) beside their Open button: Retry start, Open conversation, Start agent, and one button per question when several agents ask about one issue.
   - **The phone** (`MobileNeedsYou`) lists what waits on linked machines apart, under **On other machines**. The number above its first group is what the Live Activity counts for this machine.
   - **Other readers.** `GET /api/needs-you` has the list as `items`, with text and ids only, and `itemsMissing`; `?items=0` leaves both out.
-- **The small status answers are pushed too (PAN-7177).** `services/page-status.ts` watches 16 answers that every page shows and that rarely change: disk alert, sound control, notification pause, stranded sessions, Deacon pause, Linear and Codex sign-in, Deft issues, CLIProxy, sync, trackers, harness updates, deploy staleness, the network, what Home shows (`homeView`, PAN-8315) and the workspace list. `GET /api/page-status` answers with all of them, and `components/PageStatusSync.tsx` (mounted beside `NeedsYouSync`) writes them into their readers' query keys.
+- **The small status answers are pushed too (PAN-7177).** `services/page-status.ts` watches 17 answers that every page shows and that rarely change: disk alert, sound control, notification pause, stranded sessions, Deacon pause, Linear and Codex sign-in, Deft issues, CLIProxy, sync, trackers, harness updates, deploy staleness, the network, what Home shows (`homeView`, PAN-8315), the message that waits on the first screen (`waitingStart`, PAN-8316) and the workspace list. `GET /api/page-status` answers with all of them, and `components/PageStatusSync.tsx` (mounted beside `NeedsYouSync`) writes them into their readers' query keys.
   - **Only for a visible page.** The server checks while a client holds the `pan.subscribePageStatus` stream, which carries the revision of the last change. A page holds it while its tab is visible, and reads once when the tab is shown. A hidden tab costs the server nothing here; it asks for the notification pause itself, once a minute, because its desktop notifications obey it. The page opens the stream only after the route has answered: the phone app can be newer than its server, and a server that does not know a method ends every stream on the socket.
   - **A set of its own.** Some of these sources are slow. In the needs-you set, one that does not answer would bring all of those polls back. Here a reader polls only when its own status is missing: it takes its options from `usePageStatusPolling('<name>', ms)` (`lib/pageStatusPush.ts`).
   - **Pace and change rule.** These rules are for all of them. `everyMs` is at least the interval the page polled at while all was well. Stranded sessions, Codex sign-in and the workspace list cost the main thread 58 to 85 ms per read, so they are read once a minute, and the list also at most 10 s after an event that can change it (`WORKSPACE_LIST_EVENTS`). The 14 of PAN-7177 together cost about 0.3 s a minute; the budget is 0.5 s. A reader that polled faster during a problem still does (a blocked Linear sign-in, CLIProxy down). `changeKey` leaves out what moves on every read, such as `checkedAt`, free space without an alert, and the sound daemon's queue and video memory; without it, every check would send an event. A view that shows such a number keeps its own poll while it is open (the sound menu).
@@ -2977,12 +2985,29 @@ scheduled-message patrol leaves these rows alone. The column `conversations.awai
 | Value | Meaning |
 | --- | --- |
 | `NULL` | The conversation doesn't wait: it has started, or it was made before PAN-8169. |
+| `ask-account` | A message of the first screen, and nobody knows yet which account it goes to (PAN-8316). Ends by itself when somebody is signed in, or with a choice. |
+| `change-account` | A person pressed "Use another account". Only a choice ends it, never a sign-in. |
 | `waiting` | It waits for something, or for its next try. |
 | `failed` | It was tried three times, or nobody can tell whether a message arrived. Only a person starts it again. |
 | any other text | The random token of the attempt that launches and delivers now. |
 
 Every write of an attempt has `WHERE awaiting_start = <token>`, so an attempt that a stop or another server replaced
 can write and paste nothing.
+
+**The account** (PAN-8316). A first message of the simple view is stored as `ask-account`. The driver asks `decideStartAccount` (`src/lib/overdeck/start-account.ts`) before it checks or installs
+anything; without an answer `startWait` has the action `account`. `POST /api/start-account` takes `account` (`claude`,
+`chatgpt`, `google`, or `null` for "Use another account") and optionally `conversation`. It refuses first and puts the
+row back to the question, so that no start begins meanwhile. Then it writes `models.default_conversation_model` in
+`config.yaml` and the chosen account, gives the row the program, the model and the effort, and wakes the driver. So the next messages go to the same account without a question.
+
+The question and the launch must agree on who is signed in. So `checkClaudeLogin` (`src/lib/first-run-checks.ts`) takes
+only the yes from Claude Code's credential file. Before a no it asks `claude auth status`, as the launch does, because
+Claude Code renews a lapsed token by itself. A ChatGPT sign-in file that nobody can read counts as unclear.
+
+The account can change while the row is live, its value is `ask-account`, `change-account`, `waiting` or `failed`, and no
+message is being sent or may have arrived. Otherwise the answer is 409 (`already-started`, `being-sent`). So a
+message never reaches two accounts. A check can run while a person changes the account: `beginStartAttempt` claims the
+row only when it still has the program that was checked.
 
 **Readiness.** `checkStartReadiness` (`src/lib/overdeck/start-readiness.ts`) looks for the agent's program, the
 tools of the first start, the terminal backend, the provider's API key and the sign-in. Only a certain gap holds a
@@ -3034,8 +3059,8 @@ the session once. The agent is told that Overdeck resumed it (`system`), or that
 resumed a stopped start. A message that is left resumes the session by its own delivery. During a shutdown nothing resumes.
 
 **What the pages get.** Each waiting row of `GET /api/conversations` has `startWait`
-(`packages/contracts/src/start-wait.ts`): a state, one line, and at most one action for a person (`tool`, `sign-in`,
-`settings`, `retry`). `StartWaitNotice.tsx` renders it. The raw reason of a failed launch stays in `spawn_error`.
+(`packages/contracts/src/start-wait.ts`): a state, one line, and at most one action for a person (`account`,
+`tool`, `sign-in`, `settings`, `retry`). `StartWaitNotice.tsx` renders it. The raw reason of a failed launch stays in `spawn_error`.
 **Try again** is `POST /api/conversations/:name/resume`. To add a message, `POST` it to
 `/api/conversations/:name/scheduled-messages` with `forStart: true`. It answers 409 `already-started` when the start has begun
 to send, and the composer then uses the ordinary send. An agent's message to a waiting conversation gets a retryable 409.

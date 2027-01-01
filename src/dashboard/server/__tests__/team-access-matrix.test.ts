@@ -1,8 +1,9 @@
 /**
  * PAN-630 access matrix (campaign AC-1 and AC-2, epic AC-9). Two orgs: A shares project `alpha` (A1), B shares
  * `beta` (B1). Three member credentials in a temp registry: an A viewer, an A editor and a B owner. Requests run
- * through the real remote request gate (with the team member fence) and the real teammate routes; the spawn,
- * message and stop doors and the event store are stubbed. The terminal side drives the real
+ * through the real remote request gate (with the team member fence), the real teammate routes and the real approval
+ * gate, where a teammate's start and message wait for the owner (PAN-7885); the spawn, message and stop doors and the
+ * event store are stubbed. The terminal side drives the real
  * `authorizeMemberTerminalUpgrade` and `trackDeviceSocket` with a stand-in socket. Requests carry
  * `Authorization: Bearer` and no `Origin`, as the CLI transport does, from a LAN peer.
  */
@@ -35,6 +36,10 @@ vi.mock('../event-store.js', async (importOriginal) => ({
   }),
 }));
 vi.mock('../services/agent-output-service.js', () => ({ retainAllAgentOutputInterest: () => () => undefined }));
+vi.mock('../services/approval-gate-facts.js', () => ({
+  describeTarget: (target: object) => ({ ...target, issueTitle: null, issueUrl: null, conversationTitle: null, projectName: null, ended: false, model: null, plan: null }),
+  othersCanWrite: async () => true,
+}));
 vi.mock('../channel-listener.js', () => ({ closeChannelsForPeer: vi.fn(() => 0) }));
 
 const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, listActiveRecordsOfKind, revokeAccessToken } = await import('../../../lib/access-tokens.js');
@@ -47,6 +52,9 @@ const { createTeamMembership, TEAM_MEMBERSHIP_REFRESH_MS } = await import('../se
 const { authorizeMemberTerminalUpgrade, trackDeviceSocket } = await import('../ws-auth.js');
 const { registerRevocationClosers } = await import('../ws-rpc-auth.js');
 const { jsonResponse } = await import('../http-helpers.js');
+const { closeOverdeckDatabase } = await import('../../../lib/overdeck/infra.js');
+const { approvalGate } = await import('../services/approval-gate.js');
+const { teamDoor, teamMessagesOf } = await import('../services/team-door.js');
 type TeamAccessDeps = import('../team-access.js').TeamAccessDeps;
 type OrgMember = import('../../../lib/account/teams-client.js').OrgMember;
 
@@ -77,6 +85,7 @@ let membership: ReturnType<typeof createTeamMembership>;
 let accessDeps: TeamAccessDeps;
 let doors: { spawn: ReturnType<typeof vi.fn>; message: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> };
 let unregisterClosers: () => void;
+let unregisterDoor: () => void;
 let creds: Record<'viewer' | 'editor' | 'owner', { headers: Record<string, string>; tokenId: string }>;
 
 function makeRequest(method: string, path: string, headers: Record<string, string>, body?: unknown) {
@@ -114,6 +123,7 @@ async function memberCredential(userId: string, login: string, orgId: string) {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date('2026-12-14T00:00:00Z'));
+  closeOverdeckDatabase();
   home = await mkdtemp(join(tmpdir(), 'pan-630-matrix-'));
   process.env.OVERDECK_HOME = home;
   process.env.OVERDECK_INTERNAL_TOKEN = INTERNAL_TOKEN;
@@ -123,6 +133,7 @@ beforeEach(async () => {
   _resetTeamAuditForTests();
   stubStore.subscribers.clear();
   unregisterClosers = registerRevocationClosers();
+  unregisterDoor = approvalGate.register(teamDoor({} as never));
   orgMembers = {
     [ORG_A]: [member(A_VIEWER, 'vee', 'viewer', 'project', 'p-alpha'), member(A_EDITOR, 'eddie', 'editor', 'instance', null)],
     [ORG_B]: [member(B_OWNER, 'olga', 'owner', 'instance', null)],
@@ -156,6 +167,7 @@ beforeEach(async () => {
     accessDeps: () => accessDeps,
     membership: () => membership,
     readTeamLinks: async () => LINKS,
+    hasGate: () => true,
     hostLogin: async () => 'octo-host',
     projectName: (projectKey) => (projectKey in LINKS ? projectKey.toUpperCase() : null),
     openIssues: () => [{ identifier: 'ALP-1', title: 'A', status: 'Todo' }, { identifier: 'BET-1', title: 'B', status: 'Todo' }],
@@ -170,6 +182,8 @@ beforeEach(async () => {
 afterEach(async () => {
   membership.stop();
   unregisterClosers();
+  await approvalGate.idle();
+  unregisterDoor();
   _setTeamMemberRouteDepsForTests();
   vi.useRealTimers();
   await _settleAccessTokenWritesForTests();
@@ -181,6 +195,7 @@ afterEach(async () => {
   else process.env.OVERDECK_HOME = originalHome;
   // `stop` ends connections, and the team log notes it.
   await writesHaveEnded();
+  closeOverdeckDatabase();
   await rm(home, { recursive: true, force: true });
 });
 
@@ -200,8 +215,8 @@ describe('access applies the configured behavior', () => {
     const base = (project: string) => `/api/team/projects/${project}`;
     const expected: Record<'viewer' | 'editor' | 'owner', Record<string, number>> = {
       viewer: { me: 200, readA: 200, readB: 403, startA: 403, startB: 403, messageA: 403, messageB: 403, stopA: 403, stopB: 403, termA: 403, termB: 403 },
-      editor: { me: 200, readA: 200, readB: 403, startA: 200, startB: 403, messageA: 200, messageB: 403, stopA: 403, stopB: 403, termA: 200, termB: 403 },
-      owner: { me: 200, readA: 403, readB: 200, startA: 403, startB: 200, messageA: 403, messageB: 200, stopA: 403, stopB: 200, termA: 403, termB: 200 },
+      editor: { me: 200, readA: 200, readB: 403, startA: 202, startB: 403, messageA: 202, messageB: 403, stopA: 403, stopB: 403, termA: 200, termB: 403 },
+      owner: { me: 200, readA: 403, readB: 200, startA: 403, startB: 202, messageA: 403, messageB: 202, stopA: 403, stopB: 200, termA: 403, termB: 200 },
     };
     for (const role of ['viewer', 'editor', 'owner'] as const) {
       const { headers } = creds[role];
@@ -220,6 +235,9 @@ describe('access applies the configured behavior', () => {
       };
       expect(actual, role).toEqual(expected[role]);
     }
+    // 202 is a request that waits: nothing started and no agent read a word (PAN-7885).
+    expect(doors.spawn).not.toHaveBeenCalled();
+    expect(doors.message).not.toHaveBeenCalled();
     // The B owner is refused on A1 because A1 is not shared with its org.
     const refused = await send('GET', '/api/team/projects/alpha/work', creds.owner.headers);
     expect(await refused.web.json()).toEqual({ error: 'team-forbidden', reason: 'not-shared' });
@@ -294,13 +312,15 @@ describe('access preserves state on refusal or retry', () => {
   });
 
   // AC access-matrix.ac4
-  it('calls the door twice for an allowed message sent twice, each with its own pending and allowed lines, never rewriting the first', async () => {
+  it('keeps an allowed message sent twice as one waiting request, each try with its own pending and allowed lines, never rewriting the first', async () => {
     await withMembers();
-    expect(await status('POST', '/api/team/projects/alpha/agents/agent-alp-1/message', creds.editor.headers, { message: 'one' })).toBe(200);
+    expect(await status('POST', '/api/team/projects/alpha/agents/agent-alp-1/message', creds.editor.headers, { message: 'one' })).toBe(202);
     await readTeamAudit({ limit: 1 });
     const firstRaw = (await readFile(teamAuditPath(), 'utf8')).split('\n').filter(Boolean);
-    expect(await status('POST', '/api/team/projects/alpha/agents/agent-alp-1/message', creds.editor.headers, { message: 'one' })).toBe(200);
-    expect(doors.message).toHaveBeenCalledTimes(2);
+    expect(await status('POST', '/api/team/projects/alpha/agents/agent-alp-1/message', creds.editor.headers, { message: 'one' })).toBe(202);
+    // The gate counts the same words as a repeat of the request that waits.
+    expect(teamMessagesOf({ userId: A_EDITOR, orgId: ORG_A }, 'alpha').map(({ text, state }) => [text, state])).toEqual([['one', 'waits']]);
+    expect(doors.message).not.toHaveBeenCalled();
 
     await readTeamAudit({ limit: 1 });
     const allRaw = (await readFile(teamAuditPath(), 'utf8')).split('\n').filter(Boolean);

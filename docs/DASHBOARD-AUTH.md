@@ -1285,16 +1285,38 @@ A resource that maps to no project answers **403** `team-forbidden` with
 `reason: 'no-project-context'`; a project not linked to the member's org,
 `not-shared`; no effective access, `no-access`; a role below the minimum,
 `role-too-low`. A start ignores the request body and stamps
-`startedBy: operator:member:<userId>`; a message starting with `/` answers
-`composer-command`. Merge, deep-wipe, close, settings, project config, Team
+`startedBy: operator:member:<userId>`; a message or an answer starting with `/`
+answers `composer-command`. Merge, deep-wipe, close, settings, project config, Team
 management, pairing and tokens are never reachable by a member.
+
+**What waits (PAN-7885).** A member's start, message and answer pass the checks
+above and then wait in **To approve** (`services/team-door.ts`); nothing starts,
+is delivered or is claimed before the owner's yes. The three routes answer:
+
+| Status | Body | When |
+| --- | --- | --- |
+| **202** | `{ waiting: true, id, message }` | The request waits |
+| **429** | `{ error, code: 'writer_limit' \| 'list_full' }` | Five of this member wait already, or the list is full |
+| **503** | `{ error, code: 'team-primary-only' }` | A peer dashboard, which has no gate |
+
+At the yes the door checks the live member credential and `act` again. A lost
+right ends the entry; a stale membership snapshot keeps it. What then runs is
+in the member's name (`startedBy`, sender `member:<login>`, `teammate-answer` in
+the pipeline journal) and has its own intent and outcome lines in the audit log,
+beside the `202` line of the request. The queue route gives a member their own
+requests as `messages`: all that wait and the last five that ended. The host
+operator's own requests on these routes never wait.
 
 **Terminals.** `/ws/terminal` sends a member upgrade to
 `authorizeMemberTerminalUpgrade` (`ws-auth.ts`): the same Funnel, origin,
 configured-token and credential checks, then `act` on the agent whose id is
 the session name. A viewer, another project's agent, an unknown session and
 any `reauth-*` session get **403**. The socket is tracked, so a revoke closes
-it with **4401**.
+it with **4401**. It only shows (PAN-7885): `ws-terminal-member.ts` sends the
+snapshot, the output and size changes through the read-only bridge of shared
+sessions, and drops every frame of the client unread. So a member cannot type,
+paste, resize the pane or take the input from the operator's tab. An unknown
+session closes with **4404**, and the end of the session with 1000.
 
 **Membership snapshot and fail-closed rule.** The gates never call the
 network. `services/team-membership.ts` reads each org that a live member
@@ -1325,11 +1347,15 @@ stop, terminal attach) first awaits a `pending` intent line and answers
 outcome line shares its `requestId` (D-29). The host operator's own requests
 are not audited.
 
-**Threat model.** With agent isolation off (the default), an agent or terminal
-a teammate can steer runs as the host's OS user. `editor` and `owner` access
-is therefore code execution on the host, including reading host secrets such
-as the internal token; the composer-command refusal is a UX guard, not a
-boundary. Only `viewer` is read-only (D-24).
+**Threat model.** With agent isolation off (the default), an agent runs as the
+host's OS user, so words that reach it can become code execution on the host,
+including reading host secrets such as the internal token. An `editor` or
+`owner` gives words to an agent only through the approval gate, so the boundary
+is the host owner's yes. A countdown that the owner switched on for a member
+(PAN-8246) gives that boundary away for this member. The composer-command
+refusal is a UX guard, not a boundary (D-24). Without approval, `editor` and
+`owner` access still shows the live terminal of an agent with everything that it
+prints, moves task ownership, writes team notes and (`owner`) stops agents.
 
 **Downgrade.** An older Overdeck reading a `member` record treats
 `access-tokens.json` as corrupt and refuses every token. Revoke all member
@@ -1398,6 +1424,15 @@ A refusal at steps 1–4 appends one `denied` line. Conflict bodies are
 member; `stale-revision` — "This task changed hands. The queue was
 refreshed."; `decision-closed` — "This question was already answered or
 withdrawn."; `decision-busy` — "<login> is answering this question now.".
+
+**A member's answer waits (PAN-7885).** The answer route of a member runs steps
+1, 3 and 4 (`checkDecisionAnswer`) without marking or claiming anything, then
+keeps the answer at the approval gate and answers **202**. After the yes,
+`submitDecisionAnswer` runs all seven steps with the member as the actor and no
+`ownerRevision`, because the one that the member saw is from before the wait.
+`decision-closed` or `owned-by-other` then ends the entry, and nothing is
+delivered. The agent reads the teammate's login, and no answer of the operator is
+noted.
 
 **Operator gate.** `POST /api/agents/:id/answer-question` resolves the
 decision first (`teamDecisionRef`). On a shared project the host operator's
