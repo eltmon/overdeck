@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8410",
   "created": "2027-01-01T14:43:39.312Z",
-  "updated": "2027-01-01T14:48:46.224Z",
+  "updated": "2027-01-01T14:48:46.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "last-look.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T14:48:46.224Z"
+    },
+    "outgoing-core": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8410",
+      "claimedAt": "2027-01-01T14:48:46.922Z"
     }
   }
 }
