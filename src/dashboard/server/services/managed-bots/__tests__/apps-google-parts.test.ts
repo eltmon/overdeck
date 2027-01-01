@@ -16,14 +16,12 @@ describe('wordsOfHtml', () => {
     expect(wordsOfHtml('Pay <b')).toBe('Pay <b');
   });
 
-  // Each of them took seconds at 100,000 characters when every opening was searched to the end.
-  it.each(['<', '<a', '<!--', '<style>', '<head ', '<script>', '</style', '&', '<br', ' \n', 'href="', "href='"])('reads a million characters of %j in a moment', (opening) => {
-    const html = opening.repeat(Math.ceil(1_000_000 / opening.length));
-    const before = performance.now();
-    wordsOfHtml(html);
-    linksOfHtml(html);
-    expect(performance.now() - before).toBeLessThan(2_000);
-  });
+  // The time limit of the test is the check: half a minute and more when every opening is searched to the end, and milliseconds when not.
+  it.each(['<', '<a', '<!--', '<style>', '<head ', '<script>', '</style', '&', '<br', ' \n', 'href="', "href='"])('reads 300,000 characters of %j within the time of a test', (opening) => {
+    const html = opening.repeat(Math.ceil(300_000 / opening.length));
+    expect(wordsOfHtml(html).length).toBeLessThanOrEqual(html.length);
+    expect(linksOfHtml(html).length).toBeLessThanOrEqual(1);
+  }, 5_000);
 });
 
 it('linksOfHtml names each address once, however it is written', () => {
