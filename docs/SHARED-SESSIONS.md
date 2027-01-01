@@ -389,9 +389,9 @@ Slice 5 lets viewers take part. Every viewer can type a **draft** that the other
 | --- | --- |
 | `waits` | The prompt waits for the data owner, or a countdown runs |
 | `approved` | The data owner approved it, or its countdown ended, and it is in the queue |
-| `ended` | Declined, expired after 7 days, or the writer may not send any more |
+| `ended` | Declined, expired after 7 days, the writer may not send any more, or an approved prompt was not delivered |
 
-Right after `identity`, a viewer gets one `prompt-status` for each of their own prompts that waits and for the last one that ended, so a reconnect loses nothing. An older viewer drops the unknown kind and still gets the old acks: `submit-ack queued` without a position, or `command-ack accepted`, while the prompt waits.
+Right after `identity`, a viewer gets one `prompt-status` for each of their own prompts that waits and for the last one that ended, so a reconnect loses nothing. A replayed countdown names the time that is left. When the delivery of an approved prompt fails, its entry gets the reason (`failSentForeignMessage`) and becomes the last one that ended: `text` then says that the prompt was not delivered, or may not have reached the agent. A connected controller gets this `prompt-status` at once; a contributor gets `submit-ack rejected`. An older viewer drops the unknown kind and still gets the old acks: `submit-ack queued` without a position, or `command-ack accepted`, while the prompt waits.
 
 **When a share ends, its entries end.** Every way that removes the share record ends them (`endSharedPrompts`): **End share**, host-socket close 4004, a host-socket upgrade that answers 404 or 401, and a new share for a conversation whose record is stale. Their words are deleted, the countdown rules for its guests go with them, and **Decided** says "Ended, because the shared session ended". A lost connection keeps the record, so it ends nothing. At boot, `endPromptsWithoutShare` ends the entries of every share that has no record any more.
 
@@ -414,7 +414,7 @@ Limits: 20 items in total (including the one being delivered), 5 prompts of one 
 
 **Refused prompts.** `sharedPromptRefusal` (in `sharing-wire.ts`) refuses an empty prompt, a prompt whose first non-whitespace character is `/`, `!` or `#`, and a prompt that holds a control character other than tab, newline and carriage return (`invalid_prompt`), and a prompt over 8,000 characters (`too_long`). The door runs composer commands first (`/compact`, the `/pan` namespace), and Claude Code treats a leading `!` as a shell command and `#` as a memory note; a remote participant must reach none of them. The rule also applies to the host's share-dialog sends. The viewer uses the same helper to disable **Send prompt** early.
 
-**Acks.** A contributor submit is answered on `control` with `submit-ack`: `queued` (with a 1-based `position`, or without one while it waits for the data owner), then `sent`, or `rejected` with a reason: `not_contributor`, `invalid_prompt`, `too_long`, `queue_full`, `grant_revoked`, `delivery_refused`, `delivery_unknown`. When the host sends a picked draft, its author gets `control` `{ kind: 'draft-sent' }` and the draft is cleared for everyone.
+**Acks.** A contributor submit is answered on `control` with `submit-ack`: `queued` (with a 1-based `position`, or without one while it waits for the data owner), then `sent`, or `rejected` with a reason: `not_contributor`, `invalid_prompt`, `too_long`, `queue_full`, `grant_revoked`, `delivery_refused`, `delivery_unknown`. A controller's prompt gets no `submit-ack` from the queue: when its delivery fails after the approval, the controller gets `prompt-status` `ended`. When the host sends a picked draft, its author gets `control` `{ kind: 'draft-sent' }` and the draft is cleared for everyone.
 
 **Queue status in presence.** Every presence stream carries `agentWorking` and `queued` (the waiting items). Viewers show "Agent is working · N queued", "Agent is working", "N queued" or nothing; the share dialog shows the same line and the queued items. Older viewers ignore the new fields and `control` kinds (`v` stays 1).
 

@@ -10,6 +10,7 @@ import {
   countLiveForeignMessages,
   deleteForeignMessagesEndedBefore,
   endForeignMessage,
+  failSentForeignMessage,
   foreignCommentStates,
   foreignWordsOn,
   getForeignMessage,
@@ -176,6 +177,17 @@ describe('foreign message records', () => {
     expect(deleteForeignMessagesEndedBefore(T0 + 5)).toBe(1);
     expect(getForeignMessage('a')).toBeNull();
     expect(getForeignMessage('c')).not.toBeNull();
+  });
+
+  it('stores a failed delivery for a sent entry only, which is then the last one that ended (PAN-8439)', () => {
+    insertForeignMessage(message('a'));
+    expect(failSentForeignMessage('slack:T1:a', 'Not delivered.', T0 + 5)).toBe(false);
+    claimForeignMessage('a', 1, CLAIM);
+    expect(failSentForeignMessage('slack:T1:a', 'Not delivered.', T0 + 5)).toBe(false);
+    expect(getForeignMessage('a')).toMatchObject({ status: 'sending', reason: null, endedAtMs: null });
+    endForeignMessage('a', 1, 'sending', { status: 'sent', nowMs: T0 });
+    expect(failSentForeignMessage('slack:T1:a', 'Not delivered.', T0 + 5)).toBe(true);
+    expect(getForeignMessage('a')).toMatchObject({ status: 'sent', reason: 'Not delivered.', endedAtMs: T0 + 5 });
   });
 
   it('keeps what was said of the files, whatever the status, and the last write wins', () => {

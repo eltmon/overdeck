@@ -2,6 +2,9 @@
  * What the writer of a message may read about it afterwards (PAN-7885): a guest of a shared session in the shared view, a
  * teammate on `/team`. One state and one sentence, from the texts that the gate posts in a service. Never that, or how,
  * the owner edited the text.
+ *
+ * A status can be shown again long after it was made, so a countdown names the time that is left, never more than that
+ * (PAN-8439). An approved prompt whose delivery failed has its sentence in `reason`, and reads as `ended`.
  */
 import { countdownWords } from '@overdeck/contracts';
 
@@ -14,12 +17,18 @@ export interface WriterStatus {
   readonly text: string;
 }
 
-export function writerStatusOf(record: ForeignMessageRecord): WriterStatus {
+/** At least 1: a deadline that has just passed waits for the pass that decides. From 2 minutes on, whole minutes. */
+function secondsLeft(autoAtMs: number, nowMs: number): number {
+  const seconds = Math.max(1, Math.ceil((autoAtMs - nowMs) / 1_000));
+  return seconds < 120 ? seconds : seconds - (seconds % 60);
+}
+
+export function writerStatusOf(record: ForeignMessageRecord, nowMs = Date.now()): WriterStatus {
   const { status, reason, autoAtMs, autoSeconds, claimedAtMs, lastError } = record;
   const owner = record.context.ownerName ?? 'the owner';
   switch (status) {
     case 'waiting':
-      if (autoAtMs !== null && autoSeconds !== null) return { state: 'waits', text: COUNTDOWN_TEXT.goesOn(owner, countdownWords(autoSeconds)) };
+      if (autoAtMs !== null && autoSeconds !== null) return { state: 'waits', text: COUNTDOWN_TEXT.goesOn(owner, countdownWords(secondsLeft(autoAtMs, nowMs))) };
       // After a try that failed it may have arrived, so nothing here says that no model has read it.
       return { state: 'waits', text: lastError === null ? WRITER_TEXT.waits(owner) : COUNTDOWN_TEXT.waitsNow(owner) };
     case 'sending':

@@ -348,7 +348,12 @@ export class ShareManager {
       return [];
     }
     // A share whose record went while its prompts were not ended, such as in a crash.
-    this.deps.prompts.endExcept(new Set(Object.keys(records)));
+    try {
+      this.deps.prompts.endExcept(new Set(Object.keys(records)));
+    } catch {
+      // The shares open all the same, and the next start tries again.
+      console.warn('[share-host] the prompts of ended shared sessions could not be cleaned up; the next start tries again');
+    }
     const codes = Object.entries(records)
       .filter(([code, record]) => !this.hosts.has(code) && !(record.scopeKind !== 'timelapse' && this.deps.isBotConversation(record.scopeId)))
       .map(([code]) => code);
