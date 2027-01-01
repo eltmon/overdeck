@@ -341,11 +341,11 @@ export function RoomManagedBotRooms({ room }: { room: RoomAddress }) {
 
   const back = <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'rooms' })}>Back to rooms</button>;
   const frame = (title: string, children: ReactNode) => (
-    <main data-testid="bot-room" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-room" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       {back}
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground">{title}</h1>
       {children}
-    </main>
+    </div>
   );
   const retry = <button type="button" className={BUTTON} onClick={() => void view.refetch()}>Try again</button>;
   if (!now || isGone) {

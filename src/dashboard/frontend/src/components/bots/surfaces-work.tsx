@@ -123,7 +123,7 @@ function Job({ botId, workId, itemId }: { botId: string; workId: string | null; 
   const chat: ManagedBotChatView | undefined = chats.data?.find(({ id }) => id === job?.chatId);
   const decisions = job ? decisionsOf(waiting.filter(({ chatId, effect }) => (chatId !== null && chatId === job.chatId) || effect.id === job.item?.decision?.id), job.item ? [job.item] : []) : [];
   return (
-    <main data-testid="bot-job" className={PAGE}>
+    <div data-testid="bot-job" className={PAGE}>
       <button type="button" className={BUTTON} onClick={() => goToBots({ bot: botId, view: 'work' })}>All work</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground">{job?.title ?? 'Job'}</h1>
       {job && <p className="mt-1 text-sm text-muted-foreground">{job.about}</p>}
@@ -144,7 +144,7 @@ function Job({ botId, workId, itemId }: { botId: string; workId: string | null; 
       )}
       {job?.work && <div className="mt-6 overflow-hidden rounded-lg border border-border"><ManagedBotWorkOfId workId={job.work.work.id} startOpen /></div>}
       {job?.item && <ManagedBotItemOfId itemId={job.item.id} />}
-    </main>
+    </div>
   );
 }
 
@@ -159,7 +159,7 @@ function AllWork({ botId }: { botId: string }) {
   const open = jobs.filter(({ isOver }) => !isOver);
   const over = jobs.filter(({ isOver }) => isOver);
   return (
-    <main data-testid="bot-work-list" className={PAGE}>
+    <div data-testid="bot-work-list" className={PAGE}>
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-medium text-foreground">Work</h1>
       <p className="mt-1 text-sm text-muted-foreground">What was sent to the bot and what it promised to do.</p>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{jobs.length > 0 ? 'This list may be old.' : 'Could not load the work.'} {error.message}</p>}
@@ -171,6 +171,6 @@ function AllWork({ botId }: { botId: string }) {
       {!isPending && !error && jobs.length === 0 && <p className="mt-4 text-sm text-muted-foreground">No work yet. Send it an issue, or ask it for something in a chat.</p>}
       {open.length > 0 && <><h2 className="mt-6 text-base font-medium text-foreground">Open ({open.length})</h2><JobRows jobs={open} label="Open" /></>}
       {over.length > 0 && <><h2 className="mt-6 text-base font-medium text-foreground">Over ({over.length})</h2><JobRows jobs={over} label="Over" /></>}
-    </main>
+    </div>
   );
 }

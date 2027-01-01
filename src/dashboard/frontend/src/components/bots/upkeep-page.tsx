@@ -58,7 +58,7 @@ export function ManagedBotUpkeepPage({ botId }: { botId: string }) {
   };
 
   return (
-    <main data-testid="bot-upkeep" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-upkeep" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({})}>Back to Bots</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground">{botName}: budget and upkeep</h1>
       <div className="sticky top-0 z-10 bg-background">
@@ -77,6 +77,6 @@ export function ManagedBotUpkeepPage({ botId }: { botId: string }) {
       {look.data && <UpkeepLook botId={botId} look={look.data} onRun={onRun} />}
       {tidy.isLoading && <p className="mt-6 text-sm text-muted-foreground">Loading the memory…</p>}
       {tidy.data && <TidyManagedBotUpkeep botId={botId} tidy={tidy.data} onRun={onRun} />}
-    </main>
+    </div>
   );
 }

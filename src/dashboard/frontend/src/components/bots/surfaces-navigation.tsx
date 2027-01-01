@@ -445,10 +445,10 @@ function Missing({ title, children }: { title: string; children: ReactNode }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { headingRef.current?.focus(); }, []);
   return (
-    <main data-testid="bots-missing" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bots-missing" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-medium text-foreground">{title}</h1>
       {children}
-    </main>
+    </div>
   );
 }
 

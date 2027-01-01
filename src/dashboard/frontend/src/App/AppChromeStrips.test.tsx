@@ -169,8 +169,10 @@ async function open({ answers = {}, store = {}, secureUrl, tab = 'home' }: Parti
   // Everything before the bar, in the row of notices and outside it.
   const row = container.querySelector('[data-component="system-notices-row"]')!;
   const bar = screen.getByTestId('topbar');
-  expect(bar.parentElement).toBe(container);
-  const above = [...container.children].slice(0, [...container.children].indexOf(bar));
+  const banner = screen.getByRole('banner');
+  expect(bar.parentElement).toBe(banner);
+  expect([...container.children]).toEqual([banner]);
+  const above = [...banner.children].slice(0, [...banner.children].indexOf(bar));
   return above.flatMap((element) => (element === row ? [...row.children] : [element]));
 }
 

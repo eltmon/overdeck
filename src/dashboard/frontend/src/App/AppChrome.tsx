@@ -73,7 +73,7 @@ export function AppChrome({
 }: AppChromeProps) {
   const barRef = useBarFit();
   return (
-    <>
+    <header className="shrink-0">
       <AddProjectDialogHost onCreated={onProjectCreated} />
       {/* PAN-5342: the safe-shutdown drain, on every page while it runs. */}
       <ShutdownBanner />
@@ -214,7 +214,7 @@ export function AppChrome({
           <ActivityFeedButton open={isSessionFeedSidebarOpen} onToggle={onToggleSessionFeedSidebar} className="group-data-[out~=feed]/topbar:hidden" />
         </div>
       </div>
-    </>
+    </header>
   );
 }
 

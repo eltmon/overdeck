@@ -135,7 +135,7 @@ function RoutePage({ routeId, account, overview, problem, bots, onSaved }: { rou
   const isNew = routeId === 'new';
   const route = overview?.routes.find(({ id }) => id === routeId) ?? null;
   return (
-    <main data-testid="bot-route-form" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-route-form" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={close}>Back to Connected accounts</button>
       <h1 className="mt-4 break-words text-xl font-medium text-foreground">{route ? `${plain(route.botName)} in ${accountOf(route)}` : 'Connect a bot to an account'}</h1>
       <p className="mt-1 text-sm text-muted-foreground">People write to Overdeck there as before. What is for this bot goes to it.</p>
@@ -144,7 +144,7 @@ function RoutePage({ routeId, account, overview, problem, bots, onSaved }: { rou
         : !isNew && route === null ? <p role="alert" className="mt-4 text-sm text-destructive">This bot is not connected there any more.</p>
           : isNew && overview.connections.length === 0 ? NO_ACCOUNT
             : <RouteForm route={route} bots={bots} connections={overview.connections} account={account} onSaved={onSaved} onClose={close} />}
-    </main>
+    </div>
   );
 }
 
@@ -193,7 +193,7 @@ export function ConnectionsManagedBotRoutes() {
   const { data } = overview;
   const isUnread = data?.connectionsUnread === true;
   return (
-    <main data-testid="bot-routes" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-routes" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({})}>Back to Bots</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 text-xl font-medium text-foreground">Connected accounts</h1>
       <p className="mt-1 text-sm text-muted-foreground">Which bot gets the messages of your Slack, Google Chat, GitHub, Linear, Telegram, Discord, Feishu, Lark and Messages. Only people you choose can ask it.</p>
@@ -219,7 +219,7 @@ export function ConnectionsManagedBotRoutes() {
         </ul>
       )}
       <ManageManagedBotMessengers />
-    </main>
+    </div>
   );
 }
 
