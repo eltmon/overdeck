@@ -89,7 +89,9 @@ SPEECH OUTPUT: 'Answer'
 
 - **Good:** result **spoken**.
 - **Missing:** the command (`rm old-list.txt`) and the reason are not spoken. The focus does not move to the card, and
-  the next six presses of Tab went through the message box controls to the activity feed, not to "Yes" or "No".
+  the next six presses of Tab went through the message box controls to the activity feed, not to the buttons of the
+  card. They stand before the message box: Shift+Tab reaches them after two more stops. Their names, "Allow once" and
+  "Deny", do not say the command either.
 
 ## A list of hundreds of conversations
 
