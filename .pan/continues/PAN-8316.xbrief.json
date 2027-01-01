@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8316",
   "created": "2027-01-01T15:51:44.593Z",
-  "updated": "2027-01-01T16:12:30.685Z",
+  "updated": "2027-01-01T16:53:41.845Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,9 +152,30 @@
       "doneAt": "2027-01-01T16:12:30.128Z"
     },
     "browser-journeys": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8316",
-      "claimedAt": "2027-01-01T16:12:30.685Z"
+      "claimedAt": "2027-01-01T16:12:30.685Z",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
     }
   }
 }
