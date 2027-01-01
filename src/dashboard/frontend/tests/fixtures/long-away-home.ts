@@ -7,7 +7,7 @@ import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { openDatabase } from '../../../../lib/database/driver.js';
 import { OVERDECK_DB_FILENAME } from '../../../../lib/overdeck/paths.js';
-import { encodeClaudeProjectDir } from '../../../../lib/runtimes/storage/claude-code.js';
+import { claudeProjectDir, claudeProjectsRoot } from '../../../../lib/runtimes/storage/claude-code.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './isolated-dashboard.js';
 
 const DAY_MS = 86_400_000;
@@ -53,7 +53,7 @@ export async function startLongAway(root: string, days: number): Promise<Isolate
   db.prepare("INSERT INTO app_settings (key, value, updated_at) VALUES ('home.view_choice', ?, ?)").run(JSON.stringify({ view: 'everything', at }), then);
   db.close();
 
-  const transcript = join(root, 'home/.claude/projects', encodeClaudeProjectDir(cwd), `${session}.jsonl`);
+  const transcript = join(claudeProjectDir(cwd, claudeProjectsRoot(join(root, 'home'))), `${session}.jsonl`);
   mkdirSync(dirname(transcript), { recursive: true });
   writeFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: randomUUID(), sessionId: session, cwd, timestamp: at, message: { role: 'user', content: 'A web page about my garden' } })}\n`);
   utimesSync(transcript, then / 1000, then / 1000);

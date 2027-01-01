@@ -115,7 +115,8 @@ describe('/api/home-view', () => {
 
   describe('the offer after a long time away (PAN-8326)', () => {
     const offer = async () => (await call('GET')).json.offerSimple;
-    const at = (daysAgo: number) => Date.now() - daysAgo * 86_400_000;
+    const now = Date.now();
+    const at = (daysAgo: number) => now - daysAgo * 86_400_000;
 
     beforeEach(async () => {
       createConversation({ name: 'long-ago', tmuxSession: 'conv-long-ago', cwd: TEST_HOME, harness: 'claude-code' });

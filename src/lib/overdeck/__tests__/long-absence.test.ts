@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8326-absence-'));
 vi.stubEnv('OVERDECK_HOME', TEST_HOME);
@@ -153,7 +154,7 @@ describe('the offer', () => {
     expect(listAgents).toHaveBeenCalledTimes(1);
     vi.setSystemTime(NOW + DAY);
     newestActivityMs();
-    await vi.waitFor(() => expect(offers()).toBe(false));
+    await eventually(() => expect(offers()).toBe(false));
     expect(listAgents).toHaveBeenCalledTimes(2);
   });
 
@@ -167,12 +168,12 @@ describe('the offer', () => {
     vi.setSystemTime(ago(20) + LONG_ABSENCE_MS);
     expect(offers()).toBe(false);
     expect(listAgents).toHaveBeenCalledTimes(2);
-    await vi.waitFor(() => expect(newestActivityMs()).toBe(ago(1)));
+    await eventually(() => expect(newestActivityMs()).toBe(ago(1)));
     expect(offers()).toBe(false);
 
     vi.setSystemTime(ago(1) + LONG_ABSENCE_MS);
     expect(offers()).toBe(false);
-    await vi.waitFor(() => expect(offers()).toBe(true));
+    await eventually(() => expect(offers()).toBe(true));
   });
 
   it.each<[string, () => void]>([
@@ -192,7 +193,7 @@ describe('the offer', () => {
     listAgents.mockResolvedValue([]);
     vi.setSystemTime(Date.now() + DAY);
     expect(offers()).toBe(false);
-    await vi.waitFor(() => expect(offers()).toBe(true));
+    await eventually(() => expect(offers()).toBe(true));
     expect(listAgents).toHaveBeenCalledTimes(2);
   });
 });
