@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8317",
   "created": "2027-01-01T18:41:56.213Z",
-  "updated": "2027-01-01T18:48:38.042Z",
+  "updated": "2027-01-01T18:53:42.672Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,30 @@
       "doneAt": "2027-01-01T18:48:37.365Z"
     },
     "hidden-run": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8317",
-      "claimedAt": "2027-01-01T18:48:38.042Z"
+      "claimedAt": "2027-01-01T18:48:38.042Z",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
     }
   }
 }
