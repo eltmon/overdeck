@@ -70,7 +70,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `chat-answer-files.ts` (PAN-8250) does the other direction: the files that a tied conversation names for its answer, which
   `approval-gate.ts` holds and `approval-answer-files.ts` sends before the text. `chat-prepared-messages.ts` (PAN-8348)
   takes a message that a tied conversation prepares by itself; `approval-kept-answers.ts` keeps it, and the held answers,
-  until the owner sends it. See `docs/CONNECT-SERVICE.md`, "Slack on the machine" and "Slack questions and permissions".
+  until the owner sends it or its countdown ends: `approval-outgoing.ts` (PAN-8410) says which may count and for whom, and
+  `approval-last-look.ts` with `approval-place-people.ts` checks the person, the place and the files before it goes out. See `docs/CONNECT-SERVICE.md`, "Slack on the machine" and "Slack questions and permissions".
   Google Chat (PAN-7672) enters through the connect Worker too (`google-chat-*.ts` there, contract reader
   `packages/contracts/src/google-chat.ts`), and a machine posts through it with `integration-chat` (PAN-7717:
   `google-chat-call.ts`, `google-chat-rest.ts`). On the machine (PAN-7718), `services/factory-google-chat.ts` with

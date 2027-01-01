@@ -1,7 +1,7 @@
 ---
 title: "To approve: messages of other people wait for you"
 sidebarTitle: "To approve"
-description: "What somebody else writes to Overdeck in Slack, Google Chat, Linear, GitHub, Jira or Rally waits in a list until you approve, edit or decline it, or until a countdown that you switched on for its writer ends. No model reads it before that. What a conversation wants to send to a chat by itself waits there too."
+description: "What somebody else writes to Overdeck in Slack, Google Chat, Linear, GitHub, Jira or Rally waits in a list until you approve, edit or decline it, or until a countdown that you switched on for its writer ends. No model reads it before that. What a conversation wants to send to a chat by itself waits there too, unless you choose a person for whom it goes out after a countdown."
 ---
 
 # To approve
@@ -66,7 +66,8 @@ You can let the messages of a person go on by themselves after some seconds, unl
 - **It holds for one account of the person in one service**, in every place there, and not for somebody else with the same name. Mia in Slack and Mia in GitHub are two choices.
 - **It starts at once for the messages of this person that wait already.** They go on one after the other, oldest first: with 30 seconds, the third one goes on after 90.
 - **While a message counts**, the card shows the seconds that are left, and the list says how many messages go on and when the next one does. **Approve now** sends it at once. **Wait for me** stops only this message.
-- **Some messages always wait for you**: an answer of Overdeck, with or without [files](#an-answer-with-files), [a message that a conversation prepared](#a-message-that-a-conversation-prepared), a message for which you must choose a project, one that you stopped, and one that Overdeck tried to send and could not.
+- **It is only for what this person writes.** Answers of Overdeck do not count down with it. For answers with files and for messages that a conversation prepared, there is [a switch of its own](#let-messages-of-overdeck-go-out-after-a-countdown).
+- **Some messages always wait for you**: a message for which you must choose a project, one that you stopped, and one that Overdeck tried to send and could not.
 - **A message with files** starts to count when its files are loaded and the card shows them.
 - **If your computer slept or Overdeck was off when a countdown ended**, nothing is sent. The countdown starts again in full when Overdeck runs.
 
@@ -77,7 +78,7 @@ You can let the messages of a person go on by themselves after some seconds, unl
 3. You do nothing. The same line changes to "Your message went on automatically. Overdeck works on it now."
 4. Under **Decided**, the message has the line "Approved automatically after 30 s".
 
-To change this later, take the tick away on any card of the person, or open **Settings → Anywhere → Automatic approval**. It lists each person with the service, their id there, the seconds and the day on which you switched it on. New seconds count for countdowns that start later. **Remove** ends it for one person. **Pause all** stops every countdown, and after **Resume** each one starts again in full.
+To change this later, take the tick away on any card of the person, or open **Settings → Anywhere → Automatic approval**. Under **Their messages go on to Overdeck**, it lists each person with the service, their id there, the seconds and the day on which you switched it on. New seconds count for countdowns that start later. **Remove** ends it for one person. **Pause all** stops every countdown, also those of [messages of Overdeck](#let-messages-of-overdeck-go-out-after-a-countdown), and after **Resume** each one starts again in full.
 
 A person whom you take off the allowlist can send you nothing, but stays in this list until you remove them there too. If you let them write again later, their messages go on automatically again.
 
@@ -183,7 +184,7 @@ A message for an issue has no box, because the issue's agent posts no answer in 
 
 ### An answer with files
 
-**An answer with files waits without the tick too.** A conversation that is connected to a [Slack channel](/configuration/slack#files-with-an-answer) can attach files to its answer. In a [Google Chat space](/configuration/google-chat#files-with-an-answer) it can send text files: the card says that they go out as text, one message for each with its whole content. Everybody in the channel or space can read them, so look at each one: the card shows a picture as a picture, a text or a patch with its first 2,000 characters. **Show all** opens the rest on the card, and **Download** saves the file.
+**An answer with files waits without the tick too**, until you send it or until [its countdown ends](#let-messages-of-overdeck-go-out-after-a-countdown) if you switched that on for the person who asked. A conversation that is connected to a [Slack channel](/configuration/slack#files-with-an-answer) can attach files to its answer. In a [Google Chat space](/configuration/google-chat#files-with-an-answer) it can send text files: the card says that they go out as text, one message for each with its whole content. Everybody in the channel or space can read them, so look at each one: the card shows a picture as a picture, a text or a patch with its first 2,000 characters. **Show all** opens the rest on the card, and **Download** saves the file.
 
 - **Send with 2 files** posts the files first and then the text. The button names how many files go along. After an edit it reads **Send the edited answer with 2 files**.
 - **Send without the files** posts the text with one line at its end that names the files, for example "Not sent with this answer: login-fix.patch." The card shows this line before you press.
@@ -199,7 +200,7 @@ An older page or Overdeck app does not show these files. If you press **Send** t
 
 ### A message that a conversation prepared
 
-A conversation that is connected to a [Slack channel](/configuration/slack#messages-that-the-conversation-prepares) or a [Google Chat space](/configuration/google-chat#messages-that-the-conversation-prepares) can prepare a message by itself, for example to bring a file that it promised. **Only you can send it.** It never counts down, and the tool that prepares it cannot approve it.
+A conversation that is connected to a [Slack channel](/configuration/slack#messages-that-the-conversation-prepares) or a [Google Chat space](/configuration/google-chat#messages-that-the-conversation-prepares) can prepare a message by itself, for example to bring a file that it promised. **Only you decide whether it goes out:** you send it, or you switched on [a countdown](#let-messages-of-overdeck-go-out-after-a-countdown) for the person whose message it answers. The tool that prepares it cannot approve it, and the conversation does not learn whether there is such a countdown.
 
 The card is called "Message from" and the name of the conversation. It says:
 
@@ -215,6 +216,48 @@ You can **Send** it, **Edit** it first, or press **Do not send**. With files, th
 3. You press **Send with 1 file**. The thread gets the file and then the text.
 
 If you disconnect the channel while a message waits, the message stays, and you can still send it or not. An Overdeck app from before this version shows the card as "Answer to" and your own name, with the same buttons. It does not say where the message goes.
+
+### Let messages of Overdeck go out after a countdown
+
+[Answers with files](#an-answer-with-files) and [messages that a conversation prepared](#a-message-that-a-conversation-prepared) wait until you press **Send**. You can let those for one person in one channel or space go out by themselves after some seconds, unless you stop them. Tick **Send Overdeck's messages for Mia in #web automatically after 30 seconds** on a card. You can choose 5 to 3,600 seconds. It is off until you switch it on.
+
+**Nobody may have read such a message before it goes out, and everybody in the channel or space can read it, not only Mia.** Choose it only for a place where everyone may have what the conversation can send.
+
+- **It is a switch of its own.** [The other one](#approve-automatically-after-a-countdown) lets Mia's messages go on to Overdeck. Neither switches the other on. With both on, Mia can ask for a file and get it while you look at neither.
+- **It holds for one account of the person in one channel or space.** Mia in `#web` and Mia in `#launch` are two choices.
+- **It starts at once for the messages for this person that wait there already**, one after the other, oldest first.
+- **While a message counts**, the card shows the seconds that are left, the whole text and each file with its name and size. **Send now** sends it at once. **Wait for me** stops only this message. **Edit** and **Do not send** stop it too. The channel or space reads nothing about the countdown.
+- **If your computer slept or Overdeck was off when a countdown ended**, nothing is sent. The countdown starts again in full when Overdeck runs.
+
+**Example.** You switched this on for Mia in `#web` with 30 seconds.
+
+1. Mia asks "@Overdeck can we have the budget as a table?" You approve the message, and the conversation attaches `budget.csv` to its answer.
+2. Your phone shows "An answer goes out in 30 seconds unless you stop it."
+3. You do nothing. The thread gets the file and then the text.
+4. Under **Decided**, the answer has the line "Sent automatically after 30 s" and the name of the file.
+
+**These always wait for you**, and the card says why:
+
+- a message for which Overdeck cannot be sure whom it is for. It is sure of the writer of the message that is answered, never of a name in the text. So a message that starts a new one in the channel waits, and so does one that answers you;
+- a message in which the check for keys and passwords found something, or whose file was left out for that reason. The check finds the usual forms and not every one;
+- an answer during whose turn something else was written in the conversation, and one that you wanted to see first;
+- one that you stopped, and a newer prepared message that takes its place;
+- one that Overdeck tried to send and could not, or that may have arrived already because Overdeck restarted while it sent it;
+- one that Overdeck kept before it had this switch.
+
+**When the countdown ends, Overdeck looks once more.** It does not send the message, and the card says why, when:
+
+- the person is not on your list any more;
+- a file on the computer changed or is gone since the conversation named it. What goes out is always the copy that the card shows;
+- somebody from outside your organization joined the Slack channel after you switched this on: a guest, or a person of another workspace. Look who is there. To go on, switch it off and on, and the people who are there then count as known. Overdeck also sends nothing when it cannot read who is in the channel, or when there are more than 2,000 members.
+
+**Google Chat does not tell Overdeck who is from outside your organization.** So nothing stops a message there when somebody from outside joins the space. Look who is in the space before you switch this on.
+
+**At most 6 messages for one person go out by themselves within an hour**, in all channels and spaces of the account together. Those that count down now are included. One above that waits until you decide, also when the hour is over.
+
+To change this later, take the tick away on a card, or open **Settings → Anywhere → Automatic approval**. It has two lists: **Their messages go on to Overdeck**, and **Overdeck's messages go out to them** with the person, the service, the channel or space, the seconds and the day. **Remove** ends it for one person in one place. **Pause all** stops every countdown in both lists. When you disconnect the channel or space, or connect it to another conversation, its rows in the second list end.
+
+A page or an Overdeck app from before this version shows no countdown for these messages, and they go out there too. Update the app before you switch this on.
 
 ## Questions of the agent
 
@@ -252,11 +295,11 @@ To end it, click **Take away access** on the step, or **Take away** beside the p
 
 Each new entry notifies you once, on every device with [notifications](/configuration/push-notifications) on. The title is "Approval · a message", without a name. A tap opens the entry. For [a message that a conversation prepared](#a-message-that-a-conversation-prepared), the title is "Approval · a message to a chat", and the button in a browser is always **Read and approve**. A newer one that replaces it notifies you again.
 
-A message that [counts down](#approve-automatically-after-a-countdown) has a notification that names the time: "A message goes on in 30 seconds unless you stop it." In a browser it has the button **Wait for me**, which stops the countdown without opening a page. When a countdown starts again, or the message could not be sent, a new notification takes the place of the one before.
+A message that [counts down](#approve-automatically-after-a-countdown) has a notification that names the time: "A message goes on in 30 seconds unless you stop it." In a browser it has the button **Wait for me**, which stops the countdown without opening a page. For [a message of Overdeck](#let-messages-of-overdeck-go-out-after-a-countdown) it says "An answer goes out in 30 seconds unless you stop it." or "A message goes out to a chat in 30 seconds unless you stop it.", and the first button is **Read and approve**. When a countdown starts again, or the message could not be sent, a new notification takes the place of the one before.
 
 **A notification that you miss stops nothing.** The countdown runs whether or not a device showed it.
 
-In a browser, the notification also has buttons. **Approve** is there only when the notification shows everything that you approve: `includePreview` is on, the text is not longer than 140 characters, and there is no quote, thread, file or project to choose. A quote that Overdeck cannot read counts as one. Otherwise the button is **Read and approve**, which opens the entry and sends nothing. While a message counts down, the first button is called **Approve now**. The Overdeck app shows no buttons on the notification.
+In a browser, the notification also has buttons. **Approve** is there only when the notification shows everything that you approve: `includePreview` is on, the text is not longer than 140 characters, and there is no quote, thread, file or project to choose. A quote that Overdeck cannot read counts as one. Otherwise the button is **Read and approve**, which opens the entry and sends nothing. While a message of somebody else counts down, that first **Approve** is called **Approve now**. The Overdeck app shows no buttons on the notification.
 
 An Overdeck app from before this version shows the notification too, but does not have the list. A tap opens Needs you there. Nothing is lost: the message keeps waiting until you decide in the dashboard, in the phone's browser or in an updated app, or until its countdown ends.
 
@@ -265,12 +308,13 @@ An Overdeck app from before this version shows the notification too, but does no
 - One person can have 5 messages waiting, and the list holds 200. The writer hears when there is no more room. Messages that count down are among them.
 - A message that you do not decide within 7 days ends, and the writer hears that nothing ran. A held answer ends in the same way and is not posted. So does a message that a conversation prepared, but nobody in the channel or space hears of that.
 - One prepared message waits for each conversation and channel or space.
+- At most 6 [messages of Overdeck](#let-messages-of-overdeck-go-out-after-a-countdown) for one person go out by themselves within an hour.
 - 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer. An approved message with files names there which were passed on, and which were not and why. An answer names the files that were sent.
 - Of a comment in Linear, GitHub, Jira or Rally, Overdeck then keeps its number, its issue and whether you approved it, without text or name. So a declined comment stays held back.
 
 ## Who can decide
 
-Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. The same is true for the [steps of a managed bot](#steps-of-a-managed-bot). An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide, and neither can they switch on or change [automatic approval](#approve-automatically-after-a-countdown). There is no command and no MCP tool for it. The tool with which a conversation prepares a message only puts it into the list. It decides nothing.
+Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. The same is true for the [steps of a managed bot](#steps-of-a-managed-bot). An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide, and neither can they switch on or change automatic approval, neither for [messages of a person](#approve-automatically-after-a-countdown) nor for [messages of Overdeck](#let-messages-of-overdeck-go-out-after-a-countdown). There is no command and no MCP tool for it. The tool with which a conversation prepares a message only puts it into the list. It decides nothing.
 
 This keeps agents out that work through Overdeck. It is not a wall against every program on the computer: with [agent isolation](/configuration/agent-isolation) off, a process that runs as your own user can read Overdeck's database and the files that wait.
 

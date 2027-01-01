@@ -186,7 +186,7 @@ Google Chat folds the replies of a thread away. So the answer to a new question 
 
 The conversation can send text files with its answer, for example a finished patch. Ask for it in your message: "@Overdeck send me the patch". **Each file goes out as text:** a message of its own with the name of the file and its whole content in one code block. Then the answer follows. Google does not let Overdeck attach files.
 
-Nothing goes out by itself: **an answer with files always waits in [To approve](/configuration/to-approve#an-answer-with-files), also when the question was yours.** You see each file there and press **Send with 2 files** or **Send without the files**.
+**An answer with files waits in [To approve](/configuration/to-approve#an-answer-with-files), also when the question was yours.** You see each file there and press **Send with 2 files** or **Send without the files**.
 
 | | What the conversation can send |
 | --- | --- |
@@ -200,13 +200,15 @@ Nothing goes out by itself: **an answer with files always waits in [To approve](
 
 Everybody in the space can read the files. Overdeck copies each file when the conversation names it, so you send what the card shows, also when the file on the disk changes later. The check for keys and passwords finds the usual forms and not every one, so look at each file yourself.
 
+For one person in this space, you can let such answers [go out after a countdown](/configuration/to-approve#let-messages-of-overdeck-go-out-after-a-countdown) unless you stop them. It is off until you switch it on. Google Chat does not tell Overdeck who is from outside your organization, so look who is in the space first.
+
 For a picture, a PDF or a longer text, the conversation names the file and says where you find it: a link if the file is online already, or its path in the project on the computer of the person who connected Google Chat. Files that you attach to your own message [go along](#pictures-and-files) as before.
 
 In [Slack](/configuration/slack#files-with-an-answer), a conversation can also send pictures, PDF files and longer texts, as real attachments.
 
 ### Messages that the conversation prepares
 
-Sometimes a result comes later than the answer. The conversation can then prepare a message for the space by itself, with text, text files or both. Nobody has to ask again. **It is never sent by itself:** it waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until you press **Send**. The space reads nothing about it before that.
+Sometimes a result comes later than the answer. The conversation can then prepare a message for the space by itself, with text, text files or both. Nobody has to ask again. It waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until you press **Send**, and the space reads nothing about it before that. Only a reply to a person for whom you switched on [a countdown](/configuration/to-approve#let-messages-of-overdeck-go-out-after-a-countdown) can go out by itself. A message that starts a new one in the space always waits.
 
 The message starts a new one at the bottom of the space, or it goes into the thread of an earlier message. The card says which. Google Chat folds the replies of a thread away, so a new message is easier to see. Its files follow the same rules as [files with an answer](#files-with-an-answer), so each one goes out as text.
 
@@ -236,7 +238,7 @@ The list holds the last text of every turn, also of turns that you started in Ov
 
 While the space is connected:
 
-- **Everyone in the space can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted. Nothing else that is said in the conversation goes out, except [a message that it prepares](#messages-that-the-conversation-prepares) and you send.
+- **Everyone in the space can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted. Nothing else that is said in the conversation goes out, except [a message that it prepares](#messages-that-the-conversation-prepares), when you send it or let it go out.
 - **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the connected person. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer stands [where it would stand for your own question](#where-the-answer-stands). Tick **Show me the answer first** to read that answer before the space does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the space's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them.
