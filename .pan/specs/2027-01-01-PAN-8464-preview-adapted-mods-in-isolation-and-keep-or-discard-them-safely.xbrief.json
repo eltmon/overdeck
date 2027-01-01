@@ -1,0 +1,309 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8464 — Preview adapted mods in isolation and keep or discard them safely"
+  },
+  "plan": {
+    "id": "pan-8464",
+    "title": "Preview adapted mods in isolation and keep or discard them safely",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8464",
+        "label": "PAN-8464",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mods"
+    ],
+    "narratives": {
+      "Problem": "People need to see an adapted mod in a working dashboard before keeping it. A source port needs the same review as any other change to Overdeck.",
+      "Proposal": "Bind the approved proposal to its source digest, target revision and grants. Generate declarative candidates through the registry. For a requested source port, create a reviewable plan and isolated feature worktree through normal issue planning. Use a disposable sandbox with fixture data, no host credentials or production services, denied network and constrained resources. Require confirmed isolation before executing a build. Run named tests and a Node 22 dashboard preview through existing gates. Fail closed when isolation is unavailable. Show diff, screenshots, capability changes, test outcome and an isolated preview. Keep activates only a validated declarative candidate after rechecking digests. For source changes Keep opens normal review and never deploys. Discard expires only owned preview resources. Compare a simulated recurring PR check in Standard, Loop and Managed using the same input events. Verify T3 and Overdeck show the same outcome and no duplicate work.",
+      "NonGoals": "- No live deployment, auto-merge, publication or execution of raw imported code on the operator’s machine."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8464-preview-adapted-mods-in-isolation-and-keep-or-discard-them-safely.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "A fixture with a failing check leaves the active dashboard untouched. Unavailable isolation blocks execution and preserves the proposal.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A fixture with a failing check leaves the active dashboard untouched. Unavailable isolation blocks execution and preserves the proposal."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "Two simultaneous previews cannot see each other’s files. The record contains source, target, changed files, gate results and provenance.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Two simultaneous previews cannot see each other’s files. The record contains source, target, changed files, gate results and provenance."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "The browser journey from a Simple Sidebar proposal through preview, Keep and rollback restores the original visible layout. Discard preserves unrelated work.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The browser journey from a Simple Sidebar proposal through preview, Keep and rollback restores the original visible layout. Discard preserves unrelated work."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "A changed base invalidates Keep. The Thread Compaction journey produces one visible thread, no missed failures and zero Managed model calls for unchanged checks.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A changed base invalidates Keep. The Thread Compaction journey produces one visible thread, no missed failures and zero Managed model calls for unchanged checks."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "reference/settings.mdx contains a worked example covering preview isolation, automatic checks, the different Keep actions, discard and rollback.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "reference/settings.mdx contains a worked example covering preview isolation, automatic checks, the different Keep actions, discard and rollback."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Generate a bounded candidate and run verification",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8464",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/lib/git/private-worktree.ts",
+            "src/lib/workspace-manager/worktree-ops.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/overdeck/mod-preview.ts",
+            "src/lib/overdeck/mod-preview.test.ts",
+            "src/lib/overdeck/mod-install.ts",
+            "src/lib/overdeck/mod-import.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/mod-preview.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/mod-preview.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Bind the approved proposal to its source digest, target revision and grants. Generate declarative candidates through the registry. For a requested source port, create a reviewable plan and isolated feature worktree through normal issue planning. Use a disposable sandbox with fixture data, no host credentials or production services, denied network and constrained resources. Require confirmed isolation before executing a build. Run named tests and a Node 22 dashboard preview through existing gates. Fail closed when isolation is unavailable. Add src/lib/overdeck/mod-preview.ts and cover the scenarios in src/lib/overdeck/mod-preview.test.ts. Follow item 1 of .pan/drafts/pan-8464.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "A fixture with a failing check leaves the active dashboard untouched. Unavailable isolation blocks execution and preserves the proposal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "Two simultaneous previews cannot see each other’s files. The record contains source, target, changed files, gate results and provenance.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Prove the complete workflow and rollback",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8464",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-3"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/usage/UsagePage.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ModPreview.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ModPreview.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/ModPreview.test.tsx"
+          ],
+          "expected_outputs": [
+            "src/dashboard/frontend/src/components/Settings/sections/ModPreview.test.tsx passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Show diff, screenshots, capability changes, test outcome and an isolated preview. Keep activates only a validated declarative candidate after rechecking digests. For source changes Keep opens normal review and never deploys. Discard expires only owned preview resources. Compare a simulated recurring PR check in Standard, Loop and Managed using the same input events. Verify T3 and Overdeck show the same outcome and no duplicate work. Add src/dashboard/frontend/src/components/Settings/sections/ModPreview.tsx and cover the scenarios in src/dashboard/frontend/src/components/Settings/sections/ModPreview.test.tsx. Follow item 2 of .pan/drafts/pan-8464.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "The browser journey from a Simple Sidebar proposal through preview, Keep and rollback restores the original visible layout. Discard preserves unrelated work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "A changed base invalidates Keep. The Thread Compaction journey produces one visible thread, no missed failures and zero Managed model calls for unchanged checks.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/settings.mdx",
+            "docs/OVERDECK-MODS.md",
+            "changelog.d/pan-8464.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `reference/settings.mdx` and the dedicated guide `docs/OVERDECK-MODS.md`. Explain preview isolation, automatic checks, the different Keep actions, discard and rollback. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8464.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "reference/settings.mdx contains a worked example covering preview isolation, automatic checks, the different Keep actions, discard and rollback.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "88582c80-b64a-404e-ae83-640e89ef940e"
+  }
+}
