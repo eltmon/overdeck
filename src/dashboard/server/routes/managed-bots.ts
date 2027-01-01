@@ -145,9 +145,17 @@
  * - `POST /api/managed-bots/messengers/:id/code` `{ for }`: a link that counts once, for the operator's own account or for somebody else.
  * - `POST /api/managed-bots/messengers/:id/test` `{ operationId }`: one fixed sentence to the operator's own chat with it.
  *
+ * The accounts of outside services that the operator connected for one bot (PAN-8197, `services/managed-bots/apps-grants.ts`). The operator in person only, and
+ * no answer has a credential:
+ *
+ * - `GET /api/managed-bots/:id/apps` `ManagedBotAppsView`: the accounts of the bot, and what can be connected.
+ * - `POST /api/managed-bots/apps/providers` `ManagedBotAppProviderInput`: save or forget what the operator has at Google or Composio, for all bots here.
+ * - `POST /api/managed-bots/:id/apps` `ManagedBotAppInput`: begin a connection. It gives the bot no tool.
+ * - `POST /api/managed-bots/apps/:id/change` `ManagedBotAppChange`: sign in, finish, limit, test or disconnect; 409 `stale-version`, and 202 while the person is not done.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
- * Adopting, the four writes, the grant, the budget, what a bot suggests, how it tidies, where it is connected and the connected messengers have no row in `route-scopes.ts`: an `admin` credential only, and the services
+ * Adopting, the four writes, the grant, the budget, what a bot suggests, how it tidies, where it is connected, its accounts and the connected messengers have no row in `route-scopes.ts`: an `admin` credential only, and the services
  * refuse every credential that is not the operator's as well. Answers are `no-store`.
  *
  * Skills, connected tools and suggestions (PAN-8189, `services/managed-bots/memory-abilities.ts`):
@@ -168,9 +176,10 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { MANAGED_BOT_TOOL_CALL } from '../../../lib/overdeck/managed-bot-ability-records.js';
 import { endStreamOnDeviceRevocation } from '../device-connections.js';
 import { jsonResponse } from '../http-helpers.js';
+import { grantsManagedBotApps, type ManagedBotApps, MANAGED_BOT_APP_CONNECT } from '../services/managed-bots/apps-grants.js';
 import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
 import { defaultManagedBotEffectsDeps, effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
-import { abilitiesManagedBotMemory, type ManagedBotAbilitiesService, managedBotToolExecutor } from '../services/managed-bots/memory-abilities.js';
+import { abilitiesManagedBotMemory, defaultManagedBotAbilitiesDeps, type ManagedBotAbilitiesService, managedBotToolExecutor } from '../services/managed-bots/memory-abilities.js';
 import { defaultManagedBotEventsDeps, eventsManagedBotAutomation } from '../services/managed-bots/automation-events.js';
 import { defaultManagedBotDeliveryDeps, deliverManagedBotRuns } from '../services/managed-bots/automation-delivery.js';
 import { defaultManagedBotRulesDeps, type ManagedBotRules, rulesManagedBotAutomation } from '../services/managed-bots/automation-rules.js';
@@ -463,6 +472,15 @@ export function makeManagedBotMessengersRouteLayer(setup: ManagedBotMessengerSet
   );
 }
 
+export function makeManagedBotAppsRouteLayer(apps: ManagedBotApps) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/:id/apps', read((credential, _query, id) => apps.view(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/apps/providers', write((credential, _id, body) => apps.provider(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/apps', write((credential, id, body) => apps.connect(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/apps/:id/change', write((credential, id, body) => apps.change(credential, id, body))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -473,13 +491,16 @@ export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
 
 const admission = admissionManagedBotAuthority();
 const effectsDeps = defaultManagedBotEffectsDeps();
+/** The accounts that the operator connected for a bot. `main.ts` puts its events behind the port. */
+export const managedBotApps = grantsManagedBotApps(admission);
+const abilitiesDeps = { ...defaultManagedBotAbilitiesDeps(), apps: managedBotApps.sources };
 /** Started in the same place as the two below. The chats come after the broker, so the wake is looked up when it is used. */
 export const managedBotWorkSupervision = superviseManagedBotWork(admission, defaultManagedBotWorkSuperviseDeps((chatId) => managedBotChatResume.wake(chatId)));
 /** Takes the answers back to the threads they were asked in. Started in the same place. */
 export const managedBotReply = replyManagedBotRoutes(admission, defaultManagedBotReplyDeps());
 const effects = effectsManagedBotAuthority(admission, {
   ...effectsDeps,
-  executors: { [MANAGED_BOT_THREAD_FILE]: managedBotReply.fileExecutor, ...withOpenWork(effectsDeps.executors, managedBotWorkSupervision), [MANAGED_BOT_TOOL_CALL]: managedBotToolExecutor(), ...managedBotWorkSupervision.executors },
+  executors: { [MANAGED_BOT_THREAD_FILE]: managedBotReply.fileExecutor, ...withOpenWork(effectsDeps.executors, managedBotWorkSupervision), [MANAGED_BOT_TOOL_CALL]: managedBotToolExecutor(abilitiesDeps), [MANAGED_BOT_APP_CONNECT]: managedBotApps.askExecutor, ...managedBotWorkSupervision.executors },
 });
 /** `main.ts` starts it on the one server that may talk to agents. */
 export const managedBotChatResume = resumeManagedBotChats(admission, effects);
@@ -526,7 +547,8 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotHandoffRouteLayer(managedBotHandoffs),
   makeManagedBotRoomsRouteLayer(managedBotRooms),
   makeManagedBotMemoryRouteLayer(storageManagedBotMemory(admission)),
-  makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission)),
+  makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission, abilitiesDeps)),
+  makeManagedBotAppsRouteLayer(managedBotApps),
   makeManagedBotItemsRouteLayer(items, managedBotItemResume),
   makeManagedBotWorkRouteLayer(dispatchManagedBotWork(admission, chats), managedBotWorkSupervision),
   makeManagedBotRulesRouteLayer(rulesManagedBotAutomation(admission, defaultManagedBotRulesDeps(managedBotRuns.wake, managedBotChatResume.stopMessage))),

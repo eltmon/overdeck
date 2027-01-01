@@ -34,8 +34,8 @@ export type ManagedBotRuleSchedule =
   | { readonly kind: "cron"; readonly cron: string; readonly timeZone: string }
 
 /**
- * What can start a rule, by where Overdeck hears of it. Nothing reads mail and calendars yet: a source without events is known,
- * and no rule can name it. What takes them in later adds its events here and hands them to `receive` in `automation-events.ts`.
+ * What can start a rule, by where Overdeck hears of it. Mail, calendars and apps are those the operator connected for the bot of
+ * the rule (PAN-8197), and no other bot hears of them.
  */
 export const MANAGED_BOT_RULE_EVENTS = {
   github: [
@@ -46,8 +46,9 @@ export const MANAGED_BOT_RULE_EVENTS = {
   ],
   webhook: ["webhook.received"],
   chat: ["message.received"],
-  mail: [],
-  calendar: [],
+  mail: ["mail.received"],
+  calendar: ["meeting.upcoming"],
+  app: ["app.event"],
 } as const satisfies Record<string, readonly string[]>
 export type ManagedBotRuleEventSource = keyof typeof MANAGED_BOT_RULE_EVENTS
 /** Actors, and branches, one rule can name. */
@@ -60,7 +61,7 @@ export interface ManagedBotRuleEventTrigger {
   readonly kind: "event"
   readonly source: ManagedBotRuleEventSource
   readonly events: readonly string[]
-  /** Who can cause it: a GitHub login, or `slack:<id>` and `google-chat:<id>`. Only a webhook may leave it empty: for anybody who has its address. */
+  /** Who can cause it: a GitHub login, or `slack:<id>` and `google-chat:<id>`. For mail, the addresses of senders. Empty is anybody: for a webhook, whoever has its address, and for mail, a calendar or an app, whatever the connection lets in. */
   readonly actors: readonly string[]
   /** Head branches; `feature/*` names all that begin so. Empty: every event, also one without a branch. */
   readonly branches: readonly string[]
@@ -270,7 +271,7 @@ export type ManagedBotRuleChange = { readonly operationId: string; readonly vers
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-const SOURCE_WORDS: Record<ManagedBotRuleEventSource, string> = { github: "GitHub", webhook: "its webhook", chat: "a connected chat", mail: "mail", calendar: "a calendar" }
+const SOURCE_WORDS: Record<ManagedBotRuleEventSource, string> = { github: "GitHub", webhook: "its webhook", chat: "a connected chat", mail: "a connected mailbox", calendar: "a connected calendar", app: "a connected app" }
 const EVENT_WORDS: Record<string, string> = {
   "pull-request.opened": "a pull request is opened", "pull-request.updated": "a pull request gets new commits", "pull-request.commented": "somebody comments on a pull request",
   "pull-request.merged": "a pull request is merged", "pull-request.closed": "a pull request is closed without a merge",
@@ -278,6 +279,7 @@ const EVENT_WORDS: Record<string, string> = {
   "issue.opened": "an issue is opened", "issue.labeled": "an issue gets a label", "issue.commented": "somebody comments on an issue", "issue.closed": "an issue is closed",
   "check.failed": "checks fail", "workflow.failed": "a workflow fails", "workflow.succeeded": "a workflow succeeds",
   "webhook.received": "an event arrives", "message.received": "a message to Overdeck arrives",
+  "mail.received": "a mail with one of the chosen labels arrives", "meeting.upcoming": "a meeting is about to begin", "app.event": "a chosen event happens",
 }
 const anyOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`)
 
@@ -288,7 +290,7 @@ export const managedBotRuleEventText = (event: string): string => EVENT_WORDS[ev
 export function managedBotRuleWhen(trigger: ManagedBotRuleTrigger): string {
   switch (trigger.kind) {
     case "event": {
-      const by = trigger.actors.length > 0 ? `, by ${anyOf(trigger.actors)}` : trigger.source === "webhook" ? ", by anybody who has its address" : ""
+      const by = trigger.actors.length > 0 ? `, ${trigger.source === "mail" ? "from" : "by"} ${anyOf(trigger.actors)}` : trigger.source === "webhook" ? ", by anybody who has its address" : ""
       return `When ${anyOf(trigger.events.map(managedBotRuleEventText))} (${SOURCE_WORDS[trigger.source]})${by}${trigger.branches.length > 0 ? `, on ${anyOf(trigger.branches)}` : ""}`
     }
     case "once": return `Once, at ${trigger.at}`

@@ -19,6 +19,8 @@ export interface ManagedBotAccount {
   readonly vendor: string
   /** The host it is reached at. */
   readonly host: string
+  /** The connection of this bot it belongs to (`managed-bot-apps.ts`); absent for a server of the project. */
+  readonly app?: string
 }
 
 /** One operation as the vendor describes it now. All of it is the vendor's text. */
@@ -28,6 +30,8 @@ export interface ManagedBotOperationOffer {
   readonly inputSchema: Readonly<Record<string, unknown>>
   /** The vendor says that it changes nothing. */
   readonly readOnly: boolean
+  /** It writes something that nobody but the owner of the account sees, such as a draft, so the operator can let it run alone. Only Overdeck's own operations say so. */
+  readonly staysPrivate?: boolean
   /** Names exactly this description. Allowing it repeats this, so nobody allows another one than they read. */
   readonly definition: string
 }

@@ -1,5 +1,6 @@
 /**
- * PAN-8195: one request to Telegram or Discord, through the network door and under a time limit that covers the body.
+ * PAN-8195: one request to Telegram or Discord, through the network door and under a time limit that covers the body. The apps of the
+ * bots (PAN-8197) go to Composio and Google through it too.
  *
  * A request to Telegram has the token in its address, and one to Discord in a header. So no failure here keeps what caused it: an
  * error has a fixed sentence and a code, and nothing of the request or of the answer.
@@ -15,7 +16,7 @@ const NOT_SENT: readonly unknown[] = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 
 export interface MessengerRequest {
   /** Names the service in an error. */
   readonly label: string;
-  readonly method: 'GET' | 'POST' | 'DELETE';
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: string | FormData;
   readonly limitMs: number;

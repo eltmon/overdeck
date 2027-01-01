@@ -12,7 +12,7 @@
  * sign-in can list its tasks but needs the "Can message" level to claim or
  * report them.
  *
- * PAN-8189, PAN-8190, PAN-8191, PAN-8198: the last twelve tools are for the session of a managed bot, which lists only these and three in `tools-bot-rules.ts`. Their routes ask at each
+ * PAN-8189, PAN-8190, PAN-8191, PAN-8197, PAN-8198: the last thirteen tools are for the session of a managed bot, which lists only these and three in `tools-bot-rules.ts`. Their routes ask at each
  * call what the job of that session may do (`services/managed-bots/memory-abilities.ts`, `items-commitments.ts`,
  * `work-supervise.ts`, `rooms-handoff.ts`).
  */
@@ -287,6 +287,35 @@ const sendBotFile: OverdeckTool = {
   },
 };
 
+const askForAccount: OverdeckTool = {
+  name: 'ask_for_account',
+  title: 'Ask for an account',
+  description:
+    'Ask the person who runs you to connect an account for you in this project, when a tool you need is not in list_bot_abilities. '
+    + '`account` is google:mail.read, google:mail.draft, google:calendar.read, google:calendar.write or google:files; composio:<app>, such as composio:notion; or host:<name> for an MCP server of this computer. '
+    + 'The person signs in and chooses what you may use; you never see a sign-in. effect.status "waiting": say what you asked for and end your turn. Ask once, not again after a no.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      account: { type: 'string', description: 'What to connect, such as google:calendar.read.' },
+      why: { type: 'string', description: 'What you need it for, in one or two sentences. At most 500 characters.' },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['account', 'why', 'operationId'],
+  },
+  async run(args, ctx) {
+    const account = requiredString(args, 'account');
+    if (!account.ok) return account.error;
+    const why = requiredString(args, 'why');
+    if (!why.ok) return why.error;
+    const operationId = requiredString(args, 'operationId');
+    if (!operationId.ok) return operationId.error;
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'app.connect', resource: account.value, args: { why: why.value }, operationId: operationId.value }));
+  },
+};
+
 const suggestBotNote: OverdeckTool = {
   name: 'suggest_bot_note',
   title: 'Suggest a note',
@@ -538,6 +567,6 @@ const readBotWork: OverdeckTool = {
 };
 
 export const BOT_TASK_TOOLS: readonly OverdeckTool[] = [
-  sendBotTask, listBots, listBotTasks, claimBotTask, reportBotTask, listBotAbilities, readBotSkill, useConnectedTool, sendBotFile, suggestBotNote,
+  sendBotTask, listBots, listBotTasks, claimBotTask, reportBotTask, listBotAbilities, readBotSkill, useConnectedTool, askForAccount, sendBotFile, suggestBotNote,
   listBotItems, addBotItem, updateBotItem, startBotIssue, startBotWorkers, readBotWork, askBot, readBotQuestions,
 ];

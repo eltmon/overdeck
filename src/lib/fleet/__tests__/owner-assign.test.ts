@@ -21,7 +21,7 @@ import { requiredScopeFor } from '../../../dashboard/server/route-scopes.js';
 import { buildTargetDirectory } from '../../../dashboard/server/services/agent-directory-targets.js';
 import type { A2aAgent } from '../client-transport.js';
 import { accountOfServer, endWrite, listOwnerships, startWrite, writeGrantFor, WRITE_MAX_MS, writeTags } from '../owner-assign.js';
-import { canonicalVendor, credentialDigests, vendorsNamedIn, vendorsOfServer } from '../owner-vendors.js';
+import { canonicalVendor, credentialDigests, vendorOfToolkit, vendorsNamedIn, vendorsOfServer } from '../owner-vendors.js';
 import type { LoadedPolicy } from '../policy-load.js';
 import { policyTable } from '../policy-table.js';
 import { catalogDatabase, parseTags } from '../tags-catalog.js';
@@ -245,6 +245,10 @@ describe('assign.ac2: nobody else gives the write access, and there is no other 
 });
 
 describe('the names of a vendor', () => {
+  it.each([['googlecalendar', 'google'], ['gmail', 'google'], ['googledocs', 'google'], ['github', 'github'], ['notion', 'notion'], ['acmetracker', 'acmetracker']])('the toolkit %s of Composio is %s (PAN-8197)', (toolkit, vendor) => {
+    expect(vendorOfToolkit(toolkit)).toBe(vendor);
+  });
+
   it('has one id for every name and address', () => {
     expect(['GitHub', 'gh', 'github.com', 'https://api.github.com/x', 'api.githubcopilot.com', 'Jira', 'acme.atlassian.net', 'mcp.acme.co.uk', 'write:x', '', 7].map(canonicalVendor))
       .toEqual(['github', 'github', 'github', 'github', 'github', 'atlassian', 'atlassian', 'acme.co.uk', null, null, null]);

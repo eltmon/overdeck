@@ -11,15 +11,15 @@ export interface ManagedBotIncomingEvent {
   /** Names it among everything of its source. The same thing told twice has the same key. */
   readonly key: string;
   readonly subject: ManagedBotRuleSubject;
-  /** Where it happened: a repository, with its code or its tickets, or a project. */
-  readonly place: { readonly repository: string; readonly part: 'code' | 'tickets' } | { readonly projectKey: string };
+  /** Where it happened: a repository, with its code or its tickets, or a project. `botId`: in an account of this one bot (PAN-8197). */
+  readonly place: { readonly repository: string; readonly part: 'code' | 'tickets' } | { readonly projectKey: string; readonly botId?: string };
   /** What somebody wrote, as it came. */
   readonly text: string;
 }
 
 /** A webhook at the address of a rule, after its secret, and its signature when it has one, were right. */
 export interface ManagedBotWebhookEvent {
-  readonly signature: 'github' | 'stripe' | 'unsigned';
+  readonly signature: 'github' | 'stripe' | 'composio' | 'unsigned';
   /** From a header nobody signs, or from the body of Stripe. */
   readonly eventType: string | null;
   readonly rawBody: Buffer;
@@ -40,4 +40,15 @@ export const currentManagedBotEvents = (): ManagedBotRuleEvents | null => curren
 
 export function setCurrentManagedBotEvents(events: ManagedBotRuleEvents | null): void {
   current = events;
+}
+
+/** An event of Composio with a right signature, for the connected app that it names (PAN-8197, `apps-grants.ts`). */
+export type ManagedBotAppEventDoor = (event: { readonly id: string; readonly rawBody: Buffer }) => Promise<{ status: number; body: Record<string, unknown> }>;
+
+let currentApps: ManagedBotAppEventDoor | null = null;
+
+export const currentManagedBotAppEvents = (): ManagedBotAppEventDoor | null => currentApps;
+
+export function setCurrentManagedBotAppEvents(door: ManagedBotAppEventDoor | null): void {
+  currentApps = door;
 }

@@ -27,7 +27,7 @@ const KNOWN: Readonly<Record<string, KnownVendor>> = {
   fly: { label: 'Fly', aliases: ['flyio', 'flyctl'], domains: ['fly.io', 'machines.dev'] },
   github: { label: 'GitHub', aliases: ['gh', 'github-mcp'], domains: ['github.com', 'githubcopilot.com', 'ghcr.io'] },
   gitlab: { label: 'GitLab', aliases: ['glab'], domains: ['gitlab.com'] },
-  google: { label: 'Google', aliases: ['gmail', 'gcloud', 'gcp', 'google-chat', 'google-drive', 'google-workspace'], domains: ['google.com', 'googleapis.com'] },
+  google: { label: 'Google', aliases: ['gmail', 'gcloud', 'gcp', 'google-calendar', 'google-chat', 'google-docs', 'google-drive', 'google-sheets', 'google-workspace'], domains: ['google.com', 'googleapis.com'] },
   linear: { label: 'Linear', aliases: [], domains: ['linear.app'] },
   notion: { label: 'Notion', aliases: [], domains: ['notion.so', 'notion.com'] },
   npm: { label: 'npm', aliases: ['npmjs'], domains: ['npmjs.com', 'npmjs.org'] },
@@ -68,6 +68,20 @@ export function canonicalVendor(raw: unknown): string | null {
   if (vendor === null || vendor.includes(':') || vendor.length > VENDOR_MAX || normalizeTag(vendor) !== vendor) return null;
   return BY_NAME.get(vendor) ?? vendor;
 }
+
+/**
+ * The vendor behind a toolkit of Composio, which writes its names in one word: `googlecalendar`, `slackbot` (PAN-8197). A name that
+ * begins as a known vendor counts as that vendor.
+ */
+export function vendorOfToolkit(slug: string): string | null {
+  const name = slug.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const known = [...BY_NAME].filter(([word]) => word.length > 3 && name.startsWith(word.replaceAll('-', ''))).sort(([a], [b]) => b.length - a.length)[0];
+  return known?.[1] ?? canonicalVendor(name);
+}
+
+/** Services that pass calls on to other vendors. What one of them can reach says neither its address nor its name. */
+const GATEWAYS: ReadonlySet<string> = new Set(['composio.dev']);
+export const isVendorGateway = (vendor: string): boolean => GATEWAYS.has(vendor);
 
 /** Every vendor that a connected server can stand for: by its address, and by its name when that is a known one. */
 export function vendorsOfServer({ name, url }: { readonly name: string; readonly url: string | null }): string[] {

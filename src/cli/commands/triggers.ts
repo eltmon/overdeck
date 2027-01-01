@@ -206,6 +206,7 @@ async function addWithInbox(
 
 function targetText(target: { kind: string; conversation?: string; projectKey?: string; startLabel?: string; allowedActors?: unknown[]; ruleId?: string }): string {
   if (target.kind === 'bot-rule') return `bot rule ${target.ruleId}`;
+  if (target.kind === 'bot-apps') return 'apps of the bots (Composio)';
   if (target.kind === 'conversation') return `conversation ${target.conversation}`;
   if (target.kind === 'jira') {
     const people = target.allowedActors?.length ?? 0;

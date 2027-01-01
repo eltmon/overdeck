@@ -7,7 +7,7 @@
  *
  * 1. URL secret: SHA-256 of the presented secret against the stored hash with
  *    `timingSafeEqual`. An unknown id and a wrong secret give the same 404.
- * 2. Signature (`github` / `stripe`) over the raw bytes; no signing secret → 503.
+ * 2. Signature (`github` / `stripe` / `composio`) over the raw bytes; no signing secret → 503.
  *    A signed body already accepted within the replay window answers 200
  *    `{ duplicate: true }` and does nothing; one still being handled answers
  *    503 (signed-delivery-replay.ts, PAN-5701).
@@ -17,7 +17,8 @@
  *    `deps.delegateJira` with the raw body, whose answer is returned unchanged
  *    (503 "Jira delegation is not running" when the dep is absent); it never
  *    builds an envelope.
- *    The same goes for a rule of a managed bot (PAN-8192) and `deps.startBotRule`: 60 an hour.
+ *    The same goes for a rule of a managed bot (PAN-8192) and `deps.startBotRule`, and for the connected apps
+ *    (PAN-8197) and `deps.receiveAppEvent`: 60 and 600 an hour.
  * 4. Envelope (envelope.ts).
  * 5. Conversation target: refuse while the conversation has pending input, so a
  *    trigger can never answer a question or approve a permission; then the
@@ -40,13 +41,15 @@
 import { timingSafeEqual } from 'node:crypto';
 import { signedDeliveryKey, type SignedReplayGuard } from '../signed-delivery-replay.js';
 import { buildTriggerEnvelope, type TriggerEnvelopeSource } from './envelope.js';
-import { verifyGitHubSignature, verifyStripeSignature } from './signatures.js';
+import { verifyComposioSignature, verifyGitHubSignature, verifyStripeSignature } from './signatures.js';
 import { hashUrlSecret, type JiraTriggerTarget, type TriggerRecord } from './store.js';
 
 export const TRIGGER_RATE_WINDOW_MS = 3_600_000;
 export const TRIGGER_PROJECT_STARTS_PER_HOUR = 6;
 export const TRIGGER_CONVERSATION_MESSAGES_PER_HOUR = 60;
 export const TRIGGER_JIRA_EVENTS_PER_HOUR = 120;
+/** One address for the apps of all bots. Each rule has its own limit behind it. */
+export const TRIGGER_APP_EVENTS_PER_HOUR = 600;
 const RATE_LIMIT_RETRY_AFTER_SECONDS = 3_600;
 const HOLD_RETRY_AFTER_SECONDS = 300;
 
@@ -71,6 +74,8 @@ export interface TriggerDeliveryDeps {
   delegateJira?(target: JiraTriggerTarget, rawBody: Buffer): Promise<TriggerDeliveryResult>;
   /** PAN-8192: the rules of the managed bots on the primary dashboard; absent elsewhere. */
   startBotRule?(ruleId: string, event: { signature: TriggerEnvelopeSource; eventType: string | null; rawBody: Buffer }): Promise<TriggerDeliveryResult>;
+  /** PAN-8197: the connected apps of the managed bots on the primary dashboard; absent elsewhere. */
+  receiveAppEvent?(event: { id: string; rawBody: Buffer }): Promise<TriggerDeliveryResult>;
 }
 
 export interface TriggerDeliveryResult {
@@ -191,12 +196,14 @@ async function runAfterSecret(
 ): Promise<TriggerDeliveryResult> {
   // Step 2: signature over the exact raw bytes.
   let source: TriggerEnvelopeSource = 'unsigned';
-  if (record.verify === 'github' || record.verify === 'stripe') {
+  if (record.verify !== 'none') {
     if (!record.signingSecret) return { status: 503, body: { error: 'signing secret not set' } };
     const check =
       record.verify === 'github'
         ? verifyGitHubSignature(input.rawBody, header(input.headers, 'x-hub-signature-256'), record.signingSecret)
-        : verifyStripeSignature(input.rawBody, header(input.headers, 'stripe-signature'), record.signingSecret, stripeNowSeconds);
+        : record.verify === 'stripe'
+          ? verifyStripeSignature(input.rawBody, header(input.headers, 'stripe-signature'), record.signingSecret, stripeNowSeconds)
+          : verifyComposioSignature(input.rawBody, { id: header(input.headers, 'webhook-id'), timestamp: header(input.headers, 'webhook-timestamp'), signature: header(input.headers, 'webhook-signature') }, record.signingSecret, stripeNowSeconds);
     if (!check.ok) return { status: 401, body: { error: 'invalid signature' } };
     source = record.verify;
   }
@@ -241,6 +248,8 @@ async function deliverVerified(
       ? TRIGGER_PROJECT_STARTS_PER_HOUR
       : record.target.kind === 'jira'
         ? TRIGGER_JIRA_EVENTS_PER_HOUR
+        : record.target.kind === 'bot-apps'
+        ? TRIGGER_APP_EVENTS_PER_HOUR
         : TRIGGER_CONVERSATION_MESSAGES_PER_HOUR;
   if (recent.length >= limit) return { status: 429, body: { error: 'rate limit' }, retryAfterSeconds: RATE_LIMIT_RETRY_AFTER_SECONDS };
   recent.push(now);
@@ -254,6 +263,12 @@ async function deliverVerified(
   if (record.target.kind === 'bot-rule') {
     if (!deps.startBotRule) return held('bot rules are not running');
     return deps.startBotRule(record.target.ruleId, { signature: source, eventType: eventLabels(source, input).eventType, rawBody: input.rawBody });
+  }
+
+  // PAN-8197: the event names its connection, and only the rules of that one bot hear of it.
+  if (record.target.kind === 'bot-apps') {
+    if (!deps.receiveAppEvent) return held('bot apps are not running');
+    return deps.receiveAppEvent({ id: header(input.headers, 'webhook-id') ?? '', rawBody: input.rawBody });
   }
 
   // Step 4: envelope.

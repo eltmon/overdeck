@@ -43,9 +43,9 @@ import type { ManagedBotAnswer } from './identity-directory.js';
 export interface ManagedBotEffectExecutor {
   /**
    * Looks the step up before it is filed, so that the operator decides about exactly what will be done: a file as it is now (PAN-8194).
-   * What it answers takes the place of what the bot gave. A `code` refuses the step.
+   * What it answers takes the place of what the bot gave. A `code` refuses the step, and null leaves it as the bot gave it.
    */
-  readonly prepare?: (job: ManagedBotJobRecord, args: Record<string, unknown>) => Promise<{ readonly resource: string; readonly args: Record<string, unknown>; readonly revision: string } | { readonly code: string }>;
+  readonly prepare?: (job: ManagedBotJobRecord, args: Record<string, unknown>, resource: string) => Promise<{ readonly resource: string; readonly args: Record<string, unknown>; readonly revision: string } | { readonly code: string } | null>;
   /** Takes back what `prepare` made, because the step was not filed with it. */
   readonly discard?: (args: Record<string, unknown>) => Promise<void>;
   /** Why this step may not run at all, as a fixed word. Asked when it is filed and again before it runs. */
@@ -108,6 +108,8 @@ const REASONS: Readonly<Record<string, string>> = {
   'holds-a-secret': 'This holds something that looks like a password, a token or a key. Leave it out.',
   'tool-not-allowed': 'You may not use this tool here, or not any more. list_bot_abilities shows what you can use. Only the person who runs you can allow more, on the Bots page.',
   'account-missing': 'The account of this tool was removed or has another sign-in now. The person who runs you can connect it again on the Bots page.',
+  'account-signed-out': 'The sign-in of this account does not work any more, so nothing was done. Your other tools still work. The person who runs you can sign in again on the Bots page.',
+  'bad-app': 'Name the account as in the description of the tool, and say in `why` what you need it for, in at most 500 characters.',
   'vendor-owned': 'One other agent alone writes there, and this account can write. Say in your answer what is needed there; do not look for another way in.',
   'owner-changed': 'The agent that writes there was changed, so what was allowed or asked before does not count any more. The person who runs you can allow the tool again on the Bots page. Then ask again.',
   'owner-draining': 'The write access there changes hands now, so nobody writes. Try again in a few minutes.',
@@ -271,7 +273,7 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
       // What is prepared takes space, so a repeated step and a job that may ask for nothing more end before it.
       const before = executor?.prepare ? managedBotEffectBefore(job, operation, now()) : null;
       if (before) return answerTo(before);
-      const prepared = await executor?.prepare?.(job, args as Record<string, unknown>) ?? null;
+      const prepared = await executor?.prepare?.(job, args as Record<string, unknown>, resource) ?? null;
       const ready = prepared !== null && !('code' in prepared) ? prepared : { resource, args, revision };
       const canonical = JSON.stringify(sortKeys(ready.args));
 

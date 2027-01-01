@@ -35,7 +35,7 @@ import {
   type TriggerDeliveryDeps,
 } from '../../../lib/triggers/deliver.js';
 import { listTriggers } from '../../../lib/triggers/store.js';
-import { currentManagedBotEvents } from '../services/managed-bots/automation-event-port.js';
+import { currentManagedBotAppEvents, currentManagedBotEvents } from '../services/managed-bots/automation-event-port.js';
 import { currentJiraDelegation } from '../services/factory-jira.js';
 import { readCappedBody } from '../capped-body.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -103,6 +103,9 @@ export const triggerDeliveryDependencies: TriggerDeliveryDeps = {
   // PAN-8192: likewise; the run is stored before the sender gets its answer.
   startBotRule: async (ruleId, event) =>
     (await currentManagedBotEvents()?.receiveWebhook(ruleId, event)) ?? { status: 503, body: { error: 'bot rules are not running' }, retryAfterSeconds: 300 },
+  // PAN-8197: likewise.
+  receiveAppEvent: async (event) =>
+    (await currentManagedBotAppEvents()?.(event)) ?? { status: 503, body: { error: 'bot apps are not running' }, retryAfterSeconds: 300 },
 };
 
 /**
