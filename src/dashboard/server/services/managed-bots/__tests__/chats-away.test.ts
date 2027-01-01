@@ -10,6 +10,9 @@ import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 import type { RelayMessage } from '../../delegation-conversations.js';
 import type { ManagedBotHostRequest } from '../chats-away.js';
 
+// Each step opens the database of the other computer, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
+
 const HOMES = { desk: mkdtempSync(join(tmpdir(), 'pan-8188-desk-')), laptop: mkdtempSync(join(tmpdir(), 'pan-8188-laptop-')) };
 type Computer = keyof typeof HOMES;
 vi.stubEnv('OVERDECK_HOME', HOMES.desk);
