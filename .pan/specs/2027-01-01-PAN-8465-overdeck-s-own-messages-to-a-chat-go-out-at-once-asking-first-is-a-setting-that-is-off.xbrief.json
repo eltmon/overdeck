@@ -1,0 +1,223 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T22:00:00Z",
+    "updated": "2027-01-01T21:58:13.884Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8465"
+  },
+  "plan": {
+    "id": "pan-8465",
+    "title": "Overdeck's own messages to a chat go out at once; asking first is a setting that is off",
+    "status": "running",
+    "uid": "7480af9d-f1a9-411a-bdeb-378712758688",
+    "created": "2027-01-01T22:00:00Z",
+    "updated": "2027-01-01T21:58:13.884Z",
+    "narratives": {
+      "Problem": "Overdeck's own chat messages wait in To approve; the operator never asked for that.",
+      "Proposal": "A setting integrations.outgoing.show_first, default off. See .pan/drafts/PAN-8465.md for decisions and risks. Risk: a double post on retry; only repeats that cannot post twice are made. Risk: a notice landing in another message's turn; it is delivered only when the conversation is free.",
+      "NonGoals": "Messages of other people, steps of managed bots, privacy page edits."
+    },
+    "edges": [
+      {
+        "from": "send-at-once",
+        "to": "setting-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "setting-ui",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "items": [
+      {
+        "id": "send-at-once",
+        "title": "Send Overdeck's chat messages at once unless the setting asks to look first",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-1: add integrations.outgoing.show_first (default false), send outgoing messages at once through the approval gate, handle every held case without a card, and tell the conversation."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8465",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/config-yaml/integrations.ts",
+            "src/lib/integrations/outgoing-settings.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/approval-at-once.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-prepared-messages.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/lib/mcp/tools-chat.ts",
+            "src/dashboard/server/services/__tests__/approval-at-once.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-at-once.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "send-at-once.ac1",
+            "title": "Given a home without the key, when a Slack or Google Chat answer with a file or a prepared message is made, then the gate posts it once and the feed returns no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-at-once.ac2",
+            "title": "Given the setting is on, when the same messages are made, then the feed returns one waiting entry for each and posts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-at-once.ac3",
+            "title": "Given the setting is off, when a secret, a changed file, a mixed turn, a failed post or the hourly bound occurs, then nothing is posted twice, the conversation receives the reason and the feed returns no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-at-once.ac4",
+            "title": "Given a message of another person, when the setting is off, then the gate returns a waiting entry as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-ui",
+        "title": "Settings switch and the sentence on old cards",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-2: add the switch 'Show me Overdeck's messages before they go out' to Settings, Anywhere, Automatic approval, and say on old cards that new ones go out by themselves."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8465",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/AutomaticApprovalPanel.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/tests/pan-8465-show-first.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx playwright test tests/pan-8465-show-first.spec.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-9"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "setting-ui.ac1",
+            "title": "Given Settings, Anywhere, Automatic approval at 1440 and 390 px, then the switch shows off by default and clicking it saves integrations.outgoing.show_first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setting-ui.ac2",
+            "title": "Given a card that waits while the setting is off, then the card shows that new messages go out by themselves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the new behaviour",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-3: update configuration/to-approve.mdx, slack.mdx, google-chat.mdx and add the changelog entry."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8465",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/to-approve.mdx",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "changelog.d/pan-8465.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the three configuration pages and the top of the list page, then each shows that messages go out at once and names the setting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d, then the file pan-8465.md exists and shows the new default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8465-overdeck-s-own-messages-to-a-chat-go-out-at-once-asking-first-is-a-setting-that-is-off.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

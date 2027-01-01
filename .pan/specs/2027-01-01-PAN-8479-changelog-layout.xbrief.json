@@ -1,0 +1,95 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T23:20:41.199Z",
+    "author": "overdeck/0.104.1",
+    "description": "Plan for PAN-8479: Give the public changelog more room for release notes"
+  },
+  "plan": {
+    "id": "pan-8479",
+    "title": "Give the public changelog more room for release notes",
+    "status": "approved",
+    "uid": "a53f0b89-3f31-40c5-a86c-123ab110da68",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T23:20:41.199Z",
+    "updated": "2027-01-01T23:20:41.199Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8479",
+        "label": "PAN-8479",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "docs",
+      "changelog"
+    ],
+    "narratives": {
+      "Problem": "Mintlify leaves just 484px for notes on a 1912px display.",
+      "Proposal": "Apply the tested responsive stylesheet only to the public changelog. Verify it in Mintlify and on the deployed docs site.",
+      "NonGoals": "- Do not edit the release records or release automation.\n- Do not change the layout of other documentation pages."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "layout",
+        "title": "Publish the responsive changelog styles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:20:41.199Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8479",
+          "files_scope": [
+            ".mintignore",
+            "changelog.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/lint-docs.js"
+          ],
+          "expected_outputs": [
+            "docs lint passed"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "owns": [
+            "Changelog typography and responsive layout"
+          ]
+        },
+        "narrative": {
+          "Action": "Allow only the root changelog.css through .mintignore. Scope the width and typography to /changelog and switch the version column to a row in narrow articles. Check desktop, tablet and phone layouts in Playwright, including quickstart as a control."
+        },
+        "items": [
+          {
+            "id": "layout.ac1",
+            "title": "The desktop release body exceeds 750px at a 1912px viewport and has distinct release dividers and headings.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac2",
+            "title": "At 390px the version and date sit above the notes. All releases fit without horizontal scrolling in light and dark modes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac3",
+            "title": "Mintlify loads only the intended stylesheet. The Quickstart article keeps its normal width and the changelog version links and RSS control remain available.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  }
+}

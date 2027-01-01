@@ -1125,6 +1125,17 @@ describe("the installer's first mention in a channel (PAN-7895)", () => {
   });
 });
 
+describe('a post that failed (PAN-8465)', () => {
+  it('is tried again only when it cannot stand in the channel twice', () => {
+    const { mayRepeat } = open().door!;
+    const codes = ['rate_limited', 'unavailable', 'unconfirmed', 'refused'] as const;
+    const may = (what: 'text' | 'files') => codes.filter((code) => mayRepeat!(new SlackApiError(code, 'x'), what));
+    expect(may('text')).toEqual(['rate_limited']);
+    // Files are shared by one last call, which says `unconfirmed` when it got no answer.
+    expect(may('files')).toEqual(['rate_limited', 'unavailable']);
+  });
+});
+
 describe('startSlackDelegation', () => {
   afterEach(() => {
     vi.useRealTimers();

@@ -9,6 +9,9 @@
  * `slack.channel_projects` maps a Slack channel id to the project key that requests from the channel
  * use when they name no issue and no project (PAN-6601 FR-7). A later layer replaces the whole map.
  * `google_chat.space_projects` is the same for a Google Chat space, by the id in `spaces/<id>` (PAN-7718).
+ *
+ * `outgoing.show_first` is not about one provider: with true, messages of Overdeck to a chat wait in "To approve"
+ * before they go out (PAN-8465). Absent or false, they go out at once.
  */
 export interface YamlIntegrationsConfig {
   linear?: { delegation?: boolean };
@@ -20,6 +23,8 @@ export interface YamlIntegrationsConfig {
   slack?: { delegation?: boolean; channel_projects?: Record<string, string> };
   /** PAN-7718: requests from Google Chat; `space_projects` maps a bare space id to a project key. */
   google_chat?: { delegation?: boolean; space_projects?: Record<string, string> };
+  /** PAN-8465: `show_first` holds messages of Overdeck in "To approve" before they go out. */
+  outgoing?: { show_first?: boolean };
 }
 
 export interface NormalizedIntegrationsConfig {
@@ -32,6 +37,7 @@ export interface NormalizedIntegrationsConfig {
   slack: { delegation: boolean; channelProjects: Readonly<Record<string, string>> };
   /** `spaceProjects` maps a bare Google Chat space id to a project key, which may name no registered project. */
   googleChat: { delegation: boolean; spaceProjects: Readonly<Record<string, string>> };
+  outgoing: { showFirst: boolean };
 }
 
 export const DEFAULT_NORMALIZED_INTEGRATIONS: NormalizedIntegrationsConfig = {
@@ -40,6 +46,7 @@ export const DEFAULT_NORMALIZED_INTEGRATIONS: NormalizedIntegrationsConfig = {
   rally: { delegation: false, allowedUsers: [] },
   slack: { delegation: false, channelProjects: {} },
   googleChat: { delegation: false, spaceProjects: {} },
+  outgoing: { showFirst: false },
 };
 
 /** A copy of `config` that shares no array or map with it (defaults and merges must not alias the default ones). */
@@ -50,6 +57,7 @@ export function cloneIntegrationsConfig(config: NormalizedIntegrationsConfig): N
     rally: { ...config.rally, allowedUsers: [...config.rally.allowedUsers] },
     slack: { ...config.slack, channelProjects: { ...config.slack.channelProjects } },
     googleChat: { ...config.googleChat, spaceProjects: { ...config.googleChat.spaceProjects } },
+    outgoing: { ...config.outgoing },
   };
 }
 
@@ -206,6 +214,18 @@ function googleChatOf(
   return { delegation, spaceProjects };
 }
 
+function outgoingOf(
+  raw: YamlIntegrationsConfig['outgoing'],
+  current: NormalizedIntegrationsConfig['outgoing'],
+): NormalizedIntegrationsConfig['outgoing'] {
+  const outgoing = blockOf(raw, 'integrations.outgoing');
+  if (outgoing === null || outgoing.show_first === undefined) return current;
+  if (typeof outgoing.show_first !== 'boolean') {
+    throw new Error(`config.yaml: integrations.outgoing.show_first must be true or false (got: ${String(outgoing.show_first)})`);
+  }
+  return { showFirst: outgoing.show_first };
+}
+
 /** Fold one layer, each provider on its own; a block or value of the wrong shape throws at load, like `computer_use`. */
 export function normalizeIntegrationsConfig(
   raw: YamlIntegrationsConfig | null | undefined,
@@ -219,5 +239,6 @@ export function normalizeIntegrationsConfig(
     rally: rallyOf(block.rally, current.rally),
     slack: slackOf(block.slack, current.slack),
     googleChat: googleChatOf(block.google_chat, current.googleChat),
+    outgoing: outgoingOf(block.outgoing, current.outgoing),
   };
 }
