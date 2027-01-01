@@ -101,6 +101,7 @@ const FIELDS = ['places', 'anywhere', 'projectKey', 'identity'] as const;
 /** A repository of GitHub, and the key of a Linear team. */
 const PLACE_OF: Record<ManagedBotRouteProvider, RegExp> = {
   slack: SLACK_CHANNEL_ID_RE, 'google-chat': GOOGLE_CHAT_SPACE_ID_RE, github: /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, linear: /^[A-Z][A-Z0-9]{0,9}$/,
+  telegram: /^-?\d{1,20}$/, discord: /^\d{15,20}$/,
 };
 const SLACK_USER = /^[UW][A-Z0-9]{2,31}$/;
 const RIGHTS = ['view', 'request', 'reply'] as const;

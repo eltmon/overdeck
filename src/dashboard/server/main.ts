@@ -84,7 +84,7 @@ import { setCurrentManagedBotEvents } from './services/managed-bots/automation-e
 import { setCurrentManagedBotRoutes } from './services/managed-bots/routes-port.js';
 import { setCurrentTrackerManagedBotRoutes } from './services/managed-bots/routes-tracker.js';
 import { addScheduleBeat } from './services/conversation-schedule-service.js';
-import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotReply, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
+import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotMessengers, managedBotReply, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -647,6 +647,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   managedBotWorkSupervision.stop();
   waitingLine.stop();
   setCurrentManagedBotEvents(null);
+  await Promise.all(managedBotMessengers.map((messenger) => messenger.stop()));
   setCurrentManagedBotRoutes(null);
   setCurrentTrackerManagedBotRoutes(null);
   managedBotRuns.stop();
@@ -843,6 +844,7 @@ if (!isPeerDashboard) setCurrentManagedBotEvents(managedBotEvents);
 if (!isPeerDashboard) {
   setCurrentManagedBotRoutes(managedBotRoutes); // PAN-8194
   setCurrentTrackerManagedBotRoutes(managedBotTracker);
+  for (const messenger of managedBotMessengers) messenger.start(); // PAN-8195
 }
 if (!isPeerDashboard) capabilityRegistryRefresh.start(); // PAN-8207
 if (!isPeerDashboard) ownerWrites.start(); // PAN-8213

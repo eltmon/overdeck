@@ -12,7 +12,6 @@ import type { IntegrationInstallView, IntegrationProvider, ManagedBotItemThreadD
 
 import type { ChatThreadRelayOptions } from './chat-thread-relay.js';
 import { chatThreadRequester, type ChatThreadRecord, type ChatThreadStore } from './chat-threads.js';
-import type { IntegrationInstalls } from './integration-installs.js';
 
 export interface ChatRoom {
   readonly key: string;
@@ -62,10 +61,13 @@ export interface ChatRoomPort {
   readonly holds: ((key: string, mark: string, sinceMs: number) => Promise<boolean>) | null;
 }
 
+export type ChatRoomInstall = Pick<IntegrationInstallView, 'status' | 'installer' | 'allowlist'>;
+
 export interface ChatRoomOptions<R extends ChatThreadRecord> extends Pick<ChatThreadRelayOptions<R>, 'post' | 'notReached' | 'isTransient' | 'safeAnswer' | 'resting' | 'enabled'> {
-  readonly door: ManagedBotItemThreadDoor & IntegrationProvider;
+  readonly door: ManagedBotItemThreadDoor;
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'find' | 'update'>;
-  readonly installs: Pick<IntegrationInstalls, 'get'>;
+  /** `IntegrationInstalls`, or the connections of a bot that Overdeck reaches without overdeck.ai (PAN-8195). */
+  readonly installs: { get(door: IntegrationProvider, installationId: string): Promise<ChatRoomInstall | null> };
   labelOf(record: R): Promise<string>;
   /** Stops at `signal`. */
   postFile(record: R, file: ChatRoomFile, signal: AbortSignal): Promise<void>;
@@ -81,9 +83,10 @@ const DAY_MS = 86_400_000;
 const FILE_MS = 120_000;
 
 export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptions<R>): ChatRoomPort {
-  const { door, store, installs, now = Date.now } = options;
+  const { door, store, now = Date.now } = options;
+  const installOf = (installationId: string): Promise<ChatRoomInstall | null> => options.installs.get(door as IntegrationProvider, installationId);
 
-  const roomOf = (record: R, { installer, allowlist }: IntegrationInstallView): ChatRoom => ({
+  const roomOf = (record: R, { installer, allowlist }: ChatRoomInstall): ChatRoom => ({
     key: record.key, requester: chatThreadRequester(door, record), isRequesterAllowed: [installer, ...allowlist].some(({ id }) => id === record.requestedBy),
     projectKey: record.projectKey, about: record.issue?.issueId ?? null, usedAtMs: record.updatedAt,
   });
@@ -94,7 +97,7 @@ export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptio
     const record = await store.get(key);
     if (record === null) return 'gone';
     try {
-      const install = await installs.get(door, record.installationId);
+      const install = await installOf(record.installationId);
       return install?.status === 'active' ? { record, room: roomOf(record, install) } : 'gone';
     } catch {
       return 'later';
@@ -127,7 +130,7 @@ export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptio
     async list() {
       if (!(await options.enabled())) return [];
       const rooms = await Promise.all((await store.find(() => true)).map(async (record) => {
-        const install = await installs.get(door, record.installationId).catch(() => null);
+        const install = await installOf(record.installationId).catch(() => null);
         return install?.status === 'active' ? [roomOf(record, install)] : [];
       }));
       return rooms.flat().sort((a, b) => b.usedAtMs - a.usedAtMs);

@@ -102,9 +102,19 @@
  * - `POST /api/managed-bots/:id/routes` `ManagedBotRouteInput`: connect the bot; 409 `place-taken` when another bot has the place.
  * - `POST /api/managed-bots/routes/:id/change` `ManagedBotRouteChange`: edit, switch to another bot, or disconnect; 409 `stale-version`.
  *
+ * Telegram and Discord bots that the operator connected with a token of their own (PAN-8195, `services/managed-bots/messengers-setup.ts`), where `:id` is
+ * `<provider>:<id of the bot there>`. The operator in person only, and no answer has a token:
+ *
+ * - `GET /api/managed-bots/messengers`: the connected ones, how their receivers do, and who is on their lists.
+ * - `POST /api/managed-bots/messengers/check` `{ provider, token }`: whose token it is. Changes nothing, here or there.
+ * - `POST /api/managed-bots/messengers` `ManagedBotMessengerInput`: connect it, or give it a new token; 409 `webhook-set` until its host is confirmed.
+ * - `POST /api/managed-bots/messengers/:id/change` `ManagedBotMessengerChange`: disconnect, or take somebody off the list; 409 `stale-version`.
+ * - `POST /api/managed-bots/messengers/:id/code` `{ for }`: a link that counts once, for the operator's own account or for somebody else.
+ * - `POST /api/managed-bots/messengers/:id/test` `{ operationId }`: one fixed sentence to the operator's own chat with it.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
- * Adopting, the four writes, the grant, the budget, what a bot suggests, how it tidies and where it is connected have no row in `route-scopes.ts`: an `admin` credential only, and the services
+ * Adopting, the four writes, the grant, the budget, what a bot suggests, how it tidies, where it is connected and the connected messengers have no row in `route-scopes.ts`: an `admin` credential only, and the services
  * refuse every credential that is not the operator's as well. Answers are `no-store`.
  *
  * Skills, connected tools and suggestions (PAN-8189, `services/managed-bots/memory-abilities.ts`):
@@ -140,6 +150,8 @@ import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../servic
 import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services/managed-bots/work-dispatch.js';
 import { defaultManagedBotWorkSuperviseDeps, type ManagedBotWorkSupervision, superviseManagedBotWork, withOpenWork } from '../services/managed-bots/work-supervise.js';
 import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../services/managed-bots/upkeep-limits.js';
+import { defaultMessengerHost, type ManagedBotMessengerSetup, setupManagedBotMessengers } from '../services/managed-bots/messengers-setup.js';
+import { telegramManagedBotMessengers } from '../services/managed-bots/messengers-telegram.js';
 import { type ManagedBotRouteSetup, setupManagedBotRoutes } from '../services/managed-bots/routes-setup.js';
 import { defaultManagedBotRouteSetupDeps } from '../services/managed-bots/routes-setup-deps.js';
 import { threadManagedBotRoutes } from '../services/managed-bots/routes-thread.js';
@@ -325,6 +337,17 @@ export function makeManagedBotRoutesRouteLayer(setup: ManagedBotRouteSetup) {
   );
 }
 
+export function makeManagedBotMessengersRouteLayer(setup: ManagedBotMessengerSetup) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/messengers', read((credential) => setup.list(credential))),
+    HttpRouter.add('POST', '/api/managed-bots/messengers/check', write((credential, _id, body) => setup.check(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/messengers', write((credential, _id, body) => setup.connect(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/messengers/:id/change', write((credential, id, body) => setup.change(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/messengers/:id/code', write((credential, id, body) => setup.code(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/messengers/:id/test', write((credential, id, body) => setup.test(credential, id, body))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -354,6 +377,8 @@ const chats = bindingManagedBotChats(admission, chatsDeps);
 export const managedBotRoutes = threadManagedBotRoutes(admission, chatsDeps, managedBotChatResume.stopMessage);
 /** The same for GitHub and Linear. */
 export const managedBotTracker = trackerManagedBotRoutes(defaultTrackerManagedBotRoutesDeps(sayOnGitHub, () => managedBotReply.wake()));
+/** Receive the messages of the connected Telegram bots; `main.ts` starts them on the one server that may. */
+export const managedBotMessengers = [telegramManagedBotMessengers()] as const;
 const items = commitmentsManagedBotItems(admission);
 /** Started in the same place. */
 export const managedBotItemResume = resumeManagedBotItems(admission, items, defaultManagedBotItemResumeDeps(managedBotChatResume.wake));
@@ -383,5 +408,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotLookRouteLayer(managedBotSuggestions),
   makeManagedBotTidyRouteLayer(managedBotTidying),
   makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, defaultManagedBotRouteSetupDeps(managedBotChatResume.stopMessage))),
+  makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: managedBotMessengers, now: Date.now, host: defaultMessengerHost, stopMessage: managedBotChatResume.stopMessage })),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

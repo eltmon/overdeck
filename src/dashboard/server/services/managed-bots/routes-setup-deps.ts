@@ -7,6 +7,7 @@ import { resolveAppBotLogin } from '../../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../../lib/github-app-installations.js';
 import { readGitHubUser } from '../../../../lib/github-issue-comments.js';
 import { parseGitHubRepos } from '../../../../lib/tracker-utils.js';
+import { listManagedBotMessengerPeople, listManagedBotMessengers } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
 import { withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { currentChatTies } from '../chat-tie-runner.js';
@@ -16,7 +17,7 @@ import { slackUserKind } from '../slack-web-api.js';
 import type { ManagedBotRouteSetupDeps } from './routes-setup.js';
 
 const INSTALLED: readonly string[] = ['slack', 'google-chat', 'linear'] satisfies ManagedBotRouteProvider[];
-const NAME_OF: Readonly<Record<string, string>> = { slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear' };
+const NAME_OF: Readonly<Record<string, string>> = { slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', telegram: 'Telegram', discord: 'Discord' };
 
 /** A connection of this computer: another one of the same account gets its own messages. */
 export function connectionOfInstall({ provider, workspaceId, workspaceName, installer, allowlist }: IntegrationInstallView): ManagedBotRouteConnection {
@@ -44,13 +45,18 @@ async function installedConnections(): Promise<ManagedBotRouteConnection[]> {
   return (await installs.list()).filter((install) => INSTALLED.includes(install.provider) && install.status === 'active' && install.environmentId === environmentId).map(connectionOfInstall);
 }
 
+/** The bots of Telegram and Discord that the operator connected here. Only people who linked their account are heard. */
+export const messengerConnections = (): ManagedBotRouteConnection[] => listManagedBotMessengers().map((messenger) => ({
+  provider: messenger.provider, installationId: messenger.installationId, label: `${NAME_OF[messenger.provider]}: ${messenger.name}`, postsAs: messenger.username, people: listManagedBotMessengerPeople(messenger),
+}));
+
 export function defaultManagedBotRouteSetupDeps(stopMessage: ManagedBotRouteSetupDeps['stopMessage']): ManagedBotRouteSetupDeps {
   return {
     now: () => Date.now(),
     async connections() {
       const [installed, gitHub] = await Promise.allSettled([installedConnections(), gitHubConnections()]);
       const reads = [installed, gitHub];
-      return { known: reads.flatMap((read) => (read.status === 'fulfilled' ? read.value : [])), isComplete: reads.every(({ status }) => status === 'fulfilled') };
+      return { known: [...messengerConnections(), ...reads.flatMap((read) => (read.status === 'fulfilled' ? read.value : []))], isComplete: reads.every(({ status }) => status === 'fulfilled') };
     },
     async personOf(provider, requester) {
       if (provider !== 'github') return requester;
