@@ -4,17 +4,17 @@
     "created": "2027-01-01T15:44:56.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8322: First hour: a ChatGPT account works on Windows with one button",
-    "updated": "2027-01-01T15:49:55.891Z"
+    "updated": "2027-01-01T15:50:54.193Z"
   },
   "plan": {
     "id": "pan-8322",
     "title": "First hour: a ChatGPT account works on Windows with one button",
-    "status": "proposed",
+    "status": "running",
     "uid": "9fc08df3-363a-48e4-b789-103f3963a9e1",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T15:44:56.000Z",
-    "updated": "2027-01-01T15:49:55.891Z",
+    "updated": "2027-01-01T15:50:54.193Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8322",
@@ -792,5 +792,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
