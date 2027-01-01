@@ -4,17 +4,17 @@
     "created": "2027-01-01T21:32:02Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8445: Managed bots: try them live with a real Claude Code and record the results",
-    "updated": "2027-01-01T21:36:06.277Z"
+    "updated": "2027-01-01T21:36:35.214Z"
   },
   "plan": {
     "id": "pan-8445",
     "title": "Managed bots: try them live with a real Claude Code and record the results",
-    "status": "proposed",
+    "status": "running",
     "uid": "d5b5cef2-afc8-4aee-9f85-a34453e9ed09",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T21:32:02Z",
-    "updated": "2027-01-01T21:36:06.277Z",
+    "updated": "2027-01-01T21:36:35.214Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8445",
@@ -601,5 +601,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
