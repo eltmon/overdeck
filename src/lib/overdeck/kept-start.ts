@@ -152,10 +152,11 @@ export function answerAccountQuestion(name: string, program: StartProgram | null
   return moveWithProgram(name, AWAITING_START_ASK_ACCOUNT, WAITING, program);
 }
 
-export type AccountChange = 'changed' | 'not-waiting' | 'being-sent';
+/** `being-sent`: the message may be out already. */
+export type AccountChangeRefusal = 'not-waiting' | 'being-sent';
 
-/** `from`: the state the account can be changed in. `being-sent`: the message may be out already. */
-function accountChange(name: string): { from: string } | Exclude<AccountChange, 'changed'> {
+/** `from`: the state the account can be changed in. */
+function accountChange(name: string): { from: string } | AccountChangeRefusal {
   const conv = getConversationByName(name);
   if (!conv?.awaitingStart || conv.status !== 'active' || conv.archivedAt) return 'not-waiting';
   const mayHaveArrived = !AWAITING_START_WITHOUT_ATTEMPT.includes(conv.awaitingStart)
@@ -165,15 +166,21 @@ function accountChange(name: string): { from: string } | Exclude<AccountChange, 
   return mayHaveArrived ? 'being-sent' : { from: conv.awaitingStart };
 }
 
+/** Why `changeStartAccount` would refuse now. Null: it would not. */
+export function startAccountChangeRefusal(name: string): AccountChangeRefusal | null {
+  const change = accountChange(name);
+  return typeof change === 'string' ? change : null;
+}
+
 export function canChangeStartAccount(name: string): boolean {
-  return typeof accountChange(name) === 'object';
+  return startAccountChangeRefusal(name) === null;
 }
 
 /**
  * A person chose the account, or wants to choose again (null). Only the transcript of the old
  * program can tell whether a message arrived, so nothing changes once it may have gone out.
  */
-export function changeStartAccount(name: string, program: StartProgram | null): AccountChange {
+export function changeStartAccount(name: string, program: StartProgram | null): 'changed' | AccountChangeRefusal {
   return inTransaction(() => {
     const change = accountChange(name);
     if (typeof change === 'string') return change;

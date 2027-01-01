@@ -47,6 +47,7 @@ const PAGE_STATUS_ROUTES = {
   workspaceRegistry: '/api/workspace-registry',
   network: '/api/network/status',
   homeView: '/api/home-view',
+  waitingStart: '/api/waiting-start',
   ...ANNOUNCED_ROUTES,
 } as const;
 
@@ -114,6 +115,7 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   deployStaleness: { everyMs: 60_000, read: async () => (await import('./system-health-service.js')).getDeployStaleness() },
   network: { everyMs: 15_000, changeKey: networkChangeKey, read: async () => (await import('../routes/network.js')).networkStatus() },
   homeView: { everyMs: 5_000, read: async () => (await import('../../../lib/overdeck/home-view.js')).readHomeViewState() },
+  waitingStart: { everyMs: 5_000, read: async () => (await import('../../../lib/overdeck/waiting-start.js')).readWaitingStart() },
   workspaceRegistry: { everyMs: 60_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
   ...announcedSources,
 };

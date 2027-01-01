@@ -39,6 +39,7 @@ import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { withFileLock } from '../../../lib/vault/file-lock.js';
 import { getEventStore } from '../event-store.js';
 import { extractConversationAttachmentPaths, hasConversationAttachment } from './conversation-attachments.js';
+import { wakePageStatus } from './page-status-wake.js';
 import { sharedSetupInstaller } from './setup-installs.js';
 
 /**
@@ -92,6 +93,7 @@ function hostDriver(): KeptStartDriver {
     isDraining: isShutdownDrainingSync,
     notify: (name) => {
       getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
+      wakePageStatus('waitingStart');
     },
     now: Date.now,
   });

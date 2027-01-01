@@ -36,6 +36,7 @@ export const PAGE_STATUS_KEYS: Record<string, readonly string[]> = {
   deployStaleness: ['deploy-staleness'],
   network: NETWORK_STATUS_QUERY_KEY,
   homeView: HOME_VIEW_QUERY_KEY,
+  waitingStart: ['waiting-start'],
 };
 
 /** PAN-7881: messages of other people that wait for the owner; a list of its own beside "Needs you". */

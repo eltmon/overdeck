@@ -94,6 +94,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/notifications/pause', kind: 'http', disposition: 'WRITE', door: 'writeNotificationPause (PAN-6264): pause until an instant or until resumed, or resume' },
   { surface: 'GET /api/home-view',            kind: 'http', disposition: 'READ',  door: 'readHomeViewState (PAN-8315): simple or everything, from the stored choice or the facts' },
   { surface: 'PUT /api/home-view',            kind: 'http', disposition: 'WRITE', door: 'writeHomeViewChoice (PAN-8315): store the choice with the server time' },
+  { surface: 'GET /api/waiting-start',        kind: 'http', disposition: 'READ',  door: 'readWaitingStart (PAN-8316): the newest message of the simple view that has not gone out' },
+  { surface: 'POST /api/start-account',       kind: 'http', disposition: 'WRITE', door: 'chooseStartAccount (PAN-8316): the default model, and the account of a waiting message' },
   { surface: 'POST /api/usage-limit-hold/:id/auto-continue',   kind: 'http', disposition: 'WRITE',      door: 'setHoldAutoContinue (PAN-6057): cancel or re-enable one held session\'s auto-continue; persisted across restarts' },
   { surface: 'POST /api/usage-limit-hold/:id/resume',          kind: 'http', disposition: 'WRITE',      door: 'resumeHoldEntryNow (PAN-6057): resume one held session now as the operator' },
   { surface: 'GET /api/budgets/holds',                          kind: 'http', disposition: 'READ',       door: 'listOpenHolds (PAN-6517): open budget holds of current periods, root credential only' },
