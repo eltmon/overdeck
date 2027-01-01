@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8318",
   "created": "2027-01-01T21:18:07.445Z",
-  "updated": "2027-01-01T23:07:05.429Z",
+  "updated": "2027-01-01T23:10:22.392Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -139,6 +139,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8318",
       "claimedAt": "2027-01-01T23:07:05.429Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T23:10:22.392Z"
     }
   }
 }
