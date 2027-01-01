@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7650",
   "created": "2027-01-01T16:20:29.227Z",
-  "updated": "2027-01-01T16:42:15.337Z",
+  "updated": "2027-01-01T16:43:29.892Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,26 @@
       "doneAt": "2027-01-01T16:42:14.826Z"
     },
     "npx-replace-network-failure": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7650",
-      "claimedAt": "2027-01-01T16:42:15.337Z"
+      "claimedAt": "2027-01-01T16:42:15.337Z",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "npx-replace-network-failure.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "npx-replace-network-failure.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "npx-replace-network-failure.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "npx-replace-network-failure.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:29.892Z"
     }
   }
 }
