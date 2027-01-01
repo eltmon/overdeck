@@ -186,7 +186,7 @@ pan context sync                  # refresh the inspectable *-global.md renders
 pan context detach --dry-run      # preview legacy managed-region removal
 pan context detach --apply        # back up and remove unambiguous legacy regions
 pan context diff --harness pi     # preview what one harness would receive
-pan context validate              # check the templates and the fleet policy
+pan context validate              # check the templates, the fleet policy and the playbooks
 pan context migrate               # one-shot migration from the deprecated sync.devroot model
 ```
 
@@ -199,6 +199,12 @@ per-harness previews.
 A file `fleet.yaml` beside `global.md` or `project.md` says which agent gets which work and which house rules go along. It is not a template and has no harness blocks. `pan context validate` checks it, and
 `pan sync` adds a table of who gets what to the context of new sessions. Unlike the layers, an edit counts for the next delegation, also from a session that is already running.
 See [Fleet policy](/configuration/fleet-policy).
+
+## Playbooks
+
+A folder `playbooks` beside `global.md` or `project.md` holds jobs in several steps, one file for each. They are not templates either. `pan context validate` checks them, and `pan sync` adds a list of them to the
+context of new sessions, with where each one came from. An edit counts for the next run. A run that is open keeps its version.
+See [Playbooks](/configuration/fleet-playbooks).
 
 ## Changes apply to new sessions only
 

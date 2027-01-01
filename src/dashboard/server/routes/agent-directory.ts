@@ -10,7 +10,7 @@
  *
  * The delegation log (PAN-8211, `lib/fleet/log-query.ts`), never cached by a browser:
  *
- * - `GET /api/agent-directory/log?windowHours=&from=&before=&projectKey=&callerId=&workerId=&state=queued&limit=&cursor=` (`read:costs`): one page, newest first.
+ * - `GET /api/agent-directory/log?windowHours=&from=&before=&projectKey=&callerId=&workerId=&playbookRun=&state=queued&limit=&cursor=` (`read:costs`): one page, newest first.
  * - `GET /api/agent-directory/log/summary` (`read:costs`): the numbers for the same filter.
  * - `GET /api/agent-directory/log/export.jsonl` (`read:costs`): the same filter, one JSON line for each delegation.
  * - `GET /api/agent-directory/log/:id` (`read:costs`): one delegation, with its text when that is kept, the exception that the operator can allow, and the review route behind the caller.
@@ -187,9 +187,10 @@ export function parseDelegationFilter(query: URLSearchParams): DelegationFilter 
   const projectKey = query.get('projectKey');
   const callerId = query.get('callerId');
   const workerId = query.get('workerId');
+  const playbookRun = query.get('playbookRun');
   const state = query.get('state');
   if (state !== null && state !== 'queued') return { error: 'state must be queued when given' };
-  return { ...filter, ...(state ? { isQueued: true } : {}), ...(projectKey ? { projectKey } : {}), ...(callerId ? { callerId } : {}), ...(workerId ? { workerId } : {}) };
+  return { ...filter, ...(state ? { isQueued: true } : {}), ...(projectKey ? { projectKey } : {}), ...(callerId ? { callerId } : {}), ...(workerId ? { workerId } : {}), ...(playbookRun ? { playbookRun } : {}) };
 }
 
 const queryOf = (request: HttpServerRequest.HttpServerRequest): URLSearchParams => new URL(request.url, 'http://localhost').searchParams;

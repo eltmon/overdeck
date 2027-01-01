@@ -19,6 +19,7 @@ import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
 import { LANE_TOOLS } from '../../../../src/lib/mcp/tools-lanes.js';
 import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
 import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
+import { PLAYBOOK_TOOLS } from '../../../../src/lib/mcp/tools-playbooks.js';
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
 import { SELF_TOOLS } from '../../../../src/lib/mcp/tools-self.js';
@@ -109,6 +110,12 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
   list_agents: { method: 'GET', path: '/api/agent-directory/targets' },
   match_capability: { method: 'GET', path: '/api/agent-directory/match' },
+  // PAN-8214: the playbook tools.
+  list_playbooks: { method: 'GET', path: '/api/playbooks' },
+  preview_playbook: { method: 'POST', path: '/api/playbooks/preview' },
+  start_playbook: { method: 'POST', path: '/api/playbooks/runs' },
+  playbook_wait: { method: 'GET', path: '/api/playbooks/runs/pbr_1/wait' },
+  playbook_control: { method: 'POST', path: '/api/playbooks/runs/pbr_1/retry' },
   list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
@@ -309,6 +316,11 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_bot_tasks: 'List my Overdeck tasks',
   list_agents: 'List agents by capability',
   match_capability: 'Match capabilities',
+  list_playbooks: 'List playbooks',
+  preview_playbook: 'Preview a playbook',
+  start_playbook: 'Start a playbook',
+  playbook_wait: 'Wait for a playbook',
+  playbook_control: 'Retry or cancel a playbook',
   list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',
@@ -405,6 +417,7 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['BROWSER_OBSERVE_TOOLS', BROWSER_OBSERVE_TOOLS],
     ['BOT_TASK_TOOLS', BOT_TASK_TOOLS],
     ['SIGN_IN_TOOLS', SIGN_IN_TOOLS],
+    ['PLAYBOOK_TOOLS', PLAYBOOK_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);
