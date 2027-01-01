@@ -1,0 +1,182 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:55:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8446: A teammate without access to a bot reads that the server cannot be reached",
+    "updated": "2027-01-01T22:00:31.256Z"
+  },
+  "plan": {
+    "id": "pan-8446",
+    "title": "A teammate without access to a bot reads that the server cannot be reached",
+    "status": "proposed",
+    "uid": "92782896-b50a-4d4e-9ab7-9894af2a670f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T21:55:49Z",
+    "updated": "2027-01-01T22:00:31.256Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8446",
+        "label": "PAN-8446",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots",
+      "dashboard",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The desktop counts the 403 that a teammate gets for /api/version as a server that does not answer, and the phone prints the unfinished error text of the server.",
+      "Proposal": "Count a teammate's refusal as an answer, so that the desktop shows the same page as the phone, with one sentence from one frontend constant.",
+      "NonGoals": "- No change of who may see a bot, of the member routes, or of any server answer, TEAM_ROUTE_NOT_SHARED_MESSAGE included.\n- No new connection phase and no new text in the top bar: a teammate reads \"Updates delayed\" there.\n- No change of what a teammate sees on other desktop pages than /bots.\n- No change of the words for other refusals (401, host-not-allowed, reader-not-allowed), and no page where a teammate asks for access.\n- No hand edit of docs/managed-bots/parity.md or tests/integration/managed-bots/delivery-evidence.json."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The sentence is: You have no access to this page. Ask the person who runs this Overdeck.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Only 403 team-route-not-shared counts as an answer of a server that is up; every other failed version read keeps its effect.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Other refusals of the bot list keep the server's words, in a paragraph of their own.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The browser test checks /bots at 1440 and 390 px wide and /m/bots in the existing journey test.",
+        "rationale": "The issue names the desktop case at both widths; the phone shares the sentence."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "desktop-no-access",
+          "expected": "A teammate without access who opens a link to a bot on a desktop reads that they have no access and who can give it, without the name of the bot or its work, and nothing says that the server cannot be reached.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The page has to say that they have no access and who can give it, without naming the bot or what it does."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "teammate-refusal",
+            "criterion": "teammate-refusal.ac1"
+          }
+        },
+        {
+          "id": "one-sentence",
+          "expected": "The phone says it with the same complete sentence, which is kept in one place.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Use one sentence for both, from one place."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "teammate-refusal",
+            "criterion": "teammate-refusal.ac2"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8446-a-teammate-without-access-to-a-bot-reads-that-the-server-cannot-be-reached.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "teammate-refusal",
+        "title": "Tell a teammate without access that they have none, with one sentence on desktop and phone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:55:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/teammateRefusal.ts",
+            "src/dashboard/frontend/src/lib/__tests__/teammateRefusal.test.ts",
+            "src/dashboard/frontend/src/App/api.ts",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/App/AppHealthHosts.requests.test.tsx",
+            "src/dashboard/frontend/src/components/bots/managedBotsApi.ts",
+            "src/dashboard/frontend/src/components/bots/surfaces-navigation.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/surfaces-navigation.test.tsx",
+            "src/dashboard/frontend/tests/pan-8185-bot-journey.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/managed-bots/surfaces.md",
+            "docs/managed-bots/delivery.md",
+            "changelog.d/pan-8446.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/teammateRefusal.test.ts src/App/AppHealthHosts.requests.test.tsx src/components/bots/__tests__/surfaces-navigation.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8185-bot-journey.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three Vitest files pass",
+            "The build ends with exit code 0",
+            "All 4 tests of pan-8185-bot-journey.spec.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8446.md: count a teammate's refusal as an answer of the server, and show one sentence for it on /bots and /m/bots."
+        },
+        "items": [
+          {
+            "id": "teammate-refusal.ac1",
+            "title": "Given a teammate without access who opens the link of a step at /bots, 1440 px and 390 px wide, when /api/version has refused them three times, then the page renders \"You have no access to this page. Ask the person who runs this Overdeck.\" and contains none of the names and texts of the bot and its work, and while every /api/health probe was answered, \"Can't reach the Overdeck server\" never appeared on the page, the top bar included (Playwright, pan-8185-bot-journey.spec.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teammate-refusal.ac2",
+            "title": "Given the server answers the list of bots with 403 team-route-not-shared, when a person opens /bots or /m/bots, then both render exactly that same sentence, full stop included, from the one constant in lib/teammateRefusal.ts, and not the error text of the server; a unit test holds the exact words.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teammate-refusal.ac3",
+            "title": "Given /api/version answers 403 team-route-not-shared for 62 s, then the connection store preserves serverReachable = true the whole time; given it answers 503 or 403 host-not-allowed instead, then the store falls back to serverReachable = false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teammate-refusal.ac4",
+            "title": "Given the list of bots is refused with another 401 or 403, then the page renders the words of the server in a paragraph of their own, separate from \"What this browser had read about them is gone from it.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teammate-refusal.ac5",
+            "title": "changelog.d/pan-8446.md contains a Fixed entry that links #8446; the reachability rule in docs/DASHBOARD-ARCHITECTURE.md names 403 team-route-not-shared as an answer; docs/managed-bots/surfaces.md and delivery.md show the sentence that a teammate reads, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
