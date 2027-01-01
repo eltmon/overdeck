@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8322",
   "created": "2027-01-01T15:51:01.728Z",
-  "updated": "2027-01-01T15:52:24.948Z",
+  "updated": "2027-01-01T15:52:25.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "install-codex.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T15:52:24.948Z"
+    },
+    "codex-host-pipe": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8322",
+      "claimedAt": "2027-01-01T15:52:25.464Z"
     }
   }
 }
