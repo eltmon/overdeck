@@ -198,8 +198,8 @@ pan agents list --capability mobile-qa
 pan worker run --issue PAN-123 --capability mobile-qa,screenshots --prompt "Check the sign-in page on a phone."
 ```
 
-`--target <id>` names the agent, by its id from `pan agents list`. With `--capability` it must have the tags too. `--task-type review` says what kind of work it is, for a
-preference that depends on it. There are no such preferences yet, so today it changes nothing. `--model`, `--harness`, `--effort` and `--read-only` are for a worker here, so with one of them no external agent is chosen.
+`--target <id>` names the agent, by its id from `pan agents list`. With `--capability` it must have the tags too. `--task-type review` says what kind of work it is. The
+[fleet policy](/configuration/fleet-policy) can then ask for more tags, prefer an agent or forbid one. `--model`, `--harness`, `--effort` and `--read-only` are for a worker here, so with one of them no external agent is chosen.
 
 When nobody fits, `run` ends with exit 1, says what is missing, and starts nothing. What to do then, and how the operator allows one job, is in
 [Give work to whoever has the capabilities](/reference/agents-directory#give-work-to-whoever-has-the-capabilities).

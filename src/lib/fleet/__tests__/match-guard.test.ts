@@ -67,7 +67,7 @@ const workerDeps = (): StartWorkerDeps => ({
 const deps = (): MatchedWorkerDeps => ({
   caller,
   targets: async () => targets,
-  policy: () => policy,
+  policy: async () => ({ revision: policy.version, route: null, requires: [], forbid: [], rules: [], match: policy }),
   start: (options) => startWorker(options, workerDeps()),
   startA2a: (credential, body, _overrides, delegationId, confirm) => handleA2aWorkerStart(credential, body, {
     identify: async () => ({ principal: { kind: 'operator', id: 'here', label: 'Ed' }, own: ['request'], parentJobId: null, source: 'cli', installation: 'here' }) as never,
@@ -258,7 +258,7 @@ describe('explain: the log keeps the decision as it was', () => {
       route: 'a2a', target: { kind: 'a2a', id: 'b.example/x' }, workerId: 'agent-pan-1-worker-9', capabilities: ['code'],
       selection: {
         kind: 'matched',
-        match: { rule: 'policy-preference', ruleVersion: 1, policyVersion: 4, tags: ['code'], taskType: 'review', target: { id: 'a2a/b.example/x', label: 'x' }, reason: 'It has code, and the policy prefers it.', exception: null, missing: [], seenBy: null },
+        match: { rule: 'policy-preference', ruleVersion: 2, policyVersion: 4, tags: ['code'], taskType: 'review', target: { id: 'a2a/b.example/x', label: 'x' }, reason: 'It has code, and the policy prefers it.', exception: null, missing: [], seenBy: null },
         candidates: expect.arrayContaining([{ id: 'a2a/b.example/x', label: 'x', reason: null }, { id: WORKER, label: 'role:worker', reason: 'Another one came first.' }, { id: QA, label: 'phone', reason: 'It lacks code.' }]),
       },
     });

@@ -95,7 +95,7 @@ for (const [index, [name, size]] of ([['desktop', { width: 1280, height: 800 }],
     await page.screenshot({ path: info.outputPath('line.png') });
     await why.focus();
     await page.keyboard.press('Enter');
-    await expect(opened(page)).toContainText('only-match, version 1. Preferences version 4', { timeout: 15_000 });
+    await expect(opened(page)).toContainText('only-match, version 2. Fleet policy version 4', { timeout: 15_000 });
     await expect(opened(page)).toContainText('Matched on mobile-qa, screenshots');
     await noSideScroll(page);
     await page.screenshot({ path: info.outputPath('decision.png') });
