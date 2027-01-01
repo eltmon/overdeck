@@ -6,7 +6,7 @@
  * 1. Each rule whose time has come moves on to its next one, and what was due is stored in the same step. Of the times that were
  *    missed while nobody looked, the last one is made up for when it is less than a day ago. The others are one skipped line.
  *    What an event started is stored by `automation-events.ts`, and goes on here at step 2.
- * 2. Each stored run is checked: the version the operator confirmed, the bot, the access of the person, the destination, and what
+ * 2. Each stored run is checked: the version the operator confirmed, the bot, the access of the person, the destination, the budget, and what
  *    the rule wants to be looked at first. Something that passes by itself holds it, for a day at most. Everything else skips it.
  * 3. A run that may begin becomes one message of Overdeck in the chat of its destination. The message and the state of the run are
  *    written together, and the check before it runs again inside, so a rule that is changed at that moment starts nothing. From here
@@ -41,6 +41,7 @@ import { managedBotRuleRoom } from './automation-delivery.js';
 import { managedBotRuleDestination, nextManagedBotRuleFire } from './automation-rules.js';
 import { defaultManagedBotItemsDeps, type ManagedBotItemSources } from './items-commitments.js';
 import { mayHave } from './items-resume.js';
+import { gateManagedBotSpend, type ManagedBotSpendGate } from './upkeep-limits.js';
 
 export interface ManagedBotRunsDeps {
   now: () => number;
@@ -52,6 +53,8 @@ export interface ManagedBotRunsDeps {
   wakeDelivery: () => void;
   /** Default: the providers that run in this process. */
   rooms?: Parameters<typeof managedBotRuleRoom>[2];
+  /** Default: the real one. */
+  limits?: Pick<ManagedBotSpendGate, 'refusal'>;
 }
 
 export interface ManagedBotRuns {
@@ -119,7 +122,7 @@ function messageOf(rule: ManagedBotRuleRecord, { subject, eventText }: ManagedBo
 }
 
 export function runManagedBotAutomation(deps: ManagedBotRunsDeps): ManagedBotRuns {
-  const { sources } = deps;
+  const { sources, limits = gateManagedBotSpend() } = deps;
   let timer: ReturnType<typeof setInterval> | null = null;
   let running: Promise<void> | null = null;
   let isWoken = false;
@@ -152,7 +155,7 @@ export function runManagedBotAutomation(deps: ManagedBotRunsDeps): ManagedBotRun
   }
 
   /** Whether the run may begin, as the records are at this moment. */
-  function gate(run: ManagedBotRuleRunRecord): Gate {
+  function gate(run: ManagedBotRuleRunRecord, selfId: string): Gate {
     const rule = getManagedBotRule(run.ruleId);
     const isLive = rule !== null && rule.version === run.ruleVersion && rule.approvedVersion === run.ruleVersion && (rule.state === 'enabled' || rule.state === 'done');
     if (!isLive) return { kind: 'skip', code: 'rule-changed' };
@@ -162,7 +165,10 @@ export function runManagedBotAutomation(deps: ManagedBotRunsDeps): ManagedBotRun
     if (!mayHave(bot, rule, deps.now())) return { kind: 'skip', code: 'no-access' };
     if (hasOtherHead(run)) return { kind: 'skip', code: 'head-moved' };
     const destination = managedBotRuleDestination(rule, rule.audience);
-    return destination.ok ? { kind: 'open', rule, bot } : { kind: 'skip', code: destination.code };
+    if (!destination.ok) return { kind: 'skip', code: destination.code };
+    // The chat driver sets the amount aside. Asked here too, so that no message waits in a chat for the next month.
+    const refusal = limits.refusal(bot.id, { ...bot.runtime, isLocal: bot.hostId === selfId }, deps.now());
+    return refusal ? { kind: 'hold', code: refusal.code } : { kind: 'open', rule, bot };
   }
 
   /** Null when it holds, else why not. */
@@ -219,7 +225,7 @@ export function runManagedBotAutomation(deps: ManagedBotRunsDeps): ManagedBotRun
   }
 
   async function begin(run: ManagedBotRuleRunRecord, selfId: string): Promise<void> {
-    const first = gate(run);
+    const first = gate(run, selfId);
     if (first.kind !== 'open') return refuse(run, first);
     if (run.state === 'due' && !moveManagedBotRuleRun(run.id, ['due'], { state: 'claimed' }, deps.now())) return;
     const claimed: ManagedBotRuleRunRecord = { ...run, state: 'claimed' };
@@ -232,7 +238,7 @@ export function runManagedBotAutomation(deps: ManagedBotRunsDeps): ManagedBotRun
 
     const chatId = inManagedBotChatTransaction((): string | null => {
       if (getManagedBotRuleRun(run.id)?.state !== 'claimed') return null;
-      const now = gate(claimed);
+      const now = gate(claimed, selfId);
       if (now.kind !== 'open') return refuse(claimed, now), null;
       const chat = chatOf(now.rule, run, now.bot, selfId);
       const id = newId('mbm_');

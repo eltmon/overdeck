@@ -1957,6 +1957,23 @@ shown as skipped.
 If a run was skipped, or its answer did not arrive, the run says why. What can start a rule, every refusal and what to do about it are in
 [Rules for managed bots](/configuration/triggers#rules-for-managed-bots).
 
+### Let the bot look around
+
+The bot can look at what is open and suggest what to do next: requests that wait for an answer, pull requests that wait for a review, checks that fail, and work nobody touched for a week.
+It only reads and suggests.
+
+**Before you start:** you are signed in as the operator, and the bot runs on this computer with Claude Code.
+
+1. Open **Bots**, click **Budget and upkeep** beside the bot, and then **Set up** under **Look around**.
+2. Choose **Four times on weekdays** or your own times, the quiet hours, and what it looks at. The form shows the next four times and what it costs at most.
+3. Click **Switch on**. Until then it looks around only when you click **Look now**.
+
+A suggestion names its source, for example `example/site#9` with a failed check at a commit, and why it matters. **Start** gives it to the bot in a new chat, as a message from you. **Tomorrow** brings
+it back in the morning. **Dismiss** keeps it away until something changes there, such as a new commit. A check that fails again and again makes one suggestion.
+
+Nobody but you can start a suggestion, and the bot needs your yes for its steps as always. A time is skipped, with the reason, when the bot is paused, its computer is off, or
+[its budget](/features/costs#the-budget-of-a-managed-bot) is used up. When nothing is new, no model is asked. To stop it, click **Switch off**.
+
 ### When something goes wrong
 
 Say `Release Echo` is on the computer `Laptop`, and Laptop is off. Your message shows:

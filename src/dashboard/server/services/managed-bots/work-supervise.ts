@@ -20,6 +20,10 @@
  * A worker's parent is the agent of the issue, so it does not run inside the boundary of the bot. The id of the work goes with it
  * in `worker.json`, and with every worker it starts itself (`WorkerFacts.work`).
  *
+ * Each worker counts for the budget of the bot (PAN-8193, `upkeep-limits.ts`): its amount is set aside just before the launch, and
+ * the workers it starts itself count with it. While the budget has no room the task waits. A worker that has used up what there is
+ * is stopped, and its task has failed. What the agent of the issue costs belongs to the issue and not to the bot.
+ *
  * The state of the work is read from the issue, its pull requests and its workers each time. When a person stops the work, or loses
  * the access behind it, what waits never starts and its workers are stopped. The agent of the issue goes on.
  */
@@ -39,6 +43,7 @@ import {
   type ManagedBotWorkTask,
   type ManagedBotWorkTaskState,
   type ManagedBotWorkTaskView,
+  type RuntimeName,
 } from '@overdeck/contracts';
 
 import { isAlive } from '../../../../lib/agents/liveness.js';
@@ -58,6 +63,7 @@ import { getManagedBotChat, insertManagedBotChatMessage, managedBotChatOfJob } f
 import { quoteForManagedBot } from '../../../../lib/overdeck/managed-bot-context.js';
 import { insertManagedBotItem } from '../../../../lib/overdeck/managed-bot-item-records.js';
 import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
+import { bindManagedBotSpend, closeManagedBotSpend, listOpenManagedBotSpend } from '../../../../lib/overdeck/managed-bot-spend-records.js';
 import {
   changeManagedBotWorkTask,
   claimManagedBotWorkResume,
@@ -87,6 +93,7 @@ import type { ManagedBotEffectExecutor } from './authority-effects.js';
 import { chatAnswer as answer, isSamePrincipal, mayUseManagedBotProject } from './chats-binding.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 import { defaultManagedBotItemsDeps, isManagedBotChatOfOne } from './items-commitments.js';
+import { gateManagedBotSpend, type ManagedBotBudgetRefusal, type ManagedBotSpendGate } from './upkeep-limits.js';
 import { managedBotIssueHold, managedBotWorkView } from './work-dispatch.js';
 import type { ManagedBotWorkerRequest } from './work-launch.js';
 import { defaultManagedBotWorkSources, type ManagedBotWorkSources, resolveManagedBotWork } from './work-targets.js';
@@ -116,6 +123,9 @@ export interface ManagedBotWorkSuperviseDeps {
   messageAgent: MessageAgent;
   workspace: (issueId: string) => Promise<ManagedBotWorkspace>;
   repoKeys: (issueId: string) => readonly string[];
+  /** What a worker for this task would run on. */
+  workerRuntime: (issueId: string, task: Pick<ManagedBotWorkTask, 'model' | 'harness'>) => Promise<{ harness: RuntimeName; model: string }>;
+  limits: ManagedBotSpendGate;
   launchWorker: (request: ManagedBotWorkerRequest) => Promise<{ status: number; body: object }>;
   /** The worker that was started for a task, also when the answer to its start was lost. */
   findWorker: (issueId: string, work: WorkerWork) => Promise<string | null>;
@@ -247,6 +257,8 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
     if (Object.keys(args).length > 0) return 'invalid-arguments';
     const refusal = await issueRefusal(effect);
     if (refusal !== null) return refusal;
+    const bot = getManagedBot(effect.botId);
+    if (bot && deps.limits.refusal(bot.id, { ...bot.runtime, isLocal: bot.hostId === await deps.selfId() }, deps.now())?.code === 'budget-reached') return 'budget-reached';
     if (starts.get(effect.resource)) return 'work-runs';
     const action = await deps.agentAction(effect.resource);
     return action === 'running' ? 'work-runs' : action === 'blocked' ? 'issue-held' : null;
@@ -430,21 +442,30 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
     ].join('\n\n');
   }
 
-  async function launch(work: ManagedBotWorkRecord, task: ManagedBotWorkTaskRecord, all: readonly Seen[]): Promise<void> {
+  async function launch(work: ManagedBotWorkRecord, task: ManagedBotWorkTaskRecord, all: readonly Seen[], runtime: { harness: RuntimeName; model: string }): Promise<void> {
     if (!claimManagedBotWorkTask(work.id, task.name, deps.now())) return;
     const issueId = work.issueId!;
     const mark: WorkerWork = { id: work.id, task: task.name };
     const key = `${work.id}/${task.name}`;
+    let noRoom: ManagedBotBudgetRefusal | null = null;
     launching.add(key);
     try {
       const { repo, model, harness, capabilities, kind = 'change' } = task;
-      const runner = getManagedBotJob(task.jobId)?.runner ?? null;
+      const job = getManagedBotJob(task.jobId);
+      const runner = job?.runner ?? null;
       const result = await deps.launchWorker({
         issueId, name: task.name, brief: task.brief, prompt: promptFor(work, task, all), readOnly: kind !== 'change', repo, model, harness, capabilities,
         parentId: `agent-${issueId.toLowerCase()}`, work: mark, actorId: runner && (runner.kind === 'conversation' ? `conv-${runner.id}` : runner.id),
         async confirm() {
           const live = getManagedBotWork(work.id)!;
           if (live.stoppedAtMs !== null || isCalledOff(live)) throw new MatchRefusedError('access-lost', 'The work was stopped, or the access behind it was taken away, so nothing was started.');
+          const { ok, ...refusal } = deps.limits.admit({
+            ...runtime, key: `worker:${key}`, botId: work.botId, hostId: work.hostId, kind: 'worker', jobId: task.jobId, requester: work.owner, installation: job?.installation ?? '', source: job?.source ?? '',
+            isLocal: true, unattended: true, chatId: null, subject: key, attempt: 1,
+          }, deps.now());
+          if (ok) return;
+          noRoom = refusal as ManagedBotBudgetRefusal;
+          throw new MatchRefusedError(noRoom.code, 'The budget of the bot has no room for this worker now.');
         },
       });
       // A start that failed late can have left a worker behind.
@@ -455,7 +476,8 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
         const lacks = code === 'capability-mismatch';
         // The same request again: the word of the operator is for exactly this job (`fleet/match-guard.ts`).
         const now = deps.now();
-        if (code?.startsWith('budget-')) releaseManagedBotWorkTask(work.id, task.name, 'budget-paused', now + MANAGED_BOT_WORK_RETRY_MS);
+        if (noRoom !== null) releaseManagedBotWorkTask(work.id, task.name, (noRoom as ManagedBotBudgetRefusal).code, (noRoom as ManagedBotBudgetRefusal).retryAtMs);
+        else if (code?.startsWith('budget-')) releaseManagedBotWorkTask(work.id, task.name, 'budget-paused', now + MANAGED_BOT_WORK_RETRY_MS);
         else if (lacks && now - (task.lacksSinceMs ?? now) < MANAGED_BOT_WORK_CAPABILITY_MS) releaseManagedBotWorkTask(work.id, task.name, code, now + MANAGED_BOT_WORK_RETRY_MS, now);
         else {
           console.error(`[managed-bot-work] ${work.id} ${task.name} did not start: ${describe(error)}`);
@@ -504,14 +526,45 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
     for (const { task, state, code } of now) {
       if (state !== 'waiting' || code === 'after' || code === 'after-failed' || (task.retryAtMs ?? 0) > deps.now()) continue;
       if (live >= MANAGED_BOT_WORK_MAX_RUNNING) return;
+      const runtime = await deps.workerRuntime(work.issueId!, task);
+      const noRoom = deps.limits.refusal(work.botId, { ...runtime, isLocal: true }, deps.now());
+      if (noRoom) {
+        if (code !== noRoom.code) changeManagedBotWorkTask(work.id, task.name, { code: noRoom.code });
+        continue;
+      }
       live += 1;
-      await launch(work, task, now);
+      await launch(work, task, now, runtime);
+    }
+  }
+
+  /** Brings what is set aside for the workers in line with their tasks, and stops one that has used up what there is. */
+  async function settleSpend(): Promise<void> {
+    for (const { id, subject } of listOpenManagedBotSpend('workers')) {
+      const at = subject.indexOf('/');
+      const [workId, name] = [subject.slice(0, at), subject.slice(at + 1)];
+      const task = launching.has(subject) ? undefined : listManagedBotWorkTasks(workId).find((other) => other.name === name);
+      const work = getManagedBotWork(workId);
+      if (!task || !work) continue;
+      const { workerId, isOver, launchedAtMs, jobId } = task;
+      if (workerId === null) {
+        // Nobody knows whether an interrupted start left a worker, until the task is over.
+        if (launchedAtMs === null || isOver) closeManagedBotSpend(id, { unused: launchedAtMs === null }, deps.now());
+        continue;
+      }
+      const helpers = ((await deps.helpers(work.issueId!, [workerId])).get(workerId) ?? []).filter(({ external }) => !external);
+      for (const agentId of [workerId, ...helpers.map((helper) => helper.id)]) bindManagedBotSpend(id, { agentId, jobId });
+      if (!isOver && deps.limits.isOverspent(id, deps.now())) {
+        for (const agentId of [workerId, ...helpers.map((helper) => helper.id)]) await deps.stopWorker(agentId);
+        changeManagedBotWorkTask(workId, name, { code: 'budget-stopped' });
+      }
+      if (isOver) closeManagedBotSpend(id, { unused: false, code: task.code === 'budget-stopped' ? task.code : null }, deps.now());
     }
   }
 
   function pass(): Promise<void> {
     running ??= (async () => {
       for (const work of listLiveManagedBotWork()) await tend(work).catch((error: unknown) => console.error(`[managed-bot-work] ${work.id}: ${describe(error)}`));
+      await settleSpend().catch((error: unknown) => console.error(`[managed-bot-work] ${describe(error)}`));
     })().finally(() => { running = null; });
     return running;
   }
@@ -695,6 +748,18 @@ export function defaultManagedBotWorkSuperviseDeps(wakeChat: (chatId: string) =>
     messageAgent: messageIssueAgent,
     workspace: defaultWorkspace,
     repoKeys: (issueId) => resolveProjectReposForIssue(issueId)?.map(({ repoKey }) => repoKey) ?? [],
+    limits: gateManagedBotSpend(),
+    async workerRuntime(issueId, { model, harness }) {
+      const [{ determineModel }, { resolveHarness }] = await Promise.all([import('../../../../lib/agents/provider-env.js'), import('../../../../lib/harness-resolve.js')]);
+      try {
+        // As `startWorker` picks them.
+        const picked = determineModel({ model, role: 'worker', spawnKey: `worker:${issueId}` });
+        return { model: picked, harness: await resolveHarness({ model: picked, role: 'worker', ...(harness === undefined ? {} : { explicit: harness as RuntimeName }) }) };
+      } catch {
+        // The start says what is wrong. No ceiling can be kept for a model nobody knows.
+        return { model: model ?? 'unknown', harness: 'claude-code' };
+      }
+    },
     launchWorker: async (request) => (await import('./work-launch.js')).launchManagedBotWorker(request),
     findWorker: async (issueId, { id, task }) =>
       (await listWorkers({ issueId, workId: id, parentId: `agent-${issueId.toLowerCase()}` })).find(({ facts }) => facts?.work?.task === task)?.id ?? null,

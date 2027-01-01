@@ -64,6 +64,7 @@ import { CreateManagedBotIdentity } from './identity-create';
 import { BoardManagedBotItems, ManagedBotItemsEntry } from './items-board';
 import { useBotsAddress } from './managedBotChatsApi';
 import { EditorManagedBotMemory } from './memory-editor';
+import { ManagedBotUpkeepPage } from './upkeep-page';
 import { SendManagedBotWork, SendManagedBotWorkEntry } from './work-send';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
@@ -101,7 +102,7 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
   ok: 'bg-success',
 };
 
-/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
+/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=upkeep` what it may spend (PAN-8193), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
   const { bot, save, send, view } = useBotsAddress();
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
@@ -109,6 +110,7 @@ export function BotsPage() {
   if (view === 'items') return <BoardManagedBotItems />;
   if (view === 'rules') return <HistoryManagedBotAutomation />;
   if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
+  if (bot !== null && view === 'upkeep') return <ManagedBotUpkeepPage key={bot} botId={bot} />;
   return bot === null ? <ManageBots isAtApprovals={view === 'approvals'} /> : <InboxManagedBotChats />;
 }
 

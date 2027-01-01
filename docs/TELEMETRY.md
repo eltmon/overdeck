@@ -527,6 +527,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/auto-settle-on-merge`
 - `/api/conversations/pending-input`
 - `/api/costs/display-currency`
+- `/api/costs/managed-bots`
 - `/api/costs/request-digest`
 - `/api/costs/summary`
 - `/api/disk-alert`
@@ -614,6 +615,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/:id/chats`
 - `/api/managed-bots/:id/context`
 - `/api/managed-bots/:id/items`
+- `/api/managed-bots/:id/limits`
 - `/api/managed-bots/:id/memory`
 - `/api/managed-bots/:id/requests`
 - `/api/managed-bots/:id/rules`

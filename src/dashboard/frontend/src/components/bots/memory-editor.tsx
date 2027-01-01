@@ -142,9 +142,12 @@ function NoteForm({ botId, opened, label, start, note, max, choices, projects, b
   );
 }
 
+/** Where a version comes from. `tidy`: PAN-8193. */
+const SOURCES: Partial<Record<string, string>> = { suggestion: 'from a suggestion of the bot', dashboard: 'in the dashboard', tidy: 'when the memory was tidied', 'tidy-duplicate': 'as a duplicate, without asking, as the settings allow' };
+
 function versionText({ revision, action, author, source, fromRevision, at }: ManagedBotNoteRevision): string {
   const what = action === 'create' ? 'written' : action === 'edit' ? 'changed' : action === 'delete' ? 'deleted' : `brought back from version ${fromRevision}`;
-  return `Version ${revision}: ${what} by ${plain(author)}, ${when(at)}, ${source === 'suggestion' ? 'from a suggestion of the bot' : source === 'dashboard' ? 'in the dashboard' : `through ${plain(source)}`}`;
+  return `Version ${revision}: ${what} by ${plain(author)}, ${when(at)}, ${SOURCES[source] ?? `through ${plain(source)}`}`;
 }
 
 /** Every version, with what it changed. The current one comes first. */
