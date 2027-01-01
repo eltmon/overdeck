@@ -4,10 +4,10 @@
  * in scripts/a11y-baseline.txt; more than that fails. See docs/ACCESSIBILITY.md.
  */
 import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Browser } from '@playwright/test';
 import { aboveBaseline, checkBaseline, runAxe, type AxeFinding } from './fixtures/axe.js';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { setLook, SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage } from './fixtures/theme-pages.js';
+import { setLook, SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage, type ThemePage } from './fixtures/theme-pages.js';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -15,20 +15,30 @@ let dashboard: IsolatedDashboard;
 test.beforeAll(async () => { dashboard = await startLookDashboard(); });
 test.afterAll(async () => { await dashboard?.stop(); });
 
-for (const themePage of [...THEME_PAGES, ...SIMPLE_PAGES]) {
-  test(`axe finds nothing new on ${themePage.id}`, async ({ browser }) => {
-    await withLookPage(browser, dashboard.baseUrl, themePage, 'light', async (page) => {
-      await setLook(page, 'ledger', false);
-      const found = (await runAxe(page)).filter(({ rule }) => rule !== 'color-contrast');
-      for (const theme of DESIGN_LANGUAGE_IDS) {
-        for (const mode of ['light', 'dark'] as const) {
-          await setLook(page, theme, mode === 'dark');
-          const contrast = await runAxe(page, { rules: ['color-contrast'] });
-          found.push(...contrast.map((finding): AxeFinding => ({ ...finding, rule: `color-contrast@${theme}-${mode}` })));
-        }
+/** What is new on `themePage`, as messages. */
+async function newProblems(browser: Browser, themePage: ThemePage): Promise<string[]> {
+  const found: AxeFinding[] = [];
+  await withLookPage(browser, dashboard.baseUrl, themePage, 'light', async (page) => {
+    await setLook(page, 'ledger', false);
+    found.push(...(await runAxe(page)).filter(({ rule }) => rule !== 'color-contrast'));
+    for (const theme of DESIGN_LANGUAGE_IDS) {
+      for (const mode of ['light', 'dark'] as const) {
+        await setLook(page, theme, mode === 'dark');
+        const contrast = await runAxe(page, { rules: ['color-contrast'] });
+        found.push(...contrast.map((finding): AxeFinding => ({ ...finding, rule: `color-contrast@${theme}-${mode}` })));
       }
-      expect(checkBaseline(themePage.id, found).join('\n'), 'more problems than scripts/a11y-baseline.txt allows').toBe('');
-    });
+    }
+  });
+  return checkBaseline(themePage.id, found);
+}
+
+// Four pages at a time: a page needs up to 8 s until its connection sign stands still, and only waits meanwhile.
+const PAGES = [...THEME_PAGES, ...SIMPLE_PAGES];
+for (let first = 0; first < PAGES.length; first += 4) {
+  const group = PAGES.slice(first, first + 4);
+  test(`axe finds nothing new on ${group.map(({ id }) => id).join(', ')}`, async ({ browser }) => {
+    const messages = await Promise.all(group.map((themePage) => newProblems(browser, themePage)));
+    expect(messages.flat().join('\n'), 'more problems than scripts/a11y-baseline.txt allows').toBe('');
   });
 }
 
