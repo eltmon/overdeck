@@ -1,0 +1,305 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8456 — Put context controls and the next-run preview where people work"
+  },
+  "plan": {
+    "id": "pan-8456",
+    "title": "Put context controls and the next-run preview where people work",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8456",
+        "label": "PAN-8456",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "context"
+    ],
+    "narratives": {
+      "Problem": "A hidden preference makes it hard to know what an agent will remember or how to reverse a change.",
+      "Proposal": "Prototype a visible header control, row menu action and schedule editor with inherited and explicit values. Bind them to the policy API. Show effective mode, supported options, schedule precedence, next-turn timing and what will be forgotten before applying. Surface an undo action. Keep model and harness visible at narrow widths. Add a note editor with byte, character and line counters, last editor and revision. Show instructions separately from note and excluded history. Preview only authorized context and mark dynamic fields as pending. Preserve local edits on conflicts and let users reload or copy. Link loop diagnostics directly to the affected selector.",
+      "NonGoals": "- No automatic recommendation acceptance or hidden global setting."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8456-put-context-controls-and-the-next-run-preview-where-people-work.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "Changing mode from the row updates the open header and schedule preview. Clearing an override restores inheritance after reload.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Changing mode from the row updates the open header and schedule preview. Clearing an override restores inheritance after reload."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "When a keyboard or touch user cancels or undoes a choice, the prior value is restored without affecting the running turn. Disabled options explain why.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keyboard and touch users can discover disabled reasons, cancel a change and undo a saved change without affecting a running turn."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "A conflicting replacement displays both versions without overwriting either and a cleared note remains empty after reopening.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A conflicting replacement displays both versions without overwriting either and a cleared note remains empty after reopening."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "The Usage link opens the right conversation and an over-limit note disables save with a precise reason.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Usage link opens the right conversation and an over-limit note disables save with a precise reason."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "features/conversations.mdx contains a worked example covering how to select a mode, inspect the next run, resolve a conflict and undo a change.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "features/conversations.mdx contains a worked example covering how to select a mode, inspect the next run, resolve a conflict and undo a change."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Use one accessible selector in every entry point",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8456",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationScheduleDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/ContextModeMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/ContextModeMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/ContextModeMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "src/dashboard/frontend/src/components/chat/ContextModeMenu.test.tsx passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Prototype a visible header control, row menu action and schedule editor with inherited and explicit values. Bind them to the policy API. Show effective mode, supported options, schedule precedence, next-turn timing and what will be forgotten before applying. Surface an undo action. Keep model and harness visible at narrow widths. Add src/dashboard/frontend/src/components/chat/ContextModeMenu.tsx and cover the scenarios in src/dashboard/frontend/src/components/chat/ContextModeMenu.test.tsx. Follow item 1 of .pan/drafts/pan-8456.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "Changing mode from the row updates the open header and schedule preview. Clearing an override restores inheritance after reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "When a keyboard or touch user cancels or undoes a choice, the prior value is restored without affecting the running turn. Disabled options explain why.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Preview and edit the handoff",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8456",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/usage/UsagePage.tsx",
+            "src/dashboard/frontend/src/components/chat/LoopNoteDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/LoopNoteDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/LoopNoteDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "src/dashboard/frontend/src/components/chat/LoopNoteDialog.test.tsx passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add a note editor with byte, character and line counters, last editor and revision. Show instructions separately from note and excluded history. Preview only authorized context and mark dynamic fields as pending. Preserve local edits on conflicts and let users reload or copy. Link loop diagnostics directly to the affected selector. Add src/dashboard/frontend/src/components/chat/LoopNoteDialog.tsx and cover the scenarios in src/dashboard/frontend/src/components/chat/LoopNoteDialog.test.tsx. Follow item 2 of .pan/drafts/pan-8456.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "A conflicting replacement displays both versions without overwriting either and a cleared note remains empty after reopening.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "The Usage link opens the right conversation and an over-limit note disables save with a precise reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8456",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8456.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `features/conversations.mdx` and the relevant section of `docs/DASHBOARD-ARCHITECTURE.md`. Explain how to select a mode, inspect the next run, resolve a conflict and undo a change. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8456.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "features/conversations.mdx contains a worked example covering how to select a mode, inspect the next run, resolve a conflict and undo a change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "50dd1171-a4e7-49e1-9e14-9e46f5fbcbe1"
+  }
+}
