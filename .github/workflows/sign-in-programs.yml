@@ -1,0 +1,82 @@
+# PAN-8317: what do the sign-ins of Claude Code, Codex and Antigravity print and ask, on each system?
+#
+# probe  runs the three real programs in a terminal with a new, empty home, without an account. The answers
+#        stand in the job summary; docs/SIGN-IN-PROGRAMS.md records them.
+#
+# Runs on a pull request that changes the probe, and by hand, for example for a new version of a program.
+# Not part of ci.yml and not a required check.
+name: sign-in-programs
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sign-in-programs.yml
+      - scripts/sign-in-probe/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-in-programs-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  probe:
+    name: probe (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # In a folder of its own: the probe needs none of the packages of the repository but node-pty.
+      - name: Install Claude Code and Codex from npm
+        run: |
+          mkdir subject
+          echo '{}' > subject/package.json
+          pty=$(node -p "require('./package.json').dependencies['@lydell/node-pty']")
+          npm install --prefix subject --no-fund --no-audit --loglevel=error "@lydell/node-pty@$pty" @anthropic-ai/claude-code @openai/codex
+          cp scripts/sign-in-probe/probe.mjs subject/
+
+      - name: Download Antigravity from the pin of Overdeck
+        run: |
+          node --experimental-strip-types --input-type=module -e '
+            const { MANAGED_TOOLS } = await import("./src/lib/managed-tools/pins.ts");
+            const { url, sha256 } = MANAGED_TOOLS.agy.assets[`${process.platform}-${process.arch}`];
+            console.log(`${url} ${sha256}`);' > pin
+          read -r url sha256 < pin
+          curl -fsSL --connect-timeout 15 --max-time 240 --retry 4 --retry-all-errors -o subject/agy-archive "$url"
+          node -e '
+            const sum = require("crypto").createHash("sha256").update(require("fs").readFileSync("subject/agy-archive")).digest("hex");
+            if (sum !== process.argv[1]) throw new Error(`the archive has the hash ${sum}`);' "$sha256"
+          mkdir subject/agy
+          # The tar of Windows reads a zip, the one of Git Bash does not.
+          if [ "$RUNNER_OS" = Windows ]; then tar="$SYSTEMROOT/System32/tar.exe"; else tar=tar; fi
+          "$tar" -xf subject/agy-archive -C subject/agy
+
+      - name: Run the sign-ins
+        run: |
+          modules="$PWD/subject/node_modules"
+          claude="$modules/.bin/claude" codex="$modules/.bin/codex" agy="$PWD/subject/agy/antigravity"
+          if [ "$RUNNER_OS" = Windows ]; then
+            claude=$(cygpath -w "$(find "$modules/@anthropic-ai" -name claude.exe | head -n 1)")
+            codex=$(cygpath -w "$(find "$modules/@openai" -name codex.exe | head -n 1)")
+            agy=$(cygpath -w "$agy.exe")
+          fi
+          node subject/probe.mjs "claude=$claude" "codex=$codex" "agy=$agy" out=answers.txt
+          { echo '```'; cat answers.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
