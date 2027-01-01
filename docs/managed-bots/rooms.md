@@ -25,7 +25,8 @@ grant. A connection and a room only carry a request or make it narrower.
 - A post goes out later once. A repeated one is a rule of the bot ([Managed bot automation](automation.md)).
 - A bot of a linked computer is asked with the access of the operator who runs the room, whoever wrote the post. That computer hears the name of the writer, as a name only.
 - Whoever runs the computer of a room can read its database, also direct posts. The page does not show them.
-- No live pair of computers, no real person of a team and no live Claude Code took part in a test. That a running bot uses `ask_bot` at the right moment is unverified.
+- No live pair of computers and no real person of a team took part in a test. In a [live trial](../../.pan/uat/pan-8445/claude-code.md) (2027-01-01), a running bot was told to ask another one on the same computer. It used `ask_bot` once and got the answer.
+  That it does so without being told is unverified.
 
 ## State ownership
 

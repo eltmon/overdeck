@@ -34,8 +34,8 @@ and ask for a step.
 - **Hand off now** of the Session Vault refuses the conversation of a managed bot. The automatic backup still saves its transcript, and whoever continues
   that copy on another computer has a plain conversation, without the limits of the bot.
 - A teammate cannot read the bot directory, so no button leads them to the page. The routes answer them.
-- No live vendor and no live Claude Code took part in a test. The vendor in the tests is an MCP server of the test on this computer, so real vendors are
-  **unverified**.
+- No live vendor took part in a test. The vendor is an MCP server of the test on this computer, so real vendors are **unverified**. In a [live trial](../../.pan/uat/pan-8445/claude-code.md) (2027-01-01), a running Claude Code called
+  such a server, lost the tool when it was taken away, and knew its facts in a new chat.
 
 ## State ownership
 

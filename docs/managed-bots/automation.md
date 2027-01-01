@@ -22,8 +22,8 @@ session of a bot and a worker it started cannot, and no grant is derived from an
 - The branch filter is about the head branch of a pull request, not its base.
 - The text of an event is dropped when its run begins. A run that is done again is told what the event was about, and that its text is gone.
 - During a run a bot can still suggest something for its memory. The operator decides on a suggestion, as always.
-- **Unverified live:** Slack, Google Chat and GitHub were only fakes and signed fixtures in the tests. No message was sent to a real workspace, and no
-  running agent took part.
+- **Unverified live:** Slack and Google Chat were only fakes and signed fixtures in the tests, and no message was sent to a real workspace. In a [live trial](../../.pan/uat/pan-8445/forge.md) (2027-01-01), a rule of a running bot ran at its time, made up for a missed
+  time once, and ran once for a real event of GitHub, `pull-request.opened`. `check.failed` was not tried with a real event.
 
 ## State ownership
 

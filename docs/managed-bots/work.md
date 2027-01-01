@@ -27,7 +27,8 @@ it through review and merge. No step of a bot approves, pushes, merges or releas
 - A teammate has the routes and no page. Selected comments have a field in the route and none on the page.
 - A connected client (OAuth) gets no managed work. **Send to bot** opens its bounded file task ([Bot tasks](../../configuration/mcp.mdx#bot-tasks)).
 - An external agent that a worker asks ([External A2A agents](../agent-fleets/client.md)) is shown as a helper of that worker. Its report is evidence like any other.
-- No live tracker, forge, linked computer, teammate or bot took part in a test. That a running Claude Code uses the tools at the right moment is unverified.
+- No live linked computer or teammate took part in a test, and of the trackers and forges only GitHub. In a [live trial](../../.pan/uat/pan-8445/forge.md) (2027-01-01), a running bot got an issue and asked for two workers, and
+  both reports came back. It was told to ask. That it does so by itself at the right moment is unverified.
 
 ## State ownership
 
