@@ -147,7 +147,7 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
       return refusalOf(outcome);
     }
     if (!outcome.replayed) deps.notify(`Connected ${textOf(outcome.app, provider)}. The bot can use nothing of it until you allow a tool.`);
-    return done(200, outcome.app, provider);
+    return done(200, outcome.app, provider, { said: patch.note ?? null });
   }
 
   async function beginSignIn(app: ManagedBotAppRecord, provider: ManagedBotAppProvider, operationId: string, caller: ManagedBotCaller, status: number): Promise<ManagedBotAnswer> {

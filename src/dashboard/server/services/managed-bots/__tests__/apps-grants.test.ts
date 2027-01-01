@@ -27,6 +27,7 @@ const { insertManagedBot } = await import('../../../../../lib/overdeck/managed-b
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const { invalidateProjectsConfigCache } = await import('../../../../../lib/projects.js');
+const { getManagedBotApp } = await import('../../../../../lib/overdeck/managed-bot-app-records.js');
 const { _resetTriggerRateLimitsForTests } = await import('../../../../../lib/triggers/deliver.js');
 const { runTriggerHook } = await import('../../../routes/trigger-hooks.js');
 const { isolatedAgentFence } = await import('../../../isolated-agent-fence.js');
@@ -57,8 +58,8 @@ let events: any[] = [];
 
 /** Composio. Each account belongs to one user of the project, as there. */
 const composio = {
-  key: API_KEY, accounts: new Map<string, { user: string; toolkit: string; status: string }>(), executed: [] as any[], requests: [] as string[], triggers: new Map<string, any>(),
-  hooks: [] as any[], isOffline: false, echo: '' as string, onExecute: null as null | (() => void),
+  key: API_KEY, made: { accounts: 0, triggers: 0 }, accounts: new Map<string, { user: string; toolkit: string; status: string }>(), executed: [] as any[], requests: [] as string[], triggers: new Map<string, any>(),
+  hooks: [] as any[], isOffline: false, refuses: null as null | ((request: string) => number | null), echo: '' as string, onExecute: null as null | (() => void),
 };
 const tool = (slug: string, toolkit: string, tags: string[] = []) => ({ slug, toolkit: { slug: toolkit }, description: `Does ${slug}.`, input_parameters: { type: 'object', properties: { id: { type: 'string' } } }, tags, version: '20261201_00' });
 const CATALOG = [
@@ -74,10 +75,12 @@ const composioFetch = (async (url: string, init: RequestInit = {}) => {
   if (composio.isOffline) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
   const reply = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });
   if (new Headers(init.headers).get('x-api-key') !== composio.key) return reply({ error: 'no' }, 401);
+  const refused = composio.refuses?.(`${method} ${path}`);
+  if (refused) return reply({ error: 'no' }, refused);
   const body = init.body === undefined ? {} : JSON.parse(String(init.body));
   if (path === '/auth_configs') return method === 'GET' ? reply({ items: [] }) : reply({ auth_config: { id: 'ac_1' } });
   if (path === '/connected_accounts/link') {
-    const id = `ca_${composio.accounts.size + 1}`;
+    const id = `ca_${++composio.made.accounts}`;
     composio.accounts.set(id, { user: body.user_id, toolkit: composio.echo || 'github', status: 'INITIATED' });
     return reply({ connected_account_id: id, redirect_url: `https://connect.composio.dev/link/lk_${id}` });
   }
@@ -107,7 +110,7 @@ const composioFetch = (async (url: string, init: RequestInit = {}) => {
   if (path.startsWith('/webhook_subscriptions/')) { composio.hooks.length = 0; return reply({}); }
   if (path.startsWith('/trigger_instances/manage/')) return composio.triggers.delete(path.split('/')[3]!) ? reply({}) : reply({}, 404);
   if (path.startsWith('/trigger_instances/')) {
-    const id = `ti_${composio.triggers.size + 1}`;
+    const id = `ti_${++composio.made.triggers}`;
     composio.triggers.set(id, { slug: path.split('/')[2], account: body.connected_account_id });
     return reply({ trigger_id: id });
   }
@@ -195,7 +198,7 @@ beforeEach(async () => {
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm', 'repo', 'secrets', 'triggers.json', '.claude.json']) rmSync(join(TEST_HOME, file), { recursive: true, force: true });
   [notes, events, calls] = [[], [], []];
-  Object.assign(composio, { key: API_KEY, accounts: new Map(), executed: [], requests: [], triggers: new Map(), hooks: [], isOffline: false, echo: '', onExecute: null });
+  Object.assign(composio, { key: API_KEY, made: { accounts: 0, triggers: 0 }, accounts: new Map(), executed: [], requests: [], triggers: new Map(), hooks: [], isOffline: false, refuses: null, echo: '', onExecute: null });
   _resetTriggerRateLimitsForTests();
   setCurrentManagedBotAppEvents(apps.receiveEvent);
   mkdirSync(join(TEST_HOME, 'repo'));
@@ -368,6 +371,32 @@ describe('grants.ac2', () => {
     expect((await change(begun.app, { action: 'finish' })).status).toBe(200);
     expect(await call(await session(), read.id)).toMatchObject({ status: 403, effect: { code: 'account-missing' } });
   });
+
+  it('a disconnect deletes each account of the connection at Composio, also one that could not be deleted before', async () => {
+    const app = await connected();
+    await change(app, { action: 'sign-in' });
+    // The person closed that page, and opened another one.
+    const begun = await change(getManagedBotApp(app.id), { action: 'sign-in' });
+    composio.accounts.get('ca_3')!.status = 'ACTIVE';
+    composio.refuses = (request) => (request.startsWith('DELETE ') ? 500 : null);
+    const finished = await change(begun.app, { action: 'finish' });
+    expect(finished).toMatchObject({ status: 200, app: { account: 'ca_3' } });
+    expect([...composio.accounts.keys()]).toEqual(['ca_1', 'ca_2', 'ca_3']);
+    composio.refuses = null;
+    expect(await change(finished.app, { action: 'disconnect' })).toMatchObject({ status: 200, said: null });
+    expect(composio.accounts.size).toBe(0);
+  });
+
+  it('a tool that Composio forbids fails alone, and the connection goes on', async () => {
+    const app = await connected();
+    const { tool: read } = await allow(app, 'GITHUB_GET_ISSUE');
+    const bot = await session();
+    composio.refuses = (request) => (request.startsWith('POST /tools/execute/') ? 403 : null);
+    expect(await call(bot, read.id)).toMatchObject({ effect: { status: 'failed' } });
+    expect(getManagedBotApp(app.id)).toMatchObject({ state: 'connected' });
+    composio.refuses = null;
+    expect(await call(bot, read.id)).toMatchObject({ status: 200, effect: { status: 'done' } });
+  });
 });
 
 describe('who connects', () => {
@@ -459,6 +488,41 @@ describe('events of Composio', () => {
     expect(events).toHaveLength(1);
     expect(await flat(apps.provider(OWNER, { provider: 'composio', events: false }))).toMatchObject({ status: 200 });
     expect(composio.hooks).toEqual([]);
+  });
+
+  /** An app with events, whose sign-in ended, and the page on which the person has just signed in again. */
+  async function signedInAgain(): Promise<any> {
+    const app = await connected();
+    await flat(apps.provider(OWNER, { provider: 'composio', events: true }));
+    const { app: limited } = await change(app, { action: 'limits', limits: { events: [EVENT] } });
+    composio.accounts.get('ca_1')!.status = 'EXPIRED';
+    expect(await change(limited, { action: 'test' })).toMatchObject({ status: 409, code: 'signed-out' });
+    const begun = await change(getManagedBotApp(app.id), { action: 'sign-in' });
+    composio.accounts.get('ca_2')!.status = 'ACTIVE';
+    return begun.app;
+  }
+
+  it('go on with the new account after signing in again, and the old one is deleted', async () => {
+    const again = await signedInAgain();
+    expect(await change(again, { action: 'finish' })).toMatchObject({ status: 200, said: null, app: { state: 'connected', account: 'ca_2', limits: { events: [EVENT] }, note: null } });
+    expect([...composio.triggers]).toEqual([['ti_2', { slug: EVENT, account: 'ca_2' }]]);
+    expect([...composio.accounts.keys()]).toEqual(['ca_2']);
+    expect(await deliver({ trigger_id: 'ti_1', connected_account_id: 'ca_1' })).toBe(200);
+    expect(events).toEqual([]);
+    expect(await deliver({ trigger_id: 'ti_2', connected_account_id: 'ca_2' })).toBe(202);
+    expect(events).toMatchObject([{ subject: { ref: EVENT } }]);
+  });
+
+  it('are off, and the page says so, when they cannot be made for the new account', async () => {
+    const again = await signedInAgain();
+    composio.refuses = (request) => (request.startsWith('POST /trigger_instances/') ? 500 : null);
+    const off = expect.stringContaining('Name them again');
+    const { app, ...finished } = await change(again, { action: 'finish' });
+    expect({ ...finished, app }).toMatchObject({ status: 200, said: off, app: { state: 'connected', limits: { events: [] }, note: off } });
+    expect(composio.triggers.size).toBe(0);
+    composio.refuses = null;
+    expect(await change(app, { action: 'limits', limits: { events: [EVENT] } })).toMatchObject({ status: 200, app: { limits: { events: [EVENT] }, note: null } });
+    expect(await deliver({ trigger_id: 'ti_2', connected_account_id: 'ca_2' })).toBe(202);
   });
 
   it('do not take the webhook of another program', async () => {

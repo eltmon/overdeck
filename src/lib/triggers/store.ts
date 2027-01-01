@@ -299,7 +299,7 @@ export async function createTrigger(input: CreateTriggerInput): Promise<CreatedT
   const verify = input.verify ?? 'none';
   if ((target.kind === 'bot-apps') !== (verify === 'composio')) throw new Error('The signature of Composio belongs to the apps of the bots');
   if (verify !== 'none' && verify !== 'github' && verify !== 'stripe' && verify !== 'composio') {
-    throw new Error("Verification must be 'none', 'github' or 'stripe'");
+    throw new Error("Verification must be 'none', 'github', 'stripe' or 'composio'");
   }
   let signingSecret = input.signingSecret === undefined || input.signingSecret === '' ? null : input.signingSecret;
   if (target.kind === 'jira' && (template !== null || verify !== 'none' || signingSecret !== null)) {

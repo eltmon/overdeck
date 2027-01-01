@@ -9,7 +9,7 @@ import { MANAGED_BOT_APP_LIMIT_MAX, MANAGED_BOT_COMPOSIO_HOST } from '@overdeck/
 import { vendorOfToolkit, vendorsNamedIn, vendorsOfServer } from '../../../../lib/fleet/owner-vendors.js';
 import type { HostServer } from '../../../../lib/mcp/host-servers.js';
 import type { CallableMcpServer, RemoteToolList, RemoteToolResult } from '../../../../lib/mcp/remote-tools.js';
-import { listManagedBotAppTriggers, type ManagedBotAppRecord, noteManagedBotApp, setManagedBotAppTriggers } from '../../../../lib/overdeck/managed-bot-app-records.js';
+import { getManagedBotApp, listManagedBotAppTriggers, type ManagedBotAppRecord, noteManagedBotApp, setManagedBotAppTriggers } from '../../../../lib/overdeck/managed-bot-app-records.js';
 import { readAppSecret } from '../../../../lib/overdeck/managed-bot-app-secrets.js';
 import { objectWith } from './authority-admission.js';
 import { ComposioClient, ComposioError, isComposioToolkit } from './apps-composio.js';
@@ -93,8 +93,33 @@ function composioRefusal(error: unknown): Refused {
 
 /** A user of the Composio project for this one connection. It names no person, no bot and no project. */
 const userOf = (app: Pick<ManagedBotAppRecord, 'id'>): string => `overdeck-${createHash('sha256').update(app.id).digest('hex').slice(0, 32)}`;
-const pendingOf = (app: ManagedBotAppRecord): string | null => (app.cursor === null ? null : (JSON.parse(app.cursor) as { pending?: string }).pending ?? null);
+/** `pending`: the account of an open sign-in. `left`: accounts that are used no more and are still to be deleted there. */
+const signInsOf = (app: ManagedBotAppRecord): { readonly pending?: string; readonly left?: readonly string[] } => JSON.parse(app.cursor ?? '{}') as { pending?: string; left?: string[] };
+const EVENTS_LOST = 'Composio did not make the events for the new sign-in, so they start no rule now. Name them again at this app.';
 const COMPOSIO_EVENT = /^[A-Z][A-Z0-9_]{2,127}$/;
+
+/** False when Composio did not do it. */
+const isDone = (asked: Promise<unknown>): Promise<boolean> => asked.then(() => true, (error: unknown) => {
+  if (error instanceof ComposioError) return false;
+  throw error;
+});
+
+/** A trigger belongs to one account, so the events are made anew for the next one. False when they could not be, and then there is none. */
+async function moveEvents(client: ComposioClient, app: ManagedBotAppRecord, account: string): Promise<boolean> {
+  const old = listManagedBotAppTriggers(app.id);
+  let made: Array<{ readonly trigger: string; readonly event: string }> = [];
+  const areMade = await isDone((async () => {
+    for (const event of app.limits.events ?? []) {
+      made = [...made, { trigger: await client.addTrigger(event, account, userOf(app)), event }];
+      // Each step is stored, so that a stop in the middle leaves no trigger that nobody knows.
+      setManagedBotAppTriggers(app.id, [...old, ...made]);
+    }
+  })());
+  const kept = new Set(areMade ? made.map(({ trigger }) => trigger) : []);
+  for (const { trigger } of [...old, ...made]) if (!kept.has(trigger)) await isDone(client.removeTrigger(trigger));
+  setManagedBotAppTriggers(app.id, made.filter(({ trigger }) => kept.has(trigger)));
+  return areMade;
+}
 
 export function composioAppProvider(fetchFn: typeof fetch): ManagedBotAppProvider {
   const NO_KEY = refuse(409, 'no-key', 'Save the API key of your Composio project under Services first.');
@@ -118,18 +143,27 @@ export function composioAppProvider(fetchFn: typeof fetch): ManagedBotAppProvide
     signIn: (app) => withClient(async (client) => {
       const { account, url } = await client.connect(app.access, userOf(app));
       // Kept, so that the sign-in can be finished after a restart.
-      noteManagedBotApp(app.id, { cursor: JSON.stringify({ pending: account }) });
+      const { pending, left = [] } = signInsOf(getManagedBotApp(app.id) ?? app);
+      noteManagedBotApp(app.id, { cursor: JSON.stringify({ pending: account, left: pending === undefined ? left : [...left, pending] }) });
       return { url };
     }),
     async finish(app) {
-      const pending = pendingOf(app);
-      if (pending === null) return refuse(409, 'no-sign-in', 'No sign-in is open. Start it again.');
+      const { pending, left: before = [] } = signInsOf(app);
+      if (pending === undefined) return refuse(409, 'no-sign-in', 'No sign-in is open. Start it again.');
       return withClient(async (client) => {
         const account = await client.account(pending, userOf(app));
         if (!account || !account.isActive) return null;
         if (account.toolkit.toLowerCase() !== app.access) throw new ComposioError('refused');
-        // Composio does not say whose account it is, so a second sign-in can be somebody else's.
-        return { done: { account: pending, widened: app.account !== null, cursor: null, note: null } };
+        const areEventsLost = app.account !== null && !await moveEvents(client, app, pending);
+        const left: string[] = [];
+        for (const id of app.account === null ? before : [...before, app.account]) if (!await isDone(client.forget(id))) left.push(id);
+        return {
+          done: {
+            // Composio does not say whose account it is, so a second sign-in can be somebody else's.
+            account: pending, widened: app.account !== null, cursor: left.length === 0 ? null : JSON.stringify({ left }),
+            ...(areEventsLost ? { limits: { events: [] }, note: EVENTS_LOST } : { note: null }),
+          },
+        };
       });
     },
     async limits(app, value) {
@@ -153,7 +187,7 @@ export function composioAppProvider(fetchFn: typeof fetch): ManagedBotAppProvide
           known = [...known, { trigger: await client.addTrigger(event, account, userOf(app)), event }];
           setManagedBotAppTriggers(app.id, known);
         }
-        return { patch: { limits: { events: [...new Set(events)].sort() } } };
+        return { patch: { limits: { events: [...new Set(events)].sort() }, note: null } };
       });
     },
     async source(app) {
@@ -184,7 +218,8 @@ export function composioAppProvider(fetchFn: typeof fetch): ManagedBotAppProvide
       return { said: `The sign-in works, and ${app.access} offers ${list.tools.length} ${list.tools.length === 1 ? 'tool' : 'tools'} that a bot can be given.` };
     }),
     async forget(app) {
-      const ids = [app.account, pendingOf(app)].filter((id): id is string => id !== null);
+      const { pending, left = [] } = signInsOf(app);
+      const ids = [app.account, pending, ...left].filter((id) => typeof id === 'string');
       const gone = await withClient(async (client) => {
         for (const { trigger } of listManagedBotAppTriggers(app.id)) await client.removeTrigger(trigger);
         for (const id of ids) await client.forget(id);

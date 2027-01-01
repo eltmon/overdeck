@@ -67,7 +67,8 @@ export class ComposioClient {
       throw new ComposioError(error instanceof MessengerError && error.code === 'unsure' ? 'unsure' : 'unreachable');
     }
     const { status } = answer;
-    if (status === 401 || status === 403) throw new ComposioError('signed-out');
+    // For one tool, 403 is about that tool and not about the key.
+    if (status === 401 || (status === 403 && !path.startsWith('/tools/execute/'))) throw new ComposioError('signed-out');
     if (status === 404 || status === 410) throw new ComposioError('missing');
     if (status === 429) throw new ComposioError('busy');
     if (status === 408 || status >= 500) throw new ComposioError(isWrite ? 'unsure' : 'unreachable');
