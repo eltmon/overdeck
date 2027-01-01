@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8209",
   "created": "2026-12-31T23:39:05.866Z",
-  "updated": "2027-01-01T00:06:25.666Z",
+  "updated": "2027-01-01T00:06:26.289Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "ownership.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T00:06:25.666Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8209",
+      "claimedAt": "2027-01-01T00:06:26.289Z"
     }
   }
 }
