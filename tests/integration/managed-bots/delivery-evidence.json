@@ -1,0 +1,282 @@
+{
+  "recorded": {
+    "at": "2027-01-01T20:38:08.396Z",
+    "commit": "035f47cae11e0fe639cdb3f74d21b9349bd4de2c",
+    "host": "Linux 7.0.0, Node 22.22.0"
+  },
+  "fixtures": {
+    "src/dashboard/frontend/src/components/bots/__tests__/acceptance/__tests__/delivery-journey.test.tsx": {
+      "passed": 30,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/apps-cards.test.tsx": {
+      "passed": 21,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/authority-review.test.tsx": {
+      "passed": 15,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/automation-history.test.tsx": {
+      "passed": 10,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx": {
+      "passed": 23,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/identity-create.test.tsx": {
+      "passed": 12,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/items-board.test.tsx": {
+      "passed": 16,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/library-gallery.test.tsx": {
+      "passed": 14,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/localchat-health.test.tsx": {
+      "passed": 14,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/memory-editor.test.tsx": {
+      "passed": 28,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/messengers-manage.test.tsx": {
+      "passed": 12,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx": {
+      "passed": 8,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/surfaces-detail.test.tsx": {
+      "passed": 16,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/surfaces-navigation.test.tsx": {
+      "passed": 25,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/surfaces-phone.test.tsx": {
+      "passed": 8,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/upkeep-budget.test.tsx": {
+      "passed": 5,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/upkeep-look.test.tsx": {
+      "passed": 5,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/upkeep-tidy.test.tsx": {
+      "passed": 6,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/bots/__tests__/work-send.test.tsx": {
+      "passed": 12,
+      "failed": 0
+    },
+    "src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx": {
+      "passed": 34,
+      "failed": 0
+    },
+    "src/dashboard/frontend/tests/pan-8185-bot-journey.spec.ts": {
+      "passed": 4,
+      "failed": 0
+    },
+    "src/dashboard/server/routes/__tests__/bot-tasks.test.ts": {
+      "passed": 29,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/apps-google-parts.test.ts": {
+      "passed": 15,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/apps-google.test.ts": {
+      "passed": 38,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/apps-grants.test.ts": {
+      "passed": 25,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/authority-admission.test.ts": {
+      "passed": 17,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/authority-effects.test.ts": {
+      "passed": 22,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/automation-delivery.test.ts": {
+      "passed": 19,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/automation-events.test.ts": {
+      "passed": 13,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/automation-rules.test.ts": {
+      "passed": 12,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/chats-away.test.ts": {
+      "passed": 13,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/chats-binding.test.ts": {
+      "passed": 16,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/chats-resume.test.ts": {
+      "passed": 30,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/identity-directory.test.ts": {
+      "passed": 14,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/identity-profiles.test.ts": {
+      "passed": 25,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/items-commitments.test.ts": {
+      "passed": 11,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/items-resume.test.ts": {
+      "passed": 17,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts": {
+      "passed": 35,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts": {
+      "passed": 18,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts": {
+      "passed": 17,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts": {
+      "passed": 34,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts": {
+      "passed": 35,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/memory-abilities.test.ts": {
+      "passed": 16,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/memory-storage.test.ts": {
+      "passed": 11,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/messengers-disconnect.test.ts": {
+      "passed": 6,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts": {
+      "passed": 16,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts": {
+      "passed": 6,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts": {
+      "passed": 21,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts": {
+      "passed": 16,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/rooms-membership.test.ts": {
+      "passed": 10,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts": {
+      "passed": 12,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts": {
+      "passed": 27,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts": {
+      "passed": 29,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts": {
+      "passed": 19,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/surfaces-habits.test.ts": {
+      "passed": 7,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/surfaces-layout.test.ts": {
+      "passed": 18,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts": {
+      "passed": 18,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/upkeep-suggest.test.ts": {
+      "passed": 17,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/upkeep-tidy.test.ts": {
+      "passed": 12,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/work-dispatch.test.ts": {
+      "passed": 45,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/work-launch.test.ts": {
+      "passed": 5,
+      "failed": 0
+    },
+    "src/dashboard/server/services/managed-bots/__tests__/work-supervise.test.ts": {
+      "passed": 48,
+      "failed": 0
+    },
+    "src/lib/fleet/__tests__/owner-assign.test.ts": {
+      "passed": 19,
+      "failed": 0
+    },
+    "src/lib/mcp/__tests__/remote-tools.test.ts": {
+      "passed": 16,
+      "failed": 0
+    },
+    "src/lib/workspaces/__tests__/worker-worktrees.test.ts": {
+      "passed": 7,
+      "failed": 0
+    },
+    "tests/integration/managed-bots/__tests__/delivery-incident.test.ts": {
+      "passed": 9,
+      "failed": 0
+    },
+    "tests/integration/managed-bots/__tests__/delivery-privacy.test.ts": {
+      "passed": 13,
+      "failed": 0
+    },
+    "tests/integration/mcp-relay/bot-tasks-loopback.test.ts": {
+      "passed": 1,
+      "failed": 0
+    }
+  },
+  "live": []
+}
