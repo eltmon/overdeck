@@ -36,6 +36,37 @@
  * - `POST /api/managed-bots/:id/chats/preview-adoption` `{ conversation }` and `/adopt` `{ conversation, kind, token }`: go on with an
  *   existing conversation. The operator in person.
  *
+ * Sharing a bot with named people (PAN-8198, `services/managed-bots/rooms-membership.ts`). Accepting and everything that reads or starts shared work also for a
+ * teammate. `host` names a linked computer that shares a bot with the operator of this one:
+ *
+ * - `GET /api/managed-bots/shared` (`read:state`): the bots that are shared with the caller, here and on linked computers.
+ * - `POST /api/managed-bots/:id/invites` `{ principal, role, projects?, expiresInHours?, operationId }`: the operator in person. The code is in this answer only.
+ * - `POST /api/managed-bots/invites/:id/withdraw`: the operator in person.
+ * - `POST /api/managed-bots/invites/accept` (`tell`) `{ code }`: counts once, for the person it was made for.
+ * - `GET /api/managed-bots/:id/members` (`read:state`): who is in.
+ * - `POST /api/managed-bots/members/:id/change` `{ action, role?, revision, operationId }`: pause, resume, revoke or role. The operator in person.
+ * - `POST /api/managed-bots/:id/shared` (`tell`) `{ text, title?, project?, operationId, host? }`: start shared work.
+ * - `GET /api/managed-bots/:id/shared[?host=]` and `GET /api/managed-bots/shared/:id[?before=][&host=]` (`read:state`): the shared work; one piece with its messages.
+ * - `GET /api/managed-bots/:id/shared/events` (`read:state`): `SharedManagedBotEvent` as server-sent events, until the caller is out.
+ *
+ * One bot asks another one (PAN-8198, `services/managed-bots/rooms-handoff.ts`), also for a teammate and the session of a bot:
+ *
+ * - `POST /api/managed-bots/handoffs` (`tell`) `{ bot?, to, kind?, text, project?, files?, operationId }`: `to` is `<computer>/<bot>`. A session names no bot.
+ * - `GET /api/managed-bots/handoffs?bot=` and `GET /api/managed-bots/handoffs/:id` (`read:state`): what the caller may see of them. A session also gets whom it can ask.
+ * - `POST /api/managed-bots/handoffs/:id/cancel` (`operate`): `cancel` in the answer says whether the other computer has confirmed it.
+ * - `GET /api/managed-bots/:id/peers` and `POST /api/managed-bots/:id/peers` (admin) a `ManagedBotPeer` and `operationId`: which bots the operator connected.
+ * - `/api/machines/work/bot-handoffs…`: the door for linked computers; see that module.
+ *
+ * Rooms of people and bots (PAN-8198, `services/managed-bots/rooms-posts.ts`). Those without "admin" also for a teammate and the operator
+ * of a linked computer; `host` in the query or the body names the linked computer that keeps the room:
+ *
+ * - `GET /api/managed-bots/rooms` and `GET /api/managed-bots/rooms/:id?host=&before=` (`read:state`): the rooms of the caller, and one with its posts.
+ * - `POST /api/managed-bots/rooms` (admin) `{ name, project?, members?, operationId }`, `GET /api/managed-bots/rooms/candidates` (admin): who can be in one.
+ * - `POST /api/managed-bots/rooms/:id/change` (admin) `{ action: add | remove | role | close, member?, role?, revision, operationId }`.
+ * - `POST /api/managed-bots/rooms/:id/posts` (`tell`) `{ text, parent?, direct?, kind?, files?, at?, operationId, host? }`: 409 `ambiguous-name` keeps nothing.
+ * - `POST /api/managed-bots/rooms/:id/files` (`tell`) and `GET /api/managed-bots/rooms/files/:id?host=` (`read:state`).
+ * - `POST /api/managed-bots/rooms/:id/stop` (`operate`) `{ what: waiting | running | scheduled, post?, host? }`.
+ *
  * The instructions and notes of a bot (PAN-8189, `services/managed-bots/memory-storage.ts`), also for a teammate. The service
  * decides what the caller reads and writes, and the session of a bot reaches none of them:
  *
@@ -130,10 +161,12 @@
  * - `POST /api/managed-bots/tools/:id/revoke` (`approve`): take it away. It counts from the next call on.
  * - `POST /api/managed-bots/suggestions/:id/decide` (`tell`; also a teammate, for their own notes) `{ decision, text?, revision? }`.
  */
-import { Effect, Layer, Option } from 'effect';
+import type { SharedManagedBot } from '@overdeck/contracts';
+import { Effect, Layer, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { MANAGED_BOT_TOOL_CALL } from '../../../lib/overdeck/managed-bot-ability-records.js';
+import { endStreamOnDeviceRevocation } from '../device-connections.js';
 import { jsonResponse } from '../http-helpers.js';
 import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
 import { defaultManagedBotEffectsDeps, effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
@@ -161,6 +194,9 @@ import { discordManagedBotMessengers } from '../services/managed-bots/messengers
 import { telegramManagedBotMessengers } from '../services/managed-bots/messengers-telegram.js';
 import { type ManagedBotRouteSetup, setupManagedBotRoutes } from '../services/managed-bots/routes-setup.js';
 import { defaultManagedBotRouteSetupDeps } from '../services/managed-bots/routes-setup-deps.js';
+import { handoffManagedBotRooms, type ManagedBotHandoffs } from '../services/managed-bots/rooms-handoff.js';
+import { type ManagedBotMembership, membershipManagedBotRooms } from '../services/managed-bots/rooms-membership.js';
+import { defaultManagedBotRoomDeps, type ManagedBotRooms, postsManagedBotRooms } from '../services/managed-bots/rooms-posts.js';
 import { threadManagedBotRoutes } from '../services/managed-bots/routes-thread.js';
 import { defaultManagedBotReplyDeps, MANAGED_BOT_THREAD_FILE, replyManagedBotRoutes } from '../services/managed-bots/routes-reply.js';
 import { sayOnGitHub } from '../services/managed-bots/routes-rooms.js';
@@ -229,6 +265,13 @@ export function makeManagedBotAuthorityRouteLayer(admission: ManagedBotAdmission
   );
 }
 
+const UNKNOWN_FILE: ManagedBotAnswer = { status: 404, body: { error: 'There is no such file.', code: 'unknown-file' } };
+/** Somebody else put it here, so a browser must never show it as a page of this server. */
+const download = (file: { readonly name: string; readonly bytes: Uint8Array }) => noStore(HttpServerResponse.uint8Array(file.bytes, {
+  contentType: 'application/octet-stream',
+  headers: { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`, 'X-Content-Type-Options': 'nosniff' },
+}));
+
 export function makeManagedBotChatsRouteLayer(chats: ManagedBotChats, resume: Pick<ManagedBotChatResume, 'act'>) {
   return Layer.mergeAll(
     HttpRouter.add('GET', '/api/managed-bots/chats', read((credential) => chats.list(credential))),
@@ -241,12 +284,7 @@ export function makeManagedBotChatsRouteLayer(chats: ManagedBotChats, resume: Pi
       if (authError) return noStore(authError);
       const id = (yield* HttpRouter.params)['id'] ?? '';
       const file = yield* Effect.promise(() => chats.file(resolveRequestCredential(request), id));
-      if (!file) return answered({ status: 404, body: { error: 'There is no such file.', code: 'unknown-file' } });
-      // Somebody else put it here, so a browser must never show it as a page of this server.
-      return noStore(HttpServerResponse.uint8Array(file.bytes, {
-        contentType: 'application/octet-stream',
-        headers: { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`, 'X-Content-Type-Options': 'nosniff' },
-      }));
+      return file ? download(file) : answered(UNKNOWN_FILE);
     }))),
     HttpRouter.add('POST', '/api/managed-bots/chats/:id/messages', write((credential, id, body) => chats.send(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/chats/:id/state', write((credential, id, body) => resume.act(credential, id, body))),
@@ -254,6 +292,74 @@ export function makeManagedBotChatsRouteLayer(chats: ManagedBotChats, resume: Pi
     HttpRouter.add('POST', '/api/managed-bots/chats/:id/remove', write((credential, id, body) => chats.remove(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/:id/chats/preview-adoption', write((credential, id, body) => chats.previewAdoption(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/:id/chats/adopt', write((credential, id, body) => chats.adopt(credential, id, body))),
+  );
+}
+
+export function makeManagedBotMembershipRouteLayer(membership: ManagedBotMembership) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/shared', read((credential) => membership.listShared(credential))),
+    HttpRouter.add('GET', '/api/managed-bots/shared/:id', read((credential, query, id) => membership.read(credential, id, query))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/invites', write((credential, id, body) => membership.invite(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/invites/accept', write((credential, _id, body) => membership.accept(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/invites/:id/withdraw', write((credential, id) => membership.withdraw(credential, id))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/members', read((credential, _query, id) => membership.members(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/members/:id/change', write((credential, id, body) => membership.change(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/shared', write((credential, id, body) => membership.start(credential, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/shared', read((credential, query, id) => membership.work(credential, id, query))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/shared/events', httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnauthorizedDashboardRequest(request);
+      if (authError) return noStore(authError);
+      const id = (yield* HttpRouter.params)['id'] ?? '';
+      const credential = resolveRequestCredential(request);
+      const events = yield* Effect.promise(() => membership.subscribe(credential, id));
+      if (!events) return answered({ status: 404, body: { error: 'There is no such bot.', code: 'unknown-bot' } });
+      const body = Stream.fromReadableStream<Uint8Array, unknown>({ evaluate: () => events, onError: (error) => error });
+      return HttpServerResponse.stream(endStreamOnDeviceRevocation(body, credential), {
+        headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' },
+      });
+    }))),
+  );
+}
+
+export function makeManagedBotHandoffRouteLayer(handoffs: ManagedBotHandoffs) {
+  return Layer.mergeAll(
+    HttpRouter.add('POST', '/api/managed-bots/handoffs', write((credential, _id, body) => handoffs.ask(credential, body))),
+    HttpRouter.add('GET', '/api/managed-bots/handoffs', read((credential, query) => handoffs.list(credential, query))),
+    HttpRouter.add('GET', '/api/managed-bots/handoffs/:id', read((credential, _query, id) => handoffs.read(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/handoffs/:id/cancel', write((credential, id) => handoffs.cancel(credential, id))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/peers', read((credential, _query, id) => handoffs.peers(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/peers', write((credential, id, body) => handoffs.setPeer(credential, id, body))),
+    HttpRouter.add('POST', '/api/machines/work/bot-handoffs/check', write((credential, _id, body) => handoffs.check(credential, body))),
+    HttpRouter.add('POST', '/api/machines/work/bot-handoffs', write((credential, _id, body) => handoffs.receive(credential, body))),
+    HttpRouter.add('GET', '/api/machines/work/bot-handoffs/:id', read((credential, _query, id) => handoffs.state(credential, id))),
+    HttpRouter.add('POST', '/api/machines/work/bot-handoffs/:id/cancel', write((credential, id, body) => handoffs.cancelled(credential, id, body))),
+  );
+}
+
+export function makeManagedBotRoomsRouteLayer(rooms: ManagedBotRooms) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/rooms', read((credential) => rooms.list(credential))),
+    HttpRouter.add('GET', '/api/managed-bots/rooms/candidates', read((credential) => rooms.candidates(credential))),
+    HttpRouter.add('POST', '/api/managed-bots/rooms', write((credential, _id, body) => rooms.create(credential, body))),
+    HttpRouter.add('GET', '/api/managed-bots/rooms/:id', read((credential, query, id) => rooms.read(credential, id, query))),
+    HttpRouter.add('POST', '/api/managed-bots/rooms/:id/change', write((credential, id, body) => rooms.change(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/rooms/:id/posts', write((credential, id, body) => rooms.post(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/rooms/:id/files', write((credential, id, body) => rooms.addFile(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/rooms/:id/stop', write((credential, id, body) => rooms.stopWork(credential, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/rooms/files/:id', httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnauthorizedDashboardRequest(request);
+      if (authError) return noStore(authError);
+      const url = HttpServerRequest.toURL(request);
+      const query = Option.isSome(url) ? url.value.searchParams : new URLSearchParams();
+      const id = (yield* HttpRouter.params)['id'] ?? '';
+      const credential = resolveRequestCredential(request);
+      const file = yield* Effect.promise(() => rooms.file(credential, id, query));
+      if (!file) return answered(UNKNOWN_FILE);
+      // A linked computer gives it to the browser of its own operator.
+      return credential?.kind === 'machine' ? answered({ status: 200, body: { name: file.name, type: file.type, contentBase64: file.bytes.toString('base64') } }) : download(file);
+    }))),
   );
 }
 
@@ -381,6 +487,14 @@ export const managedBotServedDoor = servedManagedBotDoor(admission, managedBotCh
 
 const chatsDeps = defaultManagedBotChatsDeps(managedBotChatResume.wake);
 const chats = bindingManagedBotChats(admission, chatsDeps);
+/** Bots that ask each other, here and on linked computers. Started in the same place. */
+export const managedBotHandoffs = handoffManagedBotRooms(admission, managedBotChatResume, chatsDeps);
+const membership = membershipManagedBotRooms(admission, chats);
+/** People and bots in one conversation. Started in the same place. */
+export const managedBotRooms = postsManagedBotRooms(admission, managedBotHandoffs, defaultManagedBotRoomDeps(async (credential) => {
+  const { status, body } = await membership.listShared(credential);
+  return status === 200 ? (body as { bots: SharedManagedBot[] }).bots : [];
+}));
 /** The messages of connected chats and trackers that are for a named bot; `main.ts` puts it behind the port. */
 export const managedBotRoutes = threadManagedBotRoutes(admission, chatsDeps, managedBotChatResume.stopMessage);
 /** The same for GitHub and Linear. */
@@ -407,6 +521,9 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
   makeManagedBotAuthorityRouteLayer(admission, effects),
   makeManagedBotChatsRouteLayer(chats, managedBotChatResume),
+  makeManagedBotMembershipRouteLayer(membership),
+  makeManagedBotHandoffRouteLayer(managedBotHandoffs),
+  makeManagedBotRoomsRouteLayer(managedBotRooms),
   makeManagedBotMemoryRouteLayer(storageManagedBotMemory(admission)),
   makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission)),
   makeManagedBotItemsRouteLayer(items, managedBotItemResume),

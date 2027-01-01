@@ -290,11 +290,17 @@ export function getManagedBotChatMessage(id: string): ManagedBotChatMessageRecor
   return row ? messageFromRow(row) : null;
 }
 
+/** What Overdeck itself wrote into the chat under this operation id; null when it did not. */
+export function managedBotChatNotice(chatId: string, operationId: string): ManagedBotChatMessageRecord | null {
+  const row = database().prepare('SELECT * FROM managed_bot_chat_messages WHERE chat_id = ? AND operation_id = ? AND author_kind IS NULL').get<MessageRow>(chatId, operationId);
+  return row ? messageFromRow(row) : null;
+}
+
 /** Why the message is there. Only Overdeck writes one without an author, and its operation id says for what. */
 export function managedBotChatMessageCause(id: string): 'chat' | 'rule' | 'work' | 'item' {
   const row = database().prepare('SELECT author_kind, operation_id FROM managed_bot_chat_messages WHERE id = ?').get<Pick<MessageRow, 'author_kind'> & { operation_id: string | null }>(id);
   if (!row || row.author_kind !== null) return 'chat';
-  return row.operation_id?.startsWith('mbrun_') ? 'rule' : row.operation_id?.startsWith('work:') ? 'work' : 'item';
+  return row.operation_id?.startsWith('mbrun_') ? 'rule' : row.operation_id?.startsWith('work:') || row.operation_id?.startsWith('handoff:') ? 'work' : 'item';
 }
 
 /** Stores what a person wrote. It waits until it is handed to the agent. */
@@ -482,6 +488,16 @@ export function insertManagedBotChatFile(file: Omit<ManagedBotChatFileRecord, 'm
 export function getManagedBotChatFile(id: string): ManagedBotChatFileRecord | null {
   const row = database().prepare('SELECT * FROM managed_bot_chat_files WHERE id = ?').get<FileRow>(id);
   return row ? { id: row.id, chatId: row.chat_id, name: row.name, type: row.type, size: row.size, messageId: row.message_id } : null;
+}
+
+/** Puts loose files of `owner` into the message `messageId`. All or none; false when one of them is not theirs or went already. Call it in a transaction. */
+export function claimManagedBotChatFiles(ids: readonly string[], chatId: string, owner: Pick<ManagedBotPrincipal, 'kind' | 'id'>, messageId: string): boolean {
+  const db = database();
+  const claim = db.prepare('UPDATE managed_bot_chat_files SET message_id = ? WHERE id = ? AND chat_id = ? AND owner_kind = ? AND owner_id = ? AND message_id IS NULL');
+  const claimed = ids.filter((id) => claim.run(messageId, id, chatId, owner.kind, owner.id).changes === 1);
+  if (claimed.length === ids.length) return true;
+  db.prepare('UPDATE managed_bot_chat_files SET message_id = NULL WHERE message_id = ?').run(messageId);
+  return false;
 }
 
 /** Forgets one file, when it is in no message. */

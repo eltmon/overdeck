@@ -130,6 +130,8 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   start_bot_issue: { method: 'POST', path: '/api/managed-bots/effects' },
   start_bot_workers: { method: 'POST', path: '/api/managed-bots/effects' },
   read_bot_work: { method: 'GET', path: '/api/managed-bots/work' },
+  ask_bot: { method: 'POST', path: '/api/managed-bots/handoffs' },
+  read_bot_questions: { method: 'GET', path: '/api/managed-bots/handoffs' },
   // PAN-8192: the rules of managed bots.
   list_bot_rules: { method: 'GET', path: '/api/managed-bots/rules' },
   save_bot_rule: { method: 'POST', path: '/api/managed-bots/mb_1/rules' },
@@ -155,7 +157,7 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
       // PAN-8189: for the session of a managed bot.
       list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', send_bot_file: 'managed-bot', suggest_bot_note: 'managed-bot',
       list_bot_items: 'managed-bot', add_bot_item: 'managed-bot', update_bot_item: 'managed-bot',
-      start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot',
+      start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot', ask_bot: 'managed-bot', read_bot_questions: 'managed-bot',
     });
   });
 
@@ -336,6 +338,8 @@ const EXPECTED_TITLES: Record<string, string> = {
   start_bot_issue: 'Ask to start an issue',
   start_bot_workers: 'Ask for workers',
   read_bot_work: 'Read the work of this chat',
+  ask_bot: 'Ask another bot',
+  read_bot_questions: 'Read what you asked other bots',
   // PAN-8192
   list_bot_rules: 'List bot rules',
   save_bot_rule: 'Save bot rule',

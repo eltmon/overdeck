@@ -127,7 +127,7 @@ To stop it all, stop the work, or pause or archive the bot. Stopping the work st
 | `supervise`: the two steps, the driver, progress, stop | `src/dashboard/server/services/managed-bots/work-supervise.ts`, started in `src/dashboard/server/main.ts` |
 | `supervise`: the door one worker goes through | `src/dashboard/server/services/managed-bots/work-launch.ts` |
 | A worker in one repository of several | `src/lib/agents/worker/start.ts` (`repo`), `src/lib/workspaces/worker-worktrees.ts` |
-| MCP tools of a bot's session | `start_bot_issue`, `start_bot_workers`, `read_bot_work` in `src/lib/mcp/tools-bot-tasks.ts` |
+| MCP tools of a bot's session | `start_bot_issue`, `start_bot_workers`, `read_bot_work` in `src/lib/mcp/tools-bot-tasks.ts`. `ask_bot` and `read_bot_questions` beside them belong to [rooms](rooms.md). |
 | Routes | `src/dashboard/server/routes/managed-bots.ts`; the fences are `isolated-agent-fence.ts` and `team-member-fence.ts` in `src/dashboard/server/` |
 | `send`: the page | `src/dashboard/frontend/src/components/bots/work-send.tsx`, `managedBotWorkApi.ts` |
 | `send`: the work in a chat | `src/dashboard/frontend/src/components/bots/work-progress.tsx` |

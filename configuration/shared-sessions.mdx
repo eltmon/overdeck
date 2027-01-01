@@ -223,6 +223,77 @@ prompts run on your machine, with your agent's permissions.
 - **The host sent your suggestion.**: the host picked your suggestion and sent it.
 - **You can no longer send prompts directly.**: the host removed your contributor role.
 
+## Share a bot with named people
+
+A [managed bot](/configuration/bots#managed-bots) works on your computer. You can let named people ask it, without
+showing them your own chats with the bot, your other bots or your files. There is no link that works for anybody: each
+invitation is for one person.
+
+**Not tried with real people.** This part is tested with two made-up computers and a made-up team. If something does not
+work, please [tell us](https://github.com/eltmon/overdeck/issues).
+
+### Before you share
+
+- The bot is on your computer and is not archived.
+- The person is one of these:
+  - Somebody with their own Overdeck. [Link the two computers](/configuration/linked-machines#link-a-machine) both ways first.
+  - A teammate with [dashboard access](#teammates-on-your-dashboard) to your computer. They appear in the list after they tried to ask one of
+    your bots and were refused. The `/team` page does not show bots yet, so they use the code with `POST /api/managed-bots/invites/accept` and the body `{ "code": "…" }`.
+- You are signed in to the dashboard yourself. An agent, a teammate or a linked computer cannot invite anybody.
+
+### Example: let a colleague ask your bot
+
+Your bot **Ops** is on the computer `desk`. Ada has Overdeck on the computer `laptop`, and the two are linked.
+
+1. On `desk`, open **Bots** and click **People and other bots** on the row of Ops.
+2. Click **Share with somebody** and choose **The operator of laptop**.
+3. Choose **Member**, and the projects Ada may ask about. Click **Make an invitation**.
+4. Click **Copy the code** and send the code to Ada privately. It is shown once, works once, only for Ada, and ends after 3 days.
+5. On `laptop`, Ada opens **Bots** → **Show rooms**, puts the code into **Code of an invitation** and clicks **Use the code**. Ops now
+   stands under **Shared with you**.
+6. Ada clicks **New room**, gives it a name, chooses **Ops, bot on desk** and clicks **Make the room**.
+7. Ada writes `@ops Is the build green?` and clicks **Post**. The answer appears under the post.
+
+You can also [make the room on your computer](/configuration/linked-machines#rooms-across-machines) and take Ada into it.
+
+| Role | May do |
+| --- | --- |
+| Member | Read the shared work of the bot, ask it, answer it and stop shared work. |
+| Viewer | Read the shared work of the bot. |
+
+No page of the dashboard shows shared work yet, so a viewer sees only the name of the bot under **Shared with you**. To let somebody read along
+now, take them into a [room](/configuration/linked-machines#rooms-across-machines) in which they only read.
+
+### Who may approve
+
+Only you, signed in to the dashboard of the computer that keeps the bot. Ada asks, and you decide. When Ops wants to do something that needs a
+yes, it waits under [To approve](/configuration/to-approve#steps-of-a-managed-bot) on `desk`. Ada sees only that the bot works on it. No text in a room,
+no role and no linked computer can give that yes.
+
+### A refusal
+
+Ada is now a **Viewer**, or you paused her, and she posts `@ops Restart the server`. The post stays in the room, and under it stands:
+"Ops on desk was not asked. desk does not let this person ask the bot." Nothing started. To let her ask again, click **Make a member** or **Let
+them go on** on the page **People and other bots**.
+
+### When something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| "This code does not work for you. Ask for a new one." | The code belongs to another person, or a part of it is missing. Copy it again, or make a new invitation for the right person. |
+| "This code is too old. Ask for a new one." | Make a new invitation. |
+| "This code was used or taken back. Ask for a new one." | If the bot already stands under **Shared with you**, there is nothing to do. Otherwise make a new invitation. |
+| "its computer cannot be reached now" beside the bot | Start Overdeck on that computer, or repair the [link](/configuration/linked-machines#troubleshooting). What was asked meanwhile goes out when it is back, for up to 24 hours. |
+| "Nobody can tell whether … has it" | The connection ended in the middle. Do not ask again. Overdeck asks the other computer what became of it and does not start the work twice. |
+| The access was paused or taken away by mistake | **Let them go on** ends a pause. Somebody you took out needs a new invitation. |
+
+### Stop sharing
+
+- **Pause** on the page **People and other bots** ends the access until you click **Let them go on**.
+- **Take out** ends it for good and stops their open work.
+- **Take back** makes an invitation useless that nobody has used.
+- **Archive** on the Bots page stops the bot for everybody.
+
 ## Shared sessions and teams
 
 A shared session lasts as long as its room. Its roles (host, controller, contributor and

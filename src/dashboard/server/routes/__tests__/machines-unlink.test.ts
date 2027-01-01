@@ -52,6 +52,8 @@ const { openChannel } = await import('../../../../lib/anywhere/channel/open.js')
 const { _resetChannelListenerForTests, installChannelListener, liveChannelCount } = await import('../../channel-listener.js');
 const { buildMachinesResponse, handleAddRoute, handleInboundRevoke, handleMachinesSelfRevoke, handleMachinesUnlink, machinesRouteLayer } = await import('../machines.js');
 const { resolveDashboardCredential } = await import('../dashboard-auth.js');
+const { insertManagedBotGrant, liveManagedBotGrant, managedBotAuthorityDatabase } = await import('../../../../lib/overdeck/managed-bot-authority-records.js');
+const { listManagedBotMembers } = await import('../../../../lib/overdeck/managed-bot-member-records.js');
 const { _resetFlyMachineStoreForTests, _settleFlyMachineWritesForTests, listFlyMachines, upsertFlyMachine } = await import('../../../../lib/anywhere/fly/machine-store.js');
 const { _resetSpriteMachineStoreForTests, _settleSpriteMachineWritesForTests, listSpriteMachines, upsertSpriteMachine } = await import('../../../../lib/anywhere/sprites/machine-store.js');
 type MachineKeyPair = import('../../../../lib/anywhere/machine-key.js').MachineKeyPair;
@@ -154,6 +156,34 @@ describe('machine link routes (PAN-4645 WI-13)', () => {
     expect((await read(await handleMachinesSelfRevoke(asMachine))).json).toEqual({ ok: true });
     expect(verifyAccessToken(token)).toEqual({ ok: false });
     expect(listActiveRecordsOfKind('machine')).toEqual([]);
+  });
+
+  it('each way to lose a linked computer ends what a bot shared with its operator (PAN-8198)', async () => {
+    const share = async (round: number) => {
+      const grantId = `mbg_${round}`;
+      insertManagedBotGrant({ id: grantId, botId: 'mb_1', principal: { kind: 'machine', id: 'env-peer', label: 'peer' }, rights: ['view'], projects: null }, null, Date.now());
+      const access = () => liveManagedBotGrant('mb_1', { kind: 'machine', id: 'env-peer' }, Date.now());
+      // The first read makes the table.
+      listManagedBotMembers('mb_1', Date.now());
+      managedBotAuthorityDatabase().prepare("INSERT INTO managed_bot_members (id, bot_id, principal_kind, principal_id, label, role, grant_id, revision, joined_at) VALUES (?, 'mb_1', 'machine', 'env-peer', 'peer', 'viewer', ?, 1, 1)").run(`mbp_${round}`, grantId);
+      expect(access()).not.toBeNull();
+      return access;
+    };
+    const { record } = await reverseToken();
+    await upsertLink({ environmentId: 'env-peer', label: 'peer', machineKey: PEER_KEY, token: `odk_${'9'.repeat(64)}`, access: 'operator', reverseTokenId: record.id, routes: [] });
+    const unlinked = await share(1);
+    await handleMachinesUnlink('peer', async () => true);
+    expect(unlinked()).toBeNull();
+
+    const { token } = await reverseToken();
+    const selfRevoked = await share(2);
+    await handleMachinesSelfRevoke(resolveDashboardCredential({ authorization: `Bearer ${token}` }, { mode: 'link', remoteKeyHex: PEER_KEY, pairingId: null }));
+    expect(selfRevoked()).toBeNull();
+
+    const inbound = await reverseToken();
+    const removed = await share(3);
+    await handleInboundRevoke(inbound.record.id);
+    expect(removed()).toBeNull();
   });
 
   it('ac4: removing an inbound token closes that peer\'s channel sockets', async () => {

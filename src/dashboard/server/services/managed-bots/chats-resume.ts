@@ -62,6 +62,7 @@ import {
 } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { isManagedBotContextStale, managedBotContextForHost, quoteForManagedBot } from '../../../../lib/overdeck/managed-bot-context.js';
 import { managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { managedBotHandoffLeftUsd } from '../../../../lib/overdeck/managed-bot-handoff-records.js';
 import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import { listOpenManagedBotSpend } from '../../../../lib/overdeck/managed-bot-spend-records.js';
 import { UNCHECKED_DELIVERY } from '../../../../lib/overdeck/start-readiness.js';
@@ -273,10 +274,14 @@ export function resumeManagedBotChats(
     return Math.max(MANAGED_BOT_CHAT_TICK_MS, admitted.retryAtMs - deps.now());
   }
 
+  /** Whoever asked may allow less than the budget of this bot (PAN-8198). It counts for all turns of the request together. */
+  const hasSpentRequest = (chatId: string): boolean => (managedBotHandoffLeftUsd(chatId) ?? 1) <= 0;
+
   /** Stops a turn that has used up its amount when nothing is left for it. False when it may go on. */
   async function stopOverspent(chat: ManagedBotChatRecord): Promise<boolean> {
     const withAgent = listOpenManagedBotChatMessages(chat.id).filter(({ status }) => status !== 'waiting');
-    if (withAgent.length === 0 || !listOpenManagedBotSpend({ chatId: chat.id }).some(({ id }) => deps.limits.isOverspent(id, deps.now()))) return false;
+    const spends = withAgent.length === 0 ? [] : listOpenManagedBotSpend({ chatId: chat.id });
+    if (spends.length === 0 || (!hasSpentRequest(chat.id) && !spends.some(({ id }) => deps.limits.isOverspent(id, deps.now())))) return false;
     await pause(getManagedBotChat(chat.id)!);
     end(withAgent, 'failed', 'budget-stopped');
     return true;
@@ -300,6 +305,10 @@ export function resumeManagedBotChats(
       return 0;
     }
     const withAgent = open.filter(({ status }) => status !== 'waiting');
+    if (withAgent.length === 0 && open.length > 0 && hasSpentRequest(chatId)) {
+      end(open, 'failed', 'budget-stopped');
+      return 0;
+    }
     if (chat.hostId !== await deps.selfId()) return stepAway(chat, bot, open, withAgent.length === 0);
     if (open.length === 0) return null;
     if (withAgent.length === 0) return handOver(chat, bot, open[0]!);
