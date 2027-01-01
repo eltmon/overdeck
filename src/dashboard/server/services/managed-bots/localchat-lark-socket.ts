@@ -188,6 +188,8 @@ export function larkConnection({ label, url, pingMs, connect, signal, onOpen, on
     function ping(): void {
       if (!onBeat()) return stop();
       say({ seqId: 0n, logId: 0n, service, method: 0, headers: [['type', 'ping']] });
+      // Sending it can end the connection, and after that no timer may start.
+      if (isOver) return;
       wait(PONG_MS);
       pings = setTimeout(ping, everyMs);
       pings.unref?.();

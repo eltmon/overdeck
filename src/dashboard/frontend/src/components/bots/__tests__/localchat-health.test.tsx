@@ -30,6 +30,8 @@ let messengers: ManagedBotMessengerView[];
 let posts: { path: string; body: any }[];
 /** The linked Macs that this computer names, because it is none. */
 let macs: ManagedBotMac[] | null;
+/** The account of the Mac changes after the next check. */
+let isChanging: boolean;
 let counter: number;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -48,6 +50,10 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (macs && body.provider === 'imessage') return json({ error: 'Messages works only on a Mac, and this computer is none.', code: 'unsupported-host', macs }, 409);
   if (pathname.endsWith('/check')) return json({ ...base, webhook: null, isConnected: messengers.some((known) => keyOf(known) === keyOf(base)), hostLabel: 'New desk' });
   if (pathname === '/api/managed-bots/messengers') {
+    if (isChanging) {
+      isChanging = false;
+      return json({ error: 'Messages names another account than the one you checked. Nothing was changed. Check again.', code: 'checked-other' }, 409);
+    }
     const made: ManagedBotMessengerView = { ...base, owner: body.version === null ? null : base.owner, hostLabel: 'New desk', health: 'receiving', version: (body.version ?? 0) + 1, connectedAt: `2027-01-01T12:00:0${++counter}.000Z` };
     messengers = [...messengers.filter((known) => keyOf(known) !== keyOf(made)), made];
     return json({ messenger: made, replayed: false }, 201);
@@ -76,7 +82,7 @@ const choose = async (provider: string) => fireEvent.change(await screen.findByR
 const giveSecret = async () => fireEvent.change(await screen.findByLabelText('App secret'), { target: { value: APP.secret } });
 
 beforeEach(() => {
-  [messengers, posts, macs, counter] = [[], [], null, 0];
+  [messengers, posts, macs, counter, isChanging] = [[], [], null, 0, false];
   vi.stubGlobal('fetch', vi.fn(server));
 });
 afterEach(() => {
@@ -102,7 +108,7 @@ describe('health.ac1', () => {
     await click('Use this app');
     await waitFor(async () => expect(await health()).toContain('Runs onNew desk'));
     expect(screen.getByRole('status').textContent).toBe('New desk receives for it now.');
-    expect(posts[1]!.body).toEqual({ provider: 'lark', token: `${APP.id}:${APP.secret}`, replaceWebhook: null, version: 1, operationId: expect.any(String) });
+    expect(posts[1]!.body).toEqual({ provider: 'lark', token: `${APP.id}:${APP.secret}`, installationId: APP.id, replaceWebhook: null, version: 1, operationId: expect.any(String) });
     expect(button('Send me a test')!.disabled).toBe(false);
   });
 
@@ -120,9 +126,12 @@ describe('health.ac1', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     first.unmount();
     open({ ...MAC, lastReceivedAt: null });
-    await waitFor(async () => expect(await health()).toContain('Only your chat with yourself. No other chat is read.'));
+    await waitFor(async () => expect(await health()).toContain('Only your chat with yourself. While a code is open, Overdeck also looks for it in what you write in other chats, and keeps nothing of that.'));
     for (const part of ['iMessage, on a Mac only', 'no message yet', 'a real Mac yet']) expect(await health()).toContain(part);
     expect([button('Invite somebody'), screen.queryByText(/^3\. Use it in a group/)]).toEqual([null, null]);
+    cleanup();
+    open({ ...MAC, binding: { ...MAC.binding!, mode: 'separate' } });
+    await waitFor(async () => expect(await health()).toContain('While a code is open, Overdeck also looks for it in new messages of other chats, and keeps nothing of them.'));
   });
 
   it.each([
@@ -190,6 +199,25 @@ describe('Messages', () => {
     expect(posts.map(({ body }) => body.token)).toEqual(['consent:self', 'consent:self']);
     await click('Link my account');
     expect((await screen.findByRole('group', { name: 'Link for you' })).textContent).toContain('In Messages, send this to your own address, me@example.com.');
+  });
+
+  it('asks for a new check', async () => {
+    isChanging = true;
+    show('/bots?view=accounts&messenger=new');
+    await choose('imessage');
+    expect(screen.getByText(/While a code is open, it also looks for that code in new messages of other chats\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Overdeck may read/ }));
+    await click('Check this Mac');
+    await screen.findByTestId('bot-messenger-check');
+    await click('Connect');
+    expect((await screen.findByRole('alert')).textContent).toContain('names another account than the one you checked');
+    expect([screen.queryByTestId('bot-messenger-check'), button('Connect')]).toEqual([null, null]);
+    await click('Check this Mac');
+    await screen.findByTestId('bot-messenger-check');
+    await click('Connect');
+    await screen.findByRole('heading', { level: 1, name: 'me@example.com in Messages' });
+    expect(posts.map(({ path }) => path.replace('/api/managed-bots/messengers', ''))).toEqual(['/check', '', '/check', '']);
+    expect(posts[3]!.body.installationId).toBe('ACC1');
   });
 
   it('names the linked Macs on another computer, and what to do when there is none', async () => {

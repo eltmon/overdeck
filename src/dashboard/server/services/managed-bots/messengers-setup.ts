@@ -11,7 +11,8 @@
  *   opens it is that person. The link gives access to no named bot: that is a grant of its own (`routes-setup.ts`).
  * - `disconnect` ends the receiver, deletes the token, ends the connections of the named bots behind it with the access that came
  *   with them, and stops what they still do. What waits to be sent does not go out. What waits for the operator loses its words and
- *   its files, and so does what waits to be sent: only who wrote, where and when is kept.
+ *   its files, and so does what waits to be sent: only who wrote, where and when is kept. No step after the end of the connection waits
+ *   for the success of another one, and a repeat with the same operation does again what failed.
  *
  * A token is in no answer, no record and no log line.
  */
@@ -55,7 +56,7 @@ export interface ManagedBotMessengerSetupDeps {
   host(): Promise<{ readonly id: string; readonly label: string }>;
   /** Takes back a message that waits, or ends the turn that works on it. */
   stopMessage(messageId: string): Promise<unknown>;
-  /** Deletes what came through this connection and waits for the operator (`ApprovalGate.forgetAccount`). */
+  /** Deletes what came through this connection and waits for the operator (`forgetMessengerAccount`). */
   forgetWaiting(ref: ManagedBotMessengerRef): void;
 }
 
@@ -173,6 +174,20 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
     }
   }
 
+  /**
+   * What has to go after the connection ended. Each step runs whatever became of the others, and the first error of the words or the token
+   * surfaces. `isOff`: a repeated request must not take anything from a connection that was made since.
+   */
+  async function cleanUp(ref: ManagedBotMessengerRef, isOff: boolean, ended: readonly string[]): Promise<void> {
+    const [words, token] = await Promise.allSettled([
+      (async () => { if (isOff) deps.forgetWaiting(ref); })(),
+      (async () => { if (isOff) await removeMessengerToken(ref); })(),
+      // Only the first request knows what ended.
+      (async () => { await Promise.allSettled(ended.flatMap(listEndedManagedBotRouteMessages).map(async (message) => deps.stopMessage(message))); })(),
+    ]);
+    for (const step of [words, token]) if (step.status === 'rejected') throw step.reason;
+  }
+
   return {
     async list(credential) {
       if (!await inPerson(credential)) return refusals.operatorInPerson;
@@ -195,9 +210,10 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
 
     async connect(credential, body) {
       if (!await inPerson(credential)) return refusals.operatorInPerson;
-      const input = objectWith(body, ['provider', 'token', 'replaceWebhook', 'version', 'operationId']);
-      if (!input) return refusals.badRequest('a connection has only these fields: provider, token, replaceWebhook, version, operationId');
-      const { replaceWebhook, version, operationId } = input;
+      const input = objectWith(body, ['provider', 'token', 'installationId', 'replaceWebhook', 'version', 'operationId']);
+      if (!input) return refusals.badRequest('a connection has only these fields: provider, token, installationId, replaceWebhook, version, operationId');
+      const { installationId, replaceWebhook, version, operationId } = input;
+      if (typeof installationId !== 'string' || installationId === '') return refusals.badRequest('installationId must be the account that the check showed. Reload the page and check again.');
       if (replaceWebhook !== null && typeof replaceWebhook !== 'string') return refusals.badRequest('replaceWebhook must be the host that you read, or null');
       if (version !== null && !Number.isInteger(version)) return refusals.badRequest('version must be the version you looked at, or null for a new connection');
       if (!isOperationId(operationId)) return BAD_OPERATION;
@@ -207,6 +223,7 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
       const { provider } = adapter;
       try {
         const { identity, webhook } = await adapter.inspect(token);
+        if (identity.installationId !== installationId) return chatAnswer(409, 'checked-other', `${NAME_OF[provider]} names another account than the one you checked. Nothing was changed. Check again.`);
         const operation = { id: operationId, fingerprint: sha256([provider, identity.installationId, replaceWebhook, version]) };
         const conflict = managedBotMessengerConflict(identity, version as number | null, operation);
         if (conflict) return conflict.kind === 'saved' ? saved(conflict, 200) : refusalOf(conflict);
@@ -259,12 +276,7 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
       const outcome = endManagedBotMessenger(messenger, version as number, operation, deps.now(), () => endRoutes(messenger, operation, ended));
       if (outcome.kind !== 'saved') return refusalOf(outcome);
       adapter.end(messenger);
-      // A repeated request must not take anything from a connection that was made since.
-      if (outcome.messenger.state === 'off') {
-        await removeMessengerToken(messenger);
-        deps.forgetWaiting(messenger);
-      }
-      for (const routeId of ended) for (const message of listEndedManagedBotRouteMessages(routeId)) await deps.stopMessage(message).catch(() => undefined);
+      await cleanUp(messenger, outcome.messenger.state === 'off', ended);
       return saved(outcome, 200, { next: WHERE_TO_END[adapter.provider] });
     },
 

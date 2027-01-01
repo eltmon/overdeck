@@ -13,7 +13,8 @@
  * thread.
  *
  * A message belongs to the connection that it came through (`connectedAtMs`). One that waited for the operator while the bot was
- * disconnected and connected again is over, also when the same person is on the list again.
+ * disconnected and connected again is over, also when the same person is on the list again. The same holds for what goes out: each
+ * part of an answer asks again whether the connection it was made for is still there. A new token keeps the connection.
  *
  * Going out, no service can be asked whether a post arrived. So each part is stored as `sending` before it goes, and a part
  * without an answer is never sent again by itself: a post with the same id is never made twice, and the delivery says `unknown`.
@@ -34,7 +35,7 @@ import {
   settleManagedBotMessengerPost,
 } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
-import { type ApprovalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type RunResult, type WrittenMessage } from '../approval-gate.js';
+import { type AccountFacts, type ApprovalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type RunResult, type WrittenMessage } from '../approval-gate.js';
 import { approvedWriter } from '../approved-writer.js';
 import { allLeft, chatFileKey, type ChatFileLoader, chatFileRefs, type ChatFiles, firstFiles, hasLoadableFile, NO_CHAT_FILES } from '../chat-files.js';
 import { approvedQuote, botRequest, CHAT_TEXT, leftOutLine, waitingQuote, type ChatName } from '../chat-request.js';
@@ -117,6 +118,16 @@ export interface MessengerApi {
 
 export interface MessengerThreadRecord extends ChatThreadRecord, MessengerRoom {
   readonly placeLabel: string;
+  /** The connection of its last message (`MessengerMessage.connectedAtMs`); null in a file from before PAN-8405. */
+  readonly connectedAtMs: number | null;
+}
+
+/** A place to post to, and the connection for which the post is made. Without one it is the connection of the moment. */
+type PostRoom = MessengerRoom & { readonly installationId: string; readonly connectedAtMs?: number | null };
+/** One connection of a bot. `connectedAtMs` is null when there never was one. */
+interface Connection {
+  readonly ref: ManagedBotMessengerRef;
+  readonly connectedAtMs: number | null;
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
@@ -129,10 +140,10 @@ export class MessengerThreadStore extends ChatThreadStore<MessengerThreadRecord>
     super({
       path,
       logTag: `${provider}-bot`,
-      read(shared, { place, thread, isDirect, to, placeLabel }) {
+      read(shared, { place, thread, isDirect, to, placeLabel, connectedAtMs }) {
         const { chat, topic, replyTo } = (typeof to === 'object' && to !== null ? to : {}) as Record<string, unknown>;
         if (!isText(place) || typeof thread !== 'string' || typeof isDirect !== 'boolean' || !isText(placeLabel) || !isText(chat) || !isTextOrNull(topic) || !isTextOrNull(replyTo)) return null;
-        return { ...shared, key: roomKeyOf({ installationId: shared.installationId, place, thread, isDirect }), place, thread, isDirect, placeLabel, to: { chat, topic, replyTo } };
+        return { ...shared, key: roomKeyOf({ installationId: shared.installationId, place, thread, isDirect }), place, thread, isDirect, placeLabel, to: { chat, topic, replyTo }, connectedAtMs: typeof connectedAtMs === 'number' ? connectedAtMs : null };
       },
     });
   }
@@ -157,8 +168,8 @@ export interface MessengerDoorDeps {
 export interface MessengerDoor {
   /** Resolves when the message is stored or is over. */
   receive(message: MessengerMessage): Promise<void>;
-  /** Posts a fixed text. */
-  tell(message: Pick<MessengerMessage, 'installationId' | 'eventId' | keyof MessengerRoom>, text: string): Promise<void>;
+  /** Posts a fixed text. `idle` waits for it, also when the caller does not. */
+  tell(message: Pick<MessengerMessage, 'installationId' | 'eventId' | 'connectedAtMs' | keyof MessengerRoom>, text: string): Promise<void>;
   readonly rooms: ChatRoomPort;
   /** Puts the door at the approval gate. Returns what takes it out again. */
   register(): () => void;
@@ -174,9 +185,19 @@ const hashOf = (value: string): string => createHash('sha256').update(value).dig
 /** Somebody on the list of the connection, as it is now. */
 export const isOnMessengerList = (ref: ManagedBotMessengerRef, person: string): boolean => listManagedBotMessengerPeople(ref).some(({ id }) => id === person);
 
+const factsOf = (provider: ManagedBotMessengerProvider): AccountFacts<MessengerMessage> => ({
+  account: ({ installationId }) => installationId,
+  fileKey: ({ installationId, eventId }) => chatFileKey(provider, installationId, eventId),
+});
+
+/** Deletes what came through this connection and waits for the operator. It works without a door at the gate. */
+export const forgetMessengerAccount = (gate: Pick<ApprovalGate, 'forgetAccount'>, { provider, installationId }: ManagedBotMessengerRef): void =>
+  gate.forgetAccount(provider, installationId, factsOf(provider));
+
 export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
   const { provider, name, api, store, now } = deps;
   const refOf = (installationId: string): ManagedBotMessengerRef => ({ provider, installationId });
+  const facts = factsOf(provider);
   const threads = new DeliveryQueue();
   const pending = new Set<Promise<void>>();
   /** Until when the service wants no more posts, by connection. */
@@ -190,10 +211,16 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
 
   // ---- going out ----
 
+  function connectionOf({ installationId, connectedAtMs }: Pick<PostRoom, 'installationId' | 'connectedAtMs'>): Connection {
+    const ref = refOf(installationId);
+    return { ref, connectedAtMs: connectedAtMs ?? getManagedBotMessenger(ref)?.createdAtMs ?? null };
+  }
+
   /** One part. `isByHand`: a person looks before they send it again, so one without an answer does not block it. */
-  async function part(ref: ManagedBotMessengerRef, room: MessengerRoom, post: string, [index, count]: readonly [number, number], send: () => Promise<string>, isByHand: boolean): Promise<void> {
+  async function part({ ref, connectedAtMs }: Connection, room: MessengerRoom, post: string, [index, count]: readonly [number, number], send: () => Promise<string>, isByHand: boolean): Promise<void> {
     if ((quietUntil.get(ref.installationId) ?? 0) > now()) throw new MessengerError('rate_limited', `${name.label} asked to slow down`);
-    if (getManagedBotMessenger(ref)?.state !== 'active') throw new MessengerError('unauthorized', `${name.label} is not connected any more`);
+    const messenger = getManagedBotMessenger(ref);
+    if (messenger?.state !== 'active' || messenger.createdAtMs !== connectedAtMs) throw new MessengerError('unauthorized', `${name.label} is not connected any more`);
     const state = beginManagedBotMessengerPost(ref, post, index, count, now());
     if (state === 'done') return;
     if (state === 'unsure') throw new MessengerError('unsure', `${name.label} did not say whether the message arrived`);
@@ -211,24 +238,24 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     if (!room.isDirect && room.to.replyTo !== null) setManagedBotMessengerRoot(ref, room.place, id, room.thread, now());
   }
 
-  async function post(installationId: string, room: MessengerRoom, id: string, markdown: string, isByHand = false): Promise<void> {
-    const ref = refOf(installationId);
+  async function post(room: PostRoom, id: string, markdown: string, isByHand = false): Promise<void> {
+    const connection = connectionOf(room);
     const parts = api.split(markdown);
-    for (const [index, text] of parts.entries()) await part(ref, room, id, [index, parts.length], () => api.send(ref, room.to, text), isByHand);
+    for (const [index, text] of parts.entries()) await part(connection, room, id, [index, parts.length], () => api.send(connection.ref, room.to, text), isByHand);
   }
 
-  const postFile = (installationId: string, room: MessengerRoom, id: string, file: Parameters<MessengerApi['sendFile']>[2], signal: AbortSignal, isByHand = false): Promise<void> =>
-    part(refOf(installationId), room, id, [0, 1], () => api.sendFile(refOf(installationId), room.to, file, signal), isByHand);
+  const postFile = (connection: Connection, room: MessengerRoom, id: string, file: Parameters<MessengerApi['sendFile']>[2], signal: AbortSignal, isByHand = false): Promise<void> =>
+    part(connection, room, id, [0, 1], () => api.sendFile(connection.ref, room.to, file, signal), isByHand);
 
   /** `idle` waits for it also when the caller does not. */
   const tell: MessengerDoor['tell'] = (message, text) => {
-    const told = post(message.installationId, message, `${message.eventId}:tell:${hashOf(text)}`, text);
+    const told = post(message, `${message.eventId}:tell:${hashOf(text)}`, text);
     follow(told);
     return told;
   };
   const tellLater = (message: MessengerMessage, text: string, outcome: string): void => {
     log(message.eventId, outcome);
-    follow(tell(message, text).catch(() => log(message.eventId, 'not_told')));
+    void tell(message, text).catch(() => log(message.eventId, 'not_told'));
   };
 
   const codeOf = (error: unknown): MessengerErrorCode | null => (error instanceof MessengerError ? error.code : null);
@@ -244,8 +271,8 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
       },
     },
     now,
-    post: (record, { what, ...words }) => post(record.installationId, record, what, 'markdown' in words ? words.markdown : words.text),
-    postFile: (record, { id, ...file }, signal) => postFile(record.installationId, record, id, file, signal),
+    post: (record, { what, ...words }) => post(record, what, 'markdown' in words ? words.markdown : words.text),
+    postFile: (record, { id, ...file }, signal) => postFile(connectionOf(record), record, id, file, signal),
     isUnsure: (error) => codeOf(error) === 'unsure',
     notReached: (error) => NOT_REACHED.includes(codeOf(error)),
     isTransient: (error) => codeOf(error) === 'rate_limited',
@@ -276,7 +303,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     await noteChatForRules({ resolveProject: () => null, noteEvent: deps.noteEvent?.bind(deps) }, provider, { installationId, eventId, text: message.words, requester: person.id }, { kind: 'bot', projectKey: match.projectKey });
     await store.update(key, (current) => {
       const { place, thread, isDirect, placeLabel, to } = message;
-      return { ...(current ?? emptyChatRecord({ key, installationId, requester: person.id }, now())), requestedBy: person.id, place, thread, isDirect, placeLabel, to };
+      return { ...(current ?? emptyChatRecord({ key, installationId, requester: person.id }, now())), requestedBy: person.id, place, thread, isDirect, placeLabel, to, connectedAtMs: message.connectedAtMs ?? null };
     }, now());
     const writer = as === undefined ? null : approvedWriter(name.label, as.writer);
     const textWith = (files: readonly string[], threadLost: boolean): string => botRequest(name, { text: message.words, requester: person.id, thread: null, quote: message.quote, writer, files, threadLost });
@@ -284,7 +311,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     log(eventId, replayed ? 'bot_repeated' : 'bot_claimed');
     follow(threads.run(key, async () => {
       const refs = chatFileRefs(message);
-      const setKey = chatFileKey(provider, installationId, eventId);
+      const setKey = facts.fileKey(message);
       try {
         const loaded = refs.length === 0 ? NO_CHAT_FILES : as?.withFiles === false ? allLeft(refs, 'not_approved') : await deps.files.load(setKey, refs, (ref) => api.loadFile(refOf(installationId), ref));
         const set = firstFiles(loaded, MANAGED_BOT_CHAT_MAX_FILES);
@@ -324,7 +351,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
 
   const door: GateDoor<MessengerMessage> = {
     name: provider,
-    account: ({ installationId }) => installationId,
+    account: facts.account,
     tell,
     allowed: async (message) => isOfThisConnection(message) && deps.mayWrite(message),
     current: async () => 'unknown',
@@ -343,27 +370,29 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     },
     async postAnswer(message, text) {
       mustBeOfThisConnection(message);
-      await post(message.installationId, message, `${message.eventId}:answer:${hashOf(text)}`, api.safe(text), true);
+      await post(message, `${message.eventId}:answer:${hashOf(text)}`, api.safe(text), true);
     },
     async postFiles(message, files, { arrived, signal }) {
       mustBeOfThisConnection(message);
+      const connection = connectionOf(message);
       for (const { name: file, bytes } of files) {
         const id = `${message.eventId}:file:${hashOf(`${file}\n${createHash('sha256').update(bytes).digest('hex')}`)}`;
-        await postFile(message.installationId, message, id, { name: file, bytes, words: '' }, signal, true);
+        await postFile(connection, message, id, { name: file, bytes, words: '' }, signal, true);
         arrived(file);
       }
     },
     files: {
-      key: ({ installationId, eventId }) => chatFileKey(provider, installationId, eventId),
+      key: facts.fileKey,
       refs: chatFileRefs,
       load: ({ installationId }, ref) => api.loadFile(refOf(installationId), ref),
     },
   };
 
   return {
-    async receive(message) {
-      const messenger = getManagedBotMessenger(refOf(message.installationId));
+    async receive(arrived) {
+      const messenger = getManagedBotMessenger(refOf(arrived.installationId));
       if (messenger?.state !== 'active') return;
+      const message: MessengerMessage = { ...arrived, connectedAtMs: messenger.createdAtMs };
       if (!(await deps.mayWrite(message))) return log(message.eventId, 'not_on_the_list');
       await asOutsideRequest(`a request from ${provider}`, async () => {
         const match = await resolve(message);
@@ -372,7 +401,8 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
         const admission = await deps.gate.admit({
           door: provider,
           eventKey: `${provider}:${message.installationId}:${message.eventId}`,
-          payload: { ...message, connectedAtMs: messenger.createdAtMs },
+          payload: message,
+          holds: () => isOfThisConnection(message),
           writer: { id: message.person.id, name: message.person.label },
           owner: { id: messenger.owner?.id ?? null, name: messenger.owner?.label ?? null },
           async read(): Promise<WrittenMessage> {

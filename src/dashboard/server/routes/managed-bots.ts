@@ -186,6 +186,7 @@ import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services
 import { defaultManagedBotWorkSuperviseDeps, type ManagedBotWorkSupervision, superviseManagedBotWork, withOpenWork } from '../services/managed-bots/work-supervise.js';
 import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../services/managed-bots/upkeep-limits.js';
 import { approvalGate } from '../services/approval-gate.js';
+import { forgetMessengerAccount } from '../services/managed-bots/messengers-door.js';
 import { defaultMessengerHost, type ManagedBotMessengerSetup, setupManagedBotMessengers } from '../services/managed-bots/messengers-setup.js';
 import { larkManagedBotLocalchat } from '../services/managed-bots/localchat-lark.js';
 import { messagesManagedBotLocalchat } from '../services/managed-bots/localchat-messages.js';
@@ -533,6 +534,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotLookRouteLayer(managedBotSuggestions),
   makeManagedBotTidyRouteLayer(managedBotTidying),
   makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, defaultManagedBotRouteSetupDeps(managedBotChatResume.stopMessage))),
-  makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: managedBotMessengers, now: Date.now, host: defaultMessengerHost, stopMessage: managedBotChatResume.stopMessage, forgetWaiting: ({ provider, installationId }) => approvalGate.forgetAccount(provider, installationId) })),
+  makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: managedBotMessengers, now: Date.now, host: defaultMessengerHost, stopMessage: managedBotChatResume.stopMessage, forgetWaiting: (ref) => forgetMessengerAccount(approvalGate, ref) })),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

@@ -54,8 +54,8 @@ const receiverWord = (health: ManagedBotMessengerHealth): string => (health === 
 function readsOf({ provider, binding }: ManagedBotMessengerView): string {
   if (provider !== 'imessage') return 'Direct messages from people on your list, and in groups only messages that mention it.';
   return binding?.mode === 'self'
-    ? 'Only your chat with yourself. No other chat is read.'
-    : 'Only chats in which somebody sent a code of yours. In a group, only what begins with the name of a bot or replies to one.';
+    ? 'Only your chat with yourself. While a code is open, Overdeck also looks for it in what you write in other chats, and keeps nothing of that.'
+    : 'Only chats in which somebody sent a code of yours. While a code is open, Overdeck also looks for it in new messages of other chats, and keeps nothing of them. In a group, only what begins with the name of a bot or replies to one.';
 }
 
 function PermissionSteps() {

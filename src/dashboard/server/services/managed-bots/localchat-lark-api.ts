@@ -64,8 +64,8 @@ export interface LarkApi {
   identity(token: string): Promise<ManagedBotMessengerIdentity & { readonly binding: ManagedBotMessengerBinding }>;
   /** Where the app is to connect for its events, and how often it has to say that it is there. The address is a secret for a short time. */
   endpoint(token: string): Promise<{ readonly url: string; readonly pingMs: number }>;
-  /** The groups of the bot, by name. */
-  groups(token: string): Promise<readonly { readonly id: string; readonly label: string }[]>;
+  /** One page of the groups of the bot. `after` is the `next` of the page before; null for the first one, and `next` is null at the end. */
+  groups(token: string, after: string | null): Promise<{ readonly groups: readonly { readonly id: string; readonly label: string }[]; readonly next: string | null }>;
   groupName(token: string, chat: string): Promise<string | null>;
   /** Null: the app may not read names. */
   personName(token: string, person: string): Promise<string | null>;
@@ -216,11 +216,13 @@ export function createLarkApi(region: LarkRegion, fetchFn: typeof fetch = fetch,
       return { url, pingMs: (typeof seconds === 'number' && seconds > 0 ? seconds : 120) * 1_000 };
     },
 
-    async groups(token) {
-      return listOf((await get(token, '/im/v1/chats?page_size=100'))['items']).flatMap(({ chat_id, name }) => {
+    async groups(token, after) {
+      const { items, has_more, page_token } = await get(token, `/im/v1/chats?page_size=100${after === null ? '' : `&page_token=${encodeURIComponent(after)}`}`);
+      const groups = listOf(items).flatMap(({ chat_id, name }) => {
         const id = idOf(chat_id);
         return id === null ? [] : [{ id, label: lineOf(name) || id }];
       });
+      return { groups, next: has_more === true && typeof page_token === 'string' && page_token !== '' ? page_token : null };
     },
 
     groupName: async (token, chat) => lineOf((await get(token, `/im/v1/chats/${chat}`))['name']) || null,

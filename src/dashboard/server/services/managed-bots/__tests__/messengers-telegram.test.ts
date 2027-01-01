@@ -31,6 +31,7 @@ const { listLiveManagedBotGrants } = await import('../../../../../lib/overdeck/m
 const { managedBotRouteDatabase, managedBotRouteOfRoom } = await import('../../../../../lib/overdeck/managed-bot-route-records.js');
 const { inManagedBotChatTransaction } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { getManagedBotMessenger } = await import('../../../../../lib/overdeck/managed-bot-messenger-records.js');
+const { messengerToken } = await import('../../../../../lib/overdeck/managed-bot-messenger-secrets.js');
 const { makeManagedBotMessengersRouteLayer, makeManagedBotRoutesRouteLayer } = await import('../../../routes/managed-bots.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
 const { defaultManagedBotChatsDeps } = await import('../chats-binding.js');
@@ -41,7 +42,7 @@ const { routeRoomOf } = await import('../routes-rooms.js');
 const { setupManagedBotMessengers } = await import('../messengers-setup.js');
 const { telegramManagedBotMessengers } = await import('../messengers-telegram.js');
 const { MESSENGER_TEXT } = await import('../messengers-adapter.js');
-const { MessengerThreadStore } = await import('../messengers-door.js');
+const { forgetMessengerAccount, MessengerThreadStore } = await import('../messengers-door.js');
 const { createTelegramApi } = await import('../messengers-telegram-api.js');
 const { telegramHtml } = await import('../messengers-telegram-text.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
@@ -131,7 +132,7 @@ async function call(method: string, path: string, body: unknown = {}, credential
   auth.credential = credential;
   const stopMessage = async (id: string): Promise<void> => { stopped.push(id); };
   const layer = path.includes('/messengers')
-    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: [messengers], now: () => now, host: async () => ({ id: HERE, label: 'Desk' }), stopMessage, forgetWaiting: ({ provider, installationId }) => gate.forgetAccount(provider, installationId) }))
+    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: [messengers], now: () => now, host: async () => ({ id: HERE, label: 'Desk' }), stopMessage, forgetWaiting: (ref) => forgetMessengerAccount(gate, ref) }))
     : makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, {
       now: () => now, connections: async () => ({ known: messengerConnections(), isComplete: true }), personOf: async (_provider, person) => person, identityKind: async () => 'other', isTied: async () => false, stopMessage,
     }));
@@ -142,7 +143,7 @@ async function call(method: string, path: string, body: unknown = {}, credential
   return { status: response.status, json: JSON.parse(new TextDecoder().decode((response.body as unknown as { body: Uint8Array }).body)) as Record<string, any> };
 }
 
-const connectBody = (more: object = {}): object => ({ provider: 'telegram', token: TOKEN, replaceWebhook: null, version: null, operationId: op(), ...more });
+const connectBody = (more: object = {}): object => ({ provider: 'telegram', token: TOKEN, installationId: String(BOT_ID), replaceWebhook: null, version: null, operationId: op(), ...more });
 const settled = async (check: () => void): Promise<void> => { await eventually(check, { pauseMs: 5 }); await messengers.door.idle(); };
 
 /** Telegram has these updates, and Overdeck took all of them. */
@@ -344,6 +345,19 @@ describe('telegram.ac2', () => {
 
     expect((await call('POST', '/api/managed-bots/messengers', connectBody({ replaceWebhook: 'other.example' }))).status).toBe(201);
     expect(callsOf('deleteWebhook')).toEqual([{ drop_pending_updates: false }]);
+  });
+
+  it('refuses another account than the checked one', async () => {
+    webhook = 'https://other.example/hooks/1';
+    const given = { replaceWebhook: 'other.example' };
+    expect(await call('POST', '/api/managed-bots/messengers', connectBody({ ...given, installationId: '888000111' }))).toEqual({ status: 409, json: { code: 'checked-other', error: 'Telegram names another account than the one you checked. Nothing was changed. Check again.' } });
+    const missing = await call('POST', '/api/managed-bots/messengers', connectBody({ ...given, installationId: undefined }));
+    expect([missing.status, missing.json['error']]).toEqual([400, 'installationId must be the account that the check showed. Reload the page and check again.']);
+    expect([webhook, callsOf('deleteWebhook')]).toEqual(['https://other.example/hooks/1', []]);
+    for (const installationId of [String(BOT_ID), '888000111']) {
+      const ref = { provider: 'telegram', installationId } as const;
+      expect([await messengerToken(ref), getManagedBotMessenger(ref)]).toEqual([null, null]);
+    }
   });
 
   it('never takes a bot back from a webhook that is set later', async () => {

@@ -29,7 +29,7 @@ const WHERE_THE_TOKEN_IS: Record<ManagedBotMessengerProvider, React.ReactNode> =
   discord: <>In the {outside('https://discord.com/developers/applications', 'Discord Developer Portal')}, make an application, open <strong className="font-medium">Bot</strong> and press <strong className="font-medium">Reset Token</strong>. Switch off <strong className="font-medium">Public Bot</strong>, so that only you can add it to a server.</>,
   feishu: <WhereTheAppIs service="Feishu" href="https://open.feishu.cn/app" />,
   lark: <WhereTheAppIs service="Lark" href="https://open.larksuite.com/app" />,
-  imessage: <>Overdeck reads and sends in Messages on the Mac that runs it. It reads only chats in which somebody sent a code of yours.</>,
+  imessage: <>Overdeck reads and sends in Messages on the Mac that runs it. It reads only chats in which somebody sent a code of yours. While a code is open, it also looks for that code in new messages of other chats. It keeps nothing of them and gives them to no bot.</>,
 };
 
 /** What the form and the page call the thing that connects a service. */
@@ -114,11 +114,11 @@ export function MessengerTokenForm({ messenger, onSaved, onClose }: MessengerTok
     if (found.webhook !== null && !isLetGo) return setError(`Choose first whether ${service} stops sending its messages to ${found.webhook.host}.`);
     setIsBusy(true);
     setError(null);
-    const answer = await connectMessenger({ provider, token, replaceWebhook: found.webhook?.host ?? null, version: messenger?.version ?? null, operationId: operation.current });
+    const answer = await connectMessenger({ provider, token, installationId: found.installationId, replaceWebhook: found.webhook?.host ?? null, version: messenger?.version ?? null, operationId: operation.current });
     setIsBusy(false);
     if (answer.ok) return onSaved(answer.value);
-    // Somebody set or changed the address meanwhile, so what was read does not hold any more.
-    if (answer.failure.code === 'webhook-set') {
+    // Somebody changed the address or the account meanwhile, so what was read does not hold any more.
+    if (answer.failure.code === 'webhook-set' || answer.failure.code === 'checked-other') {
       setFound(null);
       setIsLetGo(false);
     }

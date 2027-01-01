@@ -106,6 +106,8 @@ export interface ManagedBotMessengerInput {
   readonly provider: ManagedBotMessengerProvider
   /** Of an app in Feishu or Lark: `<app id>:<app secret>`. For Messages: `consent:<mode>`, the yes of the operator to read and send on this Mac. */
   readonly token: string
+  /** The account that the check showed. When the token or the Mac names another one by now, nothing is connected. */
+  readonly installationId: string
   /** The host of the webhook that the operator read and lets go; null for none. */
   readonly replaceWebhook: string | null
   /** The version of the connection that gets a new token; null for a new one. */
