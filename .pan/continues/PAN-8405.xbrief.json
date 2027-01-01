@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8405",
   "created": "2027-01-01T10:01:35.384Z",
-  "updated": "2027-01-01T10:04:22.237Z",
+  "updated": "2027-01-01T10:04:31.186Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "disconnect-purges.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T10:04:22.237Z"
+    },
+    "posts-keep-connection": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8405",
+      "claimedAt": "2027-01-01T10:04:31.186Z"
     }
   }
 }
