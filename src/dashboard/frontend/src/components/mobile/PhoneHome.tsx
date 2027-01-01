@@ -24,6 +24,7 @@ import { useDecisionsFreshness } from '../../lib/useDecisions';
 import { mobileConversationsQuery } from './mobileConversationList';
 import { navigateMobilePath, tabRootPath } from './mobileNavigation';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
+import { usePhoneBots } from './phoneBots';
 import { machineLabelOf, usePhoneCapabilities } from './phoneCapabilities';
 import { PhoneLinkList, type PhoneLink } from './PhoneNavigation';
 import { phoneListPhase, PhoneListState, PhoneRetryButton } from './PhonePrimitives';
@@ -67,6 +68,7 @@ function useQueues(reachable: boolean): PhoneLink[] {
   const gaps = useNeedsYouGaps();
   const { loaded } = useDecisionsFreshness();
   const { feed } = useToApprove();
+  const bots = usePhoneBots(items.filter((item) => !isOnOtherMachine(item)));
   const here = countNeedsYou(items.filter((item) => !isOnOtherMachine(item)));
   const elsewhere = countNeedsYou(items.filter(isOnOtherMachine));
   const known = loaded || items.length > 0;
@@ -83,6 +85,7 @@ function useQueues(reachable: boolean): PhoneLink[] {
       detail: feed.entries.length > 0 ? 'Messages that wait for you' : 'No message waits for you',
       onOpen: () => navigateMobilePath('/m?tab=to-approve'),
     }] : []),
+    ...bots,
   ];
 }
 

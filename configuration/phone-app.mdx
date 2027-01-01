@@ -64,10 +64,10 @@ browser phone view:
 
 | Tab | What it has |
 | --- | --- |
-| **Home** | **Needs you** with its number, [**To approve**](/configuration/to-approve) when other people can write to you, your four newest chats, and **New conversation** |
+| **Home** | **Needs you** with its number, [**To approve**](/configuration/to-approve) when other people can write to you, your four newest chats, **Bots** when you have managed bots, and **New conversation** |
 | **Chats** | All conversations, by project |
 | **Projects** | The projects of this machine, and **Work** with the pipeline and the codebase timelapse. Tap a project to start a conversation in it, open its tools or see its chats |
-| **Tools** | Browser, Pipeline and issues, Usage, Codebase timelapse, and Settings |
+| **Tools** | Browser, [Bots](/configuration/phone#your-bots-on-the-phone), Pipeline and issues, Usage, Codebase timelapse, and Settings |
 
 To start a conversation, tap **New conversation** on Home and choose a project. The sheet names the
 machine it starts on.
@@ -97,6 +97,7 @@ What you may not see:
 
 - **To approve** is there only for you as the owner of the machine, and only while a message waits or
   somebody else can write to you. Without it, Home has no row and no number for it. A link to it opens Home.
+- **Bots** is on Home only while this machine has a managed bot. It is always under **Tools**.
 - The **⋯** sheet of a chat that runs on another machine has no browser tabs, issue, project or Usage,
   because they are on that machine.
 - **Pipeline and issues** and **Browser** on a project's page show all projects of the machine.
@@ -139,6 +140,10 @@ Machines list to switch.
 The app shows one machine at a time and only that machine's own items: it cannot reach
 other machines through the open one, so pair the phone with each machine you want to
 answer from.
+
+A notification of a [managed bot](/configuration/phone#your-bots-on-the-phone) opens the machine that sent it, and then the step. What you wrote to a bot and did
+not send stays with its machine: it never shows on another one, and **Forget this machine** deletes it. If the machine is not paired any more, the app shows the
+Machines list and opens nothing. Pair it again there.
 
 ## How the app reaches your machine
 

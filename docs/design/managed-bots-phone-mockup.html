@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- PAN-8200 WI-3: clickable mockup of the bots on a phone: Home, the list, one bot, a chat without the tab bar, and a step that
+     waits. Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up.
+     ?state=offline: decisions are off and the draft stays. ?state=elsewhere: another device decided first. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bots on a phone mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted:hsl(30 6% 91%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264)}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:14px/1.5 Geist,system-ui,sans-serif}
+#app{height:100dvh;max-width:430px;margin:auto;display:flex;flex-direction:column;border-inline:1px solid var(--border)}
+header{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px;border-bottom:1px solid var(--border)}header h1{font-size:14px;font-weight:500;margin:0}main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+footer{display:flex;border-top:1px solid var(--border)}footer button{flex:1;border:0}button,textarea{font:inherit;color:inherit;min-height:44px;border:1px solid var(--border);border-radius:6px;background:none;padding:4px 12px}
+button.p{background:var(--primary);color:#fff}button[aria-disabled=true]{opacity:.5}:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+.row{display:flex;width:100%;justify-content:space-between;text-align:left;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:12px 16px}.small{font-size:12px;color:var(--muted-foreground)}.pad{padding:12px 16px}.log{flex:1;min-height:0;overflow:auto;padding:12px 16px}.strip{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding:4px 16px}textarea{width:100%}
+</style></head><body><div id="app"></div>
+<script>
+const state=new URLSearchParams(location.search).get('state'),app=document.querySelector('#app');let outcome=null,draft=localStorage.getItem('mock-draft')||'';
+const el=(t,p={},...c)=>{const x=document.createElement(t);for(const[k,v]of Object.entries(p))k in x?x[k]=v:x.setAttribute(k,v);x.append(...c);return x};
+const row=(title,detail,to,count='')=>el('button',{className:'row',onclick:()=>go(to)},el('span',{},title,el('span',{className:'small',style:'display:block'},detail)),String(count));
+const waits=()=>outcome===null?1:0;
+const decide=(what)=>el('button',{className:what==='Approve once'?'p':'','aria-disabled':String(state==='offline'),onclick:()=>{if(state==='offline')return;outcome=state==='elsewhere'?'You denied it on another device. Nothing changed now.':`You chose: ${what}.`;go('step')}},what);
+const screens={
+ home:{title:'Your work',body:()=>[row('Needs you','Questions and approvals',"step",waits()),row('Bots','Release Echo, CI Doctor','bots',waits())]},
+ bots:{title:'Bots',up:'home',body:()=>[row('Release Echo',state==='offline'?'last known: active':'active','bot',waits()),row('Approvals','What waits for your yes','step',waits()),row('Items','What the bots promised','bots'),row('Manage and connect','Create, pause, connect','bots')]},
+ bot:{title:'Release Echo',up:'bots',body:()=>[row('Chats','Home and 2 side chats','chat'),row('Work','1 job','bot'),row('Access','Who may ask it','bot')]},
+ chat:{title:'Release Echo',up:'bot',full:true,body:()=>[el('div',{className:'log'},el('p',{},'You: write the notes for 1.4'),el('p',{},'Release Echo: They are ready. I need your approval to post them.')),waits()?el('div',{className:'strip'},'Approval: github.comment',el('button',{onclick:()=>go('step')},'Look and decide')):'',el('div',{className:'strip'},el('textarea',{rows:1,value:draft,'aria-label':'Message',oninput:(e)=>{draft=e.target.value;localStorage.setItem('mock-draft',draft)}}),el('button',{className:'p'},'Send'))]},
+ step:{title:'Approvals',up:'bots',body:()=>[el('div',{className:'pad'},outcome?el('p',{role:'status'},outcome):el('div',{},el('p',{},'Release Echo asks: github.comment on acme/site#12'),state==='offline'?el('p',{role:'status'},'This computer does not answer. You can decide when it is back. Nothing is sent later.'):'',decide('Approve once'),' ',decide('Deny')))]},
+};
+function go(name){const s=screens[name],h=el('h1',{tabIndex:-1},s.title);app.replaceChildren(el('header',{},s.up?el('button',{onclick:()=>go(s.up)},'Back'):'',h),el('main',{},...s.body()),s.full?'':el('footer',{},...['Home','Chats','Projects','Tools'].map((t)=>el('button',{onclick:()=>go('home')},t))));h.focus()}
+go('home');
+</script></body></html>

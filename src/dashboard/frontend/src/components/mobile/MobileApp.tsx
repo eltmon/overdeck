@@ -35,7 +35,9 @@ import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
 import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
-import { isFullScreen, mobileBrowserPath, mobilePath, mobileTimelapsePath, navigateMobilePath, parentPath, PHONE_HOME_PATH, type MobileRoute, type MobileTab } from './mobileNavigation';
+import { isBotChat, isFullScreen, mobileBrowserPath, mobilePath, mobileTimelapsePath, navigateMobilePath, parentPath, PHONE_HOME_PATH, type MobileRoute, type MobileTab } from './mobileNavigation';
+import { useKeptBotDrafts } from '../bots/surfaces-drafts';
+import { PhoneBotsTitle } from './phoneBots';
 import { backInPhoneTab } from './phoneHistory';
 import { PhoneHome } from './PhoneHome';
 import { PhoneNavigation, PhoneSectionHeader, SCREEN_TITLES, usePhonePage } from './PhoneNavigation';
@@ -52,6 +54,8 @@ installUrlParsePolyfill();
 
 // PAN-6709 D16: the player loads only when a timelapse opens, never in the /m start-up bundle.
 const MobileTimelapseScreen = lazy(() => import('./timelapse/MobileTimelapseScreen'));
+// PAN-8200: the pages of the bots are many, and a phone without bots never needs them.
+const PhoneManagedBotSurfaces = lazy(() => import('../bots/surfaces-phone'));
 const SignInScreen = lazy(() => import('../signIn/SignInScreen'));
 
 const openScreen = (tab: MobileTab, ids: Partial<MobileRoute> = {}) =>
@@ -82,13 +86,15 @@ function useServiceWorkerRegistration(): void {
  */
 export default function MobileApp({ headerSlot, capabilities, connectionNotice }: { headerSlot?: ReactNode; capabilities?: PhoneCapabilities; connectionNotice?: ReactNode } = {}) {
   const native = isNativeShell();
-  const { route, entry } = usePhonePage(machineKeyOf(capabilities ?? null));
+  const machine = machineKeyOf(capabilities ?? null);
+  const { route, entry } = usePhonePage(machine);
+  useKeptBotDrafts(machine);
   const main = useRef<HTMLElement>(null);
   usePhonePlace(main, entry.key);
   const sessionAuthFailed = useConnectionState((s) => s.sessionAuthFailed);
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
   // PAN-5208 D-10: a deep-link open (read once, from the first route) skips the logo sting.
-  const [initialDeepLink] = useState(() => isFullScreen(route) || route.subjectId !== null || Boolean(route.entryId));
+  const [initialDeepLink] = useState(() => isFullScreen(route) || route.subjectId !== null || Boolean(route.entryId) || Boolean(route.botsQuery));
   useServiceWorkerRegistration();
   useVisualViewportVars();
   useNotificationPauseSync(); // PAN-6264 D-11
@@ -125,7 +131,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
           {/* PAN-5236: the web /m shell only — the phone app's bundle cannot be reloaded to update (D-8). */}
           {!native && <NewBuildBanner safeAreaTop />}
           {!fullScreen && !isFirstScreen(route) && (
-            <PhoneSectionHeader key={entry.key} title={route.projectKey ? <PhoneProjectName projectKey={route.projectKey} /> : SCREEN_TITLES[route.tab]} machine={machineLabelOf(capabilities ?? null)} onBack={goBack} />
+            <PhoneSectionHeader key={entry.key} title={route.projectKey ? <PhoneProjectName projectKey={route.projectKey} /> : route.botsQuery ? <PhoneBotsTitle query={route.botsQuery} /> : SCREEN_TITLES[route.tab]} machine={machineLabelOf(capabilities ?? null)} onBack={goBack} />
           )}
           {!fullScreen && isFirstScreen(route) && (
             <MobileScreenHeader
@@ -161,7 +167,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
             {!fullScreen && <LogoWatermark />}
             <main ref={main} className="relative h-full overflow-y-auto">
               {/* PAN-7942: inside the scroller, so that with large text it cannot push the tab bar off the screen. */}
-              {!native && !fullScreen && <MobileHintsBanner prompt={installPrompt} />}
+              {!native && !fullScreen && route.tab !== 'bots' && <MobileHintsBanner prompt={installPrompt} />}
               {route.tab === 'home' ? (
                 <PhoneHome />
               ) : route.tab === 'projects' ? (
@@ -178,6 +184,10 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                   onOpen={openConversation}
                   onBack={goBack}
                 />
+              ) : route.tab === 'bots' ? (
+                <Suspense fallback={<MobileEmptyState title="Loading the bots…" />}>
+                  <PhoneManagedBotSurfaces />
+                </Suspense>
               ) : route.tab === 'usage' ? (
                 <MobileUsage />
               ) : route.tab === 'browser' && route.browserSignIn ? (
@@ -216,7 +226,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
               )}
             </main>
           </div>
-          {!fullScreen && <PhoneNavigation current={entry.tab} />}
+          {!fullScreen && !isBotChat(route) && <PhoneNavigation current={entry.tab} />}
           {!native && <MobileSettingsSheet open={settingsOpen} onClose={closeSettings} prompt={installPrompt} />}
           {/* PAN-6051 D-8: the floating tab over every /m screen. */}
           {!route.browserSignIn && <MobileBrowserFloat openTabId={route.tab === 'browser' ? (route.browserTabId ?? null) : null} onOpen={openBrowserTab} />}

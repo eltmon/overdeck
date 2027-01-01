@@ -17,11 +17,11 @@ import {
 
 import { useConfirm } from '../DialogProvider';
 import formStyles from '../shared/ModalForm.module.css';
-import { AskFacts, askTitle, isAsk, useSayNo } from './apps-ask';
+import { AskFacts, askTitle, isAsk, useAskDecision } from './apps-ask';
 import { Fact, Field, sentence } from './automation-form';
 import { plain, touchable } from './bot-text';
 import { appsKey, appWords, askedFor, changeApp, connectApp, limitsText, saveProvider, useManagedBotApps } from './managedBotAppsApi';
-import { decideEffect, MANAGED_BOT_AUTHORITY_QUERY_KEY, useManagedBotAuthority } from './managedBotAuthorityApi';
+import { useManagedBotAuthority } from './managedBotAuthorityApi';
 import { goToBots } from './managedBotChatsApi';
 import { allowTool, loadAbilities, memoryKey, takeToolAway } from './managedBotMemoryApi';
 import { loadBotDirectory, type ManagedBotAnswer, MANAGED_BOTS_QUERY_KEY } from './managedBotsApi';
@@ -381,7 +381,7 @@ export function CardsManagedBotApps({ botId, chatId }: { botId: string; chatId: 
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, retry: false, networkMode: 'always' });
   const apps = useManagedBotApps(botId);
   const authority = useManagedBotAuthority();
-  const { sayNo } = useSayNo();
+  const { isSending, decide } = useAskDecision();
   const botName = plain(directory.data?.bots.find((bot) => bot.kind === 'managed' && bot.id === botId)?.name ?? 'This bot');
   const asks = (authority.data?.waiting ?? []).filter((entry) => isAsk(entry) && entry.effect.botId === botId);
   const { data: view } = apps;
@@ -444,16 +444,16 @@ export function CardsManagedBotApps({ botId, chatId }: { botId: string; chatId: 
     requestAnimationFrame(() => headingRef.current?.focus());
   }
   async function tellBot(entry: ManagedBotWaitingEffect) {
-    const answer = await decideEffect(entry.effect, 'approve');
-    await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_AUTHORITY_QUERY_KEY });
+    const answer = await decide(entry, 'approve');
     setError(null);
     if (answer.ok) setNotice(`${botName} can go on. It can use only the tools that you allowed.`);
     else setError(sentence(answer.failure.error));
     headingRef.current?.focus();
   }
   async function no(entry: ManagedBotWaitingEffect) {
-    if (!await sayNo(entry)) return setError('This request is over, or Overdeck did not take your answer. Look at it again.');
+    const answer = await decide(entry, 'deny');
     setError(null);
+    if (!answer.ok) return setError(sentence(answer.failure.error));
     setNotice(`You said no to ${askTitle(entry)}. Nothing was connected.`);
     headingRef.current?.focus();
   }
@@ -473,7 +473,7 @@ export function CardsManagedBotApps({ botId, chatId }: { botId: string; chatId: 
         {apps.isError && (
           <p role="alert" className="flex flex-wrap items-center gap-2 py-2 text-sm text-destructive">
             {view ? 'This page may be old.' : 'Could not load the accounts.'} {apps.error.message}
-            <button type="button" className={BUTTON} onClick={() => void apps.refetch()}>Try again</button>
+            <button type="button" className={BUTTON} onClick={() => { void apps.refetch(); void authority.refetch(); }}>Try again</button>
           </p>
         )}
       </div>
@@ -492,7 +492,7 @@ export function CardsManagedBotApps({ botId, chatId }: { botId: string; chatId: 
                     <p className="text-sm font-medium text-foreground">{askTitle(entry)}</p>
                     <AskFacts entry={entry} />
                     {isThere && <p className="mt-2 text-sm text-foreground">It is connected. Allow its tools below, then tell the bot.</p>}
-                    <Actions busy={false} actions={[
+                    <Actions busy={isSending} actions={[
                       isThere ? { label: 'Tell the bot it is done', name: `Tell ${botName} that ${askTitle(entry)} is done`, run: () => void tellBot(entry), primary: true }
                         : { label: 'Connect it', name: `Connect ${askTitle(entry)}`, run: () => show({ kind: 'new', ask: entry.effect.id }), primary: true },
                       { label: 'No', name: `Say no to ${askTitle(entry)}`, run: () => void no(entry) },

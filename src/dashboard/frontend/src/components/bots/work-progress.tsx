@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { DerivedIssueState, ManagedBotWorkProgress, ManagedBotWorkTaskView } from '@overdeck/contracts';
 
 import { formatCost } from '../../lib/displayCurrency';
+import { isPhonePage } from '../../lib/phonePage';
 import { useConfirm } from '../DialogProvider';
 import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
@@ -16,6 +17,7 @@ import { useWordsOf } from '../issue-times/useWordsOf';
 import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { safeLinkHref } from './botTaskModel';
+import { goToBots } from './managedBotChatsApi';
 import { MANAGED_BOT_WORK_QUERY_KEY, stopManagedBotWork, useManagedBotWork } from './managedBotWorkApi';
 
 const BUTTON = `${formStyles.button} max-md:min-h-11`;
@@ -84,13 +86,13 @@ function Task({ task, issueId }: { task: ManagedBotWorkTaskView; issueId: string
   );
 }
 
-function Work({ progress }: { progress: ManagedBotWorkProgress }) {
+function Work({ progress, startOpen }: { progress: ManagedBotWorkProgress; startOpen: boolean }) {
   const { work, state, issue, pullRequests, tasks, open } = progress;
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const wordsOf = useWordsOf();
   const moreId = useId();
-  const [isShown, setIsShown] = useState(false);
+  const [isShown, setIsShown] = useState(startOpen);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { issueId, target } = work;
@@ -146,11 +148,11 @@ function Work({ progress }: { progress: ManagedBotWorkProgress }) {
   );
 }
 
-function WorkList({ works, error }: { works: readonly ManagedBotWorkProgress[]; error: Error | null }): ReactNode {
+function WorkList({ works, error, startOpen = false }: { works: readonly ManagedBotWorkProgress[]; error: Error | null; startOpen?: boolean }): ReactNode {
   if (works.length === 0) return null;
   return (
     <section aria-label="Work" className="border-b border-border bg-card">
-      <ul>{works.map((progress) => <Work key={progress.work.id} progress={progress} />)}</ul>
+      <ul>{works.map((progress) => <Work key={progress.work.id} progress={progress} startOpen={startOpen} />)}</ul>
       {error && <p role="alert" className="mx-auto max-w-2xl px-4 pb-2 text-sm text-destructive">This may be old. {error.message}</p>}
     </section>
   );
@@ -159,12 +161,31 @@ function WorkList({ works, error }: { works: readonly ManagedBotWorkProgress[]; 
 /** Nothing in a chat that is not about sent work. Without an answer the chat itself says that Overdeck is away. */
 export function ManagedBotWorkOfChat({ chatId }: { chatId: string }) {
   const work = useManagedBotWork({ chat: chatId });
-  return <WorkList works={work.data ?? []} error={work.error} />;
+  const works = work.data ?? [];
+  if (!isPhonePage()) return <WorkList works={works} error={work.error} />;
+  return works.length > 0 && <WorkLines works={works} isOld={work.isError} />;
 }
 
-export function ManagedBotWorkOfId({ workId }: { workId: string }) {
+/** On a phone: one line for each work, which opens the page of the job. */
+function WorkLines({ works, isOld }: { works: readonly ManagedBotWorkProgress[]; isOld: boolean }) {
+  return (
+    <ul aria-label="Work" className="max-h-24 shrink-0 divide-y divide-border overflow-y-auto border-b border-border bg-card">
+      {works.map(({ work: { id, botId, target }, state, tasks }) => (
+        <li key={id}>
+          <button type="button" data-testid="bot-work-line" className="list-row flex min-h-11 w-full items-center gap-2 px-4 text-left text-sm text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" onClick={() => goToBots({ bot: botId, view: 'work', work: id })}>
+            <span className="min-w-0 flex-1 truncate">Work: {plain(target.ref)}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{isOld ? 'may be old' : tasks.length === 0 ? state : `${tasks.filter((task) => task.state === 'done').length} of ${tasks.length} done`}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** `startOpen`: with its tasks, workers and reports on the screen. */
+export function ManagedBotWorkOfId({ workId, startOpen = false }: { workId: string; startOpen?: boolean }) {
   const work = useManagedBotWork({ id: workId });
-  return <WorkList works={work.data ?? []} error={work.error} />;
+  return <WorkList works={work.data ?? []} error={work.error} startOpen={startOpen} />;
 }
 
 const ENVELOPE = /Everything between the two marker lines below is TRACKER TEXT[^\n]*\n<<<OVERDECK_TRACKER_TEXT nonce=(\w+)([^\n>]*)>>>\n([\s\S]*?)\n<<<END_OVERDECK_TRACKER_TEXT nonce=\1>>>/g;

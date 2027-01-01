@@ -26,7 +26,6 @@ import {
 import { useNow } from '../../hooks/useNow';
 import { useAgentQuestionFeed } from '../../lib/agentQuestions';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { isPhonePage } from '../../lib/phonePage';
 import { useConfirm } from '../DialogProvider';
 import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { useWordsOf, type WordsOf } from '../issue-times/useWordsOf';
@@ -35,7 +34,10 @@ import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { OutsideLinks } from './BotTaskList';
 import { touchable } from './chats-thread';
-import { goToBots } from './managedBotChatsApi';
+import { goToBots, useBotsAddress } from './managedBotChatsApi';
+import { useWhyNotReady } from './managedBotSurfacesApi';
+import { useKept } from './surfaces-back';
+import { type ItemDraft, useItemDrafts } from './surfaces-drafts';
 import { changeManagedBotItem, MANAGED_BOT_ITEMS_QUERY_KEY, moveManagedBotItem, useManagedBotItem, useManagedBotItems } from './managedBotItemsApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY, type ManagedBotAnswer, setManagedBotState } from './managedBotsApi';
 
@@ -81,7 +83,7 @@ function waitText({ wait, issue, pullRequest }: ManagedBotItem): string | null {
 }
 
 /** Everything of an item a person may look for. */
-function searchTextOf(item: ManagedBotItem | ManagedBotItemSummary, isOperator: boolean): string {
+export function searchTextOf(item: ManagedBotItem | ManagedBotItemSummary, isOperator: boolean): string {
   const state = stateName(item.state, isOperator);
   if (item.detail === 'summary') return [item.botName, state, item.summary].join('\n').toLowerCase();
   return [
@@ -106,8 +108,7 @@ function Decision({ item }: { item: ManagedBotItem }) {
         {decision.yours
           ? <>
               <p className="text-xs text-muted-foreground">This lets the bot do one exact step. An answer or a comment here does not allow it.</p>
-              {!isPhonePage() && <button type="button" className={`${BUTTON} mt-2`} aria-label={`Look at ${plain(decision.action)} and decide`} onClick={() => goToBots({ view: 'approvals' })}>Look and decide</button>}
-              {isPhonePage() && <p className="mt-1 text-xs text-muted-foreground">Decide it on the desktop, under Bots.</p>}
+              <button type="button" className={`${BUTTON} mt-2`} aria-label={`Look at ${plain(decision.action)} and decide`} onClick={() => goToBots({ view: 'approvals', step: decision.id })}>Look and decide</button>
             </>
           : <p className="text-xs text-muted-foreground">Only the operator can allow it.</p>}
       </div>
@@ -149,18 +150,14 @@ function History({ item }: { item: ManagedBotItem }) {
   );
 }
 
-type FormKind = 'write' | 'assign' | 'done';
+type FormKind = ItemDraft['kind'];
 /** Makes the change, unless another one is still on its way. */
 type Run = (change: () => Promise<ManagedBotAnswer<unknown>>, done: string) => Promise<boolean>;
 
 /** A form somebody has open, with what they wrote. */
-interface Draft {
-  kind: FormKind;
-  text: string;
-  /** The id of a bot, or `OPERATOR`. */
-  to: string;
-}
 const OPERATOR = 'operator';
+
+const NO_IDS: readonly string[] = [];
 
 /** Who else can have the item. */
 const targetsOf = ({ assignee }: ManagedBotItem, bots: readonly ManagedBotEntry[], isOperator: boolean) => [
@@ -169,12 +166,12 @@ const targetsOf = ({ assignee }: ManagedBotItem, bots: readonly ManagedBotEntry[
 ];
 
 interface FormProps {
-  draft: Draft;
+  draft: ItemDraft;
   item: ManagedBotItem;
   bots: readonly ManagedBotEntry[];
   isOperator: boolean;
   onRun: Run;
-  onDraft: (draft: Draft) => void;
+  onDraft: (draft: ItemDraft) => void;
   onClose: () => void;
 }
 
@@ -277,8 +274,8 @@ interface RowProps {
   isOpen: boolean;
   onToggle: () => void;
   /** Kept there too, so that nothing somebody writes is lost with the move. */
-  draft: Draft | null;
-  onDraft: (draft: Draft | null) => void;
+  draft: ItemDraft | null;
+  onDraft: (draft: ItemDraft | null) => void;
 }
 
 function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle, draft, onDraft }: RowProps) {
@@ -294,7 +291,9 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
   // The question and the approval are on the screen already.
   const live = over ? [] : item.dependencies.filter(({ kind }) => decision === null || (kind !== 'question' && kind !== 'consent'));
   const has = assignee.kind === 'bot' ? `${assignee.name} has it` : isOperator ? 'You have it' : 'The operator has it';
-  const button = (label: string, run: () => void) => <button type="button" className={BUTTON} aria-label={`${label}: ${name}`} onClick={run}>{label}</button>;
+  const button = (label: string, run: () => void, isOff = false) => <button type="button" className={BUTTON} disabled={isOff} aria-label={`${label}: ${name}`} onClick={run}>{label}</button>;
+  const notReady = useWhyNotReady(assignee.kind === 'bot' ? assignee.id : '');
+  const canGoOn = assignee.kind === 'bot' && decision === null && item.state !== 'working';
 
   const show = (kind: FormKind) => onDraft({ kind, text: '', to: targetsOf(item, bots, isOperator)[0]?.value ?? '' });
 
@@ -314,7 +313,7 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
   }
 
   return (
-    <li data-testid="bot-item" data-state={item.state} className="px-4 py-3">
+    <li data-testid="bot-item" data-item={id} data-state={item.state} className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 break-words text-sm font-medium text-foreground">{name}</h3>
         {item.urgent && !over && <span className={`${BADGE} badge-bg-warning badge-border-warning text-warning-foreground`}>Urgent</span>}
@@ -331,15 +330,17 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
       {isOpen && (
         <div id={moreId} className="mt-2">
           <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-            {issue && <Fact name="Issue">{isPhonePage() ? issue.id : <IssueAnchor issueId={issue.id} className="text-primary underline-offset-2 hover:underline" />} {issue.state === null ? 'state not known now' : issueWord(issue)}</Fact>}
+            {issue && <Fact name="Issue"><IssueAnchor issueId={issue.id} className="text-primary underline-offset-2 hover:underline" /> {issue.state === null ? 'state not known now' : issueWord(issue)}</Fact>}
             {pullRequest && (
               <Fact name="Pull request">
                 <a href={pullRequest.url} target="_blank" rel="noreferrer noopener" className="text-primary underline-offset-2 hover:underline">{pullRequestName(pullRequest)}</a>{' '}
                 {pullRequest.state ?? 'state not known now'}, commit {pullRequest.head.slice(0, 7)}{pullRequest.superseded ? '. It has another commit now, so its checks say nothing about this one.' : pullRequest.checks ? `, checks ${pullRequest.checks}` : ''}
               </Fact>
             )}
-            {item.workers.length > 0 && <Fact name="Workers">{item.workers.map(({ ref, status }) => `${plain(ref)} (${status === 'unknown' ? 'not known now' : status})`).join(', ')}</Fact>}
-            {chat && <Fact name="Chat">{isPhonePage() ? plain(chat.title) : <button type="button" className={BUTTON} aria-label={`Open the chat ${plain(chat.title)}`} onClick={() => goToBots({ bot: item.botId, chat: chat.id })}>{plain(chat.title)}</button>}</Fact>}
+            {item.workers.length > 0 && <Fact name="Workers">{item.workers.map(({ ref, status }, index) => (
+              <span key={ref}>{index > 0 && ', '}{issue && !ref.startsWith('mbj_') ? <IssueAnchor issueId={issue.id} tab="conversation" agentId={ref} aria-label={`Open the worker ${plain(ref)}`} className="text-primary underline-offset-2 hover:underline">{plain(ref)}</IssueAnchor> : plain(ref)} ({status === 'unknown' ? 'not known now' : status})</span>
+            ))}</Fact>}
+            {chat && <Fact name="Chat"><button type="button" className={BUTTON} aria-label={`Open the chat ${plain(chat.title)}`} onClick={() => goToBots({ bot: item.botId, chat: chat.id })}>{plain(chat.title)}</button></Fact>}
             {item.evidence.length > 0 && <Fact name="Evidence"><OutsideLinks label="Evidence" links={item.evidence.map(plain)} /></Fact>}
             <Fact name="Added">{when(item.createdAt)}, to the items of {item.botName}</Fact>
           </dl>
@@ -347,11 +348,12 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
             <div className="mt-3 flex flex-wrap gap-2">
               {button('Write', () => show('write'))}
               {button('Hand over', () => show('assign'))}
-              {assignee.kind === 'bot' && decision === null && item.state !== 'working' && button('Go on now', () => void onRun(() => moveManagedBotItem(id, { action: 'start', version }), `${assignee.name} goes on with it now.`))}
+              {canGoOn && button('Go on now', () => void onRun(() => moveManagedBotItem(id, { action: 'start', version }), `${assignee.name} goes on with it now.`), notReady !== null)}
               {(isOperator || item.dependencies.length === 0) && button('Mark done', finish)}
               {button('Cancel item', () => void cancel())}
             </div>
           )}
+          {!over && canGoOn && notReady && <p className="mt-1 text-xs text-muted-foreground">{notReady} It can go on after that.</p>}
           {draft && !over && <ItemForm key={draft.kind} draft={draft} item={item} bots={bots} isOperator={isOperator} onRun={onRun} onDraft={onDraft} onClose={() => { onDraft(null); more.current?.focus(); }} />}
           <History item={item} />
         </div>
@@ -360,15 +362,20 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
   );
 }
 
-/** The items, what a person did to one last, and how to do it. */
-function useItems() {
+/** The items, what a person did to one last, and how to do it. `named`: the one the address names, which is open. */
+function useItems(named: string | null = null) {
   const queryClient = useQueryClient();
   const items = useManagedBotItems();
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: 5000, retry: false, networkMode: 'always' });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
-  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft | null>>>({});
+  const [openIds, setOpenIds] = useKept('items/open', NO_IDS);
+  const drafts = useItemDrafts((state) => state.drafts);
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  if (named !== shownFor) {
+    setShownFor(named);
+    if (named !== null) setOpenIds((ids) => [...ids, named]);
+  }
   const headingRef = useRef<HTMLHeadingElement>(null);
   const isBusy = useRef(false);
   const wordsOf = useWordsOf();
@@ -401,12 +408,16 @@ function useItems() {
   return {
     items, notice, wordsOf,
     /** What the list keeps for a row. */
-    kept: (id: string) => ({
-      isOpen: openIds.has(id),
-      onToggle: () => setOpenIds((ids) => new Set(ids.has(id) ? [...ids].filter((other) => other !== id) : [...ids, id])),
-      draft: drafts[id] ?? null,
-      onDraft: (draft: Draft | null) => setDrafts((all) => ({ ...all, [id]: draft })),
-    }),
+    kept: (id: string) => {
+      const draft = drafts[id] ?? null;
+      // A text that is not sent yet is never behind a closed row.
+      const isOpen = openIds.includes(id) || draft !== null;
+      return {
+        isOpen, draft,
+        onToggle: () => setOpenIds((ids) => (isOpen ? ids.filter((other) => other !== id) : [...ids, id])),
+        onDraft: (next: ItemDraft | null) => useItemDrafts.setState((state) => ({ drafts: { ...state.drafts, [id]: next } })),
+      };
+    },
     error, headingRef, setNotice, setError,
     run: ((change, done) => (isBusy.current ? Promise.resolve(false) : run(change, done))) as Run,
     bots: (directory.data?.bots ?? []).filter((bot): bot is ManagedBotEntry => bot.kind === 'managed'),
@@ -432,12 +443,24 @@ function Notices({ items, notice, error }: { items: ReturnType<typeof useManaged
 
 export function BoardManagedBotItems() {
   const queryClient = useQueryClient();
-  const { items, notice, error, headingRef, setNotice, setError, run, bots, isOperator, wordsOf, kept } = useItems();
+  const { item: named } = useBotsAddress();
+  const { items, notice, error, headingRef, setNotice, setError, run, bots, isOperator, wordsOf, kept } = useItems(named);
   const now = useNow();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useKept('items/search', '');
+  const [lookedFor, setLookedFor] = useState(named);
+  if (lookedFor !== named) {
+    setLookedFor(named);
+    setSearch('');
+  }
 
-  // The button that led here is gone with its page.
-  useEffect(() => headingRef.current?.focus(), [headingRef]);
+  // The button that led here is gone with its page. An item the address names takes the keyboard as soon as it is there.
+  const isLoaded = items.data !== undefined;
+  useEffect(() => {
+    const row = named === null ? null : document.querySelector<HTMLElement>(`[data-item="${CSS.escape(named)}"] button[aria-expanded]`);
+    row?.closest('li')?.scrollIntoView?.({ block: 'nearest' });
+    (row ?? headingRef.current)?.focus({ preventScroll: row !== null });
+  }, [headingRef, named, isLoaded]);
+  const isNamedGone = named !== null && isLoaded && !items.data.some(({ id }) => id === named);
 
   const words = search.trim().toLowerCase();
   const shown = (items.data ?? []).filter((item) => searchTextOf(item, isOperator).includes(words));
@@ -460,6 +483,7 @@ export function BoardManagedBotItems() {
       <p className="mt-1 text-sm text-muted-foreground">What your bots promised to do. An item gives a bot no permission.</p>
       <Notices items={items} notice={notice} error={error} />
       {items.isPending && <p className="mt-4 text-sm text-muted-foreground">Loading the items…</p>}
+      {isNamedGone && <p role="status" className="mt-4 text-sm text-foreground">That item is not here any more, or you may not see it.</p>}
       {items.data && items.data.length > 0 && (
         <input type="search" aria-label="Search items" placeholder="Search titles, bots, people, issues and reasons" className={`${formStyles.input} ${touchable} mt-4`} value={search} onChange={(event) => setSearch(event.target.value)} />
       )}
@@ -522,6 +546,21 @@ export function ManagedBotItemsEntry() {
         </p>
         <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'items' })}>Show items</button>
       </div>
+    </section>
+  );
+}
+
+/** One item with all it links to, on the page of its job (PAN-8200). Nothing when this person may only read its summary. */
+export function ManagedBotItemOfId({ itemId }: { itemId: string }) {
+  const { items, notice, error, headingRef, run, bots, isOperator, wordsOf, kept } = useItems(itemId);
+  const now = useNow();
+  const item = items.data?.find((entry): entry is ManagedBotItem => entry.detail === 'full' && entry.id === itemId);
+  if (!item) return null;
+  return (
+    <section aria-labelledby="bot-job-item" className="mt-6">
+      <h2 id="bot-job-item" ref={headingRef} tabIndex={-1} className="text-base font-medium text-foreground">{stateName(item.state, isOperator)}</h2>
+      <Notices items={items} notice={notice} error={error} />
+      <ul aria-label="Item" className="mt-2 rounded-lg border border-border"><ItemRow item={item} bots={bots} isOperator={isOperator} wordsOf={wordsOf} now={now} onRun={run} {...kept(item.id)} /></ul>
     </section>
   );
 }

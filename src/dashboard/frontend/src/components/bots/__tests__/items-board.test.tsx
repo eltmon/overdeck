@@ -11,6 +11,7 @@ import { DialogProvider } from '../../DialogProvider';
 import { MobileNeedsYou } from '../../mobile/MobileNeedsYou';
 import { InboxManagedBotChats } from '../chats-inbox';
 import { BoardManagedBotItems, HandedManagedBotItems } from '../items-board';
+import { useItemDrafts } from '../surfaces-drafts';
 import { UNREACHABLE } from '../managedBotsApi';
 
 const AT = '2026-12-31T12:00:00.000Z';
@@ -82,7 +83,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   bots = bots.map(({ itemsOff: _off, ...entry }) => (pathname.includes(entry.id) && !on ? { ...entry, itemsOff: true } : entry));
   return json({ bot: bots.find((entry) => pathname.includes(entry.id)) });
 }
-const CHAT = { id: 'mbc_1', botId: 'mb_ops', kind: 'side', title: 'March report', projectKey: null, runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, revision: 1 };
+const CHAT = { id: 'mbc_1', botId: 'mb_ops', kind: 'side', title: 'March report', projectKey: null, runtime: RUNTIME, mine: true, closedAt: null, unread: 0, lastMessageAt: AT, adoptedConversation: null, session: null, revision: 1 };
 const MESSAGE = { id: 'mbm_1', seq: 1, from: 'person', author: 'You', mine: true, text: 'Please send it', files: [], status: 'waiting', code: 'quota', attempt: 0, at: AT };
 
 let client: QueryClient;
@@ -96,6 +97,7 @@ const section = (name: string) => screen.findByRole('region', { name });
 const more = async (name: string) => fireEvent.click(await screen.findByRole('button', { name: `Details of ${name}` }));
 
 beforeEach(() => {
+  useItemDrafts.setState({ drafts: {} });
   bots = [bot('mb_ops', 'Ops'), bot('mb_docs', 'Docs')];
   items = []; questions = []; posts = []; waiting = []; mayManage = true; down = false; refusal = null; loseAnswer = false;
   history = [{ seq: 1, version: 1, action: 'create', from: null, to: 'planned', by: 'Ops', text: null, at: AT }];
@@ -160,6 +162,18 @@ describe('board.ac2', () => {
     expect(posts.map(({ path, body }) => [path, body.action, body.version])).toEqual([['/api/managed-bots/items/mbi_1/state', 'cancel', 1]]);
   });
 
+  it('closes the row with “Less”, also while a form is open in it', async () => {
+    items = [item('mbi_1', 'Merge the fix', CONSENT)];
+    show();
+    await more('Merge the fix');
+    fireEvent.click(screen.getByRole('button', { name: /^Write/ }));
+    const toggle = screen.getByRole('button', { name: 'Details of Merge the fix' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: /^Write/ })).toBeNull();
+  });
+
   it('switches off new items for one bot and leaves its items as they are', async () => {
     items = [item('mbi_1', 'Merge the fix', CONSENT)];
     show();
@@ -183,7 +197,7 @@ describe('board.ac2', () => {
     expect(prompt.textContent).not.toContain('example/other#8');
     expect(screen.getByText(/The account is at its usage limit\./)).toBeTruthy();
     fireEvent.click(within(prompt).getByRole('button', { name: 'Look at pull-request.merge and decide' }));
-    expect(window.location.search).toBe('?view=approvals');
+    expect(window.location.search).toBe('?view=approvals&step=mbe_1');
   });
 });
 
@@ -196,7 +210,7 @@ it('tells an approval from a question, and offers no answer to it', async () => 
   expect(within(screen.getByTestId('bot-item')).queryByRole('group')).toBeNull();
   expect(screen.queryByTestId('bot-item-dependencies')).toBeNull();
   fireEvent.click(within(consent).getByRole('button', { name: 'Look at pull-request.merge and decide' }));
-  expect(window.location.search).toBe('?view=approvals');
+  expect(window.location.search).toBe('?view=approvals&step=mbe_1');
 });
 
 it('sends a reply to the bot, keeps a comment here, and hands an item over', async () => {

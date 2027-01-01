@@ -26,8 +26,10 @@
  *   /m/timelapse             → the projects with a codebase timelapse (PAN-6709)
  *   /m/timelapse?project=<key>[&issue=<id>] / ?workspace=<id>[&issue=<id>] → that timelapse, full
  *     screen; `workspace` wins over `project`, and `issue` is the sheet Back returns to
+ *   /m/bots                  → the bots, rooms and folders (PAN-8200)
+ *   /m/bots?<as /bots>       → that page of Bots; `/m/bots?bot=<id>&chat=<id>` is a chat, without the tab bar
  *   anything else            → Home
- * `pipeline`, `browser` and `timelapse` are fixed path segments (no dot, no extension), so D-3 holds.
+ * `pipeline`, `browser`, `timelapse` and `bots` are fixed path segments (no dot, no extension), so D-3 holds.
  *
  * An address only picks a screen. It starts no action, and it cannot pick a machine: the phone app
  * chooses that before it opens an address.
@@ -70,7 +72,7 @@ export function mobileTimelapsePath(target: MobileTimelapseTarget | null, issueI
 }
 
 /** The screens. `home`, `conversations`, `projects` and `tools` are the first screens of the four tabs. */
-export type MobileTab = 'home' | 'needs-you' | 'to-approve' | 'conversations' | 'projects' | 'pipeline' | 'timelapse' | 'tools' | 'browser' | 'usage';
+export type MobileTab = 'home' | 'needs-you' | 'to-approve' | 'conversations' | 'projects' | 'pipeline' | 'timelapse' | 'tools' | 'browser' | 'usage' | 'bots';
 
 export interface MobileRoute {
   tab: MobileTab;
@@ -93,7 +95,11 @@ export interface MobileRoute {
   timelapseTarget?: MobileTimelapseTarget | null;
   /** PAN-6709 D3: the issue sheet a timelapse was opened from; set only on the timelapse tab. */
   timelapseIssueId?: string | null;
+  /** PAN-8200: what follows `/m/bots?`, as on `/bots`; set only on the bots tab, '' for the list. */
+  botsQuery?: string;
 }
+
+export const PHONE_BOTS_PATH = '/m/bots';
 
 const plainRoute = (tab: MobileTab): MobileRoute => ({ tab, subjectId: null, conversationId: null, issueId: null });
 
@@ -109,6 +115,7 @@ const PLAIN_TABS: ReadonlySet<string> = new Set<MobileTab>(['home', 'conversatio
  */
 export function readMobileRoute(search: string, pathname = '/m'): MobileRoute {
   const params = new URLSearchParams(search);
+  if (pathname === PHONE_BOTS_PATH || pathname === `${PHONE_BOTS_PATH}/`) return { ...plainRoute('bots'), botsQuery: params.toString() };
   if (pathname === '/m/timelapse' || pathname === '/m/timelapse/') {
     const workspace = params.get('workspace') || null;
     const project = params.get('project') || null;
@@ -161,6 +168,7 @@ export function mobilePath(route: MobileRoute): string {
   if (route.tab === 'browser' && route.browserSignIn) return mobileSignInPath(route.browserSignIn);
   if (route.tab === 'browser') return mobileBrowserPath(route.browserTabId ?? null, route.browserOwner ?? null);
   if (route.tab === 'timelapse') return mobileTimelapsePath(route.timelapseTarget ?? null, route.timelapseIssueId ?? null);
+  if (route.tab === 'bots') return `${PHONE_BOTS_PATH}${route.botsQuery ? `?${route.botsQuery}` : ''}`;
   const params = new URLSearchParams();
   if (route.conversationId) params.set('conversation', route.conversationId);
   else if (PLAIN_TABS.has(route.tab)) {
@@ -192,7 +200,7 @@ export function tabOfRoute({ tab, browserSignIn }: MobileRoute): PhoneTab {
   if (tab === 'conversations') return 'chats';
   if (tab === 'projects' || tab === 'pipeline' || tab === 'timelapse') return 'projects';
   // PAN-7797: a sign-in belongs to its "Needs you" entry, not to the browser.
-  if (tab === 'tools' || tab === 'usage' || (tab === 'browser' && !browserSignIn)) return 'tools';
+  if (tab === 'tools' || tab === 'usage' || tab === 'bots' || (tab === 'browser' && !browserSignIn)) return 'tools';
   return 'home';
 }
 
@@ -203,6 +211,21 @@ export function describePhonePath(path: string): PhoneAddress {
   return { tab, root: route.tab === TAB_ROOTS[tab] && !route.conversationId && !route.projectKey };
 }
 
+/** PAN-8200: the chat of a bot, without the tab bar, so that its messages keep their room above the keyboard. */
+export function isBotChat({ tab, botsQuery = '' }: MobileRoute): boolean {
+  const params = new URLSearchParams(botsQuery);
+  return tab === 'bots' && params.has('bot') && params.has('chat') && !params.has('view');
+}
+
+/** From a chat to the chats of its bot, from a page of a bot to the bot, and from everything else to the list. */
+function parentOfBots(params: URLSearchParams): string {
+  const bot = params.get('bot');
+  if (!bot || params.get('view') === 'home') return PHONE_BOTS_PATH;
+  const host = params.get('host');
+  const isChat = params.has('chat') && !params.has('view');
+  return `${PHONE_BOTS_PATH}?${new URLSearchParams({ bot, ...(host ? { host } : {}), ...(isChat ? {} : { view: 'home' }) }).toString()}`;
+}
+
 /** Where Back leads from a screen that a link opened with nothing before it. */
 export function parentPath(route: MobileRoute): string {
   if (route.conversationId) return tabRootPath('chats');
@@ -210,6 +233,7 @@ export function parentPath(route: MobileRoute): string {
   if (route.browserTabId || route.browserOwner) return mobileBrowserPath(null);
   // PAN-6709 D14: the issue sheet that the timelapse was opened from, else the list of projects.
   if (route.timelapseTarget) return route.timelapseIssueId ? phoneIssueSheetPath(route.timelapseIssueId) : mobileTimelapsePath(null);
+  if (route.botsQuery) return parentOfBots(new URLSearchParams(route.botsQuery));
   if (route.issueId || route.tab === 'timelapse') return mobilePath(plainRoute('pipeline'));
   return tabRootPath(tabOfRoute(route));
 }

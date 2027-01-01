@@ -1194,25 +1194,36 @@ To go back, `npx wrangler rollback`: the older Worker counts files, and the thre
 
 Short text files in Google Chat need only `pan reload` and no new Worker. Other files there have [their own list](#files-as-download-links-rollout-pan-8329). The rest of this list is about Slack.
 
-The Worker with PAN-8250 asks Slack for `files:write`. The published privacy policy does not say that yet. **A merge is not the operator's yes to a deploy.** After the merge, every deploy of this Worker from `main` ships it, also one for another ticket. So until step 1 is done nobody deploys it from `main`. The Flywheel, or the conversation that merges, does this in order:
+The Worker with PAN-8250 asks Slack for `files:write`. The published privacy policy says since 0.104.1 that the bot has that right (P164 and P165). **A merge is not the operator's yes to a deploy.** After the merge, every deploy of this Worker from `main` ships it, also one for another ticket. So nobody deploys it from `main` before step 5 of [the list of the release after 0.104.1](#release-after-01041-page-and-worker-together-pan-8402). The Flywheel, or the conversation that merges, does this in order:
 
-1. **The operator's yes** to the deploy at an exact commit. The privacy words (P164 and P165) are approved since 2026-12-31 and go online with the release that has the feature. Then set the date at the top of `docs/legal/privacy.md` to the day of publication, and publish the page as [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md) says.
+1. **The operator's yes and the order** stand in [the list of the release after 0.104.1](#release-after-01041-page-and-worker-together-pan-8402).
 2. **Slack app setting.** `files:write` stands in the bot scopes of the app `A0D0HGG72BD` since 2026-12-31. It comes before the Worker: when the Worker asks for a scope that the app does not have, every new install fails.
-3. **Deploy this Worker** (`npx wrangler deploy`), then `pan reload`. It needs no new secret.
+3. **Deploy this Worker** when that list says so, then `pan reload`. It needs no new secret.
 4. **Live check** in a Slack test channel, at the first installation ([PAN-7675](https://github.com/eltmon/overdeck/issues/7675)): a patch and a picture through To approve, and a `.env` that the card refuses. In Google Chat the first real patch is the check: the person who gets it compares it with the file, tabs and spaces at the end of a line included.
 
 To go back, `npx wrangler rollback`. The scope can stay in the Slack app.
 
 ### Files as download links: rollout (PAN-8329)
 
-The live Worker is from 2026-12-30 and does not have PAN-8250, so this deploy ships that too. **A merge is not the operator's yes to a deploy.** The privacy words are approved since 2026-12-31 (answer `od-d03e0447`), and the deploy is not. The Flywheel, or the conversation that merges, does this in order:
+The live Worker is from 2026-12-30 and does not have PAN-8250, so this deploy ships that too. **A merge is not the operator's yes to a deploy.** The privacy words are approved since 2026-12-31 (answer `od-d03e0447`), and the deploy since 2027-01-01 (answer `od-df1e02d4`). The Flywheel, or the conversation that merges, does this in order:
 
-1. **What the [list of PAN-8250](#files-with-an-answer-rollout-pan-8250) asks for:** P164 and P165 go online with the release, and the Slack app has `files:write`. Then the operator's yes to the deploy at an exact commit. Show them `git log` of `services/connect` and `packages/contracts` since the live version.
-2. **Publish the privacy page** together with the release, as [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md) says: P154, P158, P161 and P168 to P170. Set the date at its top to that day.
-3. **Deploy this Worker** (`npx wrangler deploy`), which also creates files.overdeck.ai. It needs no new secret and no migration. `https://files.overdeck.ai/f/a/b` must show "This link has ended", and `https://connect.overdeck.ai/f/a/b` must answer 404 as JSON. Then `pan reload`.
+1. **What the [list of PAN-8250](#files-with-an-answer-rollout-pan-8250) asks for:** the Slack app has `files:write`. The operator's yes and the order stand in [the list of the release after 0.104.1](#release-after-01041-page-and-worker-together-pan-8402).
+2. **The privacy page** goes online as that list says. It has P154, P158, P161 and P168 to P170.
+3. **Deploy this Worker** when that list says so. The deploy also creates files.overdeck.ai and needs no new secret. `https://files.overdeck.ai/f/a/b` must show "This link has ended", and `https://connect.overdeck.ai/f/a/b` must answer 404 as JSON. Then `pan reload`.
 4. **Live check** in a test space only: a picture, a PDF, an archive and a text file above 25 KB, on a computer and on a phone, one of them in a browser without any sign-in. A `.env` stays refused. When a browser does not start the download by itself, the Download link on the page is enough. If a conversation says that Google Chat refused files in this place, the machine still remembers a trial from before PAN-8329; that ends 7 days after the trial.
 
 To go back, `npx wrangler rollback`. Cloudflare says that it "applies to your Worker's routes and domains". Check that files.overdeck.ai does not answer any more. If it does, remove that domain from the Worker in the Cloudflare dashboard, because the older Worker would serve its own paths there. The older Worker answers no upload, and the card says so. It has no alarm for stored files, so they stay encrypted, and out of reach, until a newer Worker runs again.
+
+### Release after 0.104.1: page and Worker together (PAN-8402)
+
+On 2027-01-01 the operator chose "Words and deploy" (answer `od-df1e02d4`, [PAN-8402](https://github.com/eltmon/overdeck/issues/8402)): the words of the privacy page, and on the day of the release the missing account migrations and then this Worker from commit `8aa501a87861f53643233d2533f44f6eca7d3b8d`. That deploy carries PAN-8329, PAN-8250, PAN-7695 and the connect part of PAN-8156. It is no yes to a deploy of `overdeck-account`, to billing, or to another commit. **Until step 5 nobody deploys this Worker from `main`.** The Flywheel, or the conversation that releases, does this in order:
+
+1. **The release is ready.** PAN-8316 and PAN-8321 are both in it, and the operator did one real Google sign-in on Windows.
+2. **The Worker code is the approved one.** `git diff --stat 8aa501a87861f53643233d2533f44f6eca7d3b8d..<release commit> -- services/connect packages/contracts` prints nothing. Otherwise ask the operator again. Since PAN-8316, merged on 2027-01-01, it prints files of `packages/contracts` (`index.ts`, `start-account.ts`, `start-wait.ts`, `telemetry.ts`). `services/connect` imports none of them; say that in the question. PAN-7696, also merged that day, changed `services/connect` and the words of P44, P57 and P156, which the operator has not approved. Ask for both in one question: yes to those words and a newer commit of this Worker, or the approved commit and the old words of the three blocks on the page.
+3. **Every later merge has an answer.** Each merge after the ones in "What changed since 0.104.1" of [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md), up to the release commit, gets a row by the rule in "How to change a text". A "yes" without approved words stops the release.
+4. **The date.** P1 of `docs/legal/privacy.md` has the day of the release, on `main` and in the draft pull request in `eltmon/overdeck-landing`.
+5. **The migrations, then this Worker.** Record the read-only preflight of [Deploy](#deploy). In `services/account` run `npx wrangler d1 migrations apply overdeck-account --remote`; on 2027-01-01 only `0017_billing_end_and_health.sql` was missing. Do not deploy `overdeck-account`, and billing stays off. Then run `npx wrangler deploy` in `services/connect` of a checkout at the approved commit, with `--message` naming the issue and that commit.
+6. **The release, then the page.** After the release, merge the pull request in `eltmon/overdeck-landing`. `node scripts/render-legal.mjs --check https://overdeck.ai/privacy docs/legal/privacy.md` must print `ok`. Then do the checks of the two lists above.
 
 ### Quoted messages: rollout (PAN-8023)
 

@@ -253,6 +253,51 @@ For an app through Composio, you then allow each tool again.
 [Accounts and apps of a managed bot](/configuration/mcp#accounts-and-apps-of-a-managed-bot) has the whole table of accesses, a longer example, and what
 to do when something does not work.
 
+### Organize your bots and find their work
+
+A list of your bots, rooms and folders stands beside every page of **Bots**. On a narrow screen it is behind the button **Bots, rooms and folders**.
+
+**Before you start:** you have at least one bot, and you open Overdeck in a browser on this machine or on a
+[paired device](/configuration/remote-access). Only you, the operator, have this list. It gives nobody access to a bot.
+
+For example, you have a bot for releases and one for the website, and you want them together:
+
+1. Click **Add**, then **New folder**. Type `Website` and press Enter.
+2. Drag both bots into the folder. Without a mouse, open **Actions for** the bot and choose the folder, or press **Alt** and the arrow
+   keys on a row to move it up or down.
+3. Fold the folder. It still shows a number when one of its bots waits for you. Each decision counts once. Click the number to see them, and click one
+   to open exactly that step or question. Nothing is decided in the list.
+4. Type `login` under **Search bots and jobs**. The search also goes through folded folders. Click the job to open it.
+
+**Actions for** a row also pins it to the top, gives it another icon and copies a link to it. The arrangement is the same on all of your screens and after a restart.
+**Delete the folder** removes only the folder. Its bots stay, with their chats and history.
+
+Click a bot to open its page:
+
+| Tab | What it has |
+| --- | --- |
+| **Home** | What needs you, **Start something** without a project, open work, the cost, and its profile and state |
+| **Chats** | Your chats with it |
+| **Work** | Each job with its chat, workers, pull requests and evidence, and what waits for you |
+| **Activity** | The record of requests, steps and decisions, and the commands of each session, to read |
+| **Automations**, **Connections**, **Memory**, **Access**, **Usage** | Its rules, accounts, notes and tools, the people who may ask it, and its budget |
+
+Under **Home** → **How it works with you** you choose three defaults, for all bots or for this one: whether a message waits while the bot works, whether work you
+send gets an item, and whether workers may be asked for. A default never gives a permission. A start of workers still waits for your yes.
+
+**Who may approve:** only you. A person who may ask a bot, who has a job or an item, or who wrote a rule approves nothing with that.
+
+| You see | What to do |
+| --- | --- |
+| `You may not do this. Ask the person who runs this Overdeck.` (`not-allowed`) | Somebody else, or a bot, tried to read or change the arrangement. Nothing was changed. Sign in as the operator. |
+| `This bot is not here` | The link names a bot that is gone, or that you may not see. Choose a bot in the list. |
+| `That job is not here any more, or you may not see it.` | Open **Work** of the bot, or search for the job. |
+| `This list may be old.` above the rows | Overdeck does not answer. Start it with `pan up`. The list and your drafts stay, and nothing is sent by itself. |
+| `This was not saved.` | The row is back in its old place. Move it again. When another screen was faster, Overdeck makes your change again on the newer arrangement. |
+
+To undo it, delete the folders and unpin the rows. To stop a bot, see [Stop it and bring it back](#stop-it-and-bring-it-back). On a phone, see
+[Your bots on the phone](/configuration/phone#your-bots-on-the-phone).
+
 ### Keep track of what it promised
 
 A bot writes down what it promised to do and has not done yet. Each promise is an *item*. Click **Show items** on the Bots
@@ -455,6 +500,8 @@ or its sign-in.
 | `this computer is not linked` (`host-not-linked`) | Link the computer again. Until then you can pause or archive the bot, not edit, resume or restore it. |
 | `more than one bot has this name` (`ambiguous-bot`) | Use one of the ids the message lists. |
 | `You may not do this. Ask the person who runs this Overdeck.` (`not-allowed`) | The owner lets the person ask on the Bots page. Then ask again. |
+| `… was decided before, here or on another device.` | The step was already settled, for example on your phone. Your click changed nothing, and the page says what became of it. |
+| `No answer came, and … still waits.` | The connection broke before Overdeck decided. Decide again. |
 | `This list may be old` or `These requests may be old` | Overdeck does not answer. The page tries again by itself; do not decide from an old list. |
 | A message to the bot waits or fails | See [When something goes wrong](/features/conversations#when-something-goes-wrong) in Conversations. |
 | `The source or the bot has changed since you looked` (`stale-version`) | Nothing was saved. Click **Show it as it is now** and decide again. |

@@ -89,6 +89,8 @@ export interface ManagedBotChatView {
   readonly lastMessageAt: string | null
   /** An older conversation of the owner that this chat goes on with. Only the owner sees its name. */
   readonly adoptedConversation: string | null
+  /** The Overdeck conversation that works on the chat now, for the operator only. Null before the first message, and for a bot on a linked computer. */
+  readonly session: string | null
   readonly revision: number
 }
 
