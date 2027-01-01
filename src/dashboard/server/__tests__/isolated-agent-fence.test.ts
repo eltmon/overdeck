@@ -484,6 +484,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up': 'handler',
   // PAN-6264: a machine-wide pause is operator-wide state, fenced the same as /api/ui/open.
   'POST /api/notifications/pause': 'fenced',
+  // PAN-8315: what every page of this Overdeck shows is the operator's choice.
+  'PUT /api/home-view': 'fenced',
   // PAN-6047: the machine door that stops a dev server; machine credentials only, fenced here too.
   'POST /api/machines/dev-servers/stop': 'fenced',
   // PAN-6363 D-4: a bot task is an outbound data channel, so an isolated token cannot send one.

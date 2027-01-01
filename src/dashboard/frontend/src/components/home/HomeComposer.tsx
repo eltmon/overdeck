@@ -10,6 +10,7 @@
  * PAN-6168/PAN-7607: the toolbar is one row from 570 px of card width; Send
  * mode and Thinking switch to compact labels as the card narrows, then the
  * model label truncates.
+ * PAN-8315: with `plain` it is the one box of the first screen: only text and Send, no project and the default model.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -35,6 +36,7 @@ import { clearDraft, loadDraft, saveDraft } from '../../lib/composerDraft';
 import { writePendingComposerCommand } from '../../lib/pendingComposerCommand';
 import { rememberFirstMessage } from '../../lib/firstMessage';
 import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, type HomeRouteId } from './homeComposerIntents';
+import { SIMPLE_PRIMARY_BUTTON } from './simple/simpleButtons';
 import { useTypeToFocus } from './useTypeToFocus';
 import { useHomeComposerSeed } from './homeComposerSeed';
 import { HomeComposerProjectChip } from './HomeComposerProjectChip';
@@ -43,7 +45,7 @@ import { writePendingTerminal } from './pendingTerminal';
 import { ModelPicker, MODEL_EFFORT_SUPPORT, type Harness } from '../chat/ModelPicker';
 import { EffortPicker, loadStoredEffort, type EffortLevel } from '../chat/EffortPicker';
 import { pickerEffortLevels } from '../shared/ModelPicker';
-import { ensureDefaultConversationModel, getDefaultConversationModel } from '../chat/defaultConversationModel';
+import { ensureDefaultConversationModel, getDefaultConversationModel, readDefaultConversationModel } from '../chat/defaultConversationModel';
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { NO_PROJECT_KEY } from '../CommandDeck/projectsData';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -52,6 +54,9 @@ import { RetiredDraftNotice } from '../chat/RetiredDraftNotice';
 
 /** The prompt editor's draft key on Home: its draft lives in `conv-draft:home-composer`. */
 const HOME_DRAFT_KEY = 'home-composer';
+
+const PLAIN_NO_MODEL = 'Overdeck is still starting. Try again soon.';
+const PLAIN_FAILED = 'Overdeck could not take your message. It is still in the box. Try again.';
 
 const TALK_PROJECT_STORAGE_KEY = 'overdeck:talk-project';
 
@@ -94,9 +99,11 @@ function isOtherInputFocused(): boolean {
   return active instanceof HTMLElement && active.isContentEditable;
 }
 
-export function HomeComposer({ shownProject }: {
+export function HomeComposer({ shownProject, plain }: {
   /** PAN-8034: the one project that Home shows. The box starts there until the person picks another project in it. */
   shownProject?: string;
+  /** PAN-8315: the box of the first screen. `label` names it; `onText` returns true when it took the text, which is then not sent. */
+  plain?: { label: string; onText?: (text: string) => boolean };
 }) {
   const editorRef = useRef<LexicalEditor | null>(null);
   // PAN-6034: the draft's attachment slice; a fresh id after each successful send.
@@ -109,7 +116,8 @@ export function HomeComposer({ shownProject }: {
   // PAN-6034 FR-9: skills picked from a menu in this draft.
   const [picked, setPicked] = useState<string[]>([]);
   const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
-  const [autoFocus] = useState(() => !isOtherInputFocused());
+  // On a phone the keyboard would cover the first screen.
+  const [autoFocus] = useState(() => !isOtherInputFocused() && (!plain || window.matchMedia('(pointer: fine)').matches));
   const [model, setModel] = useState(getDefaultConversationModel);
   const [modelsRead, setModelsRead] = useState(false);
   const [harness, setHarness] = useState<Harness>();
@@ -132,7 +140,7 @@ export function HomeComposer({ shownProject }: {
   const [pick, setPick] = useState<{ key?: string; shown?: string } | null>(null);
   const picking = pick !== null && pick.shown === shownProject;
   const followsHome = !picking && projects.some((p) => p.key === shownProject);
-  const projectKey = picking ? pick.key : followsHome ? shownProject : initialProjectKey(projects);
+  const projectKey = plain ? undefined : picking ? pick.key : followsHome ? shownProject : initialProjectKey(projects);
   const selectedProject = projectKey ? projects.find((p) => p.key === projectKey) : undefined;
   const selectedProjectLabel = projectKey ? (selectedProject?.name ?? projectKey) : undefined;
 
@@ -177,6 +185,7 @@ export function HomeComposer({ shownProject }: {
           model,
           ...params.body,
           ...(projectKey ? { projectKey } : {}),
+          ...(plain ? { homeView: 'simple' } : {}),
           ...(effortLevels?.length !== 0 ? { effort } : {}),
         }),
       });
@@ -190,7 +199,7 @@ export function HomeComposer({ shownProject }: {
     },
     onSuccess: (conv, params) => {
       // Home showed this project; nobody picked it for the next message.
-      if (!followsHome) rememberProjectChoice(projectKey);
+      if (!followsHome && !plain) rememberProjectChoice(projectKey);
       // FR-2: a /pan command waits in the new conversation's composer and runs once its session is alive.
       if (params.command !== undefined) {
         saveDraft(conv.name, params.command);
@@ -302,17 +311,30 @@ export function HomeComposer({ shownProject }: {
       openTerminal(plan.text);
       return;
     }
-    if (!model) return;
+    if (!model) {
+      if (!plain) return;
+      setPlanError(PLAIN_NO_MODEL);
+      // No picker is here, so the next Send needs the model that the server names by then.
+      setModel(await readDefaultConversationModel());
+      return;
+    }
     spawn.mutate({
       body: plan.body,
       ...(plan.then === 'handoff-command' ? { command: plan.command } : {}),
       ...(plan.then === 'schedule' ? { scheduleText: plan.scheduleText } : {}),
     });
   };
-  const send = (id: HomeRouteId) => void sendText(id, text);
+  const send = (id: HomeRouteId) => {
+    if (plain?.onText && !busy && pendingAttachments.length === 0 && plain.onText(text)) {
+      setPlanError(null);
+      clearComposer();
+      return;
+    }
+    void sendText(id, text);
+  };
 
   useTypeToFocus((char) => {
-    if (char === ']') return false; // Leave the activity feed shortcut to the app registry.
+    if (char === ']' && !plain) return false; // Leave the activity feed shortcut to the app registry.
     if (waitingForUploads) return true; // The message box is locked: drop the key, as the editor does.
     const editor = editorRef.current;
     if (!editor) return false;
@@ -345,6 +367,44 @@ export function HomeComposer({ shownProject }: {
     editor.focus();
     useHomeComposerSeed.getState().clear();
   }, [seed, attachmentKey]);
+
+  if (plain) {
+    const trouble = spawn.error ? PLAIN_FAILED : planError;
+    return (
+      <div>
+        <ComposerBody
+          body={body}
+          className={styles.homeComposerPlain}
+          testId="home-composer-card"
+          attachInputTestId="home-composer-attach-input"
+          canSendWithout={!nothingToSend}
+          onSendWithout={() => send('conversation')}
+          voice={{ onSendDirect: (voiceText) => void sendText('conversation', voiceText) }}
+          editorFrame={{ className: styles.homeComposerPlainEditor }}
+          editor={{
+            conversationName: HOME_DRAFT_KEY,
+            slashCommandsEnabled: false,
+            fileRootId: null,
+            placeholder: 'Say it in your own words',
+            aria: { label: plain.label },
+            disabled: busy,
+            locked: waitingForUploads,
+            onCommandKeyDown: () => send('conversation'),
+            editorRef,
+            onChange: setText,
+            contentEditableTestId: 'home-composer-input',
+          }}
+          toolbar={(
+            // Never greyed out while the box is empty: a click then shows where to write.
+            <button type="button" className={SIMPLE_PRIMARY_BUTTON} disabled={busy} onClick={() => (nothingToSend ? editorRef.current?.focus() : send('conversation'))}>
+              Send
+            </button>
+          )}
+        />
+        {trouble && <p role="alert" className="mt-2 text-sm text-destructive">{trouble}</p>}
+      </div>
+    );
+  }
 
   return (
     <div>

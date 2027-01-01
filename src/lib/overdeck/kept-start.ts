@@ -20,6 +20,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
+import { markBeganInSimpleView } from './home-view.js';
 import { getOverdeckDatabase } from './infra.js';
 import {
   createConversation,
@@ -63,11 +64,12 @@ function moveAwaitingStart(name: string, from: string, to: string | null): boole
   return Number(result.changes) > 0;
 }
 
-/** Stores a new conversation and its first message together. An empty text stores no message. */
-export function createKeptConversation(opts: CreateConversationOptions, text: string): LegacyConversation {
+/** Stores a new conversation, its first message and where it began (PAN-8315) together. An empty text stores no message. */
+export function createKeptConversation(opts: CreateConversationOptions, text: string, beganInSimpleView = false): LegacyConversation {
   return inTransaction(() => {
     createConversation(opts);
     getOverdeckDatabase().prepare('UPDATE conversations SET awaiting_start = ? WHERE name = ?').run(WAITING, opts.name);
+    if (beganInSimpleView) markBeganInSimpleView(opts.name);
     if (text) insertFirstStartMessage(opts.name, text, Date.now());
     return getConversationByName(opts.name)!;
   });

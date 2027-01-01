@@ -54,6 +54,11 @@ export interface IsolatedDashboardOptions {
   home?: string;
   /** Extra environment, merged last (PAN-4437: a fake `HOME`, a stub on `PATH`). */
   env?: Record<string, string>;
+  /**
+   * PAN-8315: leave the choice between the first screen and everything to the server, whose empty
+   * home then shows the first screen. By default the fixture chooses everything.
+   */
+  simpleView?: boolean;
 }
 
 // ESM: no __dirname here.
@@ -156,6 +161,20 @@ class FixtureBootError extends Error {
   }
 }
 
+/** A fresh home shows only the first screen (PAN-8315); every other journey needs the full page. */
+async function showEverything(baseUrl: string, home: string): Promise<void> {
+  const response = await fetch(`${baseUrl}/api/home-view`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(),
+      origin: baseUrl,
+    },
+    body: JSON.stringify({ view: 'everything' }),
+  });
+  if (!response.ok) throw new Error(`Fixture dashboard refused the full view: HTTP ${response.status}`);
+}
+
 /** Boot one child on `port`, failing with a `FixtureBootError` (home kept) on any boot problem. */
 async function bootOnce(
   home: string,
@@ -233,16 +252,26 @@ export async function startIsolatedDashboard(opts: IsolatedDashboardOptions = {}
   ownTestHome(home);
   const explicitPort = opts.port !== undefined;
   const firstPort = opts.port ?? (await pickPort());
+  const boot = async (port: number): Promise<IsolatedDashboard> => {
+    const dashboard = await bootOnce(home, port, opts.env);
+    try {
+      if (!opts.simpleView) await showEverything(dashboard.baseUrl, home);
+    } catch (err) {
+      await dashboard.stop({ keepHome: true });
+      throw err;
+    }
+    return dashboard;
+  };
   try {
     try {
-      return await bootOnce(home, firstPort, opts.env);
+      return await boot(firstPort);
     } catch (err) {
       // A fresh port only when we chose the first one: an explicit port is a
       // restart the open page depends on (pan-4279-degraded-mode.spec.ts).
       const lostPort =
         err instanceof FixtureBootError && err.exited && isAddressInUseOutput(err.output);
       if (explicitPort || !lostPort) throw err;
-      return await bootOnce(home, await pickPort({ exclude: [firstPort] }), opts.env);
+      return await boot(await pickPort({ exclude: [firstPort] }));
     }
   } catch (err) {
     if (err instanceof FixtureBootError) {

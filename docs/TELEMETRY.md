@@ -570,6 +570,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/github/pull-requests/:owner/:repo/:number/wait`
 - `/api/github/pull-requests/by-issue/:issueId`
 - `/api/harness-auto-update`
+- `/api/home-view`
 - `/api/hooks/permission-event`
 - `/api/hooks/turn-complete`
 - `/api/hooks/user-prompt-submit`
@@ -883,6 +884,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `godview`
 - `harness-auto-update`
 - `health`
+- `home-view`
 - `hooks`
 - `internal`
 - `issue-homes`

@@ -77,6 +77,7 @@ export function LeftColumnFooter({ activeTab, onTabChange, onOpenUpdater, onOpen
         onOpenAppearance={() => { requestSettingsSection('appearance'); onTabChange('settings'); }}
         onOpenUpdater={onOpenUpdater}
         onOpenShortcuts={onOpenShortcuts}
+        onOpenHome={() => onTabChange('home')}
       />
     </nav>
   );
