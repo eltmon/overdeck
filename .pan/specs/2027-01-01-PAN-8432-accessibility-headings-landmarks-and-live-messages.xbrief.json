@@ -4,17 +4,17 @@
     "created": "2027-01-01T21:06:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8432: Accessibility: headings, landmarks and live messages",
-    "updated": "2027-01-01T21:06:28.569Z"
+    "updated": "2027-01-01T21:07:29.672Z"
   },
   "plan": {
     "id": "pan-8432",
     "title": "Accessibility: headings, landmarks and live messages",
-    "status": "proposed",
+    "status": "running",
     "uid": "8fa1ba57-2541-4ebc-9176-4d1b40af7f6c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T21:06:26Z",
-    "updated": "2027-01-01T21:06:28.569Z",
+    "updated": "2027-01-01T21:07:29.672Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8432",
@@ -799,5 +799,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
