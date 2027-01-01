@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8413",
   "created": "2027-01-01T15:12:33.394Z",
-  "updated": "2027-01-01T15:19:24.093Z",
+  "updated": "2027-01-01T15:19:25.156Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "cloud-refusal.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "plugin-pins": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:19:25.156Z"
     }
   }
 }
