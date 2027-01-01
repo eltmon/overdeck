@@ -215,20 +215,35 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
    Codex's reviewer model is asked.
 7. Codex asks a question, the dashboard shows it, and the answer given there
    arrives.
-8. A newer sign-in in the copy of the conversation arrives in `~/.codex/auth.json`
+8. `notify` in the `config.toml` of the conversation names the hook file in the folder of
+   this user, and Codex did not complain about the file. With a file that it cannot
+   read, Codex 0.180.0 goes on with its own defaults and writes only one line about
+   it, so Overdeck parses the file before it writes it (PAN-8476).
+9. A newer sign-in in the copy of the conversation arrives in `~/.codex/auth.json`
    within 5 s.
-9. Stop leaves no `codex.exe`. Resume continues the same thread with all earlier
+10. Stop leaves no `codex.exe`. Resume continues the same thread with all earlier
    answers, and a third message is answered once.
-10. No tool opened a window, CLIProxy is not on the disk, and the registry is as
-    before. Herdr and Codex live on after the app ends.
+11. No tool opened a window, CLIProxy is not on the disk, and the registry is as
+    before.
+12. The program that hosts Codex is taken away for one start. The card says that a part
+    of Overdeck is missing, and after the repair **Try again** brings the answer. No
+    clean-up asked for `ps`, which Windows does not have.
+13. Herdr and Codex live on after the app ends.
 
 [Run 53188478351](https://github.com/eltmon/overdeck/actions/runs/53188478351) of
-2027-01-01 passed all of this with `codex.exe` 0.180.0. Earlier runs found two faults:
+2027-01-01 passed all of this except steps 8 and 12 with `codex.exe` 0.180.0. Earlier runs found two faults:
 the packed app lacked the program that hosts Codex, and the sandbox refused the first
 file in the user's whole profile.
 
-No run proves that OpenAI accepts a sign-in from this window, or that a real model
-asks with this tool.
+**With a real account.** On 2027-01-01 the app built from commit `226d9f78604` ran on a
+Windows 11 computer in daily use that was signed in to a real ChatGPT account (PAN-8476).
+A conversation with `gpt-6.2-sol` started without a project and answered after 12 s. After
+Stop and Resume it still knew the earlier exchange, and it ran a PowerShell command in the
+sandbox. Nobody had to sign in again. Versions 0.103.0 and 0.104.1 as released cannot
+start Codex on Windows.
+
+Nothing proves yet that the sign-in from this window works with OpenAI, or that a real
+model asks with this tool.
 
 What is different from macOS and Linux:
 
@@ -374,7 +389,8 @@ These parts have an issue:
 | [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |
 
 No job signs in to a real account, so the way from the login page back to Claude
-Code, Codex or Antigravity is not proved.
+Code, Codex or Antigravity is not proved. Codex with an existing sign-in is tried by
+hand, see above.
 
 An agent for an issue that runs Codex still starts CLIProxy, and is not tried on
 Windows. The plan usage of a ChatGPT account may stay empty there, because the
