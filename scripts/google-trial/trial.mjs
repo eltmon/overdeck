@@ -137,6 +137,7 @@ function agyProcesses() {
 
 /** The programs that show a terminal on the screen now, as `<process id> <name> <title>`. */
 function terminalWindows() {
+  if (LINUX) return []; // The container has no screen, and no `ps`.
   if (!WINDOWS) return spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' }).stdout.split('\n').map((line) => line.trim()).filter((line) => /\/(Terminal|iTerm2?)$/.test(line));
   const { status, stdout, stderr } = spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { "$($_.Id) $($_.ProcessName) $($_.MainWindowTitle)" }'], { encoding: 'utf8', windowsHide: true });
   if (status !== 0) throw new Error(`PowerShell could not look at the windows: ${stderr}`);
