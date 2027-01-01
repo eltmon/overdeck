@@ -115,7 +115,7 @@ export interface BotsFlowState {
   startConnect: (
     platform: BotPlatform,
     facts: MachineFacts,
-    environment?: { label?: string; serverVersion?: string } | null,
+    environment?: { label?: string; serverVersion?: string; npmVersion?: string } | null,
     deps?: BotsFlowDeps,
   ) => Promise<void>;
   turnOnAndConnect: (platform: BotPlatform, facts: MachineFacts, deps?: BotsFlowDeps) => Promise<void>;
