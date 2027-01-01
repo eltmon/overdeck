@@ -73,6 +73,23 @@ describe('docs/legal', () => {
     expect(missing).toEqual([]);
   });
 
+  it('every change since the last release has an answer', () => {
+    const section = evidence.split('\n## What changed since ')[1]?.split('\n## ')[0] ?? '';
+    const rows = section.split('\n').filter((line) => line.startsWith('| ')).slice(2).map(cells);
+    expect(rows.length).toBeGreaterThan(0);
+    const known = new Set(parseLegal(privacy).map((block) => block.id));
+    const wrong = rows.flatMap(([change, answer, blocks, proof]) => {
+      const paths = [...(proof ?? '').matchAll(/`([\w.-]+(?:\/[\w.-]+)+\/?)`/g)].map(([, path]) => path!);
+      return [
+        ...(/^(yes|no)\b/.test(answer ?? '') ? [] : [`${change}: neither yes nor no`]),
+        ...[...(blocks ?? '').matchAll(/\bP\d+\b/g)].filter(([id]) => !known.has(id)).map(([id]) => `${change}: unknown block ${id}`),
+        ...(paths.length > 0 ? [] : [`${change}: no proof path`]),
+        ...paths.filter((path) => !existsSync(join(root, path))).map((path) => `${change}: ${path} does not exist`),
+      ];
+    });
+    expect(wrong).toEqual([]);
+  });
+
   it('every stored table has a proof row', () => {
     const migrations = readdirSync(join(root, 'services/account/migrations')).filter((name) => name.endsWith('.sql')).map((name) => read(`services/account/migrations/${name}`));
     const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA, ...GOOGLE_CHAT_SCHEMA, GOOGLE_CHAT_ROUTE_SCHEMA, ...SHARED_FILE_SCHEMA, ...VAULT_SCHEMA].join('\n');

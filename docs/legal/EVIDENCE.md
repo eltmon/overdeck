@@ -22,6 +22,8 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 4. Run `node scripts/render-legal.mjs docs/legal/privacy.md` and put the output into `site/privacy/index.html` of `eltmon/overdeck-landing` (terms: `site/terms/index.html`).
 5. After the deploy, `node scripts/render-legal.mjs --check https://overdeck.ai/privacy docs/legal/privacy.md` must print `ok`.
 
+For a release, give every merge since the last one a row in a table "What changed since <version>", if it touches `src`, `services`, `packages`, `apps` or `scripts`. The answer is **yes** when a company, a person or a computer receives something that no block names, when somebody new can read it, or when a sentence of the policy is not true any more; else **no**.
+
 ## Privacy policy
 
 | Id | Kind | Where it is proved | What a removal does |
@@ -296,6 +298,33 @@ Every table of the hosted services and the blocks that describe it. A new table 
 | `vault_objects` | Vault Durable Object, `services/vault/src/schema.ts`; the bodies in the R2 bucket `overdeck-vault` | None yet: the vault is not open. The words are in #8162. |
 | `vault_uploads` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
 | `vault_machines` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+
+## What changed since 0.104.1
+
+Each change of `v0.104.1..8aa501a8786`, and whether the page needs words for it (PAN-8402). No later merge on `main` up to 2027-01-01 touched `src`, `services`, `packages`, `apps` or `scripts`. A block that `privacy.md` does not have yet is written as `#171`, without the P.
+
+| Change | New words? | Blocks | Proof |
+| --- | --- | --- | --- |
+| PAN-8195 Telegram, Discord | yes | #171, #172, #174, #175, #186, P8, P9, P164, P167 | `src/dashboard/server/services/managed-bots/messengers-telegram-api.ts` `readTelegramUpdate`, `src/dashboard/server/services/managed-bots/messengers-discord-gateway.ts` `INTENTS`, `src/dashboard/server/services/managed-bots/messengers-setup.ts` `disconnect` |
+| PAN-8196, PAN-8405 Feishu, Lark, Messages | yes | #171, #172, #173, #174, #175, #186, P8, P9, P164, P167 | `src/dashboard/server/services/managed-bots/localchat-lark-api.ts`, `src/dashboard/server/services/managed-bots/localchat-messages.ts`, `src/dashboard/server/services/managed-bots/localchat-messages-db.ts`; the review point (words kept when somebody disconnects during a send) is solved: `src/dashboard/server/services/approval-gate.ts` `forgetAccount`, `src/lib/overdeck/foreign-message-records.ts` `purgeForeignMessage` |
+| PAN-8197 Google, Composio, MCP tools | yes | #176, #177, #178, #179, #180, #181, #187, P8, P9 | `src/dashboard/server/services/managed-bots/apps-google.ts`, `src/dashboard/server/services/managed-bots/apps-composio.ts`, `src/lib/mcp/host-servers.ts`; events of Composio arrive at the public address of the computer: `src/dashboard/server/services/managed-bots/apps-grants.ts` `composioEvents` |
+| PAN-8198 People and rooms | yes | #182, #183, #184, #185, #188, P8 | `src/dashboard/server/services/managed-bots/rooms-posts.ts`, `src/dashboard/server/services/managed-bots/rooms-handoff.ts`; between computers the channel is encrypted, so the relay reads nothing (P28): `src/lib/anywhere/link-client.ts` `linkFetch` |
+| PAN-8192 Rules for bots | yes: a fifth way past To approve | P167 | a rule that the operator switched on gives a bot the words of its event: `src/dashboard/server/services/managed-bots/automation-events.ts` `receive`, `src/dashboard/server/services/managed-bots/automation-github-events.ts`, `src/dashboard/server/routes/webhooks.ts` |
+| PAN-8194 Bots in Slack, Google Chat, GitHub, Linear | yes, small: the same receivers, but GitHub and Linear now get the answers of bots with the text of files | P45, P69; P58 and P161 cover the rest | `src/dashboard/server/services/managed-bots/routes-rooms.ts`, `src/dashboard/server/services/managed-bots/routes-reply.ts` |
+| PAN-8410 Countdown for messages of Overdeck | yes | P58, P161, P164, P165, P167 | `src/dashboard/server/services/approval-outgoing.ts`, `src/dashboard/server/services/approval-last-look.ts`, `src/dashboard/server/services/approval-place-people.ts` |
+| PAN-8329 Files as download links | yes, approved (answer `od-d03e0447`), not online | P154, P158, P161, P168, P169, P170 | `services/connect/src/integrations/google-chat-shared-file.ts` |
+| PAN-7695 ([#8324](https://github.com/eltmon/overdeck/pull/8324)) Removal of a connection | yes, not approved, not online | P127, P128, P130 | `services/connect/src/integrations/account-store.ts` `uninstallAllIntegrations` |
+| PAN-8352 Words for prepared messages | yes, approved (answers `q-754aa366`, `q-04f2ed7b`), online since 0.104.1 | P58, P161, P164, P165, P167 | `docs/legal/privacy.md` |
+| PAN-8193 Suggestions, memory, budgets | no: the provider of P9 | P9 | `src/dashboard/server/services/managed-bots/upkeep-model.ts`, `src/dashboard/server/services/managed-bots/upkeep-tidy.ts` |
+| PAN-8199 Ready-made jobs, import | no: reads records and folders of this computer | P7 | `src/dashboard/server/services/managed-bots/library-catalog.ts`, `src/dashboard/server/services/managed-bots/library-import.ts` |
+| PAN-8209 Fleet policy, PAN-8214 Playbooks | no: an outside agent gets what your agents send it | P110 | `src/lib/fleet/policy-apply.ts`, `src/lib/fleet/playbooks-run.ts` |
+| PAN-8212 Waiting line, PAN-8213 One writer | no: local; PAN-8213 gives agents fewer keys | P7 | `src/lib/fleet/queue-admit.ts`, `src/lib/fleet/owner-restrict.ts` |
+| PAN-8315 First screen | no: "I need help" is answered on this computer | P7 | `src/dashboard/frontend/src/components/home/simple/callForHelp.ts` |
+| PAN-8321 Google button | no: loads the program of Google from GitHub and sends no data of yours; the sign-in is with the provider of P9 | P9 | `src/lib/managed-tools/pins.ts`, `src/lib/antigravity-auth.ts` |
+| PAN-8316 Which account do you have | no: not merged on 2027-01-01, so nothing of it is on `main`; it gets a new answer after its merge | none | every new conversation still takes the default model: `src/lib/config-yaml/defaults.ts` `defaultConversationModel` |
+| PAN-8413 Versions on npm | no: asks npm for the versions of Overdeck and sends no data of yours | none | `src/lib/npm-versions.ts` |
+| PAN-7821, PAN-8248, PAN-8332, PAN-8390, PAN-8411 | no: no new receiver | none | `src/lib/dashboard-restart-notice.ts` |
+| PAN-8192, PAN-8193, PAN-8194, PAN-8197, PAN-8198, PAN-8199, PAN-8209, PAN-8214, PAN-8315 (telemetry) | no: new names of routes and tools only | P96, P97 | `packages/contracts/src/telemetry.ts` |
 
 ## Findings
 
