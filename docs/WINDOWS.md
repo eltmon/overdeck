@@ -215,7 +215,7 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
 10. No tool opened a window, CLIProxy is not on the disk, and the registry is as
     before. Herdr and Codex live on after the app ends.
 
-[Run 53180280503](https://github.com/eltmon/overdeck/actions/runs/53180280503) of
+[Run 53188478351](https://github.com/eltmon/overdeck/actions/runs/53188478351) of
 2027-01-01 passed all of this with `codex.exe` 0.180.0. Earlier runs found two faults:
 the packed app lacked the program that hosts Codex, and the sandbox refused the first
 file in the user's whole profile.
