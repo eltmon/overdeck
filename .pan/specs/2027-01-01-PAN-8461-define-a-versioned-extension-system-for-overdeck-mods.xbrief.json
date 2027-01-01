@@ -1,0 +1,310 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8461 — Define a versioned extension system for Overdeck mods"
+  },
+  "plan": {
+    "id": "pan-8461",
+    "title": "Define a versioned extension system for Overdeck mods",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8461",
+        "label": "PAN-8461",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mods"
+    ],
+    "narratives": {
+      "Problem": "A sidebar customization should survive a routine Overdeck update. Granting arbitrary code dashboard privileges would make even small changes difficult to trust.",
+      "Proposal": "Define a versioned declarative manifest with namespaced ID, source, version, digest, host compatibility, explicit capabilities, dependencies and contributions. Validate on the server, reject cycles and duplicate IDs, scope grants per project and user, check each invocation and store an audit record. Allow only known host actions and data schemas. A manifest cannot load JavaScript, HTML, shell commands or remote code. Register sidebar content, conversation actions, panels, commands, context policies and automation triggers through typed host slots. Context and trigger contributions can select only approved built-in behavior. Provide first-party sample manifests for a status panel and a command. Isolate failures per contribution and fall back to the original interface. Verify removal and reload without duplicate handlers.",
+      "NonGoals": "- No executable third-party plugin runtime, global dashboard token or free-form injection."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8461-define-a-versioned-extension-system-for-overdeck-mods.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "The host rejects cycles, unknown schemas and duplicate identifiers before registration and preserves the previous registry.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An unknown schema, circular dependency or conflicting identifier is rejected before registration and leaves the previous registry intact."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "Revoking one grant blocks that action immediately without affecting another project or exposing restricted content.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Revoking one grant blocks that action immediately without affecting another project or exposing restricted content."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "Activating the sample twice produces one command and one panel. Disabling it removes both while preserving model and harness labels.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Activating the sample twice produces one command and one panel. Disabling it removes both while preserving model and harness labels."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "The host renders six slot fixtures, rejects a trigger that widens permissions and keeps other dashboard controls usable after a bad contribution.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Fixtures exercise all six slots, reject a trigger that widens permissions and keep the rest of the dashboard usable after a bad contribution."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "reference/settings.mdx contains a worked example covering the manifest schema, six extension points, compatibility rules and permission revocation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "reference/settings.mdx contains a worked example covering the manifest schema, six extension points, compatibility rules and permission revocation."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Validate contributions and grants before activation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8461",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/mcp/server.ts",
+            "packages/contracts/src/overdeck-mod.ts",
+            "packages/contracts/src/overdeck-mod.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/frontend/src/components/ModSlot.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/overdeck-mod.test.ts"
+          ],
+          "expected_outputs": [
+            "packages/contracts/src/overdeck-mod.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Define a versioned declarative manifest with namespaced ID, source, version, digest, host compatibility, explicit capabilities, dependencies and contributions. Validate on the server, reject cycles and duplicate IDs, scope grants per project and user, check each invocation and store an audit record. Allow only known host actions and data schemas. A manifest cannot load JavaScript, HTML, shell commands or remote code. Add packages/contracts/src/overdeck-mod.ts and cover the scenarios in packages/contracts/src/overdeck-mod.test.ts. Follow item 1 of .pan/drafts/pan-8461.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "The host rejects cycles, unknown schemas and duplicate identifiers before registration and preserves the previous registry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "Revoking one grant blocks that action immediately without affecting another project or exposing restricted content.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Render and remove contributions through stable host APIs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8461",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-3"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/lib/overdeck/mod-registry.ts",
+            "src/lib/overdeck/mod-registry.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/mod-registry.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/mod-registry.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Register sidebar content, conversation actions, panels, commands, context policies and automation triggers through typed host slots. Context and trigger contributions can select only approved built-in behavior. Provide first-party sample manifests for a status panel and a command. Isolate failures per contribution and fall back to the original interface. Verify removal and reload without duplicate handlers. Add src/lib/overdeck/mod-registry.ts and cover the scenarios in src/lib/overdeck/mod-registry.test.ts. Follow item 2 of .pan/drafts/pan-8461.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "Activating the sample twice produces one command and one panel. Disabling it removes both while preserving model and harness labels.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "The host renders six slot fixtures, rejects a trigger that widens permissions and keeps other dashboard controls usable after a bad contribution.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/settings.mdx",
+            "docs/OVERDECK-MODS.md",
+            "changelog.d/pan-8461.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `reference/settings.mdx` and the dedicated guide `docs/OVERDECK-MODS.md`. Explain the manifest schema, six extension points, compatibility rules and permission revocation. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8461.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "reference/settings.mdx contains a worked example covering the manifest schema, six extension points, compatibility rules and permission revocation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "873e1430-3a1d-4d99-b4e8-90f8194fbb4e"
+  }
+}
