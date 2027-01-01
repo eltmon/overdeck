@@ -48,7 +48,7 @@ curl -fsSL https://overdeck.ai/install | sh
 overdeck up
 ```
 
-The script keeps the `overdeck` and `pan` commands in `~/.local`, without sudo. `npm install -g @overdeck/core` does the same through npm, and the desktop app for Linux, macOS and Windows is published separately as `@overdeck/desktop`. The dashboard installs Herdr and the other tools agents need at its first start. On Windows, use the desktop app: conversations with Claude Code run there, and other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet.
+The script keeps the `overdeck` and `pan` commands in `~/.local`, without sudo. `npm install -g @overdeck/core` does the same through npm, and the desktop app for Linux, macOS and Windows is published separately as `@overdeck/desktop`. The dashboard installs Herdr and the other tools agents need at its first start. On Windows, use the desktop app: conversations with Claude Code, Codex and Google Antigravity run there, and other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet.
 
 **`npx` requires Node.js 22.16+** (or 24+). To run agents you need one coding agent that is signed in (Claude Code is the default); Home has a button to install one and a button to sign in. If your shell's default Node is older, Overdeck relaunches under a compatible Node it finds (Homebrew `node@22`, nvm, fnm, volta or asdf). If none is found, it prints the install command for your setup.
 
@@ -174,7 +174,7 @@ Each machine runs its own Overdeck, and you link them over an end-to-end encrypt
 - **Pull here.** Move a running conversation to the machine you are on, with its uncommitted changes.
 - **Start work anywhere.** Start an issue, a worker or a conversation on a linked machine, an SSH host or a Fly.io machine.
 - **Phone and push.** Install the dashboard on your phone, get an encrypted push from your own machine when an agent needs you, and answer in three taps. Native iPhone and Android apps are in testing.
-- **Desktop app.** Linux, macOS and Windows, with a tray and native notifications. On Windows it runs conversations with Claude Code; other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet.
+- **Desktop app.** Linux, macOS and Windows, with a tray and native notifications. On Windows it runs conversations with Claude Code, Codex and Google Antigravity; other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet.
 - **Session Vault.** An encrypted backup of your conversations to a git remote you own, so another machine can continue them.
 - **Shared sessions.** Share a live conversation by link, and hand a viewer control when you choose. Early; sharing needs a free overdeck.ai account, and any GitHub account can sign in.
 

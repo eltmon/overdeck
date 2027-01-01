@@ -46,7 +46,7 @@ When you have chosen another machine (see [Open another machine](#open-another-m
 
 ## First start on Windows
 
-Not every part of Overdeck runs on Windows yet, so the first local start there says in a native dialog what does (PAN-8129, PAN-8132, `apps/desktop/src/windows-notice.ts`): conversations with Claude Code and with Google Antigravity work; other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet. It offers **Connect to a Machine…**, which opens the connect window, or **Continue**, the default button. Linux, macOS and a boot that opens a chosen machine show no dialog.
+Not every part of Overdeck runs on Windows yet, so the first local start there says in a native dialog what does (PAN-8129, PAN-8132, `apps/desktop/src/windows-notice.ts`): conversations with Claude Code, Codex and Google Antigravity work; other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet. It offers **Connect to a Machine…**, which opens the connect window, or **Continue**, the default button. Linux, macOS and a boot that opens a chosen machine show no dialog.
 
 - **It waits while Home is simple** (PAN-8315, `apps/desktop/src/first-questions.ts`): on a new Overdeck it would open over the first screen, which asks one thing. After the window is made, the app reads `GET /api/home-view` for at most 30 seconds, because a new server on Windows answers nothing for about 6 seconds after it starts to listen. While the view is `simple` it shows nothing and saves no mark, so a later start in the full view shows the dialog. An older server without that route, a failure or no answer in time count as the full view.
 - **It belongs to the main window** and opens when that window first shows, not at `ready`, or at once when the window is there before the server has answered. A dialog without a parent would end up behind the main window, and closing an early connect window would quit the app, because `window-all-closed` quits on Windows. The embedded server is started before, so the dialog cannot delay it.
@@ -413,6 +413,13 @@ generated CLI manifest at `resources/package.json`, where the shared version
 resolver expects the package-root manifest. The preparation script also copies the
 complete `sync-sources/` tree because commands such as `pan sync` need the
 skills, rules, agents, development skills, and hooks payload.
+
+The runtime also holds the agent hosts `codex-app-server-host.js`, `acp-host.js`
+and `prime-agent-host.js` with their chunks (`AGENT_HOSTS` in the preparation
+script, PAN-8322). The launcher starts them by path from `packageRoot/dist`, so the
+import walk from `cli/index.js` does not find them. The script starts each staged
+host once and fails when one does not get as far as the complaint about its missing
+arguments. A new program that Overdeck starts by path belongs in that list.
 
 The staged `cli/node_modules` loses the unread files and passes the same load
 check as the server's packages (see "Unread files are removed" above). The CLI

@@ -207,7 +207,7 @@ describe("the first start on Windows", () => {
 
     expect(electron.showMessageBox).toHaveBeenCalledTimes(1);
     expect(electron.showMessageBox.mock.calls[0]![0]).toBe(win);
-    expect(mocks.updateDesktopSetting).toHaveBeenCalledWith("windowsNotice.revision", 2);
+    expect(mocks.updateDesktopSetting).toHaveBeenCalledWith("windowsNotice.revision", 3);
     const marked = mocks.updateDesktopSetting.mock.invocationCallOrder[0]!;
     const asked = electron.showMessageBox.mock.invocationCallOrder[0]!;
     const served = mocks.startServer.mock.invocationCallOrder[0]!;
