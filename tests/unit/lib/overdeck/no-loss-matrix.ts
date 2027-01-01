@@ -46,6 +46,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/restart-gate/withdraw',               kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'RestartGate service; a superseded reload leaves the gate unless an approval covers it (PAN-4888), outside 8 remodel domains' },
   { surface: 'POST /api/restart-gate/approve',                kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'RestartGate service; operator approval, outside 8 remodel domains' },
   { surface: 'GET /api/restart-gate',                         kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'RestartGate service; read door for the current gate, outside 8 remodel domains' },
+  { surface: 'POST /api/system/restart-notice',               kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'EventStore emitOnly; live-only notice of a planned restart to open pages (PAN-8411), outside 8 remodel domains' },
   { surface: 'GET /api/plan-usage',                           kind: 'http', disposition: 'READ',       door: 'getPlanUsageSnapshot (PAN-6054): the same snapshot as the read model planUsage, emails redacted' },
   { surface: 'GET /api/plan-usage/emails',                    kind: 'http', disposition: 'READ',       door: 'getPlanUsageAccountEmails (PAN-6054): admin-only account emails for the drill-in; the snapshot and read model carry none' },
   { surface: 'POST /api/plan-usage/refresh',                  kind: 'http', disposition: 'WRITE',      door: 'refreshPlanUsage (PAN-6054): manual refresh, at most once per 60 s per account' },
