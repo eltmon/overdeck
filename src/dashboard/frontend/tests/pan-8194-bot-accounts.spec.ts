@@ -51,9 +51,10 @@ async function seed(name: string): Promise<void> {
     return [`mbg_${hex('g')}`];
   });
   const turnId = `mbrn_${hex('t')}`;
-  routes.acceptManagedBotRouteTurn({
-    turnId, threadId: `mbrb_${hex('h')}`, routeId, person, place: 'C0DEV', thread: '1700000000.000100', audience: 'place', eventId: `seed-${name}`, entryId: null, roomKey: 'T1|C0DEV-1700000000.000100', subject: null, head: null, title: 'News', text: 'What is new?',
+  const stored = routes.acceptManagedBotRouteTurn({
+    turnId, projectKey: null, threadId: `mbrb_${hex('h')}`, routeId, person, place: 'C0DEV', thread: '1700000000.000100', audience: 'place', eventId: `seed-${name}`, entryId: null, roomKey: 'T1|C0DEV-1700000000.000100', subject: null, head: null, title: 'News', text: 'What is new?',
   }, at);
+  expect(stored, 'the seeded message').not.toBeNull();
   deliveries.addManagedBotRouteDeliveries({ id: turnId }, null, [{ artifact: 'answer', kind: 'answer', content: 'Words that stay in the chat.' }, { artifact: 'file:1', kind: 'file', content: 'mbf_1' }], at);
   for (const row of deliveries.listManagedBotRouteDeliveries(routeId, 9)) deliveries.moveManagedBotRouteDelivery(row.id, 'pending', row.kind === 'file' ? { state: 'blocked', code: 'no-access' } : { state: 'delivered' }, at);
 }
@@ -87,7 +88,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     if (name === 'Wide') {
       // The server as it is: nothing is connected.
       await page.goto(`${dashboard!.baseUrl}/bots?view=accounts`, { waitUntil: 'domcontentloaded' });
-      await expect(board.getByText(/^No account is connected to this Overdeck yet\.|could not read which accounts/).first()).toBeVisible({ timeout: 30_000 });
+      await expect(board.getByText(/^No account is connected to this Overdeck yet\.|could not read all connected accounts/).first()).toBeVisible({ timeout: 30_000 });
       await shot('empty');
     }
     await seed(name);
