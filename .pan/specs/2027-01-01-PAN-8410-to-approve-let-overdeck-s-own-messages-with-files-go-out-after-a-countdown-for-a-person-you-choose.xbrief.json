@@ -4,17 +4,17 @@
     "created": "2027-01-01T14:42:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8410: To approve: let Overdeck's own messages with files go out after a countdown, for a person you choose",
-    "updated": "2027-01-01T14:42:25.165Z"
+    "updated": "2027-01-01T14:43:29.820Z"
   },
   "plan": {
     "id": "pan-8410",
     "title": "To approve: let Overdeck's own messages with files go out after a countdown, for a person you choose",
-    "status": "proposed",
+    "status": "running",
     "uid": "4170b47a-2a24-4fc5-892e-5f65f0c618ba",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T14:42:17Z",
-    "updated": "2027-01-01T14:42:25.165Z",
+    "updated": "2027-01-01T14:43:29.820Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8410",
@@ -989,5 +989,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
