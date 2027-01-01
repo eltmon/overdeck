@@ -3088,13 +3088,37 @@ store that holds the inputs and derives one **connection phase** from them.
 
 | Phase | Meaning | Sentence (`components/ConnectionStatus.tsx`) |
 | --- | --- | --- |
-| `restarting` | A planned restart is in progress (`dashboardLifecycle.active`). | "Overdeck server is restarting — showing data from HH:MM", plus the lifecycle issue and reason. |
+| `restarting` | The server announced a planned restart and the stream is not back yet (see "Planned restart notice" below). | "Overdeck server is restarting — showing data from HH:MM", plus the lifecycle issue and reason. |
 | `unauthorized` | The session mint returned 401. | "Dashboard session could not be established (HTTP 401) — see docs/DASHBOARD-AUTH.md", with **Retry**. |
 | `unreachable` | The server does not answer HTTP. | "Can't reach the Overdeck server — showing data from HH:MM", with **Retry** and **Force Restart**. |
 | `delayed` | HTTP answers, but the `/ws/rpc` domain stream is reconnecting or has not bootstrapped. | "Live updates are delayed — reconnecting · showing data from HH:MM", with **Retry**. |
 | `live` | HTTP answers and the stream has bootstrapped. | Nothing. After any degraded phase, "Reconnected" shows for 2.5 s. |
 
 Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`.
+
+**Planned restart notice (PAN-8411).** A planned restart closes the sockets like a crash does, so the
+server tells its pages first.
+
+- **Who sends it.** The command that restarts, not the signal handler: when the handler runs the sockets
+  are already closing, and Windows has no SIGTERM handler. The stop door posts
+  `POST /api/system/restart-notice` before the first SIGTERM (`lib/dashboard-restart-notice.ts`, at most
+  1 s, and an older server or a refused connection only means "go on"). The route emits one
+  `dashboard.lifecycle_started` with `emitOnly`, so nothing is stored or replayed, and waits 100 ms.
+- **Which stops announce.** `restartDashboard` (`pan reload` and so the deploy after a merge, `pan restart`,
+  `pan connect`, Home's update, the Restart button, the supervisor) and the stop of `pan restart --full`.
+  `pan down`, `pan shutdown` and `pan up` do not, and a crashed server cannot, so they stay red.
+- **Who receives it.** A page that subscribed with `restartNotice: true`. A page from an older build does
+  not ask, because it would wait for an end event that the new server never sends, and would hold every
+  message.
+- **Where it lives.** `EventRouter`, which the browser app, the phone app and the pop-out pages mount,
+  starts and ends the notice in the connection store.
+- **How it ends.** The first of three: the stream becomes live again after it was down (in the same store
+  update, so held messages go out at once); a `dashboard.lifecycle_completed` or `_failed` event; or
+  `RESTART_NOTICE_LIMIT_MS` (60 s), after which the page says the server cannot be reached. A restart that
+  stops after its announcement therefore leaves the amber line for at most 60 s.
+
+`src/dashboard/frontend/tests/pan-8411-planned-restart.spec.ts` restarts an isolated dashboard after the
+notice.
 
 **Where it shows (PAN-7212).** Nothing that comes and goes by itself may move the page, because a click
 or a drag at that moment lands in the wrong place. So the state takes the place of the health dot, which

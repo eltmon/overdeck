@@ -2,7 +2,8 @@
  * PAN-7212: losing and regaining the connection moves nothing on the page. The sign stands in the
  * health dot's place, its words in room that is always kept, and the message box says it in the empty
  * space under it. The server is really stopped and started, on an **isolated** dashboard. Only the
- * announcement of a restart is added to the page's event stream, because a server sends it at boot.
+ * announcement of a restart is added to the page's event stream; pan-8411-planned-restart.spec.ts
+ * takes it from the server.
  *
  * To save the state screenshots:
  *   cd src/dashboard/frontend && NOTICE_SCREENSHOT_DIR=<dir> npx playwright test tests/pan-7212-notices-in-place.spec.ts
