@@ -545,6 +545,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6264: the machine-wide notification pause; phones read and change it.
   { method: 'GET', path: '/api/notifications/pause', scope: 'read:state' },
   { method: 'POST', path: '/api/notifications/pause', scope: 'operate' },
+  // PAN-8315: whether Home is simple or shows everything, for the whole Overdeck.
+  { method: 'GET', path: '/api/home-view', scope: 'read:state' },
+  { method: 'PUT', path: '/api/home-view', scope: 'operate' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },

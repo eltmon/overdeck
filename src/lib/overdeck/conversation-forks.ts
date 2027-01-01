@@ -43,6 +43,7 @@ import { resolveConversationDeliveryMethod } from './conversation-delivery.js';
 import { conversationLaunchContext } from './conversation-launch-context.js';
 import { ConversationSkillFlagError, parseSkillFlagList, resolveConversationSkillFlags } from '../skill-overrides/conversation-flags.js';
 import { holdKickoff, restoreHeldKickoff } from './conversation-kickoff-store.js';
+import { inheritSimpleViewMark } from './home-view.js';
 import { deliverAgentMessage, getAgentRuntimeStateSync, waitForReadySignal } from '../agents.js';
 import { getTranscriptAdapter } from '../conversations/transcript-adapter.js';
 import {
@@ -947,6 +948,7 @@ export async function handleConversationSummaryFork(
       // fresh start (PAN-4565), which is a root with no parent link.
       ...(fresh ? {} : { parentName: conv.name }),
     });
+    inheritSimpleViewMark(conv.name, newName); // PAN-8315
     const forkRequest = buildForkRequest({
       parentConversationName: conv.name,
       sessionId,

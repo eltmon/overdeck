@@ -158,6 +158,40 @@ describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
   });
 });
 
+describe('the way back to the simple Home (PAN-8315)', () => {
+  const EVERYTHING = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false };
+  const answerWith = (get: unknown, put: () => Response) => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) !== '/api/home-view') return Response.json({ links: [], csrfToken: 'token' });
+    return init?.method === 'PUT' ? put() : Response.json(get);
+  }));
+
+  it('is not there for somebody who never made a choice', async () => {
+    answerWith({ view: 'everything', choice: null, answered: false }, () => Response.json({}));
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    await act(async () => {});
+    expect(screen.queryByRole('menuitem', { name: 'Back to the simple view' })).toBeNull();
+  });
+
+  it('stores the choice, then closes the menu and opens Home', async () => {
+    answerWith(EVERYTHING, () => Response.json({ ...EVERYTHING, view: 'simple' }));
+    renderFooter({ version: '0.90.0' }, { activeTab: 'settings' });
+    openHelp();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Back to the simple view' }));
+    await waitFor(() => expect(props.onTabChange).toHaveBeenCalledWith('home'));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('says when it did not work, and stays where it is', async () => {
+    answerWith(EVERYTHING, () => Response.json({ error: 'EACCES' }, { status: 500 }));
+    renderFooter({ version: '0.90.0' }, { activeTab: 'settings' });
+    openHelp();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Back to the simple view' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^That did not work\. Try again\.$/);
+    expect(props.onTabChange).not.toHaveBeenCalled();
+  });
+});
+
 describe('Bots footer icon (PAN-6218 FR-1, D-17)', () => {
   const HINT = 'New: Bots. Connect Grok Bot, Hermes and other bots to this machine.';
 

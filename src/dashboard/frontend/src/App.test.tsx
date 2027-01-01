@@ -547,6 +547,30 @@ describe('App primary routing', () => {
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
   });
 
+  // PAN-8315: the server wrote the attribute for the first paint; the test's fetch names no view.
+  it('holds the frame back while Home is simple, and only there', async () => {
+    document.documentElement.dataset.homeView = 'simple';
+    window.localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'true');
+    try {
+      window.history.replaceState(null, '', '/');
+      const home = renderApp();
+      expect(screen.getByTestId('home-page')).toBeInTheDocument();
+      expect(screen.queryByTestId('topbar')).toBeNull();
+      expect(screen.queryByText('Left column conversation')).toBeNull();
+      expect(screen.queryByTestId('session-feed-sidebar')).toBeNull();
+      fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
+      expect(screen.queryByTestId('command-palette')).toBeNull();
+      home.unmount();
+
+      window.history.replaceState(null, '', '/pipeline');
+      renderApp();
+      expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
+      expect(screen.getByTestId('topbar')).toBeInTheDocument();
+    } finally {
+      delete document.documentElement.dataset.homeView;
+    }
+  });
+
   it('renders PipelineView at /pipeline', async () => {
     window.history.replaceState(null, '', '/pipeline');
     renderApp();

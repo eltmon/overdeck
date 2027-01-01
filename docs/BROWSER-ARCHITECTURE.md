@@ -1368,7 +1368,10 @@ opens, so a page that prints during its first load is not caught.
 ## Captures (P16)
 
 A person's screenshots and recordings are taken on the host (PAN-6052). Pages never capture:
-`getDisplayMedia` stays refused (P8).
+`getDisplayMedia` stays refused (P8). A native desktop tab has no permission shim, so the desktop
+refuses Electron's `display-capture` itself (`DENIED_PERMISSIONS` in `browser-sessions.ts`,
+PAN-7821): no relay grant opens it and the server is not asked. That covers `getDisplayMedia` and
+`getUserMedia` with a desktop source.
 
 - **Folder (D-2, D-3).** `capture-store.ts` keeps them in `~/.overdeck/browser/captures/` (0700,
   files 0600), named `browser-<kind>-<site>-<UTC yyyymmddThhmmssZ>-<8 hex>.<ext>`. There is no
@@ -1735,11 +1738,12 @@ same OS user (`/proc/net/tcp*` on Linux, `lsof` on macOS; Windows has no check).
 
 | Check | Result |
 | --- | --- |
-| CP-14.1 relay handshake | Passed on Electron 43.8.13 with playwright-core 1.63.0 (`relay-handshake.slow.test.ts`). |
+| CP-14.1 relay handshake | Passed on Electron 45.8.2 with playwright-core 1.66.1 (`relay-handshake.slow.test.ts`). |
 | CP-14.2 hidden guests paint | A guest outside the window stops painting; parked guests now sit inside the window at opacity 0 (`native-compat.slow.test.ts`). |
 | CP-14.3 DevTools over the relay | Passed: a `/ws/browser-devtools` session on a native tab evaluates. |
 | CP-14.4 Touch ID entitlement | Not checkable from a Linux host; fallback: no keychain group is injected. Unit-tested, live check pending. |
 | CP-14.5 PDF over the relay | Failed: a guest has no `Page.printToPDF`. Fallback: `browser_pdf` answers `browser_native_unsupported`. |
 | CP-14.6 agent address blocks without the PAC | Not shown (the test has no agent credential). Fallback: agent-opened tabs render streamed. |
 | Window reload | The tab returns natively at its last URL in about 3 s. |
+| Zoom per tab | Zooming one native tab leaves a tab on another port of the same host at 100 %, also after a reload (`native-compat.slow.test.ts`). Electron 43 zoomed both (PAN-7821). |
 | JavaScript dialogs (§4 rule) | Not native UI: Electron cancels them in the guest (see the table above). Open: how to restore them. |

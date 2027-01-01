@@ -80,6 +80,8 @@ interface AppRoutesProps {
   onSelectAgent: (agentId: string | null) => void;
   /** PAN-1234: suppress j/k/Enter shortcuts in Pipeline/Board while search/command palette is open. */
   keyboardShortcutsDisabled?: boolean;
+  /** PAN-8315: the first screen is on. It says itself when Overdeck does not answer. */
+  simpleHome?: boolean;
 }
 
 function RouteLoadingFallback() {
@@ -121,9 +123,10 @@ export function AppRoutes({
   onOpenIssue,
   onSelectAgent,
   keyboardShortcutsDisabled = false,
+  simpleHome = false,
 }: AppRoutesProps) {
   return (
-    <BackendConnectionBoundary>
+    <BackendConnectionBoundary ownNotice={simpleHome}>
       <Suspense fallback={<RouteLoadingFallback />}>
       {activeTab === 'home' && (
         <div className="w-full h-full overflow-hidden">

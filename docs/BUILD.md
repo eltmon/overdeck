@@ -522,7 +522,7 @@ Run all commands from `apps/desktop/` (or use workspace syntax: `bun run --cwd a
 
 `dist:win` first runs `scripts/check-shell-line-endings.mjs` over the files it packs. It fails when a shell file has CRLF line ends, because bash cannot run such a file. `.gitattributes` keeps `*.sh` and `sync-sources/` on LF in every checkout, also with `core.autocrlf=true`.
 
-Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manifest with the dashboard and agent protocol versions. The release workflow uploads those manifests, native packages, ZIP, and blockmaps together; missing manifests fail the packaging command before a release can be created.
+Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manifest with the dashboard and agent protocol versions. It writes `minimumSystemVersion: 22.0.0` into the `*-mac.yml` manifests only, so that the updater in an installed app does not offer the update to a Mac older than macOS 13 (`22.0.0` is the Darwin number that `os.release()` reports there). The release workflow uploads those manifests, native packages, ZIP, and blockmaps together; missing manifests fail the packaging command before a release can be created.
 
 ### tsdown Config (`apps/desktop/tsdown.config.ts`)
 
@@ -580,7 +580,7 @@ After an update of electron-builder, compare these with its `templates/nsis`: `e
 
 ### macOS Signing and Notarization
 
-Packaging uses electron-builder 26, with Electron exact-pinned to `43.8.13` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand). Electron 43 embeds Node 24.22 (module ABI 148). Pick the lowest Electron major that is still supported (it shipped releases alongside the newest one) and clears every open advisory for the `electron` npm package, at its newest patch.
+Packaging uses electron-builder 26, with Electron exact-pinned to `45.8.2` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand). Electron 45 embeds Node 24.24 (module ABI 150) and needs macOS 13 or newer. Pick the newest supported major that is tested here and clears every open advisory for the `electron` npm package, at its newest patch that is at least 7 days old.
 
 Since Electron 42 the `electron` package no longer downloads its binary in `postinstall`. `require("electron")` downloads it on first use instead, synchronously, into `node_modules/electron/dist`. So the first `prepare-server-resources.mjs` load check, the first `start`, or the first launch of an npx/global `@overdeck/desktop` install fetches it. That needs network access and a writable `node_modules/electron`; for a root-owned global install, run `npx install-electron --no` once as the installing user, from inside the installed `electron` package directory (for example `cd "$(npm root -g)/@overdeck/desktop/node_modules/electron"`). The `overdeck-desktop` launcher prints that directory when the download fails. `electron-builder` downloads its own copy for packaging.
 

@@ -16,9 +16,10 @@ import { cancelFullQueryRefresh, requestFullQueryRefresh } from '../lib/fullQuer
  * Degraded mode (PAN-4279) never hides mounted content: the route views stay
  * visible and navigable on the last-known data while the top bar (`ConnectionStatus.tsx`)
  * reports the outage. The only full-page outage state is the first-load
- * screen, shown when the tab has nothing cached to render.
+ * screen, shown when the tab has nothing cached to render. With `ownNotice` the page says it itself
+ * (PAN-8315): the first screen has plain words for it, and the box keeps what was typed.
  */
-export function BackendConnectionBoundary({ children }: { children: ReactNode }) {
+export function BackendConnectionBoundary({ ownNotice = false, children }: { ownNotice?: boolean; children: ReactNode }) {
   const inputs = useConnectionState(
     useShallow((s): ConnectionInputs => ({
       serverReachable: s.serverReachable,
@@ -46,7 +47,7 @@ export function BackendConnectionBoundary({ children }: { children: ReactNode })
     wasOutage.current = outage;
   }, [outage, queryClient]);
 
-  if (showFirstLoadScreen(inputs)) return <FirstLoadScreen phase={phase} />;
+  if (!ownNotice && showFirstLoadScreen(inputs)) return <FirstLoadScreen phase={phase} />;
   return <>{children}</>;
 }
 
