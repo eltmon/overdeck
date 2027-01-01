@@ -191,6 +191,13 @@ function programOf(harness: RuntimeName): { id: string; label: string; shortLabe
   return { id, label: setup?.label ?? displayName, shortLabel: setup?.shortLabel ?? displayName };
 }
 
+/** Who chose Gemini may not know the name of Google's program, so these lines say what it is (PAN-8321). */
+const GOOGLE_LINES = {
+  installing: "Installing Google Antigravity, about 2 minutes. It is Google's program.",
+  notInstalled: "Google Antigravity is not installed yet. It is Google's program, and Overdeck installs it for you.",
+  signIn: "Google Antigravity is Google's program. Your message goes out as soon as you are signed in with your Google account.",
+};
+
 const wait = (state: ConversationStartWait['state'], line: string, action: StartWaitAction | null = null): ConversationStartWait =>
   ({ state, line, action });
 const RETRY: StartWaitAction = { kind: 'retry' };
@@ -215,8 +222,9 @@ export function uncheckedDeliveryWait(): ConversationStartWait {
 function credentialWait(harness: RuntimeName, gap: CredentialGap): ConversationStartWait {
   if (gap.kind === 'sign-in') {
     const { id, shortLabel } = programOf(harness);
-    return wait('needs-you', 'Your message goes out as soon as you are signed in', {
-      kind: 'sign-in', terminal: id, label: `Sign in to ${shortLabel}`,
+    const google = harness === 'antigravity';
+    return wait('needs-you', google ? GOOGLE_LINES.signIn : 'Your message goes out as soon as you are signed in', {
+      kind: 'sign-in', terminal: id, label: google ? 'Sign in with Google' : `Sign in to ${shortLabel}`,
     });
   }
   if (gap.kind === 'unavailable-sign-in') {
@@ -262,19 +270,21 @@ function agentWait(harness: RuntimeName, deps: StartReadinessDeps, retry: boolea
   const { id, label } = programOf(harness);
   // An install would not help: Overdeck starts only the program at this path (PAN-8248).
   if (deps.configuredPath(harness)) return wait('needs-you', `The path to ${label} in your Overdeck configuration does not work`);
-  const notInstalled = wait('needs-you', `${label} is not installed yet`, { kind: 'tool', id });
+  const google = harness === 'antigravity';
+  const notInstalled = (line = `${label} is not installed yet`) => wait('needs-you', line, { kind: 'tool', id });
   const target = SETUP_INSTALL_TARGETS.find((entry) => entry === id);
-  if (!target) return notInstalled;
+  if (!target) return notInstalled();
   const progress = advanceInstall(target, deps, { retry, repair: false });
   switch (progress.state) {
     case 'running':
       return wait('working', deps.now() - progress.startedAt < LONG_INSTALL_MS
-        ? `Installing ${label}, about 2 minutes`
+        ? google ? GOOGLE_LINES.installing : `Installing ${label}, about 2 minutes`
         : `Still installing ${label}`);
     case 'offline':
       return wait('working', `Waiting for the internet to install ${label}`);
     case 'held':
-      return notInstalled;
+      // Without a build for this machine Overdeck installs nothing, so the line does not promise it.
+      return notInstalled(google && deps.installer.report().targets[target].block === null ? GOOGLE_LINES.notInstalled : undefined);
     case 'failed':
       return wait('failed', `${label} could not be installed`, RETRY);
   }

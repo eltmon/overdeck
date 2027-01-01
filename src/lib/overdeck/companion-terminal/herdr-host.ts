@@ -29,7 +29,8 @@
 import { Effect } from 'effect';
 import { validateSessionName } from '../../tmux.js';
 import { getHerdrApiClient, type HerdrApiClient } from '../../terminal-backends/herdr-api.js';
-import { herdrBackend, paneProcessLiveness, probeHerdrAgentLiveness, type HerdrLivenessProbe } from '../../terminal-backends/herdr.js';
+import { herdrBackend, probeHerdrAgentLiveness, type HerdrLivenessProbe } from '../../terminal-backends/herdr.js';
+import { paneProcessLiveness } from '../../terminal-backends/herdr-pane-process.js';
 import { openAgentTab, type SizeTerminal } from '../../terminal-backends/herdr-agent-tab.js';
 import { sizeHerdrTerminal } from '../../terminal-backends/herdr-stream.js';
 import { CONVERSATIONS_WORKSPACE } from '../../terminal-backends/launch.js';

@@ -210,7 +210,7 @@ describe('jobs that a pull request can skip', () => {
 });
 
 describe('a job whose setup failed at the network says so (PAN-7556)', () => {
-  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'gh-shim-macos.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'windows-conversation.yml', 'windows-smoke.yml', 'windows-terminal.yml'];
+  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'gh-shim-macos.yml', 'google-conversation.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'windows-conversation.yml', 'windows-smoke.yml', 'windows-terminal.yml'];
   const SETUP_ACTION = /^(actions\/(checkout|setup-[a-z]+|cache|download-artifact)@|oven-sh\/setup-bun@|dorny\/paths-filter@|\.\/\.github\/actions\/)/;
   const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm)|pip install [^\n]*)$/;
   const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release', 'Install Claude Code'];
@@ -283,13 +283,15 @@ describe('the Windows workflows start only for what they cover (PAN-8242)', () =
   const TRIAL = 'windows-conversation.yml';
   const TERMINAL = 'windows-terminal.yml';
   const WINDOWS = [TRIAL, 'windows-smoke.yml', TERMINAL];
+  /** PAN-8321: the trial with Google's program has a Windows job too. */
+  const COVERING = [...WINDOWS, 'google-conversation.yml'];
   interface Triggers { push?: { branches?: string[]; tags?: string[]; paths?: string[] }; pull_request?: { paths?: string[] } }
   const read = (file: string) => parse(readFileSync(join(root, '.github/workflows', file), 'utf8')) as { on: Triggers; concurrency: { group: string; 'cancel-in-progress': string } };
   const starts = (path: string) => WINDOWS.filter((file) => read(file).on.pull_request!.paths!.some((glob) => matchesGlob(path, glob)));
 
   // A push filter compares the commits of the push, so a merge of `main` would
   // count there; and GitHub ignores path filters for a tag.
-  it.each(WINDOWS)('no push of a feature branch or a tag starts %s', (file) => {
+  it.each(COVERING)('no push of a feature branch or a tag starts %s', (file) => {
     const { push } = read(file).on;
     if (!push) return;
     expect(push.branches).toEqual(['main']);
@@ -301,7 +303,7 @@ describe('the Windows workflows start only for what they cover (PAN-8242)', () =
     expect(push!.paths).toEqual(pull_request!.paths);
   });
 
-  it.each(WINDOWS)('every path of %s names a file of the repository', (file) => {
+  it.each(COVERING)('every path of %s names a file of the repository', (file) => {
     const { push, pull_request } = read(file).on;
     const globs = [...new Set([...(push?.paths ?? []), ...(pull_request?.paths ?? [])])];
     expect(globs.length).toBeGreaterThan(0);
@@ -325,7 +327,7 @@ describe('the Windows workflows start only for what they cover (PAN-8242)', () =
     expect(starts(path)).toEqual(files);
   });
 
-  it.each(WINDOWS)('a newer push cancels only the run of a pull request: %s', (file) => {
+  it.each(COVERING)('a newer push cancels only the run of a pull request: %s', (file) => {
     const { group, 'cancel-in-progress': cancel } = read(file).concurrency;
     expect(group).toContain('${{ github.event_name }}-${{ github.ref }}');
     expect(cancel).toBe("${{ github.event_name == 'pull_request' }}");

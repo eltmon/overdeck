@@ -99,7 +99,7 @@ describe('GET /api/prereqs/installs (PAN-6557)', () => {
     expect(await call('GET', '/api/prereqs/installs')).toEqual({
       status: 200,
       body: { starting: true, targets: { tools: IDLE, herdr: IDLE, tmux: IDLE, gh: IDLE, socat: { block: 'unsupported-platform', job: { state: 'idle' } },
-        claude: IDLE, codex: IDLE, pi: IDLE, opencode: IDLE } },
+        claude: IDLE, codex: IDLE, pi: IDLE, opencode: IDLE, agy: IDLE } },
     });
   });
 });

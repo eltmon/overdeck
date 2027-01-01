@@ -14,7 +14,7 @@
  */
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { sharedSetupInstaller } from '../../dashboard/server/services/setup-installs.js';
-import { CODING_AGENT_PACKAGES, installedHarnessProgram, type InstallableCodingAgent } from '../coding-agent-install.js';
+import { canInstallCodingAgent, installedHarnessProgram, type InstallableCodingAgent } from '../coding-agent-install.js';
 import { CODING_AGENT_SETUP } from '../coding-agent-readiness.js';
 import { resolveHookNode } from '../hook-node.js';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -25,7 +25,7 @@ import { findGitBash } from '../windows/git-bash.js';
 export interface SetupBlocker {
   blocker: 'tools' | 'coding-agent';
   /** The coding agent the person has to install; null for `tools`. */
-  agent: InstallableCodingAgent | null;
+  agent: InstallableCodingAgent | 'agy' | null;
 }
 
 export interface SetupBlockerDeps {
@@ -58,9 +58,9 @@ async function toolsMissing(harness: RuntimeName, deps: SetupBlockerDeps): Promi
   return runsClaudeCode(harness) && deps.hookNode() === null;
 }
 
-function installableAgent(harness: RuntimeName): InstallableCodingAgent | null {
+function installableAgent(harness: RuntimeName): SetupBlocker['agent'] {
   const id = CODING_AGENT_SETUP.find((setup) => setup.harness === harness)?.prerequisiteId;
-  return id !== undefined && Object.hasOwn(CODING_AGENT_PACKAGES, id) ? id as InstallableCodingAgent : null;
+  return id !== undefined && canInstallCodingAgent(id) ? id : null;
 }
 
 export async function findSetupBlocker(harness: RuntimeName, overrides: Partial<SetupBlockerDeps> = {}): Promise<SetupBlocker | null> {

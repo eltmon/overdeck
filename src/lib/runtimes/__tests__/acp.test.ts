@@ -25,6 +25,12 @@ vi.mock('../runtime-liveness.js', () => ({
   isRuntimeAgentAlive: livenessMocks.isRuntimeAgentAlive,
 }))
 
+const endpointMocks = vi.hoisted(() => ({ hostEndpoint: vi.fn((path: string) => path) }))
+vi.mock('../host-transport.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../host-transport.js')>()),
+  hostEndpoint: endpointMocks.hostEndpoint,
+}))
+
 import type { AgentState } from '../../agents/agent-state.js'
 import { BRIDGE_TOKEN_HEADER } from '../../bridge-token.js'
 import { packageRoot } from '../../paths.js'
@@ -77,6 +83,7 @@ beforeEach(() => {
   tmuxMocks.tmuxCreateSession.mockReset()
   tmuxMocks.tmuxKillSession.mockReset()
   tmuxMocks.tmuxSessionExists.mockReset()
+  endpointMocks.hostEndpoint.mockReset().mockImplementation((path) => path)
 })
 
 afterEach(async () => {
@@ -315,6 +322,26 @@ describe('AcpRuntimeSync', () => {
     await expect(runtime.sendMessage(missingTokenId, 'hello')).rejects.toThrow(
       'ACP agent agent-missing-token: missing acp-token',
     )
+  })
+
+  it('sends to the endpoint of the host', async () => {
+    const home = makeHome()
+    const agentId = 'agent-pipe'
+    writeAgentFile(home, agentId, 'acp-token', 'pipe-token')
+    const socketPath = join(home, 'sockets', `acp-${agentId}.sock`)
+    const received: unknown[] = []
+    // As on Windows: the path is only a marker file, and the host listens at another address.
+    await listenOnSocket(`${socketPath}.pipe`, (_headers, body) => received.push(body))
+    writeFileSync(socketPath, '')
+    endpointMocks.hostEndpoint.mockImplementation((path) => `${path}.pipe`)
+    tmuxMocks.tmuxSessionExists.mockResolvedValue(false)
+    const runtime = new AcpRuntimeSync({ overdeckHome: home })
+
+    await runtime.sendMessage(agentId, 'hello')
+    await runtime.killAgent(agentId)
+
+    expect(received).toEqual([{ op: 'message', content: 'hello' }, { op: 'interrupt' }])
+    expect(endpointMocks.hostEndpoint.mock.calls).toEqual([[socketPath], [socketPath]])
   })
 
   it('times out when the host does not acknowledge queue acceptance', async () => {

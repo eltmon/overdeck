@@ -186,6 +186,8 @@ export function wellKnownDirectories(binary: string, home: string, platform: Nod
     join(home, '.npm-global', 'bin'),
     // On Windows npm writes into its prefix itself; Overdeck installs into this one.
     ...(platform === 'win32' ? [join(home, '.local')] : []),
+    // Where Google's own installer puts it.
+    ...(platform === 'win32' && binary === 'agy' ? [join(process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'agy', 'bin')] : []),
   ];
 }
 

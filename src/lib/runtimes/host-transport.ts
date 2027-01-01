@@ -10,10 +10,17 @@
  * File names follow `<transport>-token`, `<transport>-session-id` and
  * `<transport>-launch-error` in the agent directory, plus the socket
  * `$OVERDECK_HOME/sockets/<transport>-<agentId>.sock`. The ACP names are unchanged.
+ *
+ * On Windows Node cannot listen on a file path, so the host listens on the named pipe
+ * called after that path and leaves an empty marker file at it (PAN-8321). The path stays
+ * the answer to "is there a host?"; `hostEndpoint(path)` is the address to connect to.
  */
+import { chmod, writeFile } from 'node:fs/promises';
+import type { Server } from 'node:http';
 import { join } from 'node:path';
 
 import { getOverdeckHome } from '../paths.js';
+import { herdrEndpoint } from '../terminal-backends/select.js';
 import { getHarnessBehavior } from './behavior.js';
 import type { HarnessName } from './types.js';
 
@@ -32,6 +39,28 @@ export function hostTransportFor(harness: string | null | undefined): HostTransp
 
 export function hostSocketPath(agentId: string, transport: HostTransport, home = getOverdeckHome()): string {
   return join(home, 'sockets', `${transport}-${agentId}.sock`);
+}
+
+/** The address of a host socket: the path itself, on Windows the named pipe called after it. */
+export function hostEndpoint(socketPath: string, platform: NodeJS.Platform = process.platform): string {
+  return herdrEndpoint(socketPath, platform);
+}
+
+/** Listen where the clients of `hostEndpoint` connect, and leave a file at `socketPath` on every system. */
+export async function listenOnHostSocket(
+  server: Pick<Server, 'listen' | 'once' | 'off'>,
+  socketPath: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(hostEndpoint(socketPath, platform), () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  if (platform === 'win32') await writeFile(socketPath, '');
+  else await chmod(socketPath, 0o600);
 }
 
 export const hostTokenFile = (transport: HostTransport): string => `${transport}-token`;

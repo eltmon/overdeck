@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSetupInstaller, SETUP_INSTALL_TARGETS } from '../../../../../../lib/setup-installer.js';
@@ -166,7 +166,7 @@ describe('GetSetUpCard', () => {
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
 
-    it('case B: no coding agent is a note with one Install button for each of four, never a failure', async () => {
+    it('case B: no coding agent is a note with one Install button for each program, never a failure', async () => {
       const report = caseReport('B');
       const { posted } = renderWithInstalls(report, installTargets());
       const note = await findRow(/^Agents need a coding agent/);
@@ -179,6 +179,51 @@ describe('GetSetUpCard', () => {
       }
       expectNoCommand();
       expect(hasRequiredFailing(asReport(report))).toBe(false);
+    });
+
+    it('offers Continue with Google with its condition (PAN-8321)', async () => {
+      const { posted } = renderWithInstalls(caseReport('B'), installTargets());
+      const row = await findRow('Continue with Google');
+      expect(row).toHaveTextContent('May also work without paying. 18 or older, not in every country');
+      expect(row.previousElementSibling).toHaveTextContent('Codex');
+      expect(within(row).getAllByRole('button')).toHaveLength(1);
+      fireEvent.click(within(row).getByRole('button', { name: 'Set up' }));
+      await waitFor(() => expect(posted('agy')).toBe(1));
+      expect(document.body).not.toHaveTextContent('Antigravity');
+    });
+
+    it('says when Overdeck cannot install the Google program here, without a button', async () => {
+      renderWithInstalls(caseReport('B'), installTargets({ agy: { block: 'unsupported-platform', job: { state: 'idle' } } }));
+      const row = await findRow('Continue with Google');
+      expect(row).toHaveTextContent('Overdeck cannot install this on this operating system.');
+      expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('keeps that name for the sign-in, and says when it is done', async () => {
+      const report = caseReport('G');
+      const { fetchMock } = renderWithInstalls(report, installTargets());
+      const row = await findRow('Continue with Google');
+      expect(row).toHaveTextContent('18 or older, not in every country');
+      fireEvent.click(within(row).getByRole('button', { name: 'Sign in' }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/prereqs/terminals/agy', expect.objectContaining({ method: 'POST' })));
+      cleanup();
+
+      const signedIn = (signInDetail: string) => ({
+        ...report,
+        codingAgents: {
+          ...report.codingAgents,
+          state: 'ready',
+          // As the server answers while the default model runs on Claude.
+          signInHarness: signInDetail === 'Signed in with Google' ? null : 'antigravity',
+          agents: report.codingAgents.agents.map((agent) => (agent.prerequisiteId === 'agy' ? { ...agent, signIn: 'ok', signInDetail, signInCommands: [], ready: true } : agent)),
+        },
+      });
+      renderCard(signedIn('Signed in with Google'));
+      expect(await findRow('Signed in with Google')).not.toHaveTextContent('18 or older');
+      cleanup();
+      renderCard(signedIn('Gemini API key'));
+      expect(await screen.findByText('Google Antigravity is signed in')).toBeInTheDocument();
+      expect(screen.queryByText('Signed in with Google')).not.toBeInTheDocument();
     });
 
     it('a default model without an API key opens Settings', async () => {

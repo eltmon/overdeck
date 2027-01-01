@@ -97,6 +97,55 @@ describe('detectionPolicyFor', () => {
   });
 });
 
+describe('a host on Windows, where Herdr names only the shell (PAN-8321)', () => {
+  /** A Herdr that keeps the tokens and the typed text, and reports the shell as the foreground process. */
+  function windowsHerdr() {
+    const pane = { pane_id: 'wE:p2', terminal_id: 'term_9', workspace_id: 'wE', tokens: {} as Record<string, string> };
+    let open = true;
+    const fake = fakeApi(({ method, params }) => {
+      if (method === 'tab.create') return { root_pane: pane };
+      if (method === 'pane.report_metadata') pane.tokens = params.tokens as Record<string, string>;
+      if (method === 'session.snapshot') return { snapshot: { panes: open ? [pane] : [] } };
+      if (method === 'agent.get') return new HerdrApiError({ method, code: 'agent_not_found', message: 'no such agent' });
+      if (method === 'pane.process_info') return { process_info: { shell_pid: 7, foreground_processes: [{ pid: 7 }] } };
+      return {};
+    });
+    return { ...fake, close: () => { open = false; } };
+  }
+  const name = 'agent-pan-3705-review';
+  const start = (api: unknown) => Effect.runPromise(new HerdrBackend(api as never).startAgent(workspace, codexSpec));
+  const typed = (log: Call[]) => log.find(({ method }) => method === 'pane.send_input')!.params.text;
+
+  it('closes the pane with the host, so an open pane is a running host', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    try {
+      const { api, log, close } = windowsHerdr();
+      await start(api);
+      expect(typed(log)).toMatch(/launcher\.sh ; exit$/);
+      expect(await findHerdrAgent(name, api as never)).toMatchObject({ paneId: 'wE:p2', paneBound: true });
+      expect(await probeHerdrAgentLiveness(name, api as never)).toMatchObject({ kind: 'alive' });
+      expect((await listHerdrAgents(api as never))[0]!.state).not.toBe('exited');
+      close();
+      expect(await probeHerdrAgentLiveness(name, api as never)).toEqual({ kind: 'absent' });
+    } finally {
+      platform.mockRestore();
+    }
+  });
+
+  it('keeps the pane open elsewhere, where a shell at its prompt means that the host ended', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+    try {
+      const { api, log } = windowsHerdr();
+      await start(api);
+      expect(typed(log)).toMatch(/launcher\.sh$/);
+      expect(await findHerdrAgent(name, api as never)).toBeNull();
+      expect(await probeHerdrAgentLiveness(name, api as never)).toMatchObject({ kind: 'exited' });
+    } finally {
+      platform.mockRestore();
+    }
+  });
+});
+
 describe('HerdrBackend.startAgent, pane-bound', () => {
   it('returns the pane immediately: no detection wait, no rename, no failure', async () => {
     vi.useFakeTimers();
