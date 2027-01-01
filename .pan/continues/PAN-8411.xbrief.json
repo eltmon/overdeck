@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8411",
   "created": "2027-01-01T15:04:13.703Z",
-  "updated": "2027-01-01T15:07:04.253Z",
+  "updated": "2027-01-01T15:07:07.746Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "restart-notice.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T15:07:04.252Z"
+    },
+    "page-notice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8411",
+      "claimedAt": "2027-01-01T15:07:07.746Z"
     }
   }
 }
