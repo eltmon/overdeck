@@ -563,6 +563,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // both agent fences refuse it. `/api/sign-in/:program` is admin only: deliberately absent here.
   { method: 'GET', path: '/api/conversations/:name/sign-in', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/sign-in', scope: 'operate' },
+  // PAN-8318: the files of a thing. Opening its folder is a person's act; both agent fences refuse it.
+  { method: 'GET', path: '/api/conversations/:name/files', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/conversations/:name/files/open', scope: 'operate' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },

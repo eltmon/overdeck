@@ -101,6 +101,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/sign-in/:program',    kind: 'http', disposition: 'WRITE', door: 'sharedSignIns (PAN-8317): starts or ends the program of the provider, which writes its own sign-in' },
   { surface: 'GET /api/conversations/:name/sign-in',  kind: 'http', disposition: 'READ',  door: 'sharedSignIns.state (PAN-8317): the sign-in that this conversation waits for' },
   { surface: 'POST /api/conversations/:name/sign-in', kind: 'http', disposition: 'WRITE', door: 'sharedSignIns (PAN-8317): as /api/sign-in/:program, for a waiting conversation' },
+  { surface: 'GET /api/conversations/:name/files',       kind: 'http', disposition: 'READ',  door: 'thingFolderOf + readdir (PAN-8318): the top level of the folder of a thing' },
+  { surface: 'POST /api/conversations/:name/files/open', kind: 'http', disposition: 'WRITE', door: 'PanOpen.openInEditor file-manager (PAN-8318): shows that folder on this screen' },
   { surface: 'POST /api/usage-limit-hold/:id/auto-continue',   kind: 'http', disposition: 'WRITE',      door: 'setHoldAutoContinue (PAN-6057): cancel or re-enable one held session\'s auto-continue; persisted across restarts' },
   { surface: 'POST /api/usage-limit-hold/:id/resume',          kind: 'http', disposition: 'WRITE',      door: 'resumeHoldEntryNow (PAN-6057): resume one held session now as the operator' },
   { surface: 'GET /api/budgets/holds',                          kind: 'http', disposition: 'READ',       door: 'listOpenHolds (PAN-6517): open budget holds of current periods, root credential only' },

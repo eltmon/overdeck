@@ -20,3 +20,23 @@ export function thingOf(row: { readonly cwd?: string | null; readonly projectKey
   const [, parent = "", name = ""] = match
   return name === "." || name === ".." ? null : { parent, name }
 }
+
+export interface ThingFile {
+  readonly name: string
+  readonly folder: boolean
+}
+
+/** `GET /api/conversations/:name/files`: what the folder of a thing holds. It carries no path. */
+export interface ThingFiles {
+  /** Where it is, as a person reads it: the parent and the name, such as `["Overdeck", "Space game"]`. */
+  readonly place: readonly string[]
+  readonly state: "there" | "gone"
+  /** The top level without dot files: files first, then folders. At most 200. */
+  readonly files: readonly ThingFile[]
+  /** How many more there are. */
+  readonly more: number
+  /** The caller sits at the computer that Overdeck runs on. */
+  readonly here: boolean
+  /** `POST …/files/open` would open the folder on the caller's screen. */
+  readonly opens: boolean
+}

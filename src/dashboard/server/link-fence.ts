@@ -32,6 +32,7 @@
  * refused for an agent actor outright, before the provenance check, even for a conversation its
  * own machine started — linking is operator only. So is `POST /api/conversations/<name>/read-state`
  * (PAN-7135): only a person reads, and an agent's report must not clear the operator's unread mark.
+ * So is `POST /api/conversations/<name>/files/open` (PAN-8318): it puts a window on the screen.
  * `/api/conversations/<name>/sign-in` (PAN-8317) is refused for every method, `GET` included: whoever
  * reads its one-time code could sign this machine in to an account of their own.
  *
@@ -82,8 +83,9 @@ const AGENT_MESSAGE_PATH = /^\/api\/agents\/[^/]+\/(?:message|tell|send-now)$/;
 const CONVERSATION_AGENT_PREFIX = 'conv-';
 
 /** Operator only, refused for a linked machine's agent actor even for a conversation it started:
- * linking to an issue (`…/issue`, PAN-6985) and the unread mark (`…/read-state`, PAN-7135). */
-const CONVERSATION_OPERATOR_ONLY_PATH = /^\/api\/conversations\/[^/]+\/(?:issue|read-state)\/?$/;
+ * linking to an issue (`…/issue`, PAN-6985), the unread mark (`…/read-state`, PAN-7135) and opening a
+ * folder on the screen (`…/files/open`, PAN-8318). */
+const CONVERSATION_OPERATOR_ONLY_PATH = /^\/api\/conversations\/[^/]+\/(?:issue|read-state|files\/open)\/?$/;
 
 /** PAN-8317: the sign-in of a waiting conversation, refused also for a read: it can hold a one-time code. */
 const CONVERSATION_SIGN_IN_PATH = /^\/api\/conversations\/[^/]+\/sign-in\/?$/;

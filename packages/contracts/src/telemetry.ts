@@ -404,6 +404,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/:name/diffs/:turnId",
   "/api/conversations/:name/diffs/full",
   "/api/conversations/:name/diffs/vs-main",
+  "/api/conversations/:name/files",
+  "/api/conversations/:name/files/open",
   "/api/conversations/:name/issue",
   "/api/conversations/:name/kickoff",
   "/api/conversations/:name/message",
