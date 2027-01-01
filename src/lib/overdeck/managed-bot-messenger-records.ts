@@ -342,10 +342,3 @@ export function settleManagedBotMessengerPost({ provider, installationId }: Mana
   if (state === null) db.prepare('DELETE FROM managed_bot_messenger_posts WHERE provider = ? AND installation = ? AND post = ? AND part = ?').run(...at);
   else db.prepare('UPDATE managed_bot_messenger_posts SET state = ? WHERE provider = ? AND installation = ? AND post = ? AND part = ?').run(state, ...at);
 }
-
-/** `all`: every part arrived. `unsure`: one got no answer. `some`: what is missing surely did not arrive. */
-export function managedBotMessengerPostState({ provider, installationId }: ManagedBotMessengerRef, post: string): 'all' | 'some' | 'unsure' {
-  const rows = database().prepare('SELECT state, parts FROM managed_bot_messenger_posts WHERE provider = ? AND installation = ? AND post = ?').all<{ state: string; parts: number }>(provider, installationId, post);
-  if (rows.some(({ state }) => state === 'sending')) return 'unsure';
-  return rows.length > 0 && rows.length === rows[0]!.parts ? 'all' : 'some';
-}

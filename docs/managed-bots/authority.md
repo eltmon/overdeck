@@ -36,7 +36,7 @@ git or a tracker, so they are state.
 
 | State | Owner | Notes |
 | --- | --- | --- |
-| `managed_bot_grants` | `src/lib/overdeck/managed-bot-authority-records.ts` | One person or bot, one managed bot, the rights `view`, `request`, `reply`, `stop`, the projects and an end. `administer` and `approve` cannot be granted. |
+| `managed_bot_grants` | `src/lib/overdeck/managed-bot-authority-records.ts` | One person or bot, one managed bot, the rights `view`, `request`, `reply`, `stop`, the projects and an end. `administer` and `approve` cannot be granted. `parent_id` names the grant of a Discord role that this one came from ([messengers](messengers.md)); it ends with that one. |
 | `managed_bot_jobs` | the same | One request, its requester, its parent job, its session and its status. One session works on one job. |
 | `managed_bot_receipts` | the same | Append-only: triggers refuse an update and a delete. |
 | `managed_bot_effects` | `src/lib/overdeck/managed-bot-effect-records.ts` | One exact step. The arguments are deleted when it is over; the digest stays. |
