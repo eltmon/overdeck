@@ -811,6 +811,11 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/to-approve/:id/hold`
 - `/api/to-approve/notice-seen`
 - `/api/to-approve/people`
+- `/api/trial`
+- `/api/trial/delete`
+- `/api/trial/end`
+- `/api/trial/keep`
+- `/api/trial/start`
 - `/api/ui/open`
 - `/api/usage-limit-hold`
 - `/api/usage-limit-hold/:id/auto-continue`
@@ -966,6 +971,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `to-approve`
 - `tracker-status`
 - `trackers`
+- `trial`
 - `triggers`
 - `tts`
 - `ui`

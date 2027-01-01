@@ -17,6 +17,8 @@ import { startSharedIssueService, getSharedIssueService } from './services/issue
 import { startAgentEnrichmentService, stopAgentEnrichmentService } from './services/agent-enrichment-service.js';
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 import { primeRemoteAgentFolders } from '../../lib/remote/remote-agent-folders.js';
+import { startTrialSelf } from './services/trial-self.js';
+import { trialService } from './services/trial-service.js';
 import { startKeptAnswers } from './services/kept-answers-start.js';
 import { flushKeptAnswers } from '../../lib/kept-answers.js';
 import { startDiskAlertService, stopDiskAlertService } from './services/disk-alert-service.js';
@@ -708,6 +710,9 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
 process.once('SIGTERM', () => void handleShutdownSignal('SIGTERM'));
 process.once('SIGINT', () => void handleShutdownSignal('SIGINT'));
 process.once('SIGHUP', () => void handleShutdownSignal('SIGHUP'));
+// PAN-8467: a trial ends with the Overdeck that started it, and a start cleans up after one that outlived its own.
+startTrialSelf(() => void handleShutdownSignal('SIGTERM'));
+void trialService().recover().catch((err) => console.warn('[trial] clean-up after the last run failed:', err));
 
 // Announce dashboard restarts (supervisor watchdog / pan reload / pan restart)
 // in the Awareness activity feed. Polls restart-status.json because the writer

@@ -273,6 +273,7 @@ import { homeViewRouteLayer } from './routes/home-view.js';
 import { startAccountRouteLayer } from './routes/start-account.js';
 import { signInRouteLayer } from './routes/sign-in.js';
 import { shutdownRouteLayer } from './routes/shutdown.js';
+import { trialRouteLayer } from './routes/trial.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
 import { telemetryClientConfigRouteLayer } from './routes/telemetry-client-config.js';
 import { ttsRouteLayer } from './routes/tts.js';
@@ -679,6 +680,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   startAccountRouteLayer,
   signInRouteLayer,
   shutdownRouteLayer,
+  trialRouteLayer, // PAN-8467
   harnessAutoUpdateRouteLayer,
   telemetryClientConfigRouteLayer,
   ttsRouteLayer,

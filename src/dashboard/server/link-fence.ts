@@ -32,6 +32,7 @@
  * refused for an agent actor outright, before the provenance check, even for a conversation its
  * own machine started — linking is operator only. So is `POST /api/conversations/<name>/read-state`
  * (PAN-7135): only a person reads, and an agent's report must not clear the operator's unread mark.
+ * `/api/trial` (PAN-8467) is refused for a read too: it names what the person made in a trial.
  * `/api/conversations/<name>/sign-in` (PAN-8317) is refused for every method, `GET` included: whoever
  * reads its one-time code could sign this machine in to an account of their own.
  *
@@ -88,6 +89,9 @@ const CONVERSATION_OPERATOR_ONLY_PATH = /^\/api\/conversations\/[^/]+\/(?:issue|
 /** PAN-8317: the sign-in of a waiting conversation, refused also for a read: it can hold a one-time code. */
 const CONVERSATION_SIGN_IN_PATH = /^\/api\/conversations\/[^/]+\/sign-in\/?$/;
 
+/** PAN-8467: the trial of the first day belongs to the person at the computer. */
+const TRIAL_PATH = /^\/api\/trial(?:\/.*)?$/;
+
 /** `'/api/lanes/<ref>/stop'` → the one name the route acts on (`laneNameOfRef`, PAN-6258); null otherwise. */
 function laneStopNameOf(pathname: string): string | null {
   if (!LANE_STOP_PATH.test(pathname.toLowerCase())) return null;
@@ -139,7 +143,7 @@ export function linkActorFence(
   if (credential?.kind !== 'machine' || credential.actor === 'operator') return null;
   const lower = pathname.toLowerCase();
   if (FENCED_SOCKETS.has(lower)) return AGENT_FENCED;
-  if (CONVERSATION_SIGN_IN_PATH.test(lower)) return AGENT_FENCED;
+  if (CONVERSATION_SIGN_IN_PATH.test(lower) || TRIAL_PATH.test(lower)) return AGENT_FENCED;
   if (method === 'GET' || method === 'HEAD') return null;
   const surface = `${method} ${lower}`;
   if (OPEN_ROUTES.has(surface) || OPEN_PATTERNS.some((pattern) => pattern.test(surface))) return null;
