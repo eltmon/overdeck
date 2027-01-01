@@ -50,4 +50,20 @@ export function useSetHomeView() {
   });
 }
 
+/**
+ * "Back to the simple view", the one rule of the Help menu and the search window (PAN-8326). `go` stores the
+ * choice, then opens Home; it rejects when the server did not store it. When the view is simple already, it
+ * only opens Home: a stored choice would keep the simple view after the first project.
+ */
+export function useGoToSimpleView(onOpenHome: () => void) {
+  const { view } = useHomeView();
+  const { mutateAsync, isPending, isError, reset } = useSetHomeView();
+  // The promise also settles after the menu or the search window is gone; a callback of `mutate` would not run.
+  const go = async (): Promise<void> => {
+    if (view !== 'simple') await mutateAsync('simple');
+    onOpenHome();
+  };
+  return { go, isPending, isError, reset };
+}
+
 export const HOME_VIEW_FAILED = 'That did not work. Try again.';

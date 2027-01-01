@@ -2,9 +2,9 @@
  * SimpleHome (PAN-8315): Home of an Overdeck that is new. It asks one thing.
  *
  * `App` holds back the frame around it, so this is all that a person sees: one question, one box,
- * three examples, one line about the account, and the way to the full Overdeck. A call for help is
- * answered here by `HelpAnswer`. The words never include
- * agent, repository, project, Git, terminal, API key or a command.
+ * three examples, one line about the account, one line when a question waits (PAN-8326), and the way to
+ * the full Overdeck. A call for help is answered here by `HelpAnswer`. The words never include agent,
+ * repository, project, Git, terminal, API key or a command.
  * Mockup: `docs/design/pan-8158/index.html`.
  */
 import { useQuery } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import { accountLine } from './simpleAccount';
 import { SIMPLE_BUTTON, SIMPLE_LINK } from './simpleButtons';
 import { SimpleTrouble } from './SimpleTrouble';
 import { useHelpAnswer } from './useHelpAnswer';
+import { WaitingQuestions } from './WaitingQuestions';
 
 const QUESTION = 'What would you like to make?';
 
@@ -69,6 +70,7 @@ export function SimpleHome() {
             <h1 className="display-lg text-balance max-[820px]:!text-[32px]">{QUESTION}</h1>
             <HomeComposer plain={{ label: QUESTION, onText: answerHelp }} />
             <SimpleTrouble />
+            <WaitingQuestions />
             <div className="flex flex-wrap items-center gap-2.5">
               {EXAMPLES.map(({ label, text }) => (
                 <button key={label} type="button" className={SIMPLE_BUTTON} onClick={() => seedBox(text)}>{label}</button>

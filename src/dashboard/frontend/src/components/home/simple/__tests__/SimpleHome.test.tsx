@@ -89,6 +89,7 @@ beforeEach(() => {
     '/api/prereqs/installs': () => Response.json({ targets: {} }),
     '/api/registered-projects': () => Response.json([{ key: 'shop', name: 'shop', path: '/shop' }]),
     '/api/conversations': () => Response.json({ name: 'conv-1' }),
+    '/api/conversations/pending-input': () => Response.json([]),
     '/api/home-view': () => Response.json(EVERYTHING),
   };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -122,6 +123,17 @@ describe('SimpleHome', () => {
     answers['/api/prerequisites'] = report([{ harness, prerequisiteId, signIn: 'ok' }], harness);
     show();
     expect(await screen.findByText(line)).toBeVisible();
+    expect(screen.queryByText(/account/)).toBeNull();
+  });
+
+  it('shows a question that waits, but not beside the answer to a call for help', async () => {
+    answers['/api/conversations/pending-input'] = () => Response.json([{
+      name: 'conv-1', pendingAskUserQuestion: { toolId: 't', questions: [{ question: 'Which color?', header: 'Color', options: [] }], askedAt: '2027-01-01T09:00:00.000Z' },
+    }]);
+    show();
+    expect(await screen.findByRole('button', { name: '1 question waits for you' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'I need help' }));
+    expect(screen.queryByRole('button', { name: '1 question waits for you' })).toBeNull();
   });
 
   it.each([

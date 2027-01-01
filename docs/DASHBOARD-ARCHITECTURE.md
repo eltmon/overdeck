@@ -565,9 +565,14 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
 - **The frame:** while the view is simple and Home is open, `frameHeld` in `App.tsx` leaves out the top bar, both
   columns, the palette and the shortcuts sheet, and `useAppShortcuts({ held })` registers no key. Every
   other address keeps the frame.
-- **The way back:** `BackToSimpleView` on the full Home while a choice is stored and there is no project, and the
-  entry in the Help menu while a choice is stored. The help answer has a history entry of its own
+- **The way back** (PAN-8326): for everybody, the entry in the Help menu and the row in the search window
+  (`palette-home-actions.ts`). Both use `useGoToSimpleView()` (`lib/homeView.ts`): it stores `simple` and opens
+  Home, and stores nothing when the view is simple already, because a stored choice would outlive the first project.
+  Only the choice changes. `BackToSimpleView` is a button on the full Home while a choice is stored and there is no
+  project. The help answer has a history entry of its own
   (`useHelpAnswer.ts`), so Back in the browser leads to the question.
+- **Waiting questions:** `WaitingQuestions.tsx` counts `usePendingInputSubjects()`, the open questions of
+  conversations and agents, because nothing else of the frame could show them. Its line opens the full view.
 - **One account:** the line and the button name the account of the default model's program
   (`simpleAccount.ts`), because only that one works from here until PAN-8316.
 - **The parts:** the box is `HomeComposer` with its `plain` prop. `callForHelp.ts` decides whether a sentence
