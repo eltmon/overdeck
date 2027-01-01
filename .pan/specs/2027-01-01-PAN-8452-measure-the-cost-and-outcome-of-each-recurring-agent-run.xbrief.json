@@ -1,0 +1,308 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8452 — Measure the cost and outcome of each recurring agent run"
+  },
+  "plan": {
+    "id": "pan-8452",
+    "title": "Measure the cost and outcome of each recurring agent run",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8452",
+        "label": "PAN-8452",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "context"
+    ],
+    "narratives": {
+      "Problem": "The scheduler can report delivery before an agent finishes. Counting that as success hides failed work, idle checks and the price of restarting context.",
+      "Proposal": "Add an append-only lifecycle keyed by project, machine, trigger kind, source ID and occurrence or event ID. Persist the claim with its source transaction. Correlate delivery, provider session and turn IDs, completion and independent outcome evidence. Keep delivery status separate from useful, unchanged, failed, skipped and unknown. Emit no prompts, notes or logs. Join normalized usage events to explicit session and turn links, retaining provider, model, role, issue, time, context mode and compaction calls. Use existing input, output, read and short, one-hour or unknown write pricing. Deduplicate late updates by event identity. Leave ambiguous and unsupported costs unallocated with coverage counts.",
+      "NonGoals": "- No new model calls, retroactive guesses from prompt text or changes to billing."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8452-measure-the-cost-and-outcome-of-each-recurring-agent-run.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "Replaying one due occurrence records one run through restart and a failed delivery never counts as completion.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Replaying one due occurrence records one run through restart and a failed delivery never counts as completion."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "Two schedules sharing a conversation produce separate records and an interrupted turn remains unknown.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Two schedules sharing a conversation produce separate records and an interrupted turn remains unknown."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "Given overlapping manual and automated turns, late usage changes the matched run exactly once and allocated plus unallocated equals the ledger.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given overlapping manual and automated turns, late usage changes the matched run exactly once and allocated plus unallocated equals the ledger."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "An unpriced model returns unknown dollars and keeps token counts. A skipped wake records zero model calls.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An unpriced model returns unknown dollars and keeps token counts. A skipped wake records zero model calls."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "features/costs.mdx contains a worked example covering how run outcomes, price estimates, unallocated usage and subscription limits differ.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "features/costs.mdx contains a worked example covering how run outcomes, price estimates, unallocated usage and subscription limits differ."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Record one run per trigger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8452",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/lib/overdeck/conversation-schedules.ts",
+            "src/dashboard/server/services/managed-bots/automation-runs.ts",
+            "src/lib/overdeck/conversation-turn-evidence.ts",
+            "src/lib/overdeck/automation-run-ledger.ts",
+            "src/lib/overdeck/automation-run-ledger.test.ts",
+            "src/dashboard/server/services/managed-bots/chats-resume.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/automation-run-ledger.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/automation-run-ledger.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add an append-only lifecycle keyed by project, machine, trigger kind, source ID and occurrence or event ID. Persist the claim with its source transaction. Correlate delivery, provider session and turn IDs, completion and independent outcome evidence. Keep delivery status separate from useful, unchanged, failed, skipped and unknown. Emit no prompts, notes or logs. Add src/lib/overdeck/automation-run-ledger.ts and cover the scenarios in src/lib/overdeck/automation-run-ledger.test.ts. Follow item 1 of .pan/drafts/pan-8452.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "Replaying one due occurrence records one run through restart and a failed delivery never counts as completion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "Two schedules sharing a conversation produce separate records and an interrupted turn remains unknown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Reconcile usage against the run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8452",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/usage-ledger.ts",
+            "src/lib/costs/usage-rollup-totals.ts",
+            "src/lib/overdeck/conversation-cost-session.ts",
+            "src/dashboard/server/services/usage-spend.ts",
+            "src/dashboard/server/services/automation-run-costs.ts",
+            "src/dashboard/server/services/automation-run-costs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/automation-run-costs.test.ts"
+          ],
+          "expected_outputs": [
+            "src/dashboard/server/services/automation-run-costs.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Join normalized usage events to explicit session and turn links, retaining provider, model, role, issue, time, context mode and compaction calls. Use existing input, output, read and short, one-hour or unknown write pricing. Deduplicate late updates by event identity. Leave ambiguous and unsupported costs unallocated with coverage counts. Add src/dashboard/server/services/automation-run-costs.ts and cover the scenarios in src/dashboard/server/services/automation-run-costs.test.ts. Follow item 2 of .pan/drafts/pan-8452.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "Given overlapping manual and automated turns, late usage changes the matched run exactly once and allocated plus unallocated equals the ledger.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "An unpriced model returns unknown dollars and keeps token counts. A skipped wake records zero model calls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8452",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/costs.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8452.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `features/costs.mdx` and the relevant section of `docs/DASHBOARD-ARCHITECTURE.md`. Explain how run outcomes, price estimates, unallocated usage and subscription limits differ. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8452.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "features/costs.mdx contains a worked example covering how run outcomes, price estimates, unallocated usage and subscription limits differ.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "b295eb3f-8248-4821-8f48-11a4d796e9bb"
+  }
+}
