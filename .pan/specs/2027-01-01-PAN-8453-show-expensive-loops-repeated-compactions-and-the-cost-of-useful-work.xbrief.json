@@ -1,0 +1,303 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8453 — Show expensive loops, repeated compactions and the cost of useful work"
+  },
+  "plan": {
+    "id": "pan-8453",
+    "title": "Show expensive loops, repeated compactions and the cost of useful work",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8453",
+        "label": "PAN-8453",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "context"
+    ],
+    "narratives": {
+      "Problem": "Operators need to see which schedules spend money rereading history, and whether changing a context policy improved the result.",
+      "Proposal": "Add GET /api/usage/loops under the usage read permission. Aggregate the run ledger by time, project, machine, role, model, schedule and mode. Count unchanged checks, successive compactions with no intervening progress, completed issues, review verdicts and verified interventions by distinct outcome ID. Compare matched runs of the same schedule and model, disclose sample size and unknowns, and show a range from observed quartiles only when each cohort has at least five priced runs. Add a Loops view with sortable estimated cost, cache reads and writes, idle share, compaction warnings and cost per completed outcome. Link each row to its runs and conversation, show coverage and an explanation for each suggestion. Offer comparison only, never change a policy here. Capture a pre-change baseline for the same triggers using a redacted fixture.",
+      "NonGoals": "- No savings guarantee or automatic mode changes."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8453-show-expensive-loops-repeated-compactions-and-the-cost-of-useful-work.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "Given a repeated verdict and two retries, the report counts one review and includes all three costs in its numerator.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given a repeated verdict and two retries, the report counts one review and includes all three costs in its numerator."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "When a denominator is zero or samples are insufficient, the API returns no estimate and explains why.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When a denominator is zero or samples are insufficient, the API returns no estimate and explains why."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "The table shows separate read and write values, labels estimates and opens the correct run after sorting or filtering.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The table shows separate read and write values, labels estimates and opens the correct run after sorting or filtering."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "A keyboard user can inspect the evidence for a recommendation and a partial fleet response displays missing machines.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A keyboard user can inspect the evidence for a recommendation and a partial fleet response displays missing machines."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "features/usage.mdx contains a worked example covering how to compare two policies on the same schedule and interpret the sample limits.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "features/usage.mdx contains a worked example covering how to compare two policies on the same schedule and interpret the sample limits."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Calculate comparable run summaries",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8453",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/usage.ts",
+            "src/dashboard/server/services/usage-spend.ts",
+            "src/lib/costs/usage-rollup-totals.ts",
+            "src/dashboard/server/services/loop-diagnostics.ts",
+            "src/dashboard/server/services/loop-diagnostics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/loop-diagnostics.test.ts"
+          ],
+          "expected_outputs": [
+            "src/dashboard/server/services/loop-diagnostics.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add GET /api/usage/loops under the usage read permission. Aggregate the run ledger by time, project, machine, role, model, schedule and mode. Count unchanged checks, successive compactions with no intervening progress, completed issues, review verdicts and verified interventions by distinct outcome ID. Compare matched runs of the same schedule and model, disclose sample size and unknowns, and show a range from observed quartiles only when each cohort has at least five priced runs. Add src/dashboard/server/services/loop-diagnostics.ts and cover the scenarios in src/dashboard/server/services/loop-diagnostics.test.ts. Follow item 1 of .pan/drafts/pan-8453.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "Given a repeated verdict and two retries, the report counts one review and includes all three costs in its numerator.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "When a denominator is zero or samples are insufficient, the API returns no estimate and explains why.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Add a drilldown from Usage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8453",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/usage/UsagePage.tsx",
+            "src/dashboard/frontend/src/components/usage/LoopCosts.tsx",
+            "src/dashboard/frontend/src/components/usage/LoopCosts.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/usage/LoopCosts.test.tsx"
+          ],
+          "expected_outputs": [
+            "src/dashboard/frontend/src/components/usage/LoopCosts.test.tsx passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add a Loops view with sortable estimated cost, cache reads and writes, idle share, compaction warnings and cost per completed outcome. Link each row to its runs and conversation, show coverage and an explanation for each suggestion. Offer comparison only, never change a policy here. Capture a pre-change baseline for the same triggers using a redacted fixture. Add src/dashboard/frontend/src/components/usage/LoopCosts.tsx and cover the scenarios in src/dashboard/frontend/src/components/usage/LoopCosts.test.tsx. Follow item 2 of .pan/drafts/pan-8453.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "The table shows separate read and write values, labels estimates and opens the correct run after sorting or filtering.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "A keyboard user can inspect the evidence for a recommendation and a partial fleet response displays missing machines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8453",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/usage.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8453.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `features/usage.mdx` and the relevant section of `docs/DASHBOARD-ARCHITECTURE.md`. Explain how to compare two policies on the same schedule and interpret the sample limits. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8453.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "features/usage.mdx contains a worked example covering how to compare two policies on the same schedule and interpret the sample limits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "bd631e62-8df8-4a86-97c3-5181dc950b63"
+  }
+}
