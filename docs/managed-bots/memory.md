@@ -26,6 +26,8 @@ and ask for a step.
 - Connected tools and suggestions work for bots of this computer only. The bot of a linked computer reads skills there.
 - A connected tool is an operation of an MCP server with a web address, from `mcp_servers` of the project or from a skill pack that is on for it. A
   server that is a program on this computer is not offered, and neither is one that a harness signed in to with OAuth.
+- Google, Composio and the MCP servers of this computer are sources of tools too, each connected for one bot ([Accounts and apps](apps.md)). Their operations go through
+  the same grants, steps and checks.
 - The bot reads skills as text (`read_bot_skill`). It has no shell, so a step of a skill that runs a command does not work.
 - After the operator approves a call, nothing wakes the bot. It reads the answer when it calls again with the same operation id. Answers are
   kept for 24 hours.
@@ -76,7 +78,7 @@ The history of a note is read by whoever may change it. A note that the caller m
 2. The executor in `memory-abilities.ts` refuses it when there is no grant for this bot and the project of this job (`tool-not-allowed`), when the server is gone or has
    another credential (`account-missing`), or when the job has no steps left (`job-full`). Each refusal says what a person can do.
 3. An operation that can change something waits for the operator each time. The operator may let the bot call by itself only what the server marks as
-   read-only. That mark is the word of the vendor.
+   read-only, and `gmail_draft`, whose result nobody else gets (`staysPrivate`, [apps.md](apps.md)). At a vendor with an owner that draft asks as well. That mark is the word of the vendor.
 4. Right before the call the grant and the account are read again, and the server is asked for its tools. A description that has changed since
    the operator read it ends the step.
 5. Overdeck makes the call (`src/lib/mcp/remote-tools.ts`). It follows no redirect. The credential is taken out of the answer, and the answer is quoted.

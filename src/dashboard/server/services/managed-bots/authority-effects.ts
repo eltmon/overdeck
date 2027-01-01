@@ -39,13 +39,14 @@ import { credentialKey } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission, OUTSIDE_CALLER } from './authority-admission.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
+import { APP_REFUSALS } from './apps-refusals.js';
 
 export interface ManagedBotEffectExecutor {
   /**
    * Looks the step up before it is filed, so that the operator decides about exactly what will be done: a file as it is now (PAN-8194).
-   * What it answers takes the place of what the bot gave. A `code` refuses the step.
+   * What it answers takes the place of what the bot gave. A `code` refuses the step, and null leaves it as the bot gave it.
    */
-  readonly prepare?: (job: ManagedBotJobRecord, args: Record<string, unknown>) => Promise<{ readonly resource: string; readonly args: Record<string, unknown>; readonly revision: string } | { readonly code: string }>;
+  readonly prepare?: (job: ManagedBotJobRecord, args: Record<string, unknown>, resource: string) => Promise<{ readonly resource: string; readonly args: Record<string, unknown>; readonly revision: string | null } | { readonly code: string } | null>;
   /** Takes back what `prepare` made, because the step was not filed with it. */
   readonly discard?: (args: Record<string, unknown>) => Promise<void>;
   /** Why this step may not run at all, as a fixed word. Asked when it is filed and again before it runs. */
@@ -102,12 +103,18 @@ const ALWAYS: ReadonlySet<string> = new Set(['reply', 'finish']);
 
 /** What the bot can do about a refusal. */
 const REASONS: Readonly<Record<string, string>> = {
+  ...APP_REFUSALS,
+  'invalid-arguments': 'The arguments do not fit the description of this step.',
+  'target-unreadable': 'The target could not be read now, so nobody was asked. Try once more later.',
+  changed: 'The target is another one than the person was asked about, so nothing was done. Look at it and ask again.',
   'never-for-a-bot': 'No bot can do this, and nobody can allow it.',
   'no-executor': 'There is no such step. list_bot_abilities shows the skills and tools you can use.',
   'project-rule': 'The rules of this project keep this step for the person who runs you.',
   'holds-a-secret': 'This holds something that looks like a password, a token or a key. Leave it out.',
   'tool-not-allowed': 'You may not use this tool here, or not any more. list_bot_abilities shows what you can use. Only the person who runs you can allow more, on the Bots page.',
   'account-missing': 'The account of this tool was removed or has another sign-in now. The person who runs you can connect it again on the Bots page.',
+  'account-signed-out': 'The sign-in of this account does not work any more, so nothing was done. Your other tools still work. The person who runs you can sign in again on the Bots page.',
+  'bad-app': 'Name the account as in the description of the tool, and say in `why` what you need it for, in at most 500 characters.',
   'vendor-owned': 'One other agent alone writes there, and this account can write. Say in your answer what is needed there; do not look for another way in.',
   'owner-changed': 'The agent that writes there was changed, so what was allowed or asked before does not count any more. The person who runs you can allow the tool again on the Bots page. Then ask again.',
   'owner-draining': 'The write access there changes hands now, so nobody writes. Try again in a few minutes.',
@@ -144,6 +151,18 @@ function sortKeys(value: unknown): unknown {
   if (value === null || typeof value !== 'object') return value;
   // Entries, not assignment: a key such as `__proto__` must stay visible in what the operator reads.
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, entry]) => [key, sortKeys(entry)]));
+}
+
+const textsIn = (value: unknown): string[] =>
+  typeof value === 'string' ? [value] : value === null || typeof value !== 'object' ? [] : Object.entries(value).flatMap(([key, entry]) => [key, ...textsIn(entry)]);
+
+/**
+ * Whether a credential is in the step: in its JSON, or in one of its texts alone. In JSON a plain link and a mail address in the next
+ * field read like `https://name:password@host`, so a match of that kind counts there only within one text.
+ */
+function holdsSecret(json: string, values: readonly unknown[]): boolean {
+  return findSecretMatches(json).some(({ pattern, start, end }) => pattern !== 'basic-auth-url' || !json.slice(start, end).includes('"'))
+    || values.flatMap(textsIn).some((text) => findSecretMatches(text).length > 0);
 }
 
 const sha256 = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -271,7 +290,7 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
       // What is prepared takes space, so a repeated step and a job that may ask for nothing more end before it.
       const before = executor?.prepare ? managedBotEffectBefore(job, operation, now()) : null;
       if (before) return answerTo(before);
-      const prepared = await executor?.prepare?.(job, args as Record<string, unknown>) ?? null;
+      const prepared = await executor?.prepare?.(job, args as Record<string, unknown>, resource) ?? null;
       const ready = prepared !== null && !('code' in prepared) ? prepared : { resource, args, revision };
       const canonical = JSON.stringify(sortKeys(ready.args));
 
@@ -284,7 +303,7 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         action: known ? action : 'other', resource: ready.resource, args: canonical, revision: ready.revision,
         status: 'waiting', code: null, digest: '', createdAt: new Date(now()).toISOString(), expiresAt: new Date(expiresAtMs).toISOString(),
       };
-      const blocked = findSecretMatches([action, resource, given, canonical, revision ?? ''].join('\n')).length > 0
+      const blocked = holdsSecret([action, resource, given, canonical, revision ?? ''].join('\n'), [args, ready.args])
         ? { status: 'refused' as const, code: 'holds-a-secret' }
         : prepared !== null && 'code' in prepared ? { status: 'refused' as const, code: prepared.code }
         : await obstacle(draft);

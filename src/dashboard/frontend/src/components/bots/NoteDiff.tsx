@@ -1,5 +1,5 @@
 /** PAN-8189: what changed between two texts, line by line. Added and removed are also said in words, not by color alone. */
-import { plain } from './authority-review';
+import { plain } from './bot-text';
 
 type Line = { kind: 'same' | 'added' | 'removed'; text: string };
 

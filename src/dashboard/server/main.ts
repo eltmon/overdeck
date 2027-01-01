@@ -81,11 +81,11 @@ import { capabilityRegistryRefresh } from './routes/agent-directory.js';
 import { playbookRuns } from './services/playbooks-service.js';
 import { delegationQueue } from './services/queue-drain-service.js';
 import { ownerWrites } from './services/managed-bots/write-route.js';
-import { setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
+import { setCurrentManagedBotAppEvents, setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
 import { setCurrentManagedBotRoutes } from './services/managed-bots/routes-port.js';
 import { setCurrentTrackerManagedBotRoutes } from './services/managed-bots/routes-tracker.js';
 import { addScheduleBeat } from './services/conversation-schedule-service.js';
-import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotHandoffs, managedBotItemResume, managedBotMessengers, managedBotReply, managedBotRooms, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
+import { managedBotApps, managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotHandoffs, managedBotItemResume, managedBotMessengers, managedBotReply, managedBotRooms, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -843,11 +843,13 @@ if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
 addScheduleBeat(managedBotSuggestions.pass);
 addScheduleBeat(managedBotTidying.pass);
 addScheduleBeat(managedBotRoutes.recover); // PAN-8194
+addScheduleBeat(managedBotApps.beat); // PAN-8197: new mail and coming meetings
 if (!isPeerDashboard) managedBotDelivery.start();
 if (!isPeerDashboard) managedBotReply.start(); // PAN-8194
 if (!isPeerDashboard) managedBotHandoffs.start(); // PAN-8198
 if (!isPeerDashboard) managedBotRooms.start(); // PAN-8198
 if (!isPeerDashboard) setCurrentManagedBotEvents(managedBotEvents);
+if (!isPeerDashboard) setCurrentManagedBotAppEvents(managedBotApps.receiveEvent); // PAN-8197
 if (!isPeerDashboard) {
   setCurrentManagedBotRoutes(managedBotRoutes); // PAN-8194
   setCurrentTrackerManagedBotRoutes(managedBotTracker);

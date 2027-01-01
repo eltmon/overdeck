@@ -6,7 +6,7 @@ import { createHmac } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { verifyGitHubSignature, verifyStripeSignature } from '../../../../src/lib/triggers/signatures.js';
+import { verifyComposioSignature, verifyGitHubSignature, verifyStripeSignature } from '../../../../src/lib/triggers/signatures.js';
 
 describe('verifyGitHubSignature (PAN-4648)', () => {
   const secret = "It's a Secret to Everybody";
@@ -56,5 +56,24 @@ describe('verifyStripeSignature (PAN-4648)', () => {
   it('rejects a signature from a different secret as a mismatch', () => {
     const wrong = createHmac('sha256', 'whsec_other').update(`${t}.${body.toString('utf8')}`).digest('hex');
     expect(verifyStripeSignature(body, `t=${t},v1=${wrong}`, secret, 1_700_000_100)).toEqual({ ok: false, reason: 'mismatch' });
+  });
+});
+
+describe('verifyComposioSignature (PAN-8197)', () => {
+  const at = 1_700_000_000;
+  const body = Buffer.from('{"type":"composio.trigger.message"}');
+  const sign = (id: string, key = 'signing') => `v1,${createHmac('sha256', key).update(`${id}.${at}.${body.toString('utf8')}`).digest('base64')}`;
+  const check = (fields: object, now = at + 60) => verifyComposioSignature(body, { id: 'msg_1', timestamp: String(at), signature: sign('msg_1'), ...fields }, 'signing', now);
+
+  it('accepts one right signature among several', () => {
+    expect(check({})).toEqual({ ok: true });
+    expect(check({ signature: `${sign('msg_1', 'old')} ${sign('msg_1')}` })).toEqual({ ok: true });
+  });
+
+  it('refuses another id, another key, an old time and a missing header', () => {
+    expect(check({ id: 'msg_2' })).toEqual({ ok: false, reason: 'mismatch' });
+    expect(check({ signature: sign('msg_1', 'other') })).toEqual({ ok: false, reason: 'mismatch' });
+    expect(check({}, at + 301)).toEqual({ ok: false, reason: 'stale' });
+    for (const field of ['id', 'timestamp', 'signature']) expect(check({ [field]: undefined })).toEqual({ ok: false, reason: 'missing' });
   });
 });

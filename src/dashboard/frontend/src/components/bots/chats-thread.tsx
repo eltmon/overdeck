@@ -13,7 +13,9 @@ import { MANAGED_BOT_CHAT_MAX_FILES, MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_REQ
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { HARNESS_OPTIONS } from '../shared/ModelPicker';
 import formStyles from '../shared/ModalForm.module.css';
-import { plain, stepName } from './authority-review';
+import { AppsInChat, isAsk } from './apps-ask';
+import { stepName } from './apps-step';
+import { plain, touchable } from './bot-text';
 import { useManagedBotAuthority } from './managedBotAuthorityApi';
 import { actOnManagedBotChat, computerOf, goToBots, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
 import { STATE_WORDS, useManagedBotChatDeliveries, WHAT_WORDS } from './managedBotRoutesApi';
@@ -22,8 +24,7 @@ import { ManagedBotWorkOfChat, WithTrackerTexts } from './work-progress';
 const OPEN_POLL_MS = 2000;
 const QUIET_POLL_MS = 5000;
 
-/** On the phone a finger has to hit it. */
-export const touchable = 'max-md:min-h-11';
+export { touchable };
 const BUTTON = `${formStyles.button} ${touchable}`;
 
 export interface ChatDraft {
@@ -229,7 +230,7 @@ function Composer({ fieldRef, takeFocus, bot, draft, projects, sending, blocked,
  * while it is closed. They are decided where everything the decision covers is on the screen.
  */
 function WaitingApprovals({ chatId }: { chatId: string }) {
-  const waiting = (useManagedBotAuthority().data?.waiting ?? []).filter((entry) => entry.chatId === chatId);
+  const waiting = (useManagedBotAuthority().data?.waiting ?? []).filter((entry) => entry.chatId === chatId && !isAsk(entry));
   if (waiting.length === 0) return null;
   return (
     <ul aria-label="Waiting for your approval" className="border-t border-border">
@@ -412,6 +413,7 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
         </ol>
       </div>
       {chatId !== null && !isHome && <NotDelivered chatId={chatId} />}
+      {chatId !== null && <AppsInChat botId={bot.id} chatId={chatId} />}
       {chatId !== null && <WaitingApprovals chatId={chatId} />}
       {closed
         ? <p className="border-t border-border px-4 py-3 text-center text-sm text-muted-foreground">This chat is closed. Its messages stay here. Open it again to go on.</p>

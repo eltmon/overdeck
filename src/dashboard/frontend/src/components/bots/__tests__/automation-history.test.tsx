@@ -62,7 +62,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (loseAnswer) { loseAnswer = false; throw new TypeError('Failed to fetch'); }
   if (refusal) return json(refusal.body, refusal.status);
   const { action, version: _version, operationId: _operation, project, digest: _digest, run: runId, ...fields } = body;
-  const filled = { ...fields, ...(project === undefined ? {} : { projectKey: project }), ...(fields.trigger?.kind === 'daily' ? { trigger: { kind: 'cron', cron: '0 9 * * *', timeZone: 'UTC' } } : {}) };
+  const filled = { ...fields, ...(project === undefined ? {} : { projectKey: project }), ...(fields.trigger?.kind === 'daily' ? { trigger: { kind: 'cron', cron: '0 9 * * *', timeZone: 'UTC' } } : fields.trigger?.kind === 'event' ? { trigger: { events: [], actors: [], branches: [], ...fields.trigger } } : {}) };
   if (pathname.endsWith('/rules/preview')) return json({ fields: filled, preview: preview(rule('', '', filled)) });
   if (pathname.endsWith('/rules')) {
     rules = [...rules, rule('mbr_new', '', { ...filled, state: 'draft', version: 1, nextFireAt: null })];
@@ -273,6 +273,31 @@ describe('a rule', () => {
     fireEvent.submit(edit);
     await screen.findByText(/^“Morning report” is saved as a draft\./);
     expect(posts[1]!.body).toEqual({ action: 'edit', version: 3, trigger: { kind: 'weekdays', time: '10:30', timeZone: 'UTC' }, operationId: expect.any(String) });
+  });
+
+  it('starts for a mail of anybody or of named senders, and before a meeting (PAN-8197)', async () => {
+    show(undefined, '/bots?view=rules&rule=new');
+    const form = await screen.findByRole('form', { name: 'New rule' });
+    type('Bot', 'mb_ops');
+    type('Name', 'Mail');
+    type('Task', 'Write a draft.');
+    type('When', 'mail');
+    expect(screen.getByText(/^This needs the access Read mail of Google\./)).toBeTruthy();
+    type('Only mail from (optional)', 'ada@example.com, bo@example.com');
+    fireEvent.submit(form);
+    await screen.findByText(/^“Mail” is saved as a draft\./);
+    expect(posts[0]!.body).toMatchObject({ trigger: { kind: 'event', source: 'mail', actors: ['ada@example.com', 'bo@example.com'] } });
+    cleanup();
+
+    show(undefined, '/bots?view=rules&rule=new');
+    await screen.findByRole('form', { name: 'New rule' });
+    type('Bot', 'mb_ops');
+    type('Name', 'Briefing');
+    type('Task', 'Prepare me.');
+    type('When', 'calendar');
+    fireEvent.submit(screen.getByRole('form', { name: 'New rule' }));
+    await screen.findByText(/^“Briefing” is saved as a draft\./);
+    expect(posts[1]!.body.trigger).toEqual({ kind: 'event', source: 'calendar' });
   });
 
   it('is removed after a question, and a failure to load says so', async () => {

@@ -41,7 +41,7 @@ import { readPackApiKeys, withPackApiKey } from '../skill-packs/pack-api-key.js'
 import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { accountOfServer, accountsWithPartOf, grantsCountFrom, listOwnerships, OwnerError, type WriteGrant, writeGrantFor } from './owner-assign.js';
 import { FILE_SOURCES, type FileSource, VARIABLE_SOURCES, type VariableSource } from './owner-sources.js';
-import { CREDENTIAL_WORDS, credentialsOfServer, vendorLabel, vendorsNamedIn, vendorsOfServer, vendorWords } from './owner-vendors.js';
+import { CREDENTIAL_WORDS, credentialsOfServer, isVendorGateway, vendorLabel, vendorsNamedIn, vendorsOfServer, vendorWords } from './owner-vendors.js';
 
 /** An agent cannot be kept from a credential, or a brief holds one. The text names no value. */
 export class VendorBoundaryError extends Error {
@@ -51,10 +51,14 @@ export class VendorBoundaryError extends Error {
   }
 }
 
-interface NamedServer {
+export interface NamedServer {
   readonly name: string;
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
+  /** What it can stand for, when that is more than its name and address say (an app of a managed bot, PAN-8197). */
+  readonly vendors?: readonly string[];
+  /** Overdeck itself keeps it to `vendors`. Without this they are a guess from its words, and a gateway among them can reach everybody. */
+  readonly isKeptToVendors?: boolean;
 }
 
 type Access = { readonly kind: 'open' | 'read' } | { readonly kind: 'write'; readonly accounts: ReadonlyArray<{ readonly vendor: string; readonly account: string }> };
@@ -66,8 +70,9 @@ type Access = { readonly kind: 'open' | 'read' } | { readonly kind: 'write'; rea
 function accessOf(server: NamedServer, nowMs: number): Access {
   const known = accountOfServer(server, nowMs);
   if (known) return known.access === 'read' ? { kind: 'read' } : { kind: 'write', accounts: [known] };
-  const vendors = vendorsOfServer(server);
-  const named = listOwnerships(nowMs).filter(({ vendor }) => vendors.includes(vendor));
+  const vendors = server.vendors ?? vendorsOfServer(server);
+  const isGateway = server.isKeptToVendors !== true && vendors.some(isVendorGateway);
+  const named = listOwnerships(nowMs).filter(({ vendor }) => isGateway || vendors.includes(vendor));
   const accounts = named.length > 0 ? named : accountsWithPartOf(server, nowMs);
   return accounts.length === 0 ? { kind: 'open' } : { kind: 'write', accounts };
 }

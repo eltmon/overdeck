@@ -78,6 +78,7 @@ import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/mana
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ChatRoomPort, chatRoomsOf } from '../chat-rooms.js';
+import { ADDRESS } from './apps-google-parts.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
 import { chatAnswer as answer, isSamePrincipal, mayUseManagedBotProject } from './chats-binding.js';
 import { managedBotRuleRoom } from './automation-delivery.js';
@@ -126,7 +127,7 @@ const ISSUE_ID = /^[A-Z][A-Z0-9]*-\d+$/;
 /** A moment without an offset means another one in each zone. */
 const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 /** Logins, and the ids of people in a chat as `slack:U0123`. */
-const ACTOR = /^[A-Za-z0-9][\w.:/@-]{0,99}(?:\[bot\])?$/;
+const ACTOR = /^[A-Za-z0-9][\w.:/@+-]{0,99}(?:\[bot\])?$/;
 const BRANCH = /^[A-Za-z0-9_][\w./-]{0,199}\*?$/;
 const INPUT_FIELDS = ['name', 'trigger', 'task', 'project', 'precheck', 'actions', 'destination'];
 
@@ -356,16 +357,18 @@ export function rulesManagedBotAutomation(
   function eventTriggerFrom(value: object): ManagedBotRuleEventTrigger | ManagedBotAnswer {
     const input = objectWith(value, ['kind', 'source', 'events', 'actors', 'branches']);
     const source = Object.keys(MANAGED_BOT_RULE_EVENTS).find((name): name is ManagedBotRuleEventSource => name === input?.['source']);
-    if (!input || !source) return invalid('an event rule names `source` (github, webhook or chat), `events`, `actors` and `branches`');
+    if (!input || !source) return invalid('an event rule names `source` (github, webhook, chat, mail, calendar or app), `events`, `actors` and `branches`');
     const possible: readonly string[] = MANAGED_BOT_RULE_EVENTS[source];
-    if (possible.length === 0) return invalid(`Overdeck takes no events from ${source === 'mail' ? 'mail' : 'a calendar'} yet`);
     const { events = possible.length === 1 ? possible : [], actors = [], branches = [] } = input;
     const isList = (list: unknown, pattern: RegExp): list is string[] => Array.isArray(list) && list.length <= MANAGED_BOT_RULE_FILTER_MAX && list.every((entry) => typeof entry === 'string' && pattern.test(entry));
     if (!Array.isArray(events) || events.length === 0 || !events.every((event) => possible.includes(event as string))) return invalid(`events must name one or more of: ${possible.join(', ')}`);
-    if (!isList(actors, ACTOR)) return invalid(`actors must be at most ${MANAGED_BOT_RULE_FILTER_MAX} names, such as a GitHub login or slack:U0123`);
+    if (!isList(actors, source === 'mail' ? ADDRESS : ACTOR)) return invalid(`actors must be at most ${MANAGED_BOT_RULE_FILTER_MAX} ${source === 'mail' ? 'mail addresses, such as ada@example.com' : 'names, such as a GitHub login or slack:U0123'}`);
     // Anybody can write to a public repository, and a rule that says nothing about it should not run for them.
-    if (actors.length === 0 && source !== 'webhook') return invalid('name the people who can start this rule in `actors`');
-    if (!isList(branches, BRANCH) || (source === 'chat' && branches.length > 0)) return invalid(`branches must be at most ${MANAGED_BOT_RULE_FILTER_MAX} names of branches, such as main or feature/*; a chat has none`);
+    // What reaches a connected account of the bot was chosen by its labels, calendars and events (PAN-8197).
+    const isOwnAccount = source === 'mail' || source === 'calendar' || source === 'app';
+    if (actors.length > 0 && isOwnAccount && source !== 'mail') return invalid('a rule for a calendar or an app names no actors');
+    if (actors.length === 0 && source !== 'webhook' && !isOwnAccount) return invalid('name the people who can start this rule in `actors`');
+    if (!isList(branches, BRANCH) || (source !== 'github' && source !== 'webhook' && branches.length > 0)) return invalid(`branches must be at most ${MANAGED_BOT_RULE_FILTER_MAX} names of branches, such as main or feature/*; only GitHub and a webhook have them`);
     return { kind: 'event', source, events: possible.filter((event) => events.includes(event)), actors: [...new Set(actors)], branches: [...new Set(branches)] };
   }
 

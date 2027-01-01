@@ -241,6 +241,22 @@ export function finishManagedBotEffect(id: string, status: 'done' | 'failed' | '
   })();
 }
 
+/** Ends what waits for a decision about one of these resources, because nobody may do it any more (PAN-8197). */
+export function endWaitingManagedBotEffects(action: string, resources: readonly string[], code: string, nowMs: number): void {
+  const db = managedBotAuthorityDatabase();
+  db.transaction(() => {
+    for (const resource of resources) {
+      for (const row of db.prepare("SELECT * FROM managed_bot_effects WHERE status = 'waiting' AND action = ? AND resource = ?").all<EffectRow>(action, resource)) close(effectFromRow(row), 'revoked', code, nowMs);
+    }
+  })();
+}
+
+/** How often a step with this resource was done since then, and when one was last. */
+export function managedBotEffectUses(action: string, resource: string, sinceMs: number): { readonly uses: number; readonly lastAtMs: number | null } {
+  const row = managedBotAuthorityDatabase().prepare("SELECT COUNT(*) AS uses, MAX(created_at) AS last FROM managed_bot_effects WHERE action = ? AND resource = ? AND status = 'done' AND created_at >= ?").get<{ uses: number; last: number | null }>(action, resource, sinceMs)!;
+  return { uses: row.uses, lastAtMs: row.last };
+}
+
 /** Closes what ran out of time, and what another run of the server left in the middle. */
 export function reconcileManagedBotEffects(runBy: string, nowMs: number): void {
   const db = managedBotAuthorityDatabase();

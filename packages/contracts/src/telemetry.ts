@@ -95,6 +95,7 @@ const TELEMETRY_MCP_TOOLS = [
   "answer_question",
   "archive_conversation",
   "ask_bot",
+  "ask_for_account",
   "ask_operator",
   "attach_chat_files",
   "browser_act",

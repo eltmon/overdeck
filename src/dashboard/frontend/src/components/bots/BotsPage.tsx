@@ -64,6 +64,7 @@ import { InboxManagedBotChats } from './chats-inbox';
 import { SaveConversationAsBot } from './chats-save';
 import { CreateManagedBotIdentity } from './identity-create';
 import { BoardManagedBotItems, ManagedBotItemsEntry } from './items-board';
+import { CardsManagedBotApps } from './apps-cards';
 import { useBotsAddress } from './managedBotChatsApi';
 import { EditorManagedBotMemory } from './memory-editor';
 import { ConnectionsManagedBotRoutes, ManagedBotRoutesEntry } from './routes-connections';
@@ -108,9 +109,9 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
   ok: 'bg-success',
 };
 
-/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=upkeep` what it may spend (PAN-8193), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
+/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=apps` the accounts connected for it (PAN-8197), `&view=upkeep` what it may spend (PAN-8193), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
-  const { bot, host, room, save, send, view } = useBotsAddress();
+  const { bot, chat, host, room, save, send, view } = useBotsAddress();
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
   if (send !== null) return <SendManagedBotWork key={send} target={send} />;
   if (view === 'items') return <BoardManagedBotItems />;
@@ -118,6 +119,7 @@ export function BotsPage() {
   if (view === 'rules') return <HistoryManagedBotAutomation />;
   if (view === 'accounts') return <ConnectionsManagedBotRoutes />;
   if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
+  if (bot !== null && view === 'apps') return <CardsManagedBotApps key={bot} botId={bot} chatId={chat} />;
   if (bot !== null && view === 'upkeep') return <ManagedBotUpkeepPage key={bot} botId={bot} />;
   if (bot !== null && view === 'people') return <PeopleManagedBotRooms key={bot} botId={bot} />;
   return bot === null ? <ManageBots isAtApprovals={view === 'approvals'} /> : <InboxManagedBotChats />;

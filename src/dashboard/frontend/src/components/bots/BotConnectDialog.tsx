@@ -104,6 +104,9 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
           <p className={`${formStyles.hint} mt-3`}>
             To let people ask one of your bots from Slack, Google Chat, GitHub, Linear, Telegram or Discord, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); goToBots({ view: 'accounts' }); }}>connect it to that account</button>. That needs no public address.
           </p>
+          <p className={`${formStyles.hint} mt-3`}>
+            To let one of your bots work with Google, an app of Composio or an MCP server, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); goToBots({}); }}>choose the bot</button>, then Memory and tools, Accounts and apps.
+          </p>
           <LocalchatConnectHint onOpen={() => { closeDialog(); goToBots({ view: 'accounts', messenger: 'new' }); }} />
         </div>
       </Modal>

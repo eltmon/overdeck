@@ -230,6 +230,12 @@ describe('effects.ac2', () => {
     const token = ['ghp', 'a'.repeat(36)].join('_');
     expect(await effects.propose(BOT, merge({ args: { note: token } }))).toMatchObject({ status: 403, body: { effect: { code: 'holds-a-secret' } } });
     expect(JSON.stringify(getOverdeckDatabase().prepare('SELECT * FROM managed_bot_effects').all())).not.toContain(token);
+    const withPassword = `https://ops:${'p"w'.repeat(3)}@example.com`;
+    expect(await effects.propose(BOT, merge({ args: { note: [withPassword] } }))).toMatchObject({ body: { effect: { code: 'holds-a-secret' } } });
+  });
+
+  it('takes a link and an address in the next field for no credential (PAN-8197)', async () => {
+    expect(await effects.propose(BOT, merge({ args: { note: 'See https://example.com', to: ['ada@example.com'] } }))).not.toMatchObject({ body: { effect: { code: 'holds-a-secret' } } });
   });
 
   it('answers in its own thread without a decision only while the reply right lives', async () => {

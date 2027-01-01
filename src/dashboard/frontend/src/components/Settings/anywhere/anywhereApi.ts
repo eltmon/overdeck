@@ -144,9 +144,11 @@ export interface TriggerRow {
     /** PAN-6508: runs Jira issues of a project; created with `pan triggers add --jira-project`. */
     | { kind: 'jira'; projectKey: string; startLabel: string; allowedActors: Array<{ id: string; name: string }> }
     /** PAN-8192: starts a rule of a managed bot; created with `pan triggers add --bot-rule`. */
-    | { kind: 'bot-rule'; ruleId: string };
+    | { kind: 'bot-rule'; ruleId: string }
+    /** PAN-8197: the events of Composio; the Bots page makes and removes it. */
+    | { kind: 'bot-apps' };
   template: string | null;
-  verify: 'none' | 'github' | 'stripe';
+  verify: 'none' | 'github' | 'stripe' | 'composio';
   signingSecretSet: boolean;
   createdAt: string;
   /** The overdeck.ai inbox that holds events while this machine is offline (PAN-2356). */

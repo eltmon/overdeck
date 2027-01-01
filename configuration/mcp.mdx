@@ -86,8 +86,8 @@ There is no second path to any operation.
 | `answer_agent_plan` | Approves or rejects a plan an agent on this machine is waiting on: `agentId`, `action`, optional `feedback`. | `approve` |
 | `answer_agent_permission` | Allows or denies a tool-permission request from an agent on this machine: `agentId`, `requestId`, `behavior` (`allow`/`deny`). | `approve` |
 
-The session of a [managed bot](/configuration/bots#managed-bots) sees 16 other tools and none of these:
-`list_bot_abilities`, `read_bot_skill`, `use_connected_tool`, `send_bot_file`, `suggest_bot_note`,
+The session of a [managed bot](/configuration/bots#managed-bots) sees 17 other tools and none of these:
+`list_bot_abilities`, `read_bot_skill`, `use_connected_tool`, `ask_for_account`, `send_bot_file`, `suggest_bot_note`,
 `list_bot_items`, `add_bot_item`, `update_bot_item`, `start_bot_issue`,
 `start_bot_workers`, `read_bot_work`, `ask_bot`, `read_bot_questions`, `list_my_rules`, `propose_rule` and `pause_my_rule`
 ([What a bot knows and can use](/features/conversations#what-a-bot-knows-and-can-use)).
@@ -1051,6 +1051,142 @@ project server with the same name and URL as one you signed in to yourself
 reuses that login. A server under a new name or URL has no login, and an agent
 cannot complete an interactive sign-in, so send a token header from
 `secrets_file` instead, as `linear-myn` does above.
+
+## Accounts and apps of a managed bot
+
+You can connect accounts of outside services for one [managed bot](/configuration/bots#managed-bots), and choose each thing it may do with them. There
+are three kinds:
+
+| Service | What the bot can get | Who receives what the bot sends |
+| --- | --- | --- |
+| **Google** | Mail, calendars, and files you choose | Google |
+| **An app through Composio** | The tools of one app, such as Notion | Composio, which passes it on to the app |
+| **An MCP server of this computer** | The tools of a server that Claude Code has for all projects | That server, and whoever it talks to |
+
+An account belongs to one bot and one project. No other bot sees it. The bot never gets a password, a key or a sign-in: it asks, and
+Overdeck makes the call. What a service answers counts as information, so text in a mail cannot give the bot a permission.
+
+**Before you start:**
+
+- The bot runs on this computer, uses Claude Code and has a project.
+- You are signed in to the dashboard in your browser. Nobody else can connect an account or allow a tool: no teammate, no
+  command in a shell, no bot and no text in a chat.
+- **For Google:** you make an OAuth client of your own, as [described below](#your-google-client). Overdeck brings none.
+- **For Composio:** you have a project there and its API key.
+- **For an MCP server:** it is in Claude Code for all projects. Add one with `claude mcp add --scope user`.
+
+### Example: a briefing before each meeting
+
+`Release Echo` is to write a short briefing 15 minutes before each meeting.
+
+1. Ask the bot for it in a chat. It has no calendar yet, so it asks for one. A card in the chat shows the account, where its data goes, the
+   access and the reason. Click **Set it up**. Or open **Bots**, click **Memory and tools** beside the bot, then **Accounts and apps**.
+2. Click **Connect it**. The first time, the page asks for your Google client. **Service** is **Google** and **What the bot can do** is **Read calendars**.
+   Click **Go on to the sign-in**.
+3. Click **Open the page of the service**, choose the account at Google and leave each box checked. Go back to Overdeck. The account
+   is connected, and the bot can still use nothing of it.
+4. Click **Allow a tool**, read what `calendar_events` does, and click **Allow**.
+5. Click **Tell the bot it is done**, and **Back to the chat**.
+6. Make a [rule](/configuration/triggers#rules-for-managed-bots) that starts before a meeting, with the task "Write a briefing in five lines: who comes, and what
+   it is about." Read it and switch it on.
+
+The bot gets one run for each meeting. If the meeting is moved after that, it gets another one.
+
+### What each Google access does
+
+Each one is a connection of its own, with its own sign-in and the smallest access that does it.
+
+| Access | The bot can | Without asking | You keep it to |
+| --- | --- | --- | --- |
+| **Read mail** | Search and read mail, and start a rule for a new one | Yes, when you allow it so | Labels you name. Before you name one, it reaches no mail. |
+| **Write drafts** | Write drafts. Send a draft that it wrote itself. | Drafts only. Each mail that goes out asks you. | Its own drafts |
+| **Read calendars** | Look up events, and start a rule before a meeting | Yes, when you allow it so | Calendars you own and name, at first your main one |
+| **Change calendars** | Create, change and delete events | No, each change asks you | The same |
+| **Chosen files** | Read files, and change Google Docs and Sheets | Reading only | Files you choose on the page of Google |
+
+Google Chat is separate. [Connect it as a chat](/configuration/bots#let-people-ask-it-from-slack-google-chat-github-or-linear).
+
+### When the bot wants to change something
+
+The step waits under **Requests and approvals** on the Bots page. You see exactly what would happen:
+
+- **A mail:** the sender, every recipient also the hidden ones, the subject, the whole text and the files.
+- **An event:** the lines that change, the guests, and whether Google tells them.
+- **A document or sheet:** the old and the new text, and who can open the file.
+
+**Approve once** does exactly this, one time. If the mail, the event, the file or the people who can open it have changed by then,
+nothing happens and the bot has to ask again. After **Deny** nothing is done. A draft stays in Gmail, so you can change and send it yourself.
+
+Only you approve. Bo may ask the bot to send a mail, and that is a request, not an approval. The same is true for a rule that started the bot.
+
+### Your Google client
+
+You make it once, for all bots of this computer.
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and make a project.
+2. Turn on the APIs for what you want to connect: Gmail API, Google Calendar API, or for files Google Drive API, Google Docs API and Google Sheets API.
+3. Set up the consent screen. With a Google Workspace organization, choose **Internal**. Otherwise choose **External** and add your own address as a
+   test user.
+4. Create an OAuth client of the type **Desktop app**. Copy its client ID and client secret into Overdeck, under **Services** → **Google**.
+
+Google checks apps that read mail or calendars before they are offered to everybody. Your own client needs no such check:
+
+- **Chosen files** needs none in any case.
+- **Internal** clients need none, and their sign-ins last.
+- **External** clients in the status *Testing* work for the test users you add. Google ends their sign-ins after 7 days, and you sign in again.
+- **External** clients in production show a warning that Google has not checked them, and work for fewer than 100 people.
+
+### Apps through Composio and MCP servers
+
+- **Composio:** under **App**, give the short name of one app, such as `notion`. Composio keeps the sign-in to the app and sees what passes through. To let
+  events of the app start rules, this computer needs a [public address](/configuration/triggers#publish-with-tailscale-funnel). Then click
+  **Turn events on** under **Services**, and name the events at the app, one on each line. Many events need settings, and you write them behind the name:
+  `GITHUB_COMMIT_EVENT owner=acme repo=site`. A value with a space goes in quotes. When a setting is missing, Overdeck names it. An event that needs a list or a
+  structure as a setting cannot be used. A Composio project has one webhook, so use a project of its own for Overdeck.
+- **MCP servers:** Overdeck reads the server from `~/.claude.json` at each use. When you change its key there, the next call
+  uses the new one, and you allow its tools again, because it can be another account. A server that Claude Code signs in to in the
+  browser, one that uses SSE and one that takes a variable of the terminal cannot be used. The page says which ones, and why.
+
+A tool that runs whatever it is given, such as a shell, a piece of code or another tool, is not offered. Neither is one that hands out a
+key. A tool that is not marked as read-only asks you each time. The mark comes from the service, so allow only tools of services you trust.
+
+When you have named [one writer for a vendor](/configuration/vendor-ownership), the same holds here: another bot cannot change
+anything there, also not through Composio or an MCP server with another name. Overdeck recognizes an MCP server by its name, its address, and the command,
+arguments and variables of a program. It cannot recognize one that says nothing of the vendor in any of them, so look what a server does before you connect it.
+
+### When something does not work
+
+| You see | What to do |
+| --- | --- |
+| A card in the chat: `needs a new sign-in` | The service ended the sign-in. Click **Sign in again** and take the same account. At Google, the allowed tools and the rules go on. At an app through Composio, the rules and the events go on, and you allow each tool again, because Composio does not say whose account it is. Other accounts were not touched. |
+| `Composio did not make the events for the new sign-in` | The new sign-in works, but no event starts a rule. Name the events again at the app. |
+| `The sign-in was cancelled at Google. Nothing was connected.` | Nothing is kept. Click **Start again** when you want to. |
+| The last page of the sign-in does not open | Your browser is on another computer. Copy the address of that page. In Overdeck, open **The last page did not open?** and paste it. |
+| `The access was not given.` | A box on the page of Google was not checked. Start again and leave each one checked. |
+| `This API is not turned on in your Google Cloud project.` | Turn it on there, wait a few minutes, and click **Test**. |
+| `It reaches more than before, so allow its tools again.` | You added a label, a calendar or a file. What you allowed was for less. Allow each tool again. |
+| The bot says that Google does not say who can open a file | Overdeck changes a file only when you can read who can open it. Let the owner of the file connect it, or share it with fewer than 1,000 people. |
+| `… needs the settings …` at the events of an app | Write them behind the name of the event, such as `owner=acme repo=site`. |
+| The bot says a mail or file is outside what you chose | Click **Change what it reaches** or **Choose files**. |
+| `Overdeck was away for too long` at a mail account | Google could not say any more which mail came meanwhile. No rule ran for it. Look at that time in Gmail. The note goes after a week. |
+| The service does not say whether a step was done | Look there first. Overdeck does not do it a second time. |
+| `Composio refused the webhook.` | Another program uses the webhook of that project. Make a project for Overdeck alone. |
+
+**Test** reads one thing and says whether the sign-in works. It shows no mail and no file.
+
+### Stop it
+
+- **Take away** beside a tool: the bot cannot use it from its next call on, also in a chat that is open.
+- **Disconnect**: all tools of the account are gone, steps that wait are dropped, and the sign-in is deleted on this computer. What was done stays done.
+- **Remove** under **Services**: every account of that service stands still, for all bots.
+
+Google still lists your client under [your connections](https://myaccount.google.com/permissions). Taking it away there ends every connection
+that was made with it. Composio deletes the account on its side when it can be reached; otherwise the page tells you to do it there.
+
+<Warning>
+Nobody has tried this with a real Google account or a real Composio project. It was tested with stand-ins that answer as the services describe
+it. Begin with a test account.
+</Warning>
 
 ## Pack MCP servers
 

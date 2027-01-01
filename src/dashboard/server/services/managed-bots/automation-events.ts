@@ -3,7 +3,8 @@
  *
  * - Who sent an event is verified where it comes in, before this module hears of it: the signature of GitHub and its replay check
  *   in `routes/webhooks.ts`, the secret address, the signature, the size and the replay check of a webhook in `lib/triggers`, and
- *   the approval gate for a chat (`chat-delegation.ts`).
+ *   the approval gate for a chat (`chat-delegation.ts`). Overdeck reads mail and calendars itself (PAN-8197), and an event of an app
+ *   has the signature of Composio. Only the rules of the bot with that account hear of them.
  * - A rule hears an event only when the source, the event, the person, the project and the branch are the ones the operator
  *   confirmed. Nothing of the event can widen that, and nobody is told that a rule passed one over.
  * - The event starts the saved job and no other. What it says is redacted, cut, and given to the bot as quoted data.
@@ -71,7 +72,8 @@ export function eventsManagedBotAutomation(deps: ManagedBotEventsDeps): ManagedB
   async function receive({ source, key, subject, place, text }: ManagedBotIncomingEvent): Promise<{ runs: number }> {
     let runs = 0;
     for (const rule of listManagedBotEventRules(source)) {
-      const isFor = rule.trigger.kind === 'event' && isWanted(rule.trigger, subject) && await isInProject(place, rule.projectKey);
+      const isOfBot = !('botId' in place) || place.botId === undefined || place.botId === rule.botId;
+      const isFor = isOfBot && rule.trigger.kind === 'event' && isWanted(rule.trigger, subject) && await isInProject(place, rule.projectKey);
       if (isFor && store(rule, `${source}\0${key}`, subject, text) === 'stored') runs++;
     }
     if (runs > 0) deps.wake();

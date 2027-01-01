@@ -45,7 +45,7 @@ function withRuleFields(command: Command): Command {
     .option('--weekdays <time>', 'Monday to Friday at this time')
     .option('--weekly <day-and-time>', 'Once a week, such as "fri 16:00"')
     .option('--cron <expression>', 'Five fields, such as "0 9 * * 1-5"')
-    .option('--on <source>', 'Run for the events of github, webhook or chat instead of at a time')
+    .option('--on <source>', 'Run for the events of github, webhook, chat, mail, calendar or app instead of at a time')
     .option('--event <name>', 'With --on github: what starts it, such as review.approved; repeat for more', collect, [])
     .option('--actor <name>', 'With --on: who can start it, a GitHub login or slack:<id>; repeat for more', collect, [])
     .option('--branch <name>', 'With --on: only this head branch, and feature/* for all that begin so; repeat for more', collect, [])
