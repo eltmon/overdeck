@@ -123,7 +123,10 @@ order:
    screen (PAN-8315).
 2. A picture and a text file are uploaded, and a message with both is sent at
    once, without a project. Both names have a space and an umlaut. The
-   conversation keeps the message and says what Overdeck installs (PAN-8169). The
+   conversation keeps the message and says what Overdeck installs (PAN-8169). It
+   starts in `Overdeck\first message` in the user's folder, with a copy of the
+   picture in `Pictures` and of the text file in `Files`, and no folder `Projects`
+   is made (PAN-8318). The
    app gets Git, Node.js and Herdr by itself and names each with its size. The
    Claude Code hooks are registered with that Node.js, and `herdr.exe` does not
    carry the mark of a file from the internet.
@@ -151,7 +154,11 @@ order:
    agent gets the answer. A second question is read and answered through the agent
    route.
 6. Stop ends the agent and keeps the picture. Resume continues the same transcript.
-7. No tool opened a window. CLIProxy is not on the disk, because no model needed
+7. No tool opened a window. The route behind **Show the files** lists the folder
+   of the conversation, and its second route opens it. The user of the runner gets
+   a window of Explorer at that folder, and the script closes it. `Jörg Test` has
+   no desktop of its own and gets no window: there the request is only taken.
+   CLIProxy is not on the disk, because no model needed
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
    page and no log says that something is missing, no log names a path below
    `/proc`, and the dashboard knows the free memory.
@@ -180,6 +187,11 @@ The sign-in without a window passed for both users in
 [run 53186627245](https://github.com/eltmon/overdeck/actions/runs/53186627245) of
 2027-01-01.
 
+The folder of the conversation, its two files and **Show the files** passed in
+[run 53214271170](https://github.com/eltmon/overdeck/actions/runs/53214271170) of
+2027-01-01. Explorer showed a window for the user of the runner and none for
+`Jörg Test`.
+
 Before attachments were repaired (#8238), the upload of the first message failed
 for both users with `500 {"error":"Invalid attachment path"}`, in
 [run 52868979587](https://github.com/eltmon/overdeck/actions/runs/52868979587) of
@@ -204,7 +216,7 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
 2. One install request brings `codex.exe`, and `codex --version` answers. No Claude
    Code comes with it.
 3. A message without a project is kept, and the conversation asks for the sign-in. It
-   starts in the new folder `Projects`.
+   starts in the new folder `Overdeck\first message` (PAN-8318).
 4. The sign-in route opens a pane that shows an address at `auth.openai.com`. The
    script closes the pane. Then the same login runs without a window, asks nothing,
    and a stop leaves no `codex.exe` of it (PAN-8317).
@@ -230,6 +242,10 @@ file in the user's whole profile.
 No run proves that OpenAI accepts a sign-in from this window, or that a real model
 asks with this tool.
 
+[Run 53214271170](https://github.com/eltmon/overdeck/actions/runs/53214271170) of
+2027-01-01 passed the same steps with the conversation in
+`Overdeck\first message`.
+
 What is different from macOS and Linux:
 
 - **The sign-in is a copy.** A standard user may make no link to a file. So each
@@ -242,11 +258,11 @@ What is different from macOS and Linux:
 - **The sandbox.** `config.toml` gets `[windows] sandbox = "unelevated"`. This mode
   needs no set-up and no administrator. Without it Codex has no sandbox on Windows,
   makes the folder read-only and asks before a command that writes.
-- **The folder `Projects`.** A conversation without a project starts in `Projects` in
-  the user's profile. When it is missing, Overdeck makes it at that moment, on Windows
-  only (`newConversationFolder` in `src/lib/default-cwd.ts`). That counts for each
-  coding agent, because the folder is chosen before the agent. The line under the title
-  says "Files in" and the folder. A conversation in a project makes nothing.
+- **A folder of its own.** Without a folder `Projects` in the user's profile, a
+  conversation without a project starts in a folder of its own below `Overdeck`
+  (PAN-8318, `src/lib/overdeck/start-folder.ts`). That counts for each coding agent,
+  because the folder is chosen before the agent. The line under the title says
+  "Files in" and the folder. A conversation in a project makes nothing.
 - **The whole profile as the folder.** The sandbox refuses every write there, in
   subfolders too, and asks nobody. Somebody who registers the profile itself as a
   project gets no sandbox for that folder: Overdeck leaves the setting out, and Codex
