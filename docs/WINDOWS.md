@@ -305,7 +305,7 @@ itself. The job `packed-app` runs the real one.
 
 ## Run the checks on a branch
 
-Three workflows cover Windows. Each starts only when a file of its path list
+Four workflows cover Windows. Each starts only when a file of its path list
 changed; the list stands in the workflow, with the step or question of each file.
 
 | Workflow | Jobs | A pull request | A push to `main` | By hand |
