@@ -33,6 +33,7 @@ const { insertManagedBot } = await import('../../../../../lib/overdeck/managed-b
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { bindManagedBotChat, getManagedBotChat, getManagedBotChatMessage, insertManagedBotChatMessage, openManagedBotChat } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { fireManagedBotRule, getManagedBotRule, listManagedBotRuleRuns } = await import('../../../../../lib/overdeck/managed-bot-automation-records.js');
+const { insertManagedBotHandoff } = await import('../../../../../lib/overdeck/managed-bot-handoff-records.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const conversations = await import('../../../../../lib/overdeck/conversations.js');
 const { beginStartAttempt, claimKeptMessages, finishStart } = await import('../../../../../lib/overdeck/kept-start.js');
@@ -428,6 +429,26 @@ describe('limits.ac2', () => {
     expect(log.filter((line) => line.startsWith('stop'))).toEqual([`stop ${sessionOf(chat)}`]);
     await look();
     expect((await view()).recent).toMatchObject([{ code: 'budget-stopped', estimateUsd: 1, actualUsd: expect.closeTo(2.6) }]);
+  });
+
+  it('stops a turn at the ceiling that came with the request of another bot, also without a budget (PAN-8198)', async () => {
+    const chat = await openChat(ADA);
+    const handoff = {
+      id: `mbh_${'1'.repeat(32)}`, direction: 'in', correlationId: `mbh_${'1'.repeat(32)}`, peerHost: HERE, kind: 'question', from: null, to: `${HERE}/${OPS}`, chain: [], origin: { hostId: HERE, botId: null, label: 'ada' },
+      actor: { kind: 'member', id: 'org/ada', label: 'ada' }, projectKey: null, skills: null, maxUsd: 1, text: 'Heron?', files: [], roomId: null, postId: null, jobId: null, chatId: chat, messageId: null,
+      status: 'acknowledged', code: null, nextAtMs: null,
+    } as const;
+    insertManagedBotHandoff(handoff, { id: 'operation-of-handoff', fingerprint: '1' }, now);
+    const message = await send(ADA, chat);
+    await look();
+    const agent = launch(chat);
+    await look();
+    receipt(agent, 0.9);
+    await look();
+    expect(statusOf(message)).toBe('running');
+    receipt(agent, 0.2);
+    await look();
+    expect(statusOf(message)).toBe('failed budget-stopped');
   });
 
   it('stops a worker that has used up what there is, together with the helper it started', async () => {

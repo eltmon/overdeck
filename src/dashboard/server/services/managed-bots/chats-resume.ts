@@ -62,6 +62,7 @@ import {
 } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { isManagedBotContextStale, managedBotContextForHost, quoteForManagedBot } from '../../../../lib/overdeck/managed-bot-context.js';
 import { managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { managedBotHandoffOfChat } from '../../../../lib/overdeck/managed-bot-handoff-records.js';
 import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import { listOpenManagedBotSpend } from '../../../../lib/overdeck/managed-bot-spend-records.js';
 import { UNCHECKED_DELIVERY } from '../../../../lib/overdeck/start-readiness.js';
@@ -276,7 +277,11 @@ export function resumeManagedBotChats(
   /** Stops a turn that has used up its amount when nothing is left for it. False when it may go on. */
   async function stopOverspent(chat: ManagedBotChatRecord): Promise<boolean> {
     const withAgent = listOpenManagedBotChatMessages(chat.id).filter(({ status }) => status !== 'waiting');
-    if (withAgent.length === 0 || !listOpenManagedBotSpend({ chatId: chat.id }).some(({ id }) => deps.limits.isOverspent(id, deps.now()))) return false;
+    const spends = withAgent.length === 0 ? [] : listOpenManagedBotSpend({ chatId: chat.id });
+    // The bot that asked may allow less than the budget of this one (PAN-8198).
+    const ceilingUsd = spends.length === 0 ? null : managedBotHandoffOfChat(chat.id)?.maxUsd ?? null;
+    const isOverCeiling = ceilingUsd !== null && spends.reduce((sum, { actualUsd }) => sum + actualUsd, 0) >= ceilingUsd;
+    if (!isOverCeiling && !spends.some(({ id }) => deps.limits.isOverspent(id, deps.now()))) return false;
     await pause(getManagedBotChat(chat.id)!);
     end(withAgent, 'failed', 'budget-stopped');
     return true;

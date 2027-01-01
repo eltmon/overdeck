@@ -24,6 +24,7 @@ import {
   setManagedBotChatRuntime,
 } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { managedBotSkillsInChat } from '../../../../lib/overdeck/managed-bot-handoff-records.js';
 import { bindManagedBotChatJob } from './chats-binding.js';
 import { readManagedBotChatFile } from './chats-files.js';
 
@@ -118,7 +119,7 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
     }
     const turn: ManagedBotAwayTurn = {
       thread: chat.jobId!, title: chat.title ?? 'New chat', projectKey: chat.projectKey, runtime: chat.runtime, steer, ...(context === null ? {} : { context }),
-      bot: { id: bot.id, name: bot.name, purpose: bot.purpose, skills: bot.skills }, earlier: driver.earlier(chat, message.seq),
+      bot: { id: bot.id, name: bot.name, purpose: bot.purpose, skills: managedBotSkillsInChat(bot.skills, chat.id) }, earlier: driver.earlier(chat, message.seq),
       message: { id: message.id, attempt: message.attempt, author: message.author?.label ?? 'Overdeck', text, files },
     };
     return deps.toHost(chat.hostId, 'POST', TURNS, turn);

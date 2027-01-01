@@ -49,6 +49,14 @@
  * - `GET /api/managed-bots/:id/shared[?host=]` and `GET /api/managed-bots/shared/:id[?before=][&host=]` (`read:state`): the shared work; one piece with its messages.
  * - `GET /api/managed-bots/:id/shared/events` (`read:state`): `SharedManagedBotEvent` as server-sent events, until the caller is out.
  *
+ * One bot asks another one (PAN-8198, `services/managed-bots/rooms-handoff.ts`), also for a teammate and the session of a bot:
+ *
+ * - `POST /api/managed-bots/handoffs` (`tell`) `{ bot?, to, kind?, text, project?, files?, operationId }`: `to` is `<computer>/<bot>`. A session names no bot.
+ * - `GET /api/managed-bots/handoffs?bot=` and `GET /api/managed-bots/handoffs/:id` (`read:state`): what the caller may see of them. A session also gets whom it can ask.
+ * - `POST /api/managed-bots/handoffs/:id/cancel` (`operate`): `cancel` in the answer says whether the other computer has confirmed it.
+ * - `GET /api/managed-bots/:id/peers` and `POST /api/managed-bots/:id/peers` (admin) a `ManagedBotPeer` and `operationId`: which bots the operator connected.
+ * - `/api/machines/work/bot-handoffs…`: the door for linked computers; see that module.
+ *
  * The instructions and notes of a bot (PAN-8189, `services/managed-bots/memory-storage.ts`), also for a teammate. The service
  * decides what the caller reads and writes, and the session of a bot reaches none of them:
  *
@@ -175,6 +183,7 @@ import { discordManagedBotMessengers } from '../services/managed-bots/messengers
 import { telegramManagedBotMessengers } from '../services/managed-bots/messengers-telegram.js';
 import { type ManagedBotRouteSetup, setupManagedBotRoutes } from '../services/managed-bots/routes-setup.js';
 import { defaultManagedBotRouteSetupDeps } from '../services/managed-bots/routes-setup-deps.js';
+import { handoffManagedBotRooms, type ManagedBotHandoffs } from '../services/managed-bots/rooms-handoff.js';
 import { type ManagedBotMembership, membershipManagedBotRooms } from '../services/managed-bots/rooms-membership.js';
 import { threadManagedBotRoutes } from '../services/managed-bots/routes-thread.js';
 import { defaultManagedBotReplyDeps, MANAGED_BOT_THREAD_FILE, replyManagedBotRoutes } from '../services/managed-bots/routes-reply.js';
@@ -296,6 +305,21 @@ export function makeManagedBotMembershipRouteLayer(membership: ManagedBotMembers
         headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' },
       });
     }))),
+  );
+}
+
+export function makeManagedBotHandoffRouteLayer(handoffs: ManagedBotHandoffs) {
+  return Layer.mergeAll(
+    HttpRouter.add('POST', '/api/managed-bots/handoffs', write((credential, _id, body) => handoffs.ask(credential, body))),
+    HttpRouter.add('GET', '/api/managed-bots/handoffs', read((credential, query) => handoffs.list(credential, query))),
+    HttpRouter.add('GET', '/api/managed-bots/handoffs/:id', read((credential, _query, id) => handoffs.read(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/handoffs/:id/cancel', write((credential, id) => handoffs.cancel(credential, id))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/peers', read((credential, _query, id) => handoffs.peers(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/peers', write((credential, id, body) => handoffs.setPeer(credential, id, body))),
+    HttpRouter.add('POST', '/api/machines/work/bot-handoffs/check', write((credential, _id, body) => handoffs.check(credential, body))),
+    HttpRouter.add('POST', '/api/machines/work/bot-handoffs', write((credential, _id, body) => handoffs.receive(credential, body))),
+    HttpRouter.add('GET', '/api/machines/work/bot-handoffs/:id', read((credential, _query, id) => handoffs.state(credential, id))),
+    HttpRouter.add('POST', '/api/machines/work/bot-handoffs/:id/cancel', write((credential, id, body) => handoffs.cancelled(credential, id, body))),
   );
 }
 
@@ -423,6 +447,8 @@ export const managedBotServedDoor = servedManagedBotDoor(admission, managedBotCh
 
 const chatsDeps = defaultManagedBotChatsDeps(managedBotChatResume.wake);
 const chats = bindingManagedBotChats(admission, chatsDeps);
+/** Bots that ask each other, here and on linked computers. Started in the same place. */
+export const managedBotHandoffs = handoffManagedBotRooms(admission, managedBotChatResume, chatsDeps);
 /** The messages of connected chats and trackers that are for a named bot; `main.ts` puts it behind the port. */
 export const managedBotRoutes = threadManagedBotRoutes(admission, chatsDeps, managedBotChatResume.stopMessage);
 /** The same for GitHub and Linear. */
@@ -450,6 +476,7 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotAuthorityRouteLayer(admission, effects),
   makeManagedBotChatsRouteLayer(chats, managedBotChatResume),
   makeManagedBotMembershipRouteLayer(membershipManagedBotRooms(admission, chats)),
+  makeManagedBotHandoffRouteLayer(managedBotHandoffs),
   makeManagedBotMemoryRouteLayer(storageManagedBotMemory(admission)),
   makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission)),
   makeManagedBotItemsRouteLayer(items, managedBotItemResume),

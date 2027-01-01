@@ -53,6 +53,8 @@ import {
 import { getManagedBotJob, managedBotJobAccess, type ManagedBotJobRecord } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import { quoteForManagedBot } from '../../../../lib/overdeck/managed-bot-context.js';
 import { getManagedBotEffect, managedBotEffectApprover, managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { managedBotChatOfJob } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { managedBotSkillsInChat } from '../../../../lib/overdeck/managed-bot-handoff-records.js';
 import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
 import { findSkills, readSkillFile } from '../../../../lib/skill-overrides/skill-text.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
@@ -243,7 +245,7 @@ export function abilitiesManagedBotMemory(
     const caller = await admission.identify({ via: 'credential', credential });
     const access = caller?.parentJobId ? managedBotJobAccess(caller.parentJobId, deps.now()) : null;
     const bot = access?.ok && access.job.mode === 'brokered' ? getManagedBot(access.job.botId) : null;
-    return access?.ok && bot ? { job: access.job, bot } : null;
+    return access?.ok && bot ? { job: access.job, bot: { ...bot, skills: managedBotSkillsInChat(bot.skills, managedBotChatOfJob(access.job.jobId)?.id ?? null) } } : null;
   }
 
   async function callerAt(credential: DashboardCredential | null, botId: string): Promise<{ caller: ManagedBotCaller; bot: ManagedBotProfile } | null> {

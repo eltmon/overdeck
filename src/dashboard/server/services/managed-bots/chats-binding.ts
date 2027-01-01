@@ -63,6 +63,7 @@ import {
   removeFromManagedBotChat,
   retireManagedBotHome,
 } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { managedBotSkillsInChat } from '../../../../lib/overdeck/managed-bot-handoff-records.js';
 import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-runner.js';
 import { isPersonCredential } from '../../person-credential.js';
@@ -163,7 +164,7 @@ export async function startManagedBotChatSession(chat: ManagedBotChatRecord, fir
   const name = `${MANAGED_BOT_CONVERSATION_PREFIX}${randomBytes(8).toString('hex')}`;
   const below = await deps.placeFiles(name, first.files);
   const started = bindManagedBotChatJob(chat.id, first, () => name, deps.now(), (current) => {
-    const skills = getManagedBot(chat.botId)?.skills ?? [];
+    const skills = managedBotSkillsInChat(getManagedBot(chat.botId)?.skills ?? [], chat.id);
     deps.storeConversation({ name, cwd, projectKey: chat.projectKey, runtime: current.runtime, skills, title: current.title ?? 'New chat', text: `${first.text}${below}` });
     claimManagedBotChatMessage(first.messageId, { conversation: name, baseline: null }, deps.now());
   });

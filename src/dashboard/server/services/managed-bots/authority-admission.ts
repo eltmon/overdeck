@@ -108,6 +108,8 @@ export interface ManagedBotAdmission {
   identify(ingress: ManagedBotIngress): Promise<ManagedBotCaller | null>;
   /** What the caller may do at the bot now. */
   rightsAt(caller: ManagedBotCaller, botId: string): readonly ManagedBotRight[];
+  /** Why the session of a bot may not ask another bot now; null when it may. Nobody else is refused here. */
+  mayAskOn(caller: ManagedBotCaller): ManagedBotAnswer | null;
   request(ingress: ManagedBotIngress, botId: string, body: unknown): Promise<ManagedBotAnswer>;
   job(credential: DashboardCredential | null, jobId: string): Promise<ManagedBotAnswer>;
   stop(credential: DashboardCredential | null, jobId: string): Promise<ManagedBotAnswer>;
@@ -231,6 +233,14 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
   /** The session of a bot that the launch has not put behind its boundary. */
   const unconfirmed = (caller: ManagedBotCaller): boolean => caller.parentJobId !== null && getManagedBotJob(caller.parentJobId)?.mode !== 'brokered';
 
+  function mayAskOn(caller: ManagedBotCaller): ManagedBotAnswer | null {
+    if (caller.parentJobId === null) return null;
+    if (unconfirmed(caller)) return NOT_ALLOWED;
+    if (caller.principal.kind === 'a2a') return managedBotRefusals.outsideCaller;
+    // The operator confirmed one bot with a few steps (PAN-8192), so its work is not handed to another one.
+    return managedBotAutomationLimit(caller.parentJobId) === null ? null : IN_A_RULE;
+  }
+
   /** The job, when it is the caller's to see or to stop. A caller that runs a job reaches that job and what it filed. */
   function ownJob(caller: ManagedBotCaller, jobId: string, right: 'view' | 'stop'): ManagedBotJobRecord | null {
     const job = getManagedBotJob(jobId);
@@ -272,14 +282,13 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
   return {
     identify,
     rightsAt,
+    mayAskOn,
 
     async request(ingress, botId, body) {
       const caller = await identify(ingress);
       if (caller === null) return UNKNOWN_SOURCE;
-      if (unconfirmed(caller)) return NOT_ALLOWED;
-      if (caller.parentJobId !== null && caller.principal.kind === 'a2a') return managedBotRefusals.outsideCaller;
-      // The operator confirmed one bot with a few steps (PAN-8192), so its work is not handed to another one.
-      if (caller.parentJobId !== null && managedBotAutomationLimit(caller.parentJobId) !== null) return IN_A_RULE;
+      const refusal = mayAskOn(caller);
+      if (refusal) return refusal;
       const bot = getManagedBot(botId);
       if (!rightsAt(caller, botId).includes('request')) {
         if (bot) noteManagedBotDenial(botId, caller.principal, 'no-grant', deps.now());

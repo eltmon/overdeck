@@ -94,3 +94,83 @@ export interface SharedManagedBotWork {
 
 /** `GET /api/managed-bots/:id/shared/events`. After `ended` nothing more comes. */
 export type SharedManagedBotEvent = { readonly type: "changed" } | { readonly type: "ended" }
+
+// Questions and handoffs between bots.
+
+/** Both computers must speak the same version. Otherwise nothing is sent. */
+export const MANAGED_BOT_HANDOFF_VERSION = 1
+/** A asks B, B asks C, and so on: how many such steps one request may take. */
+export const MANAGED_BOT_HANDOFF_MAX_HOPS = 4
+export const MANAGED_BOT_HANDOFF_MAX_FILES = 4
+
+/** `question`: wants an answer. `handoff`: the other bot takes the task over and says how it ended. */
+export type ManagedBotHandoffKind = "question" | "handoff"
+
+/**
+ * - `sending`: kept here; the other computer has not said yet that it has it.
+ * - `acknowledged`, `running`: it has it; the bot works on it.
+ * - `unknown`: it may have it, and it has not answered. Only its next answer changes that.
+ * - `answered`, `refused`, `failed`, `cancelled`: over.
+ */
+export type ManagedBotHandoffStatus = "sending" | "acknowledged" | "running" | "unknown" | "answered" | "refused" | "failed" | "cancelled"
+
+/**
+ * What the operator of one computer allows between a bot of it and one other bot, or the people in the rooms of one linked
+ * computer. It only narrows: the other computer still asks for its own grant.
+ */
+export interface ManagedBotPeer {
+  /** `<computer>/<bot>`, or `<computer>` for its rooms. */
+  readonly peer: string
+  readonly label: string
+  /** This bot may send to it. */
+  readonly send: boolean
+  /** It may send to this bot. */
+  readonly receive: boolean
+  /** Files may go along. Never without this. */
+  readonly files: boolean
+  /** Null: no limit beside those of the bots. */
+  readonly projects: readonly string[] | null
+  readonly skills: readonly string[] | null
+  readonly maxUsd: number | null
+  /** 0: never set. */
+  readonly revision: number
+}
+
+/** Who asked first. It stays the same through every step. It is a name to show and gives no right. */
+export interface ManagedBotHandoffOrigin {
+  readonly hostId: string
+  readonly botId: string | null
+  readonly label: string
+}
+
+export interface ManagedBotHandoffEvent {
+  readonly event: string
+  readonly code: string | null
+  readonly at: string
+}
+
+export interface ManagedBotHandoffView {
+  readonly id: string
+  /** The same on every computer that the request went through. */
+  readonly correlationId: string
+  readonly direction: "out" | "in"
+  readonly kind: ManagedBotHandoffKind
+  /** `<computer>/<bot>`; null for a person in a room. */
+  readonly from: string | null
+  readonly to: string
+  readonly origin: ManagedBotHandoffOrigin
+  readonly projectKey: string | null
+  readonly files: number
+  readonly status: ManagedBotHandoffStatus
+  readonly code: string | null
+  readonly text: string
+  readonly reply: string | null
+  /** The post the reply belongs under. */
+  readonly roomId: string | null
+  readonly postId: string | null
+  /** `asked`: the other computer has not confirmed the stop. */
+  readonly cancel: "asked" | "confirmed" | null
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly history: readonly ManagedBotHandoffEvent[]
+}

@@ -243,6 +243,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/machines/work/bot-turns', scope: 'operate' },
   { method: 'GET', path: '/api/machines/work/bot-turns/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/machines/work/bot-turns/stop', scope: 'operate' },
+  { method: 'POST', path: '/api/machines/work/bot-handoffs/check', scope: 'operate' },
+  { method: 'POST', path: '/api/machines/work/bot-handoffs', scope: 'operate' },
+  { method: 'GET', path: '/api/machines/work/bot-handoffs/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/machines/work/bot-handoffs/:id/cancel', scope: 'operate' },
   { method: 'POST', path: '/api/machines/work/workers', scope: 'operate' },
   { method: 'POST', path: '/api/machines/work/issues/:id/start', scope: 'operate' },
   // PAN-4651 WI-8: Auto placement (read-only; fleet routes refuse channel callers).
@@ -417,6 +421,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/managed-bots/:id/shared', scope: 'tell' },
   { method: 'GET', path: '/api/managed-bots/:id/shared', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/:id/shared/events', scope: 'read:state' },
+  // PAN-8198: one bot asks another one. Whom it may ask is set by the operator, which has no row (admin).
+  { method: 'POST', path: '/api/managed-bots/handoffs', scope: 'tell' },
+  { method: 'GET', path: '/api/managed-bots/handoffs', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/handoffs/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/handoffs/:id/cancel', scope: 'operate' },
   // PAN-8189: the instructions and notes of a bot; the service decides who reads and writes which.
   { method: 'GET', path: '/api/managed-bots/:id/memory', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/:id/memory', scope: 'tell' },
