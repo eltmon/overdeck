@@ -52,6 +52,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
   const [showTasksPanel, setShowTasksPanel] = useState(false);
   const [setupSteps, setSetupSteps] = useState<SetupProgressEvent[]>([]);
   const [sessionName, setSessionName] = useState<string | null>(null);
+  const [isSetUp, setIsSetUp] = useState(false);
   // What the operator chose: Retry sends the same request again.
   const [request, setRequest] = useState<PlanRequest | null>(null);
 
@@ -67,6 +68,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
     switch (event.type) {
       case 'started':
         setSetupSteps([]);
+        setIsSetUp(false);
         setError(null);
         setSessionName(event.sessionName ?? null);
         setStep('setting-up');
@@ -83,18 +85,29 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       case 'complete':
         if (event.sessionName) setSessionName(event.sessionName);
         void queryClient.invalidateQueries({ queryKey: ['planningStatus', issue.identifier] });
-        // Brief delay to let the user see the completed state
-        setTimeout(() => setStep('planning'), 600);
+        setIsSetUp(true);
         return;
       case 'error':
+        setIsSetUp(false);
         setError(event.problem);
         setStep('error');
     }
   };
 
+  // A short wait lets the user see that every step is done. It ends with the window.
+  useEffect(() => {
+    if (!isSetUp) return;
+    const timer = setTimeout(() => {
+      setIsSetUp(false);
+      setStep('planning');
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [isSetUp]);
+
   const startPlanning = (next: PlanRequest) => {
     setRequest(next);
     setSetupSteps([]);
+    setIsSetUp(false);
     setSessionName(null);
     setError(null);
     setStep('setting-up');
