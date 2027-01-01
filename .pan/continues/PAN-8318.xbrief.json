@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8318",
   "created": "2027-01-01T21:18:07.445Z",
-  "updated": "2027-01-01T23:39:10.018Z",
+  "updated": "2027-01-01T23:39:25.703Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,9 +142,10 @@
       "doneAt": "2027-01-01T23:39:10.018Z"
     },
     "docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8318",
-      "claimedAt": "2027-01-01T23:10:22.392Z"
+      "claimedAt": "2027-01-01T23:10:22.392Z",
+      "doneAt": "2027-01-01T23:39:25.702Z"
     },
     "windows-trial.ac1": {
       "status": "completed",
@@ -157,6 +158,22 @@
     "windows-trial.ac3": {
       "status": "completed",
       "doneAt": "2027-01-01T23:39:10.018Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:25.702Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:25.702Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:25.702Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:25.702Z"
     }
   }
 }
