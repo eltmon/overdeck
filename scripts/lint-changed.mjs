@@ -32,7 +32,7 @@ const FULL_ONLY_STEPS = {
   'npm run lint:slash-commands': 'per-file grep spawns over every slash command; too slow for a per-item run',
 };
 
-const TRIGGER_FILES = ['eslint.config.js', 'eslint-any-allowlist.json', 'eslint-react-compiler-allowlist.json'];
+const TRIGGER_FILES = ['eslint.config.js', 'eslint-any-allowlist.json', 'eslint-react-compiler-allowlist.json', 'eslint-a11y-allowlist.json'];
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const packageScripts = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).scripts;

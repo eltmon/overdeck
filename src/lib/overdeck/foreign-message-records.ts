@@ -468,6 +468,15 @@ export function endForeignMessage(
 }
 
 /**
+ * A sent entry whose delivery failed afterwards (PAN-8439): `reason` is what its writer and the owner read. `ended_at`
+ * moves too, so it is the last one that ended. False: no sent entry has this event key.
+ */
+export function failSentForeignMessage(eventKey: string, reason: string, nowMs: number): boolean {
+  return database().prepare("UPDATE foreign_messages SET reason = ?, ended_at = ? WHERE event_key = ? AND status = 'sent'")
+    .run(reason, nowMs, eventKey).changes === 1;
+}
+
+/**
  * Ends an entry of an account that was disconnected, also one that is being sent, and deletes what its writer sent: the words, the
  * message as the service brought it, and what stood around it. Who wrote, where and when stays. False: it ended meanwhile.
  */

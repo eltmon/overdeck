@@ -1315,8 +1315,11 @@ any `reauth-*` session get **403**. The socket is tracked, so a revoke closes
 it with **4401**. It only shows (PAN-7885): `ws-terminal-member.ts` sends the
 snapshot, the output and size changes through the read-only bridge of shared
 sessions, and drops every frame of the client unread. So a member cannot type,
-paste, resize the pane or take the input from the operator's tab. An unknown
-session closes with **4404**, and the end of the session with 1000.
+paste, resize the pane or take the input from the operator's tab. It looks for
+the terminal as the operator's tab does (`findTerminalTarget`), so it waits out
+a restart of the session and gets the new terminal. An unknown session closes
+with **4404**, Herdr without an answer with **4504** (the client tries again),
+and the end of the session with 1000.
 
 **Membership snapshot and fail-closed rule.** The gates never call the
 network. `services/team-membership.ts` reads each org that a live member

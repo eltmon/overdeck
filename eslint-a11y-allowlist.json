@@ -1,0 +1,11 @@
+[
+  "src/dashboard/frontend/src/components/PlanEffortPicker.tsx",
+  "src/dashboard/frontend/src/components/Settings/DesktopSettingsSection.tsx",
+  "src/dashboard/frontend/src/components/Settings/OpenRouterPage.tsx",
+  "src/dashboard/frontend/src/components/Settings/sections/JevSettingsPanel.tsx",
+  "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+  "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasswordSavePrompt.tsx",
+  "src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx",
+  "src/dashboard/frontend/src/components/conversations/FacetPanel.tsx",
+  "src/dashboard/frontend/src/components/workspace/new/SmartWorkspaceField.tsx"
+]

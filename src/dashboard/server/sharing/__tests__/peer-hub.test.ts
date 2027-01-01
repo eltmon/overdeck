@@ -1267,6 +1267,71 @@ describe('PeerHub prompts at the approval gate (PAN-7885)', () => {
   });
 });
 
+describe('PeerHub delivery of an approved prompt (PAN-8439)', () => {
+  const SEVEN = { githubId: 7, login: 'user7', avatarUrl: 'https://a/7' };
+  const contributor = (connected: boolean): RoomParticipant => ({ ...participant(7, 'admitted', connected), contributor: true });
+  const prompt = { clientId: 'c1', source: 'contributor', writer: SEVEN, draft: null } as const;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A contributor, with a negotiated page or away. */
+  async function room(status: number, isThere: boolean) {
+    const s = setup({ queue: { deliver: async () => ({ status, body: {} }) } });
+    s.hub.admit(7);
+    s.hub.onSnapshot(snapshot(contributor(isThere)));
+    await settle();
+    let peer: FakePeer | null = null;
+    if (isThere) {
+      s.hub.onIceServers([]);
+      await settle();
+      peer = s.peers[0] ?? null;
+      peer?.channel('control').open();
+      peer?.channel('control').onMessage.emit(viewerHello());
+    }
+    return { s, acks: () => (peer === null ? [] : controlPayloads(peer).filter((p) => p['kind'] === 'submit-ack')) };
+  }
+
+  it.each([
+    [400, 'delivery_refused'],
+    [500, 'delivery_unknown'],
+  ] as const)('calls back after an answer with %i, with and without a connected guest', async (status, reason) => {
+    for (const isThere of [true, false]) {
+      const { s, acks } = await room(status, isThere);
+      const onFailed = vi.fn();
+      s.hub.enqueueApproved(prompt, 'Do it', null, onFailed);
+      await vi.advanceTimersByTimeAsync(QUEUE_TICK_MS);
+      expect(onFailed).toHaveBeenCalledExactlyOnceWith(reason);
+      expect(acks()).toEqual(isThere ? [{ kind: 'submit-ack', clientId: 'c1', status: 'rejected', reason }] : []);
+    }
+  });
+
+  it('does not call back when the prompt is delivered', async () => {
+    const { s, acks } = await room(200, true);
+    const onFailed = vi.fn();
+    s.hub.enqueueApproved(prompt, 'Do it', null, onFailed);
+    await vi.advanceTimersByTimeAsync(QUEUE_TICK_MS);
+    expect(s.queue.deliver).toHaveBeenCalledTimes(1);
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(acks()).toEqual([{ kind: 'submit-ack', clientId: 'c1', status: 'sent' }]);
+  });
+
+  it.each([true, false])('calls back when the grant is lost before the delivery (guest connected: %s)', async (isThere) => {
+    const { s, acks } = await room(200, isThere);
+    const onFailed = vi.fn();
+    s.hub.enqueueApproved(prompt, 'Do it', null, onFailed);
+    s.hub.onSnapshot(snapshot(participant(7, 'admitted', isThere)));
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith('grant_revoked');
+    expect(acks()).toEqual(isThere ? [{ kind: 'submit-ack', clientId: 'c1', status: 'rejected', reason: 'grant_revoked' }] : []);
+    expect(s.queue.deliver).not.toHaveBeenCalled();
+  });
+});
+
 describe('PeerHub controller handoff (PAN-4478)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });

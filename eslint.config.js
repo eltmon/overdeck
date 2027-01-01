@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 // The allowlists are read with require, so that lint still runs when one of them
@@ -20,6 +21,28 @@ try {
 } catch {
   // PAN-4561: files that broke a compiler rule when the rules were turned on.
 }
+
+let a11yAllowlist = [];
+try {
+  a11yAllowlist = require('./eslint-a11y-allowlist.json');
+} catch {
+  // PAN-7927: files that broke a rule for names when the rules were turned on.
+}
+
+// PAN-7927: names and valid ARIA in the dashboard page. docs/ACCESSIBILITY.md, Lint.
+const A11Y_RULES = {
+  'jsx-a11y/alt-text': 'error',
+  'jsx-a11y/aria-props': 'error',
+  'jsx-a11y/aria-proptypes': 'error',
+  'jsx-a11y/aria-role': ['error', { ignoreNonDOM: true }],
+  'jsx-a11y/aria-unsupported-elements': 'error',
+  'jsx-a11y/control-has-associated-label': ['error', { ignoreElements: ['audio', 'canvas', 'embed', 'input', 'textarea', 'tr', 'video', 'option', 'td', 'th'], depth: 5 }],
+  'jsx-a11y/heading-has-content': 'error',
+  'jsx-a11y/iframe-has-title': 'error',
+  'jsx-a11y/label-has-associated-control': ['error', { assert: 'either', depth: 25 }],
+  'jsx-a11y/role-has-required-aria-props': 'error',
+  'jsx-a11y/role-supports-aria-props': 'error',
+};
 
 // PAN-4561: React Compiler rules (eslint-plugin-react-hooks 7) for dashboard
 // frontend source. docs/DASHBOARD-ARCHITECTURE.md, React Compiler.
@@ -222,6 +245,16 @@ export default [
       'react-hooks/exhaustive-deps': 'off',
     },
   },
+  {
+    files: ['src/dashboard/frontend/src/**/*.tsx'],
+    ignores: [
+      'src/dashboard/frontend/src/**/*.test.tsx',
+      'src/dashboard/frontend/src/**/__tests__/**',
+      'src/dashboard/frontend/src/test-utils/**',
+    ],
+    plugins: { 'jsx-a11y': jsxA11y },
+    rules: A11Y_RULES,
+  },
   // PAN-5929: components here must use the theme font tokens (font-display,
   // font-body, font-mono, font-mono-ui), never a hardcoded family.
   {
@@ -292,6 +325,9 @@ export default [
   },
   ...(compilerAllowlist.length
     ? [{ files: compilerAllowlist, rules: Object.fromEntries(Object.keys(REACT_COMPILER_RULES).map((r) => [r, 'off'])) }]
+    : []),
+  ...(a11yAllowlist.length
+    ? [{ files: a11yAllowlist, rules: Object.fromEntries(Object.keys(A11Y_RULES).map((r) => [r, 'off'])) }]
     : []),
   {
     files: ['**/*.test.ts', '**/*.test.tsx', '**/__tests__/**'],
