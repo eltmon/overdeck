@@ -195,7 +195,8 @@ these three systems. The steps on Windows:
 3. The sign-in route opens a Herdr pane that shows an address at
    `accounts.google.com`. Then the same login runs without a window, and a stop
    leaves no `agy` (PAN-8317). The container on Linux has no screen, so there the
-   sign-in keeps its window.
+   sign-in gives a link at `accounts.google.com` and a field for the code, and no
+   window opens (PAN-8447). The trial types no code, because only a person may.
 4. With an API key in place of an account, the kept message is answered once. A
    second message is answered, a command writes its file, and the answer to a
    question reaches `agy`.
