@@ -152,6 +152,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
     handleDragEnd,
     handleDragOver,
     handleDragStart,
+    moveCard,
     sensors,
   } = useDragDrop(groups, filters.sort);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
@@ -574,6 +575,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
                     focusedIssueId={focusedIssueId}
                     onSelectIssue={onSelectIssue}
                     onOpenIssue={openIssue}
+                    onMoveCard={moveCard}
                     onPlan={openPlanWindow}
                     onViewTasks={setTasksDialogIssue}
                     onViewXBrief={(issue) => openXbriefViewer(issue.identifier)}

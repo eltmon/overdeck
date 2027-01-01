@@ -296,6 +296,9 @@ interface IssueCardProps {
   /** PAN-1234: keyboard navigation focus indicator. */
   isFocused?: boolean;
   onSelect: () => void;
+  /** One place up or down in its column; left out at an end (PAN-8431). */
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onPlan: () => void; // Lifted to parent to survive re-renders
   onViewTasks?: (issue: Issue) => void;
   onViewXBrief?: (issue: Issue) => void;
@@ -305,7 +308,7 @@ interface IssueCardProps {
   workspace?: WorkspaceData;
 }
 
-export function IssueCard({ issue, standing, reading, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
+export function IssueCard({ issue, standing, reading, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, onMoveUp, onMoveDown, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
   const [showCostModal, setShowCostModal] = useState(false);
   const [actionOpenSignal, setActionOpenSignal] = useState(0);
   const addToDock = useConvoDock((s) => s.add);
@@ -346,6 +349,11 @@ export function IssueCard({ issue, standing, reading, workAgent, workAgents = []
         ),
       }]
     : [];
+  // What a drag does, for a person who cannot drag (PAN-8431).
+  const moveItems = [
+    ...(onMoveUp ? [{ key: 'move-up', label: 'Move up in this column', onSelect: onMoveUp }] : []),
+    ...(onMoveDown ? [{ key: 'move-down', label: 'Move down in this column', onSelect: onMoveDown }] : []),
+  ];
   const issueWorkAgents = workAgents.length > 0 ? workAgents : (workAgent ? [workAgent] : []);
   const activeAgent = issueWorkAgents.find(isAgentSessionAttachable) ?? issueWorkAgents[0] ?? planningAgent;
   const isRunning = issueWorkAgents.some(isAgentSessionAttachable);
@@ -445,7 +453,7 @@ export function IssueCard({ issue, standing, reading, workAgent, workAgents = []
       <div className="relative" style={{ padding: '12px 12px 10px' }}>
         {/* Hover overlays */}
         {onBulkToggle && (
-          <div className={`absolute top-2 left-2 transition-opacity z-10 ${isBulkSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+          <div className={`absolute top-2 left-2 transition-opacity z-10 ${isBulkSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}`}>
             <input
               type="checkbox"
               checked={isBulkSelected || false}
@@ -460,7 +468,7 @@ export function IssueCard({ issue, standing, reading, workAgent, workAgents = []
           </div>
         )}
         {cost && cost.totalCost > 0 && (
-          <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+          <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity z-10">
             <button
               type="button"
               onClick={(event) => { event.stopPropagation(); setShowCostModal(true); }}
@@ -611,7 +619,7 @@ export function IssueCard({ issue, standing, reading, workAgent, workAgents = []
           onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         >
           {showActions ? (
-            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full flex-wrap items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
+            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full flex-wrap items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} extraItems={moveItems} />
           ) : null}
         </div>
 
