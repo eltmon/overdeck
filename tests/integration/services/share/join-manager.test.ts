@@ -188,7 +188,7 @@ async function startHost(conversationId: string): Promise<Host> {
           return { stop: () => undefined };
         },
       }),
-      gate: { admit: async () => 'passed' },
+      gate: { admit: async () => 'passed', statuses: () => [] },
       queue: {
         deliver: async () => ({ status: 200, body: {} }),
         activity: async () => ({ working: false, lastMessageId: null }),

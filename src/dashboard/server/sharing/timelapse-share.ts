@@ -36,7 +36,7 @@ export function productionTimelapsePeerHubDeps(
       },
       close: noop,
     },
-    gate: { admit: async () => 'refused' },
+    gate: { admit: async () => 'refused', statuses: () => [] },
     timelapse: new TimelapseBridge(targetId, bridgeDeps),
     streamLabel: async () => {
       const target = parseTimelapseTargetId(targetId);

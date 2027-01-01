@@ -221,7 +221,7 @@ describe('timelapse share through the share service on real workerd (PAN-6708)',
         hub = new PeerHub(ctx, {
           createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
           bridge: { attach: async () => () => undefined, expectAuthor: () => () => undefined, close: () => undefined },
-          gate: { admit: async () => 'passed' },
+          gate: { admit: async () => 'passed', statuses: () => [] },
           queue: {
             deliver: async () => {
               throw new Error('timelapse shares take no prompts');

@@ -212,6 +212,40 @@ describe('what the owner decides', () => {
   });
 });
 
+describe('what a guest reads again after a reconnect', () => {
+  const statuses = (githubId = MIA.githubId, code = 'BCDFGHJK') => guestPromptGate(code, 'otter').statuses(githubId);
+
+  it('has all that wait, oldest first, and the last one that ended, of this guest in this share', async () => {
+    const decide = async (text: string, how: 'approve' | 'decline') => {
+      const entry = (await feed()).entries.find((candidate) => candidate.text === text);
+      if (!entry) throw new Error('nothing waits');
+      await vi.advanceTimersByTimeAsync(1_000);
+      if (how === 'approve') await gate.approve(PAGE, entry.id, { revision: entry.revision });
+      else gate.decline(PAGE, entry.id, { revision: entry.revision });
+      await gate.idle();
+    };
+    hubs['LMNPQRST'] = fakeHub();
+    for (const text of ['one', 'two', 'three', 'four']) {
+      await press({ text });
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    await press({ text: 'of ben', writer: BEN });
+    await press({ text: 'elsewhere', code: 'LMNPQRST' });
+    await decide('two', 'decline');
+    expect(statuses()).toEqual([
+      { clientId: 'c1', excerpt: 'one', state: 'waits', text: WAITS },
+      { clientId: 'c3', excerpt: 'three', state: 'waits', text: WAITS },
+      { clientId: 'c4', excerpt: 'four', state: 'waits', text: WAITS },
+      { clientId: 'c2', excerpt: 'two', state: 'ended', text: 'Ed declined your message.' },
+    ]);
+    await decide('one', 'approve');
+    expect(statuses().map(({ clientId, state }) => `${clientId} ${state}`)).toEqual(['c3 waits', 'c4 waits', 'c1 approved']);
+    expect(statuses(BEN.githubId).map(({ excerpt }) => excerpt)).toEqual(['of ben']);
+    expect(statuses(MIA.githubId, 'LMNPQRST').map(({ excerpt }) => excerpt)).toEqual(['elsewhere']);
+    expect(statuses(ED.githubId)).toEqual([]);
+  });
+});
+
 describe('the end of a share', () => {
   it('ends its entries with their words and the rules for its guests, and leaves another share alone', async () => {
     await press();
@@ -229,6 +263,8 @@ describe('the end of a share', () => {
     await press();
     gate.switchOn(PAGE, (await waiting()).id, { seconds: 60 });
     hubs['LMNPQRST'] = fakeHub();
+    // Entries of one millisecond have no order.
+    await vi.advanceTimersByTimeAsync(1_000);
     await press({ code: 'LMNPQRST', writer: BEN });
     endPromptsWithoutShare(new Set(['BCDFGHJK', 'LMNPQRST']));
     expect((await feed()).entries).toHaveLength(2);

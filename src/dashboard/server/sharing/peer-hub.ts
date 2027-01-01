@@ -205,6 +205,8 @@ export interface PeerHubDeps {
    */
   gate: {
     admit(prompt: GuestPromptInput, text: string, owner: ShareIdentity, holds: () => boolean): Promise<'passed' | 'waits' | 'refused'>;
+    /** What this guest may read about their prompts in this share: all that wait, and the last one that ended. */
+    statuses(githubId: number): readonly Omit<PromptStatus, 'kind'>[];
   };
   terminal: { attach(sink: TerminalSink): Promise<() => void>; close(): void };
   /** The timelapse source of a timelapse share (PAN-6708); a conversation share has none. */
@@ -650,6 +652,7 @@ export class PeerHub implements HostHub {
     if (negotiated.ok) {
       entry.helloState = 'negotiated';
       this.sendEnvelope(entry, 'control', { kind: 'identity', githubId: entry.githubId });
+      if (!this.readOnly) this.sendPromptStatuses(entry);
       if (!this.readOnly) this.queue.setWatching(true);
       this.maybeAttachConversation(entry);
       this.maybeSendPresence(entry);
@@ -658,6 +661,15 @@ export class PeerHub implements HostHub {
     } else {
       entry.helloState = 'failed';
       this.sendEnvelope(entry, 'control', { kind: 'error', code: negotiated.code });
+    }
+  }
+
+  /** A new connection, also after a restart of this host, tells the guest again what became of their prompts. */
+  private sendPromptStatuses(entry: PeerEntry): void {
+    try {
+      for (const status of this.deps.gate.statuses(entry.githubId)) this.sendEnvelope(entry, 'control', { kind: 'prompt-status', ...status });
+    } catch {
+      // The share goes on without the list.
     }
   }
 

@@ -19,6 +19,9 @@
  * host's `command-ack`, reject with the refusal text, after COMMAND_ACK_TIMEOUT_MS without an ack, or
  * when the peer is reset.
  *
+ * Prompts that wait for the host (PAN-7885): `prompts` has one row for each prompt that waits, and the last
+ * decided one. The host sends the rows again after every `identity`, so the waiting ones are dropped then.
+ *
  * Timelapse (PAN-6708 WI-16): `scope` is the negotiated share scope, and `timelapse` follows the
  * host's `timelapse` payloads: waiting, building, ready or unavailable. A ready timelapse survives a
  * renegotiation (a later `building` does not hide it, and a `data` for the same head keeps it, so the
@@ -35,6 +38,7 @@ import {
   type SharedCommandRefusal,
   type SharedControllerCommand,
   type SharedMessage,
+  type SharedSubmitReason,
   type ShareScope,
   type TerminalPayload,
   type TimelapseSharePayload,
@@ -46,6 +50,7 @@ import { JoinApiError } from './joinApi';
 import {
   WebRtcViewer,
   type CommandAck,
+  type PromptStatus,
   type SubmitAck,
   type ViewerNotice,
   type ViewerPeerPhase,
@@ -83,6 +88,16 @@ export function nextTimelapseState(current: SharedTimelapseState, payload: Timel
   }
 }
 
+/** One row for each prompt: those that wait, then the last decided one. What has ended stays so. */
+export function withPromptStatus(rows: readonly PromptStatus[], next: PromptStatus): readonly PromptStatus[] {
+  const known = rows.find(({ clientId }) => clientId === next.clientId);
+  if (known?.state === 'ended') return rows;
+  const waiting = rows.filter(({ state }) => state === 'waits');
+  if (next.state !== 'waits') return [...waiting.filter((row) => row !== known), next];
+  const decided = rows.filter((row) => row.state !== 'waits' && row !== known);
+  return [...(known?.state === 'waits' ? waiting.map((row) => (row === known ? next : row)) : [...waiting, next]), ...decided];
+}
+
 export interface SharedJoin {
   phase: SharedJoinPhase;
   view: JoinView | null;
@@ -105,7 +120,10 @@ export interface SharedJoin {
   setMyDraft(text: string): void;
   /** Contributors only: sends `myDraft` as a prompt and clears it. */
   submitPrompt(): void;
+  /** The answer to a prompt that has no row in `prompts`. */
   submitStatus: SubmitAck | null;
+  /** This viewer's prompts that wait for the host, and the last decided one (PAN-7885). */
+  prompts: readonly PromptStatus[];
   /** The host sent this viewer's suggestion. */
   draftSentNotice: boolean;
   /** This viewer's GitHub id, from the host's identity; null until it arrives. */
@@ -114,8 +132,8 @@ export interface SharedJoin {
   isController: boolean;
   /** Resolves when the host accepted the command; rejects with the reason text. */
   sendCommand(command: SharedControllerCommand): Promise<void>;
-  /** Resolves to the 1-based queue position (0 when the host sent none). */
-  sendControllerPrompt(text: string, draftGithubId?: number): Promise<number>;
+  /** Resolves to the 1-based queue position (0 when the host sent none), or null when `prompts` has a row for it. */
+  sendControllerPrompt(text: string, draftGithubId?: number): Promise<number | null>;
   join(): void;
   leave(): void;
   reconnect(): void;
@@ -168,6 +186,20 @@ export function commandRefusalText(reason: SharedCommandRefusal | undefined): st
   }
 }
 
+export function submitReasonText(reason: SharedSubmitReason | undefined): string {
+  switch (reason) {
+    case 'not_contributor':
+    case 'grant_revoked':
+      return 'You can no longer send prompts directly.';
+    case 'queue_full': return 'The queue is full. Try again later.';
+    case 'invalid_prompt': return 'Prompts cannot be empty, start with /, ! or #, or contain control characters.';
+    case 'too_long': return 'Prompts can be at most 8,000 characters.';
+    case 'delivery_refused': return 'The host could not deliver your prompt.';
+    case 'delivery_unknown': return 'The host may not have delivered your prompt.';
+    default: return 'Your prompt was not sent.';
+  }
+}
+
 interface PendingCommand {
   resolve(ack: CommandAck): void;
   reject(error: Error): void;
@@ -203,6 +235,10 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
   const [drafts, setDrafts] = useState<readonly DraftPayload[]>([]);
   const [myDraft, setMyDraftState] = useState('');
   const [submitStatus, setSubmitStatus] = useState<SubmitAck | null>(null);
+  const [prompts, setPrompts] = useState<readonly PromptStatus[]>([]);
+  const promptsRef = useRef<readonly PromptStatus[]>([]);
+  /** Every prompt that ever had a row, because a decided row goes when another one is decided. */
+  const listedRef = useRef(new Set<string>());
   const [draftSentNotice, setDraftSentNotice] = useState(false);
   const [selfGithubId, setSelfGithubId] = useState<number | null>(null);
   const pendingRef = useRef(new Map<string, PendingCommand>());
@@ -256,6 +292,11 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     setMyDraftState('');
   }, [cancelDraftTimer]);
 
+  const changePrompts = useCallback((next: readonly PromptStatus[]) => {
+    promptsRef.current = next;
+    setPrompts(next);
+  }, []);
+
   const resetContent = useCallback(() => {
     setPeerPhase('waiting');
     setMessages([]);
@@ -308,7 +349,20 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
           });
         },
         onSubmitAck: (ack) => {
-          if (viewerRef.current === created && aliveRef.current) setSubmitStatus(ack);
+          if (viewerRef.current !== created || !aliveRef.current) return;
+          const row = promptsRef.current.find(({ clientId }) => clientId === ack.clientId);
+          if (row) {
+            // The host said yes, and then the delivery failed. In every other state the row says it better.
+            if (row.state === 'approved' && ack.status === 'rejected') {
+              changePrompts(withPromptStatus(promptsRef.current, { ...row, state: 'ended', text: submitReasonText(ack.reason) }));
+            }
+          } else if (ack.status === 'rejected' || !listedRef.current.has(ack.clientId)) setSubmitStatus(ack);
+        },
+        onPromptStatus: (status) => {
+          if (viewerRef.current !== created || !aliveRef.current) return;
+          listedRef.current.add(status.clientId);
+          changePrompts(withPromptStatus(promptsRef.current, status));
+          setSubmitStatus((prev) => (prev?.clientId === status.clientId ? null : prev));
         },
         onDraftSent: () => {
           if (viewerRef.current !== created || !aliveRef.current) return;
@@ -330,7 +384,9 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
           if (viewerRef.current === created && aliveRef.current) setTimelapse((prev) => nextTimelapseState(prev, payload));
         },
         onIdentity: (githubId) => {
-          if (viewerRef.current === created && aliveRef.current) setSelfGithubId(githubId);
+          if (viewerRef.current !== created || !aliveRef.current) return;
+          setSelfGithubId(githubId);
+          changePrompts(promptsRef.current.filter(({ state }) => state !== 'waits'));
         },
         onCommandAck: (ack) => {
           if (viewerRef.current !== created) return;
@@ -346,7 +402,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     viewerRef.current = created;
     if (terminalListenerRef.current) created.setTerminalWatch(true);
     return created;
-  }, [clearMyDraft, code]);
+  }, [changePrompts, clearMyDraft, code]);
 
   const setMyDraft = useCallback((text: string) => {
     myDraftRef.current = text;
@@ -395,7 +451,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
 
   const sendControllerPrompt = useCallback(
     (text: string, draftGithubId?: number) =>
-      awaitAck((viewer, clientId) => viewer.controllerSend(clientId, text, draftGithubId)).then((ack) => ack.position ?? 0),
+      awaitAck((viewer, clientId) => viewer.controllerSend(clientId, text, draftGithubId)).then((ack) => (listedRef.current.has(ack.clientId) ? null : ack.position ?? 0)),
     [awaitAck],
   );
 
@@ -455,6 +511,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     closeLive();
     resetContent();
     clearMyDraft();
+    changePrompts([]);
     apiRef.current.leaveJoin(code).then(
       () => {
         if (!aliveRef.current) return;
@@ -467,7 +524,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
         setPhase('error');
       },
     );
-  }, [clearMyDraft, closeLive, code, resetContent]);
+  }, [changePrompts, clearMyDraft, closeLive, code, resetContent]);
 
   const reconnect = useCallback(() => {
     // A new event stream is a new subscriber; the viewer server restarts the socket so the host
@@ -546,6 +603,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     setMyDraft,
     submitPrompt,
     submitStatus,
+    prompts,
     draftSentNotice,
     selfGithubId,
     isController: selfGithubId !== null && presence?.controllerGithubId === selfGithubId,

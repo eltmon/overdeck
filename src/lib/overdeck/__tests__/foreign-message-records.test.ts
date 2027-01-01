@@ -19,6 +19,7 @@ import {
   insertPreparedMessage,
   keepForeignComments,
   listEndedForeignMessages,
+  listForeignMessagesOfWriter,
   listLiveForeignMessages,
   livePreparedMessage,
   type NewForeignMessage,
@@ -156,6 +157,15 @@ describe('foreign message records', () => {
     claimForeignMessage('c', 1, { ...CLAIM, nowMs: T0 + 10 });
     expect(reopenInterruptedForeignMessages(T0 + 5, new Set(['b']), 'cut off')).toBe(1);
     expect(listLiveForeignMessages().map(({ id, status }) => `${id} ${status}`)).toEqual(['a waiting', 'b sending', 'c sending']);
+  });
+
+  it('lists what one writer sent to one door, oldest first, also what has ended (PAN-7885)', () => {
+    insertForeignMessage(message('b', { arrivedAtMs: T0 + 1 }));
+    insertForeignMessage(message('a'));
+    insertForeignMessage(message('other-writer', { writerId: 'U3' }));
+    insertForeignMessage(message('other-door', { door: 'team' }));
+    endForeignMessage('a', 1, 'waiting', { status: 'declined', nowMs: T0 });
+    expect(listForeignMessagesOfWriter('slack', 'U2').map(({ id, status }) => `${id} ${status}`)).toEqual(['a declined', 'b waiting']);
   });
 
   it('deletes ended entries after their time and keeps the waiting ones', () => {

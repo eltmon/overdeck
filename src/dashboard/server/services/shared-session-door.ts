@@ -16,9 +16,10 @@
 import type { ShareIdentity } from '@overdeck/contracts';
 
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
-import { listForeignMessagePeople, listLiveForeignMessages } from '../../../lib/overdeck/foreign-message-records.js';
+import { listForeignMessagePeople, listForeignMessagesOfWriter, listLiveForeignMessages } from '../../../lib/overdeck/foreign-message-records.js';
 import type { ControllerSendResult, GuestPromptInput, HostHub, PeerHubDeps } from '../sharing/peer-hub.js';
 import { approvalGate, isPassed, type AccountFacts, type ApprovalGate, type GateDoor, type RunResult } from './approval-gate.js';
+import { writerStatusOf } from './approval-writer-status.js';
 import { approvedWriter } from './approved-writer.js';
 
 const SERVICE = 'shared-session';
@@ -107,6 +108,17 @@ export function guestPromptGate(shortCode: string, conversation: string, gate: P
       });
       if (isPassed(admission)) return 'passed';
       return 'waits' in admission ? 'waits' : 'refused';
+    },
+    statuses(githubId) {
+      const rows = listForeignMessagesOfWriter(SERVICE, String(githubId))
+        .map((record) => ({ record, prompt: record.payload as GuestPrompt }))
+        // The words of an ended share are deleted, and its payload with them.
+        .filter(({ prompt }) => prompt.shortCode === shortCode);
+      const live = rows.filter(({ record }) => record.endedAtMs === null);
+      const last = rows.filter(({ record }) => record.endedAtMs !== null)
+        .sort((a, b) => (b.record.endedAtMs ?? 0) - (a.record.endedAtMs ?? 0))[0];
+      return [...live, ...(last === undefined ? [] : [last])]
+        .map(({ record, prompt }) => ({ clientId: prompt.clientId, excerpt: prompt.excerpt, ...writerStatusOf(record) }));
     },
   };
 }

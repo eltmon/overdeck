@@ -154,6 +154,7 @@ function setup(
     attach?: PeerHubDeps['bridge']['attach'];
     queue?: Partial<SubmitQueueDeps>;
     admit?: PeerHubDeps['gate']['admit'];
+    statuses?: PeerHubDeps['gate']['statuses'];
     terminalAttach?: PeerHubDeps['terminal']['attach'];
   } = {},
 ) {
@@ -170,7 +171,7 @@ function setup(
     now: options.queue?.now ?? (() => Date.now()),
   };
   // The data owner's answer, so a test about something else never waits.
-  const gate = { admit: vi.fn(options.admit ?? (async () => 'passed' as const)) };
+  const gate = { admit: vi.fn(options.admit ?? (async () => 'passed' as const)), statuses: options.statuses ?? (() => []) };
   const terminal = { attach: vi.fn(options.terminalAttach ?? (async () => () => undefined)), close: vi.fn() };
   const deps: PeerHubDeps = {
     createPeerConnection: (config) => {
@@ -1216,6 +1217,34 @@ describe('PeerHub prompts at the approval gate (PAN-7885)', () => {
     expect(s.hub.standingOf(9, 'controller')).toBe(false);
     s.hub.remove(7);
     expect(s.hub.standingOf(7, 'contributor')).toBe(false);
+  });
+
+  it('tells a guest again after every hello, right after the identity, and no other guest', async () => {
+    const row = { clientId: 'c1', state: 'waits', text: 'It waits.', excerpt: 'Do it' } as const;
+    const s = setup({ statuses: (githubId) => (githubId === 7 ? [row, { ...row, clientId: 'c0', state: 'ended' }] : []) });
+    const kinds = (peer: FakePeer) => peer.channel('control').sent.map((data) => JSON.parse(data).payload)
+      .filter((p) => p.kind === 'identity' || p.kind === 'prompt-status').map((p) => p.clientId ?? p.kind);
+    const first = await guest(s, 'contributor', participant(8, 'admitted'));
+    s.peers[1]?.channel('control').open();
+    s.peers[1]?.channel('control').onMessage.emit(viewerHello());
+    expect(kinds(first)).toEqual(['identity', 'c1', 'c0']);
+    expect(kinds(s.peers[1] as FakePeer)).toEqual(['identity']);
+
+    s.hub.onSnapshot(snapshot({ ...contributor(7), connected: false }));
+    s.hub.onSnapshot(snapshot(contributor(7)));
+    await settle();
+    const again = s.peers.at(-1) as FakePeer;
+    expect(again).not.toBe(first);
+    again.channel('control').open();
+    again.channel('control').onMessage.emit(viewerHello());
+    expect(kinds(again)).toEqual(['identity', 'c1', 'c0']);
+  });
+
+  it('goes on without the list when it cannot be read', async () => {
+    const s = setup({ statuses: () => { throw new Error('the database is locked'); } });
+    const peer = await guest(s, 'contributor');
+    await press(peer, 'contributor');
+    expect(answers(peer)).toEqual([expect.objectContaining({ status: 'queued' })]);
   });
 
   it('tells only the writer what became of a prompt, and an older viewer that it was refused', async () => {

@@ -264,7 +264,7 @@ describe('PeerHub through the share service on real workerd (PAN-4474)', () => {
               return { stop: () => undefined };
             },
           }),
-          gate: { admit: async () => 'passed' },
+          gate: { admit: async () => 'passed', statuses: () => [] },
           queue: {
             deliver: async () => ({ status: 200, body: {} }),
             activity: async () => ({ working: false, lastMessageId: null }),

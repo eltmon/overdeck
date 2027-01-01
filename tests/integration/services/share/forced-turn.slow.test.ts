@@ -152,7 +152,7 @@ describe('forced relay through Cloudflare Realtime TURN (PAN-4482, NFR-7, AC-15)
             parseInitial: (sessionFile) => parseEntireConversation(sessionFile, { flushPendingToolUse: false }),
             watch: () => ({ stop: () => undefined }),
           }),
-          gate: { admit: async () => 'passed' },
+          gate: { admit: async () => 'passed', statuses: () => [] },
           queue: {
             deliver: async () => ({ status: 200, body: {} }),
             activity: async () => ({ working: false, lastMessageId: null }),

@@ -174,7 +174,7 @@ describe('signaling privacy on real workerd and werift (PAN-4482, NFR-1, AC-17)'
               return { stop: () => undefined };
             },
           }),
-          gate: { admit: async () => 'passed' },
+          gate: { admit: async () => 'passed', statuses: () => [] },
           queue: {
             deliver: async (text) => {
               delivered.push(text);
