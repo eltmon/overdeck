@@ -149,7 +149,7 @@ describe('tracker.ac1', () => {
     await comment('@overdeck-agent bot:ops is this safe?', ADA, { number: 7, pull_request: { url: 'x' } });
     const [turn] = listManagedBotRouteTurnsInThread(listManagedBotRoutes()[0]!.id, { place: 'acme/web', thread: '7' });
     expect(turn).toMatchObject({ head: OLD, subject: 'acme/web#7' });
-    expect(turns()[0]!.text).toContain(`at commit ${OLD} when this was written. Its checks were not finished.`);
+    expect(turns()[0]!.text).toContain(`about commit ${OLD} of the pull request. Its checks were not finished.`);
     check(HEAD);
     expect(changed).toEqual([]);
     check(OLD);
@@ -164,6 +164,19 @@ describe('tracker.ac1', () => {
     pull = { head: HEAD, checks: 'pending' };
     await comment('@overdeck-agent bot:ops and now?', ADA, { number: 7, pull_request: { url: 'x' } });
     expect(tracker.revisionOf({ subject: 'acme/web#7', head: HEAD })).toEqual({ head: HEAD, isCurrent: true, checks: 'running' });
+  });
+
+  it('stays with the commit that was reviewed, and with the one of the time when a request waited', async () => {
+    const heads = () => listManagedBotRouteTurnsInThread(listManagedBotRoutes()[0]!.id, { place: 'acme/web', thread: '7' }).map(({ head }) => head);
+    await reviewComment('@overdeck-agent bot:ops why fast?', { commit_id: OLD });
+    expect(heads()).toEqual([OLD]);
+    pull = { head: OLD, checks: 'green' };
+    await comment('@overdeck-agent bot:ops is this safe?', BOB, { number: 7, pull_request: { url: 'x' } });
+    pull = { head: HEAD, checks: 'green' };
+    textNow = '@overdeck-agent bot:ops is this safe?';
+    await approval.approve();
+    expect(heads()).toEqual([OLD, OLD]);
+    expect(turns()[1]!.text).toContain(`about commit ${OLD} of the pull request. Overdeck did not know the state of its checks.`);
   });
 
   it('keeps an issue with its agent, and every request without the name of a bot, where they went before', async () => {
@@ -252,6 +265,15 @@ describe('tracker.ac2', () => {
     expect(turns()).toMatchObject([{ bot: OPS, who: 'github/9001/502' }]);
   });
 
+  it('runs nothing that was approved for another project', async () => {
+    textNow = '@overdeck-agent bot:ops clean up';
+    await comment(textNow, BOB);
+    const [route] = listManagedBotRoutes();
+    updateManagedBotRoute(route!.id, 1, { ...route!, projectKey: null }, false, { id: op(), fingerprint: 'edit' }, now, ({ grants }) => grants);
+    await approval.approve();
+    expect(turns()).toEqual([]);
+  });
+
   it('fails the delivery when GitHub does not answer, so that it can come again', async () => {
     isDown = true;
     await expect(comment('@overdeck-agent bot:ops do it')).rejects.toThrow('no answer');
@@ -268,10 +290,11 @@ describe('Linear', () => {
   let activities: string[];
   let delegated: { delegatedToApp: boolean; labels?: string[] };
   let launched: string[][];
+  let record: object | null;
   function linear() {
     [activities, launched] = [[], []];
     return createLinearHandler({
-      sessions: { get: async () => null, upsert: async () => undefined, runOf: async () => null } as never,
+      sessions: { get: async () => record, upsert: async () => undefined, runOf: async () => null } as never,
       api: () => ({ postActivity: async (_id: string, session: string, { type, body }: { type: string; body: string }) => { activities.push(`${session} ${type}: ${body}`); }, issueDelegation: async () => ({ issueUuid: 'u', ...delegated }) }) as never,
       delegationEnabled: async () => true, listProjects: async () => [], resolveProject: () => null, missingHome: () => null, trackerOf: () => 'linear', runningAgentOf: async () => null,
       launch: async (args) => { launched.push([...args]); return { completion: Promise.resolve() }; }, bots: () => tracker, now: () => now, log: () => undefined,
@@ -290,6 +313,7 @@ describe('Linear', () => {
 
   beforeEach(() => {
     delegated = { delegatedToApp: false };
+    record = null;
     connect(OPS, 'linear', 'ws-1', 'ENG', ['u-ada']);
     connect(DOCS, 'linear', 'ws-1', 'ENG', ['u-ada']);
   });
@@ -333,6 +357,17 @@ describe('Linear', () => {
     const route = listManagedBotRoutes({ provider: 'linear', installationId: 'ws-1' }).find(({ botId }) => botId === OPS)!;
     updateManagedBotRoute(route.id, 1, { ...route, places: [{ id: 'WEB', label: 'WEB' }] }, false, { id: op(), fingerprint: 'edit' }, now, ({ grants }) => grants);
     expect(await isBots('s1', 'and now?')).toBe(false);
+  });
+
+  it('goes on with a bot in the session of an agent that ended, and leaves the session of one that works to it', async () => {
+    const handler = linear();
+    const goesToBot = async (): Promise<boolean> => ((await handler.door!.written(command('s1', 'and now?', 'u-ada', true), context())) as { target?: { bot?: unknown } }).target?.bot !== undefined;
+    record = { sessionId: 's1', issueId: 'ENG-12', teamKey: 'ENG', projectKey: 'overdeck', runId: 'r', state: 'started' };
+    await handler.handle({ kind: 'run', command: command('s1', 'bot:ops what is this?', 'u-ada', true) }, context(), PASSED_OWNER);
+    expect(turns()).toHaveLength(1);
+    expect(await goesToBot()).toBe(false);
+    record = { ...record, state: 'stopped' };
+    expect(await goesToBot()).toBe(true);
   });
 
   it('refuses two labels, a name nobody has and a person without access, and starts nothing for a quotation', async () => {

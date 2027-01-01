@@ -218,7 +218,7 @@ An answer in a review discussion stays in that discussion. To give a bot an issu
 
 - **One issue, one chat.** A comment and an assignment on the same issue do not start the bot twice. An issue that an agent works on keeps its agent.
 - **The name each time.** A comment without the name of a bot is for the agent of the issue, also after somebody asked a bot there.
-- **One commit.** The bot is told at which commit you asked. When there is a newer one, its notes do not go onto it, and results of checks for another commit are not used.
+- **One commit.** The bot is told which commit you wrote about: the one you reviewed, or the newest one when you asked. When there is a newer one, its notes do not go onto it, and results of checks for another commit are not used.
 - **Refusals.** "Nothing started: no bot with this name can be reached here." stands for a bot that does not exist and for a repository that it does not work in. Somebody without write access gets no answer. Quoted text and code name nobody.
 
 **Who may approve.** Only you, signed in to Overdeck. Write access, an assignment or a review on GitHub gives nobody that right, and no comment approves a step. Steps that wait are [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot).
@@ -227,7 +227,7 @@ An answer in a review discussion stays in that discussion. To give a bot an issu
 
 | You see | What to do |
 | --- | --- |
-| Nothing in the list | GitHub did not deliver the comment, or the writer has no write access. Run `pan doctor`, then comment again, or use **Redeliver** in the App's webhook history within 24 hours. |
+| Nothing in the list | Look at the chat of the bot before you ask again, because the bot can still be at work on the comment. When nothing is there either, GitHub did not deliver the comment, or the writer has no write access. Run `pan doctor`, then comment again, or use **Redeliver** in the App's webhook history within 24 hours. |
 | Waits to be sent | Nothing. Overdeck tries again for up to a day, and looks for the first try before each new one. |
 | The pull request had a newer commit by then | Ask again on the new commit. |
 | The service refused it | The App may not write there. Check its permissions. The text is in the chat. |

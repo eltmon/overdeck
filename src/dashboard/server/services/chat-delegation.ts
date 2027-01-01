@@ -49,20 +49,20 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { DerivedIssueState, MessageTarget } from '@overdeck/contracts';
+import { type DerivedIssueState, MANAGED_BOT_CHAT_MAX_FILES, type MessageTarget } from '@overdeck/contracts';
 
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import type { ChatPlaceRef, offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { ManagedBotIncomingEvent } from './managed-bots/automation-event-port.js';
-import { currentManagedBotRoutes, type ManagedBotRouteMatch, type ManagedBotRoutePort, type ManagedBotRouteRefusal } from './managed-bots/routes-port.js';
+import { changedSinceCard, currentManagedBotRoutes, type ManagedBotRouteMatch, type ManagedBotRoutePort, type ManagedBotRouteRefusal, targetOfManagedBot } from './managed-bots/routes-port.js';
 import type { RunResult } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
 import type { ChatAsk, ChatPort, ChatStopTexts, ChatWritten } from './chat-delegation-port.js';
 import { noteChatForRules, tellManagedBotRules } from './chat-rule-events.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
-import { allLeft, chatFileKey, chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFiles, type ChatFileSet } from './chat-files.js';
+import { allLeft, chatFileKey, chatFileRefs, chatFiles, firstFiles, NO_CHAT_FILES, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import {
   agentMessage,
   botRequest,
@@ -351,7 +351,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       case 'conversation':
         return { noModel: false, target: target({ projectKey: plan.projectKey }), ...context };
       case 'bot':
-        return { noModel: plan.isStop, target: target({ projectKey: plan.projectKey, bot: { id: plan.botId, name: plan.botName } }), ...context };
+        return { noModel: plan.isStop, target: target(targetOfManagedBot(plan)), ...context };
       case 'tie':
         return { noModel: false, target: target({ conversation: plan.conversation }), ...context };
       case 'ask': {
@@ -365,10 +365,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   async approved(ask: A, request: ChatRequest | null, projects: readonly ProjectEntry[]): Promise<RunResult> {
     const plan = await this.plan(ask, request, projects);
     if (plan.kind === 'text') return plan.outcome === ISSUE_CLOSED ? { ok: true, nothingStarted: plan.text } : { ok: false, reason: plan.text };
-    // The owner said yes to one bot, or to none.
-    if ((ask.approved?.target.bot?.id ?? null) !== (plan.kind === 'bot' ? plan.botId : null)) {
-      return { ok: false, reason: 'Another bot than the one on the card gets messages from here now. Decline the message, and ask its writer to send it again.' };
-    }
+    const changed = changedSinceCard(ask.approved?.target, plan.kind === 'bot' ? plan : null);
+    if (changed !== null) return { ok: false, reason: changed };
     if (plan.kind === 'drop') return { ok: false, reason: 'Nothing works in this thread now, and a reply starts nothing.' };
     if (plan.kind === 'ask') {
       const isLost = (ask.approved?.target.conversation ?? null) !== null;
@@ -493,7 +491,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const text = botRequest(this.port.name, { ...this.inputOf(ask, null, NO_CHAT_FILES), threadLost: true });
     const { turnId, replayed, needsThread } = await bots.accept(match, { eventId: ask.eventId, entryId: ask.passed?.entryId ?? null, roomKey: ask.key, title: this.port.plainText(ask), text });
     this.queue(ask, async () => {
-      const set = await this.filesOf(ask);
+      const set = firstFiles(await this.filesOf(ask), MANAGED_BOT_CHAT_MAX_FILES);
       const files = await Promise.all(set.kept.map(async ({ n, name, type }) => ({ name, type, bytes: await deps.files.read(this.fileKey(ask), n) })));
       const thread = needsThread ? await this.readThread(ask) : null;
       const failed = await bots.deliver(turnId, botRequest(this.port.name, this.inputOf(ask, thread, set)), files.flatMap(({ bytes, ...file }) => (bytes === null ? [] : [{ ...file, bytes }])));

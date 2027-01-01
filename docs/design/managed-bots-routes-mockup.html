@@ -22,7 +22,7 @@ dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;margin:8px
 code{font:12px ui-monospace,monospace;overflow-wrap:anywhere}
 </style></head><body><main id="main"></main>
 <script>
-const mode=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s);let open=null,page='list',notice='',turn=null;
+const mode=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s);let open=null,page='list',notice='',turn=null,edit=null;
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(Boolean));return e},p=(t,c='')=>el('p',{textContent:t,className:c});
 const btn=(t,l,f,c='')=>{const b=el('button',{textContent:t,className:c,onclick:f,type:'button'});b.setAttribute('aria-label',l);return b};
 const accounts=mode==='none'?[]:[
@@ -33,30 +33,34 @@ let rows=mode==='empty'||mode==='none'?[]:[
  {bot:'Ops',h:'ops',a:'Slack: Acme',as:'@Overdeck',ex:'@Overdeck @ops what changed since yesterday?',where:'#dev without its name, and everywhere else with its name',who:'You, Ada',project:'site',
   posts:[{t:'Dec 31, 10:12',w:'Answer for Ada',s:'Delivered'},{t:'Dec 31, 09:40',w:'File for Ada',s:'Delivered'},{t:'Dec 30, 17:02',w:'Answer for Grace',s:'Not sent',why:'This person may not ask the bot any more.'}]},
  {bot:'Docs',h:'docs',a:'GitHub: acme',as:'@acme-overdeck',ex:'@acme-overdeck bot:docs why does this fail?',where:'acme/web',who:'ada',project:'docs',posts:[]}];
-const say=(t)=>{notice=t;page='list';turn=null;draw();$('h1').focus()};
+const say=(t)=>{notice=t;page='list';turn=edit=null;draw();$('h1').focus()};
 const facts=(list)=>{const d=el('dl');for(const [n,v] of list)d.append(el('dt',{textContent:n}),el('dd',{},v));return d};
 function row(r){const more=open===r,b=btn(more?'Hide answers':'Show answers',`Answers of ${r.bot} in ${r.a}`,()=>{open=more?null:r;draw()});b.setAttribute('aria-expanded',more);
  const k=[el('div',{className:'row'},el('span',{className:'b',textContent:`${r.bot} in ${r.a}`})),
   facts([['Write',el('code',{textContent:r.ex})],['Takes',r.where],['Can ask',r.who],['Works',`${r.bot} on Desk, in the project ${r.project}`],['Answers as',`${r.as}, in the same thread`],['Approves','Only you, in Overdeck. Nobody can approve in the chat.']]),
-  el('div',{className:'actions'},b,btn('Edit',`Edit ${r.bot} in ${r.a}`,()=>{page='form';draw()}),btn('Give to another bot',`Give ${r.a} to another bot`,()=>{turn=r;draw()}),btn('Disconnect',`Disconnect ${r.bot} from ${r.a}`,()=>{if(confirm(`Disconnect ${r.bot} from ${r.a}?\n\nWhat it has not sent yet is not sent any more, and the work for these people stops. Its chats stay here.`)){rows=rows.filter((x)=>x!==r);say(`${r.bot} gets nothing from ${r.a} any more.`)}}))];
+  el('div',{className:'actions'},b,btn('Edit',`Edit ${r.bot} in ${r.a}`,()=>{edit=r;page='form';draw()}),btn('Give to another bot',`Give ${r.a} to another bot`,()=>{turn=r;draw()}),btn('Disconnect',`Disconnect ${r.bot} from ${r.a}`,()=>{if(confirm(`Disconnect ${r.bot} from ${r.a}?\n\nWhat it has not sent yet is not sent any more, and the work for these people stops. Its chats stay here.`)){rows=rows.filter((x)=>x!==r);say(`${r.bot} gets nothing from ${r.a} any more.`)}}))];
  if(turn===r){const s=el('select',{},el('option',{textContent:r.bot==='Ops'?'Docs':'Ops'}));k.push(el('form',{onsubmit:(e)=>{e.preventDefault();const was=r.bot;r.bot=s.value;r.h=s.value.toLowerCase();r.posts=[];say(`${s.value} gets new messages from ${r.a}. The chats of ${was} stay with ${was}.`)}},el('label',{},'Bot for new messages',s),p('The same places and people. Earlier chats stay with the earlier bot, and the other one does not read them.','muted'),el('div',{className:'actions'},el('button',{className:'p',textContent:'Give it over'}),btn('Cancel','Cancel',()=>{turn=null;draw()}))))}
  if(more)k.push(r.posts.length?el('ul',{},...r.posts.map((x)=>el('li',{},el('div',{className:'row'},el('span',{className:'b',textContent:x.s}),el('span',{textContent:x.w}),el('span',{className:'muted',textContent:x.t})),x.why&&p(x.why),el('div',{className:'actions'},btn('Open the chat',`Open the chat of ${x.t}`,()=>alert('Chat')))))):p('It has not answered here yet.','muted'));
  return el('li',{},...k)}
 const field=(l,c,h)=>el('div',{},el('label',{},l,c),h&&p(h,'muted'));
 const check=(t,on)=>el('label',{className:'check'},el('input',{type:'checkbox',checked:!!on,value:t}),t);
 const sel=(...o)=>el('select',{},...o.map((t)=>el('option',{textContent:t})));
-function form(){const bot=sel('Ops','Docs'),acc=sel(...accounts.map((a)=>a.n)),box=el('div'),shown=el('div');
+function form(){const was=edit,bot=sel('Ops','Docs'),acc=sel(...accounts.map((a)=>a.n)),project=sel('site','docs','No project'),box=el('div'),shown=el('div');
+ if(was){bot.value=was.bot;acc.value=was.a;project.value=was.project;bot.disabled=acc.disabled=true}
  const fill=()=>{const a=accounts.find((x)=>x.n===acc.value);shown.replaceChildren();box.replaceChildren(...(a.kind==='chat'
-  ?[el('fieldset',{},el('legend',{textContent:'Takes messages that name no bot in'}),...[...a.places,'Direct messages with Overdeck'].map((t)=>check(t))),check('People can also name it everywhere else in this account',true)]
-  :[field(a.kind==='repo'?'Repositories':'Teams',el('input',{required:true,placeholder:a.kind==='repo'?'acme/web, acme/api':'ENG, OPS'}))]),
-  a.people?el('fieldset',{},el('legend',{textContent:'Who can ask it'}),...a.people.map((t,i)=>check(t,i===0))):field('Who can ask it',el('input',{placeholder:'ada, grace'}),'GitHub logins, with commas between them.'),
+  ?[el('fieldset',{},el('legend',{textContent:'Takes messages that name no bot in'}),...[...a.places,'Direct messages with Overdeck'].map((t)=>check(t,was?.where.includes(t)))),check('People can also name it everywhere else in this account',!was||was.where.includes('everywhere'))]
+  :[field(a.kind==='repo'?'Repositories':'Teams',el('input',{name:'places',required:true,value:was?was.where:'',placeholder:a.kind==='repo'?'acme/web, acme/api':'ENG, OPS'}))]),
+  a.people?el('fieldset',{},el('legend',{textContent:'Who can ask it'}),...a.people.map((t,i)=>check(t,was?was.who.split(', ').includes(t):i===0))):field('Who can ask it',el('input',{name:'who',value:was?was.who:'',placeholder:'ada, grace'}),'GitHub logins, with commas between them.'),
   a.n.startsWith('Slack')&&field('User id of its own Slack app (optional)',el('input',{placeholder:'U0123ABCD'}),'Only when this bot has a Slack app of its own. A mention of that app then means this bot.'))};
  acc.onchange=fill;fill();
- const f=el('form',{onsubmit:(e)=>{e.preventDefault();const a=accounts.find((x)=>x.n===acc.value),h=bot.value.toLowerCase();rows.push({bot:bot.value,h,a:a.n,as:a.as,ex:`${a.as} @${h} what changed since yesterday?`,where:'everywhere, with its name',who:'You',project:'site',posts:[]});say(`${bot.value} gets messages from ${a.n}.`)}});
- f.append(field('Bot',bot),field('Account',acc),box,field('Project',sel('site','No project')),shown,el('div',{className:'actions'},el('button',{className:'p',textContent:'Connect'}),btn('Show what would happen','Show what would happen',()=>{const a=accounts.find((x)=>x.n===acc.value);shown.replaceChildren(el('div',{className:'panel'},p('Nothing was sent and nothing was saved.','muted'),el('code',{textContent:`${a.as} @${bot.value.toLowerCase()} what changed since yesterday?`}),p(`${bot.value} does the work on Desk, in the project site.`),p(`The answer is posted in the same thread by ${a.as}.`),p('You can ask it. Nobody of them can approve what it wants to change: you do that in Overdeck.')))}),btn('Cancel','Cancel',()=>say(''))));return f}
+ const f=el('form',{onsubmit:(e)=>{e.preventDefault();const a=accounts.find((x)=>x.n===acc.value),h=bot.value.toLowerCase(),on=(n)=>[...box.querySelectorAll('fieldset')[n].querySelectorAll('input:checked')].map((x)=>x.value),isChat=a.kind==='chat',wide=isChat&&box.querySelector(':scope>label input').checked,
+   where=isChat?[on(0).length&&`${on(0).join(', ')} without its name`,wide&&`everywhere${on(0).length?' else':''} with its name`].filter(Boolean).join(', and '):box.querySelector('[name=places]').value,
+   next={bot:bot.value,h,a:a.n,as:a.as,ex:`${a.as} ${isChat?'@':'bot:'}${h} what changed since yesterday?`,where,who:a.people?on(isChat?1:0).join(', '):box.querySelector('[name=who]').value,project:project.value,posts:[]};
+  if(was)Object.assign(was,{where:next.where,who:next.who,project:next.project});else rows.push(next);say(was?`Saved. ${was.bot} gets messages from ${was.a}.`:`${bot.value} gets messages from ${a.n}.`)}});
+ f.append(field('Bot',bot),field('Account',acc),box,field('Project',project),shown,el('div',{className:'actions'},el('button',{className:'p',textContent:was?'Save':'Connect'}),btn('Show what would happen','Show what would happen',()=>{const a=accounts.find((x)=>x.n===acc.value);shown.replaceChildren(el('div',{className:'panel'},p('Nothing was sent and nothing was saved.','muted'),el('code',{textContent:`${a.as} @${bot.value.toLowerCase()} what changed since yesterday?`}),p(`${bot.value} does the work on Desk, in the project site.`),p(`The answer is posted in the same thread by ${a.as}.`),p('You can ask it. Nobody of them can approve what it wants to change: you do that in Overdeck.')))}),btn('Cancel','Cancel',()=>say(''))));return f}
 function draw(){const m=$('#main'),isForm=page==='form',back=isForm?'Back to Connected accounts':'Back to Bots';
- m.replaceChildren(btn(back,back,()=>isForm?say(''):alert('Bots')),el('h1',{textContent:isForm?'Connect a bot to an account':'Connected accounts',tabIndex:-1}));
- if(isForm){m.append(p('People write to Overdeck there as before. What is for this bot goes to it.','muted'),form());m.querySelector('select').focus();return}
+ m.replaceChildren(btn(back,back,()=>isForm?say(''):alert('Bots')),el('h1',{textContent:edit?`Edit ${edit.bot} in ${edit.a}`:isForm?'Connect a bot to an account':'Connected accounts',tabIndex:-1}));
+ if(isForm){m.append(p('People write to Overdeck there as before. What is for this bot goes to it.','muted'),form());m.querySelector('select:enabled').focus();return}
  m.append(p('Which bot gets the messages of your Slack, Google Chat, GitHub and Linear. Only people you choose can ask it.','muted'),el('p',{role:'status',textContent:notice}));
  if(mode==='error'||mode==='offline')m.append(el('p',{role:'alert',className:'err',textContent:(mode==='error'?'Could not load the connected accounts.':'This page may be old.')+' Overdeck does not answer.'}));if(mode==='error')return;
  if(mode==='none'){m.append(p('No account is connected to this Overdeck yet. Connect Slack, Google Chat, GitHub or Linear in Settings first.'));return}

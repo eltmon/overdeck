@@ -57,7 +57,7 @@ import { memberText } from '../linear-agent-api.js';
 import type { ManagedBotAdmission } from './authority-admission.js';
 import type { ManagedBotEffectExecutor } from './authority-effects.js';
 import { mayUseManagedBotProject } from './chats-binding.js';
-import { keepManagedBotChatFile, readManagedBotChatFile } from './chats-files.js';
+import { forgetManagedBotChatFile, keepManagedBotChatFile, readManagedBotChatFile } from './chats-files.js';
 import { currentManagedBotTracker, type ManagedBotRouteRevision } from './routes-port.js';
 import { routeRoomOf, type RouteRoomPort } from './routes-rooms.js';
 import { senderOfThread } from './routes-thread.js';
@@ -289,8 +289,9 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       return true;
     };
 
+    const stop = ({ isPassing, code }: NonNullable<Awaited<ReturnType<typeof refusalOf>>>): boolean => (isPassing ? wait(from, code) : end(from, 'blocked', code));
     const refusal = await refusalOf(turn);
-    if (refusal) return refusal.isPassing ? wait(from, refusal.code) : end(from, 'blocked', refusal.code);
+    if (refusal) return stop(refusal);
     const port = deps.room(row.provider);
     if (port === null) return wait(from, 'not-connected');
     if (isUnsure && port.holds !== null) {
@@ -300,6 +301,9 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       } catch {
         return again(from, 'unknown', 'cannot-tell');
       }
+      // That took a while, and somebody can have lost their access meanwhile.
+      const since = await refusalOf(turn);
+      if (since) return stop(since);
     }
     if (isOver) return end(from, 'failed', 'gave-up');
     // The route can have ended while the thread was looked at.
@@ -325,7 +329,7 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       case 'refused':
         if (lost === 'failed') await insteadOf(row, turn);
         return move('sending', { state: lost, code: 'refused' }) || true;
-      case 'gone': case 'off': return move('sending', { state: 'blocked', code: `place-${sent}` }) || true;
+      case 'gone': case 'off': return move('sending', { state: lost === 'failed' ? 'blocked' : lost, code: `place-${sent}` }) || true;
     }
   }
 
@@ -395,6 +399,7 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
         args: { file: kept.file.id, message: turn.id, name: ref.name, path, bytes: bytes.length, ...(isShown ? { content: text } : { content: '(This file is too long or is no text, so it is not shown here. Look at it on your computer first.)' }) },
       };
     },
+    discard: async ({ file }) => { if (typeof file === 'string') await forgetManagedBotChatFile(file); },
     refuse: (_effect, args) => {
       const turn = turnOfFile(args);
       return turn && getManagedBotRouteThread(turn.threadId)?.endedAtMs === null ? null : 'no-thread';

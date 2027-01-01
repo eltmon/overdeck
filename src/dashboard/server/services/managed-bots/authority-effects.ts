@@ -29,7 +29,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { ManagedBotEffect, ManagedBotJobRight } from '@overdeck/contracts';
 import { MANAGED_BOT_REQUEST_MAX } from '@overdeck/contracts';
 
-import { addManagedBotNote, approveManagedBotEffect, denyManagedBotEffect, finishManagedBotEffect, getManagedBotEffect, insertManagedBotEffect, type ManagedBotDecision, type ManagedBotVerdict, managedBotEffectNonce, reconcileManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { addManagedBotNote, approveManagedBotEffect, denyManagedBotEffect, finishManagedBotEffect, getManagedBotEffect, insertManagedBotEffect, type ManagedBotDecision, type ManagedBotEffectOutcome, type ManagedBotVerdict, managedBotEffectBefore, managedBotEffectNonce, reconcileManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { isManagedBotRuleEffectStale, managedBotAutomationLimit, noteManagedBotRuleEffect } from '../../../../lib/overdeck/managed-bot-automation-records.js';
 import { endManagedBotJob, getManagedBotJob, type ManagedBotJobRecord } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import { getProjectSync } from '../../../../lib/projects.js';
@@ -46,6 +46,8 @@ export interface ManagedBotEffectExecutor {
    * What it answers takes the place of what the bot gave. A `code` refuses the step.
    */
   readonly prepare?: (job: ManagedBotJobRecord, args: Record<string, unknown>) => Promise<{ readonly resource: string; readonly args: Record<string, unknown>; readonly revision: string } | { readonly code: string }>;
+  /** Takes back what `prepare` made, because the step was not filed with it. */
+  readonly discard?: (args: Record<string, unknown>) => Promise<void>;
   /** Why this step may not run at all, as a fixed word. Asked when it is filed and again before it runs. */
   readonly refuse?: (effect: ManagedBotEffect, args: Record<string, unknown>) => string | null | Promise<string | null>;
   /** Whether the rights of the job already cover it. Without this, the operator decides each time. */
@@ -232,6 +234,15 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
     return { status: HTTP[effect.status] ?? 409, body: { effect: seen(effect), ...(reason ? { reason } : {}), ...(result === null ? {} : { result }) } };
   };
 
+  async function answerTo(outcome: ManagedBotEffectOutcome): Promise<ManagedBotAnswer> {
+    switch (outcome.kind) {
+      case 'operation-reused': return refusals.operationReused;
+      case 'too-many-effects': return { status: 429, body: { error: 'This job has asked for too many steps.', code: 'too-many-effects' } };
+      case 'blocked': return refusals.blocked(outcome.code);
+      case 'filed': return forBot(outcome.effect.status === 'running' && !outcome.replayed ? await run(outcome.effect) : outcome.effect);
+    }
+  }
+
   const effects: ManagedBotEffects = {
     reconcile: () => reconcileManagedBotEffects(serverRun, now()),
 
@@ -255,7 +266,12 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
       if (typeof operationId !== 'string' || !OPERATION_ID.test(operationId)) return refusals.badRequest('operationId must be 8 to 100 letters, digits, hyphens or underscores');
       const given = JSON.stringify(sortKeys(args));
       if (given.length > ARGS_MAX) return refusals.badRequest('args are too long');
-      const prepared = await executorOf(action)?.prepare?.(job, args as Record<string, unknown>) ?? null;
+      const operation = { id: operationId, fingerprint: sha256([job.jobId, action, resource, given, revision]) };
+      const executor = executorOf(action);
+      // What is prepared takes space, so a repeated step and a job that may ask for nothing more end before it.
+      const before = executor?.prepare ? managedBotEffectBefore(job, operation, now()) : null;
+      if (before) return answerTo(before);
+      const prepared = await executor?.prepare?.(job, args as Record<string, unknown>) ?? null;
       const ready = prepared !== null && !('code' in prepared) ? prepared : { resource, args, revision };
       const canonical = JSON.stringify(sortKeys(ready.args));
 
@@ -274,7 +290,7 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         : await obstacle(draft);
       const outcome = insertManagedBotEffect(
         { ...draft, digest: digestOf(draft, nonce), nonce, expiresAtMs },
-        { id: operationId, fingerprint: sha256([job.jobId, action, resource, given, revision]) },
+        operation,
         serverRun,
         ({ job: live, rights }) => {
           if (live.mode !== 'brokered') return { status: 'refused', code: 'no-boundary' };
@@ -292,12 +308,9 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         },
         now(),
       );
-      switch (outcome.kind) {
-        case 'operation-reused': return refusals.operationReused;
-        case 'too-many-effects': return { status: 429, body: { error: 'This job has asked for too many steps.', code: 'too-many-effects' } };
-        case 'blocked': return refusals.blocked(outcome.code);
-        case 'filed': return forBot(outcome.effect.status === 'running' && !outcome.replayed ? await run(outcome.effect) : outcome.effect);
-      }
+      const isKept = outcome.kind === 'filed' && !outcome.replayed && outcome.effect.code === null;
+      if (!isKept && prepared !== null && !('code' in prepared)) await executor?.discard?.(prepared.args).catch((error: unknown) => console.warn(`[managed-bots] what a step prepared is still there: ${error instanceof Error ? error.message : String(error)}`));
+      return answerTo(outcome);
     },
 
     async decide(credential, effectId, body) {

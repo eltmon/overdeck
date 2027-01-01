@@ -39,6 +39,7 @@ import {
   listManagedBotRoutes,
   listManagedBotRouteTurnsInThread,
   listOpenManagedBotRouteTurns,
+  managedBotRouteChatOf,
   managedBotRoutesInThread,
   type ManagedBotRouteRecord,
   type ManagedBotRouteThreadRecord,
@@ -89,6 +90,9 @@ function failureOf({ status, body }: ManagedBotAnswer): keyof typeof NOT_PASSED 
   if (code === 'bot-unavailable' || code === 'too-many-waiting') return code;
   return status === 403 || status === 404 ? 'no-access' : 'failed';
 }
+
+/** What the thread hears of a message that was over before the bot had it. */
+const endedText = ({ code }: Pick<ManagedBotRouteTurnRecord, 'code'>): string | null => (code === 'route-off' ? NOT_PASSED['no-access'] : code === 'stopped' ? NOT_PASSED.stopped : null);
 
 /** The person of a thread, as the provider's events name them. */
 export const senderOfThread = ({ provider, installationId, person }: Pick<ManagedBotRouteThreadRecord, 'provider' | 'installationId' | 'person'>): ManagedBotRouteSender =>
@@ -143,7 +147,10 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     const bot = await askable(route, sender);
     // Somebody else who talks in the thread of a bot is not told anything.
     if ('kind' in bot) return byName === null && isReply && bot.code === 'no-access' ? null : bot;
-    return { kind: 'bot', routeId: route.id, botId: bot.id, botName: bot.name, projectKey: route.projectKey, isStop: STOP.test(readManagedBotAddress(message.words).rest.trim()), message };
+    return {
+      kind: 'bot', routeId: route.id, botId: bot.id, botName: bot.name, projectKey: route.projectKey, message,
+      chatId: managedBotRouteChatOf(route.id, { place, thread }, isDirect ? 'direct' : 'place', managedBotRoutePersonId(sender)), isStop: STOP.test(readManagedBotAddress(message.words).rest.trim()),
+    };
   }
 
   /** The chat of this person for this thread. Each try gives the same one. */
@@ -175,19 +182,21 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
         if (kept.status === 201) files.push((kept.body as { file: { id: string } }).file.id);
       }
       ready = readyManagedBotRouteTurn(turn.id, complete?.text ?? turn.text!, files);
-      // The route was taken away meanwhile.
-      if (ready.state !== 'ready') return NOT_PASSED['no-access'];
+      if (ready.state !== 'ready') return endedText(ready);
     }
     const sent = await chats.send(null, chatId, { text: ready.text!, files: ready.files, operationId: turn.id });
     if (sent.status >= 300) return end(failureOf(sent));
-    settleManagedBotRouteTurn(turn.id, { messageId: (sent.body as { message: { id: string } }).message.id });
-    return null;
+    const messageId = (sent.body as { message: { id: string } }).message.id;
+    if (settleManagedBotRouteTurn(turn.id, { messageId })) return null;
+    // It was stopped, or its route ended, while the chat took it. So it is taken back there.
+    await stopMessage(messageId);
+    return endedText(getManagedBotRouteTurn(turn.id)!);
   }
 
   async function handOnce(id: string, complete: Parameters<typeof hand>[1]): Promise<string | null> {
     const turn = getManagedBotRouteTurn(id);
     if (!turn || inFlight.has(id)) return null;
-    if (turn.state !== 'accepted' && turn.state !== 'ready') return turn.code === 'route-off' ? NOT_PASSED['no-access'] : null;
+    if (turn.state !== 'accepted' && turn.state !== 'ready') return endedText(turn);
     inFlight.add(id);
     try {
       return await hand(turn, complete);
@@ -212,15 +221,15 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
       return open.length > 0;
     },
 
-    async accept({ routeId, message }, request) {
+    async accept({ routeId, projectKey, message }, request) {
       const { sender, place, thread, isDirect } = message;
       const stored = acceptManagedBotRouteTurn({
-        turnId: newId('mbrn_'), threadId: newId('mbrb_'), routeId, place, thread, audience: isDirect ? 'direct' : 'place',
+        turnId: newId('mbrn_'), threadId: newId('mbrb_'), routeId, projectKey, place, thread, audience: isDirect ? 'direct' : 'place',
         person: { kind: 'chat', id: managedBotRoutePersonId(sender), label: sender.label },
         eventId: createHash('sha256').update(request.eventId).digest('hex'), entryId: request.entryId, roomKey: request.roomKey,
         subject: request.subject ?? null, head: request.head ?? null, title: request.title.trim().slice(0, MANAGED_BOT_CHAT_TITLE_MAX), text: request.text,
       }, deps.now());
-      if (stored === null) throw new Error('the bot was disconnected from this chat just now');
+      if (stored === null) throw new Error('the connection of the bot was changed or ended just now');
       const isFirst = stored.thread.chatId === null;
       return { turnId: stored.turn.id, replayed: stored.replayed, needsThread: isFirst || countManagedBotRouteThreads({ ...sender, place, thread }) > 1 };
     },

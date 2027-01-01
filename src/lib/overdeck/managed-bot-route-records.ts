@@ -86,6 +86,8 @@ export interface NewManagedBotRouteTurn {
   readonly turnId: string;
   readonly threadId: string;
   readonly routeId: string;
+  /** The project of the route when it was chosen for the message. */
+  readonly projectKey: string | null;
   readonly person: ManagedBotPrincipal;
   readonly place: string;
   readonly thread: string;
@@ -300,13 +302,19 @@ export function getManagedBotRouteThread(id: string): ManagedBotRouteThreadRecor
   return row ? threadFromRow(row) : null;
 }
 
+/** The chat that this person has with the bot in this thread already. */
+export function managedBotRouteChatOf(routeId: string, { place, thread }: Pick<ManagedBotRouteThreadKey, 'place' | 'thread'>, audience: ManagedBotRouteAudience, personId: string): string | null {
+  return managedBotRouteDatabase().prepare('SELECT chat_id AS id FROM managed_bot_route_threads WHERE route_id = ? AND place = ? AND thread = ? AND audience = ? AND person_id = ? AND ended_at IS NULL')
+    .get<{ id: string | null }>(routeId, place, thread, audience, personId)?.id ?? null;
+}
+
 export function bindManagedBotRouteThread(id: string, chatId: string): void {
   managedBotRouteDatabase().prepare('UPDATE managed_bot_route_threads SET chat_id = ? WHERE id = ?').run(chatId, id);
 }
 
 /**
- * Stores a message for a bot, and the thread of its person when there is none. Null when the route ended meanwhile, or does not
- * have the place any more. The same event for the same bot gives the first one back.
+ * Stores a message for a bot, and the thread of its person when there is none. Null when the route ended meanwhile, does not have
+ * the place any more, or has another project now. The same event for the same bot gives the first one back.
  */
 export function acceptManagedBotRouteTurn(turn: NewManagedBotRouteTurn, nowMs: number): { turn: ManagedBotRouteTurnRecord; thread: ManagedBotRouteThreadRecord; replayed: boolean } | null {
   const db = managedBotRouteDatabase();
@@ -316,7 +324,7 @@ export function acceptManagedBotRouteTurn(turn: NewManagedBotRouteTurn, nowMs: n
     const { provider, installationId, hostId, botId } = route;
     const earlier = db.prepare('SELECT * FROM managed_bot_route_turns WHERE provider = ? AND installation = ? AND event_id = ? AND host_id = ? AND bot_id = ?').get<TurnRow>(provider, installationId, turn.eventId, hostId, botId);
     if (earlier) return { turn: turnFromRow(earlier), thread: getManagedBotRouteThread(earlier.thread_id)!, replayed: true };
-    if (!isInManagedBotRoute(route, turn.place, turn.audience === 'direct')) return null;
+    if (route.projectKey !== turn.projectKey || !isInManagedBotRoute(route, turn.place, turn.audience === 'direct')) return null;
     const key = [provider, installationId, turn.place, turn.thread, turn.audience, hostId, botId, turn.person.kind, turn.person.id] as const;
     db.prepare(`
       INSERT INTO managed_bot_route_threads (id, route_id, provider, installation, place, thread, audience, host_id, bot_id, person_kind, person_id, person_label, created_at)
@@ -359,7 +367,7 @@ export function listManagedBotRouteTurnsInThread(routeId: string, { place, threa
 
 /** The route whose bot was asked last from this room, such as one session of Linear. */
 export function managedBotRouteOfRoom({ provider, installationId }: Pick<ManagedBotRoute, 'provider' | 'installationId'>, roomKey: string): string | null {
-  return managedBotRouteDatabase().prepare('SELECT route_id AS id FROM managed_bot_route_turns WHERE provider = ? AND installation = ? AND room_key = ? ORDER BY created_at DESC, id LIMIT 1')
+  return managedBotRouteDatabase().prepare('SELECT route_id AS id FROM managed_bot_route_turns WHERE provider = ? AND installation = ? AND room_key = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
     .get<{ id: string }>(provider, installationId, roomKey)?.id ?? null;
 }
 
@@ -376,8 +384,8 @@ export function listEndedManagedBotRouteMessages(routeId: string): string[] {
   `).all<{ id: string }>(routeId).map(({ id }) => id);
 }
 
-/** The words are in the chat of the bot, or nobody gets them; here they go. */
-export function settleManagedBotRouteTurn(id: string, to: { readonly messageId: string } | { readonly code: string }): void {
+/** The words are in the chat of the bot, or nobody gets them; here they go. False: it was over already. */
+export function settleManagedBotRouteTurn(id: string, to: { readonly messageId: string } | { readonly code: string }): boolean {
   const [state, messageId, code] = 'messageId' in to ? ['asked', to.messageId, null] : ['over', null, to.code];
-  managedBotRouteDatabase().prepare("UPDATE managed_bot_route_turns SET state = ?, message_id = ?, code = ?, text = NULL, title = NULL WHERE id = ? AND state IN ('accepted', 'ready')").run(state, messageId, code, id);
+  return managedBotRouteDatabase().prepare("UPDATE managed_bot_route_turns SET state = ?, message_id = ?, code = ?, text = NULL, title = NULL WHERE id = ? AND state IN ('accepted', 'ready')").run(state, messageId, code, id).changes === 1;
 }

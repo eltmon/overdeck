@@ -1,6 +1,7 @@
 /** PAN-8194: what `routes-setup.ts` needs from the connected accounts of this Overdeck. */
 import type { IntegrationInstallView, ManagedBotRouteConnection, ManagedBotRouteProvider } from '@overdeck/contracts';
 
+import { readAccount } from '../../../../lib/account/store.js';
 import { loadConfigNoMigration } from '../../../../lib/config-yaml.js';
 import { resolveAppBotLogin } from '../../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../../lib/github-app-installations.js';
@@ -34,7 +35,9 @@ async function gitHubConnections(): Promise<ManagedBotRouteConnection[]> {
   return [...owners].map(([id, owner]) => ({ provider: 'github', installationId: id, label: `GitHub: ${owner}`, postsAs: `@${botLogin.replace(/\[bot\]$/, '')}`, people: null }));
 }
 
+/** Rejects when overdeck.ai does not say. Without a sign-in there are none. */
 async function installedConnections(): Promise<ManagedBotRouteConnection[]> {
+  if (await readAccount() === null) return [];
   const installs = currentIntegrationInstalls();
   if (!installs) throw new Error('overdeck.ai is not connected');
   const { environmentId } = await ensureEnvironmentIdentity();
@@ -46,9 +49,8 @@ export function defaultManagedBotRouteSetupDeps(stopMessage: ManagedBotRouteSetu
     now: () => Date.now(),
     async connections() {
       const [installed, gitHub] = await Promise.allSettled([installedConnections(), gitHubConnections()]);
-      // One of them is enough to go on with. What is missing is named in Settings.
-      if (installed.status === 'rejected' && gitHub.status === 'rejected') throw installed.reason;
-      return [installed, gitHub].flatMap((read) => (read.status === 'fulfilled' ? read.value : []));
+      const reads = [installed, gitHub];
+      return { known: reads.flatMap((read) => (read.status === 'fulfilled' ? read.value : [])), isComplete: reads.every(({ status }) => status === 'fulfilled') };
     },
     async personOf(provider, requester) {
       if (provider !== 'github') return requester;

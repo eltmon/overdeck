@@ -29,14 +29,15 @@ vi.mock('../../../routes/dashboard-auth.js', async (importOriginal) => ({
 
 const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { insertManagedBot, updateManagedBot, setManagedBotState, getManagedBot } = await import('../../../../../lib/overdeck/managed-bot-records.js');
-const { listLiveManagedBotGrants, revokeManagedBotGrant, liveManagedBotGrant } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
+const { insertManagedBotGrant, listLiveManagedBotGrants, revokeManagedBotGrant, liveManagedBotGrant } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { getManagedBotChat, inManagedBotChatTransaction, listManagedBotChatMessages } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
-const { managedBotRouteDatabase, listOpenManagedBotRouteTurns } = await import('../../../../../lib/overdeck/managed-bot-route-records.js');
+const { managedBotRouteDatabase, getManagedBotRouteTurn, listOpenManagedBotRouteTurns } = await import('../../../../../lib/overdeck/managed-bot-route-records.js');
 const { makeManagedBotRoutesRouteLayer } = await import('../../../routes/managed-bots.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
 const { defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { setupManagedBotRoutes } = await import('../routes-setup.js');
 const { MANAGED_BOT_ROUTE_RECOVER_MS, threadManagedBotRoutes } = await import('../routes-thread.js');
+const { describeTarget } = await import('../../approval-gate-facts.js');
 const { createSlackHandler } = await import('../../factory-slack.js');
 const { createGoogleChatHandler } = await import('../../factory-google-chat.js');
 const { SlackThreadStore } = await import('../../slack-threads.js');
@@ -56,6 +57,7 @@ const [ada, bob] = [{ id: ADA, label: 'Ada' }, { id: BOB, label: 'Bob' }];
 
 let now: number;
 let connections: ManagedBotRouteConnection[];
+let isComplete: boolean;
 let kinds: Record<string, 'overdeck' | 'app' | 'other'>;
 let stopped: string[];
 let posts: string[];
@@ -68,7 +70,7 @@ const admission = admissionManagedBotAuthority({ now: () => now, selfId: async (
 const chatsDeps = { ...defaultManagedBotChatsDeps(() => undefined), now: () => now, selfId: async () => HERE };
 const routes = threadManagedBotRoutes(admission, chatsDeps, async (id) => { stopped.push(id); });
 const layer = makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, {
-  now: () => now, connections: async () => connections, personOf: async (_provider, person) => person, identityKind: async (_team, id) => kinds[id] ?? 'other', isTied: async (_provider, _installation, place) => place === 'CTIED', stopMessage: async (id) => { stopped.push(id); },
+  now: () => now, connections: async () => ({ known: connections, isComplete }), personOf: async (_provider, person) => person, identityKind: async (_team, id) => kinds[id] ?? 'other', isTied: async (_provider, _installation, place) => place === 'CTIED', stopMessage: async (id) => { stopped.push(id); },
 }));
 
 async function call(credential: DashboardCredential, method: string, path: string, body: unknown = {}): Promise<{ status: number; json: Record<string, any> }> {
@@ -149,6 +151,7 @@ beforeEach(() => {
   counter = 0;
   [stopped, posts, started, slackThread] = [[], [], [], []];
   kinds = {};
+  isComplete = true;
   connections = [
     { provider: 'slack', installationId: 'T1', label: 'Slack: Team', postsAs: '@Overdeck', people: [ada, bob, { id: EVE, label: 'Eve' }] },
     { provider: 'google-chat', installationId: GOOGLE_ADA, label: 'Google Chat: Ada', postsAs: '@Overdeck', people: [{ id: GOOGLE_ADA, label: 'Ada' }] },
@@ -333,11 +336,39 @@ describe('thread.ac2', () => {
     const as = (target: object): ApprovedMessage => ({ text: '@ops check the deploy', withFiles: false, projectKey: null, writer: { id: BOB, name: 'Bob' }, context: { quoted: null, thread: null, files: 0 }, target: { issueId: null, conversation: null, projectKey: null, projects: [], ...target } }) as never;
     const approve = (approved: ApprovedMessage) => slack.door!.approved(command, approved, passedByApproval('fm_1'));
     expect(await approve(as({}))).toMatchObject({ ok: false });
-    expect(await approve(as({ bot: { id: DOCS, name: 'Docs' } }))).toMatchObject({ ok: false });
+    expect(await approve(as({ projectKey: 'overdeck', bot: { id: DOCS, name: 'Docs' } }))).toMatchObject({ ok: false });
+    expect(await approve(as({ projectKey: 'site', bot: { id: OPS, name: 'Ops' } }))).toMatchObject({ ok: false, reason: expect.stringContaining('another project') });
     expect(turns()).toEqual([]);
-    expect(await approve(as({ bot: { id: OPS, name: 'Ops' } }))).toEqual({ ok: true });
+    expect(await approve(as({ projectKey: 'overdeck', bot: { id: OPS, name: 'Ops' } }))).toEqual({ ok: true });
     await slack.idle();
     expect(turns()).toMatchObject([{ bot: OPS, who: `slack/T1/${BOB}` }]);
+  });
+
+  it('shows the model of the chat that goes on, also when the bot has another one now', async () => {
+    await connect(OPS);
+    const modelNow = async (): Promise<string | null> => describeTarget((await slack.door!.written(slackCommand('@ops and now?', { user: BOB, thread: ROOT }))).target).model;
+    await say('@ops first', { user: BOB });
+    expect(updateManagedBot(OPS, getManagedBot(OPS)!.revision, { runtime: { harness: 'claude-code', model: 'claude-opus-5-6', effort: 'high' } }, false, { id: op(), fingerprint: 'model' }, now)).toMatchObject({ kind: 'saved' });
+    expect(await modelNow()).toBe('claude-sonnet-5-6');
+    managedBotRouteDatabase().prepare('UPDATE managed_bot_route_threads SET ended_at = 1').run();
+    expect(await modelNow()).toBe('claude-opus-5-6');
+  });
+
+  it('takes a message back that was stopped while the chat took it', async () => {
+    await connect(OPS);
+    let hook: (() => void) | null = null;
+    const racing = threadManagedBotRoutes({ rightsAt: admission.rightsAt, async identify(who) { const caller = await admission.identify(who); hook?.(); return caller; } }, chatsDeps, async (id) => { stopped.push(id); });
+    const match = await racing.resolve({ sender: { provider: 'slack', installationId: 'T1', id: ADA, label: 'Ada' }, place: 'C0DEV', isDirect: false, thread: ROOT, words: '@ops deploy', mentioned: [], hasFiles: false, isReply: false, otherwise: null });
+    if (match?.kind !== 'bot') throw new Error('no bot');
+    const { turnId } = await racing.accept(match, { eventId: 'e1', entryId: null, roomKey: 'k', title: 'x', text: 'deploy' });
+    hook = () => {
+      if (getManagedBotRouteTurn(turnId)!.state !== 'ready') return;
+      hook = null;
+      void racing.stop(match);
+    };
+    expect(await racing.deliver(turnId, 'deploy', [])).toBe('Stopped.');
+    expect(stopped).toEqual([turns()[0]!.message]);
+    expect(getManagedBotRouteTurn(turnId)).toMatchObject({ state: 'over', code: 'stopped' });
   });
 
   it('refuses a name without a task, a bot nobody has and one that is paused', async () => {
@@ -387,6 +418,45 @@ describe('connecting a bot', () => {
     const { json } = await call(OWNER, 'POST', `/api/managed-bots/${OPS}/routes`, wish(more as Partial<ManagedBotRouteInput>));
     expect(json['code']).toBe(code);
     expect(listLiveManagedBotGrants(now)).toEqual([]);
+  });
+
+  it('says that accounts could not be read, and never that one of them is not connected then', async () => {
+    connections = connections.filter(({ provider }) => provider !== 'slack');
+    expect((await call(OWNER, 'POST', `/api/managed-bots/${OPS}/routes`, wish())).json['code']).toBe('not-connected');
+    isComplete = false;
+    expect((await call(OWNER, 'POST', `/api/managed-bots/${OPS}/routes`, wish())).json['code']).toBe('connections-unread');
+    expect((await call(OWNER, 'GET', '/api/managed-bots/routes')).json).toMatchObject({ connectionsUnread: true, connections: [{ provider: 'google-chat' }] });
+  });
+
+  it('takes one repository once, however it is written', async () => {
+    connections = [{ provider: 'github', installationId: '9001', label: 'GitHub: acme', postsAs: '@acme-overdeck', people: null }];
+    const gitHub = (...names: string[]) => call(OWNER, 'POST', `/api/managed-bots/${OPS}/routes`, wish({ provider: 'github', installationId: '9001', anywhere: false, requesters: [], places: names.map((id) => ({ id, label: id })) }));
+    expect(await gitHub('Acme/Web', 'acme/web')).toMatchObject({ status: 400, json: { code: 'invalid-request' } });
+    expect(await gitHub('Acme/Web', 'acme/api')).toMatchObject({ status: 201, json: { route: { places: expect.arrayContaining([{ id: 'acme/web', label: 'Acme/Web' }]) } } });
+  });
+
+  it('asks the operator about access from elsewhere that is too small, and leaves the one that is enough alone', async () => {
+    const give = (botId: string, id: string, projects: string[]) => insertManagedBotGrant({ id, botId, principal: { kind: 'chat', id: `slack/T1/${ADA}`, label: 'Ada' }, rights: ['view', 'request', 'reply'], projects }, null, now);
+    give(DOCS, 'mbg_docs', ['site']);
+    expect((await call(OWNER, 'POST', `/api/managed-bots/${DOCS}/routes`, wish())).json).toMatchObject({ code: 'grant-too-small', error: expect.stringContaining('Ada') });
+    give(OPS, 'mbg_ops', ['overdeck', 'site']);
+    const route = await connect(OPS);
+    const change = (version: number, more: object) => call(OWNER, 'POST', `/api/managed-bots/routes/${route['id']}/change`, { version, operationId: op(), ...more });
+    expect((await change(1, { action: 'switch', botId: DOCS })).json['code']).toBe('grant-too-small');
+    expect((await change(1, { action: 'edit', fields: { places: [], anywhere: true, projectKey: 'site', identity: null }, requesters: [ada, bob] })).status).toBe(200);
+    expect(liveManagedBotGrant(OPS, { kind: 'chat', id: `slack/T1/${ADA}` }, now)).toMatchObject({ id: 'mbg_ops', projects: ['overdeck', 'site'] });
+    expect(liveManagedBotGrant(OPS, { kind: 'chat', id: `slack/T1/${BOB}` }, now)).toMatchObject({ projects: ['site'] });
+    await say('@ops on the site');
+    expect(turns()).toHaveLength(1);
+  });
+
+  it('takes no message for another project than the one it was resolved in', async () => {
+    const route = await connect(OPS);
+    const match = await routes.resolve({ sender: { provider: 'slack', installationId: 'T1', id: ADA, label: 'Ada' }, place: 'C0DEV', isDirect: false, thread: ROOT, words: '@ops deploy', mentioned: [], hasFiles: false, isReply: false, otherwise: null });
+    if (match?.kind !== 'bot') throw new Error('no bot');
+    await call(OWNER, 'POST', `/api/managed-bots/routes/${route['id']}/change`, { action: 'edit', version: 1, operationId: op(), fields: { places: [], anywhere: true, projectKey: 'site', identity: null }, requesters: [ada] });
+    await expect(routes.accept(match, { eventId: 'e1', entryId: null, roomKey: 'k', title: 'x', text: 'deploy' })).rejects.toThrow();
+    expect(listOpenManagedBotRouteTurns()).toEqual([]);
   });
 
   it('has one bot for a place, an app and a name', async () => {

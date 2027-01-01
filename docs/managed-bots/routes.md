@@ -46,14 +46,19 @@ Rules the stores and the drivers keep:
 
 - **Stored before answered.** A turn is in the database before the event counts as done. An operation id counts once per host and bot; with other content it fails with `operation-reused`. A change names the version it was made
   for, else 409 `stale-version`.
+- **GitHub hears it last.** The webhook answers 200 when the request is stored, and 503 when it could not be, so that the delivery can be sent again.
+- **The yes is for one bot in one project.** When the route has another bot or project by then, the message starts nothing.
 - **Nobody guesses.** Two names, or a name that no bot here has, start nothing. Only the first words count, and not those of a quotation or of code. A bot that is not behind this place gets the same words as one that does not exist.
 - **One job for one issue.** A mention and an assignment of the same issue are one chat. An assignment adds nothing while the bot works on it, and an issue with an agent keeps its agent.
-- **One commit.** A request on a pull request holds its head. A check of another commit changes nothing, and review notes go to the commit that was asked about.
+- **One commit.** A request on a pull request holds the commit that was reviewed, else the newest one when it came. It is read before the request waits for the operator, and not again. When it is not known, nothing is said about a commit. A check of another commit changes nothing, and review notes go to the commit that was asked about.
 - **No blind second post.** `sending` is stored before anything is sent. What surely did not arrive is tried again after 30 seconds, then after twice as long up to 30 minutes, 8 times at most and within a day. What may have arrived is looked up
   first: Slack by the mark in the post, GitHub by a hidden mark, Linear by the id of the activity. Google Chat makes no second post with the same id. When nobody can look, it stays `unknown`.
 - **A day.** A thread that is not reached, or a bot without an answer, ends after a day. An answer that comes later stays in the chat.
 - **Ended is ended.** A disconnect ends the route, its threads, its grants and what waits, and it stops the work. A route that is made again has a new id, so nothing earlier belongs to it. A switch does the same and opens no chat of the earlier bot to the other one. The id of an own Slack app does not go along.
 - **A place that is taken away ends.** An edit without a channel, space, repository or team ends the threads there in the same transaction, unless the bot works everywhere in the account. Nothing more is taken or posted there, and the work stops. When the place comes back, new chats begin.
+- **A stop wins.** What is stopped while the chat takes the message is stopped in the chat as well.
+- **A file stays until it is over.** The copy that the operator allowed is kept until its post is over, also for more than a day. A step that was not filed leaves no copy.
+- **Access from elsewhere stays.** An edit changes only the grants of its route. Somebody who is not named any more loses their access to the bot.
 
 ## Authorization
 
@@ -73,7 +78,8 @@ These checks stay apart, and each message passes all of them:
 4. A message of anybody but the owner waits in "To approve" (`approval-gate.ts`), and no model reads it before that.
 
 Earlier messages, quotations, files and text of a tracker reach the bot between marker lines as data. A decision about a step waits on the Bots page; the thread gets a fixed line without a detail. The bytes of a file are copied when the bot asks, so the operator allows
-exactly those. Secrets are taken out of every post. Logs hold ids and codes only.
+exactly those. Secrets of a known form are taken out of the text of every post; one of an unknown form is not found.
+A file goes out as it is. One in which a secret of a known form is found is refused, and nothing else is looked for, so the operator looks at the file before they allow it. Logs hold ids and codes only.
 
 ## When something goes wrong
 
@@ -83,8 +89,10 @@ exactly those. Secrets are taken out of every post. Logs hold ids and codes only
 | "no bot with this name can be reached here" | No such bot, or its route does not cover the place. | Look under **Connected accounts**. |
 | "you cannot ask this bot from here" | No live grant. | The operator edits the route. |
 | `place-tied` when connecting | The place hands its messages to a conversation. | Disconnect it there, or choose another place. |
-| `connections-unread` | Neither overdeck.ai nor GitHub answered. | Try again. |
-| A delivery `waiting` with `not-reached` or `not-connected` | The service is not reached. | Nothing. It goes out when the service is back within a day. |
+| `connections-unread` | overdeck.ai or GitHub did not answer, so nobody can tell whether the account is connected. | Try again. |
+| `grant-too-small` when connecting | The person has access to this bot from elsewhere, without this project or without an answer. There is never a second grant. | Take that access away on the Bots page, then connect again. |
+| "works in another project than the one on the card" | The route got another project while the message waited in "To approve". | Decline the message. Its writer sends it again. |
+| A delivery `waiting` with `not-reached` or `not-connected` | The service is not reached. | Nothing at first. Overdeck tries 8 times at most and for a day at most, so a long fault or a rate limit can end it earlier, as `gave-up`. Then take the answer from the chat of the bot. |
 | A delivery `unknown` | A post may have arrived, and nobody could look. | Look at the thread. The text is in the chat. |
 | A delivery `blocked` | The access, the route, the bot or the commit is not what it was. | Its reason says which. Ask again after you changed it. |
 | Nothing is posted at all | A second dashboard on the home (`isPeerDashboard`) posts nothing. | Start the primary one. |
@@ -114,8 +122,9 @@ Run from the repository root, except where noted. All of them use temporary home
 
 | Item | Test | Proves |
 | --- | --- | --- |
-| thread | `src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts` | Two bots in one Slack thread get only the turns that name them; the default of a Google Chat space goes to the computer of its bot; a second person has a chat of their own; one event counts once, also over a restart; somebody without access starts nothing and is quoted with their name; connecting is for the operator in person; a switch tells the other bot nothing. |
-| tracker | `src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts` | One chat for a repeated assignment and a mention; a check of another commit changes nothing; an unknown bot and a repository that is not approved get the same words; nobody without write access and no other installation; no command from a quotation or code; the labels, mentions and replies of Linear. |
-| reply | `src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` | One file and one answer when the host stops right after the file went out; the end after a day; no blind second post; nothing in a thread settles a permission; the bytes that were allowed; nothing after the access or the route ended; nothing old after a disconnect and a new connection; review notes on the right commit. |
+| thread | `src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts` | Two bots in one Slack thread get only the turns that name them; the default of a Google Chat space goes to the computer of its bot; a second person has a chat of their own; one event counts once, also over a restart; somebody without access starts nothing and is quoted with their name; connecting is for the operator in person; a switch tells the other bot nothing; a yes does not count for another project; a stop during the handover; access from elsewhere; accounts that could not be read. |
+| tracker | `src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts` | One chat for a repeated assignment and a mention; a check of another commit changes nothing; an unknown bot and a repository that is not approved get the same words; nobody without write access and no other installation; no command from a quotation or code; the labels, mentions and replies of Linear; the reviewed commit, and the one of the time when a request waited. |
+| reply | `src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` | One file and one answer when the host stops right after the file went out; the end after a day; no blind second post; nothing in a thread settles a permission; the bytes that were allowed; nothing after the access or the route ended; nothing old after a disconnect and a new connection; review notes on the right commit; the access is asked again after the look for an unsure post; one copy of a file, kept until its post is over. |
+| tracker | `tests/unit/dashboard/routes/webhooks.test.ts` | GitHub gets 200 only when the request is stored. |
 | connections | `src/dashboard/frontend/src/components/bots/__tests__/routes-connections.test.tsx` (from `src/dashboard/frontend`) | The handle, the people, the worker, the poster and the approver of an account; a preview that saves and sends nothing; disconnect, switch and a change that somebody else made; empty, error and old states. |
 | connections | `src/dashboard/frontend/tests/pan-8194-bot-accounts.spec.ts` (Playwright, after `npm run build`) | The page in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. The Slack account, its channels and the answer of the preview are made up. |

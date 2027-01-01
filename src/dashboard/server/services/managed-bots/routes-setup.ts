@@ -8,7 +8,7 @@
  *
  * - `preview` says what connecting would do. It sends nothing and writes nothing.
  * - `edit` takes the access of everybody away who is not named any more, and ends the threads of a place that is not chosen any
- *   more. Another project begins new chats.
+ *   more. Another project begins new chats. Access that somebody had from elsewhere stays as it is while they are named.
  * - `switch` ends the route and makes one for the other bot with the same places and people. The chats of the earlier bot stay
  *   with it; nothing of them is told to the other one. An own Slack app belongs to the earlier bot and does not go along.
  * - `disconnect` ends the route, its threads and the grants that came with it, and stops what the bot still does for them. A
@@ -64,8 +64,8 @@ import type { ManagedBotAnswer } from './identity-directory.js';
 
 export interface ManagedBotRouteSetupDeps {
   now: () => number;
-  /** The connections of this Overdeck. Rejects when they cannot be read now. */
-  connections: () => Promise<readonly ManagedBotRouteConnection[]>;
+  /** The connections of this Overdeck. `isComplete` is false when some could not be read now. */
+  connections: () => Promise<{ readonly known: readonly ManagedBotRouteConnection[]; readonly isComplete: boolean }>;
   /** The person whom the operator named. In GitHub that is a login, and the answer has the id that stays. Null: nobody. Rejects without an answer. */
   personOf: (provider: ManagedBotRouteProvider, requester: ManagedBotRouteRequester) => Promise<ManagedBotRouteRequester | null>;
   /** What a Slack user id is in this workspace. Rejects when Slack does not say. */
@@ -152,19 +152,20 @@ class RolledBack extends Error {
   }
 }
 
-function named<T extends { readonly id: string; readonly label: string }>(value: unknown, max: number, isId: (id: string) => boolean): T[] | null {
+function named<T extends { readonly id: string; readonly label: string }>(value: unknown, max: number, isId: (id: string) => boolean, plainId = (id: string): string => id): T[] | null {
   if (!Array.isArray(value) || value.length > max) return null;
-  const list = value.map((entry) => objectWith(entry, ['id', 'label']));
+  const list = value.map((entry) => objectWith(entry, ['id', 'label'])).map((entry) => (typeof entry?.['id'] === 'string' ? { ...entry, id: plainId(entry['id']) } : entry));
   const isRight = list.every((entry) => entry !== null && isManagedBotRouteText(entry['id']) && isId(entry['id']) && isManagedBotRouteText(entry['label']));
   return isRight && new Set(list.map((entry) => entry!['id'])).size === list.length ? list as unknown as T[] : null;
 }
 
 function fieldsFrom(input: Record<string, unknown>, provider: ManagedBotRouteProvider): ManagedBotRouteFields | ManagedBotAnswer {
   const isChat = isManagedBotChatRoute(provider);
-  const given = named<ManagedBotRoutePlace>(input['places'], MANAGED_BOT_ROUTE_MAX_PLACES, (id) => PLACE_OF[provider].test(id) || (isChat && id === MANAGED_BOT_ROUTE_DIRECT));
-  if (!given) return refusals.badRequest(`places must hold at most ${MANAGED_BOT_ROUTE_MAX_PLACES} different places of this account: { id, label }`);
   // GitHub does not tell names in capitals from others.
-  const places = provider === 'github' ? given.map(({ id, label }) => ({ id: id.toLowerCase(), label })) : given;
+  const places = named<ManagedBotRoutePlace>(
+    input['places'], MANAGED_BOT_ROUTE_MAX_PLACES, (id) => PLACE_OF[provider].test(id) || (isChat && id === MANAGED_BOT_ROUTE_DIRECT), provider === 'github' ? (id) => id.toLowerCase() : undefined,
+  );
+  if (!places) return refusals.badRequest(`places must hold at most ${MANAGED_BOT_ROUTE_MAX_PLACES} different places of this account: { id, label }`);
   const { anywhere, projectKey, identity } = input;
   if (typeof anywhere !== 'boolean' || (anywhere && !isChat)) return refusals.badRequest('anywhere must be true or false, and false for a tracker');
   if (!anywhere && places.length === 0) return refusals.badRequest('choose at least one place in which people can ask the bot');
@@ -201,6 +202,21 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       const principal = principalOf(route, requester);
       return insertManagedBotGrant({ id, botId: route.botId, principal, rights: RIGHTS, projects: route.projectKey === null ? [] : [route.projectKey] }, null, deps.now()) ? [id] : [];
     });
+  }
+
+  /**
+   * Somebody can have a grant at the bot from elsewhere, and there is never a second one. When it does not cover this connection,
+   * they could not ask although they are named, so the operator decides about it first. `own` are the grants of this route.
+   */
+  function grantTooSmall(route: Pick<ManagedBotRouteRecord, 'provider' | 'installationId' | 'botId' | 'projectKey'>, requesters: readonly ManagedBotRouteRequester[], own: readonly string[] = []): ManagedBotAnswer | null {
+    const { botId, projectKey } = route;
+    for (const requester of requesters) {
+      const grant = liveManagedBotGrant(botId, principalOf(route, requester), deps.now());
+      if (!grant || own.includes(grant.id)) continue;
+      const isEnough = RIGHTS.every((right) => grant.rights.includes(right)) && (projectKey === null || grant.projects === null || grant.projects.includes(projectKey));
+      if (!isEnough) return chatAnswer(409, 'grant-too-small', `${requester.label.trim()} may ask this bot already, but not in this project or not for an answer. Take that access away on the Bots page under Who may ask, then try again.`);
+    }
+    return null;
   }
 
   function exampleOf({ provider, identity }: Pick<ManagedBotRouteRecord, 'provider' | 'identity'>, bot: ManagedBotProfile, connection: ManagedBotRouteConnection | null): string {
@@ -258,9 +274,8 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
   }
 
   async function connectionOf({ provider, installationId }: Pick<Wish, 'provider' | 'installationId'>): Promise<ManagedBotRouteConnection | ManagedBotAnswer> {
-    const connections = await deps.connections().catch(() => null);
-    if (connections === null) return UNREAD;
-    return connections.find((candidate) => candidate.provider === provider && candidate.installationId === installationId) ?? NOT_CONNECTED;
+    const { known, isComplete } = await deps.connections();
+    return known.find((candidate) => candidate.provider === provider && candidate.installationId === installationId) ?? (isComplete ? NOT_CONNECTED : UNREAD);
   }
 
   function outcomeAnswer(outcome: Exclude<ManagedBotRouteOutcome, { kind: 'saved' }>): ManagedBotAnswer {
@@ -278,7 +293,7 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
 
   /** A connection that cannot be read now is missing in the answer, and the change stays. */
   async function saved(route: ManagedBotRouteRecord, status: number, replayed: boolean): Promise<ManagedBotAnswer> {
-    return { status: replayed ? 200 : status, body: { route: viewOf(route, await deps.connections().catch(() => []))[0] ?? null, replayed } };
+    return { status: replayed ? 200 : status, body: { route: viewOf(route, (await deps.connections()).known)[0] ?? null, replayed } };
   }
 
   /** What the bot still does in threads that ended. Nothing of it could go out any more. */
@@ -302,9 +317,9 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
   return {
     async list(credential) {
       if (!await inPerson(credential)) return refusals.operatorInPerson;
-      const connections = await deps.connections().catch(() => null);
-      const routes = listManagedBotRoutes().flatMap((route) => viewOf(route, connections ?? []));
-      return { status: 200, body: { routes, connections: connections ?? [], connectionsUnread: connections === null } satisfies ManagedBotRoutesOverview };
+      const { known, isComplete } = await deps.connections();
+      const routes = listManagedBotRoutes().flatMap((route) => viewOf(route, known));
+      return { status: 200, body: { routes, connections: known, connectionsUnread: !isComplete } satisfies ManagedBotRoutesOverview };
     },
 
     async deliveries(credential, routeId) {
@@ -323,9 +338,9 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       const connection = await connectionOf(wish);
       if (isAnswer(connection)) return connection;
       const existing = listManagedBotRoutes(wish).find((route) => route.botId === bot.id) ?? null;
-      const refusal = await refusalOf(bot, wish, connection, existing?.id ?? null);
-      if (refusal) return refusal;
       const { fields, requesters, provider } = wish;
+      const refusal = await refusalOf(bot, wish, connection, existing?.id ?? null) ?? grantTooSmall({ ...wish, botId: bot.id, projectKey: fields.projectKey }, requesters, existing?.grants);
+      if (refusal) return refusal;
       const places = fields.places.map(({ label }) => label).join(', ');
       const isChat = isManagedBotChatRoute(provider);
       return {
@@ -357,6 +372,8 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       const requesters = await peopleOf(wish, wish.requesters, new Set());
       if (isAnswer(requesters)) return requesters;
       const route: NewManagedBotRoute = { id: newId('mbrt_'), botId: bot.id, hostId: bot.hostId, provider, installationId, ...fields };
+      const tooSmall = grantTooSmall(route, requesters);
+      if (tooSmall) return tooSmall;
       const operation = { id: operationId, fingerprint: sha256([bot.id, provider, installationId, fields, wish.requesters]) };
       const outcome = insertManagedBotRoute(route, isManagedBotChatRoute(provider), operation, deps.now(), () => makeGrants(route, requesters));
       return outcome.kind === 'saved' ? saved(outcome.route, 201, outcome.replayed) : outcomeAnswer(outcome);
@@ -390,7 +407,7 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
         if (route.state === 'active') {
           const connection = await connectionOf(route);
           if (isAnswer(connection)) return connection;
-          const refusal = await refusalOf(bot, { ...route, fields: { ...route, identity: null }, requesters: [] }, connection, route.id);
+          const refusal = await refusalOf(bot, { ...route, fields: { ...route, identity: null }, requesters: [] }, connection, route.id) ?? grantTooSmall({ ...route, botId: bot.id }, requesters);
           if (refusal) return refusal;
         }
         let outcome: ManagedBotRouteOutcome;
@@ -428,10 +445,12 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       if (refusal) return refusal;
       const requesters = await peopleOf(route, wanted, known);
       if (isAnswer(requesters)) return requesters;
+      const tooSmall = grantTooSmall({ ...route, projectKey: fields.projectKey }, requesters, route.grants);
+      if (tooSmall) return tooSmall;
       const outcome = updateManagedBotRoute(routeId, version as number, fields, isChat, operation, deps.now(), (before) => {
         const named = new Set(requesters.map((requester) => principalOf(route, requester).id));
         const isOther = fields.projectKey !== before.projectKey;
-        for (const { id, principal } of grantsAt(route)) if (!named.has(principal.id) || isOther) revokeManagedBotGrant(id, deps.now());
+        for (const { id, principal } of grantsAt(route)) if (!named.has(principal.id) || (isOther && before.grants.includes(id))) revokeManagedBotGrant(id, deps.now());
         const kept = before.grants.filter((id) => grantsAt(route).some((grant) => grant.id === id));
         const missing = requesters.filter((requester) => liveManagedBotGrant(route.botId, principalOf(route, requester), deps.now()) === null);
         return [...kept, ...makeGrants({ ...route, projectKey: fields.projectKey }, missing)];

@@ -3,7 +3,7 @@
  * `routes-thread.ts` stands behind it on the primary dashboard; on a peer, which shares its database, nobody does, and
  * every message goes where it went before.
  */
-import type { ManagedBotRouteProvider } from '@overdeck/contracts';
+import type { ManagedBotRouteProvider, MessageTarget } from '@overdeck/contracts';
 import type { WebhookPayload } from '../../../../lib/webhook-handlers.js';
 
 /** A person as the provider's own verified event names them. Nothing here may come from the words of a message. */
@@ -41,9 +41,21 @@ export interface ManagedBotRouteMatch {
   readonly botId: string;
   readonly botName: string;
   readonly projectKey: string | null;
+  /** The chat that the sender has with the bot in this thread already; null when the message begins one. */
+  readonly chatId: string | null;
   /** The message only says "stop", so no model reads it. */
   readonly isStop: boolean;
   readonly message: ManagedBotRouteMessage;
+}
+
+/** What the card in "To approve" shows of it. */
+export const targetOfManagedBot = ({ botId, botName, projectKey, chatId }: ManagedBotRouteMatch): Pick<MessageTarget, 'projectKey' | 'bot'> => ({ projectKey, bot: { id: botId, name: botName, chat: chatId } });
+
+/** Why the owner's yes to a card does not count for where the message goes now. Null: it counts. They said yes to one bot in one project, or to none. */
+export function changedSinceCard(card: Pick<MessageTarget, 'projectKey' | 'bot'> | undefined, match: Pick<ManagedBotRouteMatch, 'botId' | 'projectKey'> | null): string | null {
+  const again = 'Decline the message, and ask its writer to send it again.';
+  if ((card?.bot?.id ?? null) !== (match?.botId ?? null)) return `Another bot than the one on the card gets messages from here now. ${again}`;
+  return match !== null && (card?.projectKey ?? null) !== match.projectKey ? `The bot works in another project than the one on the card now. ${again}` : null;
 }
 
 /** `text` is a fixed sentence for the thread. It says nothing about bots, projects or people that the writer did not name. */

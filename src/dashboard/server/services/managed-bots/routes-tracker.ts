@@ -15,8 +15,8 @@
  * 5. The request is stored before the delivery is done. One event counts once for a bot. An assignment adds nothing while the bot
  *    works on the issue already, whoever asked.
  *
- * All requests of a person on one issue or pull request are in one chat. A request on a pull request has the commit of that time
- * (`head`): `revisionOf` tells of checks only while that commit is the newest one, and `turnsOfCheck` drops a check of another.
+ * All requests of a person on one issue or pull request are in one chat. A request on a pull request has the commit that was
+ * reviewed, or the newest one of that time (`head`), read before the request waits in "To approve": `revisionOf` tells of checks only while that commit is the newest one, and `turnsOfCheck` drops a check of another.
  *
  * Linear comes from its own handler (`factory-linearStart.ts`) through `linearBot`. Its people are those of the connection.
  */
@@ -38,7 +38,7 @@ import { githubProjectLookups, type GitHubProjectLookups, type GitHubWaiting, ma
 import { githubOwner } from '../gate-owners.js';
 import { asOutsideRequest } from '../outside-request.js';
 import { type GitHubRoom, gitHubRoomKey, gitHubRoomOf } from './routes-rooms.js';
-import { currentManagedBotRoutes, type LinearBotRequest, type ManagedBotRouteMatch, type ManagedBotRouteMessage, type ManagedBotRoutePort, type ManagedBotRouteRefusal, type ManagedBotRouteRevision, type ManagedBotTrackerPort, setCurrentManagedBotTracker } from './routes-port.js';
+import { changedSinceCard, currentManagedBotRoutes, type LinearBotRequest, type ManagedBotRouteMatch, type ManagedBotRouteMessage, type ManagedBotRoutePort, type ManagedBotRouteRefusal, type ManagedBotRouteRevision, type ManagedBotTrackerPort, setCurrentManagedBotTracker, targetOfManagedBot } from './routes-port.js';
 
 /** The most of a comment that reaches the bot, as for the agent of an issue. */
 const REQUEST_MAX_CHARS = 8_000;
@@ -57,7 +57,7 @@ interface Asked {
   readonly url: string;
   /** The line of the change that a review comment stands on. */
   readonly line: { readonly path: string; readonly line: number | null; readonly hunk: string } | null;
-  /** The commit of a pull request, when the event names it. */
+  /** The commit that the request is about: the one that was reviewed, else the newest one when the request came. Null when it is not known. */
   readonly head: string | null;
 }
 
@@ -130,12 +130,14 @@ function askedIn(event: string, body: Obj, slug: string, assignee: string | null
 
   const action = body['action'];
   if (event === 'issue_comment' && action === 'created') return written(objOf(body['comment']), 'comment');
-  if (event === 'pull_request_review' && action === 'submitted') return written(objOf(body['review']), 'review');
+  /** A review can be about an older commit than the newest one. */
+  const headOf = (from: Obj): string | null => commitOf(from['commit_id']) ?? common.head;
+  if (event === 'pull_request_review' && action === 'submitted') return written(objOf(body['review']), 'review', { head: headOf(objOf(body['review'])) });
   if (event === 'pull_request_review_comment' && action === 'created') {
     const comment = objOf(body['comment']);
     const discussion = idOf(comment['in_reply_to_id']) ?? idOf(comment['id']);
     const line = { path: textOf(comment['path']), line: idOf(comment['line']) ?? idOf(comment['original_line']), hunk: textOf(comment['diff_hunk']).slice(-HUNK_MAX_CHARS) };
-    return written(comment, 'review-comment', { room: { ...room, discussion }, line });
+    return written(comment, 'review-comment', { room: { ...room, discussion }, line, head: headOf(comment) });
   }
   if ((event === 'issues' || event === 'pull_request') && action === 'opened') return written(issue, 'body');
   if (event === 'issues' && action === 'assigned') {
@@ -172,7 +174,7 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
     return permission === 'admin' || permission === 'write';
   }
 
-  const targetOf = ({ botId, botName, projectKey }: ManagedBotRouteMatch): MessageTarget => ({ issueId: null, conversation: null, projectKey, projects: [], bot: { id: botId, name: botName } });
+  const targetOf = (match: ManagedBotRouteMatch): MessageTarget => ({ issueId: null, conversation: null, projects: [], ...targetOfManagedBot(match) });
 
   const checksLine = (revision: ManagedBotRouteRevision | null): string => {
     switch (revision?.checks) {
@@ -191,7 +193,7 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
       `A person ${source.kind === 'assigned' ? 'gave you' : 'wrote to you on'} ${where} (${url}). The last message of your turn is posted there as your answer, where everybody who can read the repository sees it. Write it for them in Markdown, in no more than about 400 words.`,
       '', BOT_ANSWER_RULE, BOT_REQUEST_DATA,
       ...(head === null ? [] : [
-        '', `The pull request was at commit ${head} when this was written.${checksLine(revisionOf({ subject: ref, head }))} A result for another commit says nothing about this one.`,
+        '', `This is about commit ${head} of the pull request.${checksLine(revisionOf({ subject: ref, head }))} A result for another commit says nothing about this one.`,
         'To put a note on a line of this change, end your answer with a block that starts with ```review-notes and holds a JSON list of { "path", "line", "body" }, at most 10. Overdeck posts them on this commit.',
       ]),
       '', envelope('title', title || ref),
@@ -200,19 +202,20 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
     ].join('\n');
   }
 
+  /** With the commit that a pull request has now. It is not read again later: what waited for the owner is about the commit its writer saw. */
+  async function withHead(asked: Asked): Promise<Asked> {
+    if (!asked.isPullRequest || asked.head !== null) return asked;
+    const pull = await deps.readPullRequest(...split(asked.room.repository), asked.room.number);
+    return { ...asked, head: pull?.head ?? null, title: asked.title || (pull?.title ?? '') };
+  }
+
   /** Stores the request and gives it to the bot. */
   async function handOn(asked: Asked, match: ManagedBotRouteMatch, words: string, entryId: string | null): Promise<void> {
     const bots = deps.bots()!;
-    const { room } = asked;
-    let { head, title } = asked;
-    if (asked.isPullRequest && head === null) {
-      const pull = await deps.readPullRequest(...split(room.repository), room.number);
-      head = pull?.head ?? null;
-      title ||= pull?.title ?? '';
-    }
+    const { room, head, title } = asked;
     // Nothing is waited for between this look and the store below, so two assignments cannot both pass it.
     if (asked.source.kind === 'assigned' && bots.hasJob(match)) return deps.log(`[github-bot] ${asked.eventId} attached`);
-    const text = requestText({ ...asked, title }, words, head);
+    const text = requestText(asked, words, head);
     const subject = `${room.repository}#${room.number}`;
     const { turnId, replayed } = await bots.accept(match, { eventId: asked.eventId, entryId, roomKey: gitHubRoomKey(room), subject, head, title: `${subject}: ${title}`, text });
     if (replayed) return deps.log(`[github-bot] ${asked.eventId} duplicate`);
@@ -245,7 +248,7 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
         await deps.say(asked.room, match.text);
         return deps.log(`[github-bot] ${asked.eventId} ${match.code}`);
       }
-      const waiting: GitHubBotWaiting = { ...asked, bot: { id: match.botId, name: match.botName } };
+      const waiting: GitHubBotWaiting = { ...(match.isStop ? asked : await withHead(asked)), bot: { id: match.botId, name: match.botName } };
       const admission = await deps.gate.admit({
         door: 'github', eventKey: `github-bot:${asked.room.installationId}:${asked.eventId}:${match.botId}`, payload: waiting,
         writer: { id: asked.person.id, name: asked.person.login }, owner: await deps.owner(), read: async () => (match.isStop ? NO_MODEL : written(waiting, match)),
@@ -254,7 +257,7 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
       if (match.isStop) return deps.say(asked.room, await stopped(match));
       // Somebody took the bot away in between: the delivery comes again and is refused then.
       if (admission.by === 'no-model') throw new Error('this request did not pass the approval gate');
-      return handOn(asked, match, asked.words, admission.entryId ?? null);
+      return handOn(waiting, match, waiting.words, admission.entryId ?? null);
     });
     return true;
   }
@@ -265,12 +268,14 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
   };
 
   /** What the owner approved. Everything is asked again: the bot, the access of the writer to it, and the state of GitHub. */
-  async function runApproved(waiting: GitHubBotWaiting, text: string, botId: string | null, entryId: string | null): Promise<RunResult> {
+  async function runApproved(waiting: GitHubBotWaiting, text: string, card: MessageTarget, entryId: string | null): Promise<RunResult> {
     if (text.length > REQUEST_MAX_CHARS) return { ok: false, reason: `A GitHub request can have at most ${REQUEST_MAX_CHARS} characters. Shorten it, then approve it.` };
     if (!await mayWrite(waiting)) return { ok: false, reason: 'The writer cannot write in this repository any more.' };
     const match = await botOf(waiting, text);
     if (match?.kind === 'refused') return { ok: true, nothingStarted: match.text };
-    if (match === null || match.botId !== botId) return { ok: false, reason: 'This message is not for the bot on the card any more. Decline it, and ask its writer to send it again.' };
+    const changed = changedSinceCard(card, match);
+    if (changed !== null) return { ok: false, reason: changed };
+    if (match === null) return { ok: false, reason: 'This message names no bot.' };
     await handOn(waiting, match, text, entryId);
     return { ok: true };
   }
@@ -295,7 +300,7 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
     tell: (waiting, text) => within(waiting, () => deps.say(waiting.room, text)),
     allowed: (waiting) => within(waiting, () => mayWrite(waiting)),
     current: (waiting) => within(waiting, () => textNow(waiting)),
-    run: (waiting, as, passed) => within(waiting, () => runApproved(waiting, as.text, as.target.bot?.id ?? null, passed.entryId ?? null)),
+    run: (waiting, as, passed) => within(waiting, () => runApproved(waiting, as.text, as.target, passed.entryId ?? null)),
     postAnswer: (waiting, text) => within(waiting, () => deps.say(waiting.room, text)),
     comments: (waiting) => (waiting.source.kind === 'comment' ? [trackerCommentRef('github', issueIdOf(waiting), waiting.source.id)] : []),
   };

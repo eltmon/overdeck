@@ -64,20 +64,23 @@ function Deliveries({ route }: { route: ManagedBotRouteView }) {
   );
 }
 
-function SwitchForm({ route, bots, onRun, onClose }: { route: ManagedBotRouteView; bots: readonly ManagedBotEntry[]; onRun: Run; onClose: () => void }) {
-  const others = bots.filter(({ id, status }) => id !== route.botId && status !== 'archived');
-  const [botId, setBotId] = useState(others[0]?.id ?? '');
+function SwitchForm({ route, bots, onRun, onClose }: { route: ManagedBotRouteView; bots: readonly ManagedBotEntry[] | null; onRun: Run; onClose: () => void }) {
+  const others = (bots ?? []).filter(({ id, status }) => id !== route.botId && status !== 'archived');
+  const [chosen, setChosen] = useState('');
   const selectRef = useRef<HTMLSelectElement>(null);
-  const next = others.find(({ id }) => id === botId);
-  useEffect(() => selectRef.current?.focus(), []);
+  // The bots can come after this form.
+  const next = others.find(({ id }) => id === chosen) ?? others[0];
+  const isReady = next !== undefined;
+  useEffect(() => { if (isReady) selectRef.current?.focus(); }, [isReady]);
 
+  if (bots === null) return <p className="mt-3 text-sm text-muted-foreground">Loading the bots…</p>;
   if (!next) return <p className="mt-3 text-sm text-muted-foreground">There is no other bot. Make one on the Bots page first.</p>;
   const done = `${plain(next.name)} gets new messages from ${accountOf(route)}. The chats of ${plain(route.botName)} stay with ${plain(route.botName)}.`;
-  const give = async () => { if (await onRun(() => changeManagedBotRoute(route.id, { action: 'switch', version: route.version, botId }), done)) onClose(); };
+  const give = async () => { if (await onRun(() => changeManagedBotRoute(route.id, { action: 'switch', version: route.version, botId: next.id }), done)) onClose(); };
   return (
     <form aria-label={`Another bot for ${accountOf(route)}`} className={`${formStyles.form} mt-3 max-w-xl`} onSubmit={(event) => { event.preventDefault(); void give(); }}>
       <Field label="Bot for new messages" hint={`It gets the same places and people. Earlier chats stay with the earlier bot, and the other one does not read them. What the earlier one works on for these people stops.${route.identity === null ? '' : ' The Slack app of the earlier bot does not go along.'}`}>
-        <select ref={selectRef} className={`${formStyles.select} ${touchable}`} value={botId} onChange={(event) => setBotId(event.target.value)}>
+        <select ref={selectRef} className={`${formStyles.select} ${touchable}`} value={next.id} onChange={(event) => setChosen(event.target.value)}>
           {others.map(({ id, name, handle }) => <option key={id} value={id}>{plain(name)} (@{handle})</option>)}
         </select>
       </Field>
@@ -89,7 +92,7 @@ function SwitchForm({ route, bots, onRun, onClose }: { route: ManagedBotRouteVie
   );
 }
 
-function RouteRow({ route, bots, isUnread, onRun }: { route: ManagedBotRouteView; bots: readonly ManagedBotEntry[]; isUnread: boolean; onRun: Run }) {
+function RouteRow({ route, bots, isUnread, onRun }: { route: ManagedBotRouteView; bots: readonly ManagedBotEntry[] | null; isUnread: boolean; onRun: Run }) {
   const confirm = useConfirm();
   const moreId = useId();
   const [isOpen, setIsOpen] = useState(false);
@@ -215,7 +218,7 @@ export function ConnectionsManagedBotRoutes() {
             <button type="button" className={BUTTON} onClick={() => void overview.refetch()}>Try again</button>
           </p>
         )}
-        {isUnread && <p role="alert" className="py-2 text-sm text-foreground">Overdeck could not read which accounts are connected. What is set up here still works once they are reached.</p>}
+        {isUnread && <p role="alert" className="py-2 text-sm text-foreground">Overdeck could not read all connected accounts. What is set up here still works once they are reached.</p>}
       </div>
       {overview.isPending && <p className="mt-4 text-sm text-muted-foreground">Loading the connected accounts…</p>}
       {data && data.connections.length > 0 && <button type="button" className={`${PRIMARY} mt-3`} onClick={() => goToBots({ view: 'accounts', route: 'new' })}>Connect a bot</button>}
@@ -223,7 +226,7 @@ export function ConnectionsManagedBotRoutes() {
       {data && data.connections.length > 0 && data.routes.length === 0 && <p className="mt-4 text-sm text-muted-foreground">No bot is connected yet. What people write to Overdeck there goes on as before.</p>}
       {data && data.routes.length > 0 && (
         <ul aria-label="Connected bots" className="mt-4 divide-y divide-border rounded-lg border border-border">
-          {data.routes.map((route) => <RouteRow key={route.id} route={route} bots={bots ?? []} isUnread={isUnread} onRun={onRun} />)}
+          {data.routes.map((route) => <RouteRow key={route.id} route={route} bots={bots} isUnread={isUnread} onRun={onRun} />)}
         </ul>
       )}
     </main>

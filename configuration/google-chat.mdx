@@ -277,7 +277,7 @@ Choose Overdeck from the list that opens after @. The name of the bot is plain t
 
 **Who may approve.** Only you, signed in to Overdeck. Nothing that somebody writes in the space approves a step. What the bot wants to do beyond its answer waits [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot), and the thread reads only that a step waits.
 
-**When an answer is missing,** press **Show answers** at the connection on the **Bots** page. It says what became of each answer and why. Overdeck tries again for up to a day when Google Chat is not reached. If the list is empty, the message did not reach the bot: see [Recovery](#recovery). A space that is [connected to a conversation](#connect-a-space-to-a-conversation) cannot belong to a bot as well; disconnect it there first.
+**When an answer is missing,** press **Show answers** at the connection on the **Bots** page. It says what became of each answer and why. Overdeck tries again for up to a day when Google Chat is not reached. If the list is empty, look at the chat of the bot before you ask again, because the bot can still be at work on the message. When nothing is there either, the message did not reach the bot: see [Recovery](#recovery). A space that is [connected to a conversation](#connect-a-space-to-a-conversation) cannot belong to a bot as well; disconnect it there first.
 
 **To stop it,** write `@Overdeck @release-echo stop` in the thread for one request, or press **Disconnect** at the connection for all of them. What was not sent yet is not sent any more, and connecting again sends nothing old.
 

@@ -163,6 +163,8 @@ export function RouteForm({ route, bots, connections, onSaved, onClose }: RouteF
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  /** Counts the changes, so that an answer about an older form is not shown beside a newer one. */
+  const changes = useRef(0);
   const bot = bots.find(({ id }) => id === form.bot) ?? null;
   const connection = connections.find((candidate) => keyOf(candidate) === form.account) ?? null;
   const projects = [...new Set([...(bot?.projects ?? []), ...(form.project === '' ? [] : [form.project])])];
@@ -171,18 +173,21 @@ export function RouteForm({ route, bots, connections, onSaved, onClose }: RouteF
   useEffect(() => formRef.current?.querySelector<HTMLElement>('select, input')?.focus(), []);
 
   function set(change: Partial<Form>) {
+    changes.current += 1;
     setPreview(null);
     setError(null);
     setForm((now) => ({ ...now, ...change }));
   }
 
-  async function ask<T>(request: (input: Omit<ManagedBotRouteInput, 'operationId'>) => Promise<ManagedBotAnswer<T>>, then: (value: T) => void) {
+  async function ask<T>(request: (input: Omit<ManagedBotRouteInput, 'operationId'>) => Promise<ManagedBotAnswer<T>>, then: (value: T) => void, isLook = false) {
     if (isBusy || connection === null || formRef.current?.reportValidity() === false) return;
     const input = inputOf(form, connection);
     if (!input.anywhere && input.places.length === 0) return setError('Choose at least one place in which people can ask it.');
     setIsBusy(true);
+    const asked = changes.current;
     const answer = await request(input);
     setIsBusy(false);
+    if (isLook && changes.current !== asked) return;
     if (answer.ok) then(answer.value);
     else setError(sentence(answer.failure.error));
   }
@@ -221,7 +226,7 @@ export function RouteForm({ route, bots, connections, onSaved, onClose }: RouteF
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={PRIMARY} disabled={isBusy || connection === null}>{route === null ? 'Connect' : 'Save'}</button>
-        <button type="button" className={BUTTON} disabled={isBusy || connection === null} onClick={() => void ask((input) => previewManagedBotRoute(form.bot, input), setPreview)}>Show what would happen</button>
+        <button type="button" className={BUTTON} disabled={isBusy || connection === null} onClick={() => void ask((input) => previewManagedBotRoute(form.bot, input), setPreview, true)}>Show what would happen</button>
         <button type="button" className={BUTTON} onClick={onClose}>Cancel</button>
       </div>
     </form>

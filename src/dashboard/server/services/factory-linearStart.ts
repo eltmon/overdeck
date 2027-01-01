@@ -108,7 +108,7 @@ import {
   scheduleDelegatedMention,
   type LinearReplyDeps,
 } from './factory-linearReply.js';
-import { currentManagedBotTracker, type LinearBotRequest, type ManagedBotRouteMatch, type ManagedBotRouteRefusal, type ManagedBotTrackerPort } from './managed-bots/routes-port.js';
+import { changedSinceCard, currentManagedBotTracker, type LinearBotRequest, type ManagedBotRouteMatch, type ManagedBotRouteRefusal, type ManagedBotTrackerPort, targetOfManagedBot } from './managed-bots/routes-port.js';
 import { LinearMirrorLedger } from './linear-mirror-ledger.js';
 import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 
@@ -177,13 +177,16 @@ function sessionIdOf(command: DelegationCommand): string | null {
   return command.replyTo.kind === 'linear-agent-session' ? command.replyTo.sessionId : null;
 }
 
+/** Nothing works in a session with one of these states, so a bot that was asked there goes on with it. */
+const ENDED: readonly LinearSessionRecord['state'][] = ['stopped', 'refused', 'failed'];
+
 /** What a command is to the named bots, or null when it is about no issue. `labels` are those of a delegated issue. */
 function botRequestOf(command: DelegationCommand, sessionId: string, record: LinearSessionRecord | null, labels: readonly string[], writer: string | null): LinearBotRequest | null {
   const parsed = parseIssueId(command.subject?.ref ?? record?.issueId ?? '');
   if (parsed === null || parsed.format !== 'standard') return null;
   return {
     installationId: command.installationId, person: { id: command.actorId, name: writer }, issueId: parsed.raw.toUpperCase(), teamKey: parsed.prefix, sessionId,
-    text: command.action === 'stop' ? 'stop' : command.action === 'start' || command.action === 'steer' ? command.text?.trim() ?? '' : '', labels, hasWork: record !== null,
+    text: command.action === 'stop' ? 'stop' : command.action === 'start' || command.action === 'steer' ? command.text?.trim() ?? '' : '', labels, hasWork: record !== null && !ENDED.includes(record.state),
   };
 }
 
@@ -193,8 +196,9 @@ async function passToBot(run: Run, record: LinearSessionRecord | null, labels: r
   const bots = run.deps.bots?.() ?? null;
   const request = bots && botRequestOf(command, run.sessionId, record, labels, approved?.writer.name ?? null);
   const match = request && await bots.linearBot(request);
-  if (approved !== undefined && (approved.target.bot?.id ?? null) !== (match?.kind === 'bot' ? match.botId : null)) {
-    run.held = match?.kind === 'refused' ? match.text : 'This message is not for the bot on the card any more. Decline it, and ask its writer to send it again.';
+  const changed = approved === undefined ? null : changedSinceCard(approved.target, match?.kind === 'bot' ? match : null);
+  if (changed !== null) {
+    run.held = match?.kind === 'refused' ? match.text : changed;
     return run.failed('other_bot');
   }
   if (!bots || !request || !match) return null;
@@ -270,7 +274,7 @@ async function writtenInLinear(command: DelegationCommand, context: IntegrationH
   const botTarget = async (labels: readonly string[] = []): Promise<{ readonly found: ManagedBotRouteMatch | ManagedBotRouteRefusal; readonly target: Partial<MessageTarget> | null } | null> => {
     const request = botRequestOf(command, sessionId, record, labels, null);
     const found = request && await deps.bots?.()?.linearBot(request) || null;
-    return found && { found, target: found.kind === 'refused' || found.isStop ? null : { projectKey: found.projectKey, bot: { id: found.botId, name: found.botName } } };
+    return found && { found, target: found.kind === 'refused' || found.isStop ? null : targetOfManagedBot(found) };
   };
   const project = deps.resolveProject(id);
   const projectKey = project?.projectKey ?? null;

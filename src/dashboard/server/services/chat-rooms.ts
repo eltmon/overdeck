@@ -101,7 +101,7 @@ export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptio
     }
   }
 
-  async function sendBy(key: string, post: (record: R) => Promise<void>): Promise<ChatRoomSent> {
+  async function sendBy(key: string, post: (record: R) => Promise<void>, isLate = () => false): Promise<ChatRoomSent> {
     if (options.resting()) return 'offline';
     const found = await look(key);
     if (typeof found === 'string') return found === 'later' ? 'offline' : found;
@@ -109,7 +109,8 @@ export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptio
       await post(found.record);
       return 'posted';
     } catch (error) {
-      if (options.isUnsure(error)) return 'unsure';
+      // What was on its way when the time was up can still arrive.
+      if (isLate() || options.isUnsure(error)) return 'unsure';
       return options.notReached(error) ? 'offline' : options.isTransient(error) ? 'later' : 'refused';
     }
   }
@@ -139,16 +140,18 @@ export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptio
 
     send: (key, { id, markdown }) => sendBy(key, (record) => options.post(record, { what: id, markdown: options.safeAnswer(markdown) })),
 
-    sendFile: (key, file) => sendBy(key, async (record) => {
+    sendFile(key, file) {
       // Not `AbortSignal.timeout`, which the fake timers of a test do not move.
       const late = new AbortController();
-      const timer = setTimeout(() => late.abort(new Error('the file took longer than 2 minutes')), FILE_MS);
-      try {
-        await options.postFile(record, file, late.signal);
-      } finally {
-        clearTimeout(timer);
-      }
-    }),
+      return sendBy(key, async (record) => {
+        const timer = setTimeout(() => late.abort(new Error('the file took longer than 2 minutes')), FILE_MS);
+        try {
+          await options.postFile(record, file, late.signal);
+        } finally {
+          clearTimeout(timer);
+        }
+      }, () => late.signal.aborted);
+    },
 
     holds: options.holds ? async (key, mark, sinceMs) => {
       const record = await store.get(key);

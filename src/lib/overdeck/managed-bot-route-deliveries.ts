@@ -100,6 +100,11 @@ export function listOpenManagedBotRouteDeliveries(): ManagedBotRouteDeliveryReco
   return database().prepare("SELECT * FROM managed_bot_route_deliveries WHERE state = 'later' OR state = 'pending' OR (state IN ('sending', 'unknown') AND next_at IS NOT NULL) ORDER BY seq").all<DeliveryRow>().map(fromRow);
 }
 
+/** The kept files that may still go out. */
+export function listOpenManagedBotRouteFiles(): string[] {
+  return database().prepare("SELECT content AS id FROM managed_bot_route_deliveries WHERE kind = 'file' AND content IS NOT NULL").all<{ id: string }>().map(({ id }) => id);
+}
+
 /** The newest posts of a route, for the person who runs this Overdeck. */
 export function listManagedBotRouteDeliveries(routeId: string, limit: number): ManagedBotRouteDeliveryRecord[] {
   return database().prepare('SELECT * FROM managed_bot_route_deliveries WHERE route_id = ? ORDER BY seq DESC LIMIT ?').all<DeliveryRow>(routeId, limit).map(fromRow);
@@ -143,10 +148,11 @@ export function listAskedManagedBotRouteTurns(): ManagedBotRouteTurnRecord[] {
   return database().prepare("SELECT id FROM managed_bot_route_turns WHERE state = 'asked' ORDER BY created_at, id").all<{ id: string }>().flatMap(({ id }) => getManagedBotRouteTurn(id) ?? []);
 }
 
-/** The newest message that a thread gave to the bot in this chat; a step that the bot asks for belongs to it. */
+/** The last message that a thread gave to the bot in this chat, in the order of the chat; a step that the bot asks for belongs to it. */
 export function newestManagedBotRouteTurnOfChat(chatId: string): ManagedBotRouteTurnRecord | null {
   const row = database().prepare(`
-    SELECT u.id FROM managed_bot_route_turns u JOIN managed_bot_route_threads t ON t.id = u.thread_id WHERE t.chat_id = ? AND t.ended_at IS NULL AND u.message_id IS NOT NULL ORDER BY u.created_at DESC, u.id LIMIT 1
+    SELECT u.id FROM managed_bot_route_turns u JOIN managed_bot_route_threads t ON t.id = u.thread_id JOIN managed_bot_chat_messages m ON m.id = u.message_id
+    WHERE t.chat_id = ? AND t.ended_at IS NULL ORDER BY m.seq DESC LIMIT 1
   `).get<{ id: string }>(chatId);
   return row ? getManagedBotRouteTurn(row.id) : null;
 }

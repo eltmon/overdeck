@@ -2,7 +2,7 @@
  * PAN-8194 WI-3: what goes back to the thread that a bot was asked in. Slack, Google Chat, GitHub, Linear and the agents are fakes; the
  * records, the broker, the chats and the readers of files are real.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +39,7 @@ const { getManagedBotEffect, listWaitingManagedBotEffects } = await import('../.
 const routes = await import('../../../../../lib/overdeck/managed-bot-route-records.js');
 const { listManagedBotRouteDeliveries } = await import('../../../../../lib/overdeck/managed-bot-route-deliveries.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
-const { registerChatRooms } = await import('../../chat-rooms.js');
+const { makeChatRooms, registerChatRooms } = await import('../../chat-rooms.js');
 const { emptyChatRecord } = await import('../../chat-threads.js');
 const { googleChatRooms } = await import('../../google-chat-relay.js');
 const { GoogleChatThreadStore, spaceRecordKey } = await import('../../google-chat-threads.js');
@@ -267,6 +267,46 @@ describe('reply.ac1', () => {
     expect(ledger(asked)).toEqual([['answer', 'unknown', 'cannot-tell']]);
   });
 
+  it('looks at the access again after it looked for an unsure post', async () => {
+    const asked = await ask();
+    await answer(asked, 'Done.');
+    meets = [() => { throw new SlackApiError('unavailable', 'no answer'); }];
+    await server().pass();
+    const slack = routeRoomOf('slack')!;
+    rooms = () => ({ ...slack, holds: async () => { authority.revokeManagedBotGrant(routes.getManagedBotRoute(asked.routeId)!.grants[0]!, now); return false; } });
+    now += 31 * 60_000;
+    await server().pass();
+    expect(posted).toEqual([]);
+    expect(ledger(asked)).toEqual([['answer', 'unknown', 'no-access']]);
+  });
+
+  it('does not say that nothing was sent when the place goes away after an unsure post', async () => {
+    const asked = await ask(GOOGLE);
+    await answer(asked, 'Done.');
+    const answers = ['unsure', 'gone'] as const;
+    let tries = 0;
+    rooms = () => ({ ...routeRoomOf('google-chat')!, send: async () => answers[tries++]! });
+    await server().pass();
+    now += 31 * 60_000;
+    await server().pass();
+    expect([tries, ledger(asked)]).toEqual([2, [['answer', 'unknown', 'place-gone']]]);
+  });
+
+  it('calls a file unsure when its time is up', async () => {
+    vi.useFakeTimers();
+    try {
+      const late = makeChatRooms({
+        door: 'google-chat', store: { get: async () => ({ installationId: '100' }) }, installs, enabled: async () => true, resting: () => false, isUnsure: () => false, notReached: () => false, isTransient: () => false,
+        postFile: (_record: unknown, _file: unknown, signal: AbortSignal) => new Promise<void>((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }),
+      } as never);
+      const sent = late.sendFile('k', { id: 'x', name: 'a.md', bytes: Buffer.from('a'), words: '' });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(await sent).toBe('unsure');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends again what surely did not arrive', async () => {
     const asked = await ask();
     await answer(asked, 'Done.');
@@ -357,6 +397,37 @@ describe('reply.ac2', () => {
     expect(waiting()).toEqual([]);
   });
 
+  it('keeps one copy of a file for a step that is asked for twice, and none for a step that is not filed', async () => {
+    const asked = await ask();
+    const copies = () => routes.managedBotRouteDatabase().prepare('SELECT id FROM managed_bot_chat_files').all<{ id: string }>();
+    const same = { action: 'thread.file', resource: 'thread', args: { path: 'report.md' }, operationId: op() };
+    expect((await effects.proposeFor(asked.jobId, same)).status).toBe(202);
+    expect((await effects.proposeFor(asked.jobId, same)).status).toBe(202);
+    await Promise.all([1, 2].map(() => effects.proposeFor(asked.jobId, { ...same, operationId: 'operation-both' })));
+    expect(copies()).toHaveLength(2);
+    expect(readdirSync(join(TEST_HOME, 'managed-bot-files', asked.chatId))).toHaveLength(2);
+    authority.revokeManagedBotGrant(routes.getManagedBotRoute(asked.routeId)!.grants[0]!, now);
+    expect((await sendFile(asked, 'report.md')).status).toBe(409);
+    expect(copies()).toHaveLength(2);
+  });
+
+  it('keeps a file until its thread has it, and gives it to the last message that asked', async () => {
+    for (let count = 0; count < 4; count += 1) await ask();
+    const asked = await ask();
+    await sendFile(asked, 'report.md');
+    expect(JSON.parse(waiting()[0]!.args!)).toMatchObject({ message: asked.turnId });
+    now += 50 * 60_000;
+    await decide('approve');
+    rooms = () => null;
+    now += 23 * 3_600_000 + 20 * 60_000;
+    // Another file clears away what nobody needs.
+    const other = await ask(GOOGLE);
+    await sendFile(other, 'report.md');
+    rooms = routeRoomOf;
+    await server().pass();
+    expect(posted.flatMap(({ file }) => file ?? [])).toEqual(['report.md: # All good\n']);
+  });
+
   it('keeps the answer for the owner when they want to see it first', async () => {
     held = [];
     const asked = await ask(SLACK, { entryId: 'entry-1' });
@@ -416,7 +487,7 @@ describe('reply.ac2', () => {
 describe('a connection that ends', () => {
   const stopped: string[] = [];
   const setup = setupManagedBotRoutes(admission, {
-    now: () => now, connections: async () => [{ provider: 'slack', installationId: 'T1', label: 'Slack: Acme', postsAs: '@Overdeck', people: [{ id: 'U0ADA', label: 'Ada' }] }],
+    now: () => now, connections: async () => ({ known: [{ provider: 'slack', installationId: 'T1', label: 'Slack: Acme', postsAs: '@Overdeck', people: [{ id: 'U0ADA', label: 'Ada' }] }], isComplete: true }),
     personOf: async (_provider, requester) => requester, identityKind: async () => 'other', isTied: async () => false, stopMessage: async (id) => { stopped.push(id); },
   });
   const shown = async (routeId: string, who = OWNER) => setup.deliveries(who, routeId);

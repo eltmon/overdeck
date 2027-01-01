@@ -17,6 +17,7 @@ import { getDefaultConversationModelApi } from '../../../lib/settings-api.js';
 import { type JiraTriggerTarget, listTriggers } from '../../../lib/triggers/store.js';
 import { cachedIssueTitle } from './cached-issue-title.js';
 import { lastKnownOwnerId } from './gate-owners.js';
+import { getManagedBotChat } from '../../../lib/overdeck/managed-bot-chat-records.js';
 import { getManagedBot } from '../../../lib/overdeck/managed-bot-records.js';
 import { currentIntegrationInstalls } from './integration-installs.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
@@ -25,7 +26,8 @@ import { getPlanUsageSnapshot } from './plan-usage-service.js';
 /** The model that will read the message: the running one, else the default of what starts. */
 function modelOf(target: MessageTarget): string | null {
   try {
-    if (target.bot) return getManagedBot(target.bot.id)?.runtime.model ?? null;
+    // A chat keeps the model it began with.
+    if (target.bot) return ((target.bot.chat ? getManagedBotChat(target.bot.chat) : null) ?? getManagedBot(target.bot.id))?.runtime.model ?? null;
     if (target.issueId !== null) {
       return getAgentState(normalizeAgentId(target.issueId))?.model ?? resolveModel('work', undefined, loadConfigSync().config);
     }

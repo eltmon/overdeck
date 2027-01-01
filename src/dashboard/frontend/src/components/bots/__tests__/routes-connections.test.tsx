@@ -205,6 +205,42 @@ describe('connections.ac2', () => {
     expect(screen.getByRole('status').textContent).toBe('Docs gets new messages from Slack: Acme. The chats of Ops stay with Ops.');
   });
 
+  it('offers the other bots also when they come after the accounts', async () => {
+    let arrive = (): void => undefined;
+    const late = new Promise<void>((resolve) => { arrive = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(String(input), 'http://localhost').pathname === '/api/managed-bots') await late;
+      return server(input, init);
+    }));
+    show();
+    await click(/^Give Slack: Acme to another bot/);
+    expect(await screen.findByText('Loading the bots…')).toBeTruthy();
+    arrive();
+    const form = await screen.findByRole('form', { name: 'Another bot for Slack: Acme' });
+    expect(document.activeElement).toBe(within(form).getByRole('combobox'));
+    fireEvent.click(within(form).getByRole('button', { name: 'Give it over' }));
+    await screen.findByRole('heading', { name: 'Docs in Slack: Acme' });
+    expect(posts[0]!.body).toMatchObject({ botId: 'mb_docs' });
+  });
+
+  it('shows no preview of a form that was changed meanwhile', async () => {
+    let arrive = (): void => undefined;
+    const late = new Promise<void>((resolve) => { arrive = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/routes/preview')) await late;
+      return server(input, init);
+    }));
+    show(undefined, '/bots?view=accounts&route=mbrt_1');
+    await screen.findByRole('form', { name: 'Edit Ops' });
+    await click('Show what would happen');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Bob' }));
+    await act(async () => { arrive(); });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Show what would happen' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByTestId('bot-route-preview')).toBeNull();
+    await click('Show what would happen');
+    expect(await screen.findByTestId('bot-route-preview')).toBeTruthy();
+  });
+
   it('does not change a connection that somebody else changed meanwhile', async () => {
     show(undefined, '/bots?view=accounts&route=mbrt_1');
     await screen.findByRole('form', { name: 'Edit Ops' });
@@ -241,7 +277,7 @@ describe('the page', () => {
     second.unmount();
     isUnread = true;
     show();
-    expect((await screen.findByRole('alert')).textContent).toContain('could not read which accounts are connected');
+    expect((await screen.findByRole('alert')).textContent).toContain('could not read all connected accounts');
     expect(screen.queryByText(/No account is connected/)).toBeNull();
   });
 

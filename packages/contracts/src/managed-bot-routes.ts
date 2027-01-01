@@ -87,7 +87,7 @@ export interface ManagedBotRouteView extends ManagedBotRoute {
 export interface ManagedBotRoutesOverview {
   readonly routes: readonly ManagedBotRouteView[]
   readonly connections: readonly ManagedBotRouteConnection[]
-  /** The connections could not be read: overdeck.ai was not reached. */
+  /** Some connections could not be read: overdeck.ai or GitHub did not answer. */
   readonly connectionsUnread: boolean
 }
 
