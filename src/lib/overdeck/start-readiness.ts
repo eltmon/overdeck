@@ -24,8 +24,9 @@ import { installedHarnessProgram } from '../coding-agent-install.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { readCodexAuthFile } from '../diagnostics/harness.js';
 import { checkHostBackend } from '../first-run-checks.js';
-import { harnessBinaryName, resolveHarnessBinary } from '../harness-binary.js';
+import { configuredHarnessBinaryPath, harnessBinaryName, resolveHarnessBinary } from '../harness-binary.js';
 import { isLowData } from '../network/data-mode.js';
+import { getOhmypiCodexAuthStatus } from '../ohmypi-codex-auth.js';
 import { getPiCodexAuthStatus } from '../pi-codex-auth.js';
 import { getProviderForModel, PROVIDERS } from '../providers.js';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -44,8 +45,14 @@ export interface StartReadinessSubject extends SessionFolder {
   readonly model: string | null;
 }
 
-/** A gap only the user can close. `harness`: whose sign-in it is, when it is not the conversation's own. */
-export type CredentialGap = { kind: 'sign-in'; harness?: RuntimeName } | { kind: 'key'; provider: string };
+/**
+ * A gap only the user can close. `harness`: whose sign-in it is, when it is not the conversation's own.
+ * `unavailable-sign-in`: the agent needs a sign-in that no window of Overdeck can give it (PAN-8248).
+ */
+export type CredentialGap =
+  | { kind: 'sign-in'; harness?: RuntimeName }
+  | { kind: 'unavailable-sign-in' }
+  | { kind: 'key'; provider: string };
 
 export interface StartReadinessDeps {
   readonly installer: Pick<SetupInstaller, 'report' | 'start'>;
@@ -53,6 +60,8 @@ export interface StartReadinessDeps {
   readonly isLowData: () => boolean;
   readonly now: () => number;
   readonly agentInstalled: (harness: RuntimeName) => Promise<boolean>;
+  /** The program path that the user set for this agent. Overdeck then looks nowhere else. */
+  readonly configuredPath: (harness: RuntimeName) => string | undefined;
   /** The tools of the first start are all there. */
   readonly toolsInstalled: () => Promise<boolean>;
   readonly backendAvailable: () => Promise<boolean>;
@@ -124,11 +133,18 @@ async function piSignInGap(model: string | null): Promise<CredentialGap | null> 
   return signIn && !signIn.ok && signIn.commands.length > 0 ? SIGN_IN : null;
 }
 
+/** Oh My Pi keeps its own ChatGPT sign-in, and the launch refuses an OpenAI model without it. */
+async function ohmypiSignInGap(model: string | null): Promise<CredentialGap | null> {
+  if (providerOf(model) !== 'openai') return null;
+  const { status } = await getOhmypiCodexAuthStatus({ refreshIfExpired: true });
+  return status === 'missing' || status === 'expired' ? { kind: 'unavailable-sign-in' } : null;
+}
+
 const HARNESS_START: Readonly<Record<RuntimeName, HarnessStart>> = {
   'claude-code': { needsProviderEnv: true, signInGap: claudeSignInGap },
   codex: { needsProviderEnv: true, signInGap: codexSignInGap },
   pi: { needsProviderEnv: true, signInGap: piSignInGap },
-  ohmypi: { needsProviderEnv: true },
+  ohmypi: { needsProviderEnv: true, signInGap: ohmypiSignInGap },
   'kimi-code': { needsProviderEnv: true },
   muse: { needsProviderEnv: true },
   grok: { needsProviderEnv: false, signInGap: grokSignInGap },
@@ -159,6 +175,7 @@ export function hostStartReadinessDeps(installer: StartReadinessDeps['installer'
     isLowData,
     now: Date.now,
     agentInstalled: async (harness) => (await installedHarnessProgram(harness)) !== null,
+    configuredPath: configuredHarnessBinaryPath,
     toolsInstalled: async () => (await setupInstallMissing('tools')) === null,
     backendAvailable: async () => (await checkHostBackend({ force: true })).available,
     providerGap: launchProviderGap,
@@ -202,6 +219,9 @@ function credentialWait(harness: RuntimeName, gap: CredentialGap): ConversationS
       kind: 'sign-in', terminal: id, label: `Sign in to ${shortLabel}`,
     });
   }
+  if (gap.kind === 'unavailable-sign-in') {
+    return wait('needs-you', `Overdeck finds no ChatGPT sign-in for ${programOf(harness).label}. Use another coding agent for this model`);
+  }
   const place = `provider-${gap.provider}`;
   const name = (PROVIDERS as Record<string, { displayName: string } | undefined>)[gap.provider]?.displayName ?? gap.provider;
   return wait('needs-you', `${name} needs an API key`, {
@@ -240,6 +260,8 @@ function advanceInstall(
 
 function agentWait(harness: RuntimeName, deps: StartReadinessDeps, retry: boolean): ConversationStartWait {
   const { id, label } = programOf(harness);
+  // An install would not help: Overdeck starts only the program at this path (PAN-8248).
+  if (deps.configuredPath(harness)) return wait('needs-you', `The path to ${label} in your Overdeck configuration does not work`);
   const notInstalled = wait('needs-you', `${label} is not installed yet`, { kind: 'tool', id });
   const target = SETUP_INSTALL_TARGETS.find((entry) => entry === id);
   if (!target) return notInstalled;

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { OhmypiCodexAuthStatus } from '../../ohmypi-codex-auth.js';
 import type { RuntimeName } from '../../runtimes/types.js';
 import { SETUP_INSTALL_TARGETS, type SetupInstallJob, type SetupInstallStatus, type SetupInstallTarget } from '../../setup-installer.js';
 import {
@@ -14,6 +15,10 @@ import {
   type StartReadiness,
   type StartReadinessDeps,
 } from '../start-readiness.js';
+
+const ompStatus = vi.hoisted(() => vi.fn());
+vi.mock('../../ohmypi-codex-auth.js', () => ({ getOhmypiCodexAuthStatus: ompStatus }));
+beforeEach(() => { ompStatus.mockReset().mockResolvedValue({ status: 'missing' }); });
 
 const NOW = Date.parse('2026-12-30T12:00:00.000Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -64,6 +69,7 @@ function makeDeps(overrides: Partial<StartReadinessDeps> = {}): StartReadinessDe
     isLowData: () => false,
     now: () => NOW,
     agentInstalled: async () => true,
+    configuredPath: () => undefined,
     toolsInstalled: async () => true,
     backendAvailable: async () => true,
     providerGap: async () => null,
@@ -88,6 +94,17 @@ describe('a missing coding agent', () => {
       expect(wait).toEqual({ state: 'needs-you', line: `${label} is not installed yet`, action: { kind: 'tool', id } });
       expect(installer.start).not.toHaveBeenCalled();
     }
+  });
+
+  it.each(['kimi-code', 'acp'] as const)('%s: names the path in the configuration that does not work (PAN-8248)', async (harness) => {
+    const deps = makeDeps({ ...missingAgent, configuredPath: (asked) => (asked === harness ? '/opt/kimi' : undefined) });
+    expect(waitOf(await checkStartReadiness({ harness, model: null, cwd: tmpdir() }, deps))).toEqual({
+      state: 'needs-you', line: 'The path to Kimi Code in your Overdeck configuration does not work', action: null,
+    });
+  });
+
+  it('starts with a configured path that works (PAN-8248)', async () => {
+    expect(await checkStartReadiness({ harness: 'kimi-code', model: null, cwd: tmpdir() }, makeDeps({ configuredPath: () => '/opt/kimi' }))).toEqual({ ready: true });
   });
 
   it('waits for the end of an install, because npm puts a placeholder in place of the program first (PAN-8132)', async () => {
@@ -185,6 +202,34 @@ describe('credentials', () => {
     const wait = waitOf(await checkStartReadiness(CLAUDE, makeDeps({ providerGap: async () => ({ kind: 'key', provider }), signInGap })));
     expect(wait).toEqual({ state: 'needs-you', line, action: { kind: 'settings', path } });
     expect(signInGap).not.toHaveBeenCalled();
+  });
+});
+
+describe('the ChatGPT sign-in of Oh My Pi (PAN-8248)', () => {
+  const check = (model: string) => {
+    const { signInGap } = hostStartReadinessDeps(fakeInstaller());
+    return checkStartReadiness({ harness: 'ohmypi', model, cwd: tmpdir() }, makeDeps({ signInGap }));
+  };
+
+  it.each<OhmypiCodexAuthStatus>([
+    { status: 'missing' },
+    { status: 'expired', expiresAt: 0, refreshFailed: true },
+  ])('holds an OpenAI model when it is $status, without a button', async (status) => {
+    ompStatus.mockResolvedValue(status);
+    expect(waitOf(await check('gpt-6.1-terra'))).toEqual({
+      state: 'needs-you', line: 'Overdeck finds no ChatGPT sign-in for Oh My Pi. Use another coding agent for this model', action: null,
+    });
+    expect(ompStatus).toHaveBeenCalledExactlyOnceWith({ refreshIfExpired: true });
+  });
+
+  it.each<OhmypiCodexAuthStatus>([{ status: 'ok', expiresAt: NOW }, { status: 'unavailable' }])('starts when it is $status', async (status) => {
+    ompStatus.mockResolvedValue(status);
+    expect(await check('gpt-6.1-terra')).toEqual({ ready: true });
+  });
+
+  it('is not asked for a model of another provider', async () => {
+    expect(await check('claude-opus-5-6')).toEqual({ ready: true });
+    expect(ompStatus).not.toHaveBeenCalled();
   });
 });
 
@@ -331,6 +376,8 @@ it('never shows a command or the name of a tool the user did not choose', async 
   }
   for (const harness of Object.keys(HARNESSES) as RuntimeName[]) await collect({ signInGap: async () => ({ kind: 'sign-in' }) }, harness);
   await collect({ providerGap: async () => ({ kind: 'key', provider: 'openrouter' }) });
+  for (const harness of ['kimi-code', 'acp'] as const) await collect({ ...missingAgent, configuredPath: () => '/opt/kimi' }, harness);
+  await collect({ signInGap: async () => ({ kind: 'unavailable-sign-in' }) }, 'ohmypi');
   expect(startingWait('claude-code')).toEqual({ state: 'starting', line: 'Starting Claude Code', action: null });
   expect(startFailedWait('codex')).toEqual({ state: 'failed', line: 'Codex did not start', action: { kind: 'retry' } });
   for (const line of lines) {

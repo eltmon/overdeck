@@ -1,0 +1,124 @@
+{
+  "version": "1",
+  "issueId": "PAN-8248",
+  "created": "2026-12-31T23:20:11.261Z",
+  "updated": "2027-01-01T00:19:17.618Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T00:19Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-01T00:19:17.617Z"
+    }
+  ],
+  "items": {
+    "message-identity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8248",
+      "claimedAt": "2026-12-31T23:20:11.261Z",
+      "doneAt": "2026-12-31T23:22:37.086Z"
+    },
+    "message-identity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:22:37.086Z"
+    },
+    "message-identity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:22:37.086Z"
+    },
+    "message-identity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:22:37.086Z"
+    },
+    "message-identity.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:22:37.086Z"
+    },
+    "message-identity.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:22:37.086Z"
+    },
+    "start-driver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8248",
+      "claimedAt": "2026-12-31T23:22:38.760Z",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "start-driver.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:31:21.719Z"
+    },
+    "gap-lines": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8248",
+      "claimedAt": "2026-12-31T23:31:22.476Z",
+      "doneAt": "2026-12-31T23:32:12.006Z"
+    },
+    "gap-lines.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:12.006Z"
+    },
+    "gap-lines.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:12.006Z"
+    },
+    "gap-lines.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:12.006Z"
+    },
+    "gap-lines.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:32:12.006Z"
+    },
+    "confirm-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8248",
+      "claimedAt": "2026-12-31T23:32:12.960Z",
+      "doneAt": "2026-12-31T23:41:05.741Z"
+    },
+    "confirm-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:41:05.741Z"
+    },
+    "confirm-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:41:05.741Z"
+    },
+    "confirm-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:41:05.741Z"
+    },
+    "confirm-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:41:05.741Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T00:19:17Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8248\n\nPull request: https://github.com/eltmon/overdeck/pull/8385 (head `47acefb0`)\n\nSource: check_suite\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164306332176/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53057849234/job/164306332176  \n```\nvery test job passed\"; exit 1; }\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"macos\": \"true\",\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"false\",\n      \"packages\": \"false\"\n    }\n  }\n}\n  EVENT: pull_request\n##[endgroup]\ntest-shard: cancelled\ntest-frontend: success\ntest-e2e-shard: cancelled\ntest-browser: success\nmobile-android: success\nintegrations: success\n##[error]not every test job passed\n##[error]Process completed with exit code 1.\n##[group]Run script=\"$RUNNER_TEMP/cut-off-jobs.mjs\"\n\u001b[36;1mscript=\"$RUNNER_TEMP/cut-off-jobs.mjs\"\u001b[0m\n\u001b[36;1msource=\"repos/$GITHUB_REPOSITORY/contents/scripts/ci/cut-off-jobs.mjs?ref=$GITHUB_SHA\"\u001b[0m\n\u001b[36;1m{ gh api -H 'Accept: application/vnd.github.raw+json' \"$source\" > \"$script\" && node \"$script\"; } \\\u001b[0m\n\u001b[36;1m  || echo \"::warning::Could not read which job was cut off.\"\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"macos\": \"true\",\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"false\",\n      \"packages\": \"false\"\n    }\n  }\n}\n  GH_TOKEN: ***\n##[endgroup]\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}
