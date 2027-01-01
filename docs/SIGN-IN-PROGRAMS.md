@@ -87,12 +87,17 @@ made-up codes: a wrong one, and one without the part after its `#`. Codex wants 
 
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| Claude Code: a wrong code | exit 1 | not proved | not proved |
-| Claude Code: a code without its `#` part | says so and asks again | not proved | not proved |
-| Claude Code: a page opens, with a screen and `BROWSER=true` | no | not proved | not proved |
-| agy: a wrong code | exit 1 | not proved | not proved |
-| agy: a code without `#` | exit 1, as for any wrong code | not proved | not proved |
+| Claude Code: a wrong code | exit 1, [run][codes] | exit 1, [run][codes] | exit 1, [run][codes] |
+| Claude Code: a code without its `#` part | says so and asks again, [run][codes] | says so and asks again, [run][codes] | says so and asks again, [run][codes] |
+| Claude Code: a page opens, with a screen and `BROWSER=true` | no, [run][codes] | no, [run][codes] | no, [run][codes] |
+| agy: a wrong code | exit 1, [run][codes] | exit 1, [run][codes] | exit 1, [run][codes] |
+| agy: a code without `#` | exit 1, as for any wrong code, [run][codes] | exit 1, as for any wrong code, [run][codes] | exit 1, as for any wrong code, [run][codes] |
 | Good end, for both | not proved | not proved | not proved |
+
+[codes]: https://github.com/eltmon/overdeck/actions/runs/53204407718
+
+The run is of 2027-01-01, with Claude Code 2.1.358 and agy 1.6.7. On macOS and Windows Claude Code opens its page also
+without a screen, unless `BROWSER=true` is set. Overdeck sets it, so no page opens at the server.
 
 On Linux both programs also took the same codes from a real tmux, pasted as Overdeck pastes them (by hand).
 
