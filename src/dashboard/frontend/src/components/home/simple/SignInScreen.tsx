@@ -9,6 +9,7 @@ import { HOME_VIEW_FAILED } from '../../../lib/homeView';
 import type { SignIn, SignInStep } from '../../../lib/signIn';
 import { accountNameOf } from './simpleAccount';
 import { SIMPLE_BUTTON, SIMPLE_PRIMARY_BUTTON } from './simpleButtons';
+import { againLabel, offlineLine } from './signInWords';
 import { SimpleHeading } from './SimpleHeading';
 
 export interface SignInScreenProps {
@@ -26,7 +27,6 @@ interface Screen {
   button: { label: string; does: SignInStep; primary: boolean };
 }
 
-const NO_INTERNET = 'There is no internet connection right now.';
 const ONE_MOMENT = 'One moment. Overdeck is getting ready.';
 
 /** The words of each state. `again` is the one button that starts over: a page, or a new code. */
@@ -85,9 +85,9 @@ export function SignInScreen({ program, signIn, saved, another }: SignInScreenPr
   if (reading || run?.state === 'ended' || (busy && !run)) return <p role="status" className="text-muted-foreground">{ONE_MOMENT}</p>;
 
   const byCode = state?.way === 'code';
-  const again = byCode ? 'Get a new code' : 'Open the page again';
+  const again = againLabel(state?.way);
   const { title, lines, button } = screenOf(run, accountNameOf(program), saved, again);
-  const offline = run?.offline && (run.state === 'asks' ? NO_INTERNET : `${NO_INTERNET} When it is back, ${again[0]!.toLowerCase()}${again.slice(1)}.`);
+  const offline = run && offlineLine(run, again);
 
   const hint = (): ReactNode => {
     if (run?.state !== 'open' || byCode) return null;
