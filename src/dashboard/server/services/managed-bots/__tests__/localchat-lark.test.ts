@@ -251,6 +251,7 @@ async function ready(...regions: LarkRegion[]): Promise<void> {
     expect((await connect(region)).status).toBe(201);
     messengers[region].start();
     await until(() => expect(getManagedBotMessenger(refOf(region))?.health).toBe('receiving'));
+    await until(() => expect(listManagedBotMessengerPlaces(refOf(region)).map(({ id }) => id)).toContain(GROUP));
     await link(region, ADA, 'owner');
     expect((await routeTo(region, OPS)).status).toBe(201);
   }
@@ -455,6 +456,39 @@ describe('the setup', () => {
   });
 });
 
+describe('the groups', () => {
+  const groups = (names: string[], page_token?: string) => ({ path: /^\/im\/v1\/chats$/, answer: () => Response.json({ code: 0, data: { items: names.map((name) => ({ chat_id: `oc_${name}`, name })), has_more: page_token !== undefined, page_token } }) });
+  const places = (): string[] => listManagedBotMessengerPlaces(refOf('feishu')).map(({ label }) => label);
+  const asked = (): string[] => calls.map(({ path }) => path).filter((path) => path.startsWith('/im/v1/chats?'));
+  async function begin(): Promise<void> {
+    expect((await connect('feishu')).status).toBe(201);
+    messengers.feishu.start();
+    await until(() => expect(getManagedBotMessenger(refOf('feishu'))?.health).toBe('receiving'));
+  }
+
+  it('offers the groups of every page', async () => {
+    answers = [groups(['one', 'two'], 'a/b='), groups(['three'])];
+    await begin();
+    await until(() => expect(places()).toEqual(['one', 'three', 'two']));
+    expect(asked()).toEqual(['/im/v1/chats?page_size=100', '/im/v1/chats?page_size=100&page_token=a%2Fb%3D']);
+  });
+
+  it('keeps the first page when the second one fails', async () => {
+    answers = [groups(['one'], 'next'), { path: /^\/im\/v1\/chats$/, answer: () => Response.json({ code: 500, msg: 'broken' }, { status: 500 }) }];
+    await begin();
+    await until(() => expect(logs).toContain(`[feishu-bot] ${APP.feishu} groups_unread`));
+    expect(places()).toEqual(['one']);
+  });
+
+  it.each([['another next one', (n: number) => `page${n}`, 5], ['the same next one', () => 'again', 2]] as const)('comes to an end when every page names %s', async (_what, tokenOf, count) => {
+    answers = Array.from({ length: 10 }, (_all, n) => groups([`group${n}`], tokenOf(n)));
+    await begin();
+    await until(() => expect(places()).toHaveLength(count));
+    await link('feishu', ADA, 'owner');
+    expect([asked().length, places().length]).toEqual([count, count]);
+  });
+});
+
 describe('messages', () => {
   it('hears in a group only what is for the bot, and never another bot or itself', async () => {
     await ready('feishu');
@@ -475,6 +509,19 @@ describe('messages', () => {
     expect(all).toHaveLength(2);
     expect(all[0]!.chat).toBe(all[1]!.chat);
     expect(listManagedBotMessengerPlaces(refOf('feishu'))).toMatchObject([{ id: GROUP, label: 'Planning' }]);
+  });
+
+  it('goes on in the chat of an answer that stands alone', async () => {
+    await ready('feishu');
+    await arrive('feishu', message('feishu', ADA, `${at} @ops look at the logs`, { chat: GROUP, id: 'om_question' }));
+    // Ada took the question back, so the answer could not stand under it.
+    answers = [{ path: /\/reply$/, answer: () => Response.json({ code: 230011, msg: 'recalled' }, { status: 400 }) }];
+    expect(await routeRoomOf('feishu')!.send({ installationId: APP.feishu, roomKey: `${APP.feishu}|group|${GROUP}|mom_question` }, { id: 'mbrd_1', mark: 'm', title: '**Ops**', body: 'Done.' })).toBe('posted');
+    expect(posts().at(-1)!.path).toBe('/im/v1/messages?receive_id_type=chat_id');
+    await arrive('feishu', message('feishu', ADA, 'and the other one', { chat: GROUP, root: `om_sent_${counter}` }));
+    const all = turns();
+    expect(all.map(({ text }) => /look at the logs|and the other one/.exec(text)?.[0])).toEqual(['look at the logs', 'and the other one']);
+    expect(all[1]!.chat).toBe(all[0]!.chat);
   });
 
   it('gives the words that somebody on the list replied to, with the name of who wrote them', async () => {
@@ -603,6 +650,18 @@ describe('the connection', () => {
     await vi.advanceTimersByTimeAsync(90_000 + 30_000);
     expect(await over).toBe('offline');
     expect(to.isClosed).toBe(true);
+  });
+
+  it('sets no timer after a ping that could not be sent', async () => {
+    vi.useFakeTimers();
+    let beats = 0;
+    const { to, over } = open({ onBeat: () => { beats += 1; return true; } });
+    to.send = () => { throw new Error('closed already'); };
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await over).toBe('offline');
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(beats).toBe(1);
   });
 
   it('ends when another process receives', async () => {

@@ -9,7 +9,8 @@
  * asks for: the same message can come with another event.
  *
  * What is one thread, and so one chat with a bot: a direct chat as a whole, and everywhere else a message with everything that is
- * said under it (`m<first message>`), whether as a reply, in a thread or in a topic.
+ * said under it (`m<first message>`), whether as a reply, in a thread or in a topic. An answer of the bot that stands alone, because
+ * the message it answers was taken back, belongs to the thread of that message.
  */
 import { WebSocket } from 'ws';
 
@@ -43,6 +44,8 @@ import { currentManagedBotRoutes } from './routes-port.js';
 /** The service brings an event five times at most. */
 const TRIES_MAX = 5;
 const NAMES_MAX = 1_000;
+/** Of 100 groups each. The list of places keeps 500. */
+const GROUP_PAGES_MAX = 5;
 
 export interface LarkLocalchatDeps {
   readonly api: LarkApi;
@@ -120,13 +123,14 @@ export function larkManagedBotLocalchat(region: LarkRegion, given: Partial<LarkL
   /** The thread, and the words that the message replies to when the bot cannot have them in its chat. */
   async function located(messenger: ManagedBotMessengerRecord, { message, messageId, root, topic, repliesTo }: LarkMessage): Promise<MessengerMessage> {
     const { place, isDirect } = message;
-    const known = topic === null ? null : managedBotMessengerRootOf(messenger, place, topic);
-    const thread = isDirect && topic === null ? '' : known ?? `m${root ?? messageId}`;
+    const rootOf = (id: string | null): string | null => (id === null ? null : managedBotMessengerRootOf(messenger, place, id));
+    const known = rootOf(topic);
+    const thread = isDirect && topic === null ? '' : known ?? rootOf(root) ?? rootOf(repliesTo) ?? `m${root ?? messageId}`;
     if (topic !== null) setManagedBotMessengerRoot(messenger, place, topic, thread, now());
     const person = { id: message.person.id, label: await nameOf(messenger, message.person.id) };
     const read = { ...message, person, thread, placeLabel: await placeLabelOf(messenger, message) };
     // In a thread every message hangs on the first one, which is no quotation.
-    if (repliesTo === null || managedBotMessengerRootOf(messenger, place, repliesTo) !== null || (known !== null && repliesTo === root)) return read;
+    if (repliesTo === null || rootOf(repliesTo) !== null || (known !== null && repliesTo === root)) return read;
     try {
       const { text, writer } = await withToken(messenger, (token) => api.quoted(token, repliesTo));
       return writer === null ? read : { ...read, quote: chatQuote(text, await nameOf(messenger, writer)) };
@@ -199,9 +203,15 @@ export function larkManagedBotLocalchat(region: LarkRegion, given: Partial<LarkL
       done(eventId, isStale);
     }
 
-    /** For the setup, which offers them as places. */
+    /** For the setup, which offers them as places. Each page is kept before the next one is asked for. */
     async function noteGroups(): Promise<void> {
-      for (const { id, label: name } of await api.groups(token)) noteManagedBotMessengerPlace(messenger, id, name, now());
+      let after: string | null = null;
+      for (let page = 0; page < GROUP_PAGES_MAX; page++) {
+        const { groups, next }: Awaited<ReturnType<LarkApi['groups']>> = await api.groups(token, after);
+        for (const { id, label: name } of groups) noteManagedBotMessengerPlace(messenger, id, name, now());
+        if (next === null || next === after) return;
+        after = next;
+      }
     }
 
     await larkConnection({
