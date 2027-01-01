@@ -1,0 +1,864 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T23:56:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8484: Chats: no more automatic texts such as \"Your message went on automatically. Overdeck works on it now.\"",
+    "updated": "2027-01-01T23:56:56.999Z"
+  },
+  "plan": {
+    "id": "pan-8484",
+    "title": "Chats: no more automatic texts such as \"Your message went on automatically. Overdeck works on it now.\"",
+    "status": "proposed",
+    "uid": "e30e3f5d-2881-4667-8e74-7d936da5a3ef",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T23:56:33Z",
+    "updated": "2027-01-01T23:56:56.999Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8484",
+        "label": "PAN-8484",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "chat",
+      "approval",
+      "integrations"
+    ],
+    "narratives": {
+      "Problem": "Overdeck writes a text into the chat for each step of a message, also when everything goes its normal way.",
+      "Proposal": "The gate and the senders stay silent in the normal course, and the line that a message waits is deleted when the message goes on, where the service allows it.",
+      "NonGoals": "- No reactions (emoji) on messages, and no new rights or scopes at a service: that is the second ticket.\n- No setting, flag or environment variable that brings the texts back.\n- No change of the texts in shared sessions, on /team or in Overdeck's own pages.\n- No change of answers, files, questions, permission cards, pull request notices and replies to stop or help.\n- The waits line is not removed when a message is declined, expires or starts nothing; it stays as today, beside the text that says why.\n- The line that an answer waits for the owner is not removed after the answer is sent.\n- No longer wait of the relays than 30 minutes.\n- Lines that stand in chats from before the update are not cleaned up, except when their message goes on.\n- No deploy of the Connect Worker by the work agent."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Texts that only say that work began or that a message was passed on go too, not only the ones that the issue quotes",
+        "rationale": "PRD D-4: the issue asks that such a message posts nothing but the answer."
+      },
+      {
+        "summary": "The line that the conversation waits for its operator stays, and is deleted when work goes on",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "The 30-minute text stays with new words; the relay does not wait longer",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "Linear's thoughts of the normal course become ephemeral and are not dropped",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "The line stays in Linear, Messages and Rally",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "One try to delete; a refused delete posts nothing",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "The status comment in GitHub and Jira stays, without notes of the normal course",
+        "rationale": "PRD D-10."
+      },
+      {
+        "summary": "The countdown leaves an earlier waits line alone until the message goes on",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The Google Chat line that names the guessed agent of a direct message stays",
+        "rationale": "PRD D-11."
+      },
+      {
+        "summary": "The waits comment of a bot on GitHub is deleted, because GitHub lets an app delete its own comment",
+        "rationale": "PRD FR-2 and WI-4."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One rule for eleven services that must hold everywhere at once, or the texts differ by service. About half of the files are the existing tests of these senders, and each service item is small.",
+      "expectedBehaviors": [
+        {
+          "id": "normal-way-is-silent",
+          "expected": "A message that goes its normal way gets no text except its answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No automatic text while everything goes its normal way: not for a countdown, not when a message went on, not when it was approved, not for \"still working\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "silent-course",
+            "criterion": "silent-course.ac1"
+          }
+        },
+        {
+          "id": "every-service",
+          "expected": "This holds in each service that Overdeck writes to",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "in every service that Overdeck writes to (Slack, Google Chat, Telegram, Discord, Feishu, Lark, Messages, Linear, GitHub, Jira, Rally)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "messengers",
+            "criterion": "messengers.ac1"
+          }
+        },
+        {
+          "id": "needed-texts-stay",
+          "expected": "A text still comes when a person has to know or do something",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the message waits for an approval and no countdown runs, it was declined, it could not be delivered, the work failed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-works-on-it",
+            "criterion": "no-works-on-it.ac2"
+          }
+        },
+        {
+          "id": "waits-line-removed",
+          "expected": "The line waits for approval disappears when the message goes on",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When a message that waited goes on, its \"waits for approval\" line is removed where the service lets Overdeck delete its own message."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "silent-course",
+            "criterion": "silent-course.ac2"
+          }
+        },
+        {
+          "id": "waits-line-else-stays",
+          "expected": "Where it cannot be removed, it stays and no second line comes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Else the line stays as it is, without a new one."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "messengers",
+            "criterion": "messengers.ac3"
+          }
+        },
+        {
+          "id": "real-content-unchanged",
+          "expected": "Answers, files and questions are as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Real answers, files and questions are unchanged."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-works-on-it",
+            "criterion": "no-works-on-it.ac2"
+          }
+        },
+        {
+          "id": "texts-listed",
+          "expected": "The pull request lists each automatic text",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "list them in the pull request with \"stays\" or \"gone\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac5"
+          }
+        },
+        {
+          "id": "docs-match",
+          "expected": "The pages no longer quote the texts that are gone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs: `configuration/to-approve.mdx`, `google-chat.mdx`, `slack.mdx` and the others that quote these texts."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "chat status line",
+          "owner": "silent-course",
+          "check": "A message waits, is approved and is answered: the line is posted once and removed once, and with a refused delete nothing else is posted"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8484-chats-no-more-automatic-texts-such-as-your-message-went-on-automatically-overdeck-works-on-it-now.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "silent-course",
+        "title": "The gate and the connected places say nothing in the normal course; Slack removes its line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:56:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8484",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/approval-countdown.ts",
+            "src/dashboard/server/services/chat-status-line.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/approval-countdown.test.ts",
+            "src/dashboard/server/services/__tests__/chat-status-line.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/approval-countdown.test.ts src/dashboard/server/services/__tests__/chat-status-line.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "google-chat-delete",
+            "messengers",
+            "trackers"
+          ],
+          "owns": [
+            "the removable status line and the silence of the gate"
+          ],
+          "interfaces": [
+            {
+              "name": "chat status line",
+              "expects": "ChatStatusLines.show posts one line for a question and keeps its ref; clear removes it once, never posts and never throws for a refused delete; a door does nothing for countsDown"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8484.md: make the gate silent for countsDown and approved in chat services, turn the status line into one that can be removed, and use it in Slack and in the runner of connected places."
+        },
+        "items": [
+          {
+            "id": "silent-course.ac1",
+            "title": "Given a Slack message of a person with a countdown, when the countdown ends and the message goes on, then the fake Slack API receives no post but the answer, also when the message has files that load first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-course.ac2",
+            "title": "Given a Slack message that said it waits, when the owner approves it, then the fake Slack API receives one chat.delete for that line and after it only the answer; when Slack refuses the delete, the line stays and no other text is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-course.ac3",
+            "title": "Given a door without a status method, when a message waits, counts down and goes on, then the door receives the waits text only, the shared session door still receives countsDown and approved, and /team still shows both states from its records",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-course.ac4",
+            "title": "Given a connected place, when the conversation works for 30 minutes, then nothing is posted; when it waits for its operator, the operator line is posted, and it is deleted when the conversation goes on, before the answer is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-course.ac5",
+            "title": "Given a status line file from before with the words countsDown, approved or stillWorking, when the same question is shown again, then the records are read and no second line is posted for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-chat-delete",
+        "title": "Google Chat removes its line through the Connect Worker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:56:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "services/connect/src/integrations/google-chat-call.ts",
+            "services/connect/src/integrations/google-chat-rest.ts",
+            "services/connect/src/integrations/google-chat-install.ts",
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/frontend/tests/pan-7880-chat-ties.spec.ts",
+            "tests/unit/services/connect/google-chat-call.test.ts",
+            "tests/unit/services/connect/google-chat-rest.test.ts",
+            "tests/unit/services/connect/integration-google-chat-calls.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-relay.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/google-chat-call.test.ts tests/unit/services/connect/google-chat-rest.test.ts tests/unit/services/connect/integration-google-chat-calls.test.ts src/dashboard/server/services/__tests__/google-chat-api.test.ts src/dashboard/server/services/__tests__/google-chat-relay.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ],
+          "excludes": [
+            "the removable status line and the silence of the gate"
+          ],
+          "interfaces": [
+            {
+              "name": "chat status line",
+              "expects": "ChatStatusLines.show posts one line for a question and keeps its ref; clear removes it once, never posts and never throws for a refused delete; a door does nothing for countsDown"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8484.md: add the delete call to the contract, the Worker and the machine, and use it for the status line. src/dashboard/frontend/tests/pan-7880-chat-ties.spec.ts has a fake with updateText; rename it there."
+        },
+        "items": [
+          {
+            "id": "google-chat-delete.ac1",
+            "title": "Given a Google Chat message that said it waits, when the owner approves it, then the machine sends one delete call with the post id of that line, and the fake API receives no other post but the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-delete.ac2",
+            "title": "Given a Google Chat message of a person with a countdown, when it goes on by itself, then the fake API receives no post but the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-delete.ac3",
+            "title": "Given a delete call with a valid space and post id, when the Worker receives it, then it sends DELETE to the message name that update uses and answers op delete; it rejects a call with a malformed space or post id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat-delete.ac4",
+            "title": "Given a Worker that does not know the call, when a message goes on, then the line stays, nothing else is posted and the answer still arrives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "messengers",
+        "title": "Telegram, Discord, Feishu, Lark and Messages are silent in the normal course",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:56:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/managed-bots/messengers-door.ts",
+            "src/dashboard/server/services/managed-bots/messengers-telegram-api.ts",
+            "src/dashboard/server/services/managed-bots/messengers-telegram.ts",
+            "src/dashboard/server/services/managed-bots/messengers-discord-api.ts",
+            "src/dashboard/server/services/managed-bots/messengers-discord.ts",
+            "src/dashboard/server/services/managed-bots/localchat-lark-api.ts",
+            "src/dashboard/server/services/managed-bots/localchat-lark.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts"
+          ],
+          "expected_outputs": [
+            "the five named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ],
+          "excludes": [
+            "the removable status line and the silence of the gate"
+          ],
+          "interfaces": [
+            {
+              "name": "chat status line",
+              "expects": "ChatStatusLines.show posts one line for a question and keeps its ref; clear removes it once, never posts and never throws for a refused delete; a door does nothing for countsDown"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8484.md: give the messenger door a status method, let the adapters delete a message, and drop the line that a bot works."
+        },
+        "items": [
+          {
+            "id": "messengers.ac1",
+            "title": "Given each of Telegram, Discord, Feishu, Lark and Messages with a fake service, when a message of a person with a countdown goes on by itself, then the service receives no post but the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messengers.ac2",
+            "title": "Given Telegram, Discord, Feishu and Lark, when a message that said it waits is approved, then the service receives one delete request with the id of that line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messengers.ac3",
+            "title": "Given Messages, or a service that refuses the delete because the line is too old, when the message goes on, then the line stays, no other text is posted and the answer still arrives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messengers.ac4",
+            "title": "Given a message that came through a connection that was ended, when it would be cleared, then the service receives no delete request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trackers",
+        "title": "GitHub, Jira and Rally are silent in the normal course",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:56:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/managed-bots/routes-rooms.ts",
+            "src/dashboard/server/services/managed-bots/routes-tracker.ts",
+            "src/lib/github-issue-comments.ts",
+            "src/dashboard/server/services/delegation-agents.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/jira-comments.ts",
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts",
+            "src/dashboard/server/services/__tests__/factory-github-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira-door.test.ts",
+            "src/dashboard/server/services/__tests__/github-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/jira-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally-door.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts src/dashboard/server/services/__tests__/factory-github-door.test.ts src/dashboard/server/services/__tests__/factory-jira-door.test.ts src/dashboard/server/services/__tests__/github-mirror-service.test.ts src/dashboard/server/services/__tests__/jira-mirror-service.test.ts src/dashboard/server/services/__tests__/factory-rally.test.ts src/dashboard/server/services/__tests__/factory-rally-door.test.ts"
+          ],
+          "expected_outputs": [
+            "the seven named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ],
+          "excludes": [
+            "the removable status line and the silence of the gate"
+          ],
+          "interfaces": [
+            {
+              "name": "chat status line",
+              "expects": "ChatStatusLines.show posts one line for a question and keeps its ref; clear removes it once, never posts and never throws for a refused delete; a door does nothing for countsDown"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8484.md: remove the waits comment of bots on GitHub, leave normal notes out of the status comments, and drop the Rally replies that work began."
+        },
+        "items": [
+          {
+            "id": "trackers.ac1",
+            "title": "Given a GitHub comment for a named bot that said it waits, when the owner approves it, then the fake GitHub API receives one delete of that comment, and after it only the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trackers.ac2",
+            "title": "Given a GitHub or Jira request that waits, when it goes on, then the status comment shows neither the waits line nor a line that it was approved or went on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trackers.ac3",
+            "title": "Given a run whose last request has the note starting, resuming, already_running, message_sent or answer_sent, when the status comment renders, then it has no Last request line; with any other note it shows that line as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trackers.ac4",
+            "title": "Given a Rally post that starts, resumes or joins an issue, when the start is accepted, then no reply is posted; a refused or failed start still posts its reply",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-works-on-it",
+        "title": "Slack and Google Chat do not say that work began",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:56:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/delegation-conversations.test.ts",
+            "src/dashboard/server/services/__tests__/slack-thread-relay.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-relay.test.ts",
+            "src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/delegation-conversations.test.ts src/dashboard/server/services/__tests__/slack-thread-relay.test.ts src/dashboard/server/services/__tests__/google-chat-relay.test.ts src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts"
+          ],
+          "expected_outputs": [
+            "the six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8484.md: delete the texts that work began or that the agent runs already, and word the 30-minute text as the notice that no answer comes there."
+        },
+        "items": [
+          {
+            "id": "no-works-on-it.ac1",
+            "title": "Given the owner asks in Slack or Google Chat, when the message starts an issue, opens a conversation, reaches a running agent or reaches a named bot, then nothing is posted until the answer or the pull request; only a direct message whose agent Overdeck guessed gets toAgent, once for a run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-works-on-it.ac2",
+            "title": "Given a start that fails, a message that is saved or not delivered, or a file that is left out, when that happens, then the thread receives the same text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-works-on-it.ac3",
+            "title": "Given a conversation that works for more than 30 minutes, when the relay stops waiting, then it posts that the answer does not come here and where to find it, and no text says that it is still working",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear",
+        "title": "Linear keeps no text of the normal course",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:56:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/factory-linearUpdates.ts",
+            "src/dashboard/server/services/managed-bots/routes-port.ts",
+            "src/dashboard/server/services/managed-bots/routes-tracker.ts",
+            "services/connect/src/integrations/install.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts",
+            "src/dashboard/server/services/__tests__/linear-approval.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts",
+            "tests/unit/services/connect/integration-install.test.ts",
+            "tests/integration/services/connect/miniflare-linear.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/factory-linearReply.test.ts src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts src/dashboard/server/services/__tests__/linear-approval.test.ts src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts tests/unit/services/connect/integration-install.test.ts"
+          ],
+          "expected_outputs": [
+            "the six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8484.md: send the thoughts of the normal course as ephemeral ones, on the machine and in the Connect Worker."
+        },
+        "items": [
+          {
+            "id": "linear.ac1",
+            "title": "Given a Linear message of a person with a countdown, when it goes on by itself, then the fake Linear API receives no lasting activity but the answer: each thought before it has ephemeral true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear.ac2",
+            "title": "Given a Linear message that waits for the owner, when it arrives, then the waits thought is posted without ephemeral, and when it is approved no text about the approval is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear.ac3",
+            "title": "Given a bot that could not be asked, a question answered in parts or a reply to an old question, when the thought is posted, then it has no ephemeral mark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear.ac4",
+            "title": "Given a created event that the machine received, when the Worker posts its first activity, then that thought has ephemeral true; the text for an offline machine has none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The pages describe what a thread shows now",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:56:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/to-approve.mdx",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/issue-trackers.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/managed-bots/messengers.md",
+            "changelog.d/pan-8484.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8484.md: update the user pages, the developer pages with the rollout of the Worker, and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the five configuration pages, when a person searches them for \"went on automatically\", \"approved your message\", \"works on it now\" or \"Still working on it\", then no page shows such a text as one that a chat or tracker gets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the section \"What the writer reads\" of to-approve.mdx, when a person reads it, then it shows for each service whether the waits line is removed or stays when the message goes on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/CONNECT-SERVICE.md, when somebody deploys the Worker, then a rollout section names the order, the live check in Google Chat and the way back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given changelog.d/pan-8484.md, when the release folds it, then it shows one Improved entry that names the texts that are gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "Given the table of automatic texts in the PRD, when a reviewer compares it with the senders, then it shows each text that exists in the code with stays or gone, also texts that came with a merge of main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "silent-course",
+        "to": "google-chat-delete",
+        "type": "blocks"
+      },
+      {
+        "from": "silent-course",
+        "to": "messengers",
+        "type": "blocks"
+      },
+      {
+        "from": "silent-course",
+        "to": "trackers",
+        "type": "blocks"
+      },
+      {
+        "from": "silent-course",
+        "to": "no-works-on-it",
+        "type": "blocks"
+      },
+      {
+        "from": "google-chat-delete",
+        "to": "no-works-on-it",
+        "type": "blocks"
+      },
+      {
+        "from": "messengers",
+        "to": "no-works-on-it",
+        "type": "blocks"
+      },
+      {
+        "from": "trackers",
+        "to": "linear",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
