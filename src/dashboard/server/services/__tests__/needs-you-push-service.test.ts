@@ -575,6 +575,7 @@ describe('the notification of "To approve" (PAN-7881)', () => {
     stopNeedsYouPushService();
     preview.on = false;
     vi.useRealTimers();
+    await history.flush(); // a write that is still queued makes the folder again while it is removed
     await rm(dir, { recursive: true, force: true });
   });
 

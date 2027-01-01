@@ -1,6 +1,6 @@
 /** PAN-8187 WI-3: the operator's view of requests and steps, against a small in-memory `/api/managed-bots/authority`. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ManagedBotAuthorityOverview, ManagedBotGrant, ManagedBotReceipt, ManagedBotWaitingEffect } from '@overdeck/contracts';
 
@@ -118,6 +118,37 @@ describe('review.ac2', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve once: pull-request.merge for Docs' }));
     expect(await screen.findByText('You approved pull-request.merge. It is done.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Approve once/ })).toBeNull();
+  });
+
+  it('says what became of a step that was decided on another device', async () => {
+    show();
+    const approve = await screen.findByRole('button', { name: 'Approve once: pull-request.merge for Docs' });
+    state = { ...state, waiting: [], receipts: [receipt({ kind: 'effect', outcome: 'done', botId: 'mb_docs', effectId: 'mbe_1', action: 'pull-request.merge' })] };
+    intercept = json({ error: 'closed', code: 'closed', effect: { id: 'mbe_1', status: 'done', code: null } }, 409);
+    fireEvent.click(approve);
+    expect((await screen.findByRole('alert')).textContent).toBe('pull-request.merge was decided before, here or on another device. Your decision changed nothing. It is done.');
+    expect(screen.queryByTestId('managed-bot-step')).toBeNull();
+    expect(writes).toHaveLength(1);
+  });
+
+  it('sends no decision without a network, and none afterwards', async () => {
+    show();
+    const approve = await screen.findByRole('button', { name: 'Approve once: pull-request.merge for Docs' });
+    vi.stubGlobal('navigator', { ...window.navigator, onLine: false });
+    fireEvent.click(approve);
+    expect((await screen.findByRole('alert')).textContent).toBe('Overdeck does not answer now, so nothing was decided. Nothing is sent later: decide again when it is back.');
+    vi.unstubAllGlobals();
+    vi.stubGlobal('fetch', vi.fn(server));
+    act(() => { window.dispatchEvent(new Event('online')); });
+    expect(writes).toEqual([]);
+  });
+
+  it('says whether the step still waits when no answer came', async () => {
+    show();
+    const approve = await screen.findByRole('button', { name: 'Approve once: pull-request.merge for Docs' });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => { if (init?.method === 'POST') throw new TypeError('Failed to fetch'); return server(input, init); }));
+    fireEvent.click(approve);
+    expect((await screen.findByRole('alert')).textContent).toBe('No answer came, and pull-request.merge still waits. Decide again.');
   });
 
   it('shows the record again after a restart, without a way to use it', async () => {

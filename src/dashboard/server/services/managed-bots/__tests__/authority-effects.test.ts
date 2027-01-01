@@ -339,7 +339,7 @@ describe('review.ac1', () => {
     })]);
     expect((await admission.overview(ADA)).status).toBe(403);
     // Needs you names the bot and nothing of the step.
-    expect(managedBotNeedsYouRows(now)).toEqual([expect.objectContaining({ message: 'Ops asks to do one step. Approve or deny on the Bots page.', link: '/bots', needsYou: true })]);
+    expect(managedBotNeedsYouRows(now)).toEqual([expect.objectContaining({ message: 'Ops asks to do one step. Approve or deny on the Bots page.', link: `/bots?view=approvals&step=${effect.id}`, needsYou: true })]);
 
     const before = receipts().length;
     expect(await decide(effect, 'deny')).toMatchObject({ status: 200, body: { effect: { status: 'denied' } } });

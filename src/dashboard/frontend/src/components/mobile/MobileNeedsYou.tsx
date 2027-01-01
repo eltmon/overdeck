@@ -25,6 +25,7 @@ import { useDecisionsFreshness, usePendingInputSubjects, type Decision } from '.
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
 import { navigateMobilePath } from './mobileNavigation';
 import { HandedManagedBotItems } from '../bots/items-board';
+import { phoneBotsPath } from '../bots/managedBotChatsApi';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { FlywheelRequest } from '../needsYou/FlywheelRequest';
@@ -120,8 +121,12 @@ function decisionsOf(item: NeedsYouItem, titles: IssueTitles): Decision[] {
 /** The row of the items a managed bot handed to the operator (PAN-8190); the id of the bot follows (`services/needs-you-feed.ts`). */
 const HANDED_ITEMS = 'entry:managed-bot-items:';
 
-/** A Flywheel request, which is answered here (PAN-7710), and the items of a bot; an issue that needs a person or a condition of the machine, which is acted on at the desktop. */
+/** PAN-8200: the page of the bots on the phone, for a row that links to one. A step is decided there, with all that it covers on the screen. */
+const botsPathOf = ({ entry }: NeedsYouItem): string | null => (entry?.link && /^\/bots(\?|$)/.test(entry.link) ? phoneBotsPath(entry.link) : null);
+
+/** A Flywheel request, which is answered here (PAN-7710), and the items and steps of a bot; an issue that needs a person or a condition of the machine, which is acted on at the desktop. */
 function TextRow({ item, now }: { item: NeedsYouItem; now: Date }) {
+  const botsPath = isOnOtherMachine(item) ? null : botsPathOf(item);
   const handedBotId = item.key.startsWith(HANDED_ITEMS) && !isOnOtherMachine(item) ? item.key.slice(HANDED_ITEMS.length) : null;
   return (
     <div className="px-4 py-3">
@@ -134,7 +139,9 @@ function TextRow({ item, now }: { item: NeedsYouItem; now: Date }) {
         ? <div className="mt-1"><FlywheelRequest row={item.flywheel} /></div>
         : handedBotId !== null
           ? <HandedManagedBotItems botId={handedBotId} />
-          : <p className="mt-1 text-xs text-muted-foreground">Act on it from the desktop dashboard.</p>}
+          : botsPath !== null
+            ? <button type="button" aria-label={`Look and decide: ${item.title}`} onClick={() => navigateMobilePath(botsPath)} className="mt-2 min-h-touch rounded-sm border border-border px-4 text-sm font-medium text-foreground active:bg-muted">Look and decide</button>
+            : <p className="mt-1 text-xs text-muted-foreground">Act on it from the desktop dashboard.</p>}
     </div>
   );
 }

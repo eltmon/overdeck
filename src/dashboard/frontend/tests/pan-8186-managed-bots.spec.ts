@@ -73,7 +73,7 @@ for (const { name, width } of [{ name: 'Desktop bot', width: 1280 }, { name: 'Ph
     await expect(page.getByText(`${name} is restored. It is still paused.`)).toBeVisible();
 
     await context.setOffline(true);
-    await expect(page.getByText(/This list may be old/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('managed-bots').getByText(/This list may be old/)).toBeVisible({ timeout: 20_000 });
     await expect(row).toBeVisible();
     await shot('offline');
     await context.close();

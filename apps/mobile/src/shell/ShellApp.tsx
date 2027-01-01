@@ -33,6 +33,7 @@ import { createPrefsSync, type PrefsSync, putPrefsOver } from './notificationPre
 import { installNotificationTap } from './notificationTap';
 import { PairScreen } from './PairScreen';
 import { pairMachine } from './pairing';
+import { keepBotDraftsOf } from '../../../../src/dashboard/frontend/src/components/bots/surfaces-drafts';
 import { followMachine, forgetMatchedTheme, keepMatchedThemes, machineKey, readMatchedTheme, reloadPhoneTheme, usePhoneTheme } from './phoneTheme';
 import { shellPlatform } from './platform';
 import { createRelayMeter } from './relayMeter';
@@ -410,6 +411,9 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
   }, [themeMachine, matchComputer, live]);
   useLayoutEffect(() => {
     if (booted) keepMatchedThemes(accountId === null ? [] : paired.map((m) => machineKey(accountId, m.environmentId)));
+  }, [booted, accountId, paired]);
+  useLayoutEffect(() => {
+    if (booted) keepBotDraftsOf(accountId === null ? [] : paired.map((m) => m.environmentId));
   }, [booted, accountId, paired]);
   const removed = dialError?.kind === 'removed';
   useEffect(() => {

@@ -34,6 +34,7 @@ writeFileSync(join(TEST_HOME, 'projects.yaml'), [
 ].join('\n'));
 
 const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
+const { MACHINE_HABITS, saveManagedBotHabits } = await import('../../../../../lib/overdeck/managed-bot-habit-records.js');
 const { getManagedBot, insertManagedBot, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { listManagedBotChatMessages, listManagedBotChats } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
@@ -121,6 +122,15 @@ afterAll(() => {
   closeOverdeckDatabase();
   vi.unstubAllEnvs();
   rmSync(TEST_HOME, { recursive: true, force: true });
+});
+
+it('takes the habits of the bot for what a request leaves out, and the request before them', async () => {
+  saveManagedBotHabits(MACHINE_HABITS, 0, { steering: null, tracking: false, delegation: false }, { id: op(), fingerprint: 'machine' }, now);
+  saveManagedBotHabits(OPS, 0, { steering: null, tracking: true, delegation: null }, { id: op(), fingerprint: 'ops' }, now);
+  const quiet = (await send(OWNER, PAN_12)).json['work'];
+  expect(quiet).toMatchObject({ workers: false, track: true });
+  expect(textIn(quiet.chatId)).not.toContain('start_bot_workers');
+  expect((await send(OWNER, PAN_12, { workers: true, track: false })).json['work']).toMatchObject({ workers: true, track: false });
 });
 
 describe('what an address names', () => {
