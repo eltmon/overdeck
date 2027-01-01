@@ -46,7 +46,7 @@ function storageOf(db: DatabaseSync): DurableObjectStorage {
       throw err;
     }
   };
-  return { sql, transactionSync } as unknown as DurableObjectStorage;
+  return { sql, transactionSync, setAlarm: async () => {} } as unknown as DurableObjectStorage;
 }
 
 function setup() {
@@ -412,7 +412,7 @@ describe('JiraInstallHost tokens (PAN-6924 WI-3, D-4)', () => {
 });
 
 describe('installHostFor with Jira (PAN-6924 WI-1)', () => {
-  it('creates the Jira host only for a jira header; no header stays on Linear', () => {
+  it('creates the Jira host only for jira; no provider stays on Linear', () => {
     const t = setup();
     const db = new DatabaseSync(':memory:');
     const ctx = { storage: storageOf(db), waitUntil: () => {} } as unknown as DurableObjectState;
@@ -420,10 +420,9 @@ describe('installHostFor with Jira (PAN-6924 WI-1)', () => {
     const slack = (): never => { throw new Error('the Slack host was created'); };
     const jira = () => new JiraInstallHost(ctx, {} as Env, t.deps);
     const tables = () => JSON.stringify(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all());
-    const request = (headers: Record<string, string>) => new Request('https://install/status', { method: 'POST', headers });
-    expect(installHostFor(request({}), linear, slack, jira)).toBe(linear);
+    expect(installHostFor(null, linear, slack, jira)).toBe(linear);
     expect(tables()).not.toContain('jira_meta');
-    expect(installHostFor(request({ [HDR_PROVIDER]: 'jira' }), linear, slack, jira)).toBeInstanceOf(JiraInstallHost);
+    expect(installHostFor('jira', linear, slack, jira)).toBeInstanceOf(JiraInstallHost);
     expect(tables()).toContain('jira_meta');
   });
 });

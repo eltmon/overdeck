@@ -219,4 +219,12 @@ describe('updateTranscriptIndex', () => {
     expect(await updateTranscriptIndex(file, { db: db() })).toEqual({ transcript: null, complete: true });
     expect(outline()).toEqual([]);
   });
+
+  it('writes nothing for a session whose post was deleted', async () => {
+    await writeFile(file, user(0, 'one') + answer(1));
+    db().prepare("INSERT INTO conversations (id, name, cwd, created_at, content_deleted_at) VALUES ('c1', 'mbot-1', '/work', 1, 2)").run();
+    db().prepare("INSERT INTO conversation_files (conversation_id, harness, locator, created_at) VALUES ('c1', 'claude-code', 'session', 1)").run();
+    expect(await updateTranscriptIndex(file, { db: db() })).toEqual({ transcript: null, complete: true });
+    expect([outline(), facts(), db().prepare('SELECT COUNT(*) AS n FROM transcript_index').get()]).toEqual([[], [], { n: 0 }]);
+  });
 });

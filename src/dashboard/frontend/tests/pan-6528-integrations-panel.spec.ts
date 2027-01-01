@@ -134,6 +134,7 @@ const FIXTURES: Record<string, Fixture> = {
           workspaceName: 'Beta Labs',
           environmentId: 'env-laptop',
           status: 'reconnect',
+          deletesAt: Date.UTC(2027, 0, 31, 12),
           allowlist: [],
           target: { thisMachine: false, label: 'laptop' },
         }),
@@ -141,7 +142,7 @@ const FIXTURES: Record<string, Fixture> = {
       requests: [0, 1, 2, 3, 4].map((index) => request(index)),
       delegation: { linear: true },
     }),
-    expected: ['Acme Product Engineering', 'Needs reconnect', 'Events go to laptop', '3 of 200 people besides the installer', 'Delegation is on on this machine.'],
+    expected: ['Acme Product Engineering', 'Needs reconnect', 'Events go to laptop', 'Reconnect by Jan 31, 2027. After that, overdeck.ai deletes this installation and its allowlist.', '3 of 200 people besides the installer', 'Delegation is on on this machine.'],
     state: 'ready',
   },
 };

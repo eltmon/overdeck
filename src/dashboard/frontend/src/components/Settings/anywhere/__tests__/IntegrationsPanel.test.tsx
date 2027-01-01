@@ -38,6 +38,8 @@ const BROKEN: IntegrationInstallRow = {
   workspaceName: 'Beta',
   environmentId: 'env-laptop',
   status: 'reconnect',
+  // 30 days after a refusal on Jan 2, 2027 at noon UTC: what the Linear host answers in install-unrenewed.test.ts.
+  deletesAt: Date.UTC(2027, 1, 1, 12),
   allowlist: [],
   target: { thisMachine: false, label: 'laptop' },
 };
@@ -157,6 +159,7 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
       workspaceId: 'ab'.repeat(32),
       workspaceName: 'https://acme.atlassian.net',
       status: 'reconnect',
+      deletesAt: Date.UTC(2027, 0, 31, 12),
       installer: { id: 'hash', name: 'Jira user' },
       allowlist: [],
       jira: { site: 'https://acme.atlassian.net', cloudId: 'cloud-1' },
@@ -168,6 +171,7 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     const row = within(installRow(jira.workspaceId));
     expect(row.getByText(/Jira sign-in on laptop/)).toBeInTheDocument();
     expect(row.getByText('Needs reconnect')).toBeInTheDocument();
+    expect(row.getByText('Reconnect in Tracker Keys by Jan 31, 2027. After that, overdeck.ai deletes this sign-in.')).toBeInTheDocument();
     expect(row.getAllByRole('button').map((button) => button.textContent)).toEqual(['Manage in Tracker Keys']);
     expect(row.queryByText(/allow/i)).not.toBeInTheDocument();
 
@@ -269,7 +273,17 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     const beta = installRow('ws-beta');
     expect(within(beta).getByText('Needs reconnect')).toBeInTheDocument();
     expect(beta).toHaveTextContent('Events go to laptop');
+    expect(within(beta).getByText('Reconnect by Feb 1, 2027. After that, overdeck.ai deletes this installation and its allowlist.')).toBeInTheDocument();
+    expect(acme).not.toHaveTextContent('overdeck.ai deletes');
     expect(screen.getByTestId('integrations-delegation')).toHaveTextContent('Delegation is off on this machine. Set integrations.linear.delegation: true');
+  });
+
+  it('names no day when the directory is older than PAN-7697', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, response({ installs: [{ ...BROKEN, deletesAt: undefined }] }))));
+    renderPanel();
+    await screen.findByText('Beta');
+    expect(within(installRow('ws-beta')).getByText('Needs reconnect')).toBeInTheDocument();
+    expect(installRow('ws-beta')).not.toHaveTextContent(/Reconnect by|overdeck\.ai deletes/);
   });
 
   it('shows an allowlisted user name in place of the actor id, with the subject link', async () => {

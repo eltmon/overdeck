@@ -55,6 +55,12 @@ export async function forgetManagedBotChatFile(id: string): Promise<void> {
   if (file && dropManagedBotChatFile(id)) await rm(pathOf(file.chatId, id), { force: true });
 }
 
+/** Takes files of a chat or a room off the disk, for a deletion (`rooms-delete.ts`): these, or the whole folder. Their rows are for the caller. */
+export async function eraseManagedBotChatFiles(chatId: string, ids?: readonly string[]): Promise<void> {
+  if (ids === undefined) await rm(join(getOverdeckHome(), 'managed-bot-files', chatId), { recursive: true, force: true });
+  else await Promise.all(ids.map((id) => rm(pathOf(chatId, id), { force: true })));
+}
+
 export async function readManagedBotChatFile(id: string): Promise<{ name: string; type: string; bytes: Buffer } | null> {
   const file = getManagedBotChatFile(id);
   const bytes = file && await readFile(pathOf(file.chatId, file.id)).catch(() => null);

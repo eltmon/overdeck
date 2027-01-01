@@ -4,7 +4,10 @@
  *
  * Only a person's click opens a page. "Continue with …" is such a click, and it counts for 10 minutes in the
  * memory of this tab: the page opens once the sign-in shows, but never after a reload or in a second tab.
+ *
+ * For the way `paste` the person brings a code from the page (PAN-8447). `sendCode` hands it over and keeps nothing.
  */
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SIGN_IN_PROGRAM_OF, type SignInAction, type SignInProgram, type SignInState, type SignInWindowState, type StartAccount } from '@overdeck/contracts';
 import { accountNameOf } from '../components/home/simple/simpleAccount';
@@ -49,18 +52,29 @@ async function readSignIn(target: SignInTarget): Promise<SignInState> {
 /** A click that did not work, in contrast to a read. */
 class SignInRefused extends Error {}
 
-async function postSignIn(target: SignInTarget, action: SignInAction): Promise<SignInState & Partial<SignInWindowState>> {
-  const res = await fetch(addressOf(target), {
-    method: 'POST',
-    headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify({ do: action }),
-  });
+const post = async (target: SignInTarget, body: { do: SignInAction; code?: string }): Promise<Response> =>
+  fetch(addressOf(target), { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });
+
+async function postSignIn(target: SignInTarget, action: Exclude<SignInAction, 'code'>): Promise<SignInState & Partial<SignInWindowState>> {
+  const res = await post(target, { do: action });
   if (!res.ok) throw new SignInRefused(`The sign-in did not answer: ${res.status}`);
   return res.json();
 }
 
+/** `refused`: it has not the form of a code. `gone`: no program wants one any more. */
+async function postCode(target: SignInTarget, code: string): Promise<SignInState | 'refused' | 'gone' | 'failed'> {
+  try {
+    const res = await post(target, { do: 'code', code });
+    if (res.ok) return await res.json();
+    if (res.status === 409) return 'gone';
+    return ((await res.json()) as { code?: string }).code === 'not-a-code' ? 'refused' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
 /** `start` is the first click: the page, or the window where there is no page to open. */
-export type SignInStep = SignInAction | 'start';
+export type SignInStep = Exclude<SignInAction, 'code'> | 'start';
 
 export interface SignIn {
   /** Undefined until the server answered. */
@@ -76,12 +90,20 @@ export interface SignIn {
   /** A window that is no run was opened; until this time the sign-in may come from it. */
   windowUntil: number | null;
   act: (step: SignInStep) => void;
+  /** Hands the code from the page to the program that waits for it. */
+  sendCode: (code: string) => void;
+  sending: boolean;
+  /** The last text that was sent had not the form of a code. */
+  codeRefused: boolean;
 }
 
 /** Null: there is nothing to sign in to. */
 export function useSignIn(target: SignInTarget | null): SignIn {
   const queryClient = useQueryClient();
   const queryKey = [...SIGN_IN_QUERY_KEY, target?.program, target?.conversation];
+
+  /** What became of the last code, and the page that it was for. Never the code. */
+  const [sent, setSent] = useState<{ page: string | undefined; result: 'sending' | 'refused' | 'failed' } | null>(null);
 
   const query = useQuery({
     queryKey,
@@ -97,6 +119,12 @@ export function useSignIn(target: SignInTarget | null): SignIn {
     retry: false,
   });
 
+  const showState = async (state: SignInState) => {
+    // A read that began before the click must not bring the old state back.
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, state);
+  };
+
   const step = useMutation({
     // What became of a click says nothing about another account.
     mutationKey: queryKey,
@@ -107,19 +135,35 @@ export function useSignIn(target: SignInTarget | null): SignIn {
     },
     onSuccess: async ({ sessionName, ...state }) => {
       if (sessionName) popoutTerminal(sessionName, `Sign in to ${accountNameOf(target!.program)}`);
-      // A read that began before the click must not bring the old state back.
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, state);
+      await showState(state);
     },
   });
+
+  const page = query.data?.run?.page?.address;
+  /** No mutation: the mutation cache would keep the code. */
+  const sendCode = async (code: string) => {
+    setSent({ page, result: 'sending' });
+    const answer = await postCode(target!, code);
+    if (answer === 'gone') await queryClient.invalidateQueries({ queryKey });
+    else if (typeof answer === 'object') await showState(answer);
+    setSent(answer === 'refused' || answer === 'failed' ? { page, result: answer } : null);
+  };
+  // Another page is another sign-in, and the old answer says nothing about it.
+  const result = sent && sent.page === page ? sent.result : null;
 
   return {
     state: query.data,
     reading: query.isPending && query.isFetching,
     busy: step.isPending,
-    failed: step.isError || (step.isIdle && query.error instanceof SignInRefused),
+    failed: result === 'failed' || step.isError || (step.isIdle && query.error instanceof SignInRefused),
     openedAgain: step.isSuccess && step.variables === 'again',
     windowUntil: step.data?.sessionName && !step.data.run ? step.submittedAt + WINDOW_LIMIT_MS : null,
-    act: step.mutate,
+    act: (wanted) => {
+      setSent(null);
+      step.mutate(wanted);
+    },
+    sendCode: (code) => void sendCode(code),
+    sending: result === 'sending',
+    codeRefused: result === 'refused',
   };
 }

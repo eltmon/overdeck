@@ -14,7 +14,11 @@ const ONE_MOMENT = 'One moment. Overdeck is getting ready.';
 const OFFLINE = 'There is no internet connection right now.';
 const PAGE = { address: 'https://auth.openai.com/codex/device', code: 'ABCD-12345' };
 
+/** The way `paste`: the real address is much longer than its host. */
+const PASTE_PAGE = { address: `https://claude.ai/oauth/authorize?state=${'a'.repeat(300)}`, code: null };
+
 const act = vi.fn();
+const sendCode = vi.fn();
 const other = vi.fn();
 afterEach(() => {
   cleanup();
@@ -24,8 +28,8 @@ afterEach(() => {
 interface Case { way?: SignInState['way']; run?: Partial<SignInRun> | null; program?: SignInProgram; saved?: boolean; more?: Partial<SignIn> }
 
 function show({ way = 'browser', run = null, program = 'claude', saved = true, more = {} }: Case) {
-  const state: SignInState = { way, run: run && { state: 'open', offline: false, page: null, ...run } };
-  const signIn: SignIn = { state, reading: false, busy: false, failed: false, openedAgain: false, windowUntil: null, act, ...more };
+  const state: SignInState = { way, run: run && { state: 'open', offline: false, page: null, codeSent: false, ...run } };
+  const signIn: SignIn = { state, reading: false, busy: false, failed: false, openedAgain: false, windowUntil: null, act, sendCode, sending: false, codeRefused: false, ...more };
   const { container } = render(<SignInScreen program={program} signIn={signIn} saved={saved} another={{ busy: false, failed: false, onClick: other }} />);
   // The address of OpenAI's own page has the name of its program in it.
   expect(container.textContent!.replace(PAGE.address, '')).not.toMatch(BANNED);
@@ -59,6 +63,18 @@ describe('SignInScreen', () => {
       ['This did not work, and it is not your fault', `Open the page again, and use the account that you want for Overdeck. ${LATER}`, `${OFFLINE} When it is back, open the page again.`], ['Open the page again', OTHER], 'again'],
     ['a failed code', { way: 'code', program: 'codex', run: { state: 'failed' } },
       ['This did not work, and it is not your fault', `${SAVED} Get a new code, and use the account that you want for Overdeck.`], ['Get a new code', OTHER], 'again'],
+    ['a code from the page that is not wanted yet', { way: 'paste', run: {} },
+      ['Finish signing in in your browser', `You sign in on Claude's own page. Overdeck never sees your password. ${SAVED}`, ONE_MOMENT], ['Get a new code', OTHER], 'again'],
+    ['a code that is on its way', { way: 'paste', program: 'agy', run: { codeSent: true }, saved: false },
+      ['Finish signing in in your browser', `You sign in on Google's own page. Overdeck never sees your password. ${LATER}`, ONE_MOMENT], ['Get a new code', OTHER], 'again'],
+    ['a code that did not work', { way: 'paste', run: { state: 'failed', codeSent: true } },
+      ['This code did not work', `${SAVED} Get a new code, and type it in here.`], ['Get a new code', OTHER], 'again'],
+    ['a code that did not work, without a message', { way: 'paste', program: 'agy', run: { state: 'failed', codeSent: true }, saved: false },
+      ['This code did not work', `Get a new code, and type it in here. ${LATER}`], ['Get a new code', OTHER], 'again'],
+    ['an end before any code', { way: 'paste', run: { state: 'failed' } },
+      ['This did not work, and it is not your fault', `${SAVED} Get a new code, and use the account that you want for Overdeck.`], ['Get a new code', OTHER], 'again'],
+    ['a question after the code', { way: 'paste', run: { state: 'asks', codeSent: true } },
+      ['Claude needs an answer from you', `Answer in the window that opens. ${SAVED}`], ['Open the window', OTHER], 'window'],
     ['timed out', { run: { state: 'timed-out' } },
       ['Nothing came back from your browser', `${SAVED} Overdeck stopped waiting after ten minutes.`], ['Open the page again', OTHER], 'again'],
     ['timed out without a message', { run: { state: 'timed-out' }, saved: false },
@@ -85,6 +101,46 @@ describe('SignInScreen', () => {
     show({ way: 'code', program: 'codex', run: { page: PAGE } });
     expect(screen.getByRole('link', { name: PAGE.address })).toHaveAttribute('href', PAGE.address);
     expect(screen.getByRole('link')).toHaveAttribute('target', '_blank');
+  });
+
+  it('shows the link and the field for the code from the page', () => {
+    expect(show({ way: 'paste', run: { page: PASTE_PAGE } })).toEqual([
+      'Finish signing in in your browser', `You sign in on Claude's own page. Overdeck never sees your password. ${SAVED}`,
+      'Open this page, sign in, and copy the code that it shows:', 'claude.ai',
+    ]);
+    expect(buttons()).toEqual(['Go on', 'Get a new code', OTHER]);
+    const link = screen.getByRole('link', { name: 'claude.ai' });
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual([PASTE_PAGE.address, '_blank', 'noreferrer']);
+    fireEvent.click(screen.getByRole('button', { name: 'Get a new code' }));
+    expect(act.mock.calls).toEqual([['again']]);
+  });
+
+  it('sends the code without the space around it, and empties the field', () => {
+    show({ way: 'paste', run: { page: PASTE_PAGE } });
+    const field = screen.getByRole('textbox', { name: 'Type in the code from the page' });
+    const goOn = screen.getByRole('button', { name: 'Go on' });
+    expect(goOn).toBeDisabled();
+    fireEvent.change(field, { target: { value: '   ' } });
+    expect(goOn).toBeDisabled();
+    fireEvent.change(field, { target: { value: ' made-up#code ' } });
+    fireEvent.click(goOn);
+    expect(sendCode.mock.calls).toEqual([['made-up#code']]);
+    expect(field).toHaveValue('');
+    expect(act).not.toHaveBeenCalled();
+  });
+
+  it('asks the browser neither to remember the code nor to correct it', () => {
+    show({ way: 'paste', run: { page: PASTE_PAGE } });
+    const field = screen.getByRole('textbox');
+    expect(Object.fromEntries(['name', 'autocomplete', 'autocapitalize', 'autocorrect', 'spellcheck'].map((name) => [name, field.getAttribute(name)])))
+      .toEqual({ name: null, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+  });
+
+  it('says below the field that this is no code, and keeps the field', () => {
+    show({ way: 'paste', run: { page: PASTE_PAGE }, more: { codeRefused: true } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/^This code did not work\.$/);
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    expect(buttons()).toEqual(['Go on', 'Get a new code', OTHER]);
   });
 
   it('says plainly that a click did not work, and gives the new heading the focus', () => {

@@ -7,6 +7,8 @@
  * - Under each post stands what became of every bot it asked. Work that was told to stop stays in view as open until the computer
  *   of the bot has confirmed it.
  * - What waits and what runs is stopped separately, because what runs may have done something already.
+ * - Whoever runs a closed room can delete it with everything in it, on the computer that keeps it.
+ * - A deleted post is one line without its words (`rooms-delete.ts`), and the answers of people stay under it.
  *
  * What bots write is text of a machine, so it is shown as a chat message (`toChatMessage` takes only the fields of one). A step that
  * waits for a yes is never shown here, only that the bot works.
@@ -28,12 +30,14 @@ import {
 
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { toChatMessage } from '../chat/sharing/SharedConversationView';
+import { useConfirm } from '../DialogProvider';
 import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { touchable } from './chats-thread';
 import { goToBots, ManagedBotChatError } from './managedBotChatsApi';
 import type { ManagedBotAnswer } from './managedBotsApi';
-import { addRoomFile, loadRoom, MANAGED_BOT_ROOMS_QUERY_KEY, type NewRoomPost, postToRoom, type RoomAddress, roomFileUrl, roomKey, stopRoomWork } from './managedBotRoomsApi';
+import { addRoomFile, deleteRoom, deleteRoomPost, loadRoom, MANAGED_BOT_ROOMS_QUERY_KEY, type NewRoomPost, postToRoom, type RoomAddress, roomFileUrl, type RoomList, roomKey, stopRoomWork } from './managedBotRoomsApi';
+import { deletedPostLines, deletedRoomNotice, deletePostQuestion, deleteRoomQuestion, useRoomsNotice } from './rooms-delete';
 import { RoomMembers } from './rooms-members';
 import { type RoomDraft, useRoomDrafts } from './surfaces-drafts';
 
@@ -111,14 +115,17 @@ function RunRow({ run }: { run: ManagedBotRoomRun }) {
   );
 }
 
-function Post({ room, post, canWrite, open, onReply, onStop }: {
-  room: RoomAddress; post: ManagedBotRoomPost; canWrite: boolean; open: readonly ManagedBotRoomOpenRun[]; onReply: () => void; onStop: (what: 'waiting' | 'running' | 'scheduled') => void;
+function Post({ room, post, canWrite, open, onReply, onStop, onDelete }: {
+  room: RoomAddress; post: ManagedBotRoomPost; canWrite: boolean; open: readonly ManagedBotRoomOpenRun[]; onReply: () => void; onStop: (what: 'waiting' | 'running' | 'scheduled') => void; onDelete: () => void;
 }) {
   const author = post.mine ? 'You' : plain(post.author);
   const message = toChatMessage({ id: post.id, role: 'user', text: post.text, createdAt: post.at });
   const own = open.filter((run) => run.mayStop && !run.isStopping && post.runs.some(({ id }) => id === run.id));
   const to = listed(post.to.map(plain));
   const button = (label: string, name: string, run: () => void) => <button type="button" className={BUTTON} aria-label={name} onClick={run}>{label}</button>;
+  if (post.state === 'deleted') {
+    return <div data-testid="room-post" data-state={post.state}>{deletedPostLines(post).map((line) => <p key={line} className="break-words text-xs text-muted-foreground">{line}</p>)}</div>;
+  }
   return (
     <div data-testid="room-post" data-state={post.state}>
       <p className="break-words text-xs text-muted-foreground">
@@ -141,6 +148,7 @@ function Post({ room, post, canWrite, open, onReply, onStop }: {
         {post.state === 'scheduled' && button('Take back', `Take back the post for ${when(post.at)}`, () => onStop('scheduled'))}
         {own.some(({ state }) => state === 'waiting') && button('Stop before it starts', `Stop before it starts: the post of ${when(post.at)}`, () => onStop('waiting'))}
         {own.some(({ state }) => state === 'running') && button('Stop the work', `Stop the work: the post of ${when(post.at)}`, () => onStop('running'))}
+        {post.mayDelete && button('Delete', `Delete the post of ${author}, ${when(post.at)}`, onDelete)}
       </div>
     </div>
   );
@@ -310,6 +318,7 @@ const postsOf = (pages: readonly ManagedBotRoomView[]): ManagedBotRoomPost[] => 
 
 export function RoomManagedBotRooms({ room }: { room: RoomAddress }) {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [panel, setPanel] = useState<'members' | 'stop' | null>(null);
   const [replyTo, setReplyTo] = useState<ManagedBotRoomPost | null>(null);
@@ -339,6 +348,31 @@ export function RoomManagedBotRooms({ room }: { room: RoomAddress }) {
     headingRef.current?.focus();
   }
 
+  async function remove(post: ManagedBotRoomPost, computer: string) {
+    if (!await confirm(deletePostQuestion(post, computer))) return;
+    setError(null);
+    setNotice('');
+    const answer = await deleteRoomPost(room, post.id);
+    await refresh();
+    if (!answer.ok) return setError(answer.failure.error);
+    if (replyTo?.id === post.id) setReplyTo(null);
+    setNotice('The post is deleted.');
+    headingRef.current?.focus();
+  }
+
+  async function removeRoom(view: ManagedBotRoomView) {
+    if (!await confirm(deleteRoomQuestion(view))) return;
+    setError(null);
+    setNotice('');
+    const answer = await deleteRoom(view.id);
+    if (!answer.ok) return setError(answer.failure.error);
+    useRoomsNotice.setState({ text: deletedRoomNotice(answer.value) });
+    queryClient.setQueryData<RoomList>(MANAGED_BOT_ROOMS_QUERY_KEY, (list) => list && { ...list, rooms: list.rooms.filter(({ id }) => id !== view.id) });
+    // Back does not lead to a room that is not there.
+    goToBots({ view: 'rooms' }, { replace: true });
+    await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_ROOMS_QUERY_KEY, exact: true });
+  }
+
   const back = <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'rooms' })}>Back to rooms</button>;
   const frame = (title: string, children: ReactNode) => (
     <div data-testid="bot-room" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
@@ -361,7 +395,7 @@ export function RoomManagedBotRooms({ room }: { room: RoomAddress }) {
   const posts = postsOf(pages);
   const bots = members.filter(({ kind }) => kind === 'bot').length;
   const shown = (post: ManagedBotRoomPost) => (
-    <Post room={room} post={post} canWrite={canWrite} open={open} onReply={() => setReplyTo(post)} onStop={(what) => void stop(what, post.id)} />
+    <Post room={room} post={post} canWrite={canWrite} open={open} onReply={() => setReplyTo(post)} onStop={(what) => void stop(what, post.id)} onDelete={() => void remove(post, now.hostLabel)} />
   );
   const toggle = (which: 'members' | 'stop', label: string) => <button type="button" className={BUTTON} aria-expanded={panel === which} onClick={() => setPanel(panel === which ? null : which)}>{label}</button>;
   return frame(plain(now.name), (
@@ -377,6 +411,7 @@ export function RoomManagedBotRooms({ room }: { room: RoomAddress }) {
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       {view.isError && <p role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">This room may be old. {view.error.message} {retry}</p>}
       {isClosed && <p className="mt-2 text-sm text-foreground">This room is closed. You can read it, and nobody can post.</p>}
+      {isClosed && role === 'owner' && room.host === null && <button type="button" className={`${BUTTON} mt-2`} onClick={() => void removeRoom(now)}>Delete the room</button>}
       {role === 'viewer' && !isClosed && <p className="mt-2 text-sm text-foreground">You can read this room. The operator of {plain(now.hostLabel)} decides who may write.</p>}
       {outstanding.length > 0 && (
         <p data-testid="room-outstanding" className={`${NOTE} mt-3 break-words`}>{outstanding.length} still open: {listed(outstanding.map(placed))}. Until the stop is confirmed, the work may go on.</p>
