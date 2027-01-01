@@ -5,8 +5,9 @@
  */
 import { BROWSER_EXTENSION_LIMITS } from '@overdeck/contracts'
 import { X } from 'lucide-react'
-import { useRef, type PointerEvent } from 'react'
+import { useRef, type HTMLAttributes, type PointerEvent } from 'react'
 
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from '../../../../shared/resizeHandle'
 import { useBrowserChromeContext } from '../browserChromeContext'
 import paneStyles from '../BrowserPane.module.css'
 import styles from './BrowserExtensions.module.css'
@@ -20,6 +21,24 @@ export function BrowserExtensionSidePanel() {
   const surface = extensionSurfaces.sidePanel
   if (surface === null) return null
   return <SidePanelDock key={surface.surfaceId} tabId={tabId} surface={surface} onClose={() => send({ type: 'extensionSidePanel', extensionId: surface.extensionId, open: false })} />
+}
+
+function SidePanelHandle({ width, onResize, ...pointer }: {
+  readonly width: number
+  readonly onResize: (next: number) => void
+} & Pick<HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp'>) {
+  return (
+    <div
+      {...resizeHandleProps({
+        label: 'Resize side panel', orientation: 'vertical', grow: 'ArrowLeft', step: 16,
+        value: width, min: BROWSER_EXTENSION_LIMITS.sidePanelMin, max: BROWSER_EXTENSION_LIMITS.sidePanelMax,
+        measure: (handle) => handle.parentElement?.getBoundingClientRect().width ?? 0,
+        onResize,
+      })}
+      className={`${styles.sidePanelHandle} ${RESIZE_HANDLE_FOCUS}`}
+      {...pointer}
+    />
+  )
 }
 
 function SidePanelDock({
@@ -54,13 +73,17 @@ function SidePanelDock({
     stream.send({ type: 'resize', width: clampSidePanelWidth(drag.startWidth + drag.startX - event.clientX), height: Math.round(bodyHeight()) })
   }
 
+  // As in a drag, the box moves at once, so the next key press starts from the new width.
+  const resizeTo = (next: number) => {
+    if (dockRef.current) dockRef.current.style.width = `${next}px`
+    stream.send({ type: 'resize', width: next, height: Math.round(bodyHeight()) })
+  }
+
   return (
     <aside ref={dockRef} className={styles.sidePanel} style={{ width }} aria-label={`${surface.name} side panel`}>
-      <div
-        className={styles.sidePanelHandle}
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize side panel"
+      <SidePanelHandle
+        width={width}
+        onResize={resizeTo}
         onPointerDown={onHandleDown}
         onPointerMove={onHandleMove}
         onPointerUp={onHandleUp}

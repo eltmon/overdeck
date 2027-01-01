@@ -25,6 +25,7 @@ import { FlywheelStatsPanel } from '../components/flywheel/FlywheelStatsPanel';
 import { FlywheelStatusPane, FreshnessBadge, inFlightCountLabel } from '../components/flywheel/FlywheelStatusPane';
 import { FlywheelMergeTrainRail } from '../components/flywheel/FlywheelMergeTrainRail';
 import { RailCard, StatusBadge, ToggleSwitch } from '../components/flywheel/primitives';
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from '../components/shared/resizeHandle';
 import { FLYWHEEL_CONVERSATION_NAME, formatDuration, useFlywheelStatus, useMergeTrainConfig, useMergeTrainConfigMutation } from '../lib/flywheelApi';
 import { useAgentQuestionFeed } from '../lib/agentQuestions';
 import { consumePendingReveal, subscribeRevealNeedsYou } from '../lib/flywheelReveal';
@@ -53,6 +54,26 @@ function readStoredSplit(): number {
   } catch {
     return SPLIT_DEFAULT_LEFT;
   }
+}
+
+function SplitHandle({ width, onResize, onPointerDown }: {
+  width: number;
+  /** Holds the width to the room the page has. */
+  onResize: (next: number) => void;
+  onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
+}) {
+  return (
+    <div
+      {...resizeHandleProps({
+        label: 'Resize flywheel panes', orientation: 'vertical', grow: 'ArrowRight', step: 16,
+        value: width, min: SPLIT_MIN_LEFT, max: Math.max(SPLIT_MIN_LEFT, window.innerWidth - SPLIT_MIN_RIGHT),
+        measure: (handle) => handle.previousElementSibling?.getBoundingClientRect().width ?? 0,
+        onResize,
+      })}
+      className={`hidden w-1.5 shrink-0 cursor-col-resize bg-border/40 hover:bg-primary/40 @[840px]/flywheel:block ${RESIZE_HANDLE_FOCUS}`}
+      onPointerDown={onPointerDown}
+    />
+  );
 }
 
 interface FlywheelPageProps {
@@ -283,13 +304,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenProject }:
           </RailCard>
         </section>
 
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize flywheel panes"
-          className="hidden w-1.5 shrink-0 cursor-col-resize bg-border/40 hover:bg-primary/40 @[840px]/flywheel:block"
-          onPointerDown={handleResizePointerDown}
-        />
+        <SplitHandle width={leftWidth} onResize={setLeftWidthClamped} onPointerDown={handleResizePointerDown} />
 
         <div className="min-h-[70vh] min-w-0 flex-1 overflow-hidden @[840px]/flywheel:min-h-0" aria-label="Flywheel conversation column">
           <FlywheelConversationPane onOpenSettings={onOpenSettings} target={jump?.open ? jump : null} onTargetHandled={handleTargetHandled} />
