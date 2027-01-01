@@ -29,6 +29,8 @@ const { QUESTION, startStandInOpenAi } = await import('./stand-in-openai.mjs');
 /** The workflow writes this port into the system's settings of Codex. */
 const PORT = 18322;
 const MODEL = 'gpt-6-luna';
+/** Overdeck makes this folder for a conversation without a project, because Codex's sandbox refuses the whole profile. */
+const projects = join(homedir(), 'Projects');
 const nativeAuth = join(homedir(), '.codex', 'auth.json');
 const agentFolder = () => join(home, 'agents', `conv-${name}`);
 const codexHome = () => join(agentFolder(), 'codex-home-v2');
@@ -50,8 +52,8 @@ const waiting = async () => {
   return pendingInputKinds?.length > 0 || pendingAskUserQuestion ? JSON.stringify({ pendingInputKinds, pendingAskUserQuestion }) : null;
 };
 
-/** Let Codex write a file with a command, without a question to the user and with this many questions to its reviewer. */
-async function commandWrites(folder, reviews) {
+/** Let Codex write a file with a command, without a question to the user or to its reviewer. */
+async function commandWrites(folder) {
   const file = join(folder, 'mock-output.txt');
   if (existsSync(file)) throw new Error(`${file} is already there`);
   const before = api.requests.length;
@@ -65,8 +67,7 @@ async function commandWrites(folder, reviews) {
   });
   if (!existsSync(file)) throw new Error(`the command gave ${JSON.stringify(done().result)}`);
   if (readFileSync(file, 'utf8').trim() !== 'mock-output') throw new Error(`${file} holds ${JSON.stringify(readFileSync(file, 'utf8'))}`);
-  const asked = since().filter(({ review }) => review).length;
-  if (asked !== reviews) throw new Error(`the reviewer was asked ${asked} times, not ${reviews}`);
+  if (since().some(({ review }) => review)) throw new Error('the reviewer was asked');
   return file;
 }
 
@@ -107,7 +108,7 @@ async function answerAsPage(id, answer) {
 await trial(async () => {
   await step('a new user, without Git, Node.js, Herdr, Claude Code and Codex', async () => {
     withoutPrograms(['git', 'node', 'herdr', 'claude', 'codex']);
-    if (existsSync(join(homedir(), '.codex'))) throw new Error('there is a ~/.codex');
+    for (const folder of [join(homedir(), '.codex'), projects]) if (existsSync(folder)) throw new Error(`there is a ${folder}`);
   });
   await step('every visible window is recorded', watchWindows);
   await step('the app starts, and its dashboard is healthy', startApp);
@@ -134,6 +135,11 @@ await trial(async () => {
     const said = await waitsFor(/signed in$/, 60_000);
     if (!said.includes('"kind":"sign-in","terminal":"codex"')) throw new Error(`no button for the sign-in: ${said}`);
     return `${name} ${said}`;
+  });
+  await step('the conversation starts in the new folder "Projects"', async () => {
+    const { cwd } = await row();
+    if (cwd !== projects || !existsSync(projects)) throw new Error(`it starts in ${cwd}`);
+    return cwd;
   });
 
   await step('the sign-in button opens the login of Codex in a terminal', async () => {
@@ -168,23 +174,7 @@ await trial(async () => {
     answeredOnce('second message');
   });
 
-  // The folder of this conversation is the whole profile, where the sandbox of Codex refuses every write. So
-  // Overdeck leaves the sandbox out, and Codex asks first: its own reviewer, as a new user has it.
-  await step('in the whole profile a command writes a file after a review, and the user is not asked', () => commandWrites(homedir(), 1));
-  await step('in the folder "Projects" a command writes a file, and nobody is asked', async () => {
-    const first = name;
-    const folder = join(homedir(), 'Projects');
-    mkdirSync(folder, { recursive: true }); // A conversation without a project starts there when it exists.
-    followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'message in a folder', harness: 'codex', model: MODEL })));
-    try {
-      await reply('message in a folder', 150_000);
-      const file = await commandWrites(folder, 0);
-      await request('POST', conversation('stop'));
-      return file;
-    } finally {
-      followConversation({ name: first });
-    }
-  });
+  await step('a command writes a file into that folder, and neither the user nor a reviewer is asked', () => commandWrites(projects));
 
   await step('the page shows a question of Codex, and the answer given there arrives', async () => {
     const question = async () => JSON.parse(await request('GET', '/api/questions')).questions.find(({ title }) => title === QUESTION);

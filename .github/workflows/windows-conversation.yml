@@ -58,6 +58,7 @@ on:
       # 2: create accepts the folder.
       - src/lib/overdeck/cwd-containment.ts
       - src/lib/overdeck/conversation-create-input.ts
+      - src/lib/default-cwd.ts
       - src/lib/projects/path-containment.ts
       # 4: the launch of the conversation and its message.
       - src/lib/skill-overrides/launch*.ts
