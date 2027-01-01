@@ -69,8 +69,8 @@ leaves out the names in a decision that was made with somebody else's view ([mat
 the row as it is: `stale-revision`, `already-running` or `already-ended`. It never stops a worker. For that the page uses the worker's own
 route, `/api/workers/:id/stop` or `/api/fleet/workers/:id/stop`.
 
-Until PAN-8212 adds a limit and a waiting line, a row is `queued` only during the checks of the request. That line can use the same
-row: `queued_at` gives the order, and `admit` is the moment a place is free.
+A row is `queued` during the checks of the request and while the job stands in the line of its target ([queue](./queue.md)). The route therefore calls `cancelDelegation`
+of `queue-admit.ts`, which ends the row and its place in one transaction. `queue` of a record is its place there. `log-query.ts` adds it on read, and the log itself stores none.
 
 ## The page
 

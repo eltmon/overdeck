@@ -209,7 +209,7 @@ it('route.ac1: the log shows the owner, the requester and the decision on one ch
     id: 'dlg_1', revision: 5, direction: 'sent', route: 'owner', parentId: null, caller: { kind: 'agent', id: 'agent-shop-1', label: 'work' }, callerModel: null, projectKey: 'shop', issueId: 'SHOP-1',
     target: { kind: 'bot', id: OPS.id, label: 'Ops' }, targetModel: null, capabilities: ['write:github'],
     selection: { kind: 'matched', rule: 'required-capabilities', ruleVersion: 2, override: null, candidates: [], routeRef: null, write: { vendor: 'github', account: 'acme', owner: { id: OPS.id, label: 'Ops' }, revision: 3 } },
-    playbook: null, workerId: 'agent-shop-1-worker-1', summary: 'Close issue 7.', hasText: false, state: 'ended', queuePosition: null, outcome: 'completed', reason: null,
+    playbook: null, workerId: 'agent-shop-1-worker-1', summary: 'Close issue 7.', hasText: false, state: 'ended', queue: null, outcome: 'completed', reason: null,
     decisions: [
       { at, kind: 'admitted', code: null, reason: null }, { at, kind: 'decided', code: 'approve', reason: 'close_issue at GitHub for acme, owner revision 3', by: 'operator' },
       { at, kind: 'granted', code: null, reason: null }, { at, kind: 'wrote', code: 'done', reason: null },

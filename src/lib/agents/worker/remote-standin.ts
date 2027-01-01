@@ -17,7 +17,7 @@
  * PAN-8213: a change that the one owner of a vendor makes has one too, with `ownerWrite` set. It runs on this computer, in the
  * chat of that bot, and `services/managed-bots/write-route.ts` is its only follower.
  *
- * Both writes here also tell the delegation log how the work ended (PAN-8211).
+ * Both writes here also tell the delegation log how the work ended (PAN-8211), and the end frees its place at the agent (PAN-8212).
  */
 import { access, chmod, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import type { DelegationOutcome } from '@overdeck/contracts';
 
 import { ledgerLog } from '../../fleet/log-ledger.js';
+import { releaseQueue } from '../../fleet/queue-admit.js';
 import { agentsRoot, isWorkerId, reportsDir, workerDir } from './ids.js';
 import type { WorkerReport } from './report.js';
 
@@ -84,7 +85,9 @@ export async function writeRemoteStandIn(localId: string, standIn: RemoteStandIn
   await chmod(temp, 0o600);
   await rename(temp, target);
   const end = standIn.a2a ?? standIn.ownerWrite;
-  if (standIn.state !== 'running') ledgerLog.ended(localId, end?.outcome ?? (standIn.state === 'stopped' ? 'stopped' : 'lost'), end?.endedAt);
+  if (standIn.state === 'running') return;
+  ledgerLog.ended(localId, end?.outcome ?? (standIn.state === 'stopped' ? 'stopped' : 'lost'), end?.endedAt);
+  releaseQueue(localId);
 }
 
 function isStandIn(value: unknown): value is RemoteStandIn {

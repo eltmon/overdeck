@@ -15,6 +15,10 @@
  * (`unreachableSince`), and Overdeck goes on asking, less often, until the time
  * is over. A run whose parent has ended is stopped.
  *
+ * One agent does one job at a time until the operator says otherwise (PAN-8212, `queue-admit.ts`). When its places are taken,
+ * `sendClient` answers with the worker id and the position, and nothing is reserved, read or sent. `queue-drain.ts` calls it again
+ * with `turnOf` when the turn comes, and every check here is made again.
+ *
  * The brief ends with the house rules that may leave this Overdeck (PAN-8209, `policy-apply.ts`).
  *
  * What the agent answers is data of somebody else (`client-parts.ts`): it
@@ -23,12 +27,15 @@
  */
 import { randomUUID } from 'node:crypto';
 
+import type { DelegationQueueTicket } from '@overdeck/contracts';
+
 import { admitDelegatedGroup, releaseUnlaunched } from '../cloister/factory-limits-gate.js';
 import { agentsRoot, allocateWorkerId, isWorkerId, workerDir } from '../agents/worker/ids.js';
 import {
   A2A_ENVIRONMENT, type A2aOutcome, type A2aRun, listRemoteStandIns, readRemoteStandIn, type RemoteStandIn, writeRemoteStandIn,
 } from '../agents/worker/remote-standin.js';
 import { defaultParentGone } from '../agents/worker/parent-gone.js';
+import { writeQueuedFacts } from '../agents/worker/queued.js';
 import { latestWorkerReport, type WorkerReportFile, type WorkerReportStatus, writeWorkerReport } from '../agents/worker/report.js';
 import { removeAgentStateDir } from '../agents/state-dir-removal.js';
 import { contextKeyOf, readContext, storeContext } from './client-context.js';
@@ -37,6 +44,7 @@ import { findClientAgent } from './client-register.js';
 import { DelegationCanceledError, ledgerLog } from './log-ledger.js';
 import { requireNoCredential } from './owner-restrict.js';
 import { applyPolicy, briefFor, type PolicySnapshot, receiptOf, requireAllowed } from './policy-apply.js';
+import { a2aQueueTarget, abandonQueue, admitQueue, type QueueRecheck, startedQueue } from './queue-admit.js';
 import { type A2aAgent, A2aError, type A2aTransportDeps, callA2aAgent, credentialHeaders, isRecord } from './client-transport.js';
 
 export const RUN_LIMIT_MS = 10 * 60_000;
@@ -68,12 +76,19 @@ export interface SendClientRequest {
   confirm?: () => Promise<void>;
   /** The policy that this job was matched with (PAN-8209). Absent: the policy as it is now. A door never takes it from a request. */
   policy?: PolicySnapshot;
+  /** What is asked again when the job had to wait for a place (PAN-8212). Absent: only whether its parent is still there. */
+  recheck?: QueueRecheck;
 }
+
+/** What is kept of a waiting job until its turn. */
+export type QueuedClientRequest = Omit<SendClientRequest, 'confirm' | 'policy' | 'delegationId'>;
 
 export interface SendClientDeps extends A2aTransportDeps {
   reserveBudget?: (worker: { id: string; issueId: string; agentId: string }) => Promise<unknown>;
   releaseBudget?: (id: string) => Promise<void>;
   parentGone?: (parentId: string) => Promise<boolean | null>;
+  /** The worker id of a job that waited and has its place now. Only `queue-drain.ts` sets it. */
+  turnOf?: string;
 }
 
 /** An unknown price under a hard budget needs the operator's word, as for a model without a price (PAN-7866). */
@@ -105,8 +120,8 @@ interface Ending {
 
 const running = new Map<string, { run: Run; done: Promise<void> }>();
 
-/** Start one run. Throws `A2aError` or a budget refusal before anything is written or sent. */
-export async function sendClient(request: SendClientRequest, deps: SendClientDeps = {}): Promise<{ id: string; agentId: string; done: Promise<void> }> {
+/** Start one run, or put it in the line of the agent; then it has a `queue`. Throws `A2aError` or a budget refusal before anything is written or sent. */
+export async function sendClient(request: SendClientRequest, deps: SendClientDeps = {}): Promise<{ id: string; agentId: string; done: Promise<void>; queue?: DelegationQueueTicket }> {
   const agent = await findClientAgent(request.agentId);
   const policy = request.policy ?? await applyPolicy({ issueId: request.issueId });
   requireAllowed(policy, `a2a/${agent.id}`);
@@ -116,8 +131,17 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
   const { kind, id: principalId, source } = request.caller;
   const contextKey = contextKeyOf({ principal: { kind, id: principalId }, agent, parentId: request.parentId, issueId });
 
-  const id = await allocateWorkerId(issueId);
+  const id = deps.turnOf ?? await allocateWorkerId(issueId);
   try {
+    if (deps.turnOf === undefined) {
+      const { confirm: _confirm, policy: _policy, delegationId = null, ...kept } = request;
+      const admission = admitQueue({ workerId: id, delegationId, target: a2aQueueTarget(agent), request: { ...kept, agentId: agent.id, issueId } satisfies QueuedClientRequest });
+      if (admission.state === 'waiting') {
+        const { ticket } = admission;
+        await writeQueuedFacts({ id, issueId, parentId: request.parentId, name: request.name ?? null, target: ticket.target, queuedAt: ticket.queuedAt });
+        return { id, agentId: agent.id, done: Promise.resolve(), queue: ticket };
+      }
+    }
     await (deps.reserveBudget ?? reserveBudget)({ id, issueId, agentId: agent.id });
     await request.confirm?.();
     if (!ledgerLog.admit(request.delegationId ?? null, id)) throw new DelegationCanceledError();
@@ -136,6 +160,7 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
       ...(request.name ? { name: request.name } : {}),
     };
     await writeRemoteStandIn(id, receipt);
+    startedQueue(id);
     const message = {
       messageId: a2a.messageId,
       role: 'ROLE_USER',
@@ -146,7 +171,9 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
     };
     return { id, agentId: agent.id, done: start(id, agent, receipt, a2a, message, deps) };
   } catch (error) {
-    await removeAgentStateDir(workerDir(id), agentsRoot()).catch(() => undefined);
+    abandonQueue(id, error instanceof Error ? error.message : String(error));
+    // Somebody may wait for one that stood in line, and reads there why it did not start.
+    if (deps.turnOf === undefined) await removeAgentStateDir(workerDir(id), agentsRoot()).catch(() => undefined);
     await (deps.releaseBudget ?? releaseUnlaunched)(id).catch(() => undefined);
     throw error;
   }

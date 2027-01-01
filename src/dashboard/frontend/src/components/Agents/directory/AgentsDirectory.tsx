@@ -20,6 +20,7 @@ import { DirectoryDetail } from './DirectoryDetail';
 import { DirectoryList } from './DirectoryList';
 import { DirectoryTree } from './DirectoryTree';
 import { ExplainMatch } from './match-explain';
+import { ControlsQueue } from './queue-controls';
 import { ServedNote } from './serve-grants';
 import { buildDirectoryTree, entriesForNode, filterRows, visibleNodes, type DirectoryNode } from './directory-tree';
 import { useAgentDirectory } from './useAgentDirectory';
@@ -212,6 +213,9 @@ export function AgentsDirectory() {
                 <>
                   {selectedEntry?.servedOutside && <ServedNote />}
                   {selectedEntry && (selectedEntry.role === 'worker' || selectedEntry.delegation) && <ExplainMatch workerId={selectedEntry.id} />}
+                  {selectedEntry && (selectedEntry.kind === 'agent' || selectedEntry.kind === 'conversation') && (
+                    <ControlsQueue callerId={selectedEntry.transcript?.route === 'conversation' ? `conv-${selectedEntry.transcript.conversationName}` : selectedEntry.id} live={selectedEntry.state === 'working'} className="mt-2" />
+                  )}
                 </>
               )} />
           </div>

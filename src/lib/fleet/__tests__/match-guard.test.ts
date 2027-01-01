@@ -69,7 +69,7 @@ const deps = (): MatchedWorkerDeps => ({
   targets: async () => targets,
   policy: async () => ({ revision: policy.version, route: null, requires: [], forbid: [], rules: [], match: policy }),
   start: (options) => startWorker(options, workerDeps()),
-  startA2a: (credential, body, _overrides, delegationId, confirm) => handleA2aWorkerStart(credential, body, {
+  startA2a: (credential, body, _overrides, delegationId, matched) => handleA2aWorkerStart(credential, body, {
     identify: async () => ({ principal: { kind: 'operator', id: 'here', label: 'Ed' }, own: ['request'], parentJobId: null, source: 'cli', installation: 'here' }) as never,
     requireIssue: () => {}, parentExists: () => true,
     send: (async (request: SendClientRequest) => {
@@ -79,7 +79,7 @@ const deps = (): MatchedWorkerDeps => ({
       sent.push(request.agentId);
       return { id: 'agent-pan-1-worker-9', agentId: request.agentId, done: Promise.resolve() };
     }) as never,
-  }, delegationId, confirm),
+  }, delegationId, matched),
 });
 
 const post = (body: Record<string, unknown>, credential = CLI) => startMatchedWorker(credential, { issueId: 'PAN-1', prompt: 'Look at the app.', ...body }, deps());

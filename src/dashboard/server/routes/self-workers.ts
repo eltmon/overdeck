@@ -36,6 +36,9 @@
  * `reservation` (PAN-7866): what the worker reserved, what it recorded, and when
  * it was asked for a checkpoint.
  *
+ * While every place at the target is taken (PAN-8212), the answer of a start, of a wait and each entry carry `queue`: the limit, how
+ * many work there, the caller's own position and until when it waits. They name nobody else.
+ *
  * Ownership (D-3): a worker is the caller's when its `worker.json` or its
  * stand-in `remote.json` names `workerParentOf(caller)` as parent
  * (case-insensitive). Any other id, including another agent's worker,
@@ -46,7 +49,7 @@
  * `not-an-agent-token` and a token whose agent is gone gets 404 `agent-gone`.
  * The agent, its issue and the worker's parent come from the token only.
  */
-import { permissionWaitLabel, type WorkerReservation } from '@overdeck/contracts';
+import { type DelegationQueueTicket, permissionWaitLabel, type WorkerReservation } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
@@ -54,6 +57,7 @@ import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../..
 import { readWorkerFacts } from '../../../lib/agents/worker/facts.js';
 import { isWorkerId } from '../../../lib/agents/worker/ids.js';
 import { listWorkers } from '../../../lib/agents/worker/list.js';
+import { readQueuedFacts, stillQueued } from '../../../lib/agents/worker/queued.js';
 import { type A2aOutcome, listRemoteStandIns, readRemoteStandIn, type RemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { latestWorkerReport, type WorkerReport, type WorkerReportStatus } from '../../../lib/agents/worker/report.js';
 import { WAIT_STARTUP_GRACE_MS, waitForWorkerReport, type WaitOptions, type WaitOutcome } from '../../../lib/agents/worker/wait.js';
@@ -64,9 +68,12 @@ import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate
 import { stopClientRun } from '../../../lib/fleet/client-send.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 import { policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
+import { type QueueGrant, queueTicketOf } from '../../../lib/fleet/queue-admit.js';
+import { cancelWaiting } from '../../../lib/fleet/queue-drain.js';
 
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
+import { grantOf } from '../queue-grant.js';
 import { buildNeedsYou } from '../services/needs-you-feed.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential, workerParentOf } from '../self-caller.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
@@ -78,7 +85,7 @@ import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
 import { parseWaitTimeoutMs, type SelfRouteResult } from './self-jobs.js';
 import { ownerWrites } from '../services/managed-bots/write-route.js';
-import { asksForMatch, type MatchedWorkerDeps, matchInputs, parseStartWorkerBody, startMatchedWorker } from './workers.js';
+import { asksForMatch, type MatchedWorkerDeps, matchInputs, parseStartWorkerBody, startMatchedWorker, startingNow } from './workers.js';
 
 export const NO_ISSUE = { code: 'no-issue', error: 'delegate_task needs an issue; use start_conversation' } as const;
 export const UNKNOWN_WORKER = { code: 'unknown-worker', error: 'no such worker' } as const;
@@ -91,6 +98,8 @@ export interface OwnedWorker {
   name: string | null;
   launchedAt: string;
   remote: RemoteStandIn | null;
+  /** PAN-8212: it stood in the line of its target and was never started, or not yet. */
+  queued?: true;
 }
 
 export interface OwnedWorkerDeps {
@@ -112,7 +121,8 @@ export async function ownedWorker(id: string, caller: SelfCaller, deps: OwnedWor
   if (standIn && sameParent(standIn.parentId, caller)) {
     return { id, issueId: standIn.issueId, name: standIn.name ?? null, launchedAt: standIn.createdAt, remote: standIn };
   }
-  return null;
+  const queued = facts || standIn ? null : await readQueuedFacts(id);
+  return queued && sameParent(queued.parentId, caller) ? { id, issueId: queued.issueId, name: queued.name, launchedAt: queued.queuedAt, remote: null, queued: true } : null;
 }
 
 /** Optional worker fields copied as-is from the body; `handleFleetWorker` validates them. */
@@ -121,20 +131,20 @@ const PASSED_FIELDS = ['model', 'harness', 'effort', 'readOnly', 'name', 'machin
 export interface SelfWorkerStartDeps {
   caller?: SelfCallerDeps;
   startFleetWorker?: (body: Record<string, unknown>, caller: FleetCaller) => Promise<HttpServerResponse.HttpServerResponse>;
-  startChromeHelper?: (options: StartWorkerOptions) => Promise<{ id: string }>;
+  startChromeHelper?: (options: StartWorkerOptions) => Promise<{ id: string; queue?: DelegationQueueTicket }>;
   startA2aWorker?: typeof handleA2aWorkerStart;
   matched?: Omit<MatchedWorkerDeps, 'caller'>;
 }
 
-async function startChromeHelper(body: Record<string, unknown>, parentId: string, delegationId: string | null, deps: SelfWorkerStartDeps): Promise<SelfRouteResult> {
+async function startChromeHelper(body: Record<string, unknown>, parentId: string, delegationId: string | null, grant: QueueGrant | null, deps: SelfWorkerStartDeps): Promise<SelfRouteResult> {
   if (body['machine'] !== undefined || body['needs'] !== undefined) {
     return { status: 400, body: { error: "chrome cannot be combined with machine or needs: the helper uses the operator's Chrome on this machine" } };
   }
   const parsed = parseStartWorkerBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   try {
-    const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId });
-    return { status: 200, body: { workerId: id, remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: id } } } };
+    const { id, queue }: { id: string; queue?: DelegationQueueTicket } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId, recheck: { grant } });
+    return { status: 200, body: { workerId: id, remote: false, reason: null, ...(queue ? { queue } : {}), next: { tool: 'task_wait', arguments: { workerId: id } } } };
   } catch (error) {
     const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return { status: refusal.status, body: { ...refusal.body } };
@@ -194,12 +204,12 @@ async function startSelfWorker(
     return { status: 200, body: { workerId: id, ...sent, next: { tool: 'task_wait', arguments: { workerId: id } } } };
   }
   if (input['chrome'] !== undefined && typeof input['chrome'] !== 'boolean') return { status: 400, body: { error: 'chrome must be true or false' } };
-  if (input['chrome'] === true) return startChromeHelper(body, workerParentOf(caller), delegationId, deps);
+  if (input['chrome'] === true) return startChromeHelper(body, workerParentOf(caller), delegationId, grantOf(credential), deps);
   // A token credential always yields a fleet caller.
   const fleet = fleetCaller(credential, undefined)!;
   const answer = readJsonResponse(await (deps.startFleetWorker ?? handleFleetWorker)(body, { ...fleet, delegationId }));
   if (answer.status !== 200) return answer;
-  const started = answer.body as { id: string; machine: unknown; remote: unknown; reason: unknown };
+  const started = answer.body as { id: string; machine: unknown; remote: unknown; reason: unknown; queue?: unknown };
   return {
     status: 200,
     body: {
@@ -207,6 +217,7 @@ async function startSelfWorker(
       machine: started.machine,
       remote: started.remote,
       reason: started.reason,
+      ...(started.queue ? { queue: started.queue } : {}),
       next: { tool: 'task_wait', arguments: { workerId: started.id } },
     },
   };
@@ -218,6 +229,7 @@ export interface SelfWorkerWaitDeps extends OwnedWorkerDeps {
   now?: () => number;
   reservationOf?: (id: string) => WorkerReservation | null;
   approvalWait?: (id: string) => Promise<string | null>;
+  ticketOf?: typeof queueTicketOf;
 }
 
 const defaultWait = (id: string, options: WaitOptions): Promise<WaitOutcome> => waitForAnyWorker(id, options, waitForWorkerReport);
@@ -250,9 +262,10 @@ export async function handleSelfWorkerWait(
     case 'timeout': {
       const approvalWait = owned.remote ? null : await (deps.approvalWait ?? workerApprovalWait)(id);
       const reservation = (deps.reservationOf ?? openReservationOf)(id);
+      const queue = owned.queued ? (deps.ticketOf ?? queueTicketOf)(id) : null;
       return {
         status: 200,
-        body: { status: 'running', workerId: id, ...(approvalWait ? { approvalWait } : {}), ...(reservation ? { reservation } : {}), next: { tool: 'task_wait', arguments: { workerId: id, ...(afterSeq !== undefined ? { afterSeq } : {}) } } },
+        body: { status: 'running', workerId: id, ...(queue ? { queue } : {}), ...(approvalWait ? { approvalWait } : {}), ...(reservation ? { reservation } : {}), next: { tool: 'task_wait', arguments: { workerId: id, ...(afterSeq !== undefined ? { afterSeq } : {}) } } },
       };
     }
     default:
@@ -273,7 +286,9 @@ export interface SelfWorkerEntry {
   ownerWrite?: { outcome: A2aOutcome | null };
   /** PAN-8205: the external agent that has the task. `connection` tells a break in the line from work that goes on. */
   a2a?: { agent: string; connection: 'connected' | 'disconnected'; outcome: A2aOutcome | null };
-  state: 'running' | 'exited' | 'stopped' | 'unknown';
+  /** `waiting`: it stands in the line of its target (PAN-8212); `queue` says where. */
+  state: 'running' | 'waiting' | 'exited' | 'stopped' | 'unknown';
+  queue?: DelegationQueueTicket;
   idleAgeMs: number | null;
   /** PAN-7057: "Waiting for approval, 22 h" while a tool call of the worker waits for permission; the worker is mid-turn, not finished. */
   approvalWait: string | null;
@@ -291,6 +306,7 @@ export interface SelfWorkerReadDeps extends OwnedWorkerDeps {
   latestReport?: (id: string) => Promise<WorkerReport | null>;
   approvalWait?: (id: string) => Promise<string | null>;
   reservationOf?: (id: string) => WorkerReservation | null;
+  ticketOf?: typeof queueTicketOf;
 }
 
 /** From the shared Needs-You feed, the one place an agent's pending prompt is known. */
@@ -313,6 +329,10 @@ async function entryOf(owned: OwnedWorker, deps: SelfWorkerReadDeps): Promise<Se
   if (owned.remote) {
     return { ...base, approvalWait: null, remote: { environmentId: owned.remote.environmentId, label: owned.remote.label }, state: owned.remote.state, idleAgeMs: owned.remote.idleAgeMs };
   }
+  if (owned.queued) {
+    const queue = (deps.ticketOf ?? queueTicketOf)(owned.id);
+    return { ...base, approvalWait: null, remote: null, state: await stillQueued(owned.id) ? 'waiting' : 'exited', idleAgeMs: null, ...(queue ? { queue } : {}) };
+  }
   const verdict = await (deps.isAlive ?? ((id: string) => isAlive(id)))(owned.id);
   const state = verdict.alive ? 'running' : isConfirmedDead(verdict) ? 'exited' : 'unknown';
   const approvalWait = verdict.alive ? await (deps.approvalWait ?? workerApprovalWait)(owned.id) : null;
@@ -327,6 +347,7 @@ export async function handleSelfWorkerList(credential: DashboardCredential | nul
   const owned: OwnedWorker[] = [];
   for (const listing of await (deps.listWorkers ?? listWorkers)({ parentId: workerParentOf(caller) })) {
     if (listing.facts) owned.push({ id: listing.id, issueId: listing.facts.issueId, name: listing.facts.name, launchedAt: listing.facts.startedAt, remote: null });
+    else if (listing.queued) owned.push({ id: listing.id, issueId: listing.queued.issueId, name: listing.queued.name, launchedAt: listing.queued.queuedAt, remote: null, queued: true });
   }
   for (const { localId, standIn } of await (deps.listStandIns ?? listRemoteStandIns)()) {
     if (sameParent(standIn.parentId, caller)) owned.push({ id: localId, issueId: standIn.issueId, name: standIn.name ?? null, launchedAt: standIn.createdAt, remote: standIn });
@@ -348,12 +369,17 @@ export async function handleSelfWorkerGet(credential: DashboardCredential | null
 export async function handleSelfWorkerStop(
   credential: DashboardCredential | null,
   id: string,
-  deps: OwnedWorkerDeps & { caller?: SelfCallerDeps; stop?: typeof stopClientRun; stopWrite?: (id: string) => Promise<boolean> } = {},
+  deps: OwnedWorkerDeps & { caller?: SelfCallerDeps; stop?: typeof stopClientRun; stopWrite?: (id: string) => Promise<boolean>; cancel?: typeof cancelWaiting } = {},
 ): Promise<SelfRouteResult> {
   const resolved = selfCallerFromCredential(credential, deps.caller);
   if (!resolved.ok) return { status: resolved.status, body: resolved.body };
   const owned = await ownedWorker(id, resolved.caller, deps);
   if (owned?.remote?.ownerWrite) return { status: 200, body: { stopped: await (deps.stopWrite ?? ownerWrites.stop)(id) } };
+  if (owned?.queued) {
+    const result = await (deps.cancel ?? cancelWaiting)(id);
+    if (result === 'starting' || result === 'started') return { status: 409, body: { code: 'not-stopped', error: startingNow(id) } };
+    return { status: 200, body: { stopped: result === 'canceled' } };
+  }
   if (!owned?.remote?.a2a) return { status: 404, body: UNKNOWN_WORKER };
   return { status: 200, body: { stopped: await (deps.stop ?? stopClientRun)(id) } };
 }

@@ -22,7 +22,7 @@ const record = (more: Partial<DelegationLogRecord> = {}, decided: DelegationMatc
     kind: 'matched', rule: 'required-capabilities', ruleVersion: 2, override: null, routeRef: null, match: decided,
     candidates: decided ? [{ id: 'a2a/phone', label: 'phone', reason: null }, { id: 'here/role:worker', label: 'worker', reason: 'It lacks mobile-qa.' }] : [],
   },
-  playbook: null, workerId: 'agent-pan-1-worker-1', summary: 'Look at the app.', hasText: false, state: 'running', queuePosition: null, outcome: null, reason: null, decisions: [], attempts: 1,
+  playbook: null, workerId: 'agent-pan-1-worker-1', summary: 'Look at the app.', hasText: false, state: 'running', queue: null, outcome: null, reason: null, decisions: [], attempts: 1,
   requestedAt: new Date().toISOString(), startedAt: new Date().toISOString(), endedAt: null, durationMs: null,
   usage: { tokens: null, costUsd: null, basis: 'unknown', callerModelUsd: null }, ...more,
 });

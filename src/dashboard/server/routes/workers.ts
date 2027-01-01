@@ -36,7 +36,7 @@
  * `unknown-worker` for an id without a `worker.json`. The stop also ends the run
  * of an external agent, for this computer's own callers.
  */
-import { type DelegationTarget, isEffortLevel } from '@overdeck/contracts';
+import { type DelegationQueueTicket, type DelegationTarget, isEffortLevel } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
@@ -44,6 +44,7 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { stopAgent } from '../../../lib/agents/termination.js';
 import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../../../lib/agents/liveness.js';
 import { readWorkerFacts, type WorkerFacts } from '../../../lib/agents/worker/facts.js';
+import { type QueuedFacts, readQueuedFacts, stillQueued } from '../../../lib/agents/worker/queued.js';
 import { isFollowedHere, readRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
 import { PARENT_ID_RE, startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
@@ -55,10 +56,13 @@ import { canonicalVendor } from '../../../lib/fleet/owner-vendors.js';
 import { guardMatch, MatchRefusedError, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
 import { applyPolicy, FleetPolicyError, type PolicyJob, policyRefusalResponse, type PolicySnapshot } from '../../../lib/fleet/policy-apply.js';
+import { type QueueGrant, type QueueRecheck, releaseQueue, ticketText } from '../../../lib/fleet/queue-admit.js';
+import { cancelWaiting } from '../../../lib/fleet/queue-drain.js';
 import { normalizeTag, TagError } from '../../../lib/fleet/tags-catalog.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
+import { grantOf } from '../queue-grant.js';
 import { type SelfCallerDeps, selfCallerFromCredential, workerParentOf } from '../self-caller.js';
 import { buildTargetDirectory } from '../services/agent-directory-targets.js';
 import { admissionManagedBotAuthority } from '../services/managed-bots/authority-admission.js';
@@ -104,8 +108,10 @@ export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
   return { ok: true, value };
 }
 
+const startedMessage = (id: string, issueId: string, queue: DelegationQueueTicket | undefined): string => (queue ? `Worker ${id} for ${issueId} ${ticketText(queue)}` : `Started worker ${id} for ${issueId}`);
+
 export type StartWorkerRouteResult =
-  | { status: 200; body: { id: string; cwd: string; branch: string | null } }
+  | { status: 200; body: { id: string; cwd: string | null; branch: string | null; queue?: DelegationQueueTicket } }
   | { status: 400; body: { error: string } }
   | NonNullable<ReturnType<typeof policyRefusalResponse>>
   | BudgetRefusalResponse;
@@ -113,25 +119,28 @@ export type StartWorkerRouteResult =
 /** Validate and start one worker; `start` is injectable for tests. */
 export async function startWorkerFromBody(
   body: unknown,
-  start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }> = startWorker,
+  start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string | null; branch: string | null; queue?: DelegationQueueTicket }> = startWorker,
   /** The agent or conversation whose token asks, for the delegation log; null is the operator. */
   actorId: string | null = null,
   /** PAN-8191: what the log keeps instead, when `start` knows more than the body. */
   logged: Partial<Pick<Parameters<typeof openDelegation>[0], 'parentId' | 'task' | 'inputs'>> = {},
+  /** PAN-8212: the credential that is looked at again when the worker has to wait for a place. */
+  grant: QueueGrant | null = null,
 ): Promise<StartWorkerRouteResult> {
   const parsed = parseStartWorkerBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   try {
-    const { id, cwd, branch } = await start(actorId === null ? parsed.value : { ...parsed.value, delegationId: await openDelegation({ ...parsed.value, task: parsed.value.prompt, actorId, ...logged }) });
+    const worker = grant === null ? parsed.value : { ...parsed.value, recheck: { grant } };
+    const { id, cwd, branch, queue } = await start(actorId === null ? worker : { ...worker, delegationId: await openDelegation({ ...parsed.value, task: parsed.value.prompt, actorId, ...logged }) });
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
       audience: 'timeline',
-      message: `Started worker ${id} for ${parsed.value.issueId}`,
+      message: startedMessage(id, parsed.value.issueId, queue),
       issueId: parsed.value.issueId,
       details: JSON.stringify({ workerId: id }),
     });
-    return { status: 200, body: { id, cwd, branch } };
+    return { status: 200, body: { id, cwd, branch, ...(queue ? { queue } : {}) } };
   } catch (error: unknown) {
     const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return refusal;
@@ -160,7 +169,7 @@ export interface MatchedWorkerDeps {
   /** What the credential may see now. */
   targets?: (credential: DashboardCredential | null) => Promise<readonly DelegationTarget[]>;
   policy?: (job: PolicyJob) => Promise<PolicySnapshot>;
-  start?: (options: StartWorkerOptions) => Promise<{ id: string }>;
+  start?: (options: StartWorkerOptions) => Promise<{ id: string; queue?: DelegationQueueTicket }>;
   startA2a?: typeof handleA2aWorkerStart;
   /** PAN-8213: takes a change to the owner of a vendor. */
   writes?: Pick<OwnerWrites, 'ask'>;
@@ -269,27 +278,29 @@ export async function startMatchedWorker(
       }
     }
     const needed = [...new Set([...tags, ...policy.requires])].sort();
+    const localOptions = LOCAL_OPTIONS.filter((field) => given(worker[field]));
     const guarded = await guardMatch({
       delegationId,
       seenBy: tokenActor(credential),
-      match: { tags: needed, taskType: kind, targetId: named, refuses: refusesAtWorkerDoor(LOCAL_OPTIONS.filter((field) => given(worker[field])), freshContext) },
+      match: { tags: needed, taskType: kind, targetId: named, refuses: refusesAtWorkerDoor(localOptions, freshContext) },
       job: { ...request, by: onBehalf?.job ?? tokenActor(credential) ?? credential?.kind ?? null, effort: worker.effort, name: worker.name, repo: worker.repo, freshContext },
     }, { targets: () => targets(credential), policy: () => policy.match });
     if (!guarded.ok) {
       const { code, error, missing, target: refused } = guarded.refusal;
       return { status: code === 'nothing-asked' ? 400 : code === 'unknown-target' ? 404 : 409, body: { code, error, missing, target: refused && { id: refused.id, name: refused.name }, delegationId } };
     }
-    const { choice, confirm } = guarded;
+    const { choice, confirm, again } = guarded;
+    const recheck: QueueRecheck = { grant: grantOf(credential), match: { ...again, localOptions, freshContext } };
     const matched = { target: { id: choice.target.id, name: choice.target.name }, capabilities: choice.tags, rule: choice.rule, reason: choice.reason, policyVersion: policy.revision, delegationId };
     if (choice.target.kind === 'a2a') {
       const agent = choice.target.id.slice('a2a/'.length);
-      const sent = await (deps.startA2a ?? handleA2aWorkerStart)(credential, { a2a: agent, prompt: worker.prompt, issueId: worker.issueId, parentId, freshContext, ...(worker.name === undefined ? {} : { name: worker.name }) }, {}, delegationId, confirm, policy);
+      const sent = await (deps.startA2a ?? handleA2aWorkerStart)(credential, { a2a: agent, prompt: worker.prompt, issueId: worker.issueId, parentId, freshContext, ...(worker.name === undefined ? {} : { name: worker.name }) }, {}, delegationId, { confirm, policy, recheck });
       return sent.status === 200 ? { status: 200, body: { ...sent.body as Record<string, unknown>, ...matched } } : { status: sent.status, body: { ...sent.body as Record<string, unknown>, delegationId } };
     }
     try {
-      const { id } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy });
-      emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Started worker ${id} for ${worker.issueId}`, issueId: worker.issueId, details: JSON.stringify({ workerId: id }) });
-      return { status: 200, body: { id, remote: false, message: 'started on this computer', ...matched } };
+      const { id, queue }: { id: string; queue?: DelegationQueueTicket } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy, recheck });
+      emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: startedMessage(id, worker.issueId, queue), issueId: worker.issueId, details: JSON.stringify({ workerId: id }) });
+      return { status: 200, body: { id, remote: false, message: queue ? ticketText(queue) : 'started on this computer', ...(queue ? { queue } : {}), ...matched } };
     } catch (error) {
       const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
       if (refusal) return { status: refusal.status, body: { ...refusal.body } };
@@ -321,7 +332,7 @@ const postWorkersRoute = HttpRouter.add(
         return jsonResponse(matched.body, { status: matched.status });
       }
       const external = typeof body === 'object' && body !== null && !Array.isArray(body) && 'a2a' in body;
-      const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential));
+      const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential), {}, grantOf(credential));
       return jsonResponse(result.body, { status: result.status });
     });
   })),
@@ -360,6 +371,8 @@ const defaultFollowDeps: WorkerFollowDeps = {
   stop: async (id) => (await Effect.runPromise(stopAgent(id, 'operator'))).outcome !== 'failed',
 };
 
+export const startingNow = (id: string): string => `${id} has its place and is being started now. Stop it in a moment.`;
+
 const unknownWorker = (): HttpServerResponse.HttpServerResponse => jsonResponse({ code: 'unknown-worker', error: 'no such worker' }, { status: 404 });
 
 /** `GET /api/workers/:id/status?after=<seq>`. */
@@ -370,7 +383,17 @@ export async function handleWorkerStatus(
   credential: DashboardCredential | null = null,
 ): Promise<HttpServerResponse.HttpServerResponse> {
   if (!isWorkerId(id)) return unknownWorker(); // PAN-5687: the id names a directory; nothing else gets that far
+  // One that was started a moment ago is not seen yet, and a follower elsewhere counts from when it asked.
+  const waiting = await stillQueued(id);
+  if (waiting && (credential?.kind !== 'machine' || waiting.startedBy)) {
+    return jsonResponse({ id, liveness: { alive: true, confirmedDead: false }, idleAgeMs: null, reports: [], lastAssistantMessage: null });
+  }
   if (!(await deps.readFacts(id))) {
+    const queued = await readQueuedFacts(id);
+    if (queued && !(await readRemoteStandIn(id)) && (credential?.kind !== 'machine' || queued.startedBy)) {
+      const reports = (await deps.listReports(id)).filter((report) => report.seq > after).slice(0, WORKER_STATUS_REPORT_LIMIT);
+      return jsonResponse({ id, liveness: { alive: false, confirmedDead: true }, idleAgeMs: null, reports, lastAssistantMessage: null });
+    }
     const run = credential?.kind === 'machine' ? null : await readRemoteStandIn(id);
     if (!run || !isFollowedHere(run)) return unknownWorker();
     const reports = (await deps.listReports(id)).filter((report) => report.seq > after).slice(0, WORKER_STATUS_REPORT_LIMIT);
@@ -390,6 +413,14 @@ export async function handleWorkerStatus(
   });
 }
 
+/** Takes a worker that stands in line out of it (PAN-8212). */
+async function stopWaitingWorker({ id, issueId, target }: QueuedFacts): Promise<HttpServerResponse.HttpServerResponse> {
+  const result = await cancelWaiting(id);
+  if (result === 'starting' || result === 'started') return jsonResponse({ code: 'not-stopped', error: startingNow(id) }, { status: 409 });
+  if (result === 'canceled') emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Canceled worker ${id}, which waited for ${target}`, issueId, details: JSON.stringify({ workerId: id }) });
+  return jsonResponse({ stopped: result === 'canceled' });
+}
+
 /** `POST /api/workers/:id/stop`; an agent actor stops only what its own machine started. */
 export async function handleWorkerStop(
   id: string,
@@ -401,6 +432,8 @@ export async function handleWorkerStop(
   if (!facts) {
     // Only this computer's operator and agents start such a run, so no linked computer stops one.
     const run = credential?.kind === 'machine' ? null : await readRemoteStandIn(id);
+    const queued = run ? null : await readQueuedFacts(id);
+    if (queued && (credential?.kind !== 'machine' || queued.startedBy?.environmentId === credential.environmentId)) return stopWaitingWorker(queued);
     if (!run || !isFollowedHere(run)) return unknownWorker();
     return jsonResponse({ stopped: await (run.ownerWrite ? ownerWrites.stop(id) : stopClientRun(id)) });
   }
@@ -410,6 +443,7 @@ export async function handleWorkerStop(
   // The worker may still run, so the log keeps its row open. `stopped: false` would say that it had ended before.
   if (!await deps.stop(id)) return jsonResponse({ code: 'not-stopped', error: `Overdeck could not close the terminal of ${id}. It may still run.` }, { status: 500 });
   ledgerLog.ended(id, 'stopped');
+  releaseQueue(id, 'stopped');
   emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Stopped worker ${id}`, issueId: facts.issueId, details: JSON.stringify({ workerId: id }) });
   return jsonResponse({ stopped: true });
 }

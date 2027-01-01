@@ -1,5 +1,6 @@
 // The delegation log (PAN-8211): one record for each piece of work that one agent or person hands to another.
 import type { CostBasis, DelegationOutcome } from "./agent-directory"
+import type { DelegationQueueTicket } from "./delegation-queue"
 
 /** How a delegation ended. `refused` is Overdeck's own answer; `rejected` is the target's. */
 export type DelegationLogOutcome = DelegationOutcome | "refused"
@@ -120,12 +121,13 @@ export interface DelegationLogDetail {
 
 /**
  * One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker.
+ * `waiting`: every place at the target was taken, so it stands in line (PAN-8212).
  * The others belong to a change at a vendor with one owner (PAN-8213): `asked`, the operator has to decide; `decided`, a
  * person did; `granted`, the owner got the account for one step; `wrote`, how that step ended.
  */
 export interface DelegationDecision {
   readonly at: string
-  readonly kind: "admitted" | "refused" | "failed" | "canceled" | "asked" | "decided" | "granted" | "wrote"
+  readonly kind: "waiting" | "admitted" | "refused" | "failed" | "canceled" | "asked" | "decided" | "granted" | "wrote"
   readonly code: string | null
   readonly reason: string | null
   /** Who decided, as a role and never as a sign-in. Absent when Overdeck did. */
@@ -164,8 +166,8 @@ export interface DelegationLogRecord {
   /** Whether the full task is stored too. */
   readonly hasText: boolean
   readonly state: DelegationLogState
-  /** 1 is next; null once it is not waiting. */
-  readonly queuePosition: number | null
+  /** Its place in the line of its target (PAN-8212); null while it is checked or started, and once it is not waiting. */
+  readonly queue: DelegationQueueTicket | null
   readonly outcome: DelegationLogOutcome | null
   readonly reason: string | null
   readonly decisions: readonly DelegationDecision[]

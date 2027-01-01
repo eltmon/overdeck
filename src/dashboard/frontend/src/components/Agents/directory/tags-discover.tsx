@@ -1,6 +1,6 @@
 /**
  * Capabilities on the Agents page (PAN-8207), `/agents?view=capabilities`: who is good for what, on which
- * computer, and whether the viewer can give them work now. The operator edits the tags, sees who changed
+ * computer, and whether the viewer can give them work now. The operator edits the tags and the limits (`queue-controls.tsx`), sees who changed
  * them, says which bot alone writes at a vendor (`owner-route.tsx`), publishes a bot to outside callers (`serve-grants.tsx`), and approves a registry here.
  *
  * The server sends only what the viewer may see, so the choices of the filter name nothing else either. A tag
@@ -16,7 +16,7 @@ import { RouteOwner } from './owner-route';
 import { GrantsServe } from './serve-grants';
 import { TagsError, useTargets, useTargetView } from './tags-data';
 import { TagRegistry } from './tags-registry';
-import { TargetRow } from './tags-row';
+import { type TargetEdit, TargetRow } from './tags-row';
 
 const LINK_BUTTON = 'text-[12px] font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-sm:min-h-11';
 
@@ -24,7 +24,7 @@ export function DiscoverTags() {
   const [view, change] = useTargetView();
   const list = useTargets();
   /** Its row stays, whatever the filter says, so that nothing typed is lost. */
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; what: TargetEdit } | null>(null);
 
   if (list.error instanceof TagsError && (list.error.status === 401 || list.error.status === 403)) {
     return <p data-component="agent-capabilities" className="p-4 text-[13px]">This list is private. Ask the person who runs this Overdeck.</p>;
@@ -32,7 +32,7 @@ export function DiscoverTags() {
   const targets = list.data?.targets ?? [];
   const mayEdit = list.data?.mayEdit ?? false;
   const filter = { capabilities: view.capability ? [view.capability] : [], host: view.computer, available: view.available };
-  const shown = targets.filter((target) => target.id === editing || matchesTarget(target, filter));
+  const shown = targets.filter((target) => target.id === editing?.id || matchesTarget(target, filter));
   const tags = [...new Set(targets.flatMap((target) => target.tags.map(({ tag }) => tag)))].sort();
   const again = <button type="button" onClick={() => void list.refetch()} className={LINK_BUTTON}>Try again</button>;
   return (
@@ -54,7 +54,7 @@ export function DiscoverTags() {
           ? <p className="mt-4 text-muted-foreground">{targets.length === 0 ? 'There is nobody here that you can see.' : 'Nobody here fits this filter.'}</p>
           : (
             <ul aria-label="Agents" className="mt-3">
-              {shown.map((target) => <TargetRow key={target.id} target={target} mayEdit={mayEdit} editing={editing === target.id} onEdit={(on) => setEditing(on ? target.id : null)} />)}
+              {shown.map((target) => <TargetRow key={target.id} target={target} mayEdit={mayEdit} editing={editing?.id === target.id ? editing.what : null} onEdit={(what) => setEditing(what && { id: target.id, what })} />)}
             </ul>
           ))}
         {mayEdit && <RouteOwner />}

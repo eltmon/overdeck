@@ -191,6 +191,24 @@ export const TargetTag = Schema.Struct({
 })
 export type TargetTag = typeof TargetTag.Type
 
+/** How many jobs a target does at once, as this Overdeck keeps to it, and how busy it is (PAN-8212). It never says whose jobs they are. */
+export const TargetLoad = Schema.Struct({
+  /** Null is any number. */
+  limit: Schema.NullOr(Schema.Number),
+  /** What holds while the operator has chosen no number. */
+  standard: Schema.NullOr(Schema.Number),
+  isSet: Schema.Boolean,
+  /** A job that waits longer ends, and nothing is started. */
+  waitMinutes: Schema.Number,
+  /** 0 until somebody changed it. */
+  revision: Schema.Number,
+  active: Schema.Number,
+  waiting: Schema.Number,
+  /** Since when the first in the line waits. */
+  waitingSince: Schema.NullOr(Schema.String),
+})
+export type TargetLoad = typeof TargetLoad.Type
+
 /** Being listed, being reachable and being granted are three separate facts; a tag changes none of them. */
 export const DelegationTarget = Schema.Struct({
   /** `<host>/<target>`; a rename keeps it. */
@@ -212,6 +230,8 @@ export const DelegationTarget = Schema.Struct({
   selectable: Schema.Boolean,
   /** Why it is not selectable; null when it is. */
   unavailable: Schema.NullOr(Schema.String),
+  /** Only for a target whose limit this Overdeck keeps. A bot has its own, where it runs. */
+  load: Schema.optional(TargetLoad),
 })
 export type DelegationTarget = typeof DelegationTarget.Type
 

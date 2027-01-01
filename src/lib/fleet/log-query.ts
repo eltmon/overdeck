@@ -13,8 +13,8 @@
  * Refusals are not failures. Each rate names what it is a part of, and an amount that nobody knows
  * stays out of the sum and is counted as unknown.
  *
- * A cancellation wins only while the row is `queued`. Today that is the short time between the request
- * and the launch; the waiting line of PAN-8212 uses the same row and the same `cancel`. Work that runs
+ * A cancellation wins only while the row is `queued`: while the work stands in the line of its target
+ * (PAN-8212), and in the short time between the request and the launch. Work that runs
  * already is not canceled here: the answer says that it runs, and the stop routes of the worker end it.
  */
 import {
@@ -25,6 +25,8 @@ import {
 import { latestWorkerReport } from '../agents/worker/report.js';
 import { endWithoutReport, WAIT_STARTUP_GRACE_MS } from '../agents/worker/wait.js';
 import { delegationDatabase, delegationWhere, type DelegationFilter, ledgerLog, LIST_MAX } from './log-ledger.js';
+import { cancelDelegation, queueTicketOfDelegation } from './queue-admit.js';
+import { tellEnded } from './queue-drain.js';
 import { settleServed } from './serve-receive.js';
 
 /** Everything, or only what one agent, conversation or linked machine asked for. */
@@ -41,8 +43,9 @@ function within(access: DelegationAccess, filter: DelegationFilter): DelegationF
   return { ...filter, callerId: access.callerId };
 }
 
-/** The record as this caller may read it. Not every agent may see who owns a vendor (PAN-8213). */
-export function forReader(access: DelegationAccess, full: DelegationLogRecord): DelegationLogRecord {
+/** The record as this caller may read it, with its place in the line. Not every agent may see who owns a vendor (PAN-8213). */
+export function forReader(access: DelegationAccess, logged: DelegationLogRecord): DelegationLogRecord {
+  const full: DelegationLogRecord = logged.state === 'queued' ? { ...logged, queue: queueTicketOfDelegation(logged.id) } : logged;
   const { write } = full.selection;
   const record: DelegationLogRecord = access === 'all' || write === undefined ? full
     : { ...full, target: { kind: 'bot', id: 'owner', label: 'the owner' }, selection: { ...full.selection, write: { ...write, owner: null } } };
@@ -209,8 +212,9 @@ async function detail(access: DelegationAccess, id: string): Promise<{ record: D
 }
 
 /** Null when there is no such delegation for this caller. */
-function cancel(access: DelegationAccess, id: string, revision: number): DelegationCancelAnswer | null {
-  const asked = ledgerLog.cancel(id, revision, access === 'all' ? null : access.callerId);
+async function cancel(access: DelegationAccess, id: string, revision: number): Promise<DelegationCancelAnswer | null> {
+  const asked = cancelDelegation(id, revision, access === 'all' ? null : access.callerId);
+  if (asked.kind === 'canceled') await tellEnded();
   const result = asked.kind === 'unknown' ? asked : { ...asked, record: forReader(access, asked.record) };
   switch (result.kind) {
     case 'unknown': return null;

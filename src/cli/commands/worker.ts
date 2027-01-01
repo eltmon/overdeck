@@ -46,8 +46,11 @@ import {
   type WaitOptions,
   type WaitOutcome,
   type WorkerListing,
+  type WaitingWorker,
   type WorkerReportStatus,
 } from '../../lib/agents/worker/index.js';
+import { stillQueued } from '../../lib/agents/worker/queued.js';
+import { ticketText } from '../../lib/fleet/queue-admit.js';
 import { callDashboard, errorText } from './dashboard-call.js';
 import { registerA2aCommands } from './worker-a2a.js';
 import {
@@ -74,7 +77,7 @@ const DASHBOARD_START_TIMEOUT_MS = 300_000;
 const HARNESSES: readonly RuntimeName[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 export interface WorkerCliDeps {
-  startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;
+  startWorker: (options: StartWorkerOptions) => Promise<StartedWorker | WaitingWorker>;
   waitForWorkerReport: (id: string, options: WaitOptions) => Promise<WaitOutcome>;
   writeWorkerReport: (id: string, report: { body: string; status?: WorkerReportStatus }) => Promise<number>;
   listWorkers: (filter: { issueId?: string; parentId?: string; workId?: string }) => Promise<WorkerListing[]>;
@@ -360,7 +363,7 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     if (code !== null) return code;
   }
 
-  let started: StartedWorker;
+  let started: StartedWorker | WaitingWorker;
   try {
     started = await deps.startWorker({
       issueId: resolveIssueId(options.issue),
@@ -384,12 +387,15 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     return WORKER_EXIT.usage;
   }
 
+  const queue = 'queue' in started ? started.queue : null;
+  // The dashboard starts it when its turn comes, also when this command has ended.
+  if (queue) deps.stderr(`worker ${started.id} ${ticketText(queue)}. To cancel it: pan kill ${started.id}`);
   if (options.detach) {
     deps.stdout(started.id);
     return WORKER_EXIT.done;
   }
 
-  deps.stderr(`worker ${started.id} started (cwd ${started.cwd})`);
+  if (!queue) deps.stderr(`worker ${started.id} started (cwd ${started.cwd})`);
   const outcome = await deps.waitForWorkerReport(started.id, { afterSeq: 0, timeoutMs });
   const code = reportOutcome(started.id, outcome, deps);
   if (options.stopAfterReport && outcome.kind === 'report') await stopAfterReport(started.id, deps);
@@ -561,14 +567,20 @@ export async function workerListCommand(
     const reservation = deps.reservationOf?.(id) ?? null;
     return reservation ? [[id, reservation] as const] : [];
   }));
+  const aboutOf = ({ facts, standIn, queued }: WorkerListing) => facts ?? standIn ?? queued;
+  const stateOf = async ({ id, standIn, queued }: WorkerListing): Promise<string> => {
+    if (standIn) return standInLabel(standIn);
+    if (queued) return await stillQueued(id) ? `waiting for ${queued.target}` : 'stopped';
+    return livenessLabel(await deps.isAlive(id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const));
+  };
   const rows = await Promise.all(listings.map(async (listing) => ({
     id: listing.id,
-    issue: listing.facts?.issueId ?? listing.standIn?.issueId ?? null,
-    parent: listing.facts?.parentId ?? listing.standIn?.parentId ?? null,
-    name: listing.facts?.name ?? listing.standIn?.name ?? null,
+    issue: aboutOf(listing)?.issueId ?? null,
+    parent: aboutOf(listing)?.parentId ?? null,
+    name: aboutOf(listing)?.name ?? null,
     readOnly: listing.facts?.readOnly ?? null,
     ...(listing.facts?.work ? { work: listing.facts.work } : {}),
-    state: listing.standIn ? standInLabel(listing.standIn) : livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
+    state: await stateOf(listing),
     approvalWait: waits?.get(listing.id) ?? null,
     latestReport: listing.latestReport ? { seq: listing.latestReport.seq, status: listing.latestReport.status, at: listing.latestReport.at } : null,
     ...(reservations.has(listing.id) ? { reservation: reservations.get(listing.id) } : {}),
