@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   formatSyncOutcome,
@@ -8,6 +10,7 @@ import {
 import type { OperatorMemorySyncOutcome, OperatorMemorySyncStatus } from '../../../src/lib/memory/facts/operator-sync.js';
 
 const DIR = '/op/.overdeck/context/memory';
+const openHandleFixture = join(import.meta.dirname, '../../fixtures/memory-sync-open-handle-child.ts');
 
 function synced(overrides: Partial<Extract<OperatorMemorySyncOutcome, { status: 'synced' }>> = {}): OperatorMemorySyncOutcome {
   return { status: 'synced', dir: DIR, committed: false, pulled: [], pushed: false, conflicts: [], heldBack: [], ...overrides };
@@ -64,10 +67,10 @@ describe('pan memory sync (PAN-4578 W7)', () => {
   });
 
   it('exits 0 and prints the conflict line for a synced outcome with one conflict', async () => {
-    await memorySyncCommand({}, deps({
+    await expect(memorySyncCommand({}, deps({
       sync: async () => synced({ pulled: ['shared.md'], pushed: true, conflicts: ['shared-conflict-beta'] }),
-    }));
-    expect(exitCodes).toEqual([]);
+    }))).rejects.toThrow('exit(0)');
+    expect(exitCodes).toEqual([0]);
     expect(output()).toContain('✓ Operator memory synced (1 pulled, pushed)');
     expect(output()).toContain(
       'conflict: kept the remote shared; your version is shared-conflict-beta; ' +
@@ -102,7 +105,7 @@ describe('pan memory sync (PAN-4578 W7)', () => {
 
   it('sync refreshes operator vectors after a synced outcome', async () => {
     const refreshVectors = vi.fn(async () => ({ ok: true as const, embedded: 1, reused: 0 }));
-    await memorySyncCommand({}, deps({ sync: async () => synced(), refreshVectors }));
+    await expect(memorySyncCommand({}, deps({ sync: async () => synced(), refreshVectors }))).rejects.toThrow('exit(0)');
     expect(refreshVectors).toHaveBeenCalledTimes(1);
     expect(refreshVectors).toHaveBeenCalledWith({ stores: [{ dir: expect.any(String), scope: 'user' }] });
   });
@@ -126,23 +129,23 @@ describe('pan memory sync (PAN-4578 W7)', () => {
 
   it('--json prints parseable JSON', async () => {
     const outcome = synced({ pulled: ['a.md'] });
-    await memorySyncCommand({ json: true }, deps({ sync: async () => outcome }));
+    await expect(memorySyncCommand({ json: true }, deps({ sync: async () => outcome }))).rejects.toThrow('exit(0)');
     expect(JSON.parse(output())).toEqual(outcome);
 
     logSpy.mockClear();
-    await memorySyncCommand({ status: true, json: true }, deps());
+    await expect(memorySyncCommand({ status: true, json: true }, deps())).rejects.toThrow('exit(0)');
     expect(JSON.parse(output())).toEqual(STATUS);
   });
 
   it('--setup prints moved and kept facts and exits 0 on synced', async () => {
-    await memorySyncCommand({ setup: 'git@github.com:o/m.git' }, deps({
+    await expect(memorySyncCommand({ setup: 'git@github.com:o/m.git' }, deps({
       setup: async () => ({
         migrated: [{ id: 'gpu', to: '/op/.overdeck/context/machine-memory/gpu.md' }],
         kept: ['paths'],
         outcome: synced({ pushed: true }),
       }),
-    }));
-    expect(exitCodes).toEqual([]);
+    }))).rejects.toThrow('exit(0)');
+    expect(exitCodes).toEqual([0]);
     expect(output()).toContain('moved gpu to the machine store: /op/.overdeck/context/machine-memory/gpu.md');
     expect(output()).toContain('kept paths in the operator store');
   });
@@ -162,8 +165,8 @@ describe('pan memory sync (PAN-4578 W7)', () => {
   });
 
   it('--status prints the redacted remote, counts and conflicts, and exits 0', async () => {
-    await memorySyncCommand({ status: true }, deps());
-    expect(exitCodes).toEqual([]);
+    await expect(memorySyncCommand({ status: true }, deps())).rejects.toThrow('exit(0)');
+    expect(exitCodes).toEqual([0]);
     expect(output()).toContain(`Operator memory: synced with https://github.com/o/memory.git (${DIR})`);
     expect(output()).toContain('Last commit: abcdef1 2026-10-21T00:00:00Z memory: sync from alpha');
     expect(output()).toContain('1/2');
@@ -190,4 +193,32 @@ describe('pan memory sync (PAN-4578 W7)', () => {
     expect(lines).toEqual([expect.stringContaining('Operator memory sync failed: boom')]);
     expect(exitCodes).toEqual([]);
   });
+
+  it('runOperatorMemorySyncStep returns to its caller after a synced outcome', async () => {
+    const lines: string[] = [];
+    await runOperatorMemorySyncStep({
+      isSynced: () => true,
+      sync: async () => synced(),
+      log: (line) => lines.push(line),
+      spinner: false,
+    });
+    expect(lines).toEqual([expect.stringContaining('Operator memory synced')]);
+    // The step catches errors, so only the recorded codes show that it did not exit.
+    expect(exitCodes).toEqual([]);
+  });
+
+  it('ends with code 0 while a handle is still open', async () => {
+    const child = spawn(process.execPath, ['--import', 'tsx', openHandleFixture]);
+    let output = '';
+    child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString('utf8'); });
+    child.stderr.on('data', (chunk: Buffer) => { output += chunk.toString('utf8'); });
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.on('error', reject);
+      child.on('close', resolve);
+    });
+
+    expect(code, output).toBe(0);
+    expect(output).toContain('Operator memory synced');
+    expect(output).toContain('vector index not refreshed');
+  }, 30_000);
 });
