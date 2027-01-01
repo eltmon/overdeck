@@ -11,6 +11,11 @@ import { DialogProvider } from '../../DialogProvider';
 import { ConversationHeaderMenu, type ConversationHeaderMenuProps } from '../header/ConversationHeaderMenu';
 import { ShowFilesDialogHost, useShowFilesStore } from '../ShowFilesDialog';
 
+// The server refuses a write without the token of the dashboard session.
+vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: async () => ({ 'x-overdeck-csrf-token': 'token' }),
+}));
 vi.mock('../header/OpenFolderMenuItems', () => ({ OpenFolderMenuItems: () => null }));
 vi.mock('../../CommandDeck/PullRequestMenuItems', () => ({ PullRequestMenuItems: () => null }));
 vi.mock('../sharing/ShareDialog', () => ({ ShareConversationMenuItem: () => null }));
@@ -66,6 +71,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST' && url.includes('/files/open')) {
+      if (new Headers(init.headers).get('x-overdeck-csrf-token') !== 'token') return new Response(null, { status: 403 });
       posts.push(url);
       return new Response(null, { status: openStatus });
     }

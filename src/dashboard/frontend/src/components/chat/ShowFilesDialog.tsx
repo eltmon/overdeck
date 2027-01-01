@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import { FolderOpen, Loader2 } from 'lucide-react';
 import { thingOf, type ThingFiles as Answer } from '@overdeck/contracts';
 import { isPhonePage } from '../../lib/phonePage';
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { MenuItemButton } from '../shared/ContextMenu';
 import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
@@ -57,7 +58,8 @@ export const useShowFilesStore = create<ShowFilesState>((set, get) => ({
     const { name, run } = get();
     if (!name) return;
     set({ openFailed: false });
-    const opened = await fetch(`${filesUrl(name)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+    const opened = await dashboardMutationJsonHeaders()
+      .then((headers) => fetch(`${filesUrl(name)}/open`, { method: 'POST', headers }))
       .then((response) => response.ok, () => false);
     if (!opened && get().run === run) set({ openFailed: true });
   },
