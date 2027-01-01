@@ -1,0 +1,352 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T20:05:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8439: CodeRabbit follow-up for PAN-7885 (PR #8437): 5 unsettled finding(s)",
+    "updated": "2027-01-01T19:51:45.473Z"
+  },
+  "plan": {
+    "id": "pan-8439",
+    "title": "CodeRabbit follow-up for PAN-7885 (PR #8437): 5 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "079ff2dc-3c78-42df-be37-e825b17ac34a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T20:05:00Z",
+    "updated": "2027-01-01T19:51:45.473Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8439",
+        "label": "PAN-8439",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/8437",
+        "label": "PR #8437",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "shared-sessions",
+      "to-approve",
+      "terminal",
+      "coderabbit"
+    ],
+    "narratives": {
+      "Problem": "After PR #8437 a guest of a shared session can read a wrong status of their prompt, a cleanup error can keep shares closed after a start, and a teammate's terminal reports a restarting session as missing.",
+      "Proposal": "Fix all five findings: text from the real deadline, a stored and told delivery failure, a cleanup error that stops nothing, and one terminal lookup for the operator and teammates.",
+      "NonGoals": "- An approved prompt that is still in the in-memory queue when the dashboard restarts or the share ends keeps its approved status; the queue stays in memory (PAN-7885 D-6).\n- No new delivery attempt after a failure: the queue stays at-most-once, and the entry does not wait for a second approval.\n- No live clock in the shared view: the status text changes only when the host sends it again.\n- No change for prompts of the data owner, which never wait and have no entry.\n- No change to the restart marks: a relaunch of an agent that sets no mark still ends with 4404, for the operator too.\n- The Terminal view of a shared session keeps its own lookup; only a teammate's /ws/terminal changes.\n- No new column, status, wire payload, setting or flag.\n- No change to src/dashboard/server/services/approval-gate.ts and no raised baseline or allowlist row."
+    },
+    "autoDecisions": [
+      {
+        "summary": "All five findings are fixed; none is closed with a reason.",
+        "rationale": "Each was checked against the merged code and holds; the PRD head says so."
+      },
+      {
+        "summary": "A failed delivery is stored as the reason of the sent entry, and the owner reads it under Decided too.",
+        "rationale": "PRD D-1 and D-2."
+      },
+      {
+        "summary": "A teammate gets 4504 when Herdr gives no answer, although the finding names only the restart.",
+        "rationale": "PRD D-5: the shared lookup returns this answer, and 4404 would be a wrong status."
+      },
+      {
+        "summary": "From 120 seconds on, the time that is left is rounded down to whole minutes.",
+        "rationale": "PRD WI-1 step 1: no text may name more time than is left."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "countdown-remaining",
+          "expected": "A status that is shown again during a countdown says the time that is left.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Use the remaining countdown time when replaying status."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "true-prompt-status",
+            "criterion": "true-prompt-status.ac1"
+          }
+        },
+        {
+          "id": "restore-after-cleanup-error",
+          "expected": "After a start of the dashboard, every recorded share opens again, also when the cleanup of old prompts fails.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not let prompt cleanup prevent share restoration."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "restore-shares",
+            "criterion": "restore-shares.ac1"
+          }
+        },
+        {
+          "id": "replay-keeps-failure",
+          "expected": "A guest who was away when the delivery of their approved prompt failed reads that after the reconnect.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve queue failures in the replayed prompt status."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "true-prompt-status",
+            "criterion": "true-prompt-status.ac2"
+          }
+        },
+        {
+          "id": "controller-hears-failure",
+          "expected": "A guest who controls reads that their approved prompt was not delivered.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Report delivery failures for approved controller prompts."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "true-prompt-status",
+            "criterion": "true-prompt-status.ac3"
+          }
+        },
+        {
+          "id": "member-waits-for-restart",
+          "expected": "A teammate who opens a terminal during its restart gets the new terminal.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve the pending-respawn wait before reporting a missing terminal."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "member-terminal-restart",
+            "criterion": "member-terminal-restart.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8439-coderabbit-follow-up-for-pan-7885-pr-8437-5-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "true-prompt-status",
+        "title": "A guest reads the time that is left, and that an approved prompt was not delivered",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approval-writer-status.ts",
+            "src/dashboard/server/services/shared-session-door.ts",
+            "src/dashboard/server/sharing/submit-queue.ts",
+            "src/dashboard/server/sharing/peer-hub.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/__tests__/approval-writer-status.test.ts",
+            "src/dashboard/server/services/__tests__/shared-session-door.test.ts",
+            "src/dashboard/server/services/__tests__/shared-session-status.test.ts",
+            "src/dashboard/server/sharing/__tests__/peer-hub.test.ts",
+            "src/lib/overdeck/__tests__/foreign-message-records.test.ts",
+            "docs/SHARED-SESSIONS.md",
+            "configuration/shared-sessions.mdx",
+            "changelog.d/pan-8439.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-writer-status.test.ts src/dashboard/server/services/__tests__/shared-session-door.test.ts src/dashboard/server/services/__tests__/shared-session-status.test.ts src/dashboard/server/services/__tests__/team-door.test.ts src/dashboard/server/sharing/__tests__/peer-hub.test.ts src/dashboard/server/sharing/__tests__/submit-queue.test.ts src/lib/overdeck/__tests__/foreign-message-records.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All eight named test files pass, with the cases for 1 s left, each failure sentence, the guest who was away and the connected controller listed",
+            "lint:docs exits 0 with changelog.d/pan-8439.md present"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8439.md: compute the countdown text from the deadline, and store and tell a failed delivery of an approved prompt."
+        },
+        "items": [
+          {
+            "id": "true-prompt-status.ac1",
+            "title": "Given a countdown of 30 seconds that ends in 1 second, when the guest's page connects again, then the replayed status says \"1 second\"; with a deadline that has passed it also says \"1 second\", and with 150 seconds left it says \"2 minutes\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-prompt-status.ac2",
+            "title": "Given the owner approved a contributor's prompt and the delivery is answered with 400 while that guest is not connected, when the guest connects again, then the replayed status has state ended and says that the prompt was not delivered, also when another prompt of theirs was approved after it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-prompt-status.ac3",
+            "title": "Given the owner approved a controller's prompt, also one that sends another guest's suggestion, when its delivery is answered with 400 or 500, then the connected controller, and not the author of the suggestion, receives one prompt-status ended with the sentence for that reason and the excerpt of what they wrote, never the owner's edit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-prompt-status.ac4",
+            "title": "Given a connected contributor, when an approved prompt fails or its grant is lost before the delivery, then the hub still sends exactly one submit-ack rejected with the real reason, and the entry in \"Decided\" returns the stored sentence as its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "true-prompt-status.ac5",
+            "title": "Given the sentence cannot be stored, when a delivery fails, then the log line names no person, share code or prompt text, and the connected guest still receives the failure; docs/SHARED-SESSIONS.md and configuration/shared-sessions.mdx state what a guest reads after a failed delivery.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-terminal-restart",
+        "title": "A teammate's terminal waits for a restart instead of saying that it is missing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-terminal.ts",
+            "src/dashboard/server/ws-terminal-member.ts",
+            "src/dashboard/server/ws-terminal-close.ts",
+            "src/dashboard/server/__tests__/ws-terminal-member.test.ts",
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-terminal-member.test.ts src/dashboard/server/__tests__/ws-terminal-close-log.test.ts src/dashboard/server/__tests__/ws-terminal-auth.test.ts src/dashboard/server/__tests__/ws-terminal-herdr-snapshot.test.ts src/dashboard/server/__tests__/ws-terminal-heartbeat-wiring.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The five ws-terminal test files pass, with the restart, the failed restart, the early leave and the silent Herdr listed",
+            "lint:docs exits 0 after the change in docs/DASHBOARD-AUTH.md"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8439.md: give the member socket the same terminal lookup as the operator's socket."
+        },
+        "items": [
+          {
+            "id": "member-terminal-restart.ac1",
+            "title": "Given a session that is marked as restarting, when a member connects and the restart ends with a new Herdr terminal, then the socket stays open during the wait and the member receives the snapshot of the new terminal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal-restart.ac2",
+            "title": "Given a restart that ends without a terminal, or a session that nobody knows, when a member connects, then the socket closes with 4404 session-not-found.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal-restart.ac3",
+            "title": "Given Herdr gives no answer about the session, when a member connects, then the socket closes with 4504 terminal-backend-down and no second close is logged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal-restart.ac4",
+            "title": "Given a member connects during a restart, when they type during the wait and afterwards, then no keystroke reaches the pane and no controlling Herdr process opens; when they leave during the wait, then no stream opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal-restart.ac5",
+            "title": "Given a reader of docs/DASHBOARD-AUTH.md, when they open the Terminals paragraph, then it shows that a member's socket waits for a restart as the operator's does and closes with 4404 for a session that is gone and 4504 when Herdr gives no answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "restore-shares",
+        "title": "Recorded shares open again although the cleanup of old prompts failed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:05:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-8439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/share-host.ts",
+            "src/dashboard/server/services/__tests__/share-host.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/share-host.test.ts src/dashboard/server/services/__tests__/share-host-timelapse.test.ts"
+          ],
+          "expected_outputs": [
+            "Both test files pass, with the case for a cleanup that throws listed"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8439.md: catch an error of prompts.endExcept in ShareManager.resume() and go on."
+        },
+        "items": [
+          {
+            "id": "restore-shares.ac1",
+            "title": "Given the cleanup of prompts without a share throws, when the dashboard starts, then resume() opens every recorded conversation share and timelapse share and returns their codes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-shares.ac2",
+            "title": "Given that cleanup throws, when resume() runs, then it logs one warning that names no share code, no person and no error text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
