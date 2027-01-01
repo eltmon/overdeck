@@ -75,7 +75,7 @@ describe('usePendingInputDialogs permission notifications', () => {
     expect(notifications.map((n) => n.title)).toEqual(['Permission needed']);
     expect(toastInfo).toHaveBeenCalledTimes(1);
     expect(toastInfo).toHaveBeenCalledWith('Permission needed', expect.objectContaining({
-      description: 'Orca study · Subagent: Research Orca onboarding flow · Bash',
+      description: 'Orca study · Subagent: Research Orca onboarding flow · Bash: rm -f queue/*',
     }));
   });
 

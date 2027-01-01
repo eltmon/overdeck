@@ -8,6 +8,7 @@ import { installRequestFailureObserver } from './lib/requestFailures';
 import { DialogProvider } from './components/DialogProvider';
 import App from './App';
 import { installRecovery, RootErrorBoundary } from './recovery';
+import { installAnnouncer } from './lib/announcer';
 import { useDesignLanguage } from './hooks/useDesignLanguage';
 import { useColorTheme } from './hooks/useColorTheme';
 import { installQueryRecovery } from './lib/queryRecovery';
@@ -89,6 +90,9 @@ if (memberPage) discardUnclaimedEarlySearch();
 // Recover from asset/module load failures during a server restart (the blank
 // page + 404 symptom). Install before render so a failure mid-boot is caught.
 installRecovery();
+
+// PAN-8432: before the first render, because a screen reader must know the live region before its text comes.
+installAnnouncer();
 
 installSettingsPathToasts();
 
