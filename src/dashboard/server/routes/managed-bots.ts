@@ -94,9 +94,16 @@
  * - `POST /api/managed-bots/tidy-changes/:id/decide` `ManagedBotTidyDecision`: accept or reject a proposal, or undo it; 409 `outdated` or `changed-since` when the
  *   note is another one by now.
  *
+ * Which bot gets the messages of a connected chat or tracker (PAN-8194, `services/managed-bots/routes-setup.ts`). The operator in person only:
+ *
+ * - `GET /api/managed-bots/routes`: the connected bots, and the accounts they can be connected to.
+ * - `POST /api/managed-bots/:id/routes/preview` `ManagedBotRouteInput` without `operationId`: what connecting would do. Sends and writes nothing.
+ * - `POST /api/managed-bots/:id/routes` `ManagedBotRouteInput`: connect the bot; 409 `place-taken` when another bot has the place.
+ * - `POST /api/managed-bots/routes/:id/change` `ManagedBotRouteChange`: edit, switch to another bot, or disconnect; 409 `stale-version`.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
- * Adopting, the four writes, the grant, the budget, what a bot suggests and how it tidies have no row in `route-scopes.ts`: an `admin` credential only, and the services
+ * Adopting, the four writes, the grant, the budget, what a bot suggests, how it tidies and where it is connected have no row in `route-scopes.ts`: an `admin` credential only, and the services
  * refuse every credential that is not the operator's as well. Answers are `no-store`.
  *
  * Skills, connected tools and suggestions (PAN-8189, `services/managed-bots/memory-abilities.ts`):
@@ -132,6 +139,9 @@ import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../servic
 import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services/managed-bots/work-dispatch.js';
 import { defaultManagedBotWorkSuperviseDeps, type ManagedBotWorkSupervision, superviseManagedBotWork, withOpenWork } from '../services/managed-bots/work-supervise.js';
 import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../services/managed-bots/upkeep-limits.js';
+import { type ManagedBotRouteSetup, setupManagedBotRoutes } from '../services/managed-bots/routes-setup.js';
+import { defaultManagedBotRouteSetupDeps } from '../services/managed-bots/routes-setup-deps.js';
+import { threadManagedBotRoutes } from '../services/managed-bots/routes-thread.js';
 import { type ManagedBotSuggestions, suggestManagedBotUpkeep } from '../services/managed-bots/upkeep-suggest.js';
 import { type ManagedBotTidying, tidyManagedBotUpkeep } from '../services/managed-bots/upkeep-tidy.js';
 import { servedManagedBotDoor } from '../services/managed-bots/served-door.js';
@@ -301,6 +311,15 @@ export function makeManagedBotTidyRouteLayer(tidying: Pick<ManagedBotTidying, 'r
   );
 }
 
+export function makeManagedBotRoutesRouteLayer(setup: ManagedBotRouteSetup) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/routes', read((credential) => setup.list(credential))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/routes/preview', write((credential, id, body) => setup.preview(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/routes', write((credential, id, body) => setup.connect(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/routes/:id/change', write((credential, id, body) => setup.change(credential, id, body))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -322,7 +341,10 @@ export const managedBotChatResume = resumeManagedBotChats(admission, effects);
 /** For callers of a published bot (`agent-serving.ts`). */
 export const managedBotServedDoor = servedManagedBotDoor(admission, managedBotChatResume);
 
-const chats = bindingManagedBotChats(admission, defaultManagedBotChatsDeps(managedBotChatResume.wake));
+const chatsDeps = defaultManagedBotChatsDeps(managedBotChatResume.wake);
+const chats = bindingManagedBotChats(admission, chatsDeps);
+/** The messages of connected chats and trackers that are for a named bot; `main.ts` puts it behind the port. */
+export const managedBotRoutes = threadManagedBotRoutes(admission, chatsDeps);
 const items = commitmentsManagedBotItems(admission);
 /** Started in the same place. */
 export const managedBotItemResume = resumeManagedBotItems(admission, items, defaultManagedBotItemResumeDeps(managedBotChatResume.wake));
@@ -351,5 +373,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotLimitsRouteLayer(limitsManagedBotUpkeep(admission)),
   makeManagedBotLookRouteLayer(managedBotSuggestions),
   makeManagedBotTidyRouteLayer(managedBotTidying),
+  makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, defaultManagedBotRouteSetupDeps(managedBotChatResume.stopMessage))),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

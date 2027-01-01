@@ -8,7 +8,7 @@
  * - the names of its skills (what it may use is asked again at each use, `memory-abilities.ts`);
  * - the facts of the project the job works on, and of no other project;
  * - the private notes of the person the job is for, only when the job belongs to a chat in which that person is alone. A job
- *   that another bot asked for, or that has no chat, gets none.
+ *   that another bot asked for, or that has no chat, gets none, and neither does one whose answer goes to a connected chat or tracker.
  *
  * Notes are quoted: they are information, and only the instructions tell the bot what to do. Each of the two groups has a
  * budget. The newest notes go first, and the text says how many did not fit.
@@ -25,7 +25,7 @@ import type { ManagedBotContextPreview, ManagedBotPrincipal, ManagedBotProfile }
 import { writeAtomic } from '../agent-isolation/claude-settings.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { managedBotAuthorityDatabase, managedBotJobAccess, type ManagedBotRunner } from './managed-bot-authority-records.js';
-import { listManagedBotChatMembers, managedBotChatOfJob } from './managed-bot-chat-records.js';
+import { listManagedBotChatMembers, managedBotChatOfJob, ROUTED_CHAT_THREAD } from './managed-bot-chat-records.js';
 import { listManagedBotMemory, managedBotMemoryDir, type ManagedBotMemoryRecord, readManagedBotMemoryFile } from './managed-bot-memory-records.js';
 import { getManagedBot } from './managed-bot-records.js';
 import { managedBotJobOfSession } from './managed-bot-runner.js';
@@ -107,7 +107,7 @@ export async function managedBotContextOfJob(jobId: string, nowMs: number): Prom
   const fromHome = chat && database().prepare('SELECT text FROM managed_bot_host_contexts WHERE chat_id = ?').get<{ text: string }>(chat.id);
   if (fromHome) return fromHome.text;
   const members = chat ? listManagedBotChatMembers(chat.id) : [];
-  const isAlone = members.length === 1 && members[0]!.principal.kind === job.principal.kind && members[0]!.principal.id === job.principal.id;
+  const isAlone = !chat?.threadKey.startsWith(`thread:${ROUTED_CHAT_THREAD}`) && members.length === 1 && members[0]!.principal.kind === job.principal.kind && members[0]!.principal.id === job.principal.id;
   return (await managedBotContext(bot, job.projectKey, isAlone ? job.principal : null, job.principal.kind === 'a2a')).text;
 }
 

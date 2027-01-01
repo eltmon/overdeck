@@ -80,8 +80,9 @@ import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './servi
 import { capabilityRegistryRefresh } from './routes/agent-directory.js';
 import { ownerWrites } from './services/managed-bots/write-route.js';
 import { setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
+import { setCurrentManagedBotRoutes } from './services/managed-bots/routes-port.js';
 import { addScheduleBeat } from './services/conversation-schedule-service.js';
-import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotWorkSupervision } from './routes/managed-bots.js';
+import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -642,6 +643,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   managedBotItemResume.stop();
   managedBotWorkSupervision.stop();
   setCurrentManagedBotEvents(null);
+  setCurrentManagedBotRoutes(null);
   managedBotRuns.stop();
   managedBotSuggestions.stop();
   managedBotTidying.stop();
@@ -827,8 +829,10 @@ if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
 // PAN-8193: only the server that sweeps the schedules runs them.
 addScheduleBeat(managedBotSuggestions.pass);
 addScheduleBeat(managedBotTidying.pass);
+addScheduleBeat(managedBotRoutes.recover); // PAN-8194
 if (!isPeerDashboard) managedBotDelivery.start();
 if (!isPeerDashboard) setCurrentManagedBotEvents(managedBotEvents);
+if (!isPeerDashboard) setCurrentManagedBotRoutes(managedBotRoutes); // PAN-8194
 if (!isPeerDashboard) capabilityRegistryRefresh.start(); // PAN-8207
 if (!isPeerDashboard) ownerWrites.start(); // PAN-8213
 

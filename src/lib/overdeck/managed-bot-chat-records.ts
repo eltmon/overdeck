@@ -31,6 +31,9 @@ import type { SqliteDatabase } from '../database/driver.js';
 import { managedBotAuthorityDatabase } from './managed-bot-authority-records.js';
 import type { ManagedBotOperation } from './managed-bot-records.js';
 
+/** Opens the thread of a side chat whose answers go to a connected chat or a tracker (PAN-8194). Others can read those. */
+export const ROUTED_CHAT_THREAD = 'route:';
+
 export interface ManagedBotChatRecord {
   readonly id: string;
   readonly botId: string;

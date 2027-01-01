@@ -557,6 +557,15 @@ export async function listSlackMembers(
   return { members, truncated };
 }
 
+/** Who a user id is in this workspace: Overdeck's own app, another app of it, or anybody else (PAN-8194). */
+export async function slackUserKind(deps: SlackWebApiDeps, teamId: string, user: string): Promise<'overdeck' | 'app' | 'other'> {
+  return deps.tokens.withToken('slack', teamId, async (token) => {
+    if (token.appUserId === user) return 'overdeck';
+    const { user: info } = await callSlack(deps.fetch ?? fetch, token.accessToken, 'users.info', { write: false, form: { user } });
+    return isRecord(info) && info['is_bot'] === true && info['deleted'] !== true && info['team_id'] === teamId ? 'app' : 'other';
+  });
+}
+
 /** The people of one channel: the ids that Slack names for it, with what `listSlackMembers` says of them (PAN-7895). */
 export async function listSlackChannelMembers(
   deps: SlackWebApiDeps,
