@@ -6,7 +6,7 @@ WSL2 is not the subject: inside WSL2 Overdeck runs as on Linux.
 ## How Overdeck reaches Herdr
 
 The job `terminal` in `.github/workflows/windows-terminal.yml` starts a real
-Herdr 0.9.5 server on `windows-latest` and asks it nine questions through
+Herdr 0.9.5 server on `windows-latest` and asks it ten questions through
 Overdeck's own Herdr modules. The first seven answers below come from
 [run 52795817773](https://github.com/eltmon/overdeck/actions/runs/52795817773) of
 2026-12-30. No fallback of the plan was needed.
@@ -14,7 +14,9 @@ Overdeck's own Herdr modules. The first seven answers below come from
 gave the same answers with a server that `ensureHerdr` started. Questions 8 and 9
 were added with #8132, and
 [run 52828598749](https://github.com/eltmon/overdeck/actions/runs/52828598749)
-answers all nine.
+answers the first nine. Question 10 came with #8321, and
+[run 52987261006](https://github.com/eltmon/overdeck/actions/runs/52987261006)
+answers all ten.
 
 | # | Question | Answer | The way that works |
 | --- | --- | --- | --- |
@@ -27,6 +29,7 @@ answers all nine.
 | 7 | Does closing the pane end the stand-in? | yes | `pane.close`, without `taskkill` |
 | 8 | Does the argument `/review` reach the agent unchanged, and is every path of the launch a Windows path? | yes | The launcher sets `MSYS2_ARG_CONV_EXCL` for the start of the agent, so Git Bash does not turn `/review` into `C:/Program Files/Git/review` |
 | 9 | Does a Git Bash below the agent convert paths as usual again? | yes | `--settings` sets `MSYS2_ARG_CONV_EXCL` to an empty value for the commands of the agent. With `*` it would stay off for them too |
+| 10 | Does a Node host that Herdr does not detect count as running, answer over a pipe, and end with its child when the pane closes? | yes | The host listens on `\\.\pipe\` followed by its socket path. An open pane is the sign that it runs: see below |
 
 The same run also showed:
 
@@ -61,6 +64,16 @@ The same run also showed:
   user does not count for Overdeck's server.
 - **The address.** `herdrSocketPath()` is the path of the marker file, and
   `herdrEndpoint(path)` is the pipe to connect to.
+- **The host of an ACP agent.** `dist/acp-host.js` listens on the pipe called
+  after its socket path (`hostEndpoint` in `src/lib/runtimes/host-transport.ts`)
+  and leaves an empty marker file at that path. Overdeck looks at the file to
+  see whether there is a host, and connects to the pipe.
+- **Does the host still run?** On Windows Herdr names the program of a pane only
+  when it knows it as a coding agent. For a Node host it names the shell, so
+  "only the shell is left" does not mean that the host ended. Overdeck therefore
+  starts such a host with `; exit` behind the launcher and marks the pane: the
+  pane closes with the host, and an open pane means that the host runs
+  (`paneProcessLiveness` in `src/lib/terminal-backends/herdr-pane-process.ts`).
 - **Is there a server?** A pipe that does not exist means no. The process list
   is not asked, because the `ps` of Git lists only its own processes.
 
@@ -70,7 +83,8 @@ The same run also showed:
   starts a `.cmd` only through a shell. A Claude Code installed with npm has
   only `claude.cmd` on `PATH`, so Overdeck takes the `claude.exe` of the package
   behind it (`npmProgramPath`). The npm packages of the other coding agents bring
-  no `.exe`, so the app does not offer to install them on Windows.
+  no `.exe`, so the app does not offer to install them on Windows. Google's
+  Antigravity (`agy.exe`) comes as one file from Google, and the app installs it.
 - A coding agent counts as installed when it starts with `--version`
   (`src/lib/program-starts.ts`), before a conversation and after an install. A
   file at its place proves nothing: npm first puts a text file of about 1 kB at
@@ -96,7 +110,8 @@ order:
 
 1. The app is installed, silently and for this user, and then updated with the
    same installer. The update removes a file that only the old install had. The
-   updated app starts, and its health route answers.
+   updated app starts, and its health route answers. Its window opens on the first
+   screen (PAN-8315).
 2. A picture and a text file are uploaded, and a message with both is sent at
    once, without a project. Both names have a space and an umlaut. The
    conversation keeps the message and says what Overdeck installs (PAN-8169). The
@@ -104,10 +119,12 @@ order:
    Claude Code hooks are registered with that Node.js, and `herdr.exe` does not
    carry the mark of a file from the internet.
 3. Claude Code installs by itself too, because a message needs it. The app is
-   still in its first start, and the script closes it twice with a close request
-   (PAN-8228). First it closes the dialog "Overdeck on Windows" and then asks the
-   window. Then it starts the app as at a first start again and asks the window
-   while the dialog is open and the window is disabled. Next it removes Claude
+   still in its first start. No dialog may stand over the first screen, and a
+   close request ends the app (PAN-8228, PAN-8315). The message came from outside
+   the first screen, so Home shows everything from then on. At the next start the
+   script closes the dialog "Overdeck on Windows" and then asks the window. Then it
+   makes the app show the dialog once more and asks the window while the dialog is
+   open and the window is disabled. Next it removes Claude
    Code and starts the app. When Claude Code installs again, the script ends npm
    and the app while npm's text file still stands at `claude.exe`. After one more
    start of the app, the conversation says that Claude Code installs, and it
@@ -157,6 +174,30 @@ Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
 network folder (`isWithin` in `src/lib/projects/path-containment.ts`). The checks
 of attachments and of changed files use the same function.
+
+## A conversation with Google's Antigravity
+
+The workflow `.github/workflows/google-conversation.yml` runs the same trial on
+Windows, macOS and Linux (`scripts/google-trial/trial.mjs`). It installs the
+packed `@overdeck/core` with npm, not the desktop app, and starts its dashboard
+with a new home folder. The program `agy` is the real one. Only Google's API is a
+stand-in (`scripts/google-trial/stand-in-gemini.mjs`). Overdeck offers `agy` on
+these three systems. The steps on Windows:
+
+1. One install request brings `agy.exe`, and `agy --version` answers.
+2. The first message is kept, and the conversation asks for the sign-in.
+3. The sign-in route opens a Herdr pane that shows an address at
+   `accounts.google.com`.
+4. With an API key in place of an account, the kept message is answered once. A
+   second message is answered, a command writes its file, and the answer to a
+   question reaches `agy`.
+5. Stop ends `agy`. Resume continues the same session with all earlier answers.
+6. The environment of the user and of the computer in the registry is as before.
+
+All steps passed in
+[run 52990256142](https://github.com/eltmon/overdeck/actions/runs/52990256142) of
+2026-12-31, 39 s after the start of the trial. The runner had Git and Node.js, its
+Microsoft Defender was not turned on, and nobody signed in.
 
 ## How long the install takes
 
@@ -222,7 +263,7 @@ opened before the dashboard listened
 
 ## What is missing
 
-Conversations with Claude Code run. The notice that the app shows at its first
+Conversations with Claude Code and with Google Antigravity run. The notice that the app shows at its first
 start says so, and it names the parts that are not there yet
 (`apps/desktop/src/windows-notice.ts`): other coding agents, the sandbox for
 agents, Docker stacks and tmux.
@@ -236,7 +277,7 @@ These parts have an issue:
 | [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |
 
 No job signs in to a real account, so the way from the login page back to Claude
-Code is not proved.
+Code or to Antigravity is not proved.
 
 The log of the packed app also names code that still expects Unix. None of it
 stops a conversation, and none of it is repaired yet:
@@ -267,13 +308,14 @@ itself. The job `packed-app` runs the real one.
 
 ## Run the checks on a branch
 
-Three workflows cover Windows. Each starts only when a file of its path list
+Four workflows cover Windows. Each starts only when a file of its path list
 changed; the list stands in the workflow, with the step or question of each file.
 
 | Workflow | Jobs | A pull request | A push to `main` | By hand |
 | --- | --- | --- | --- | --- |
 | `windows-conversation.yml` | `installer`, `packed-app` | yes | yes | yes |
 | `windows-terminal.yml` | `terminal` | yes | no | yes |
+| `google-conversation.yml` | `pack`, `conversation` (also macOS and Linux) | yes | no | yes |
 | `windows-smoke.yml` | `pack`, `fixture`, `windows`, `wsl`, `summary` | yes | no | yes |
 
 A push to a branch starts none of them, so a merge of `main` into a branch starts
@@ -282,6 +324,7 @@ nothing. To try a branch without a pull request, start a workflow by hand:
 ```bash
 gh workflow run windows-conversation.yml --ref <branch>
 gh workflow run windows-terminal.yml --ref <branch>
+gh workflow run google-conversation.yml --ref <branch>
 gh workflow run windows-smoke.yml --ref <branch>
 ```
 

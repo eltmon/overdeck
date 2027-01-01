@@ -44,6 +44,7 @@ import {
   HerdrApiClient,
   HerdrApiError,
 } from './herdr-api.js';
+import { CLOSES_WITH_COMMAND_TOKEN, HERDR_PROBE_TIMEOUT_MS, HERDR_TRANSPORT_ERROR_CODES, paneProcessLiveness } from './herdr-pane-process.js';
 import { herdrPaneReadText } from './herdr-pane-read.js';
 import { controlTerminal, observeTerminal, sizeHerdrTerminal } from './herdr-stream.js';
 import { herdrSubmitPromptResult, pasteAndSubmitHerdrPane } from './herdr-submit.js';
@@ -200,9 +201,6 @@ export function toBackendEvents(kind: string, data: Record<string, unknown>): Ba
   }
 }
 
-/** A routing probe must never hold up a delivery: give up and let tmux answer. */
-const HERDR_PROBE_TIMEOUT_MS = 2_000;
-
 /**
  * The pane stamped with this Overdeck agent id, or null when the session holds
  * none (PAN-3917 W12).
@@ -226,40 +224,6 @@ async function findAgentIdPane(
   return (snapshot.snapshot?.panes ?? []).find(
     (pane) => pane.tokens?.[AGENT_ID_TOKEN]?.toLowerCase() === wanted,
   ) ?? null;
-}
-
-/**
- * Does the pane still run something, or has its shell returned to its prompt?
- *
- * A Herdr pane OUTLIVES the process typed into it: the launcher runs as a child
- * of the pane's shell, so a harness that exits leaves the pane sitting at `$`.
- * "The pane exists" is therefore not liveness — the pane's foreground process
- * is, exactly as the tmux oracle walks the pane's process subtree.
- *
- * Verified live on 2026-09-19 (herdr 0.9.1): an idle pane reports its own shell
- * (`foreground_processes = [bash]`, `pid === shell_pid`); a pane running a
- * command reports that command with a different pid and process group. So the
- * question is whether any foreground process is NOT the shell.
- */
-export async function paneProcessLiveness(
-  paneId: string,
-  api: HerdrApiClient,
-): Promise<'running' | 'exited' | 'indeterminate'> {
-  try {
-    const info = await api.call<{
-      process_info?: { shell_pid?: number | null; foreground_processes?: { pid: number }[] };
-    }>('pane.process_info', { pane_id: paneId }, { timeoutMs: HERDR_PROBE_TIMEOUT_MS });
-    const process_info = info.process_info;
-    if (!process_info) return 'indeterminate';
-    const shellPid = process_info.shell_pid ?? null;
-    const foreground = process_info.foreground_processes ?? [];
-    return foreground.some((process) => process.pid !== shellPid) ? 'running' : 'exited';
-  } catch (cause) {
-    // The server answering (`pane_not_found`) means the pane is gone; only a
-    // transport failure leaves the question open.
-    if (cause instanceof HerdrApiError && !HERDR_TRANSPORT_ERROR_CODES.has(cause.code)) return 'exited';
-    return 'indeterminate';
-  }
 }
 
 /** One Herdr-hosted agent, detected by Herdr or bound to a token-stamped pane. */
@@ -314,7 +278,7 @@ export async function findHerdrAgent(
     // A pane whose shell is back at its prompt is residue, not an agent: a
     // caller that treated it as live would block a respawn and paste a message
     // into a dead shell.
-    if (await paneProcessLiveness(pane.pane_id, api) !== 'running') return null;
+    if (await paneProcessLiveness(pane.pane_id, api, pane.tokens) !== 'running') return null;
     return {
       paneId: pane.pane_id,
       terminalId: pane.terminal_id,
@@ -362,20 +326,6 @@ export async function findHerdrAgentPane(
     return null;
   }
 }
-
-/**
- * Transport codes: the request never reached a server answer. A probe that
- * hits one knows NOTHING about the agent — it must never report a death.
- */
-const HERDR_TRANSPORT_ERROR_CODES: ReadonlySet<string> = new Set([
-  'timeout',
-  'socket_error',
-  'disconnected',
-  'write_failed',
-  'invalid_json',
-  'frame_too_large',
-  'protocol_mismatch',
-]);
 
 /** What a Herdr liveness probe can conclude (PAN-3917 W12). */
 export type HerdrLivenessProbe =
@@ -437,7 +387,7 @@ async function probePaneBoundLiveness(
   try {
     const pane = await findAgentIdPane(agentName, api);
     if (!pane) return { kind: 'absent' };
-    const process = await paneProcessLiveness(pane.pane_id, api);
+    const process = await paneProcessLiveness(pane.pane_id, api, pane.tokens);
     if (process === 'exited') return { kind: 'exited', paneId: pane.pane_id };
     if (process === 'indeterminate') {
       return { kind: 'indeterminate', reason: `pane ${pane.pane_id} process probe failed` };
@@ -509,7 +459,7 @@ export async function listHerdrAgents(
   // foreground process decides; an unanswered probe keeps the state (PAN-3921).
   return Promise.all([...byAgentId.values()].map(async (agent) => {
     if (!agent.paneBound || agent.state === 'exited') return agent;
-    return (await paneProcessLiveness(agent.paneId, api)) === 'exited' ? { ...agent, state: 'exited' as const } : agent;
+    return (await paneProcessLiveness(agent.paneId, api, agent.tokens)) === 'exited' ? { ...agent, state: 'exited' as const } : agent;
   }));
 }
 
@@ -657,10 +607,11 @@ export class HerdrBackend implements TerminalBackend {
     agentName: string,
   ): Promise<AgentPaneRef> {
     try {
-      await this.stampPaneIdentity(pane.pane_id, agentName, spec.tokens);
+      const closes = process.platform === 'win32'; // Why: herdr-pane-process.ts.
+      await this.stampPaneIdentity(pane.pane_id, agentName, spec.tokens, closes ? { [CLOSES_WITH_COMMAND_TOKEN]: '1' } : {});
       await this.api.call('pane.send_input', {
         pane_id: pane.pane_id,
-        text: spec.argv.map(shellQuote).join(' '),
+        text: spec.argv.map(shellQuote).join(' ') + (closes ? ' ; exit' : ''),
         keys: ['enter'],
       });
     } catch (error) {
@@ -680,11 +631,11 @@ export class HerdrBackend implements TerminalBackend {
   }
 
   /** Stamp the four pane tokens plus the `agentId` key, and label the pane for the UI. */
-  private async stampPaneIdentity(paneId: string, agentName: string, tokens: PaneTokens): Promise<void> {
+  private async stampPaneIdentity(paneId: string, agentName: string, tokens: PaneTokens, extra: Record<string, string> = {}): Promise<void> {
     await this.api.call('pane.report_metadata', {
       pane_id: paneId,
       source: METADATA_SOURCE,
-      tokens: { ...tokenPayload(tokens), [AGENT_ID_TOKEN]: agentName },
+      tokens: { ...tokenPayload(tokens), [AGENT_ID_TOKEN]: agentName, ...extra },
       title: agentName,
       display_agent: tokens.harness,
     });

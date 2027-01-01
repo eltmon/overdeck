@@ -32,6 +32,42 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// PAN-8315: the first screen shows none of the parts that these keys open.
+describe('useAppShortcuts on the first screen', () => {
+  it('runs no shortcut while the frame is held back, and all of them after that', () => {
+    const a = actions();
+    const hook = renderHook(({ held }) => useAppShortcuts({ ...a, held }), { initialProps: { held: true } });
+    unmount = hook.unmount;
+    const pressAll = () => act(() => {
+      for (const init of [{ key: 'k', code: 'KeyK', ctrlKey: true }, { key: 'j', code: 'KeyJ', ctrlKey: true }, { key: '/' }, { key: '?', shiftKey: true }]) {
+        fireEvent.keyDown(document.body, init);
+      }
+    });
+
+    pressAll();
+    press('g');
+    press('l');
+    expect(a.setIsPaletteOpen).not.toHaveBeenCalled();
+    expect(a.openShortcutsSheet).not.toHaveBeenCalled();
+    expect(a.setActiveTab).not.toHaveBeenCalled();
+
+    hook.rerender({ held: false });
+    pressAll();
+    expect(a.setIsPaletteOpen).toHaveBeenCalledTimes(3);
+    expect(a.openShortcutsSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the search box that Ctrl+K opened before the app was there', () => {
+    const box = document.createElement('div');
+    box.id = 'pan-early-search';
+    document.body.append(box);
+    const a = actions({ held: true });
+    ({ unmount } = renderHook(() => useAppShortcuts(a)));
+    expect(document.getElementById('pan-early-search')).toBeNull();
+    expect(a.setIsPaletteOpen).not.toHaveBeenCalled();
+  });
+});
+
 describe('useAppShortcuts lenses', () => {
   it('opens Home on G then L', () => {
     const a = actions();

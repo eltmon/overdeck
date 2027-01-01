@@ -36,6 +36,7 @@ const {
   copySessionFromCompactBoundary,
   generateSummaryForFork,
 } = await import('../../conversations/summary-fork.js');
+const { markBeganInSimpleView } = await import('../home-view.js');
 const { createConversation, getConversationByName, listConversations, listLaneConversations, setConversationEffort } = await import('../conversations.js');
 
 let testHome: string;
@@ -128,6 +129,17 @@ describe('fork successors carry the parent link (PAN-4223 WI-14)', () => {
     const stored = getConversationByName(conversation.name);
     expect(stored?.parentConversationName).toBe('parent-conv');
     expect(JSON.parse(stored?.forkRequest ?? '{}')).toMatchObject({ parentConversationName: 'parent-conv', forkMode });
+  });
+
+  it.each(['handoff', 'plain', 'summary'] as const)('forkMode %s takes over that its source began in the simple view (PAN-8315)', async (forkMode) => {
+    const { getOverdeckDatabase } = await import('../infra.js');
+    const mark = (name: string) => getOverdeckDatabase().prepare('SELECT began_in_simple_view AS mark FROM conversations WHERE name = ?').get<{ mark: number }>(name)?.mark;
+    seed('inside');
+    markBeganInSimpleView('inside');
+    for (const [source, expected] of [['inside', 1], ['parent-conv', 0]] as const) {
+      const { body } = await fork(source, { forkMode, handoffAuthor: 'external', handoffAuthorModel: 'claude-sonnet-5-5', focus: 'carry on' });
+      expect(mark((body['conversation'] as ForkedConversation).name), source).toBe(expected);
+    }
   });
 
   it('creates no row when validation rejects the request', async () => {

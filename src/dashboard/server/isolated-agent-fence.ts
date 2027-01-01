@@ -282,6 +282,7 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
   'DELETE /api/versions/self/update',
   'POST /api/ui/open',
   'POST /api/notifications/pause', // PAN-6264: a machine-wide pause is operator-wide state
+  'PUT /api/home-view', // PAN-8315: what every page of this Overdeck shows is the operator's choice
   'POST /api/machines/dev-servers/stop', // PAN-6047: a linked machine's operator stops a dev server here
   'POST /api/bot-tasks', // PAN-6363 D-4: a bot task is an outbound data channel
   'POST /api/issue-homes', // PAN-7807: the home of a ticket decides where its work runs

@@ -125,12 +125,13 @@ export function filesToSend({ kind, attachments }: ToApproveEntry): number {
 
 /**
  * Approves the text as it is on the page now, with the revision that the owner read, and the files that the card shows.
- * `withoutFiles` sends an answer without them.
+ * `withoutFiles` sends an answer without them. `linksShown`: the card said which files go out as a download link (PAN-8329).
  */
 export function approveEntry(entry: ToApproveEntry, draft: ToApproveDraft = {}, withoutFiles = false): Promise<Decision> {
   const { id, revision, text, attachments, automatic } = entry;
   const edited = draft.text ?? text;
-  const files = withoutFiles ? { withoutFiles: true } : attachments?.state === 'ready' ? { withFiles: true } : {};
+  const kept = attachments?.state === 'ready' ? attachments.kept : null;
+  const files = withoutFiles ? { withoutFiles: true } : kept === null ? {} : { withFiles: true, ...(kept.some(({ link }) => link !== undefined) ? { linksShown: true } : {}) };
   // While it counts, the card shows the choice that the machine stored.
   const answerFirst = automatic?.countdown ? undefined : draft.answerFirst;
   return post(`${encodeURIComponent(id)}/approve`, {

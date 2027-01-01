@@ -109,9 +109,9 @@ function filesOfAnswer(id: string, noFiles: string | null, asText: boolean): str
     'say that you cannot send it here, name the file, and say where they find it: a link if it is online already, else its path inside the project on the computer of your operator, never a full path. ' +
     'Do not put a file online for this unless your operator agreed.';
   const can = asText
-    ? `You can send text files with this answer: a patch, a diff, txt, md, json, csv or source code, each up to about ${FILE_TEXT_KB} KB and at most 10. To send them, ${call} ` +
-      `Each one goes out as a message of its own with its whole content in a code block, so do not repeat it in your answer. ${check} ` +
-      `Any other file, such as a picture or a PDF, and a longer text cannot go. If somebody needs one, or the tool refuses a file, ${instead}`
+    ? `You can send files with this answer, of any kind: ${call} It takes at most 10 files of 5 MB each. ` +
+      `A text file up to about ${FILE_TEXT_KB} KB goes out as a message with its whole content, so do not repeat it. ` +
+      `Any other file goes out as a link on overdeck.ai, which everybody who has it can download for 7 days. ${check} If the tool refuses a file, ${instead}`
     : `You can send files with this answer, for example a finished patch: ${call} It takes at most 10 files of 5 MB each. ${check}`;
   const cannot = `${noFiles} If somebody needs one, ${instead} You may put a short patch into the answer as a code block.`;
   return `${noFiles === null ? can : cannot} Never say that a file is ready, or that your operator has it for them, when you did not send it.`;

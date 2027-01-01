@@ -17,6 +17,7 @@ import { resolveKimiNativeEffort } from '../kimi-effort.js'
 import { resolveEffort } from '../agents/resolve-effort.js'
 import { getOverdeckHome, packageRoot } from '../paths.js'
 import { getRuntimeBehavior } from './behavior.js'
+import { hostEndpoint, hostSocketPath } from './host-transport.js'
 import {
   tmuxCreateSession,
   tmuxKillSession,
@@ -290,7 +291,7 @@ export class AcpRuntimeSync implements AgentRuntimeSync {
   }
 
   private socketPath(agentId: string): string {
-    return join(this.home(), 'sockets', `acp-${agentId}.sock`)
+    return hostSocketPath(agentId, 'acp', this.home())
   }
 
   private readToken(agentId: string): string | null {
@@ -364,7 +365,7 @@ function postUnixSocketJson(
     }
     const client = request(
       {
-        socketPath,
+        socketPath: hostEndpoint(socketPath),
         path: '/',
         method: 'POST',
         headers: {

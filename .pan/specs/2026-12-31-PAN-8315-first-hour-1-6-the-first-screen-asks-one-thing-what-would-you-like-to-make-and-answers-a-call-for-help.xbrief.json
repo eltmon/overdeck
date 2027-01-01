@@ -1,0 +1,882 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T14:42:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8315: First hour 1/6: the first screen asks one thing, \"What would you like to make?\", and answers a call for help",
+    "updated": "2026-12-31T14:43:32.824Z"
+  },
+  "plan": {
+    "id": "pan-8315",
+    "title": "First hour 1/6: the first screen asks one thing, \"What would you like to make?\", and answers a call for help",
+    "status": "running",
+    "uid": "c2364710-bfb6-44fe-8023-b58e94589d77",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T14:42:39Z",
+    "updated": "2026-12-31T14:43:32.824Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8315",
+        "label": "PAN-8315",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "home",
+      "first-hour",
+      "frontend",
+      "desktop"
+    ],
+    "narratives": {
+      "Problem": "Somebody who opens Overdeck for the first time meets the whole frame, set-up cards and words for developers before they can say what they want.",
+      "Proposal": "The server decides from facts and one stored choice whether Home is simple, and Home then shows one question, one box and an honest answer to a call for help, with the frame held back.",
+      "NonGoals": "- No second Home, no mode in Settings, no feature flag and no environment variable for this view\n- No timer and no one-time flag that ends or starts the view\n- No question which account to use, and no choice of a model from the account (#8316)\n- No sign-in without a terminal window (#8317)\n- No own folder for what is made, and no \"Show the files\" (#8318)\n- No change of the conversation page or of any address other than Home (#8319)\n- No list \"Made so far\" and no \"Welcome back\" (#8320)\n- No entry in the Help menu or the search window for people who never chose, no trial, no offer after a long time and no line \"2 questions wait for you\" (#8326)\n- No change of GetSetUpCard.tsx\n- No new button in the full view\n- No change of the phone app at /m\n- No raised row in a baseline or allowlist, and no skipped or weakened check in an existing browser test\n- No release with 0.104.0"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only Home has the simple state; after Send, the conversation page looks as today, with its frame",
+        "rationale": "PRD D-7: the issue says \"kept and answered as today\", and #8319 owns that page"
+      },
+      {
+        "summary": "A tracker counts when Overdeck stores it; the shell's token and a gh sign-in do not count",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The Help menu entry shows as soon as a choice is stored",
+        "rationale": "PRD D-3: a stored choice is the only proof that somebody came from the simple view"
+      },
+      {
+        "summary": "The first answer is a conversation with stored tokens",
+        "rationale": "PRD D-13"
+      },
+      {
+        "summary": "The steps speak of the default program's account",
+        "rationale": "PRD D-10: until #8316 the first message goes there"
+      },
+      {
+        "summary": "When the default program is missing, \"Choose your account\" installs it first",
+        "rationale": "PRD WI-4: the sign-in cannot open without it, and the press is the consent of the person"
+      },
+      {
+        "summary": "App shortcuts rest on the simple Home, the emergency stop does not",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "An unclear sentence counts as a wish",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "The help screen has no Show everything in the corner",
+        "rationale": "The approved mockup shows it only on the first screen, and the help screen leads back there"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The state, the held frame and the shared test helper only work together, and the issue is already step 1 of 6 of its epic. Many of the files are one-line rows in route lists and their contract tests.",
+      "expectedBehaviors": [
+        {
+          "id": "first-screen-only",
+          "expected": "A fresh Overdeck shows one question, one box, three examples, one line and Show everything, and nothing else",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nothing else: no left menu, no top bar, no strip, no set-up card, no choice of a model"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-screen",
+            "criterion": "first-screen.ac1"
+          }
+        },
+        {
+          "id": "help-answered",
+          "expected": "A call for help gets Overdeck's own answer, without an AI and before any sign-in",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "gets an answer from Overdeck itself, without an AI and before any sign-in"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "help-answer",
+            "criterion": "help-answer.ac2"
+          }
+        },
+        {
+          "id": "wish-not-help",
+          "expected": "A wish that contains the word help is sent as a wish",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Make a page that helps people set up a tent\" is a wish, not a call for help."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "help-answer",
+            "criterion": "help-answer.ac1"
+          }
+        },
+        {
+          "id": "steps-real",
+          "expected": "The four steps show the real state",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The four steps follow the real state: parts still loading, no network, signed in."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "help-answer",
+            "criterion": "help-answer.ac3"
+          }
+        },
+        {
+          "id": "everything-remembered",
+          "expected": "Show everything stays chosen after a reload, a restart and in a second browser",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Show everything\" holds after a reload, a restart and in a second browser."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-screen",
+            "criterion": "first-screen.ac3"
+          }
+        },
+        {
+          "id": "existing-unchanged",
+          "expected": "An Overdeck that has work looks as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An existing Overdeck looks the same as before."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-screen",
+            "criterion": "first-screen.ac4"
+          }
+        },
+        {
+          "id": "facts-decide",
+          "expected": "Without a choice, a project, a tracker or a conversation from outside ends the simple view; one from inside does not",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "While nobody chose, it shows as long as there is no project, no tracker and no conversation that began outside this view."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "view-state",
+            "criterion": "view-state.ac1"
+          }
+        },
+        {
+          "id": "way-back",
+          "expected": "Somebody who came from there finds the way back in the Help menu",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Build it as one entry in the Help menu, so that the full view gets no new button."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-screen",
+            "criterion": "first-screen.ac4"
+          }
+        },
+        {
+          "id": "message-kept",
+          "expected": "A message from this screen is kept and answered as today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A message sent from here is kept and answered as today (#8169)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-screen",
+            "criterion": "first-screen.ac2"
+          }
+        },
+        {
+          "id": "trouble-shown",
+          "expected": "A lost connection and a failure that stops everything show in plain words",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A lost connection to the server and a failure that stops everything still show, in plain words."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plain-trouble",
+            "criterion": "plain-trouble.ac1"
+          }
+        },
+        {
+          "id": "desktop-quiet",
+          "expected": "The desktop app does not ask before the first answer, and the Windows notice does not stand above this screen",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The desktop app's question about starting with the computer does not come before the first answer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "desktop-questions",
+            "criterion": "desktop-questions.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "home view answer",
+          "owner": "first-screen",
+          "check": "A real server and two browser contexts: Show everything in one switches the other without a reload, and both show it after a restart"
+        },
+        {
+          "interface": "home view attribute",
+          "owner": "first-screen",
+          "check": "With /api/page-status held open by the spec, a fresh home paints the simple screen and a home with a project paints the frame"
+        },
+        {
+          "interface": "create claim",
+          "owner": "first-screen",
+          "check": "A message sent from the simple Home leaves the view simple after a reload; the same request without the claim turns it to everything"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8315-first-hour-1-6-the-first-screen-asks-one-thing-what-would-you-like-to-make-and-answers-a-call-for-help.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "view-state",
+        "title": "The server knows whether Home is simple",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T14:42:39Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8315",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/home-view.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/telemetry.ts",
+            "src/lib/overdeck/home-view.ts",
+            "src/lib/overdeck/home-view-schema.ts",
+            "src/lib/overdeck/__tests__/home-view.test.ts",
+            "src/lib/overdeck/infra.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/config-yaml/secret-references.ts",
+            "src/lib/overdeck/kept-start.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/dashboard/server/services/conversation-lifecycle.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/services/page-status-wake.ts",
+            "src/dashboard/server/routes/home-view.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/static-file.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/home-view-route.test.ts",
+            "src/dashboard/server/__tests__/static-file.test.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/lib/watchedFeedKeys.ts",
+            "src/dashboard/server/services/__tests__/page-status.test.ts",
+            "src/dashboard/server/routes/__tests__/page-status.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/PageStatusSync.test.tsx",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/home-view.test.ts src/dashboard/server/__tests__/home-view-route.test.ts src/dashboard/server/__tests__/static-file.test.ts src/dashboard/server/services/__tests__/page-status.test.ts src/dashboard/server/routes/__tests__/page-status.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "home-view.test.ts, home-view-route.test.ts, static-file.test.ts and page-status.test.ts pass",
+            "the route contract tests pass with the new route",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "first-screen",
+            "help-answer",
+            "desktop-questions"
+          ],
+          "owns": [
+            "decide and store the home view",
+            "mark a conversation that began in the simple view"
+          ],
+          "interfaces": [
+            {
+              "name": "home view answer",
+              "expects": "GET and PUT /api/home-view and the page status feed homeView answer { view: 'simple' | 'everything', choice: { view, at } | null, answered: boolean }"
+            },
+            {
+              "name": "home view attribute",
+              "expects": "<html data-home-view=\"simple\"> in index.html exactly while the view is simple, and no attribute otherwise"
+            },
+            {
+              "name": "create claim",
+              "expects": "POST /api/conversations with homeView: 'simple' sets began_in_simple_view only while the server's own view is simple"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8315.md: the rule, the stored choice, the mark of a conversation, the route, the pushed answer and the attribute in index.html."
+        },
+        "items": [
+          {
+            "id": "view-state.ac1",
+            "title": "Given no choice, when there is no project, no tracker and no conversation from outside, then the view returns simple; one project, one stored tracker or one outside conversation returns everything, and so does a fact that cannot be read; GITHUB_TOKEN in the shell alone changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-state.ac2",
+            "title": "Given a PUT of everything or simple, when the state is read again after a restart, then it returns that choice before all facts, with the server's time, and a second PUT of the same value returns a newer time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-state.ac3",
+            "title": "Given a create request that claims the simple view, when the server's own view is simple, then the row persists began_in_simple_view = 1, also on its sibling after /clear and on a fork; with the view everything, or without the claim, it persists 0, as every row from before the update",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-state.ac4",
+            "title": "Given the view simple, when index.html is requested, then its html tag carries data-home-view=\"simple\"; with the view everything the server returns the bytes of the file unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-state.ac5",
+            "title": "Given an open page that watches the page status, when another client sends PUT /api/home-view, then the page receives a change that names homeView; a PUT without the CSRF token, from an isolated agent or from a linked machine is rejected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-screen",
+        "title": "Home asks one thing, and the frame is held back",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T14:42:39Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8315",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/homeView.ts",
+            "src/dashboard/frontend/src/lib/homeView.test.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts",
+            "src/dashboard/frontend/src/App/hooks/__tests__/useAppShortcuts.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.plain.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.test.tsx",
+            "src/dashboard/frontend/src/components/frame/HelpMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/HelpMenu.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts",
+            "src/dashboard/frontend/tests/pan-8315-first-screen.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/homeView.test.tsx src/App/hooks/__tests__/useAppShortcuts.test.tsx src/pages/HomePage.test.tsx src/components/home/__tests__/HomeComposer.plain.test.tsx src/components/home/simple/SimpleHome.test.tsx src/components/frame/__tests__/HelpMenu.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8315-first-screen.spec.ts tests/pan-8159-first-screen.spec.ts tests/pan-7440-first-paint.spec.ts tests/pan-8169-kept-start.spec.ts"
+          ],
+          "expected_outputs": [
+            "the named unit tests pass",
+            "the build exits 0",
+            "the four Playwright specs pass in an isolated browser"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "plain-trouble",
+            "help-answer",
+            "docs-pictures"
+          ],
+          "owns": [
+            "hold the frame back",
+            "the plain message box"
+          ],
+          "excludes": [
+            "answer a call for help",
+            "show trouble in plain words",
+            "decide and store the home view"
+          ],
+          "interfaces": [
+            {
+              "name": "home view answer",
+              "expects": "GET and PUT /api/home-view and the page status feed homeView answer { view: 'simple' | 'everything', choice: { view, at } | null, answered: boolean }"
+            },
+            {
+              "name": "home view attribute",
+              "expects": "<html data-home-view=\"simple\"> in index.html exactly while the view is simple, and no attribute otherwise"
+            },
+            {
+              "name": "create claim",
+              "expects": "POST /api/conversations with homeView: 'simple' sets began_in_simple_view only while the server's own view is simple"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8315.md: the simple state of Home, the plain message box, Show everything, the entry in the Help menu and the shared test helper, all in one commit."
+        },
+        "items": [
+          {
+            "id": "first-screen.ac1",
+            "title": "Given a fresh home, when Home opens at 1440 and at 390 px, then the page shows the exact list of texts and controls of the PRD and nothing more, the frame is at no moment in the page, and Ctrl+K, ], ? and G B open nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-screen.ac2",
+            "title": "Given a sentence in the box, when Enter or Send is pressed, then the conversation is created without a project and its page shows the kept message as today; back on Home the view is still simple, and a failed create shows the plain line and preserves the text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-screen.ac3",
+            "title": "Given Show everything, when the page is reloaded, the server is restarted on the same home, or a second browser opens it, then each renders the full Home with its frame, and an open second window switches without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-screen.ac4",
+            "title": "Given a home that has a project at the update and no choice, when Home opens, then it renders the frame and Home as before and the Help menu has no new entry; after a choice the Help menu shows \"Back to the simple view\", which leads back to the first screen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-screen.ac5",
+            "title": "Given any spec that calls startIsolatedDashboard without simpleView, when it opens Home, then the full view renders and the spec keeps every check that it had",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plain-trouble",
+        "title": "A failure that stops everything shows in plain words",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:42:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/simple/simpleTrouble.ts",
+            "src/dashboard/frontend/src/components/home/simple/simpleTrouble.test.ts",
+            "src/dashboard/frontend/src/components/home/simple/SimpleTrouble.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/App/BackendConnectionBoundary.tsx",
+            "src/dashboard/frontend/src/App/BackendConnectionBoundary.test.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/tests/pan-8315-first-screen.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/simple/simpleTrouble.test.ts src/components/home/simple/SimpleHome.test.tsx src/App/BackendConnectionBoundary.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8315-first-screen.spec.ts"
+          ],
+          "expected_outputs": [
+            "the three unit test files pass",
+            "the build exits 0",
+            "the spec passes with the stopped server"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "owns": [
+            "show trouble in plain words"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8315.md: one line for the first of eight states, on both simple screens."
+        },
+        "items": [
+          {
+            "id": "plain-trouble.ac1",
+            "title": "Given each state of the table in WI-3, when the simple Home renders, then it shows exactly that line and its button, and with two states at once only the line that stands higher in the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plain-trouble.ac2",
+            "title": "Given the first screen with a typed sentence, when the server stops, then the page shows \"Overdeck does not answer. It tries again by itself.\" and preserves the sentence, and when the server is back, then the line goes without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plain-trouble.ac3",
+            "title": "Given the simple view before the first live data, when the server cannot be reached or refuses the session, then the page renders the plain line and never the text \"docs/DASHBOARD-AUTH.md\"; in the full view the outage screen renders as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "help-answer",
+        "title": "A call for help is answered with the real state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:42:39Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/simple/callForHelp.ts",
+            "src/dashboard/frontend/src/components/home/simple/callForHelp.test.ts",
+            "src/dashboard/frontend/src/components/home/simple/helpSteps.ts",
+            "src/dashboard/frontend/src/components/home/simple/helpSteps.test.ts",
+            "src/dashboard/frontend/src/components/home/simple/HelpAnswer.tsx",
+            "src/dashboard/frontend/src/components/home/simple/HelpAnswer.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.test.tsx",
+            "src/dashboard/frontend/src/components/home/useSetupInstalls.ts",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/tests/pan-8315-first-screen.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/simple/callForHelp.test.ts src/components/home/simple/helpSteps.test.ts src/components/home/simple/HelpAnswer.test.tsx src/components/home/simple/SimpleHome.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8315-first-screen.spec.ts",
+            "git diff --exit-code origin/main -- src/dashboard/frontend/src/components/home/GetSetUpCard.tsx"
+          ],
+          "expected_outputs": [
+            "the four unit test files pass",
+            "the build exits 0",
+            "the spec passes",
+            "git diff prints nothing for GetSetUpCard.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ],
+          "owns": [
+            "answer a call for help"
+          ],
+          "interfaces": [
+            {
+              "name": "home view answer",
+              "expects": "GET and PUT /api/home-view and the page status feed homeView answer { view: 'simple' | 'everything', choice: { view, at } | null, answered: boolean }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8315.md: the fixed list, the four steps and the one button."
+        },
+        "items": [
+          {
+            "id": "help-answer.ac1",
+            "title": "Given each sentence of the table in WI-4, when isCallForHelp reads it, then it returns true for the calls and false for the wishes, among them \"Make a page that helps people set up a tent\" and \"help me make a game\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-answer.ac2",
+            "title": "Given nobody is signed in, when \"I need help\" is pressed or \"Can you help me set you up?\" is sent, then the page shows \"Yes. I am already doing it.\" with the sentence and four steps, and no request creates a conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-answer.ac3",
+            "title": "Given parts that load, wait for the network, wait on a metered connection, failed or are missing, and an account that is signed in or not, when the help screen renders, then each step shows the word of WI-4 for that state, and a step changes without a reload when its job ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-answer.ac4",
+            "title": "Given the parts are done and nobody is signed in, when \"Choose your account\" is pressed, then today's sign-in window opens for the default program, or its install starts first when it is missing, and the page says so; in every other state the button leads back to the box or to the full view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-answer.ac5",
+            "title": "Given an install or a sign-in that fails with a message that holds a command, when the help screen renders, then it shows only the plain sentences of WI-4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-questions",
+        "title": "The desktop app keeps its two questions back",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:42:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/first-questions.ts",
+            "apps/desktop/src/main.ts",
+            "apps/desktop/src/autostart.ts",
+            "apps/desktop/tests/first-questions.test.ts",
+            "apps/desktop/tests/main-windows-notice.test.ts",
+            "docs/DESKTOP-APP.md",
+            "features/desktop-app.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run tests/first-questions.test.ts tests/main-windows-notice.test.ts tests/main-restart.test.ts tests/main-switch.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four desktop test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "owns": [
+            "hold the desktop questions back"
+          ],
+          "interfaces": [
+            {
+              "name": "home view answer",
+              "expects": "GET and PUT /api/home-view and the page status feed homeView answer { view: 'simple' | 'everything', choice: { view, at } | null, answered: boolean }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8315.md: ask the server first, then decide on the auto-start question and the Windows notice."
+        },
+        "items": [
+          {
+            "id": "desktop-questions.ac1",
+            "title": "Given the simple view, or Show everything without a conversation that has an answer, when the desktop app starts, then no question about starting with the computer opens and its counter persists unchanged; after the first answer the next start asks it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-questions.ac2",
+            "title": "Given Windows and the simple view, when the main window shows, then no notice opens and its revision persists unchanged; at a later start in the full view the notice opens once, also when the window was shown before the server answered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-questions.ac3",
+            "title": "Given an existing Overdeck without a choice, an older server that answers 404, or no answer within 5 seconds, when the app starts, then it asks and shows the same as before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-questions.ac4",
+            "title": "Given docs/DESKTOP-APP.md and features/desktop-app.mdx, when a reader looks for the auto-start question and the Windows notice, then both pages show that they wait while Home is simple",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-pictures",
+        "title": "Pages for users, changelog and the pictures for the operator",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:42:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "quickstart.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/TESTING.md",
+            "changelog.d/pan-8315.md",
+            "src/dashboard/frontend/tests/pan-8315-pictures.spec.ts",
+            "docs/design/pan-8158/step-1/README.md",
+            "docs/design/pan-8158/step-1/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8315-pictures.spec.ts",
+            "npm run lint:docs",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "two PNG files for each state in docs/design/pan-8158/step-1/",
+            "lint:docs exits 0",
+            "run-playwright-ci.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8315.md: describe the first screen, take the pictures in the running dashboard and keep the pull request a draft."
+        },
+        "items": [
+          {
+            "id": "docs-pictures.ac1",
+            "title": "Given features/dashboard-views.mdx and quickstart.mdx, when a new user reads them, then they show what the first screen asks, what Show everything does, where the way back is, and when the simple view ends by itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pictures.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md and docs/TESTING.md, when a developer reads them, then the first shows the rule, the attribute and the mark of a conversation, and the second shows simpleView of startIsolatedDashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pictures.ac3",
+            "title": "Given an isolated browser on a running dashboard, when the picture spec ends, then docs/design/pan-8158/step-1/ contains a picture at 1440 and at 390 px of each state in WI-6, without cut or overlapping text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pictures.ac4",
+            "title": "Given docs/design/pan-8158/step-1/README.md, when the operator opens it on GitHub, then it renders the mockup's picture beside the running dashboard's picture for each state and names the way back in the Help menu as a difference",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "view-state",
+        "to": "first-screen",
+        "type": "blocks"
+      },
+      {
+        "from": "view-state",
+        "to": "desktop-questions",
+        "type": "blocks"
+      },
+      {
+        "from": "first-screen",
+        "to": "plain-trouble",
+        "type": "blocks"
+      },
+      {
+        "from": "plain-trouble",
+        "to": "help-answer",
+        "type": "blocks"
+      },
+      {
+        "from": "help-answer",
+        "to": "docs-pictures",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

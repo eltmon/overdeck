@@ -118,12 +118,13 @@ describe("native permissions (D-10)", () => {
   const request = (handler: RequestHandler, permission: string, requestingUrl = "https://example.com/page") =>
     new Promise<boolean>((resolve) => handler({}, permission, resolve, { requestingUrl }));
 
-  it("allows the t3code set, denies notifications and local fonts, asks for the rest", async () => {
+  it("allows the t3code set, denies notifications, local fonts and screen capture, asks for the rest", async () => {
     expect(permissionPolicy("clipboard-sanitized-write")).toBe("allow");
     expect(permissionPolicy("fullscreen")).toBe("allow");
     expect(permissionPolicy("pointerLock")).toBe("allow");
     expect(permissionPolicy("notifications")).toBe("deny");
     expect(permissionPolicy("local-fonts")).toBe("deny");
+    expect(permissionPolicy("display-capture")).toBe("deny");
     expect(permissionPolicy("geolocation")).toBe("ask");
 
     const askServer = vi.fn(async () => true);
@@ -169,6 +170,23 @@ describe("native permissions (D-10)", () => {
     expect(askServer).not.toHaveBeenCalled();
     browserSessions.permissions(name, "reset", {});
     expect(check!({}, "geolocation", "https://example.com")).toBe(false);
+  });
+
+  it("refuses screen capture, also after a relay grant", async () => {
+    const askServer = vi.fn(async () => true);
+    const { browserSessions, sessions } = setup(askServer);
+    const name = browserSessions.prepare(LOCAL_DEFAULT, { proxy: null });
+    const { request: handler, check } = sessions.get(name)!.handlers;
+    browserSessions.permissions(name, "grant", { origin: "https://example.com", permissions: ["displayCapture"] });
+    expect(await request(handler!, "display-capture")).toBe(false);
+    expect(check!({}, "display-capture", "https://example.com")).toBe(false);
+    expect(askServer).not.toHaveBeenCalled();
+    // Camera and microphone stay the server's decision.
+    const media = new Promise<boolean>((resolve) =>
+      handler!({}, "media", resolve, { requestingUrl: "https://example.com/call", mediaTypes: ["video", "audio"] }),
+    );
+    expect(await media).toBe(true);
+    expect(askServer.mock.calls.map((call) => (call as unknown[])[2])).toEqual(["camera", "microphone"]);
   });
 
   it("maps Playwright's CDP grant names to Electron's: camera allows media video, clipboard-read allows clipboard-read (review: D-10)", async () => {

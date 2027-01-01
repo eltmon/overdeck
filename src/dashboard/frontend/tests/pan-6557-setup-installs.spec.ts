@@ -26,7 +26,7 @@ test('Set up installs Herdr and tmux in place, and Docker has a button to its pa
   const idle = { block: null, job: { state: 'idle' } } as const;
   const targets: SetupInstallTargets = {
     tools: { ...idle }, herdr: { ...idle }, tmux: { ...idle }, gh: { ...idle }, socat: { ...idle, block: 'unsupported-platform' },
-    claude: { ...idle }, codex: { ...idle }, pi: { ...idle }, opencode: { ...idle },
+    claude: { ...idle }, codex: { ...idle }, pi: { ...idle }, opencode: { ...idle }, agy: { ...idle },
   };
   const posts: string[] = [];
 

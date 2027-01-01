@@ -397,6 +397,16 @@ describe('reply.ac2', () => {
     expect(waiting()).toEqual([]);
   });
 
+  it('files no step in Google Chat for a file that could only go out as a download link (PAN-8329)', async () => {
+    writeFileSync(join(FOLDER, 'plan.pdf'), Buffer.from('%PDF-1.7\n\0'));
+    writeFileSync(join(FOLDER, 'long.md'), 'a line of text\n'.repeat(4_000));
+    const google = await ask(GOOGLE);
+    for (const path of ['plan.pdf', 'long.md']) expect((await sendFile(google, path)).body, path).toMatchObject({ effect: { status: 'refused', code: 'file-not-allowed' } });
+    expect(waiting()).toEqual([]);
+    const slack = await ask(SLACK);
+    for (const path of ['plan.pdf', 'long.md']) expect((await sendFile(slack, path)).status, path).toBe(202);
+  });
+
   it('keeps one copy of a file for a step that is asked for twice, and none for a step that is not filed', async () => {
     const asked = await ask();
     const copies = () => routes.managedBotRouteDatabase().prepare('SELECT id FROM managed_bot_chat_files').all<{ id: string }>();

@@ -929,6 +929,75 @@ describe('an answer with files of its own (PAN-8250)', () => {
     expect(place).toEqual(['Here it is.\n\nNot sent with this answer: fix.patch, notes.md.']);
   });
 
+  describe('with a download link (PAN-8329)', () => {
+    /** The kept set of Google Chat: one file as text, and one as a link. */
+    const holdLink = async (): Promise<void> => {
+      await new ChatFiles().load(KEY, Object.keys(TWO).map((name) => ({ name, type: null, size: null, ref: name })), async ({ ref }) => ({
+        bytes: Buffer.from(TWO[ref!]!), ...(ref === 'notes.md' ? { link: 'text' as const } : {}),
+      }));
+      await hold();
+    };
+
+    it('nothing is uploaded before the yes', async () => {
+      await holdLink();
+      expect((await feed()).entries[0]!.attachments).toEqual({
+        state: 'ready', left: [],
+        kept: [{ n: 1, name: 'fix.patch', type: 'application/octet-stream', size: 9 }, { n: 2, name: 'notes.md', type: 'application/octet-stream', size: 9, link: 'text' }],
+      });
+      await gate.file(OWNER, id, 2);
+      expect(postFiles).not.toHaveBeenCalled();
+      expect((await send({ withFiles: true, linksShown: true })).status).toBe(200);
+      expect(place).toEqual(['fix.patch: the patch', 'notes.md: the notes', 'Here it is.']);
+    });
+
+    it('a page that does not know links cannot send one', async () => {
+      await holdLink();
+      const error = 'This page is too old to show how a file goes out. Reload the page or update the app, or press Send without the files.';
+      for (const body of [{ withFiles: true }, { withFiles: true }, { withFiles: true, linksShown: false }]) expect(await send(body)).toEqual({ status: 409, body: { code: 'files-not-shown', error } });
+      expect(await send({ withFiles: true, linksShown: 'yes' })).toMatchObject({ status: 400 });
+      expect((await feed()).entries[0]).toMatchObject({ status: 'waiting', lastError: null });
+      expect([postFiles.mock.calls, place]).toEqual([[], []]);
+      expect((await send({ withoutFiles: true })).status).toBe(200);
+      expect(place).toEqual(['Here it is.\n\nNot sent with this answer: fix.patch, notes.md.']);
+    });
+
+    // The check of the interface "linksShown of a yes": the page's own body, and the same one from an older page.
+    it('goes with the body that the page makes for it, and not without its linksShown', async () => {
+      await holdLink();
+      const bodies: Record<string, unknown>[] = [];
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (String(path).endsWith('/approve')) bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return Response.json({ csrfToken: 'csrf-1', status: 'sent' });
+      });
+      // Its module graph listens to the window as soon as it is loaded.
+      vi.stubGlobal('window', Object.assign(new EventTarget(), { location: new URL('http://localhost/') }));
+      try {
+        const { approveEntry } = await import('../../../frontend/src/lib/toApprove.js');
+        await approveEntry((await feed()).entries[0]!);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      const [body] = bodies as [Record<string, unknown>];
+      const { linksShown, ...older } = body;
+      expect(linksShown).toBe(true);
+      expect(await gate.approve(OWNER, id, older)).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
+      expect((await gate.approve(OWNER, id, body)).status).toBe(200);
+      expect(place).toHaveLength(3);
+    });
+
+    it('that arrived asks for nothing more when the rest goes', async () => {
+      await holdLink();
+      postFiles.mockImplementationOnce(async (_payload, _files, { arrived }) => {
+        arrived('notes.md');
+        throw new Error('no');
+      });
+      expect((await send({ withFiles: true, linksShown: true })).status).toBe(502);
+      // The card shows only the file that goes out as text.
+      expect((await send({ withFiles: true })).status).toBe(200);
+      expect(place).toEqual(['fix.patch: the patch', 'Here it is.']);
+    });
+  });
+
   it('goes with one yes and without a new line when all files were refused', async () => {
     await hold({}, { '.env': 'secret' });
     expect((await send({})).status).toBe(200);

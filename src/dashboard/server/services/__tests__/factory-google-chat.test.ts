@@ -32,7 +32,7 @@ import { type ChatTie, ChatTies, ChatTieStore, type TiedMessage } from '../chat-
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { createGoogleChatHandler, POST_PATIENCE_MS, startGoogleChatDelegation, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
-import { GoogleChatPostError, PART_PAUSE_MS, type GoogleChatApi, type GoogleChatCardPost, type GoogleChatFilePost, type GoogleChatPost, type GoogleChatTarget, type GoogleChatTextPost } from '../google-chat-api.js';
+import { GoogleChatPostError, PART_PAUSE_MS, type GoogleChatApi, type GoogleChatCardPost, type GoogleChatFilePost, type GoogleChatPost, type GoogleChatPostReason, type GoogleChatTarget, type GoogleChatTextPost } from '../google-chat-api.js';
 import { createGoogleChatAsks, GoogleChatAskStore, type GoogleChatAskRecord, type GoogleChatAskWatch } from '../google-chat-asks.js';
 import { GOOGLE_CHAT_STOP_TEXT as STOP_TEXT, GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, type GoogleChatThreadRecord } from '../google-chat-threads.js';
@@ -1650,33 +1650,21 @@ describe('through the intake', () => {
         expect(other).not.toBe(lost);
       });
 
-      it('says that Google allows no files here, remembers it, and sends the text alone', async () => {
+      it.each<[string, GoogleChatPostReason, string]>([
+        ['an old Worker is no refusal of the place', 'files_refused', 'overdeck.ai did not take the file. It may not support files yet. Try again, or press Send without the files.'],
+        ['a Worker that knows no files does not answer', 'upload_unanswered', 'overdeck.ai did not take the file. It may not support files yet. Try again, or press Send without the files.'],
+        ['a fault of overdeck.ai or Google is none of the space', 'upstream_unavailable', 'The file did not get to the space. The trouble is at overdeck.ai or at Google, and not in this space. Try again, or press Send without the files.'],
+        ['the hundred and first file waits with the entry (PAN-8329)', 'too_many_files', '100 files are already online for this connection. Each one ends after 7 days. Try again, or press Send without the files.'],
+      ])('%s', async (_what, reason, says) => {
         await fromBob({ text: 'krux: the patch?' });
         await hold();
-        chat.fileFailures = [new GoogleChatPostError('files_refused')];
+        chat.fileFailures = [new GoogleChatPostError(reason)];
         expect((await send()).status).toBe(502);
-        expect(await lastError()).toBe("Not sent: Google Chat does not let Overdeck send files to this space. Google allows it only in spaces of the app's own organization, without people from outside. Try again, or press Send without the files.");
-        expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(true);
+        expect((await approval.entries())[0]).toMatchObject({ status: 'waiting', lastError: `Not sent: ${says}` });
+        expect(chat.said()).toEqual([]);
+        expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(false);
         expect((await send({ withoutFiles: true })).status).toBe(200);
         expect(chat.said()).toEqual(['all@t1: Here it is.\n\nNot sent with this answer: fix.patch, shot.png.']);
-      });
-
-      it('says that overdeck.ai may not support files yet, and forgets nothing about the space', async () => {
-        await fromBob({ text: 'krux: the patch?' });
-        await hold();
-        chat.fileFailures = [new GoogleChatPostError('upload_unanswered')];
-        expect((await send()).status).toBe(502);
-        expect(await lastError()).toContain('Not sent: overdeck.ai did not take the file. It may not support files yet. Try again');
-        expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(false);
-      });
-
-      it('does not blame the space for a fault of Overdeck\'s own access to Google', async () => {
-        await fromBob({ text: 'krux: the patch?' });
-        await hold();
-        chat.fileFailures = [new GoogleChatPostError('upstream_unavailable')];
-        expect((await send()).status).toBe(502);
-        expect(await lastError()).toBe("Not sent: Google Chat did not take the file. The trouble is at Google or in Overdeck's own access to it, and not in this space. Try again, or press Send without the files.");
-        expect(approval.gate.refusesFiles('google-chat', SPACE)).toBe(false);
       });
 
       it('sends the file whose answer was lost again as the same post, and the one that arrived not at all', async () => {
