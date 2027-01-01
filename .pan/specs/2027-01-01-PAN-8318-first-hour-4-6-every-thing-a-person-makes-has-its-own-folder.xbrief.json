@@ -4,17 +4,17 @@
     "created": "2027-01-01T21:12:30Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8318: First hour 4/6: every thing a person makes has its own folder",
-    "updated": "2027-01-01T21:16:37.783Z"
+    "updated": "2027-01-01T21:17:57.854Z"
   },
   "plan": {
     "id": "pan-8318",
     "title": "First hour 4/6: every thing a person makes has its own folder",
-    "status": "proposed",
+    "status": "running",
     "uid": "95e364a6-1122-42ba-b5d1-3225c21a0d8d",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T21:12:30Z",
-    "updated": "2027-01-01T21:16:37.783Z",
+    "updated": "2027-01-01T21:17:57.854Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8318",
@@ -911,5 +911,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
