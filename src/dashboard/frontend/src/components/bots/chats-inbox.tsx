@@ -85,8 +85,9 @@ export function InboxManagedBotChats() {
   const list = useQuery({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY, queryFn: loadManagedBotChats, refetchInterval: LIST_POLL_MS, retry: false, networkMode: 'always' });
 
   const all = list.data ?? [];
-  const bots = (directory.data?.bots ?? []).filter((entry): entry is ManagedBotEntry => entry.kind === 'managed' && (entry.status !== 'archived' || all.some((chat) => chat.botId === entry.id)));
-  const bot = bots.find(({ id }) => id === address.bot) ?? bots[0] ?? null;
+  const bots = (directory.data?.bots ?? []).filter((entry): entry is ManagedBotEntry => entry.kind === 'managed' && (entry.status !== 'archived' || entry.id === address.bot || all.some((chat) => chat.botId === entry.id)));
+  // A link to a bot never opens another one.
+  const bot = (address.bot === null ? bots[0] : bots.find(({ id }) => id === address.bot)) ?? null;
   const chats = all.filter((chat) => chat.botId === bot?.id);
   const home = chats.find(({ kind }) => kind === 'home');
   const sides = chats.filter(({ kind }) => kind === 'side').sort(byNewest);

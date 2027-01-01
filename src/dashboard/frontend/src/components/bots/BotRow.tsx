@@ -79,6 +79,8 @@ export interface BotRowProps {
   forbidden: boolean;
   /** False until the machine's queries have loaded; Connect waits for it. */
   ready?: boolean;
+  /** The connected client the address names. Its row opens Manage and takes the keyboard (PAN-8200). */
+  client?: string | null;
   onConnect: (platform: BotPlatform) => void;
   onCancel: (platform: BotPlatform) => void;
   onRetry: (platform: BotPlatform) => void;
@@ -437,7 +439,7 @@ function ManagePanel({ connections, forbidden, taskState }: { connections: BotCo
   );
 }
 
-export function BotRow({ platform, facts, group, flow, forbidden, ready = true, onConnect, onCancel, onRetry }: BotRowProps) {
+export function BotRow({ platform, facts, group, flow, forbidden, ready = true, client = null, onConnect, onCancel, onRetry }: BotRowProps) {
   const now = useNow();
   const justConnected = useBotsFlowStore((state) => state.connected[platform] === true);
   const [manageOpen, setManageOpen] = useState(false);
@@ -449,6 +451,18 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
   const taskState = useBotTaskState();
   const connected = connections.length > 0;
   const phase = flow?.phase;
+  const isNamed = client !== null && connections.some((connection) => connection.kind === 'sign-in' && connection.row.clientId === client);
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  // Once for each address: the person can close it again.
+  if (isNamed && shownFor !== client) {
+    setShownFor(client);
+    setManageOpen(true);
+  }
+  useEffect(() => {
+    if (!isNamed) return;
+    panelRef.current?.scrollIntoView?.({ block: 'center' });
+    panelRef.current?.focus({ preventScroll: true });
+  }, [isNamed, client]);
 
   // A flow that starts or moves on takes focus, so the next thing to read or do is where the focus is.
   useEffect(() => {

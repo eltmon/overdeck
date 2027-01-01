@@ -183,7 +183,7 @@ describe('board.ac2', () => {
     expect(prompt.textContent).not.toContain('example/other#8');
     expect(screen.getByText(/The account is at its usage limit\./)).toBeTruthy();
     fireEvent.click(within(prompt).getByRole('button', { name: 'Look at pull-request.merge and decide' }));
-    expect(window.location.search).toBe('?view=approvals');
+    expect(window.location.search).toBe('?view=approvals&step=mbe_1');
   });
 });
 
@@ -196,7 +196,7 @@ it('tells an approval from a question, and offers no answer to it', async () => 
   expect(within(screen.getByTestId('bot-item')).queryByRole('group')).toBeNull();
   expect(screen.queryByTestId('bot-item-dependencies')).toBeNull();
   fireEvent.click(within(consent).getByRole('button', { name: 'Look at pull-request.merge and decide' }));
-  expect(window.location.search).toBe('?view=approvals');
+  expect(window.location.search).toBe('?view=approvals&step=mbe_1');
 });
 
 it('sends a reply to the bot, keeps a comment here, and hands an item over', async () => {

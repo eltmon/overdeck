@@ -8,6 +8,7 @@
  * PAN-8194: and the accounts people can ask them from (`routes-connections.tsx`), at `/bots?view=accounts`.
  * PAN-8198: and the rooms in which several of them talk with people (`rooms-list.tsx`), at `/bots?view=rooms`.
  * PAN-8199: and the ready-made jobs, and taking over bots from other tools (`library-gallery.tsx`), at `/bots?view=library`.
+ * PAN-8200: all of them stand beside the list of bots, rooms and folders (`surfaces-navigation.tsx`). `/bots?client=<id>` opens one that was connected.
  * PAN-8191: and the way to send them an issue or a pull request (`work-send.tsx`), at `/bots?send=<address>`.
  *
  * Every query uses the same key and query function Settings → Anywhere and Needs you use
@@ -74,6 +75,7 @@ import { ListManagedBotRooms, ManagedBotRoomsEntry } from './rooms-list';
 import { PeopleManagedBotRooms } from './rooms-people';
 import { RoomManagedBotRooms } from './rooms-room';
 import { ManagedBotUpkeepPage } from './upkeep-page';
+import { NavigationManagedBotSurfaces } from './surfaces-navigation';
 import { SendManagedBotWork, SendManagedBotWorkEntry } from './work-send';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
@@ -113,10 +115,15 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
 
 /** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=apps` the accounts connected for it (PAN-8197), `&view=upkeep` what it may spend (PAN-8193), `&view=job` where it comes from (PAN-8199), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
+  return <NavigationManagedBotSurfaces><BotsPageOfAddress /></NavigationManagedBotSurfaces>;
+}
+
+function BotsPageOfAddress() {
   const { bot, chat, host, room, save, send, view } = useBotsAddress();
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
   if (send !== null) return <SendManagedBotWork key={send} target={send} />;
   if (view === 'items') return <BoardManagedBotItems />;
+  if (view === 'new-room') return <ListManagedBotRooms key="new" isNew />;
   if (view === 'rooms') return room === null ? <ListManagedBotRooms /> : <RoomManagedBotRooms key={room} room={{ id: room, host }} />;
   if (view === 'rules') return <HistoryManagedBotAutomation />;
   if (view === 'accounts') return <ConnectionsManagedBotRoutes />;
@@ -125,11 +132,17 @@ export function BotsPage() {
   if (bot !== null && view === 'apps') return <CardsManagedBotApps key={bot} botId={bot} chatId={chat} />;
   if (bot !== null && view === 'upkeep') return <ManagedBotUpkeepPage key={bot} botId={bot} />;
   if (bot !== null && view === 'people') return <PeopleManagedBotRooms key={bot} botId={bot} />;
-  return bot === null ? <ManageBots isAtApprovals={view === 'approvals'} /> : <InboxManagedBotChats />;
+  return bot === null ? <ManageBots view={view} /> : <InboxManagedBotChats />;
 }
 
-function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
+function showHeading(heading: HTMLElement | null): void {
+  heading?.scrollIntoView?.({ block: 'start' });
+  heading?.focus({ preventScroll: true });
+}
+
+function ManageBots({ view }: { view: string | null }) {
   const queryClient = useQueryClient();
+  const { client, step } = useBotsAddress();
   const connectHeadingRef = useRef<HTMLHeadingElement>(null);
   // Every 2 s while an overdeck.ai sign-in is pending, as the account card polls.
   const account = useQuery({
@@ -222,6 +235,9 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
     document.querySelector(`[data-testid="bot-row-${link.platform}"]`)?.scrollIntoView?.({ block: 'nearest' });
   }, [link, ready, connectors.isFetched, forbidden, facts, env, startConnect, setLinkNotice]);
 
+  useEffect(() => { if (view === 'connect') showHeading(connectHeadingRef.current); }, [view]);
+
+  const isClientGone = client !== null && signIns.data !== undefined && !signIns.data.some(({ clientId }) => clientId === client);
   const items = statusItems(facts);
   const onCancel = (platform: BotPlatform) =>
     void cancel(platform, { otherActive: otherRowActive(flows, platform), signInsActive: (signIns.data?.length ?? 0) > 0 });
@@ -229,18 +245,13 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-8" data-testid="bots-page">
       <h1 className="text-xl font-medium text-foreground">Bots</h1>
-      <CreateManagedBotIdentity
-        onConnect={forbidden ? null : () => {
-          connectHeadingRef.current?.scrollIntoView?.({ block: 'start' });
-          connectHeadingRef.current?.focus({ preventScroll: true });
-        }}
-      />
+      <CreateManagedBotIdentity key={view === 'create' ? 'create' : 'list'} startOpen={view === 'create'} onConnect={forbidden ? null : () => showHeading(connectHeadingRef.current)} />
       <SendManagedBotWorkEntry />
       <ManagedBotItemsEntry />
       <ManagedBotRoomsEntry />
       <ManagedBotRulesEntry />
       <ManagedBotRoutesEntry />
-      <ReviewManagedBotAuthority takeFocus={isAtApprovals} />
+      <ReviewManagedBotAuthority takeFocus={view === 'approvals'} step={step} />
 
       <h2 ref={connectHeadingRef} tabIndex={-1} className="mt-8 text-base font-medium text-foreground">Connect a bot to this machine</h2>
       <p className="mt-1 text-sm text-muted-foreground">
@@ -294,6 +305,7 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
           {linkNotice}
         </p>
       )}
+      {isClientGone && <p role="status" className="mt-4 text-sm text-foreground">That bot is not connected any more.</p>}
       {forbidden && <p className="mt-4 text-sm text-foreground">{FORBIDDEN_NOTICE}</p>}
 
       <ul aria-label="Bots" className="mt-5 rounded-lg border border-border">
@@ -306,6 +318,7 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
             flow={flows[id]}
             forbidden={forbidden}
             ready={ready}
+            client={client}
             onConnect={(platform) => void startConnect(platform, facts, env)}
             onCancel={onCancel}
             onRetry={(platform) => void retry(platform, facts)}

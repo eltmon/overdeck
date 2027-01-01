@@ -104,7 +104,7 @@ function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitin
     <button type="button" className={className} aria-label={name} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>{label}</button>
   );
   return (
-    <li data-testid="managed-bot-step" className="px-4 py-3">
+    <li data-testid="managed-bot-step" data-step={effect.id} tabIndex={-1} className="px-4 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
       <p className="text-sm text-foreground"><span className="font-medium">{bot}</span> asks to do one step</p>
       <dl className="mt-2 grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         {facts.map(([term, value]) => (
@@ -200,8 +200,15 @@ function List({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** `takeFocus`: the person came from a chat or an item to decide about a step. */
-export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: boolean }) {
+/** What became of a step that does not wait any more, from its newest receipt. */
+function outcomeOf(effectId: string, { receipts, bots }: ManagedBotAuthorityOverview): string {
+  const receipt = receipts.find((entry) => entry.effectId === effectId);
+  const bot = receipt && bots.find(({ id }) => id === receipt.botId)?.name;
+  return receipt ? `This step does not wait for you any more. ${receiptText(receipt, bot ?? 'a bot that is gone')}` : 'This step does not wait for you any more, and it is not in the newest part of the record.';
+}
+
+/** `takeFocus`: the person came from a chat or an item to decide about a step. `step`: which one. */
+export function ReviewManagedBotAuthority({ takeFocus = false, step: named = null }: { takeFocus?: boolean; step?: string | null }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -214,8 +221,11 @@ export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: b
   const { data } = authority;
   const isReady = data != null;
   useEffect(() => {
-    if (takeFocus && isReady) headingRef.current?.focus();
-  }, [takeFocus, isReady]);
+    if (!takeFocus || !isReady) return;
+    const card = named === null ? null : document.querySelector<HTMLElement>(`[data-step="${CSS.escape(named)}"]`);
+    card?.scrollIntoView?.({ block: 'nearest' });
+    (card ?? headingRef.current)?.focus({ preventScroll: card !== null });
+  }, [takeFocus, isReady, named]);
   if (data === null) return null;
   const nameOfBot = (id: string): string => data?.bots.find((bot) => bot.id === id)?.name ?? 'a bot that is gone';
   /** The row that held the focus is often gone afterwards. */
@@ -285,6 +295,7 @@ export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: b
       {authority.isPending && <p className="mt-2 text-sm text-muted-foreground">Loading requests…</p>}
       {data && (
         <>
+          {named !== null && notice === '' && error === null && !data.waiting.some(({ effect }) => effect.id === named) && <p role="status" data-testid="managed-bot-step-outcome" className="mt-2 text-sm text-foreground">{outcomeOf(named, data)}</p>}
           {data.waiting.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nothing waits for you.</p> : (
             <List title="Waiting for you">
               {data.waiting.map((entry) => (

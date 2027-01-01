@@ -99,14 +99,14 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
   );
 }
 
-/** `onConnect` is null for a viewer who may not connect bots; a choice the viewer cannot use is not shown. */
-export function CreateManagedBotIdentity({ onConnect }: { onConnect: (() => void) | null }) {
+/** `onConnect` is null for a viewer who may not connect bots; a choice the viewer cannot use is not shown. `startOpen`: with the form for a new bot. */
+export function CreateManagedBotIdentity({ onConnect, startOpen = false }: { onConnect: (() => void) | null; startOpen?: boolean }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Always: a browser without a network still reaches an Overdeck on the same computer, and when it does not, the page must say so.
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: 5000, retry: false, networkMode: 'always' });
-  const [open, setOpen] = useState<{ bot: ManagedBotEntry | null; opened: number } | null>(null);
+  const [open, setOpen] = useState<{ bot: ManagedBotEntry | null; opened: number } | null>(startOpen ? { bot: null, opened: 0 } : null);
   const [showArchived, setShowArchived] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -176,7 +176,7 @@ export function CreateManagedBotIdentity({ onConnect }: { onConnect: (() => void
 
       <section aria-labelledby="managed-bots-heading" className="mt-6" data-testid="managed-bots">
         <h2 id="managed-bots-heading" ref={headingRef} tabIndex={-1} className="text-base font-medium text-foreground">Your bots</h2>
-        {open && (
+        {open && mayManage && (
           <ManagedBotForm
             key={`${open.bot?.id ?? 'new'}-${open.opened}`}
             bot={open.bot}

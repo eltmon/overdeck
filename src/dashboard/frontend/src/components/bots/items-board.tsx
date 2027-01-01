@@ -35,7 +35,7 @@ import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { OutsideLinks } from './BotTaskList';
 import { touchable } from './chats-thread';
-import { goToBots } from './managedBotChatsApi';
+import { goToBots, useBotsAddress } from './managedBotChatsApi';
 import { changeManagedBotItem, MANAGED_BOT_ITEMS_QUERY_KEY, moveManagedBotItem, useManagedBotItem, useManagedBotItems } from './managedBotItemsApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY, type ManagedBotAnswer, setManagedBotState } from './managedBotsApi';
 
@@ -81,7 +81,7 @@ function waitText({ wait, issue, pullRequest }: ManagedBotItem): string | null {
 }
 
 /** Everything of an item a person may look for. */
-function searchTextOf(item: ManagedBotItem | ManagedBotItemSummary, isOperator: boolean): string {
+export function searchTextOf(item: ManagedBotItem | ManagedBotItemSummary, isOperator: boolean): string {
   const state = stateName(item.state, isOperator);
   if (item.detail === 'summary') return [item.botName, state, item.summary].join('\n').toLowerCase();
   return [
@@ -106,7 +106,7 @@ function Decision({ item }: { item: ManagedBotItem }) {
         {decision.yours
           ? <>
               <p className="text-xs text-muted-foreground">This lets the bot do one exact step. An answer or a comment here does not allow it.</p>
-              {!isPhonePage() && <button type="button" className={`${BUTTON} mt-2`} aria-label={`Look at ${plain(decision.action)} and decide`} onClick={() => goToBots({ view: 'approvals' })}>Look and decide</button>}
+              {!isPhonePage() && <button type="button" className={`${BUTTON} mt-2`} aria-label={`Look at ${plain(decision.action)} and decide`} onClick={() => goToBots({ view: 'approvals', step: decision.id })}>Look and decide</button>}
               {isPhonePage() && <p className="mt-1 text-xs text-muted-foreground">Decide it on the desktop, under Bots.</p>}
             </>
           : <p className="text-xs text-muted-foreground">Only the operator can allow it.</p>}
@@ -314,7 +314,7 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
   }
 
   return (
-    <li data-testid="bot-item" data-state={item.state} className="px-4 py-3">
+    <li data-testid="bot-item" data-item={id} data-state={item.state} className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 break-words text-sm font-medium text-foreground">{name}</h3>
         {item.urgent && !over && <span className={`${BADGE} badge-bg-warning badge-border-warning text-warning-foreground`}>Urgent</span>}
@@ -360,8 +360,8 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
   );
 }
 
-/** The items, what a person did to one last, and how to do it. */
-function useItems() {
+/** The items, what a person did to one last, and how to do it. `named`: the one the address names, which is open. */
+function useItems(named: string | null = null) {
   const queryClient = useQueryClient();
   const items = useManagedBotItems();
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: 5000, retry: false, networkMode: 'always' });
@@ -369,6 +369,11 @@ function useItems() {
   const [error, setError] = useState<string | null>(null);
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft | null>>>({});
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  if (named !== shownFor) {
+    setShownFor(named);
+    if (named !== null) setOpenIds((ids) => new Set([...ids, named]));
+  }
   const headingRef = useRef<HTMLHeadingElement>(null);
   const isBusy = useRef(false);
   const wordsOf = useWordsOf();
@@ -432,12 +437,24 @@ function Notices({ items, notice, error }: { items: ReturnType<typeof useManaged
 
 export function BoardManagedBotItems() {
   const queryClient = useQueryClient();
-  const { items, notice, error, headingRef, setNotice, setError, run, bots, isOperator, wordsOf, kept } = useItems();
+  const { item: named } = useBotsAddress();
+  const { items, notice, error, headingRef, setNotice, setError, run, bots, isOperator, wordsOf, kept } = useItems(named);
   const now = useNow();
   const [search, setSearch] = useState('');
+  const [lookedFor, setLookedFor] = useState(named);
+  if (lookedFor !== named) {
+    setLookedFor(named);
+    setSearch('');
+  }
 
-  // The button that led here is gone with its page.
-  useEffect(() => headingRef.current?.focus(), [headingRef]);
+  // The button that led here is gone with its page. An item the address names takes the keyboard as soon as it is there.
+  const isLoaded = items.data !== undefined;
+  useEffect(() => {
+    const row = named === null ? null : document.querySelector<HTMLElement>(`[data-item="${CSS.escape(named)}"] button[aria-expanded]`);
+    row?.closest('li')?.scrollIntoView?.({ block: 'nearest' });
+    (row ?? headingRef.current)?.focus({ preventScroll: row !== null });
+  }, [headingRef, named, isLoaded]);
+  const isNamedGone = named !== null && isLoaded && !items.data.some(({ id }) => id === named);
 
   const words = search.trim().toLowerCase();
   const shown = (items.data ?? []).filter((item) => searchTextOf(item, isOperator).includes(words));
@@ -460,6 +477,7 @@ export function BoardManagedBotItems() {
       <p className="mt-1 text-sm text-muted-foreground">What your bots promised to do. An item gives a bot no permission.</p>
       <Notices items={items} notice={notice} error={error} />
       {items.isPending && <p className="mt-4 text-sm text-muted-foreground">Loading the items…</p>}
+      {isNamedGone && <p role="status" className="mt-4 text-sm text-foreground">That item is not here any more, or you may not see it.</p>}
       {items.data && items.data.length > 0 && (
         <input type="search" aria-label="Search items" placeholder="Search titles, bots, people, issues and reasons" className={`${formStyles.input} ${touchable} mt-4`} value={search} onChange={(event) => setSearch(event.target.value)} />
       )}
