@@ -26,6 +26,7 @@ import { NewConversationButton, NewConversationTarget } from './NewConversationB
 import { ConversationsSection } from './ConversationsSection';
 import { IssuesSection } from './IssuesSection';
 import { ListHeading, ListTabs, listPanelId, listTabId } from './ListTabs';
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from '../shared/resizeHandle';
 import { TooltipProvider } from '../shared/Tooltip';
 import { useUsageLimitToasts } from '../plan-usage/useUsageLimitToasts';
 import { useDeckNavigation } from './deck/deckNavigation';
@@ -37,7 +38,7 @@ import { useOverlayPanel } from './useOverlayPanel';
 import listStyles from './leftLists.module.css';
 
 import {
-  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, PAGE_MIN_WIDTH,
+  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_MAX_WIDTH, LEFT_COLUMN_MIN_WIDTH, LEFT_COLUMN_WIDTH_KEY, PAGE_MIN_WIDTH,
   clampLeftColumnWidth as clampWidth, readLeftColumnCollapsed as readCollapsed, readLeftColumnWidth as readWidth,
 } from './sidePanelFit';
 
@@ -263,12 +264,18 @@ export function LeftColumn({
             </div>
             {!isDrawer && (
               <div
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize lists"
+                {...resizeHandleProps({
+                  label: 'Resize lists', orientation: 'vertical', grow: 'ArrowRight', step: 16,
+                  value: width, min: LEFT_COLUMN_MIN_WIDTH, max: LEFT_COLUMN_MAX_WIDTH,
+                  measure: (handle) => handle.parentElement?.getBoundingClientRect().width ?? 0,
+                  onResize: (next) => {
+                    setWidth(next);
+                    try { localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, String(next)); } catch { /* storage unavailable */ }
+                  },
+                })}
                 data-testid="left-column-resize"
                 onMouseDown={handleResizeStart}
-                className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize"
+                className={`absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize ${RESIZE_HANDLE_FOCUS}`}
               />
             )}
           </div>

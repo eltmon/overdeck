@@ -492,6 +492,20 @@ describe('WorkDock fit (PAN-6977)', () => {
     expect(saved().width).toBe(320)
   })
 
+  it('the arrow keys on the handle save a step from the width on screen (PAN-8431)', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: false, tab: 'files', width: 420 }))
+    stubStage(760)
+    render(inStage())
+    openDock()
+    const handle = screen.getByRole('separator', { name: 'Resize work dock' })
+    expect(handle.tabIndex).toBe(0)
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '344px' })
+    expect(saved().width).toBe(344)
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+    expect(saved().width).toBe(360)
+  })
+
   it('a dock left open inline stays closed when its page returns too narrow (PAN-7073)', () => {
     stubStage(1200)
     const view = render(inStage())

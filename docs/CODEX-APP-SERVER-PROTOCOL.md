@@ -262,6 +262,11 @@ ignores foreign-thread traffic. No handover or second runtime is needed.
   `perMessageDeflate: false`. It falls back to stdio, and records why, when the
   CLI is older than 0.153.4, the socket path is longer than 100 bytes, or the
   socket never accepts. The native child is stopped before the stdio child starts.
+- On Windows the child always runs on stdio (`unsupported-platform`), because Node
+  cannot open a Unix socket there. So there is no native terminal, and Terminal says
+  so. The host itself listens on a named pipe called after its socket path, and an
+  empty file at that path says that there is a host (`hostEndpoint` and
+  `listenOnHostSocket` in `src/lib/runtimes/host-transport.ts`, PAN-8322).
 - The host records `unix://…` in `~/.overdeck/agents/<id>/codex-native-endpoint`
   and removes it on stop. Its `status` op reports `generation` (random per host
   process), `nativeEndpoint` and `navigationEpoch`.

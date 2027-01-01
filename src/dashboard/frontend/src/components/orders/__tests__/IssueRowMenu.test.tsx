@@ -12,19 +12,19 @@ vi.mock('../../../lib/wsTransport', () => ({
 
 const at = '2026-11-22T12:00:00.000Z';
 
-function book(landed = false): OrderBookView {
+function book(landed = false, issues = ['PAN-1']): OrderBookView {
   return {
     id: 'release', name: 'Release', status: 'draft', phase: 'draft', queuePosition: null, finished: false,
     settings: { laneAConcurrency: 2, posture: 'open' },
-    items: [{ issue: 'PAN-1', lane: 'A', order: 1, prereqs: [], reVerify: false, addedAt: at, addedBy: 'operator' }],
+    items: issues.map((issue, index) => ({ issue, lane: 'A', order: index + 1, prereqs: [], reVerify: false, addedAt: at, addedBy: 'operator' })),
     createdAt: at, updatedAt: at,
     progress: { total: 1, landed: landed ? 1 : 0, drained: false, items: [{ issue: 'PAN-1', closed: landed, parked: false, terminal: landed }] },
   };
 }
 
-function mount(props: { landed?: boolean; readOnly?: boolean } = {}) {
+function mount(props: { landed?: boolean; readOnly?: boolean; issues?: string[] } = {}) {
   const sent: Array<{ method: string; url: string; body?: unknown }> = [];
-  const current = book(props.landed);
+  const current = book(props.landed, props.issues);
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method && init.method !== 'GET') sent.push({ method: init.method, url: String(input), ...(init.body ? { body: JSON.parse(String(init.body)) } : {}) });
     return Response.json(current);
@@ -37,7 +37,7 @@ function mount(props: { landed?: boolean; readOnly?: boolean } = {}) {
   return sent;
 }
 
-const more = () => screen.getByRole('button', { name: 'More: PAN-1' });
+const more = (issue = 'PAN-1') => screen.getByRole('button', { name: `More: ${issue}` });
 function pick(name: string) {
   fireEvent.click(more());
   fireEvent.click(within(screen.getByRole('menu', { name: 'Actions for PAN-1' })).getByRole('menuitem', { name }));
@@ -66,6 +66,20 @@ describe('the actions of a row in the button More', () => {
     mount();
     pick('Options');
     expect(screen.getByLabelText('Options for PAN-1')).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('moves a row up and down, and leaves out the way that it cannot go (PAN-8431)', async () => {
+    const sent = mount({ issues: ['PAN-1', 'PAN-2', 'PAN-3'] });
+    const itemsOf = (issue: string) => {
+      fireEvent.click(more(issue));
+      const names = within(screen.getByRole('menu')).getAllByRole('menuitem').map((entry) => entry.textContent);
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      return names.filter((name) => name?.startsWith('Move'));
+    };
+    expect(['PAN-1', 'PAN-2', 'PAN-3'].map(itemsOf)).toEqual([['Move down'], ['Move up', 'Move down'], ['Move up']]);
+    pick('Move down');
+    await vi.waitFor(() => expect(sent).toEqual([{ method: 'PATCH', url: '/api/orders/release/items/PAN-1?project=overdeck', body: { lane: 'A', order: 2 } }]));
     expect(screen.queryByRole('menu')).toBeNull();
   });
 

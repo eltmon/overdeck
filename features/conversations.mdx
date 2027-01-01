@@ -878,7 +878,8 @@ with the same status word as the project switcher, plus a **no project**
 choice and **Add a project…**. Choosing no project (or having none
 registered yet) starts the conversation or terminal in your home folder
 (`~/Projects` if it exists, otherwise your home directory) instead of blocking
-you. In the Command Deck, that same no-project state is the **No project**
+you. On Windows a conversation makes `Projects` in your user folder when it is
+missing, and the line under the title says where the files are. In the Command Deck, that same no-project state is the **No project**
 deck, always reachable from the **No project** item in the project switcher's
 menu, and offered as
 "Start without a project" when nothing else is selected. The app bar reads
@@ -1031,7 +1032,8 @@ vision-capable model (for example, Claude Sonnet 5.5) to include images.
 
 To push back on part of a reply, select the text (in an assistant message or
 your own) and click the **Cite** button that appears over the selection (or
-press `C` while nothing else has focus). Write an optional comment explaining
+press `C` while nothing else has focus, unless [single keys are
+off](/features/keyboard-shortcuts#turn-single-keys-off)). Write an optional comment explaining
 what's wrong or what to change, then save. The citation becomes a chip above
 the composer; the quoted text stays highlighted in its row until the citation
 is sent or removed.

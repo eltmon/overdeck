@@ -42,6 +42,13 @@ export type IssueActionPinnedComponent = {
   render: ReactNode;
 };
 
+/** An item that belongs to the place of the menu, not to the issue, such as the order of the cards in a column (PAN-8431). */
+export interface IssueActionExtraItem {
+  key: string;
+  label: string;
+  onSelect(): void;
+}
+
 export interface IssueActionMenuProps {
   issueId: string;
   mode: IssueActionMenuMode;
@@ -63,6 +70,8 @@ export interface IssueActionMenuProps {
    * opens (PAN-8032), and the force rows under Danger (PAN-8036).
    */
   planAhead?: boolean;
+  /** Shown at the end of the menu of 'primary-strip' and 'overflow-only'. */
+  extraItems?: IssueActionExtraItem[];
 }
 
 const AGENT_SCOPE_ACTION_KEYS = new Set<IssueActionKey>([
@@ -223,10 +232,12 @@ function OverflowMenu({
   returnFocusRef,
   ignorePlacement,
   planAheadIssueId,
+  extraItems = [],
 }: {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;
   ignorePlacement?: boolean;
   planAheadIssueId?: string;
+  extraItems?: IssueActionExtraItem[];
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -241,6 +252,10 @@ function OverflowMenu({
         className="absolute right-0 top-full z-[1000] mt-1 w-[320px]"
       >
         <IssueActionGroupedBody actions={actions} primitives={popoverMenuPrimitives(onClose)} ignorePlacement={ignorePlacement} planAheadIssueId={planAheadIssueId} />
+        {extraItems.length > 0 && actions.all.length > 0 ? <MenuSeparator /> : null}
+        {extraItems.map((item) => (
+          <MenuItemButton key={item.key} onClick={() => { item.onSelect(); onClose(); }}>{item.label}</MenuItemButton>
+        ))}
       </MenuSurface>
     </>
   );
@@ -335,10 +350,12 @@ function OverflowButton({
   planAheadIssueId,
   label,
   iconOnly = false,
+  extraItems,
 }: {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;
   ignorePlacement?: boolean;
   planAheadIssueId?: string;
+  extraItems?: IssueActionExtraItem[];
   triggerRef?: RefObject<HTMLButtonElement | null>;
   openSignal?: number;
   count?: number;
@@ -387,7 +404,7 @@ function OverflowButton({
           </>
         )}
       </button>
-      {open ? <OverflowMenu actions={actions} onClose={() => setOpenMenu(null)} returnFocusRef={triggerRef} ignorePlacement={ignorePlacement} planAheadIssueId={planAheadIssueId} /> : null}
+      {open ? <OverflowMenu actions={actions} onClose={() => setOpenMenu(null)} returnFocusRef={triggerRef} ignorePlacement={ignorePlacement} planAheadIssueId={planAheadIssueId} extraItems={extraItems} /> : null}
     </div>
   );
 }
@@ -549,6 +566,7 @@ function IssueActionMenuLoaded({
   trigger = true,
   menuScope,
   planAhead = false,
+  extraItems = [],
 }: IssueActionMenuProps) {
   const actions = useIssueActions(issueId);
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
@@ -585,7 +603,7 @@ function IssueActionMenuLoaded({
   // count stays cosmetic: items beyond the inline strip.
   const menuAll = mode === 'overflow-only' ? overflowOnly : [...primary, ...primaryStripOverflow];
   const overflowPrimary = scopedPrimary.filter((view) => !excludedFromOverflow(view));
-  const overflowCount = (mode === 'overflow-only' ? overflowOnly : primaryStripOverflow).length;
+  const overflowCount = (mode === 'overflow-only' ? overflowOnly : primaryStripOverflow).length + extraItems.length;
   const overflowActions = {
     all: menuAll,
     primary: overflowPrimary,
@@ -629,7 +647,7 @@ function IssueActionMenuLoaded({
       {mode !== 'overflow-only' ? primary.map((view) => (
         <ActionButton key={view.action.key} view={view} inline />
       )) : null}
-      {mode === 'overflow-only' || (mode === 'primary-strip' && menuAll.length > 0) ? (
+      {mode === 'overflow-only' || (mode === 'primary-strip' && menuAll.length + extraItems.length > 0) ? (
         <OverflowButton
           actions={overflowActions}
           count={overflowCount}
@@ -638,6 +656,7 @@ function IssueActionMenuLoaded({
           menuKey={menuKeyOf({ issueId, menuScope })}
           ignorePlacement={agentScopeOnly}
           iconOnly={mode === 'overflow-only' && !hasPins}
+          extraItems={extraItems}
         />
       ) : null}
       {hasPins ? <div data-testid="issue-action-pin-spacer" className="flex-1" /> : null}

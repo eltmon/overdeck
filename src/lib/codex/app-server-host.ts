@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { access, appendFile, chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
@@ -27,7 +26,9 @@ import { handleSignInHostOp } from './app-server-host-sign-in.js';
 import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
-import { CODEX_APPSERVER_EVENTS_FILE, codexHome } from '../runtimes/storage/codex.js';
+import { startCodexAuthSync } from './auth-sync.js';
+import { listenOnHostSocket } from '../runtimes/host-transport.js';
+import { CODEX_APPSERVER_EVENTS_FILE, codexDefaultHome, codexHome } from '../runtimes/storage/codex.js';
 import { calculateCost, getPricing } from '../cost.js';
 import { recordAgentActivity } from '../agents/agent-state.js';
 import { appendSessionIdToHistory } from '../session-history.js';
@@ -89,6 +90,7 @@ export interface CodexAppServerHostOptions {
   /** Close this conversation's native CLI companion (test seam; defaults to the companion lifecycle). */
   closeCompanion?: (ownerSession: string) => Promise<void>;
   manager?: AppServerHostManager;
+  platform?: NodeJS.Platform;
   stdin?: Readable;
   stdout?: Writable;
   recordActivity?: (agentId: string, activity: { at?: string; costSoFar?: number }) => boolean;
@@ -106,8 +108,10 @@ interface HostOpResult {
 export class CodexAppServerHost {
   private readonly overdeckHome: string;
   private readonly manager: AppServerHostManager;
+  private readonly platform: NodeJS.Platform;
   private readonly pendingRequests = new Map<string, PendingAppServerRequest>();
   private server: Server | undefined;
+  private stopAuthSync: () => void = () => undefined;
   private input: Interface | undefined;
   private token: string | undefined;
   private threadModel: string | undefined;
@@ -141,6 +145,7 @@ export class CodexAppServerHost {
 
   constructor(private readonly options: CodexAppServerHostOptions) {
     this.overdeckHome = options.overdeckHome ?? process.env.OVERDECK_HOME ?? join(homedir(), '.overdeck');
+    this.platform = options.platform ?? process.platform;
     this.manager = options.manager ?? new CodexAppServerManager({
       cwd: options.cwd,
       codexHome: options.codexHome ?? codexHome(),
@@ -163,6 +168,7 @@ export class CodexAppServerHost {
     }
     this.token = randomUUID();
     await writeFile(this.tokenPath(), `${this.token}\n`, { mode: 0o600 });
+    if (this.platform === 'win32') this.stopAuthSync = startCodexAuthSync(join(this.options.codexHome ?? codexHome(), 'auth.json'), join(codexDefaultHome(), 'auth.json'));
     await this.manager.start();
     await this.publishNativeEndpoint();
     await this.listen();
@@ -230,10 +236,13 @@ export class CodexAppServerHost {
   }
 
   private async closeServer(): Promise<void> {
+    this.stopAuthSync();
     if (!this.server) return;
     const server = this.server;
     this.server = undefined;
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    // A pipe leaves its marker file; Node removes a socket file itself.
+    if (this.platform === 'win32') await rm(this.socketPath(), { force: true }).catch(() => undefined);
   }
 
   status(): JsonRecord {
@@ -803,8 +812,7 @@ export class CodexAppServerHost {
   }
 
   private async listen(): Promise<void> {
-    const socketPath = this.socketPath();
-    if (existsSync(socketPath)) await rm(socketPath, { force: true });
+    await rm(this.socketPath(), { force: true });
     this.server = createServer(async (req, res) => {
       if (req.method !== 'POST') {
         sendJson(res, 405, { error: 'method not allowed' });
@@ -828,14 +836,7 @@ export class CodexAppServerHost {
         sendJson(res, result.status, result.body);
       });
     });
-    await new Promise<void>((resolve, reject) => {
-      this.server!.once('error', reject);
-      this.server!.listen(socketPath, () => {
-        this.server!.off('error', reject);
-        resolve();
-      });
-    });
-    await chmod(socketPath, 0o600);
+    await listenOnHostSocket(this.server, this.socketPath(), this.platform);
   }
 
   private async appendEvent(type: string, data: JsonRecord): Promise<void> {

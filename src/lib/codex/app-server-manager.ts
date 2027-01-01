@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from 'node:child_process';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -16,6 +16,7 @@ import {
 } from './app-server-transport.js';
 import { compareVersions } from './model-floors.js';
 import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
+import { versionCall } from '../program-starts.js';
 import { ACTIVE_WRITER_RETRY_MS, ACTIVE_WRITER_WAIT_MS } from './thread-open-limits.js';
 import type { CodexThreadPermissions } from './thread-permissions.js';
 
@@ -52,7 +53,7 @@ export interface CodexAppServerManagerOptions {
   codexHome?: string;
   requestTimeoutMs?: number;
   clientVersion?: string;
-  spawnProcess?: (args: readonly string[]) => ChildProcessWithoutNullStreams;
+  spawnProcess?: (args: readonly string[], options: SpawnOptionsWithoutStdio) => ChildProcessWithoutNullStreams;
   readVersion?: () => Promise<string>;
   /**
    * PAN-3835: listen on this private Unix socket (WebSocket framing) instead of
@@ -61,6 +62,13 @@ export interface CodexAppServerManagerOptions {
    * the CLI is too old, the path is too long, or the socket never accepts.
    */
   nativeSocketPath?: string;
+  /**
+   * Start the app-server without a console window on Windows, for a caller that has no console
+   * itself. The host in a pane does not ask for it: its child shares the console of the pane.
+   */
+  hideWindow?: boolean;
+  /** The system that decides about the native endpoint (test seam; defaults to this one). */
+  platform?: NodeJS.Platform;
   /** Test seam for the native connection. */
   connectNative?: (socketPath: string) => Promise<AppServerTransport>;
   /** Test seam for the orphaned-server check around `app.pid`. */
@@ -115,6 +123,8 @@ const defaultProcessOps: NativeProcessOps = {
 
 export type NativeEndpointUnavailableReason =
   | 'not-requested'
+  /** Windows: Node cannot open the Unix socket there (PAN-8322). */
+  | 'unsupported-platform'
   | 'cli-unsupported'
   | 'socket-path-too-long'
   | 'connect-failed'
@@ -195,7 +205,9 @@ export class CodexAppServerManager extends EventEmitter {
     this.capture?.setHeader({ cliVersion: installed });
     const nativeSocketPath = this.options.nativeSocketPath;
     let fallbackReason: NativeEndpointUnavailableReason | undefined = nativeSocketPath ? undefined : 'not-requested';
-    if (nativeSocketPath && compareVersions(installed, MINIMUM_NATIVE_ENDPOINT_CODEX_VERSION) < 0) {
+    if (nativeSocketPath && (this.options.platform ?? process.platform) === 'win32') {
+      fallbackReason = 'unsupported-platform';
+    } else if (nativeSocketPath && compareVersions(installed, MINIMUM_NATIVE_ENDPOINT_CODEX_VERSION) < 0) {
       fallbackReason = 'cli-unsupported';
     } else if (nativeSocketPath && Buffer.byteLength(nativeSocketPath, 'utf-8') > NATIVE_SOCKET_PATH_MAX_BYTES) {
       fallbackReason = 'socket-path-too-long';
@@ -430,12 +442,14 @@ export class CodexAppServerManager extends EventEmitter {
 
   private spawnChild(args: string[]): ChildProcessWithoutNullStreams {
     const binary = this.options.codexBinary ?? 'codex';
-    const child = this.options.spawnProcess?.(args) ?? spawn(binary, args, {
+    const options: SpawnOptionsWithoutStdio = {
       cwd: this.options.cwd,
       // PAN-5754: the agent's own git runs the repository's hooks; only the dashboard's git skips them.
       env: withoutGitRepoExecGuard({ ...process.env, ...(this.options.codexHome ? { CODEX_HOME: this.options.codexHome } : {}) }),
       stdio: ['pipe', 'pipe', 'pipe'],
-    });
+      windowsHide: this.options.hideWindow ?? false,
+    };
+    const child = this.options.spawnProcess?.(args, options) ?? spawn(binary, args, options);
     this.child = child;
     child.stderr.on('data', chunk => this.handleStderr(String(chunk)));
     child.once('exit', (code, signal) => this.handleExit(child, code, signal));
@@ -540,7 +554,7 @@ export class CodexAppServerManager extends EventEmitter {
   private async assertSupportedVersion(): Promise<string> {
     const raw = await (this.options.readVersion?.() ?? execFileAsync(this.options.codexBinary ?? 'codex', ['--version'], {
       cwd: this.options.cwd,
-      timeout: VERSION_TIMEOUT_MS,
+      ...versionCall(VERSION_TIMEOUT_MS),
     }).then(result => result.stdout));
     const installed = parseCodexCliVersion(raw);
     if (!installed) throw new Error(`Could not parse Codex CLI version from: ${raw.trim()}`);
@@ -736,7 +750,7 @@ export function parseCodexCliVersion(raw: string): string | undefined {
 /** Installed Codex CLI version, or undefined when it cannot be run or parsed. Never throws, never caches. */
 export async function readCodexCliVersion(binary = 'codex'): Promise<string | undefined> {
   try {
-    const { stdout } = await execFileAsync(binary, ['--version'], { timeout: VERSION_TIMEOUT_MS });
+    const { stdout } = await execFileAsync(binary, ['--version'], versionCall(VERSION_TIMEOUT_MS));
     return parseCodexCliVersion(stdout);
   } catch {
     return undefined;

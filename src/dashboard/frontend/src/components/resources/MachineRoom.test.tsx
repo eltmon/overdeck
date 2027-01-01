@@ -108,6 +108,21 @@ describe('MachineRoom shell', () => {
     expect(onLogs).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves /, S, P and L alone while single-key shortcuts are off (PAN-8431)', () => {
+    const act = vi.fn();
+    render(<MachineRoom snapshot={fixtureSnapshot()} onStop={act} onPause={act} onLogs={act} />);
+    fireEvent.focus(screen.getByText('feature-pan-2464-api').closest('button')!);
+
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: false }));
+    for (const key of ['s', 'p', 'l', '/']) expect(fireEvent.keyDown(window, { key })).toBe(true);
+    localStorage.removeItem('overdeck.ui.preferences');
+    expect(act).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Filter resources')).not.toBe(document.activeElement);
+
+    fireEvent.keyDown(window, { key: 's' });
+    expect(act).toHaveBeenCalledOnce();
+  });
+
   it('ignores S/P/L typed into the filter box and with modifier keys (PAN-5844)', () => {
     const onStop = vi.fn();
     const onPause = vi.fn();

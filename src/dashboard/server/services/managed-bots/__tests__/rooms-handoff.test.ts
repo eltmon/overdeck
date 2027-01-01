@@ -87,7 +87,7 @@ const computer = (which: Computer) => {
   const admission = admissionManagedBotAuthority({ now: () => now, selfId: async () => IDS[which], jobOfSession: managedBotJobOfSession, messageOrigin: () => null });
   const chatsDeps = { ...defaultManagedBotChatsDeps(() => undefined), now: () => now, selfId: async () => IDS[which], stopConversation: async () => undefined };
   const stopMessage = async (id: string) => (moveManagedBotChatMessage(id, ['waiting', 'sending', 'running', 'unknown'], 'cancelled', null) ? 'stopped' as const : 'too-late' as const);
-  const handoffs: ManagedBotHandoffs = handoffManagedBotRooms(admission, { wake: () => undefined, stopMessage }, chatsDeps, {
+  const handoffs: ManagedBotHandoffs = handoffManagedBotRooms(admission, { wake: () => undefined, stopMessage, halt: async () => undefined }, chatsDeps, {
     now: () => now, selfId: async () => IDS[which], links: async () => [{ environmentId: IDS[which === 'desk' ? 'laptop' : 'desk'], revokedAt: null }], toHost: linkFrom(which),
     isPriced: () => true, limits: { refusal: () => null },
   });

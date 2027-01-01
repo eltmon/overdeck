@@ -75,6 +75,9 @@ function nativeUnavailable(body: Record<string, unknown>): CompanionTargetResolu
         'The conversation keeps working meanwhile.',
     );
   }
+  if (reason === 'unsupported-platform') {
+    return unavailable('unsupported', 'The native Codex CLI cannot attach to a conversation on Windows. Runtime log stays available.');
+  }
   if (reason === 'socket-path-too-long') {
     return unavailable(
       'unsupported',

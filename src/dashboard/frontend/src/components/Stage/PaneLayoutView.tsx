@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink, Maximize2, X } from 'lucide-react'
 import type { WorkspacePane } from '../../lib/panesStore'
 import type { PaneLayout, SplitPath } from '../../lib/paneLayout'
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from '../shared/resizeHandle'
 import styles from './stage.module.css'
 import { CONVERSATION_DRAG_TYPE } from './conversationDragStore'
 
@@ -206,10 +207,14 @@ export function PaneLayoutView(props: PaneLayoutViewProps) {
         <PaneLayoutView {...props} node={node.a} path={[...path, 'a']} />
       </div>
       <div
-        className={`${styles.splitDivider} ${vertical ? styles.splitDividerVertical : ''}`}
+        {...resizeHandleProps({
+          label: 'Resize panes', orientation: vertical ? 'horizontal' : 'vertical',
+          grow: vertical ? 'ArrowDown' : 'ArrowRight', step: 5,
+          value: node.ratio * 100, min: 15, max: 85, // percent; `updateRatio` has the same ends
+          onResize: (next) => onRatioChange(path, next / 100),
+        })}
+        className={`${styles.splitDivider} ${vertical ? styles.splitDividerVertical : ''} ${RESIZE_HANDLE_FOCUS}`}
         onMouseDown={onDividerDown}
-        role="separator"
-        aria-orientation={vertical ? 'horizontal' : 'vertical'}
         title="Drag to resize"
       />
       <div className={styles.splitPanel} style={{ flexGrow: 1 - node.ratio, flexBasis: 0 }}>

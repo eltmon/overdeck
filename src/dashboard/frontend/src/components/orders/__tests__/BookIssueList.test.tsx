@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { OrderBookItem } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -174,6 +175,104 @@ describe('BookIssueList', () => {
     }));
   });
 
+  describe('Move up and Move down (PAN-8431)', () => {
+    /** PAN-1, PAN-11 to PAN-15 (landed), then PAN-2. */
+    const landedBetween = (): OrderBookView => ({
+      ...book(),
+      items: book().items.map((entry) => (entry.issue === 'PAN-2' ? { ...entry, order: 7 } : landedIds.includes(entry.issue) ? { ...entry, order: entry.order - 1 } : entry)),
+    });
+    const bodies = (fetchMock: ReturnType<typeof okFetch>) => (fetchMock.mock.calls as unknown as [string, RequestInit][])
+      .map(([url, init]) => [init.method, url, JSON.parse(String(init.body))]);
+    const button = (name: string) => screen.getByRole('button', { name });
+
+    it('sends the place of the next row that shows, also past hidden landed rows', async () => {
+      const fetchMock = okFetch();
+      const { unmount } = render(<BookIssueList book={book()} />);
+      fireEvent.click(button('Move down: PAN-1'));
+      fireEvent.click(button('Move up: PAN-2'));
+      await waitFor(() => expect(bodies(fetchMock)).toEqual([
+        ['PATCH', '/api/orders/book-1/items/PAN-1', { lane: 'A', order: 2 }],
+        ['PATCH', '/api/orders/book-1/items/PAN-2', { lane: 'A', order: 1 }],
+      ]));
+      unmount();
+
+      fetchMock.mockClear();
+      render(<BookIssueList book={landedBetween()} />);
+      fireEvent.click(button('Move down: PAN-1'));
+      fireEvent.click(button('Move up: PAN-2'));
+      await waitFor(() => expect(bodies(fetchMock).map(([, , body]) => body)).toEqual([{ lane: 'A', order: 7 }, { lane: 'A', order: 1 }]));
+      // While the landed rows show, a move goes past one of them.
+      fetchMock.mockClear();
+      fireEvent.click(button('▸ Show 5 landed'));
+      fireEvent.click(button('Move down: PAN-1'));
+      await waitFor(() => expect(bodies(fetchMock).map(([, , body]) => body)).toEqual([{ lane: 'A', order: 2 }]));
+      expect(screen.queryByRole('button', { name: 'Move up: PAN-11' })).toBeNull();
+    });
+
+    it('keeps the button and sends nothing at an end', async () => {
+      const fetchMock = okFetch();
+      render(<BookIssueList book={book()} />);
+      for (const name of ['Move up: PAN-1', 'Move down: PAN-2', 'Move up: PAN-3', 'Move down: PAN-3']) {
+        expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+        button(name).focus();
+        fireEvent.click(button(name));
+        expect(button(name)).toHaveFocus();
+      }
+      await act(async () => { await Promise.resolve(); });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(button('Move down: PAN-1')).toHaveAttribute('aria-disabled', 'false');
+    });
+
+    it('gives the focus back to the button when the row has moved, unless the person went on', async () => {
+      const swapped: OrderBookView = {
+        ...book(),
+        items: book().items.map((entry) => (entry.issue === 'PAN-1' ? { ...entry, order: 2 } : entry.issue === 'PAN-2' ? { ...entry, order: 1 } : entry)),
+      };
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(swapped)));
+      function Page() {
+        const [shown, setShown] = useState(book);
+        return <><BookIssueList book={shown} onBookChange={setShown} /><button type="button">Elsewhere</button></>;
+      }
+      const rows = () => Array.from(document.querySelectorAll<HTMLElement>('[data-issue]'), (row) => row.dataset.issue);
+      const first = render(<Page />);
+      button('Move down: PAN-1').focus();
+      fireEvent.click(button('Move down: PAN-1'));
+      // A browser drops the focus of a moved element; happy-dom keeps it.
+      button('Move down: PAN-1').blur();
+      await waitFor(() => expect(rows()).toEqual(['PAN-2', 'PAN-1', 'PAN-3']));
+      expect(button('Move down: PAN-1')).toHaveFocus();
+      first.unmount();
+
+      render(<Page />);
+      fireEvent.click(button('Move down: PAN-1'));
+      button('Elsewhere').focus();
+      await waitFor(() => expect(rows()).toEqual(['PAN-2', 'PAN-1', 'PAN-3']));
+      expect(button('Elsewhere')).toHaveFocus();
+    });
+
+    it('forgets the move when the answer shows another order, so a later change takes no focus', async () => {
+      const withFirstAt = (order: number): OrderBookView => ({
+        ...book(),
+        items: book().items.map((entry) => (entry.issue === 'PAN-1' ? { ...entry, order } : entry)),
+      });
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(withFirstAt(9))));
+      let show: (next: OrderBookView) => void = () => undefined;
+      const answered = vi.fn();
+      function Page() {
+        const [shown, setShown] = useState(book);
+        show = setShown;
+        return <BookIssueList book={shown} onBookChange={(next) => { setShown(next); answered(); }} />;
+      }
+      render(<Page />);
+      fireEvent.click(button('Move down: PAN-1'));
+      button('Move down: PAN-1').blur();
+      await waitFor(() => expect(answered).toHaveBeenCalled());
+      await act(async () => undefined);
+      await act(async () => show(withFirstAt(2)));
+      expect(document.body).toHaveFocus();
+    });
+  });
+
   it('saves options for an issue', async () => {
     const fetchMock = okFetch();
     render(<BookIssueList book={book()} onBookChange={vi.fn()} />);
@@ -248,6 +347,7 @@ describe('BookIssueList', () => {
     render(<BookIssueList book={book()} readOnly />);
     expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Options/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Move/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /parallel issues/ })).toBeNull();
     expect(document.querySelector('[draggable="true"]')).toBeNull();
     expect(document.body).not.toHaveTextContent('· book');

@@ -108,15 +108,15 @@ describe('installCodingAgent', () => {
     const PREFIX = `${HOME}\\.local`;
     const NODE = 'C:\\Users\\me\\.overdeck\\tools\\node\\node.exe';
     const PROGRAM = `${PREFIX}\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe`;
-    const windows = (npmWrites: string[]) => {
+    const windows = (npmWrites: string[], agent: 'claude' | 'codex' = 'claude', starts = true) => {
       const files = new Set<string>();
       const accessExecutable = async (path: string) => { if (!files.has(path)) throw new Error('ENOENT'); };
       const run = vi.fn<Run>(async () => { npmWrites.forEach((file) => files.add(file)); return 0; });
       const deps: CodingAgentInstallDeps = {
-        home: HOME, platform: 'win32', run, accessExecutable, starts: async () => true,
+        home: HOME, platform: 'win32', arch: 'x64', run, accessExecutable, starts: async () => starts,
         ensureNode: async () => ({ status: 'linked', path: NODE, message: '' }),
       };
-      return { run, accessExecutable, install: () => installCodingAgent('claude', () => undefined, deps) };
+      return { run, accessExecutable, install: () => installCodingAgent(agent, () => undefined, deps) };
     };
 
     it('runs the script of npm with node.exe, and the search finds the installed program', async () => {
@@ -137,6 +137,19 @@ describe('installCodingAgent', () => {
 
     it('names the missing program when npm ends well without it', async () => {
       await expect(windows([`${PREFIX}\\claude.cmd`]).install()).rejects.toThrow(`npm finished, but ${PROGRAM} is not there.`);
+    });
+
+    it('installs Codex on Windows with npm (PAN-8322)', async () => {
+      const program = 'node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe';
+      const nested = `${PREFIX}\\node_modules\\@openai\\codex\\${program}`;
+      const npm = windows([`${PREFIX}\\codex.cmd`, nested], 'codex');
+      await npm.install();
+      expect(npm.run.mock.calls[0]![1].slice(1)).toEqual(
+        ['install', '-g', '--prefix', PREFIX, '--no-fund', '--no-audit', '@openai/codex@latest'],
+      );
+      await expect(windows([`${PREFIX}\\${program}`], 'codex').install()).resolves.toBeUndefined();
+      await expect(windows([`${PREFIX}\\codex.cmd`], 'codex').install()).rejects.toThrow(`npm finished, but ${nested} is not there.`);
+      await expect(windows([nested], 'codex', false).install()).rejects.toThrow(`npm finished, but ${nested} does not start. Try again.`);
     });
   });
 
