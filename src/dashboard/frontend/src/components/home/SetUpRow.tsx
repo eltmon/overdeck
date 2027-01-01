@@ -94,7 +94,7 @@ function UseAccountButton({ target: { account, name }, choose }: { target: NonNu
       onClick={() => choose.mutate({ account })}
       className="px-2.5 py-1 text-xs font-medium rounded-sm border border-primary bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50 shrink-0"
     >
-      {SIMPLE_STRINGS.setup.useAccount.replace('{name}', name)}
+      {SIMPLE_STRINGS.setup.switchAccount.replace('{name}', name)}
     </button>
   );
 }
@@ -122,7 +122,7 @@ export function SetUpRow({ row, strings, onSignIn }: { row: SetUpRowData; string
     };
   };
   const view: RowView = row.done || !row.action ? { kind: 'quiet' } : viewOf(row.action);
-  const message = choose.isError ? SIMPLE_STRINGS.setup.useAccountFailed : 'message' in view ? view.message : undefined;
+  const message = choose.isError ? SIMPLE_STRINGS.setup.switchAccountFailed : 'message' in view ? view.message : undefined;
   const lineClass = 'mt-1 ml-7 break-words text-xs';
 
   return (
