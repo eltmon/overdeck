@@ -27,6 +27,7 @@
 import {
   claimScheduleRun,
   emitConversationSchedulesChanged,
+  listAllConversationSchedules,
   listDueSchedules,
   recordScheduleRunOutcome,
   type DueSchedule,
@@ -107,6 +108,17 @@ const defaultSweepDeps: ScheduleSweepDeps = {
     emitConversationSchedulesChanged(name);
   },
 };
+
+/** PAN-8199: the prompts that are on and whose last run failed, for the briefing of the operator. */
+export function failedConversationSchedules(): { issueId: string | null; projectKey: string | null; title: string; says: string; url: string }[] {
+  return listAllConversationSchedules().filter(({ enabled, lastRunStatus }) => enabled && lastRunStatus === 'failed').flatMap(({ conversationName, conversationTitle }) => {
+    const conversation = getConversationByName(conversationName);
+    return conversation ? [{
+      issueId: conversation.issueId ?? null, projectKey: conversation.projectKey, title: conversationTitle ?? conversationName,
+      says: 'The last run of its scheduled prompt failed.', url: `/conv/${encodeURIComponent(conversationName)}`,
+    }] : [];
+  });
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

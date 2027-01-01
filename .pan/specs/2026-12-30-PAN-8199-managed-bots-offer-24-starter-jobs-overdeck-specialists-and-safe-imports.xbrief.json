@@ -1,0 +1,407 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:09:58.000Z",
+    "updated": "2027-01-01T13:47:49.360Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8199: Managed bots: offer 24 starter jobs, Overdeck specialists and safe imports"
+  },
+  "plan": {
+    "id": "pan-8199",
+    "title": "Managed bots: offer 24 starter jobs, Overdeck specialists and safe imports",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:09:58.000Z",
+    "updated": "2027-01-01T13:47:49.360Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8199",
+        "label": "PAN-8199",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8193",
+        "label": "Prerequisite PAN-8193",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8197",
+        "label": "Prerequisite PAN-8197",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Include the full starter catalog plus five Overdeck workflows. Preview setup and first output. Import OpenClaw, Hermes, OpenBot and portable exports without credentials or enabled automations.",
+      "Proposal": "After PAN-8193 (upkeep), PAN-8197 (apps), follow .pan/drafts/pan-8199.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "catalog",
+          "expected": "An enumeration test validates 24 unique core jobs. Each resolves its sources, produces a useful fixture preview and leaves all schedules and grants inactive.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "catalog",
+            "criterion": "catalog.ac1"
+          }
+        },
+        {
+          "id": "specialists",
+          "expected": "A seeded run of each of the five shows linked evidence and its intended output. CI Doctor joins the running issue and Flywheel leaves unreleased work untouched.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "specialists",
+            "criterion": "specialists.ac1"
+          }
+        },
+        {
+          "id": "import",
+          "expected": "One fixture from each source produces a reviewable diff. Reimport preserves edits and does not duplicate automations. Round-trip export contains no tokens or grants.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "import",
+            "criterion": "import.ac1"
+          }
+        },
+        {
+          "id": "gallery",
+          "expected": "A user can select CI Doctor and see its proposed report without granting write access. Saving creates one named bot and opens its Home.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gallery",
+            "criterion": "gallery.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8199-managed-bots-offer-24-starter-jobs-overdeck-specialists-and-safe-imports.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "catalog",
+        "title": "Browse and instantiate the starter catalog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8199",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/skills.ts",
+            "src/lib/overdeck/conversation-launch-context.ts",
+            "src/dashboard/server/services/managed-bots/library-catalog.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts"
+          ],
+          "expected_outputs": [
+            "An enumeration test validates 24 unique core jobs. Each resolves its sources, produces a useful fixture preview and leaves all schedules and grants inactive.",
+            "An unavailable connector shows the exact missing capability. Reinstalling a template preserves the user’s edits and cannot silently expand access."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Ship 24 versioned definitions with stable slug, purpose, sources, least privileges, optional skills, setup questions, example output, trigger, reporting target and disabled schedule. Cover PR review, bug investigation, dependency updates, unreviewed work, workspace cleanup, security checks, release readiness, release notes, CI failures, deploy watch, project briefing, docs upkeep, spec drafting, backlog cleanup, support triage, feedback digest, bug intake, GitHub issue triage, incident notes, on-call handoff, replies owed, daily standup, email digest and meeting prep. Use original Overdeck text and the same creation service as blank bots. Follow FR-1. In `src/dashboard/server/services/managed-bots/library-catalog.ts` add `catalogManagedBotLibrary`. Integrate with `src/cli/commands/skills.ts`, `src/lib/overdeck/conversation-launch-context.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`. See WI-1 of .pan/drafts/pan-8199.md."
+        },
+        "items": [
+          {
+            "id": "catalog.ac1",
+            "title": "An enumeration test validates 24 unique core jobs. Each resolves its sources, produces a useful fixture preview and leaves all schedules and grants inactive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog.ac2",
+            "title": "An unavailable connector shows the exact missing capability. Reinstalling a template preserves the user’s edits and cannot silently expand access.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "specialists",
+        "title": "Add five Overdeck workflows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8199",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/needs-you-feed.ts",
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/dashboard/server/services/managed-bots/library-specialists.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts"
+          ],
+          "expected_outputs": [
+            "A seeded run of each of the five shows linked evidence and its intended output. CI Doctor joins the running issue and Flywheel leaves unreleased work untouched.",
+            "The specialists test shows that release Manager cannot tag or deploy from a request. Product Manager drafts before filing and Chief of Staff excludes inaccessible projects."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Offer Flywheel for explicitly released work, CI Doctor for failed checks, Release Manager for readiness and draft notes, Product Manager for proposed issues and specs, and Chief of Staff for cross-project briefings. Reuse existing issue permissions, ownership, costs, reviews and approval queues. Show evidence and a safe first result before connecting more services. Distinguish the five workflows from the 24 core entries. Follow FR-2. In `src/dashboard/server/services/managed-bots/library-specialists.ts` add `specialistsManagedBotLibrary`. Integrate with `src/dashboard/server/services/needs-you-feed.ts`, `src/dashboard/server/services/conversation-schedule-service.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts`. See WI-2 of .pan/drafts/pan-8199.md."
+        },
+        "items": [
+          {
+            "id": "specialists.ac1",
+            "title": "A seeded run of each of the five shows linked evidence and its intended output. CI Doctor joins the running issue and Flywheel leaves unreleased work untouched.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "specialists.ac2",
+            "title": "The specialists test shows that release Manager cannot tag or deploy from a request. Product Manager drafts before filing and Chief of Staff excludes inaccessible projects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import",
+        "title": "Preview a safe portable import",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8199",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/memory-facts.ts",
+            "src/dashboard/server/routes/vault.ts",
+            "src/dashboard/server/services/managed-bots/library-import.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts"
+          ],
+          "expected_outputs": [
+            "One fixture from each source produces a reviewable diff. Reimport preserves edits and does not duplicate automations. Round-trip export contains no tokens or grants.",
+            "An unsafe archive fails without writing a profile. Cancel makes no changes. An accepted import leaves tools disconnected and all schedules paused."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Parse OpenClaw, Hermes, OpenBot and a versioned Overdeck export from an explicitly selected directory or bounded archive. Reject traversal, symlinks, excessive sizes and executable hooks. Map allowed instructions, memory, custom skills and schedules. Exclude login files, secret values, transcripts and grants. Quarantine untrusted skill text for review. Stage changes atomically by source fingerprint with rollback and conflict resolution. Export the same portable subset. Follow FR-3. In `src/dashboard/server/services/managed-bots/library-import.ts` add `importManagedBotLibrary`. Integrate with `src/dashboard/server/routes/memory-facts.ts`, `src/dashboard/server/routes/vault.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts`. See WI-3 of .pan/drafts/pan-8199.md."
+        },
+        "items": [
+          {
+            "id": "import.ac1",
+            "title": "One fixture from each source produces a reviewable diff. Reimport preserves edits and does not duplicate automations. Round-trip export contains no tokens or grants.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import.ac2",
+            "title": "An unsafe archive fails without writing a profile. Cancel makes no changes. An accepted import leaves tools disconnected and all schedules paused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gallery",
+        "title": "Create from a preview",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8199",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "src/dashboard/frontend/src/components/bots/library-gallery.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/library-gallery.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx"
+          ],
+          "expected_outputs": [
+            "A user can select CI Doctor and see its proposed report without granting write access. Saving creates one named bot and opens its Home.",
+            "The import preview shows why credentials or unsupported skills were skipped and requires fresh consent before any recurring run."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Offer template search by job, source and role, preview the first result, show actual model and cost implications, request only missing inputs and provide contextual connection cards. Preview imported, skipped and conflicting entries, then offer a private first chat. Follow FR-4. In `src/dashboard/frontend/src/components/bots/library-gallery.tsx` add `GalleryManagedBotLibrary`. Integrate with `src/dashboard/frontend/src/components/bots/BotsPage.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/library-gallery.test.tsx`. See WI-4 of .pan/drafts/pan-8199.md."
+        },
+        "items": [
+          {
+            "id": "gallery.ac1",
+            "title": "A user can select CI Doctor and see its proposed report without granting write access. Saving creates one named bot and opens its Home.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gallery.ac2",
+            "title": "The import preview shows why credentials or unsupported skills were skipped and requires fresh consent before any recurring run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8199",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "features/skill-packs.mdx",
+            "docs/managed-bots/library.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/bots.mdx shows how to browse and instantiate the starter catalog with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/library.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to browse and instantiate the starter catalog in configuration/bots.mdx and features/skill-packs.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/library.md record state ownership, authorization checks and the test evidence for catalog, specialists, import, gallery. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/bots.mdx shows how to browse and instantiate the starter catalog with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/library.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "catalog",
+        "to": "specialists",
+        "type": "blocks"
+      },
+      {
+        "from": "specialists",
+        "to": "import",
+        "type": "blocks"
+      },
+      {
+        "from": "import",
+        "to": "gallery",
+        "type": "blocks"
+      },
+      {
+        "from": "gallery",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

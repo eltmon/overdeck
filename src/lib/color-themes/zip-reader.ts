@@ -39,6 +39,8 @@ export interface ZipEntry {
   uncompressedSize: number;
   crc32: number;
   localHeaderOffset: number;
+  /** The Unix mode, with the kind of the entry (a link, for example); 0 when the archive names none. */
+  mode: number;
 }
 
 const ZIP64_MESSAGE = 'ZIP64 archives are not supported';
@@ -107,6 +109,7 @@ export function readZipDirectory(archive: Buffer): Map<string, ZipEntry> {
     const nameLength = archive.readUInt16LE(p + 28);
     const extraLength = archive.readUInt16LE(p + 30);
     const commentLength = archive.readUInt16LE(p + 32);
+    const mode = archive.readUInt16LE(p + 40);
     const localHeaderOffset = archive.readUInt32LE(p + 42);
     const nameStart = p + CD_FIXED_SIZE;
     const extraStart = nameStart + nameLength;
@@ -133,7 +136,7 @@ export function readZipDirectory(archive: Buffer): Map<string, ZipEntry> {
     }
     seen.add(name);
     if (!name.endsWith('/')) {
-      entries.set(name, { name, method, compressedSize, uncompressedSize, crc32: crc, localHeaderOffset });
+      entries.set(name, { name, method, compressedSize, uncompressedSize, crc32: crc, localHeaderOffset, mode });
     }
     p = next;
   }

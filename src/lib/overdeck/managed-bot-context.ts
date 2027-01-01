@@ -24,7 +24,7 @@ import type { ManagedBotContextPreview, ManagedBotPrincipal, ManagedBotProfile }
 
 import { writeAtomic } from '../agent-isolation/claude-settings.js';
 import type { SqliteDatabase } from '../database/driver.js';
-import { managedBotAuthorityDatabase, managedBotJobAccess, type ManagedBotRunner } from './managed-bot-authority-records.js';
+import { managedBotAuthorityDatabase, managedBotJobAccess, type ManagedBotJobRecord, type ManagedBotRunner } from './managed-bot-authority-records.js';
 import { listManagedBotChatMembers, managedBotChatOfJob, ROUTED_CHAT_THREAD } from './managed-bot-chat-records.js';
 import { managedBotHandoffOfChat, managedBotSkillsInChat } from './managed-bot-handoff-records.js';
 import { listManagedBotMemory, managedBotMemoryDir, type ManagedBotMemoryRecord, readManagedBotMemoryFile } from './managed-bot-memory-records.js';
@@ -98,6 +98,15 @@ export async function managedBotContext(bot: Pick<ManagedBotProfile, 'id' | 'nam
   };
 }
 
+/** Whether only the person the job is for reads what its session says. */
+export function isManagedBotJobPrivate({ jobId, principal }: Pick<ManagedBotJobRecord, 'jobId' | 'principal'>): boolean {
+  const chat = managedBotChatOfJob(jobId);
+  // What another bot asked for goes back to it, and nobody here knows who reads it there (PAN-8198).
+  if (!chat || managedBotHandoffOfChat(chat.id) || chat.threadKey.startsWith(`thread:${ROUTED_CHAT_THREAD}`)) return false;
+  const members = listManagedBotChatMembers(chat.id);
+  return members.length === 1 && members[0]!.principal.kind === principal.kind && members[0]!.principal.id === principal.id;
+}
+
 /** What a session that works on this job may be told now; null when the job may do nothing. */
 export async function managedBotContextOfJob(jobId: string, nowMs: number): Promise<string | null> {
   const access = managedBotJobAccess(jobId, nowMs);
@@ -108,10 +117,7 @@ export async function managedBotContextOfJob(jobId: string, nowMs: number): Prom
   const narrowed = { ...bot, skills: [...managedBotSkillsInChat(bot.skills, chat?.id ?? null)] };
   const fromHome = chat && database().prepare('SELECT text FROM managed_bot_host_contexts WHERE chat_id = ?').get<{ text: string }>(chat.id);
   if (fromHome) return fromHome.text;
-  const members = chat ? listManagedBotChatMembers(chat.id) : [];
-  // What another bot asked for goes back to it, and nobody here knows who reads it there (PAN-8198).
-  const isAlone = !(chat && managedBotHandoffOfChat(chat.id)) && !chat?.threadKey.startsWith(`thread:${ROUTED_CHAT_THREAD}`) && members.length === 1 && members[0]!.principal.kind === job.principal.kind && members[0]!.principal.id === job.principal.id;
-  return (await managedBotContext(narrowed, job.projectKey, isAlone ? job.principal : null, job.principal.kind === 'a2a')).text;
+  return (await managedBotContext(narrowed, job.projectKey, isManagedBotJobPrivate(job) ? job.principal : null, job.principal.kind === 'a2a')).text;
 }
 
 /** The same for a session on a linked computer. Null when the profile says it all, so that an older version there still takes the message. */
