@@ -74,6 +74,7 @@ import { BackgroundTasksContext, WorkEntryRevealContext, useWorkEntryRevealState
 import { BackgroundTaskWaitingStrip } from './messagesTimeline/BackgroundTaskWaitingStrip';
 import { ChatTieBar } from './chatTies/ChatTieBar';
 import { ExplainMatch } from '../Agents/directory/match-explain';
+import { TracePlaybooks } from '../Agents/directory/playbooks-trace';
 import { ControlsQueue } from '../Agents/directory/queue-controls';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
@@ -944,6 +945,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
       <ConversationPermissionCard conversationName={conversation.name} onOpenTerminal={permissionOpenTerminal} />
       <ExplainMatch callerId={agentId ?? conversation.tmuxSession} live={conversation.sessionAlive} />
       <ControlsQueue callerId={agentId ?? conversation.tmuxSession} live={conversation.sessionAlive} className="shrink-0 px-[16px] pt-[4px]" />
+      <TracePlaybooks callerId={agentId ?? conversation.tmuxSession} issueId={conversation.issueId ?? null} live={conversation.sessionAlive} className="shrink-0 px-[16px] pt-[4px]" />
       <ChatTieBar conversation={conversation} />
       {/* PAN-1458: when this conversation was cleared via Claude Code's /clear, show a
           banner linking to the sibling that continues the work. The composer/resume bar

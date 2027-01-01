@@ -9,6 +9,8 @@
  * A link such as the one in a conversation opens one delegation (`delegation=`) above the list, also when it is older
  * than the chosen time (PAN-8208).
  *
+ * The steps of one run of a playbook stand together (`log-run.tsx`, PAN-8214).
+ *
  * No row moves under the pointer. The list shows only when the numbers above it are read or have failed, news
  * waits while somebody is in the log (`useStillLog.ts`), and messages take no room.
  *
@@ -20,8 +22,10 @@ import { DELEGATION_EXPORT_MAX, type DelegationGroup, type DelegationRate } from
 
 import { cn } from '../../../lib/utils';
 import { Money } from '../../shared/Money';
+import { groupRuns, LogRun } from './log-run';
 import { LogRow } from './log-row';
 import { LogError, logUrl, useLogDetail, useLogFilter, useLogRows, useLogSummary, type LogDays, useOpenedDelegation } from './log-data';
+import { useRuns } from './playbooks-data';
 import { useStillLog } from './useStillLog';
 
 const DAYS_LABEL: Record<LogDays, string> = { 1: '24 hours', 7: '7 days', 30: '30 days', all: 'All that is kept' };
@@ -130,6 +134,8 @@ export function ViewLog() {
   const [openedId, close] = useOpenedDelegation();
   const opened = useLogDetail(openedId);
   const summary = useLogSummary(filter);
+  const runs = useRuns(null, true);
+  const [drawnRuns, setDrawnRuns] = useState(runs.data);
   /** Which tables are open on a narrow page. Another filter does not close them. */
   const [openTables, setOpenTables] = useState({ pairs: false, capabilities: false });
   // Numbers that failed at first and come later do not push the list down: the line that stands there offers them.
@@ -138,8 +144,10 @@ export function ViewLog() {
   // A read that is repeated has no answer yet, whatever the one before it said.
   const answered = summary.data !== undefined || (summary.isFetched && !summary.isFetching);
   if (rows.data && answered && !summary.data && without !== name) setWithout(name);
-  const ready = rows.data !== undefined && (answered || without === name) && (openedId === null || opened.isFetched);
+  const ready = rows.data !== undefined && (answered || without === name) && (openedId === null || opened.isFetched) && runs.isFetched;
   const log = useStillLog(name, rows.data, summary.data, ready);
+  // The evidence of a step makes its row higher, so it waits like a new row.
+  if (!log.still && drawnRuns !== runs.data) setDrawnRuns(runs.data);
 
   if (isPrivate(rows.error) || isPrivate(summary.error) || isPrivate(opened.error)) {
     return <p data-component="delegation-log" className="p-4 text-[13px]">The delegation log is private. Ask the person who runs this Overdeck.</p>;
@@ -207,7 +215,9 @@ export function ViewLog() {
               <h2 id="delegations-each" className="text-[14px] font-medium">Delegations</h2>
               {log.changes > 0 && <button type="button" onClick={log.release} className={LINK_BUTTON}>{log.changes} {log.changes === 1 ? 'change' : 'changes'} · Show</button>}
             </div>
-            <ul>{log.records.map((record) => <LogRow key={record.id} record={record} />)}</ul>
+            <ul>{groupRuns(log.records).map(({ run, records }) => (run === null
+              ? <LogRow key={records[0]!.id} record={records[0]!} />
+              : <LogRun key={run} id={run} records={records} run={drawnRuns?.runs.find(({ id }) => id === run)} />))}</ul>
             {rows.hasNextPage && (
               <button type="button" disabled={rows.isFetchingNextPage} onClick={() => void rows.fetchNextPage()} className={`mt-2 ${LINK_BUTTON}`}>
                 {rows.isFetchingNextPage ? 'Loading…' : 'Show older delegations'}

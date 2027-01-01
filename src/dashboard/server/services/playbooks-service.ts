@@ -12,7 +12,7 @@
  *
  * `main.ts` starts `playbookRuns`, and never in a peer dashboard, which shares the database.
  */
-import type { PlaybookEntry, PlaybookList, PlaybookOrigin, PlaybookPreview, PlaybookPreviewStep, PlaybookProblem, PlaybookRun, PlaybookStep } from '@overdeck/contracts';
+import type { PlaybookEntry, PlaybookList, PlaybookOrigin, PlaybookPreview, PlaybookPreviewStep, PlaybookProblem, PlaybookRun, PlaybookRuns, PlaybookStep } from '@overdeck/contracts';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { WAIT_STARTUP_GRACE_MS, waitForWorkerReport } from '../../../lib/agents/worker/wait.js';
@@ -31,7 +31,7 @@ import { applyPolicy, FleetPolicyError } from '../../../lib/fleet/policy-apply.j
 import type { PolicyTarget } from '../../../lib/fleet/policy-compile.js';
 import { type LoadedPolicy, loadPolicy, OPERATOR_SCOPE, type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
 import { queueEntryOfDelegation } from '../../../lib/fleet/queue-admit.js';
-import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { listProjectsSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { readJsonResponse } from '../routes/machines-work.js';
 import { credentialScopes, type DashboardCredential } from '../routes/dashboard-auth.js';
 import { handleWorkerStop, type MatchedWorkerDeps, startMatchedWorker, tokenActor } from '../routes/workers.js';
@@ -63,6 +63,8 @@ export interface PlaybooksService extends Omit<PlaybookRunner, 'start' | 'decide
   /** Null for a credential that has no access to playbooks. */
   accessOf(credential: DashboardCredential | null): PlaybookAccess | null;
   available(credential: DashboardCredential | null, at: Pick<PreviewRequest, 'issueId' | 'projectKey'>): Promise<PlaybookList>;
+  /** What this credential sees of the runs, the newest first. */
+  runs(credential: DashboardCredential | null, filter: { readonly issueId?: string; readonly limit: number }): Promise<PlaybookRuns>;
   /** Who would get each step now, with the checks of a real run. It starts nothing. */
   preview(credential: DashboardCredential | null, request: PreviewRequest): Promise<PlaybookPreview>;
   begin(credential: DashboardCredential | null, request: PlaybookRequest & { readonly issueId?: string | null }): ReturnType<PlaybookRunner['start']>;
@@ -202,9 +204,12 @@ export function servePlaybooks(deps: PlaybooksServiceDeps = {}): PlaybooksServic
           revision: version?.revision ?? null, from: originText(origin),
         })),
         problems: problemsFor(editor !== null, problems),
+        projects: editor === null ? [] : listProjectsSync().map(({ key, config }) => ({ key, name: config.name })),
         mayDecide: editor !== null,
       };
     },
+
+    runs: async (credential, filter) => ({ runs: runner.list(requireAccess(credential), filter), mayDecide: await directory.editor(credential) !== null }),
 
     async preview(credential, request) {
       const scope = scopeFor(credential, request);

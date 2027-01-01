@@ -216,5 +216,14 @@ export interface PlaybookEntry {
 export interface PlaybookList {
   readonly playbooks: readonly PlaybookEntry[]
   readonly problems: readonly PlaybookProblem[]
+  /** Whose playbooks the operator can look at. Empty for everybody else. */
+  readonly projects: ReadonlyArray<{ readonly key: string; readonly name: string }>
+  readonly mayDecide: boolean
+}
+
+/** The newest runs first. */
+export interface PlaybookRuns {
+  readonly runs: readonly PlaybookRun[]
+  /** Whether this reader can answer the question of a run. */
   readonly mayDecide: boolean
 }

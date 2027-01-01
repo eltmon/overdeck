@@ -18,10 +18,10 @@ export class TagsError extends Error {
   }
 }
 
-export async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${DIRECTORY}${path}`, init);
+    response = await fetch(url, init);
   } catch {
     throw new TagsError(0, null, 'Overdeck could not be reached. Try again.');
   }
@@ -29,6 +29,8 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.ok && body !== null) return body;
   throw new TagsError(response.status, body?.code ?? null, body?.error ?? 'Overdeck could not do this. Try again.');
 }
+
+export const call = <T>(path: string, init?: RequestInit): Promise<T> => request<T>(`${DIRECTORY}${path}`, init);
 
 export const change = async <T>(method: 'POST' | 'DELETE', path: string, body: unknown = {}): Promise<T> =>
   call<T>(path, { method, credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });

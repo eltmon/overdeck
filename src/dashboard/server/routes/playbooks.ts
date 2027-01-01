@@ -96,7 +96,7 @@ export function makePlaybooksRouteLayer(service: PlaybooksService) {
       const limit = query.get('limit') ?? '20';
       if (!/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > RUNS_MAX) throw bad(`limit must be an integer from 1 to ${RUNS_MAX}.`);
       const issueId = query.get('issueId');
-      return { runs: service.list(accessOf(credential), { limit: Number(limit), ...(issueId ? { issueId: issueId.toUpperCase() } : {}) }) };
+      return service.runs(credential, { limit: Number(limit), ...(issueId ? { issueId: issueId.toUpperCase() } : {}) });
     }),
     route('GET', `${base}/runs/:id`, ({ credential, id }) => ({ run: service.get(accessOf(credential), id) })),
     route('GET', `${base}/runs/:id/wait`, async ({ credential, id, query, signal }) => {

@@ -53,6 +53,7 @@ beforeEach(() => {
     if (refuse !== null) return Response.json({ error: 'A private task.' }, { status: refuse });
     const url = new URL(input, 'http://localhost');
     if (init?.method === 'POST') return onPost(url, JSON.parse(String(init.body)));
+    if (url.pathname === '/api/playbooks/runs') return Response.json({ runs: [], mayDecide: false });
     if (url.pathname.endsWith('/summary') && refuseNumbers === 'offline') throw new TypeError('Failed to fetch');
     if (url.pathname.endsWith('/summary') && refuseNumbers === 'silent') {
       return new Promise<Response>((_, reject) => { init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))); });
