@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8200",
   "created": "2027-01-01T16:36:34.343Z",
-  "updated": "2027-01-01T18:35:29.623Z",
+  "updated": "2027-01-01T19:07:36.668Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
       "reason": "feedback",
       "note": "[2027-01-01T18:35Z] ci-monitor → FAILED — seq 3",
       "timestamp": "2027-01-01T18:35:29.622Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T19:07Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2027-01-01T19:07:36.667Z"
     }
   ],
   "items": {
@@ -103,6 +108,13 @@
       "outcome": "failed",
       "timestamp": "2027-01-01T18:35:29Z",
       "markdownBody": "# CI Failure Feedback for PAN-8200\n\nPull request: https://github.com/eltmon/overdeck/pull/8426 (head `c5c60838`)\n\nSource: check_run:test\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164685787621/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53179343866/job/164685787621  \n```\nb passed\"; exit 1; }\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"macos\": \"true\",\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"false\",\n      \"packages\": \"false\"\n    }\n  }\n}\n  EVENT: pull_request\n##[endgroup]\ntest-shard: cancelled\ntest-frontend: cancelled\ntest-e2e-shard: cancelled\ntest-browser: cancelled\nmobile-android: success\nintegrations: success\n##[error]not every test job passed\n##[error]Process completed with exit code 1.\n##[group]Run script=\"$RUNNER_TEMP/cut-off-jobs.mjs\"\n\u001b[36;1mscript=\"$RUNNER_TEMP/cut-off-jobs.mjs\"\u001b[0m\n\u001b[36;1msource=\"repos/$GITHUB_REPOSITORY/contents/scripts/ci/cut-off-jobs.mjs?ref=$GITHUB_SHA\"\u001b[0m\n\u001b[36;1m{ gh api -H 'Accept: application/vnd.github.raw+json' \"$source\" > \"$script\" && node \"$script\"; } \\\u001b[0m\n\u001b[36;1m  || echo \"::warning::Could not read which job was cut off.\"\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"macos\": \"true\",\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"false\",\n      \"packages\": \"false\"\n    }\n  }\n}\n  GH_TOKEN: ***\n##[endgroup]\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T19:07:36Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8200\n\nPull request: https://github.com/eltmon/overdeck/pull/8426 (head `5f211d0a`)\n\nSource: check_run:test-e2e-shard (3/6)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/6)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164689026445/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53181742347/job/164689026445  \n```\n8-4ec6-a985-3e0ba2bd6d07.__actions_cache]\n##[end-action id=__6f680a79-04d8-4ec6-a985-3e0ba2bd6d07.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/6b39e3b2-4651-4874-8c15-a0b2d800cc3e' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2445) (node)\nTerminate orphan process: pid (2456) (overdeck-spawn-helper)\nTerminate orphan process: pid (2583) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
