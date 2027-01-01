@@ -1,20 +1,21 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   HERDR_MANIFEST_URL,
-  compareSemver,
   ensureStableChannel,
-  extractSemver,
   fetchLatestStableVersion,
   herdrInstallDir,
   installHerdrBinary,
+  isManagedHerdr,
   readHerdrVersion,
   updateHerdrBinary,
 } from '../../../../src/lib/herdr-setup/binary.js';
+import { compareSemver, extractSemver } from '../../../../src/lib/semver-text.js';
+import { MANAGED_TOOLS } from '../../../../src/lib/managed-tools/pins.js';
 import { parseHerdrStatus, type HerdrExec } from '../../../../src/lib/herdr-setup/status.js';
 import { STATUS_RUNNING_JSON } from './fixtures.js';
 
@@ -103,6 +104,29 @@ describe('installHerdrBinary / updateHerdrBinary (D4)', () => {
       await expect(installHerdrBinary(home, { asset, fetchImpl: async () => new Response('#!/bin/sh\necho something else') })).rejects.toThrow(/nothing was installed/);
       expect(readFileSync(binary)).toEqual(bytes);
       expect(readdirSync(join(home, '.local', 'bin'))).toEqual(['herdr']);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('is a managed tool on Windows, and a failure keeps its cause (PAN-8131)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'pan-8131-herdr-'));
+    try {
+      const managed = { home, pathEnv: '', platform: 'win32' as const, arch: 'x64', findOwn: async () => null };
+      const specs = { ...MANAGED_TOOLS, herdr: { ...MANAGED_TOOLS.herdr, assets: { 'win32-x64': { ...asset, links: { herdr: 'herdr.exe' } } } } };
+      const { binary } = await installHerdrBinary(home, { managed: { ...managed, specs, fetchImpl } });
+      expect(binary).toBe(join(home, 'tools', 'bin', 'herdr', 'herdr.exe'));
+      expect(await isManagedHerdr(binary, home)).toBe(true);
+
+      const own = join(home, 'own');
+      mkdirSync(own);
+      writeFileSync(join(own, 'herdr.exe'), '');
+      rmSync(join(home, 'tools', 'bin', 'herdr'));
+      symlinkSync(own, join(home, 'tools', 'bin', 'herdr'));
+      expect(await isManagedHerdr(binary, home)).toBe(false);
+
+      const offline = new TypeError('fetch failed');
+      await expect(installHerdrBinary(home, { managed: { ...managed, home: join(home, 'other'), fetchImpl: async () => { throw offline; } } })).rejects.toBe(offline);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- PAN-8208 WI-3: clickable mockup of why an agent got a piece of work: one line in the conversation, the decision
+     behind it on the Agents page, and the operator's exception for one refused job. Broadsheet light tokens copied
+     from src/dashboard/frontend/src/index.css. All data is made up. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why this agent mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--cost:#0e7490;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--border)}header b{font-weight:500;flex:1}
+main{max-width:1100px;margin:auto;padding:16px}h2{font-size:14px;font-weight:500;margin:28px 0 8px}p{margin:0}.muted{color:var(--muted-foreground)}
+.filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted-foreground)}
+select,button{font:inherit;color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:2px 10px}
+a{color:var(--primary)}.export{margin-left:auto;min-height:32px;display:inline-flex;align-items:center}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.sum{margin-top:16px}.cost{color:var(--cost)}table{width:100%;border-collapse:collapse}th{font-weight:400;text-align:right;color:var(--muted-foreground);font-size:12px}
+th:first-child,td:first-child{text-align:left}td{text-align:right;font-variant-numeric:tabular-nums;border-top:1px solid var(--border);padding:8px 0 8px 16px}td:first-child{padding-left:0}td small{display:block;color:var(--muted-foreground);font-size:11px}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--border);padding:8px 0}.row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.open{flex:1 1 280px;min-width:0;border:0;padding:4px 0;text-align:left;background:none;cursor:pointer;overflow-wrap:anywhere}.err{color:var(--destructive)}
+dl{display:grid;grid-template-columns:110px 1fr;gap:2px 12px;margin:8px 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:640px){thead{position:absolute;clip-path:inset(50%)}tr{display:block;border-top:1px solid var(--border);padding:8px 0}td{display:flex;justify-content:space-between;border:0;padding:2px 0;text-align:right}td:first-child{font-weight:500}td[data-l]::before{content:attr(data-l);color:var(--muted-foreground)}select,button,.export{min-height:44px}.export{margin-left:0}}
+.line{display:flex;gap:8px;align-items:baseline;max-width:760px;margin:0 auto;font-size:12px;color:var(--muted-foreground)}.line span{min-width:0}
+.chat{max-width:760px;margin:24px auto 12px}.box{border:1px solid var(--border);border-radius:var(--radius);max-width:760px;margin:8px auto;padding:12px;color:var(--muted-foreground)}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0}form label{flex:1 1 240px}input{font:inherit;min-height:32px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);padding:2px 8px;width:100%}@media(max-width:640px){input{min-height:44px}}
+</style></head>
+<body>
+<header><b>Mockup</b><label>Case<select id="case"></select></label></header>
+<main id="view"></main>
+<script>
+const cases={
+ matched:{name:'Matched on capabilities',line:'Given to phone, matched on mobile-qa, screenshots.',facts:[['Chosen by','Matched on mobile-qa, screenshots'],['Why','It has mobile-qa, screenshots, and no other agent that has this can take the work.'],['Rule','only-match, version 1. Preferences version 0'],['Passed over','worker: It lacks mobile-qa.']]},
+ described:{name:'Chosen by its description',line:'Given to phone, chosen by its description. No capability was required.',facts:[['Chosen by','The caller, by its description'],['Capabilities','None asked for'],['Rule','by-description, version 1. Preferences version 0']]},
+ refused:{name:'Refused',line:'Not started: worker lacks mobile-qa.',facts:[['Chosen by','Named in the request: here/role:worker'],['Reason','worker lacks mobile-qa.']],ask:1},
+ plain:{name:'Not matched at all',line:'Given to small-model, the configured default.',facts:[['Chosen by','The configured default'],['Rule','worker-role, version 2']]},
+ none:{name:'Nothing given, or no access'}};
+const $=q=>document.querySelector(q);let at='matched',page='chat',allowed='';
+$('#case').innerHTML=Object.entries(cases).map(([k,c])=>'<option value="'+k+'">'+c.name+'</option>').join('');
+function draw(){const c=cases[at];
+ if(page=='chat')return $('#view').innerHTML='<p class="chat">I asked for a look at the app on a phone.</p>'+(c.line?'<p class="line"><span>'+c.line+'</span><a href="#" id="why">Why</a></p>':'')+'<div class="box">Message</div>';
+ $('#view').innerHTML='<p><a href="#" id="back">Back to the conversation</a></p><h2>The delegation you opened</h2><ul><li><b style="font-weight:500">Look at the app.</b><br><span class="muted">conversation → '+(at=='refused'?'worker':'phone')+'</span><dl>'+c.facts.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'
+ +(!c.ask?'':allowed?'<p role="status">You allowed this job until 17:05: '+allowed+' It starts when the same request comes again.</p>':'<p>worker lacks mobile-qa. You can allow this one job. It does not give the agent the capability.</p><form><label>Why<input id="reason" maxlength="300" required></label><button>Allow this job</button></form>')+'</li></ul><h2>Delegations</h2><p class="muted">The log as before.</p>'}
+document.addEventListener('change',e=>{if(e.target.id=='case'){at=e.target.value;page='chat';allowed='';draw()}});
+document.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();page=a.id=='why'?'log':'chat';draw()});
+document.addEventListener('submit',e=>{e.preventDefault();allowed=$('#reason').value.replace(/[<&]/g,'');draw()});
+draw();
+</script></body></html>

@@ -55,6 +55,15 @@ describe('createRefStoreMemo', () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it('sees a branch in any folder of origin only with everyOriginBranch (PAN-8314)', async () => {
+    const [issueBranches, everyBranch] = [createRefStoreMemo<string>(), createRefStoreMemo<string>({ everyOriginBranch: true })];
+    git(repo, 'update-ref', 'refs/remotes/origin/fix/pan-1/a', 'HEAD');
+    const before = [await issueBranches(repo, 'a', listing), await everyBranch(repo, 'a', listing)];
+    git(repo, 'update-ref', 'refs/remotes/origin/fix/pan-1/b', 'HEAD');
+    expect(await issueBranches(repo, 'a', listing)).toBe(before[0]);
+    expect(await everyBranch(repo, 'a', listing)).toContain('refs/remotes/origin/fix/pan-1/b');
+  });
+
   it.each<[string, () => void]>([
     ['a commit on main', () => git(repo, 'commit', '-q', '--allow-empty', '-m', 'next')],
     ['a commit in a linked worktree', () => {

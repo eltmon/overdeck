@@ -46,10 +46,12 @@ import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { createItemWorktree } from '../../lib/workspaces/item-worktree.js';
 import { resolveEffort, InvalidEffortError, type EffortConfigSlice } from '../../lib/agents/resolve-effort.js';
 import { isAgentIsolationActive } from '../../lib/agent-isolation/config.js';
+import { requireBoundary, VendorBoundaryError } from '../../lib/fleet/owner-restrict.js';
 import { prepareHarnessLaunch } from '../../lib/harness-binary.js';
 // launch.js registers both adapters at import time and owns the one backend
 // resolution (policy + Herdr availability probe, PAN-3956).
 import { claudeLaunchEnv, detectionPolicyFor, resolveLaunchBackend } from '../../lib/terminal-backends/launch.js';
+import { claudeProgramEnv } from '../../lib/windows/git-bash.js';
 import { launchDirFor } from '../../lib/skill-overrides/launcher-lines.js';
 import { assertNotShuttingDown } from '../../lib/shutdown/drain-record.js';
 import {
@@ -78,6 +80,8 @@ export interface SpawnDeps {
   readonly effortConfig?: EffortConfigSlice;
   /** Whether a `worker` launch must be isolated. Injected by the test. */
   readonly isolationActive?: () => boolean;
+  /** Refuses while a vendor has one writer (PAN-8213). Injected by the test. */
+  readonly boundary?: typeof requireBoundary;
   /** Resolve the harness binary and run its launch preflight. Injected by the test. */
   readonly prepareHarness?: (harness: SpawnHarness, options: { model: string }) => Promise<{ binaryPath: string }>;
   /** The `--settings` JSON of a Claude Code worker. Injected by the test. */
@@ -190,6 +194,16 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
     return exitCli(1);
   }
 
+  try {
+    (deps.boundary ?? requireBoundary)('claude-code', false);
+  } catch (error) {
+    const { message } = error as Error;
+    console.error(chalk.red(error instanceof VendorBoundaryError
+      ? `${message} pan spawn cannot isolate its pane; use \`pan worker run\`.`
+      : `Could not check whether a vendor has one writer, so nothing was started: ${message}`));
+    return exitCli(1);
+  }
+
   let workerEffort: ReturnType<typeof resolveEffort>;
   try {
     workerEffort = resolveEffort({
@@ -257,7 +271,7 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
         OVERDECK_ISSUE_ID: issueId,
         OVERDECK_ITEM_ID: item.id,
         OVERDECK_CLAIM_ID: agentName,
-        ...claudeLaunchEnv(harness, 'worker'),
+        ...claudeLaunchEnv(harness, 'worker', await claudeProgramEnv()),
       },
       tokens: { issue: issueId, role: 'worker', harness, model: options.model },
       name: agentName,

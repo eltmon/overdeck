@@ -110,6 +110,7 @@ export function operationFingerprint(intent: ResolvedProjectIntent): string {
     prefix: intent.proposedIssuePrefix,
     slug: intent.repoSlug,
     staysLocal: intent.staysLocal,
+    issuesRepo: intent.issuesRepo,
     repos: intent.workspaceRepos.map((repo) => repo.name),
   });
 }

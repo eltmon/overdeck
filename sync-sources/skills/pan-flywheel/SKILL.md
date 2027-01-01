@@ -183,8 +183,8 @@ This mirrors `isAutoPickable()` in `src/lib/backlog/pickup.ts`. The gates:
 - **epic** — a container, never directly workable.
 
 Two more rules hold a pickable issue back, and `pan backlog next` applies
-both: **waiting for a dependency** (an enforced hard dependency has not
-landed) and **waiting: same area** (another in-flight issue holds one of its
+both: **waiting for a dependency** (an enforced hard dependency is neither
+closed, nor merged with a green main) and **waiting: same area** (another in-flight issue holds one of its
 conflict zones). Never work around either; only the operator's manual
 `pan start` overrides them.
 
@@ -234,8 +234,9 @@ tick report. The command already applies the active order book's lanes and
 prereqs, the pickup gate, hard dependencies, conflict zones and the agent cap.
 Use its result as it is; never judge a dependency, a prerequisite or a tag
 yourself. `pan orders show` marks a book item waiting while an ordinary
-prerequisite has not landed or a release prerequisite's tag is not verified,
-for example `Waiting for library tag v2.4.0`. Keep a book running while it
+prerequisite is neither closed, nor merged with a green main, or a release
+prerequisite's tag is not verified, for example
+`Waiting for library tag v2.4.0`. Keep a book running while it
 holds waiting items. Never start an agent only because a tag appeared: the
 next tick picks the item once the server reports it eligible. Leave a paused
 or drained book alone. The command and `.orderBook.startable` leave out every

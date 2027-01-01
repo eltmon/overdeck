@@ -2,6 +2,11 @@
  * Event Log Management for Cost Tracking
  *
  * Manages the append-only events.jsonl log that records all cost events.
+ *
+ * The synchronous readers here block the thread for seconds on a large log
+ * (PAN-4544). Only `retention.ts`, `migration.ts` and `aggregator.ts` may use
+ * them, and no request of the dashboard server may reach them: a request reads
+ * `cost_events` instead.
  */
 
 import {
@@ -19,7 +24,7 @@ import {
 import { open } from 'fs/promises';
 import { join } from 'path';
 import { homedir } from 'os';
-import type { EffortLevel } from '@overdeck/contracts';
+import type { CostBasis, EffortLevel } from '@overdeck/contracts';
 import { insertCostEvent } from '../overdeck/cost-sync.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { appendToWal } from './wal.js';
@@ -59,6 +64,9 @@ export interface CostEvent {
 
   /** What the model received in the request's last step (PAN-7459); main Claude transcripts only. */
   contextTokens?: number;
+
+  /** What `cost` rests on, for a call through a custom gateway (PAN-8204); with `unknown`, `cost` is 0 and means nothing. */
+  costBasis?: CostBasis;
 
   /** This line only adds to requests recorded earlier and is not a request: the price of 1-hour cache writes (PAN-7459), or tokens of a later transcript line (PAN-7898). */
   correction?: 'cache-ttl' | 'late-usage';
@@ -323,31 +331,6 @@ export async function readEventsSince(startDate: string): Promise<CostEvent[]> {
     if (carry.length > 0) visit(carry.toString('utf8'));
   } finally {
     await handle.close();
-  }
-  return events;
-}
-
-/**
- * Get the last N events from the log
- */
-export function tailEvents(n: number): CostEvent[] {
-  const lines: string[] = [];
-  scanEventLinesSync({
-    includeTrailingLine: true,
-    visitor: (line) => {
-      lines.push(line);
-      if (n > 0 && lines.length > n) lines.shift();
-    },
-  });
-
-  const selected = n > 0 ? lines : lines.slice(-n);
-  const events: CostEvent[] = [];
-  for (const line of selected) {
-    try {
-      events.push(JSON.parse(line) as CostEvent);
-    } catch {
-      // Skip malformed lines.
-    }
   }
   return events;
 }

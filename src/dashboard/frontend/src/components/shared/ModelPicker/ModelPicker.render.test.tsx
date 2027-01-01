@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { modelCatalogChanged } from '../../../lib/modelCatalogRead';
 import { Modal } from '../Modal';
 import {
   HARNESS_OPTIONS,
@@ -302,6 +303,62 @@ describe('shared model list: OpenCode rows (PAN-4918 D-6a, D-9, D-10)', () => {
       render(picker);
       expect(await screen.findByRole('button', { name: /Saved state/ })).toBeInTheDocument();
       expect(lists).toHaveLength(2);
+    });
+
+    describe('that are mounted while the models change (PAN-8267)', () => {
+      const settled = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+      const named = (name: string) => ({ json: async () => ({ anthropic: [{ id: 'claude-sonnet-5', name, costPer1MTokens: 3 }] }) });
+      /** Serves the other lists as `stubFetch`, and holds each request for the models. */
+      const holdModels = () => {
+        stubFetch();
+        const served = globalThis.fetch;
+        const lists: Array<(name: string) => void> = [];
+        vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.includes('available-models')
+          ? new Promise((resolve) => { lists.push((name) => resolve(named(name))); })
+          : served(url, init))));
+        invalidateAvailableModelsCache();
+        return lists;
+      };
+
+      it('show the new models, with one request for each list', async () => {
+        const lists = holdModels();
+        render(<>{picker}{picker}</>);
+        await waitFor(() => expect(lists).toHaveLength(1));
+        lists[0]!('First name');
+        expect(await screen.findAllByRole('button', { name: /First name/ })).toHaveLength(2);
+        vi.mocked(globalThis.fetch).mockClear();
+        act(() => modelCatalogChanged());
+        await waitFor(() => expect(lists).toHaveLength(2));
+        lists[1]!('Second name');
+        expect(await screen.findAllByRole('button', { name: /Second name/ })).toHaveLength(2);
+        expect(asked()).toEqual(LISTS);
+      });
+
+      it('keep the newer list when an older load ends last', async () => {
+        const lists = holdModels();
+        render(picker);
+        await waitFor(() => expect(lists).toHaveLength(1));
+        act(() => modelCatalogChanged());
+        await waitFor(() => expect(lists).toHaveLength(2));
+        lists[1]!('Newer name');
+        expect(await screen.findByRole('button', { name: /Newer name/ })).toBeInTheDocument();
+        lists[0]!('Older name');
+        await settled();
+        await settled();
+        expect(screen.getByRole('button', { name: /Newer name/ })).toBeInTheDocument();
+      });
+
+      it('ask for nothing when only the caches are dropped', async () => {
+        const lists = holdModels();
+        render(picker);
+        await waitFor(() => expect(lists).toHaveLength(1));
+        lists[0]!('First name');
+        await screen.findByRole('button', { name: /First name/ });
+        vi.mocked(globalThis.fetch).mockClear();
+        invalidateAvailableModelsCache();
+        await settled();
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      });
     });
   });
 });

@@ -72,7 +72,7 @@ describe('scheduled-messages routes (PAN-4641 WI-5)', () => {
     await seedConversation('conv-a');
     const response = await request('GET', '/api/conversations/conv-a/scheduled-messages');
     expect(response.status).toBe(200);
-    expect(decode(response)).toEqual({ supported: true, limit: null, messages: [] });
+    expect(decode(response)).toEqual({ supported: true, limit: null, awaitingStart: false, firstStartText: null, messages: [] });
   });
 
   it('GET answers 404 for an unknown conversation', async () => {
@@ -111,6 +111,69 @@ describe('scheduled-messages routes (PAN-4641 WI-5)', () => {
     const response = await request('POST', '/api/conversations/conv-c/scheduled-messages', { message: 'hi' });
     expect(response.status).toBe(422);
     expect(decode(response)).toMatchObject({ code: 'limit-detection-unsupported' });
+  });
+
+  it('POST with forStart keeps the message behind the others, or answers already-started (PAN-8169)', async () => {
+    const { createKeptConversation, beginStartAttempt, claimKeptMessages, finishStart } = await import('../../../../lib/overdeck/kept-start.js');
+    // Codex: a kept message needs no usage-limit support.
+    createKeptConversation({ name: 'conv-wait', tmuxSession: 'conv-conv-wait', cwd: testHome, harness: 'codex' }, 'one');
+    const path = '/api/conversations/conv-wait/scheduled-messages';
+    const added = await request('POST', path, { message: 'two', forStart: true });
+    expect(added.status).toBe(201);
+    expect(decode(added)).toMatchObject({ message: { text: 'two', status: 'pending', resetSource: 'start' } });
+    expect(decode(await request('GET', path))).toMatchObject({ messages: [{ text: 'one' }, { text: 'two' }] });
+    expect((await request('POST', path, { message: ' ', forStart: true })).status).toBe(422);
+    expect((await request('POST', '/api/conversations/missing/scheduled-messages', { message: 'x', forStart: true })).status).toBe(404);
+
+    const token = beginStartAttempt('conv-wait')!;
+    claimKeptMessages('conv-wait', token);
+    finishStart('conv-wait', token);
+    const late = await request('POST', path, { message: 'three', forStart: true });
+    expect(late.status).toBe(409);
+    expect(decode(late)).toMatchObject({ code: 'already-started' });
+  });
+
+  it('POST with forStart keeps a message once under its clientMessageId, also after the start (PAN-8248)', async () => {
+    const { createKeptConversation, beginStartAttempt, claimKeptMessages, finishStart } = await import('../../../../lib/overdeck/kept-start.js');
+    createKeptConversation({ name: 'conv-id', tmuxSession: 'conv-conv-id', cwd: testHome, harness: 'codex' }, 'one');
+    const path = '/api/conversations/conv-id/scheduled-messages';
+    const two = { message: 'two', forStart: true, clientMessageId: 'a_B-9' };
+    const first = decode(await request('POST', path, two)) as { message: { id: number } };
+    const again = await request('POST', path, two);
+    expect(again.status).toBe(201);
+    expect(decode(again)).toMatchObject({ message: { id: first.message.id } });
+    for (const clientMessageId of ['', 'a b', 'x'.repeat(129), 7, null]) {
+      const refused = await request('POST', path, { ...two, clientMessageId });
+      expect(refused.status).toBe(400);
+      expect(decode(refused)).toEqual({ error: 'A valid clientMessageId is required' });
+    }
+    expect(decode(await request('GET', path))).toMatchObject({ messages: [{ text: 'one' }, { text: 'two' }] });
+
+    const token = beginStartAttempt('conv-id')!;
+    claimKeptMessages('conv-id', token);
+    finishStart('conv-id', token);
+    const late = await request('POST', path, two);
+    expect(late.status).toBe(201);
+    expect(decode(late)).toMatchObject({ message: { id: first.message.id, status: 'delivered' } });
+  });
+
+  it('GET names the first kept text after an edit, a cancel and the delivery (PAN-8248)', async () => {
+    const { createKeptConversation, beginStartAttempt, claimKeptMessages, finishStart } = await import('../../../../lib/overdeck/kept-start.js');
+    const path = '/api/conversations/conv-first/scheduled-messages';
+    const read = async () => decode(await request('GET', path)) as { firstStartText: string | null; awaitingStart: boolean; messages: { id: number }[] };
+    createKeptConversation({ name: 'conv-first', tmuxSession: 'conv-conv-first', cwd: testHome, harness: 'codex' }, 'one');
+    const { firstStartText, messages: [one] } = await read();
+    expect(firstStartText).toBe('one');
+    await request('PATCH', `${path}/${one!.id}`, { message: 'changed' });
+    expect(await read()).toMatchObject({ firstStartText: 'changed' });
+    await request('DELETE', `${path}/${one!.id}`);
+    expect(await read()).toMatchObject({ firstStartText: null, awaitingStart: true });
+
+    await request('POST', path, { message: 'two', forStart: true });
+    const token = beginStartAttempt('conv-first')!;
+    claimKeptMessages('conv-first', token);
+    finishStart('conv-first', token);
+    expect(await read()).toMatchObject({ firstStartText: 'two', awaitingStart: false, messages: [] });
   });
 
   it('PATCH edits a pending row and returns 409 once it is sent', async () => {

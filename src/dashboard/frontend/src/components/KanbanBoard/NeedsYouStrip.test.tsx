@@ -43,6 +43,7 @@ vi.mock('../../lib/simple/useSimpleActions', () => ({
 import { NeedsYouRow, NeedsYouStrip } from './NeedsYouStrip';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
 import { issueStateWords } from '../../lib/issueStateWords';
+import { registerDrawerHost } from '../../lib/openIssue';
 import { seedDashboardStore } from '../../test-utils/renderCounter';
 import { useDashboardStore } from '../../lib/store';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -105,10 +106,38 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
     expect(screen.queryByText('Planned, not started')).toBeNull();
   });
 
+  it('PAN-8035: the title shows the hover card and opens the drawer', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
+    const { openIssue: ownOpenIssue } = useDashboardStore.getState();
+    const openIssue = vi.fn();
+    const stopHosting = registerDrawerHost();
+    try {
+      renderRow({ issueId: 'PAN-4399', state: 'planned' });
+      useDashboardStore.setState({ issuesRaw: [makeIssue()], openIssue });
+      const title = screen.getByRole('link', { name: 'Post-planning auto-spawn fails silently' });
+      expect(title).toHaveClass('truncate', 'text-xs', 'font-medium');
+      fireEvent.mouseEnter(title);
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(document.querySelector('[data-component="issue-peek"]')).toHaveTextContent('Post-planning auto-spawn fails silently');
+      fireEvent.click(title);
+      expect(openIssue).toHaveBeenCalledWith('PAN-4399', undefined, undefined, undefined);
+    } finally {
+      stopHosting();
+      useDashboardStore.setState({ openIssue: ownOpenIssue });
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('falls back to the ordinary "Planned, not started" label when there is no workStartError', () => {
     renderRow({ issueId: 'PAN-4399', state: 'planned' });
 
     expect(screen.getByText('Planned, not started')).toBeInTheDocument();
+    // The number and the title are links (PAN-8072).
+    expect(screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['PAN-4399', '/issues/PAN-4399'], ['Post-planning auto-spawn fails silently', '/issues/PAN-4399'],
+    ]);
     expect(screen.queryByText('The start failed')).toBeNull();
   });
 });
@@ -294,11 +323,12 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
     }
   });
 
-  it('strip-routing.ac6: the more button reads "+N more in Loop" and navigates to /work/loop', () => {
+  it('strip-routing.ac6: the more button reads "+N more on Home" and opens Home for the project of Work (PAN-8037)', () => {
     const items: NeedsYouItem[] = Array.from({ length: 8 }, (_, i) => ({
       key: `agent:agent-${i}`,
       kind: 'pending-input',
       title: `Item ${i}`,
+      projectKey: 'overdeck',
       ask: 'Waiting',
       open: vi.fn(),
     }));
@@ -307,15 +337,15 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <NeedsYouStrip onOpenIssue={vi.fn()} />
+        <NeedsYouStrip onOpenIssue={vi.fn()} project="overdeck" />
       </QueryClientProvider>,
     );
 
     const moreButton = screen.getByTestId('needs-you-strip-more');
-    expect(moreButton).toHaveTextContent('+2 more in Loop');
+    expect(moreButton).toHaveTextContent('+2 more on Home');
 
     fireEvent.click(moreButton);
-    expect(window.location.pathname).toBe('/work/loop');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/?project=overdeck');
   });
 });
 

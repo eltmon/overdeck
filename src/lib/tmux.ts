@@ -34,7 +34,8 @@ import { execFileRead, type ReadOptions } from './spawn-helper/client.js';
 
 export { MessageDeliveryFailed } from './errors.js';
 import { resolveTerminalBackground } from './color-themes/terminal-background.js';
-import { paneTreeHasHarnessProcess } from './tmux-process-tree.js';
+import { paneTreeHasHarnessProcess, readProcessTable } from './tmux-process-tree.js';
+import { classifyHasSessionFailure } from './tmux-session-answer.js';
 import { parsePermissionPrompt } from './agents/permission-prompt.js';
 import { paneHasBlockingChoiceMenu } from './pane-choice-menu.js';
 import { deliveryVerifyLine, type PaneViewport } from './pane-composer.js';
@@ -493,21 +494,35 @@ export async function listPaneValues(target: string, format: string): Promise<st
  * bash → node (pty-supervisor) → claude. Trusting pane_current_command marked
  * every live supervisor-wrapped conversation as a corpse ~37s after spawn
  * (PAN-1769, conv 2701/2707 false-"ended").
+ *
+ * No answer reads as alive (PAN-8358): a probe hiccup must never end a live
+ * session. False means that tmux says there is no such session or no server
+ * (or is not installed), or that the pane holds only shells and `sleep`.
  */
 export async function isHarnessProcessAlive(sessionName: string): Promise<boolean> {
-  const panePids = (await listPaneValues(sessionName, '#{pane_pid}'))
+  let paneList: string;
+  try {
+    const { stdout } = await tmuxExecAsync(
+      ['-u', 'list-panes', '-t', exactPaneTarget(sessionName), '-F', '#{pane_pid}'],
+      { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD },
+    );
+    paneList = String(stdout);
+  } catch (error) {
+    return classifyHasSessionFailure(error) === 'error';
+  }
+  const panePids = paneList.split('\n')
     .map((value) => Number.parseInt(value, 10))
     .filter((pid) => Number.isInteger(pid) && pid > 0);
-  if (panePids.length === 0) return false;
+  // A session always has a pane, so an answer without a pane pid says nothing.
+  if (panePids.length === 0) return true;
   let psTable: string;
   try {
-    const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=,comm='], { encoding: 'utf-8' });
-    psTable = String(stdout);
+    psTable = await readProcessTable();
   } catch {
-    // Can't inspect the process table — report alive so a probe hiccup never
-    // corpse-marks (and auto-ends) a live session.
     return true;
   }
+  // `ps` always lists itself, so a blank table is no answer either.
+  if (!psTable.trim()) return true;
   return paneTreeHasHarnessProcess(panePids, psTable);
 }
 

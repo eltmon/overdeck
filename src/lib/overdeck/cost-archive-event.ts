@@ -31,6 +31,7 @@ export function toCostArchiveEvent(event: Record<string, unknown>): Record<strin
     ...(typeof event.accountKey === 'string' ? { accountKey: event.accountKey } : {}),
     ...(typeof event.cacheWrite1h === 'number' ? { cacheWrite1h: event.cacheWrite1h } : {}),
     ...(typeof event.contextTokens === 'number' ? { contextTokens: event.contextTokens } : {}),
+    ...(typeof event.costBasis === 'string' ? { costBasis: event.costBasis } : {}),
     ...(typeof event.correction === 'string' ? { correction: event.correction } : {}),
     ...(typeof event.cacheWriteKnown === 'number' ? { cacheWriteKnown: event.cacheWriteKnown } : {}),
   };

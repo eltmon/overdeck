@@ -31,6 +31,25 @@ describe('the pulse (PAN-7396)', () => {
     expect(query.length).toBeLessThan(12_000);
   });
 
+  it('asks only the finished ones for their body, at the same price (PAN-8314)', () => {
+    const targets = [target({ numbers: [1], ciBranch: 'dev' }), target({ short: true }), target({ own: { branches: ['feature/pan-1'] } })];
+    const query = pulseQuery(targets);
+    expect(query.match(/\bbody\b/g)).toHaveLength(2);
+    expect(query.match(/ finished:pullRequests\([^)]*\)\{nodes\{\.\.\.P body\}\}/g)).toHaveLength(2);
+    // 3 connections each, 30 open and 1 by number, and for the own part 30, 51 and 6 of its branch.
+    expect(estimatedPulseCost(targets)).toBe(Math.round((34 + 3 + 33 + 51 + 6) / 100));
+  });
+
+  it('keeps the reference lines of a body, and says nothing without one (PAN-8314)', async () => {
+    const finished = (number: number, over: object) => pr({ number, state: 'MERGED', mergeCommit: { oid: 'm' }, ...over });
+    const [result] = await ask({ r0: repository([pr()], { finished: { nodes: [
+      finished(1, { body: 'A text.\n\nPart of #8314' }), finished(2, { body: '' }), finished(3, { body: `Closes #3 ${'x'.repeat(2_000)}` }), finished(4, {}), finished(5, { body: null }),
+    ] } }) });
+    const answer = (result as { answer: PulseAnswer }).answer;
+    expect(answer.finished!.map(({ facts }) => ('referenceLines' in facts ? facts.referenceLines : 'not said'))).toEqual(['Part of #8314', '', null, 'not said', 'not said']);
+    expect('referenceLines' in answer.open!.prs[0]!.facts).toBe(false);
+  });
+
   describe('the short question (PAN-7683)', () => {
     const short = target({ short: true });
     const said = async (over: object, errors: unknown[] = []) => {

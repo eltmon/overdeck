@@ -82,6 +82,16 @@ describe('createRoom and toSnapshot', () => {
     });
   });
 
+  it('keeps the relay right of the host and says false only for a host without it (PAN-8155)', () => {
+    const input = { shortCode: 'BCDFGHJK', scope: { kind: 'conversation' as const, conversationId: 'c1' }, dataOwner: OWNER, hostTokenHash: 'h'.repeat(64) };
+    expect(toSnapshot(createRoom({ ...input, relay: false }, T0)).relay).toBe(false);
+    expect(toSnapshot(createRoom({ ...input, relay: true }, T0)).relay).toBe(true);
+    // A room stored before PAN-8155 has no value and keeps TURN.
+    const old = createRoom(input, T0);
+    expect('relay' in old).toBe(false);
+    expect(toSnapshot(old).relay).toBe(true);
+  });
+
   it('the snapshot strips the token hash and join times and lists participants oldest first', () => {
     let room = run(freshRoom(), [hostOn], T0).room;
     room = step(room, join(C), T0 + 1).room;
@@ -91,7 +101,7 @@ describe('createRoom and toSnapshot', () => {
     expect(snap.participants.map((p) => p.githubId)).toEqual([C, A]);
     expect(snap.participants[0]).toEqual({ ...identity(C), state: 'lobby', contributor: false, connected: true });
     expect(Object.keys(snap).sort()).toEqual(
-      ['blocked', 'controllerGithubId', 'dataOwner', 'hostConnected', 'participants', 'scope', 'shortCode'].sort(),
+      ['blocked', 'controllerGithubId', 'dataOwner', 'hostConnected', 'participants', 'relay', 'scope', 'shortCode'].sort(),
     );
   });
 });

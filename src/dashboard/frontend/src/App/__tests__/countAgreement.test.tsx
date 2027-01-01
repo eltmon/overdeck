@@ -1,6 +1,7 @@
 /**
  * PAN-5292 WI-E11 (FR-E9) — the top bar and the Home page show the same
- * Needs-you and agents-working counts, because both read the shared selectors.
+ * Needs-you count, because both read the shared selector. Home counts issues in work
+ * and the top bar counts agents, so those two numbers have their own words.
  *
  * Nothing here mocks a selector. The store, the Flywheel status, the
  * conversations list and the registered projects are seeded once; the expected
@@ -25,10 +26,8 @@ import { NeedsYouStrip } from '../../components/KanbanBoard/NeedsYouStrip';
 import { HomePage } from '../../pages/HomePage';
 import { ActivityFeed } from '../../components/activityFeed/ActivityFeed';
 import { AgentsMenu } from '../topbar/AgentsMenu';
-import { SimpleHomePage } from '../../components/simple/SimpleHomePage';
 import { DialogProvider } from '../../components/DialogProvider';
 import { beginFirstAnswers, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../lib/needsYouPush';
-import { useUiMode } from '../../lib/simple/uiMode';
 import type { Issue } from '../../types';
 
 vi.mock('../../components/home/HomeComposer', () => ({ HomeComposer: () => null }));
@@ -151,7 +150,7 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
     vi.useRealTimers();
   });
 
-  it('shows the same Needs-you and agents-working numbers in the top bar and on Home', async () => {
+  it('shows the same Needs-you number in the top bar and on Home, and the agents at work in the top bar', async () => {
     const state = useDashboardStore.getState();
     const subjects = selectPendingInputSubjects(state);
     const projectOf = buildProjectResolver(PROJECTS, CONVERSATIONS);
@@ -198,14 +197,12 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
 
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent(`Needs you · ${N}`));
     await waitFor(() => expect(screen.getByTestId('agents-menu-trigger')).toHaveTextContent(`${M} agents working`));
-    // PAN-6033: Home's status line replaced the tiles.
     expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(new RegExp(`^${N}need you$`));
-    expect(screen.getByTestId('home-status-working')).toHaveTextContent(new RegExp(`^${M}agents working$`));
   });
 });
 
-// PAN-5371 — Simple Home's status line and Needs-you cards must agree with the
-// top bar, using the SAME shared selector, and the displaced Simple reasons
+// PAN-5371 — Home's status line and Needs-you rows must agree with the
+// top bar, using the SAME shared selector, and the displaced reasons
 // (start-work, stuck, problems) must render outside the count.
 function issueRow(identifier: string, title: string): Issue {
   return {
@@ -279,11 +276,10 @@ const ROUTES_5371: Record<string, unknown> = {
   '/api/issues/resource-allocated?scan=1&kept=1': [],
 };
 
-describe('top bar and Simple Home counts agree (PAN-5371)', () => {
+describe('top bar and Home rows agree (PAN-5371)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(NOW));
-    useUiMode.setState({ mode: 'simple' });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       return url in ROUTES_5371 ? Response.json(ROUTES_5371[url]) : new Response('not found', { status: 404 });
@@ -304,7 +300,7 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
     vi.useRealTimers();
   });
 
-  it('shows the same Needs-you count and cards on Simple Home as the top bar', async () => {
+  it('shows the same Needs-you count and rows on Home as the top bar', async () => {
     const state = useDashboardStore.getState();
     const subjects = [
       ...selectPendingInputSubjects(state),
@@ -351,26 +347,28 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
       <QueryClientProvider client={queryClient}>
         <DialogProvider>
           <NeedsYouIndicator />
-          <SimpleHomePage />
+          <HomePage />
         </DialogProvider>
       </QueryClientProvider>,
     );
 
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent(`Needs you · ${N}`));
+    // No server list comes here, so Home would hold its rows for some seconds more (PAN-8285).
+    fireEvent.click(await screen.findByTestId('list-changes'));
     await waitFor(() => expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(new RegExp(`^${N}need you$`)));
 
-    const cards = screen.getAllByTestId('simple-needs-you-card');
+    const cards = screen.getAllByTestId('home-needs-you-row');
     expect(cards).toHaveLength(N);
     expect(new Set(cards.map((c) => c.getAttribute('data-needs-you-key')))).toEqual(expectedKeys);
 
-    const readyToStart = screen.getByTestId('simple-ready-to-start');
+    const readyToStart = screen.getByTestId('home-ready-to-start');
     expect(within(readyToStart).getByText(/Write onboarding docs/)).toBeInTheDocument();
 
     // PAN-12 is a Needs-you card — it must not also appear under Working now.
     expect(screen.getAllByText(/Dashboard flakiness investigation/)).toHaveLength(1);
 
     // PAN-6033: the displaced stuck/problems reasons are Working now rows, not Needs-you cards.
-    const troubleRows = screen.getAllByTestId('simple-trouble-row');
+    const troubleRows = screen.getAllByTestId('home-trouble-row');
     expect(troubleRows).toHaveLength(2);
     expect(troubleRows.some((row) => within(row).queryByText(/Flaky E2E test investigation/))).toBe(true);
     expect(troubleRows.some((row) => within(row).queryByText(/Review findings on the ingest job/))).toBe(true);
@@ -379,14 +377,14 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
     const flywheelCard = cards.find((c) => c.getAttribute('data-needs-you-key') === flywheelKey)!;
     expect(within(flywheelCard).getByText('A decision is waiting')).toBeInTheDocument();
 
-    const simpleHomeRoot = container.querySelector('[data-component="simple-home-page"]') as HTMLElement;
-    expect(within(simpleHomeRoot).queryByText(/flywheel/i)).toBeNull();
+    const homeRoot = container.querySelector('[data-component="home-page"]') as HTMLElement;
+    expect(within(homeRoot).queryByText(/flywheel/i)).toBeNull();
   });
 });
 
 // PAN-5413 — the Kanban board's Needs-you strip must agree with the top bar,
 // using the same shared selector. Reuses the PAN-5371 fixture, which already
-// holds every counted source and every displaced Simple reason.
+// holds every counted source and every displaced reason.
 function computeExpectedNeedsYou5413() {
   const state = useDashboardStore.getState();
   const subjects = [
@@ -472,7 +470,7 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
     const rows = screen.getAllByTestId('needs-you-strip-row');
     expect(rows).toHaveLength(6);
     expect(rows.map((r) => r.getAttribute('data-needs-you-key'))).toEqual(expectedNeedsYou.slice(0, 6).map((item) => item.key));
-    expect(screen.getByTestId('needs-you-strip-more')).toHaveTextContent(`+${N - 6} more in Loop`);
+    expect(screen.getByTestId('needs-you-strip-more')).toHaveTextContent(`+${N - 6} more on Home`);
 
     const readyToStart = screen.getByTestId('needs-you-strip-ready-to-start');
     expect(within(readyToStart).getByText(/Write onboarding docs/)).toBeInTheDocument();
@@ -558,15 +556,11 @@ describe('the Activity feed lists what the top bar counts (PAN-7283)', () => {
   });
 });
 
-// PAN-7255 — while a project is missing, every count of what needs you carries the mark, on both Home pages.
-describe.each([
-  ['Advanced Home', 'advanced', HomePage],
-  ['Simple Home', 'simple', SimpleHomePage],
-] as const)('counts of what needs you while a project is missing: %s (PAN-7255)', (_name, mode, Page) => {
+// PAN-7255 — while a project is missing, every count of what needs you carries the mark, also on Home.
+describe('counts of what needs you while a project is missing (PAN-7255)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(NOW));
-    useUiMode.setState({ mode });
     useNeedsYouPush.setState({ gaps: { waiting: [{ key: 'zed', name: 'Zed' }], failed: [], old: [], unreadable: [] } });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -594,7 +588,7 @@ describe.each([
         <DialogProvider>
           <NeedsYouIndicator />
           <NeedsYouStrip onOpenIssue={() => {}} />
-          <Page />
+          <HomePage />
         </DialogProvider>
       </QueryClientProvider>,
     );

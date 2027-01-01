@@ -12,7 +12,7 @@ function makeIssue(overrides: Partial<Issue> = {}): Issue {
     id: 'PAN-1',
     identifier: 'PAN-1',
     title: 'Do the thing',
-    status: 'In Progress',
+    status: overrides.state === 'todo' ? 'Todo' : 'In Progress',
     priority: 2,
     labels: [],
     url: '',
@@ -405,7 +405,7 @@ describe('the state table of an issue', () => {
     ['paused mid-work', [makeIssue({ hasPlan: true }), [stopped], derived('working')], 'Building', null],
     ['question', [makeIssue(), [asks], derived('working'), WORK], 'Building', 'Answer'],
     ['question outranks a failed start', [makeIssue(), [asks], derived('working', { start: start('failed') })], 'Building', 'Answer'],
-    ['stuck', [makeIssue(), [agent()], derived('working', { attention: 'stuck' }), WORK], 'Building', 'Get it unstuck'],
+    ['stuck', [makeIssue(), [agent()], derived('working', { attention: 'stuck' }), WORK], 'Building', 'Recover agent'],
     ['stuck without an agent', [makeIssue(), [], derived('working', { attention: 'stuck' })], 'Building', null],
     ['checking', [makeIssue(), [stopped], derived('in-review')], 'In review', null],
     ['almost there', [makeIssue(), [stopped], derived('in-review', { pr: PR })], 'In review', null],
@@ -420,8 +420,10 @@ describe('the state table of an issue', () => {
     ['parked, with the plan on its branch only', [makeIssue({ hasPlan: false }), [], derived('parked', { planWritten: true })], 'Parked', 'Start anyway'],
     ['parked by its label', [makeIssue({ hasPlan: true, labels: ['parked'] }), [], derived('planned')], 'Planned, not started', 'Start anyway'],
     ['vetoed', [makeIssue({ hasPlan: true, labels: ['vetoed', 'parked'] }), [], derived('parked')], 'Parked', null],
-    ['epic', [makeIssue({ labels: ['epic'] }), [], derived('backlog')], 'Not started', null],
+    ['epic', [makeIssue({ state: 'todo', labels: ['epic'] }), [], derived('backlog')], 'Not started', null],
+    ['in progress only in the tracker', [makeIssue({ source: 'linear' }), [], derived('backlog')], 'In progress in Linear', 'Plan and start…'],
     ['planned and vetoed', [makeIssue({ labels: ['vetoed'] }), [], derived('planned')], 'Planned, not started', null],
+    ['epic by its title', [makeIssue({ state: 'todo', title: '[EPIC] Maps' }), [], derived('backlog')], 'Not started', null],
     ['planned epic', [makeIssue({ labels: ['epic'] }), [], derived('planned')], 'Planned, not started', null],
     ['a hold says nothing about work that runs', [makeIssue({ labels: ['vetoed'] }), [agent()], derived('working'), WORK], 'Building', null],
   ])('%s', (_name, input, title, primaryAction) => {
@@ -443,7 +445,7 @@ describe('the state table of an issue', () => {
   it('keeps what the state asks for while the work agent is live and no agent reports a question (PAN-8028)', () => {
     const issue = makeIssue({ taskCounts: { completed: 1, total: 5 } });
     expect(simple(issue, [agent()], derived('working', { attention: 'needs-you' }), WORK).display).toMatchObject({ title: 'Needs you', sentence: 'Work waits until you answer.' });
-    expect(simple(issue, [agent()], derived('working', { attention: 'api-error' }), WORK).display).toMatchObject({ title: 'Building', sentence: 'Its model provider answers with errors.', primaryAction: 'Get it unstuck' });
+    expect(simple(issue, [agent()], derived('working', { attention: 'api-error' }), WORK).display).toMatchObject({ title: 'Building', sentence: 'Its model provider answers with errors.', primaryAction: 'Recover agent' });
   });
 
   it('a start of a plan that is on its branch only prepares the work, not a plan (PAN-8011)', () => {
@@ -453,7 +455,7 @@ describe('the state table of an issue', () => {
 
   it('a planned issue that is held back keeps the reason (PAN-8011)', () => {
     const sentence = (labels: string[]) => simple(makeIssue({ labels }), [], derived('planned')).display.sentence;
-    expect(sentence(['vetoed'])).toBe('It was decided not to build this. You can change that in Advanced.');
+    expect(sentence(['vetoed'])).toBe('It was decided not to build this.');
     expect(sentence(['epic'])).toBe('This is a group of tasks. Start the tasks in it instead.');
   });
 

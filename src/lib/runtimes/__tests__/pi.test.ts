@@ -5,6 +5,7 @@
  */
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,6 +24,8 @@ vi.mock('../../tmux.js', async (importOriginal) => ({
   createSession: mocks.createSession,
 }))
 
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js'
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js'
 import { OhmypiRuntimeSync } from '../ohmypi.js'
 import { createPiRuntimeSync } from '../pi.js'
 import { getRuntime } from '../index.js'
@@ -106,6 +109,28 @@ describe('pi runtime spawnAgent (PAN-5212)', () => {
     expect(launcher).not.toContain('--resume')
     expect(launcher).toContain("--extension '/tmp/fake-pi-extension/dist/index.js'")
     expect(mocks.createSession).toHaveBeenCalledWith(agentId, h.home, `bash ${join(dir, 'pi-launcher.sh')}`, expect.anything())
+  })
+
+  it('drops the credentials of a vendor that has one writer before the launcher runs (PAN-8213)', async () => {
+    const odb = setupOverdeckTestDb()
+    try {
+      ownVendorForTest()
+      const agentId = 'agent-pi-owned'
+      // The test database has a home of its own, which is the one that counts now.
+      const dir = join(process.env.OVERDECK_HOME!, 'agents', agentId)
+      mkdirSync(join(dir, 'sessions'), { recursive: true })
+      writeFileSync(join(dir, 'ready.json'), JSON.stringify({ sessionId: 'irrelevant' }))
+      await createPiRuntimeSync().spawnAgent({ agentId, workspace: h.home, model: 'glm-5.3', piExtensionPath: '/tmp/fake-pi-extension/dist/index.js' } as Parameters<OhmypiRuntimeSync['spawnAgent']>[0])
+      const [, , command, options] = mocks.createSession.mock.calls[0]! as [string, string, string, { env: Record<string, string> }]
+      const launcher = join(dir, 'pi-launcher.sh')
+      expect(command.endsWith(`bash ${launcher}`)).toBe(true)
+      writeFileSync(launcher, 'env\n')
+      const left = execFileSync('sh', ['-c', command], { env: { PATH: process.env['PATH']!, GITHUB_TOKEN: 'inherited', COLOR: 'blue', ...options.env }, encoding: 'utf8' })
+      expect(left).not.toContain('GITHUB_TOKEN')
+      for (const kept of ['COLOR=blue', `OVERDECK_AGENT_ID=${agentId}`]) expect(left).toContain(kept)
+    } finally {
+      teardownOverdeckTestDb(odb)
+    }
   })
 
   it('provisions models missing from pi\'s catalog into ~/.pi/agent/models.json', async () => {

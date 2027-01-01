@@ -1,0 +1,221 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T22:34:55.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8376: Two answers to one stopped conversation at the same time start it twice",
+    "updated": "2026-12-31T22:35:54.984Z"
+  },
+  "plan": {
+    "id": "pan-8376",
+    "title": "Two answers to one stopped conversation at the same time start it twice",
+    "status": "running",
+    "uid": "18e21918-59c9-4f74-8f4f-50c0739d249c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T22:34:55.000Z",
+    "updated": "2026-12-31T22:35:54.984Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8376",
+        "label": "PAN-8376",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "needs-you",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "Nothing guards a running resume, so a second answer or resume of a stopped conversation starts it again and can replace the first terminal.",
+      "Proposal": "handleConversationResume and restartConversationSession run one at a time per terminal session, and answers to one asker resume and deliver in the order in which they arrived.",
+      "NonGoals": "- No frontend change: Accept recommendations already sends one answer after the other and leaves out Codex questions and ended askers.\n- The questions list does not check whether a process runs; answerResumes keeps following the stored status.\n- No guard across two dashboard processes; the turns are in memory.\n- The first start of a new conversation, a fork and a fresh Flywheel start keep their own start paths and do not take the turn.\n- A message that a person or a schedule sends while a conversation is starting is handled as today; only answers get an order.\n- Resumes of pipeline agents (resumeAgent, messageAgent) are not changed.\n- No new setting, flag, time limit or message for the user."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A waiting resume runs again after a failed one instead of getting its failure",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Restarts of a conversation take the same turn as resumes",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Order is guaranteed by a turn per asker in the answer service, separate from the resume guard",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "In-memory guard per dashboard process",
+        "rationale": "PRD D-7"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-start",
+          "expected": "At most one resume of a conversation runs at a time; a second answer waits for it and then goes in",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At most one resume runs for each conversation. A second answer waits for it and then goes in."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-start",
+            "criterion": "one-start.ac1"
+          }
+        },
+        {
+          "id": "every-way",
+          "expected": "The guard holds for Codex questions, pan ask, the dashboard, the phone, Deacon and messages",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "This holds for the questions of Codex, for `pan ask`, and for every other way that resumes a conversation (dashboard, phone, Deacon, message), so put the guard where they all pass."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-start",
+            "criterion": "one-start.ac1"
+          }
+        },
+        {
+          "id": "order",
+          "expected": "Both answers arrive, in the order in which they were given",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Both answers arrive, in the order in which they were given."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-start",
+            "criterion": "one-start.ac3"
+          }
+        },
+        {
+          "id": "doc-text",
+          "expected": "The architecture page says when answerResumes shows and which conversations an answer starts",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`answerResumes` shows for an ended conversation only, but an answer also starts one whose process is gone."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-start",
+            "criterion": "one-start.ac5"
+          }
+        },
+        {
+          "id": "test-changelog",
+          "expected": "A test that fails on main proves one start for two answers, and the changelog has an entry",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test that fails on main (two answers at the same time, one start), and a changelog entry."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-start",
+            "criterion": "one-start.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8376-two-answers-to-one-stopped-conversation-at-the-same-time-start-it-twice.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "one-start",
+        "title": "One start at a time for each conversation, and answers in their order",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T22:34:55.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8376",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/keyed-turns.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-restart-all.ts",
+            "src/dashboard/server/services/agent-questions.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8376.md",
+            "src/lib/overdeck/__tests__/keyed-turns.test.ts",
+            "src/lib/overdeck/__tests__/conversation-resume-clear-chain.test.ts",
+            "src/lib/overdeck/__tests__/conversation-restart-all.test.ts",
+            "src/dashboard/server/services/__tests__/agent-questions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/keyed-turns.test.ts src/lib/overdeck/__tests__/conversation-resume-clear-chain.test.ts src/lib/overdeck/__tests__/conversation-restart-all.test.ts src/dashboard/server/services/__tests__/agent-questions.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "keyed-turns.test.ts, conversation-resume-clear-chain.test.ts, conversation-restart-all.test.ts and agent-questions.test.ts pass with the new PAN-8376 cases",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8376.md: guard every resume and restart with one turn per terminal session, and give the answers of one asker their own turn around resume and delivery."
+        },
+        "items": [
+          {
+            "id": "one-start.ac1",
+            "title": "Given a stopped conversation and two resumes at the same time, one by the name of a cleared row and one by its successor, handleConversationResume creates one terminal session, and the second call returns 200 with reattached true after the first has ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-start.ac2",
+            "title": "Given a resume that fails while a second one waits, the first call returns its error and the second then starts the conversation; resumes of two different conversations do not wait for each other; restartConversationSession closes no pane while a resume of the same session runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-start.ac3",
+            "title": "Given two open questions of one stopped conversation, from Codex or from pan ask, when both are answered before the first resume ends, the conversation starts once and receives both answers in the order of arrival; the second question lists as sending while it waits, and is delivered also when the first answer fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-start.ac4",
+            "title": "The test for two answers at the same time and the test for two resumes at the same time fail by assertion against the source of main and pass on the branch, and the commit message of the item shows both results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-start.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md shows that answerResumes appears for an ended conversation only and that an answer also starts one whose process is gone, and names conversationStarts as the guard; changelog.d/pan-8376.md shows one Fixed entry that lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

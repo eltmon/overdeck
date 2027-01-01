@@ -62,3 +62,8 @@ export function validateRecurrence(cron: string, timeZone: string, now: Date): R
 export function nextRunAfter(cron: string, timeZone: string, after: Date): Date | null {
   return new Cron(cron, cronOptions(timeZone)).nextRun(after);
 }
+
+/** The next `count` occurrences strictly after `after`; fewer when the pattern ends. */
+export function nextRunsAfter(cron: string, timeZone: string, after: Date, count: number): Date[] {
+  return new Cron(cron, cronOptions(timeZone)).nextRuns(count, after);
+}

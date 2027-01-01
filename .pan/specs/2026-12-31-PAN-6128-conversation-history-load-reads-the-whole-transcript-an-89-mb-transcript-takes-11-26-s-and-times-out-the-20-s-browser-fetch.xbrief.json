@@ -1,0 +1,364 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T18:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6128: Conversation history load reads the whole transcript; an 89 MB transcript takes 11-26 s and times out the 20 s browser fetch",
+    "updated": "2026-12-31T18:37:50.629Z"
+  },
+  "plan": {
+    "id": "pan-6128",
+    "title": "Conversation history load reads the whole transcript; an 89 MB transcript takes 11-26 s and times out the 20 s browser fetch",
+    "status": "running",
+    "uid": "5fc3a2bf-81b6-494f-8569-294b288a9c79",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T18:30:00Z",
+    "updated": "2026-12-31T18:37:50.629Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6128",
+        "label": "PAN-6128",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversations",
+      "performance",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "A cold open of a long conversation still takes 3 to 7 s when it has hundreds of subagents, because their files are read one after the other, and a read that passes 20 s shows an error at once.",
+      "Proposal": "Read subagent files 32 at a time while the transcript is read, and let the browser try a timed-out history read once more before it shows the error.",
+      "NonGoals": "- Do not change how much of a transcript is read (TRANSCRIPT_TAIL_READ_BYTES), what getCachedMessages keeps, or how pages are read; PAN-7155 already reads from the end.\n- Do not add a stored or in-memory index of message offsets; a row's sequence already is its byte offset.\n- Do not change the 20 s limit of fetchWithTimeout or the default retry of other queries.\n- Do not change the live subagent poller (listSubagentSummaries, human inputs, notification scan); its slow first listing does not hold up messages.\n- Do not make parsing of a Codex transcript faster; only its subagent listing changes.\n- Do not change ?window=all exports or the discovered-session transcript reads.\n- Do not change the texts of the error panel or the loading skeleton."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The 64 MiB tail read stays; the first window is not read in smaller steps.",
+        "rationale": "PRD D-1: it takes at most 0.55 s on 18 real transcripts, and a shorter read loses compaction dividers and fills the window in only half of them."
+      },
+      {
+        "summary": "No new index of message offsets.",
+        "rationale": "PRD D-2: the byte-offset sequence and cursor already give pages that cost their own size."
+      },
+      {
+        "summary": "Subagent files are read 32 at a time, for Claude and for Codex.",
+        "rationale": "PRD D-3: the measured cause of the remaining 3 to 7 s; Codex has the same loops for the same response."
+      },
+      {
+        "summary": "Claude subagents are listed while the transcript is read.",
+        "rationale": "PRD D-4: neither needs the other."
+      },
+      {
+        "summary": "The browser retries once after a timeout instead of showing progress text.",
+        "rationale": "PRD D-5: the issue allows either, and the second request gets the work the server already did."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "fast-default-window",
+          "expected": "The newest messages of an 89 MB transcript arrive in under 1 s on a cold read.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Default window for an 89 MB fixture transcript returns in under 1 s cold on this machine"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "parallel-subagent-listing",
+            "criterion": "parallel-subagent-listing.ac1"
+          }
+        },
+        {
+          "id": "window-from-end",
+          "expected": "A conversation over 64 MiB opens without a read of its whole transcript.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Build the default window by reading the transcript from the END"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Already so on main since PAN-7155, which reads at most the last 64 MiB; PRD D-1 says why that size stays."
+          }
+        },
+        {
+          "id": "older-rows-same",
+          "expected": "Scrolling back shows the same older rows as before.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Paging older rows still returns the same rows as before"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "parallel-subagent-listing",
+            "criterion": "parallel-subagent-listing.ac4"
+          }
+        },
+        {
+          "id": "pages-cost-own-size",
+          "expected": "An older page takes time that follows the page, not the transcript.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so later windows and pages are O(window)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Already so on main: a page parses 8 to 64 MiB before its cursor, whatever the file size. Disk pages took 20 to 312 ms in 18 transcripts of 70 MB to 1.9 GB (PRD, Critique response)."
+          }
+        },
+        {
+          "id": "no-error-while-slow",
+          "expected": "A history read that is only slow does not show the error at once.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the client should show progress or retry once instead of the error panel"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "retry-slow-history-read",
+            "criterion": "retry-slow-history-read.ac1"
+          }
+        },
+        {
+          "id": "indexed-later-windows",
+          "expected": "Later history windows and pages remain bounded to the requested window through a transcript index that stays current as messages append.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep a per-transcript index (byte offsets of message boundaries, updated incrementally on append) so later windows and pages are O(window)."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "excluded",
+            "reason": "The result holds on main without an index: a page parses 8 to 64 MiB before its cursor and took at most 312 ms in 18 transcripts of 70 MB to 1.9 GB (PRD D-2 and Critique response)."
+          }
+        },
+        {
+          "id": "older-pages-unchanged",
+          "expected": "Paging backward with existing cursors and byte offsets returns the same older rows as before.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Paging older rows still returns the same rows as before (regression test)."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "parallel-subagent-listing",
+            "criterion": "parallel-subagent-listing.ac4"
+          }
+        },
+        {
+          "id": "slow-read-feedback",
+          "expected": "While a history read is slow, the client shows progress or retries once instead of displaying the error panel.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "While a slow read is still running, the client should show progress or retry once instead of the error panel."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "retry-slow-history-read",
+            "criterion": "retry-slow-history-read.ac1"
+          }
+        },
+        {
+          "id": "async-server-reads",
+          "expected": "Transcript history reads do not block the server with synchronous file operations.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No sync file reads in server code (async only)."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "parallel-subagent-listing",
+            "criterion": "parallel-subagent-listing.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "About 295 changed lines, of which about 45 are product code in seven files: the history route and the browser queries that read it. The other counted subsystems are where the tests, the benchmark, the two docs pages and the changelog entry live. A split would put them into another issue than the change they prove or describe.",
+      "canonicalFilename": "2026-12-31-PAN-6128-conversation-history-load-reads-the-whole-transcript-an-89-mb-transcript-takes-11-26-s-and-times-out-the-20-s-browser-fetch.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "parallel-subagent-listing",
+        "title": "Read subagent files in parallel while the transcript is read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T18:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/subagents.ts",
+            "src/dashboard/server/services/conversation/codex-subagents.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "tests/unit/dashboard/server/services/conversation/subagents.test.ts",
+            "tests/unit/dashboard/server/services/conversation/codex-subagents.test.ts",
+            "src/lib/overdeck/__tests__/conversation-messages-window.test.ts",
+            "tests/bench/conversation-history-load.bench.ts",
+            "docs/CONVERSATION-SUBAGENTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/conversation/subagents.test.ts tests/unit/dashboard/server/services/conversation/codex-subagents.test.ts src/lib/overdeck/__tests__/conversation-messages-window.test.ts src/dashboard/server/services/conversation/__tests__/claude-transcript-reader.test.ts",
+            "VITEST_INCLUDE_BENCH=1 npx vitest run tests/bench/conversation-history-load.bench.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four test files pass, with the three new tests by name",
+            "The benchmark prints its times, passes both limits and finds each generated row once",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6128.md: read subagent files 32 at a time, list them while the transcript is read, and prove it with the benchmark. Record the time of benchmark check (2) before and after the change in the pull request."
+        },
+        "items": [
+          {
+            "id": "parallel-subagent-listing.ac1",
+            "title": "Given a generated 89 MB transcript with 300 subagents, when getConversationMessagesRead reads its default window for the first time on an idle event loop, then it returns in under 1,000 ms; and given a loop that blocks 5 ms of every turn, then the read returns at most 500 ms later than for the same transcript without subagents (median of three alternating pairs, tests/bench/conversation-history-load.bench.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parallel-subagent-listing.ac2",
+            "title": "Given 80 subagent metadata files, when they are listed, then at most 32 reads are open at once, the peak reaches 32, and the list returns the subagents in file-name order without the broken file; the Codex listing returns 40 children and a grandchild in the same order and depth as a one-by-one read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parallel-subagent-listing.ac3",
+            "title": "Given a default window read of a Claude conversation, when the transcript read has not finished, then the subagent listing has already started; a page read starts no listing, and a missing transcript still returns empty rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parallel-subagent-listing.ac4",
+            "title": "Given the 89 MB transcript, when the benchmark pages from the default window back to the first row, then it receives each generated row exactly once; the two paging tests in claude-transcript-reader.test.ts are unchanged by the diff.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parallel-subagent-listing.ac5",
+            "title": "The diff adds no synchronous file read to server code: every new read resolves through node:fs/promises, and docs/CONVERSATION-SUBAGENTS.md contains the limit of 32 and its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retry-slow-history-read",
+        "title": "Try a timed-out history read once more before showing the error",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesQuery.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/useSessionMessages.ts",
+            "src/dashboard/frontend/src/components/chat/useConversationMessagesStream.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/fetchMessages.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "src/dashboard/frontend/src/components/chat/useConversationMessagesStream.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/WorkStory.test.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6128.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/fetchMessages.test.ts src/components/chat/__tests__/ConversationPanel.test.tsx src/components/chat/useConversationMessagesStream.test.ts src/components/issue-view/WorkStory.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four test files pass, with the five new tests by name",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6128.md: add retryHistoryRead and pass it to the three history queries, so a read that only ran out of time is sent once more."
+        },
+        "items": [
+          {
+            "id": "retry-slow-history-read.ac1",
+            "title": "Given an ended conversation, when its first history read ends with a TimeoutError, then the panel keeps the loading skeleton, sends one more read and shows its messages, and never shows \"Couldn't load history\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-slow-history-read.ac2",
+            "title": "Given two history reads in a row that end with a TimeoutError, when the second one fails, then the panel shows \"Couldn't load history\" with Retry after exactly two requests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-slow-history-read.ac3",
+            "title": "Given a history read answered with HTTP 503, then the panel shows the error without a second request, and a network error is still retried up to three times.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-slow-history-read.ac4",
+            "title": "Given a TimeoutError on the first read, when useSessionMessages (WorkStory.test.tsx) or useSubagentTranscript (useConversationMessagesStream.test.ts) reads a transcript, then it sends exactly one more read and shows the result; DEFAULT_QUERY_CLIENT_OPTIONS still refuses to retry a TimeoutError for every other query.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-slow-history-read.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the single retry after 20 s, and changelog.d/pan-6128.md contains one Fixed bullet that covers both the faster open and the retry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

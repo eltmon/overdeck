@@ -15,10 +15,10 @@ test('fresh profile stays in simple mode across reloads', async ({ browser }) =>
   const page = await context.newPage();
   try {
     await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-component="simple-home-page"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-component="home-page"]')).toBeVisible({ timeout: 15_000 });
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-component="simple-home-page"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-component="home-page"]')).toBeVisible({ timeout: 15_000 });
   } finally {
     await context.close();
   }
@@ -26,7 +26,7 @@ test('fresh profile stays in simple mode across reloads', async ({ browser }) =>
 
 test('typing without clicking lands in the composer', async ({ page }) => {
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  const home = page.locator('[data-component="simple-home-page"]');
+  const home = page.locator('[data-component="home-page"]');
   await expect(home).toBeVisible({ timeout: 15_000 });
 
   await page.keyboard.press('h');
@@ -43,7 +43,7 @@ test('typing without clicking lands in the composer', async ({ page }) => {
 // still lands in the composer (the type-to-focus path, not autofocus).
 test('typing after the composer loses focus lands in it', async ({ page }) => {
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  const home = page.locator('[data-component="simple-home-page"]');
+  const home = page.locator('[data-component="home-page"]');
   const input = home.getByTestId('home-composer-input');
   await expect(input).toBeVisible({ timeout: 15_000 });
 
@@ -68,7 +68,7 @@ test('Enter starts a conversation with the raw text and no project', async ({ pa
   });
 
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  const home = page.locator('[data-component="simple-home-page"]');
+  const home = page.locator('[data-component="home-page"]');
   const input = home.getByTestId('home-composer-input');
   await expect(input).toBeVisible({ timeout: 15_000 });
 
@@ -82,7 +82,7 @@ test('Enter starts a conversation with the raw text and no project', async ({ pa
 
   // PAN-6032 (FR-10): a successful send empties the composer and its draft.
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  const reopened = page.locator('[data-component="simple-home-page"]').getByTestId('home-composer-input');
+  const reopened = page.locator('[data-component="home-page"]').getByTestId('home-composer-input');
   await expect(reopened).toBeVisible({ timeout: 15_000 });
   await expect(reopened).toHaveText('');
 });

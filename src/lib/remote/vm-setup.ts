@@ -15,6 +15,8 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { getIsolatedPlaywrightMcpConfig } from '../claude-mcp.js';
 import { BYPASS_PERMISSION_MODE, buildClaudeUserSettings } from '../claude-permissions.js';
+import { listOwnerships } from '../fleet/owner-assign.js';
+import { vendorLabel } from '../fleet/owner-vendors.js';
 import { runGh } from '../github-quota/run-gh.js';
 import type { ExecResult } from './interface.js';
 
@@ -50,6 +52,13 @@ export async function syncClaudeCredentials(run: VmRun): Promise<boolean> {
   }
 }
 
+/** Whether a vendor has an owner, whose sign-in leaves this computer for no agent. */
+function staysHere(vendor: 'github' | 'gitlab'): boolean {
+  if (!listOwnerships().some((ownership) => ownership.vendor === vendor)) return false;
+  console.warn(`[remote] One agent alone writes at ${vendorLabel(vendor)} here, so the sign-in for it was not copied to the remote computer.`);
+  return true;
+}
+
 /**
  * Sync GitHub CLI authentication to the remote VM.
  *
@@ -57,8 +66,11 @@ export async function syncClaudeCredentials(run: VmRun): Promise<boolean> {
  * keyring, leaving hosts.yml token-less. Export the live token via
  * `gh auth token` and log in on the VM, then wire gh as the git https
  * credential helper so clone/push authenticate.
+ *
+ * While GitHub has one writer (PAN-8213) nothing is copied: an agent there would write with it, and nobody is asked.
  */
 export async function syncGitHubAuth(run: VmRun): Promise<boolean> {
+  if (staysHere('github')) return false;
   try {
     // `gh auth token` reads the local credential store and calls no API: cost 0.
     const { stdout } = await runGh(['auth', 'token'], {
@@ -79,8 +91,9 @@ export async function syncGitHubAuth(run: VmRun): Promise<boolean> {
   }
 }
 
-/** Sync GitLab CLI (glab) authentication to the remote VM */
+/** Sync GitLab CLI (glab) authentication to the remote VM. Not while GitLab has one writer, as for GitHub. */
 export async function syncGitLabAuth(run: VmRun): Promise<boolean> {
+  if (staysHere('gitlab')) return false;
   const glabConfigPath = join(homedir(), '.config', 'glab-cli', 'config.yml');
   if (!existsSync(glabConfigPath)) return false;
 

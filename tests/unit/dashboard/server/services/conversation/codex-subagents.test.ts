@@ -50,6 +50,21 @@ describe('Codex child threads', () => {
     }
   });
 
+  it('keeps thread order when it reads rollouts in parallel', async () => {
+    const childIds = Array.from({ length: 40 }, (_, index) => `child-${String(index).padStart(2, '0')}`);
+    for (const [index, id] of childIds.entries()) {
+      const file = await thread(id, 'parent', '09');
+      if (index % 2 === 1) await appendFile(file, event('task_complete'));
+    }
+    // An earlier date directory, so the grandchild's file is read before every child's.
+    await thread('grandchild', 'child-07', '07');
+
+    expect((await listCodexSubagents(parent)).map(({ agentId, spawnDepth, status }) => ({ agentId, spawnDepth, status }))).toEqual([
+      ...childIds.map((agentId, index) => ({ agentId, spawnDepth: 1, status: index % 2 === 1 ? 'done' : 'running' })),
+      { agentId: 'grandchild', spawnDepth: 2, status: 'running' },
+    ]);
+  });
+
   it('joins spawn rows by returned thread ID or collaboration task path', async () => {
     await thread('child', 'parent');
     for (const output of [{ agent_id: 'child' }, { task_name: '/root/child' }]) {

@@ -64,7 +64,7 @@ function deps(target: FleetTarget): FleetWorkerDeps {
 describe('fleetCaller (PAN-4950 D-5)', () => {
   it('maps a connector to the operator, its scopes, no Fly and this machine only', () => {
     const caller = fleetCaller({ kind: 'connector', tokenId: 't', clientId: 'c', connectorKey: 'k', scopes: ['read:state', 'operate'] }, undefined);
-    expect(caller).toEqual({ actor: 'operator', ceiling: ['read:state', 'operate'], mayCreateFly: false, viaToken: true, localOnly: true });
+    expect(caller).toEqual({ actor: 'operator', ceiling: ['read:state', 'operate'], mayCreateFly: false, viaToken: true, localOnly: true, grant: { kind: 'connector', tokenId: 't' } });
   });
 
   it('leaves a token caller without localOnly', () => {

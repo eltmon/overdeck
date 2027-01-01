@@ -85,6 +85,7 @@ function openDrawer({ state, derived, agents = [], tab = 'overview', url: tracke
       });
     }
     if (url === '/api/agent-requests') return Response.json({ requests: [] });
+    if (url.startsWith('/api/playbooks/runs?')) return Response.json({ runs: [], mayDecide: false });
     return Response.json({ success: true });
   }));
   useDashboardStore.setState({

@@ -1,6 +1,3 @@
-import { exec } from 'child_process';
-import { promisify } from 'util';
-
 import { emitActivityEntry } from '../activity-logger.js';
 import {
   assessBridgePoolPressure,
@@ -9,14 +6,11 @@ import {
   DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
   deleteBridgePoolRefusal,
   formatBridgePoolBreakdown,
-  LIST_BRIDGE_NETWORKS_COMMAND,
-  parseBridgeNetworkNames,
+  listPoolNetworkNames,
   readBridgePoolRefusal,
   readDockerDaemonPools,
   resolveBridgePoolLimit,
 } from '../docker-bridge-pool.js';
-
-const execAsync = promisify(exec);
 
 /**
  * Docker bridge-pool pressure patrol (PAN-3053).
@@ -32,15 +26,17 @@ const execAsync = promisify(exec);
  * once per 60s patrol cycle, and reports recovery when the pressure clears.
  *
  * PAN-6752: Docker skips pool subnets that overlap host routes, so it can refuse
- * below the pool-derived limit. A refused rebuild records the bridge count at
+ * below the pool-derived limit. A refused rebuild records the used places at
  * that moment; while that record is valid the patrol uses it as the limit, and
  * it deletes the record once more networks exist than it recorded.
+ *
+ * PAN-8174: only networks whose subnet lies in one of Docker's pools count.
  */
 
 type PressureLevel = 'ok' | 'warn' | 'exhausted';
 
 export interface BridgePoolPatrolDeps {
-  listBridgeNetworkNames: () => Promise<string[]>;
+  listPoolNetworkNames: (pools: unknown[] | null) => Promise<string[]>;
   readPools: () => Promise<unknown[] | null>;
   readRefusal: () => Promise<BridgePoolRefusal | null>;
   deleteRefusal: () => Promise<void>;
@@ -58,10 +54,7 @@ export function __resetBridgePoolPatrolState(): void {
 
 function defaultDeps(): BridgePoolPatrolDeps {
   return {
-    listBridgeNetworkNames: async () => {
-      const { stdout } = await execAsync(LIST_BRIDGE_NETWORKS_COMMAND, { timeout: 15000 });
-      return parseBridgeNetworkNames(stdout);
-    },
+    listPoolNetworkNames,
     readPools: readDockerDaemonPools,
     readRefusal: () => readBridgePoolRefusal(),
     deleteRefusal: () => deleteBridgePoolRefusal(),
@@ -84,14 +77,14 @@ export async function patrolDockerBridgePool(
 ): Promise<string[]> {
   const d = { ...defaultDeps(), ...deps };
 
+  const pools = await d.readPools().catch(() => null);
   let names: string[];
   try {
-    names = await d.listBridgeNetworkNames();
+    names = await d.listPoolNetworkNames(pools);
   } catch {
     return []; // docker not reachable — skip this cycle
   }
 
-  const pools = await d.readPools().catch(() => null);
   const refusal = await d.readRefusal().catch(() => null);
   const { limit, refusal: learned, disproven } = resolveBridgePoolLimit({
     poolLimit: bridgePoolLimitFromPools(pools) ?? DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,

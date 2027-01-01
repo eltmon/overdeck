@@ -1,57 +1,14 @@
 /**
  * Resolve the pull request a merge lands: reuse the open (or merged) PR for the
- * issue branch, or open one with a body built from the xBRIEF plan. Split out of
- * merge-ops.ts, which re-exports both functions.
+ * issue branch, or open one with the text of `buildPullRequestText`. Split out of
+ * merge-ops.ts, which re-exports it.
  */
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { Effect } from 'effect';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
-import { issueReferenceLine } from '../../../../lib/issue-pr-reference.js';
 import { ownRepositoryRows } from '../../../../lib/pr-head-repository.js';
-import { assertTicketNotHeld } from '../../../../lib/projects/separate-tickets-hold.js';
 import { resolveGitHubPullRequestRepo } from '../../../../lib/tracker-utils.js';
 import { findPlan } from '../../../../lib/xbrief/io.js';
-import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../../../lib/review-artifact-title.js';
-
-/**
- * Build a rich PR body with issue link, tasks task summary, and AC checklist
- * from the xBRIEF plan. Exported for testing.
- */
-export async function buildRichPRBody(issueId: string, workspacePath: string): Promise<string> {
-  const lines: string[] = [];
-
-  // Non-closing reference on purpose: a closing keyword ("Closes #N") hands
-  // close authority to GitHub, which fires the moment the PR's head becomes
-  // reachable from main and races the pipeline's verifying_on_main → close-out
-  // lifecycle (the first UAT batch promote closed 2 of 3 member issues
-  // mid-handoff, 2026-06-11). Overdeck's close-out owns issue closing.
-  lines.push(issueReferenceLine(issueId));
-  lines.push('');
-
-  // Acceptance criteria checklist from xBRIEF plan items
-  try {
-    const planPath = await Effect.runPromise(findPlan(workspacePath));
-    if (planPath && existsSync(planPath)) {
-      const raw = await readFile(planPath, 'utf-8');
-      const doc = JSON.parse(raw);
-      const items: Array<{ status: string; title: string }> = doc?.plan?.items ?? [];
-      if (items.length > 0) {
-        lines.push('## Acceptance Criteria');
-        lines.push('');
-        for (const item of items) {
-          const checked = item.status === 'completed' ? 'x' : ' ';
-          lines.push(`- [${checked}] ${item.title}`);
-        }
-        lines.push('');
-      }
-    }
-  } catch {
-    // No xBRIEF plan — omit checklist
-  }
-
-  return lines.join('\n') || `Automated PR for ${issueId}`;
-}
+import { buildPullRequestText } from '../../../../lib/pull-request-text.js';
 
 export async function ensurePRExists(
   issueId: string,
@@ -59,7 +16,6 @@ export async function ensurePRExists(
   options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string; env?: NodeJS.ProcessEnv }
 ): Promise<{ created: boolean; prUrl?: string; error?: string }> {
   try {
-    assertTicketNotHeld(issueId); // PAN-8020
     const issueLower = issueId.toLowerCase();
     const branchName = options?.branchName ?? `feature/${issueLower}`;
     const targetBranch = options?.targetBranch ?? 'main';
@@ -68,10 +24,6 @@ export async function ensurePRExists(
     // fork's checkout `gh` would otherwise pick the upstream repository.
     const repo = resolveGitHubPullRequestRepo(issueId);
     const repoArgs = repo ? ['--repo', `${repo.owner}/${repo.repo}`] : [];
-    const title = formatReviewArtifactTitle(
-      issueId,
-      options?.issueTitle ?? (options?.cwd ? await readPlanIssueTitle(options.cwd) : null),
-    );
 
     // Reuse an open PR for this head/base pair, or a merged PR for terminal reconciliation.
     // A closed unmerged PR must not prevent a fresh PR for new branch commits, and a
@@ -83,8 +35,11 @@ export async function ensurePRExists(
       if (existing?.url) return { created: false, prUrl: existing.url };
     } catch { /* no reusable PR */ }
 
-    // Build rich PR body if workspace path is available
-    const prBody = options?.cwd ? await buildRichPRBody(issueId, options.cwd) : `Automated PR for ${issueId}`;
+    const cwd = options?.cwd ?? null;
+    const { title, body: prBody } = await buildPullRequestText(issueId, {
+      workspacePath: cwd, dir: cwd, targetBranch, env: options?.env, title: options?.issueTitle,
+      planPath: cwd ? await Effect.runPromise(findPlan(cwd)).catch(() => null) : null,
+    });
 
     // Write body to a temp file to avoid shell escaping issues
     const { tmpdir } = await import('os');

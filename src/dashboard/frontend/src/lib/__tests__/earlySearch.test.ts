@@ -51,10 +51,10 @@ describe('early search box', () => {
 
     expect(box()).toHaveAttribute('role', 'dialog');
     expect(box()).toHaveAttribute('aria-modal', 'true');
-    expect(box()).toHaveAttribute('aria-label', 'Command palette');
+    expect(box()).toHaveAttribute('aria-label', 'Search');
     expect(box()!.dataset.scope).toBe('all');
     expect(field()).toHaveFocus();
-    expect(field().placeholder).toBe('Search commands, issues, conversations, memory…');
+    expect(field().placeholder).toBe('Search Overdeck');
   });
 
   it('closes on a second Ctrl+K and on Escape', () => {

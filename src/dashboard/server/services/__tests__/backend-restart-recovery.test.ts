@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BackendRestartItemDetails, BackendRestartPressure } from '@overdeck/contracts';
 
-import type { MemoryPressureBand } from '../../../../lib/cloister/memory-governor.js';
+import { assessMemoryPressure, type MemoryPressureBand } from '../../../../lib/cloister/memory-governor.js';
 import {
   ADMIT_ALL_ENV,
   PRESSURE_WAIT_MS,
@@ -33,6 +33,26 @@ import type { RestartCandidates } from '../restart-recovery/candidates.js';
 import type { PersistedOffer } from '../restart-recovery/offer-store.js';
 import type { PreviousRunVerdict } from '../restart-recovery/run-marker.js';
 import type { ResumeCause } from '../../../../lib/resume-contract.js';
+
+// PAN-8335: a test can turn the host into Windows: its reading, no CPU PSI, no load.
+const windows = vi.hoisted(() => ({ reading: null as { totalBytes: number; freeBytes: number } | null }));
+vi.mock('../proc-memory.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../proc-memory.js')>();
+  return {
+    ...actual,
+    readProcMemory: async () => (windows.reading
+      ? actual.windowsMemorySnapshot(windows.reading.totalBytes, windows.reading.freeBytes)
+      : actual.readProcMemory()),
+  };
+});
+vi.mock('../../../../lib/system-health/cpu-psi.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/system-health/cpu-psi.js')>();
+  return { ...actual, readCpuPsi: async () => (windows.reading ? { someAvg10: null, someAvg60: null } : actual.readCpuPsi()) };
+});
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return { ...actual, platform: () => (windows.reading ? 'win32' : actual.platform()) };
+});
 
 // PAN-5836: the real governor never reads the host; a forgotten merge in
 // startBackendRestartRecovery would otherwise be caught only on a loaded
@@ -427,6 +447,34 @@ describe('Resume all', () => {
     await vi.advanceTimersByTimeAsync(PRESSURE_WAIT_MS);
     expect(w.resumed).toEqual(['a', 'b']);
     expect((await getBackendRestartRecoverySnapshot()).run).toMatchObject({ state: 'done', waitingForPressure: false });
+  });
+
+  it('waits with little memory on Windows and resumes with enough, through the real governor (PAN-8335)', async () => {
+    const actual = await vi.importActual<typeof import('../../../../lib/cloister/memory-governor.js')>('../../../../lib/cloister/memory-governor.js');
+    vi.mocked(assessMemoryPressure).mockImplementation(actual.assessMemoryPressure);
+    const { hardBytes, recoveryBytes } = actual.readGovernorReserves();
+    const enough = recoveryBytes + 1024 ** 3;
+    actual.resetGovernorModeForTests();
+    windows.reading = { totalBytes: 2 * enough, freeBytes: hardBytes / 2 };
+    try {
+      const w = world([row('a')]);
+      const { pressureBand: _stub, ...withRealGovernor } = w.deps;
+      startBackendRestartRecovery(withRealGovernor);
+      await restart(w);
+
+      await startBackendRestartResumeAll();
+      await vi.advanceTimersByTimeAsync(PRESSURE_WAIT_MS * 3);
+      expect(w.resumed).toEqual([]);
+      expect((await getBackendRestartRecoverySnapshot()).run).toMatchObject({ waitingForPressure: true });
+
+      windows.reading = { totalBytes: 2 * enough, freeBytes: enough };
+      await vi.advanceTimersByTimeAsync(PRESSURE_WAIT_MS);
+      expect(w.resumed).toEqual(['a']);
+    } finally {
+      windows.reading = null;
+      actual.resetGovernorModeForTests();
+      vi.mocked(assessMemoryPressure).mockImplementation(async () => ({ band: 'hard' }) as never);
+    }
   });
 
   it('reports a refused resume as failed and keeps that conversation offered', async () => {

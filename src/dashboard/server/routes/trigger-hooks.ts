@@ -16,11 +16,12 @@
  *   is bounded too.
  *   Everything else is `deliverTriggerEvent` in `src/lib/triggers/deliver.ts`;
  *   this module only builds its dependencies from the conversation doors and,
- *   for a Jira trigger (PAN-6508), the Jira delegation port. The directory
+ *   for a Jira trigger (PAN-6508), the Jira delegation port, or for a rule of a
+ *   managed bot (PAN-8192) the port of the bot rules. The directory
  *   inbox uses the same dependencies.
  */
 
-import { Effect, Stream } from 'effect';
+import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 import { isCodexHooksReviewToolUseId } from '../../../lib/overdeck/conversation-delivery.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
@@ -34,7 +35,9 @@ import {
   type TriggerDeliveryDeps,
 } from '../../../lib/triggers/deliver.js';
 import { listTriggers } from '../../../lib/triggers/store.js';
+import { currentManagedBotAppEvents, currentManagedBotEvents } from '../services/managed-bots/automation-event-port.js';
 import { currentJiraDelegation } from '../services/factory-jira.js';
+import { readCappedBody } from '../capped-body.js';
 import { jsonResponse } from '../http-helpers.js';
 import { conversationReadDependencies } from './conversations.js';
 import { httpHandler } from './http-handler.js';
@@ -97,6 +100,12 @@ export const triggerDeliveryDependencies: TriggerDeliveryDeps = {
       body: { error: 'Jira delegation is not running' },
       retryAfterSeconds: 300,
     },
+  // PAN-8192: likewise; the run is stored before the sender gets its answer.
+  startBotRule: async (ruleId, event) =>
+    (await currentManagedBotEvents()?.receiveWebhook(ruleId, event)) ?? { status: 503, body: { error: 'bot rules are not running' }, retryAfterSeconds: 300 },
+  // PAN-8197: likewise.
+  receiveAppEvent: async (event) =>
+    (await currentManagedBotAppEvents()?.(event)) ?? { status: 503, body: { error: 'bot apps are not running' }, retryAfterSeconds: 300 },
 };
 
 /**
@@ -118,30 +127,6 @@ export async function runTriggerHook(
   return jsonResponse(result.body, { status: result.status, ...(responseHeaders ? { headers: responseHeaders } : {}) });
 }
 
-const TOO_LARGE = Symbol('too-large');
-
-/**
- * Read the request body, stopping as soon as it passes `maxBytes`. Returns the
- * bytes, `'too-large'`, or `'unreadable'` when the stream fails.
- */
-export const readCappedTriggerBody = (
-  request: HttpServerRequest.HttpServerRequest,
-  maxBytes = TRIGGER_HOOK_BODY_MAX_BYTES,
-): Effect.Effect<Buffer | 'too-large' | 'unreadable'> =>
-  Effect.gen(function* () {
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    // Failing with TOO_LARGE ends the stream at once. (Stream.runForEachWhile is
-    // not used: in this Effect version it stops after the first chunk array.)
-    yield* Stream.runForEach(request.stream, (chunk) => {
-      total += chunk.length;
-      if (total > maxBytes) return Effect.fail(TOO_LARGE);
-      chunks.push(chunk);
-      return Effect.void;
-    });
-    return Buffer.concat(chunks);
-  }).pipe(Effect.catch((error) => Effect.succeed(error === TOO_LARGE ? ('too-large' as const) : ('unreadable' as const))));
-
 const postTriggerHookRoute = HttpRouter.add(
   'POST',
   '/hooks/:id/:secret',
@@ -155,7 +140,7 @@ const postTriggerHookRoute = HttpRouter.add(
       logTriggerOutcome(url.triggerId, TRIGGER_NOT_FOUND);
       return jsonResponse(TRIGGER_NOT_FOUND.body, { status: TRIGGER_NOT_FOUND.status });
     }
-    const body = yield* readCappedTriggerBody(request);
+    const body = yield* readCappedBody(request, TRIGGER_HOOK_BODY_MAX_BYTES);
     if (body === 'too-large') return tooLarge();
     if (body === 'unreadable') return jsonResponse({ error: 'could not read event body' }, { status: 400 });
     return yield* Effect.promise(() => runTriggerHook({ id: url.triggerId, secret: url.urlSecret }, headers, body));

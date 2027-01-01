@@ -51,6 +51,12 @@ describe('waitSentence (PAN-8032)', () => {
     expect(waitSentence({ kind: 'blocked-by', blockers: ['PAN-2', 'PAN-3'] }, wordFor)).toBe('It waits for PAN-2 (Building) and PAN-3.');
   });
 
+  it('says how far a merged blocker is, and still that it is parked (PAN-8314)', () => {
+    const landings = { 'PAN-2': { state: 'main-checking' as const }, 'PAN-3': { state: 'main-red' as const } };
+    expect(waitSentence({ kind: 'blocked-by', blockers: ['PAN-2', 'PAN-3'], stalled: [{ issue: 'PAN-3', state: 'parked' }], landings }, wordFor))
+      .toBe('It waits for PAN-2 (merged, main is being checked) and PAN-3 (parked).');
+  });
+
   it('gives the title too, when it is asked for', () => {
     expect(waitSentence({ kind: 'blocked-by', blockers: ['PAN-2'] }, wordFor, () => 'New map')).toBe('It waits for PAN-2, New map (Building).');
   });

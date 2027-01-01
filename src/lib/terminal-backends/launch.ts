@@ -27,6 +27,7 @@ import { homedir } from 'node:os';
 import { Effect } from 'effect';
 
 import { assertNotShuttingDown } from '../shutdown/drain-record.js';
+import { claudeProgramEnv } from '../windows/git-bash.js';
 import { getHarnessBehavior, normalizeHarnessName } from '@overdeck/contracts';
 import { defaultCpuClass, withCpuClass, type CpuClass } from './cpu-class.js';
 import { AGENT_ID_TOKEN, HerdrBackend } from './herdr.js';
@@ -200,10 +201,11 @@ const ADVISOR_PANE_ROLES: ReadonlySet<AgentRole> = new Set(['plan', 'conversatio
  * PAN-7457: an agent pane does not load Claude Code's native memory (`~/.claude/projects/<cwd>/memory`).
  * It holds the user's own notes, costs about 12 K tokens per session, and agents already get the curated
  * Overdeck memory index. Conversations keep it.
+ * PAN-8132: `programEnv` is the caller's `await claudeProgramEnv()`, the Git Bash on Windows.
  */
-export function claudeLaunchEnv(harness: string, role: AgentRole): Record<string, string> {
+export function claudeLaunchEnv(harness: string, role: AgentRole, programEnv: Readonly<Record<string, string>>): Record<string, string> {
   if (getHarnessBehavior(normalizeHarnessName(harness)).launchCommandKind !== 'claude-code') return {};
-  const env: Record<string, string> = { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' };
+  const env: Record<string, string> = { ...programEnv, CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' };
   if (role !== 'conversation') {
     env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
     env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
@@ -213,9 +215,9 @@ export function claudeLaunchEnv(harness: string, role: AgentRole): Record<string
 }
 
 /**
- * Records the sign-in a Claude Code pane starts with (PAN-6352 FR-3), so a
- * later sign-out/sign-in can tell its launch account from the transcript's
- * owner record, which never reflects a later sign-in. Non-fatal: the log line
+ * Records the sign-in a Claude Code pane starts with and when (PAN-6352 FR-3),
+ * so a refused turn from before this launch does not count against the new
+ * pane (`isRefusedSinceLaunch`, PAN-8182). Non-fatal: the log line
  * never carries an identity value.
  */
 async function stampClaudeLaunchAccount(request: LaunchPaneRequest): Promise<void> {
@@ -255,14 +257,18 @@ export async function launchAgentPane(
       await repairWorkspaceFeatureBranchUpstreams(request.issueId, request.cwd);
     }
     await preTrustClaudeCodeCwd(request);
-    const argv = await applyCpuClass(request);
+    // PAN-8213: no credential of a vendor that one agent alone writes at, whatever harness starts or starts again here.
+    // Lazy, as above. A throw ends the launch.
+    const { guardPane } = await import('../fleet/owner-restrict.js');
+    const guarded = await guardPane({ project: await projectEnvForLaunch(request), own: request.env, argv: request.argv });
+    const argv = await applyCpuClass({ ...request, argv: guarded.argv });
     const pane = await Effect.runPromise(
       resolved.startAgent(workspace, {
         kind: request.tokens.harness,
         argv,
         // PAN-6352: an unattended pane must never stop on Claude Code's "This session belongs to another account" menu.
         // PAN-6755: an agent pane loads no claude.ai connectors. Last, so no project secret re-enables them.
-        env: { ...(await projectEnvForLaunch(request)), ...request.env, ...claudeLaunchEnv(request.tokens.harness, request.tokens.role) },
+        env: { ...guarded.env, ...claudeLaunchEnv(request.tokens.harness, request.tokens.role, await claudeProgramEnv()) },
         tokens: request.tokens,
         name: request.agentId,
         cwd: request.cwd,

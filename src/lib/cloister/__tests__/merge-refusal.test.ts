@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { GitHubQuotaPausedError } from '../../github-quota/pause-gate.js';
 import { NetworkPausedError } from '../../network/network-call.js';
-import { mergeRefusalText, openMergeRefusal, passingReason, refusalNeedsPerson, waitingSince, workflowFileRefusal } from '../merge-refusal.js';
+import { automaticRebaseStartRefusal } from '../../../dashboard/server/routes/workspaces/merge-strike.js';
+import { type GitRun, manualMergeStart, polyrepoMergeStart, resolveMergeTarget, verifiedTreeRefusal } from '../../../dashboard/server/routes/workspaces/merge-target.js';
+import { handledWithoutPerson, mergeRefusalText, openMergeRefusal, passingReason, refusalData, refusalNeedsPerson, unreviewedWorkspaceRefusal, waitingSince, workflowFileRefusal } from '../merge-refusal.js';
 import type { PipelineJournalEntry } from '../pipeline-journal.js';
 
 const TO_APP = 'github merge failed: GitHub merge failed: 403 {"message":"refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission","status":"403"}';
@@ -40,6 +42,33 @@ describe('why a merge was refused (PAN-7580)', () => {
     expect(passingReason(message)).toBeNull();
   });
 
+  it('recognises a workspace that is not at the reviewed head (PAN-8279)', async () => {
+    const [ahead, head] = ['a'.repeat(40), 'b'.repeat(40)];
+    /** A workspace at `ahead` and a pushed branch at `head`, with commits between them that nobody reviewed. */
+    const git: GitRun = async (args) => {
+      if (args === 'rev-parse HEAD') return { stdout: `${ahead}\n` };
+      if (args.startsWith('rev-parse origin/')) return { stdout: `${head}\n` };
+      // A root commit: neither notes nor a merge of the target.
+      return { stdout: args.startsWith('rev-list --parents') ? `${ahead}\n` : '' };
+    };
+    const refusalOf = (answer: object): string => (answer as { refusal: string }).refusal;
+    const refusals = [
+      refusalOf(await manualMergeStart(git, 'feature/pan-1', head)),
+      refusalOf(resolveMergeTarget(false, head, ahead)),
+      verifiedTreeRefusal(head, ahead, 'start')!,
+      automaticRebaseStartRefusal(head, { worktree: ahead, remote: head })!,
+      refusalOf(await polyrepoMergeStart(git, { repoKey: 'api', sourceBranch: 'feature/pan-1', targetBranch: 'main' }, 'PAN-1', { api: head })),
+    ];
+    for (const reason of refusals) {
+      expect(unreviewedWorkspaceRefusal(reason), reason).toBe(true);
+      expect(refusalData(reason, { head })).toEqual({ reason, head: 'bbbbbbbb', refusal: 'unreviewed-workspace' });
+      expect(open(failed(reason))).toMatchObject({ unreviewedWorkspace: true, workflowFiles: null, passing: null });
+    }
+    for (const other of [verifiedTreeRefusal(head, null, 'start')!, verifiedTreeRefusal(head, ahead, 'end')!, 'Workspace does not exist', TO_APP]) {
+      expect(unreviewedWorkspaceRefusal(other), other).toBe(false);
+    }
+  });
+
   it('is open until something moves on', () => {
     expect(open()).toBeNull();
     expect(open(entry('merge.attempted'), failed('x'))).toMatchObject({ reason: 'x', head: null, workflowFiles: null, passing: null });
@@ -64,7 +93,12 @@ describe('why a merge was refused (PAN-7580)', () => {
     expect(open(...wait, entry('merge.refusal-escalated', { reason: 'no-answer' }), entry('merge.attempted'))?.escalated).toBe('no-answer');
   });
 
-  it('asks a person about anything that is neither a workflow file nor passes by itself', () => {
+  it('asks a person about anything that is neither a workflow file nor an unreviewed workspace nor passes by itself', () => {
+    const unreviewed = verifiedTreeRefusal('b'.repeat(40), 'a'.repeat(40), 'start')!;
+    expect(refusalNeedsPerson(open(failed(unreviewed))!)).toBe(false);
+    expect(refusalNeedsPerson(open(failed(unreviewed), entry('merge.refusal-escalated', { reason: 'unreachable' }))!)).toBe(true);
+    expect(handledWithoutPerson('merge.failed', refusalData(unreviewed, {}))).toBe(true);
+    expect(handledWithoutPerson('merge.failed', refusalData('Workspace does not exist', {}))).toBe(false);
     expect(refusalNeedsPerson(open(failed('Workspace does not exist'))!)).toBe(true);
     expect(refusalNeedsPerson(open(failed(TO_APP))!)).toBe(false);
     expect(refusalNeedsPerson(open(failed('PAN-1 is not ready to merge: the head moved', { rearmed: true }))!)).toBe(false);

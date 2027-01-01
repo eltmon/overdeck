@@ -1,0 +1,686 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T10:01:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8405: CodeRabbit follow-up for PAN-8196 (PR #8404): 16 unsettled finding(s)",
+    "updated": "2027-01-01T10:01:25.813Z"
+  },
+  "plan": {
+    "id": "pan-8405",
+    "title": "CodeRabbit follow-up for PAN-8196 (PR #8404): 16 unsettled finding(s)",
+    "status": "running",
+    "uid": "c1f7c1a0-13e7-4331-a15d-60f938899bc5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T10:01:01Z",
+    "updated": "2027-01-01T10:01:25.813Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8405",
+        "label": "PAN-8405",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "coderabbit",
+      "managed-bots",
+      "messengers",
+      "flaky-test"
+    ],
+    "narratives": {
+      "Problem": "16 CodeRabbit findings on the chat apps of PAN-8196 were open when PR #8404 merged, all of them hold on the current code, and one of its tests made main red.",
+      "Proposal": "Repair all 16 and the test: an independent and complete disconnect, posts bound to their connection, a bounded and fresh Messages receiver, complete Lark groups and threads, and a connect bound to the checked account with texts that match.",
+      "NonGoals": "- No gate door is registered on a peer dashboard, and \"service-off\" keeps its meaning.\n- Slack and Google Chat keep what waits and its files at a disconnect, as today.\n- No baseline row is taken before the first code of Messages (thread r5115760022, closed by the operator as too small), and the readOnly finding that CodeRabbit withdrew (r5115760012) is not reopened.\n- The place list keeps its limit of 500, and no setting, flag or environment variable is added.\n- No retry, skip, quarantine or longer timeout makes the shaky test green.\n- The retention of staged files (one day) and of chat files (9 days) does not change.\n- lookAgain of the Discord adapter and the mockup in docs/design do not change.\n- Nothing is tested against a real Mac, Feishu, Lark, Telegram or Discord account."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Repair all 16 findings; close none with a reason.",
+        "rationale": "PRD \"Requirements\": each one holds on the current code."
+      },
+      {
+        "summary": "Purge without a door instead of refusing a disconnect on a peer dashboard.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Also purge entries that are being sent, a second finding in the same thread.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A pending send of Messages claims only messages of the next 10 minutes.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The checked account is required in a connect for all five services.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "\"Under load\" means 20 runs of the named test, two at a time on one CPU, in the gate queue, beside a test that holds the send.",
+        "rationale": "PRD WI-2: it loads one CPU only, so it disturbs nobody, and the held send proves the cause every time."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "scan-disclosed",
+          "expected": "The guide and the account page say that Overdeck also looks for an open code in other chats of Messages.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Disclose the temporary pairing-code scan."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "checked-account-texts",
+            "criterion": "checked-account-texts.ac3"
+          }
+        },
+        {
+          "id": "guides-match",
+          "expected": "The steps for a linked Mac name the consent checkbox, and the page on chat files promises a deletion at a disconnect only for the apps that do it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Include the required consent checkbox before checking the computer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "checked-account-texts",
+            "criterion": "checked-account-texts.ac4"
+          }
+        },
+        {
+          "id": "checked-account-only",
+          "expected": "Connect connects only the account that the check showed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Bind confirmation to the checked Messages account."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "checked-account-texts",
+            "criterion": "checked-account-texts.ac1"
+          }
+        },
+        {
+          "id": "disconnect-deletes-waiting",
+          "expected": "A disconnect deletes the words and files of everything that waits from that account, also without a running receiver, beside a message that is just arriving, and when the token file cannot be deleted.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A disconnect can leave the words of a waiting message in storage."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "disconnect-purges",
+            "criterion": "disconnect-purges.ac1"
+          }
+        },
+        {
+          "id": "old-connection-posts-nothing",
+          "expected": "After a disconnect no further part of an answer goes out, also when the same account was connected again meanwhile.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Recheck the connection before each outgoing part."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "posts-keep-connection",
+            "criterion": "posts-keep-connection.ac1"
+          }
+        },
+        {
+          "id": "all-groups-offered",
+          "expected": "Every group of a Feishu or Lark app is offered as a place, up to the 500 that the list keeps.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Fetch every page of Feishu and Lark groups."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lark-groups-threads",
+            "criterion": "lark-groups-threads.ac1"
+          }
+        },
+        {
+          "id": "ended-socket-is-quiet",
+          "expected": "A connection that ended while it sent a ping starts no timer any more.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not restart timers after `say` ends the connection."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lark-groups-threads",
+            "criterion": "lark-groups-threads.ac3"
+          }
+        },
+        {
+          "id": "reply-stays-in-chat",
+          "expected": "A reply to an answer in Feishu or Lark goes on in the chat of that answer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Use the stored reply mapping before creating a thread key."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lark-groups-threads",
+            "criterion": "lark-groups-threads.ac4"
+          }
+        },
+        {
+          "id": "staged-files-go",
+          "expected": "A file that went out through Messages is deleted after a day, also when no other file is sent and when something else deleted it first.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Delete expired staged files without requiring another file send."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "messages-on-the-mac",
+            "criterion": "messages-on-the-mac.ac1"
+          }
+        },
+        {
+          "id": "same-words-again",
+          "expected": "An old send without a receipt does not take a later message with the same words for its own.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Bound pending Messages receipt matching by message time."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "messages-on-the-mac",
+            "criterion": "messages-on-the-mac.ac3"
+          }
+        },
+        {
+          "id": "new-mac-starts-fresh",
+          "expected": "A reconnect on another Mac starts at the newest message of that Mac.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not carry a Messages row cursor across hosts."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "messages-on-the-mac",
+            "criterion": "messages-on-the-mac.ac5"
+          }
+        },
+        {
+          "id": "greeting-test-stable",
+          "expected": "The test \"reads no words of other chats into anything\" passes 20 times in a row under load.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Show that the test passes at least 20 times in a row under load."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "posts-keep-connection",
+            "criterion": "posts-keep-connection.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "The 17 repairs sit in one feature that one PR merged, each is small, and four items share its door, setup and test files; sibling issues would edit the same files at the same time. Seven of the files are docs or changelog entries and two are new tests.",
+      "canonicalFilename": "2027-01-01-PAN-8405-coderabbit-follow-up-for-pan-8196-pr-8404-16-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "disconnect-purges",
+        "title": "A disconnect deletes what waits, whatever else happens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T10:01:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/managed-bots/messengers-door.ts",
+            "src/dashboard/server/services/managed-bots/messengers-setup.ts",
+            "src/dashboard/server/routes/managed-bots.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-disconnect.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts",
+            "docs/managed-bots/localchat.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-disconnect.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts"
+          ],
+          "expected_outputs": [
+            "messengers-disconnect.test.ts passes with its four tests, and the other five files stay green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It is the only item of the first wave, and every item that shares a file with it waits for it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8405.md: purge by facts of the payload, store nothing for an ended connection, and let no step of the disconnect wait for the success of another."
+        },
+        "items": [
+          {
+            "id": "disconnect-purges.ac1",
+            "title": "Given a waiting message with a file and a gate without a registered door, when the operator disconnects the account, its words, quote and payload are in no table and its file set is deleted, while the writer, the place and the time stay with the status disconnected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disconnect-purges.ac2",
+            "title": "Given a message is in the status sending when its account is disconnected, when the delivery then fails or ends, the entry preserves the status disconnected and holds no words and no file names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disconnect-purges.ac3",
+            "title": "Given the account is disconnected after a message arrived and before it is stored, the gate stores no entry, sends nothing to the writer and logs disconnected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disconnect-purges.ac4",
+            "title": "Given the token file cannot be deleted, when the operator disconnects, the waiting words are purged and the running work is stopped, the request still fails with the token error, and a repeat with the same operation returns 200 after the cause is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disconnect-purges.ac5",
+            "title": "docs/managed-bots/localchat.md \"Disconnect\" states that the purge, the deletion of the secret and the stops run independently, and that the purge covers what is being sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "posts-keep-connection",
+        "title": "An answer goes out only through the connection it was made for",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T10:01:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/managed-bots/messengers-door.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts"
+          ],
+          "expected_outputs": [
+            "messengers-door.test.ts passes with its four tests",
+            "20 green runs of \"reads no words of other chats\" on one CPU and no line RED"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8405.md: carry createdAtMs of the connection with each message and room, compare it before every part, and let idle() cover every tell."
+        },
+        "items": [
+          {
+            "id": "posts-keep-connection.ac1",
+            "title": "Given the first of two files is being sent, when the account is disconnected and connected again, the door sends no second file and rejects with unauthorized",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "posts-keep-connection.ac2",
+            "title": "Given a long answer or an answer to a room from before the reconnect, when the account was disconnected and connected again, no further part is sent, while a token renewal between two parts stops nothing and both parts arrive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "posts-keep-connection.ac3",
+            "title": "Given a text whose sending is held and that no caller waits for, idle() resolves only after that text was sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "posts-keep-connection.ac4",
+            "title": "When \"reads no words of other chats into anything\" runs 20 times on one loaded CPU, every run exits with 0, and the pull request records the command and the result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "messages-on-the-mac",
+        "title": "Messages sweeps its files, bounds its receipts and starts fresh on another Mac",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T10:01:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/managed-bots/localchat-messages.ts",
+            "src/lib/overdeck/managed-bot-localchat-records.ts",
+            "src/lib/overdeck/managed-bot-messenger-records.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts",
+            "docs/managed-bots/localchat.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts"
+          ],
+          "expected_outputs": [
+            "localchat-messages.test.ts passes with its five new tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8405.md: sweep the staged files on a timer, match a receipt by its time, and drop the row numbers of the old Mac."
+        },
+        "items": [
+          {
+            "id": "messages-on-the-mac.ac1",
+            "title": "Given a staged file is older than a day, when the hourly sweep runs and no other file is sent, the file is deleted, and after stop() no timer is left",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-on-the-mac.ac2",
+            "title": "Given one staged entry is gone already or cannot be deleted, the sweep deletes the other old entries, and sending a file succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-on-the-mac.ac3",
+            "title": "Given an older send of the same words never got a receipt, when the same words are sent again and appear in Messages, the new send resolves as posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-on-the-mac.ac4",
+            "title": "Given a send without a receipt, when the operator writes the same words in the chat with oneself more than 10 minutes later, a turn starts; within 10 minutes none starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-on-the-mac.ac5",
+            "title": "Given a connection of Messages gets a new host, the receiver starts at the newest row of the new Mac and its open sends still match by their words; with the same host, and for the other services, the cursor is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lark-groups-threads",
+        "title": "Feishu and Lark: all groups, a quiet end and the right chat",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T10:01:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/managed-bots/localchat-lark-api.ts",
+            "src/dashboard/server/services/managed-bots/localchat-lark-socket.ts",
+            "src/dashboard/server/services/managed-bots/localchat-lark.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts"
+          ],
+          "expected_outputs": [
+            "localchat-lark.test.ts passes with its new tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8405.md: read the groups page by page, end the ping after a lost socket, and look the thread up in the stored roots."
+        },
+        "items": [
+          {
+            "id": "lark-groups-threads.ac1",
+            "title": "Given the service returns has_more with a page_token, the groups of both pages are stored as places, and when page 2 fails those of page 1 stay and groups_unread is logged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lark-groups-threads.ac2",
+            "title": "Given every page names a next one, the adapter sends at most 5 requests for groups at one connection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lark-groups-threads.ac3",
+            "title": "Given sending the ping throws, the connection ends as offline, onBeat is not called again and no timer is left",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lark-groups-threads.ac4",
+            "title": "Given an answer of the bot stands as a post of its own in a group, when somebody replies to it, the message goes on in the chat of that answer and creates no second chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checked-account-texts",
+        "title": "Connect takes only the checked account, and the texts say what is read and deleted",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T10:01:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/managed-bot-messengers.ts",
+            "src/dashboard/server/services/managed-bots/messengers-setup.ts",
+            "src/dashboard/frontend/src/components/bots/messengers-form.tsx",
+            "src/dashboard/frontend/src/components/bots/localchat-health.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/localchat-health.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/messengers-manage.test.tsx",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts",
+            "configuration/bots.mdx",
+            "configuration/linked-machines.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "docs/managed-bots/localchat.md",
+            "docs/managed-bots/messengers.md",
+            "changelog.d/pan-8196.md",
+            "changelog.d/pan-8405.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/localchat-health.test.tsx src/components/bots/__tests__/messengers-manage.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four server files and the two frontend files pass",
+            "typecheck and lint:docs exit with 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8405.md: send the account of the check with the connect, refuse another one, and correct the texts."
+        },
+        "items": [
+          {
+            "id": "checked-account-texts.ac1",
+            "title": "Given the Mac or the token names another account than the check showed, when the operator connects, the server returns 409 checked-other, and the webhook, the token file and the database stay as they were",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checked-account-texts.ac2",
+            "title": "Given the answer 409 checked-other, the form shows its text, removes the result of the check, and sends a connect only after another check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checked-account-texts.ac3",
+            "title": "When somebody reads about Messages, the hint in the form and the account page each show, and configuration/bots.mdx and changelog.d/pan-8196.md each contain, the statement that Overdeck looks for an open code in other chats too and keeps nothing of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checked-account-texts.ac4",
+            "title": "When somebody follows configuration/linked-machines.mdx for a linked Mac, step 1 shows the checkbox \"Overdeck may read and send in Messages on this Mac\" before \"Check this Mac\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checked-account-texts.ac5",
+            "title": "When docs/CONNECT-SERVICE.md says that a disconnect deletes a file set, the sentence contains only Telegram, Discord, Feishu, Lark and Messages, and not Slack or Google Chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "disconnect-purges",
+        "to": "posts-keep-connection",
+        "type": "blocks"
+      },
+      {
+        "from": "disconnect-purges",
+        "to": "messages-on-the-mac",
+        "type": "blocks"
+      },
+      {
+        "from": "disconnect-purges",
+        "to": "lark-groups-threads",
+        "type": "blocks"
+      },
+      {
+        "from": "disconnect-purges",
+        "to": "checked-account-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "posts-keep-connection",
+        "to": "checked-account-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "messages-on-the-mac",
+        "to": "checked-account-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "lark-groups-threads",
+        "to": "checked-account-texts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

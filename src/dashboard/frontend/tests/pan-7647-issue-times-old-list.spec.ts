@@ -184,6 +184,32 @@ test('the rows are the same with the full cache, without its issues, and without
   for (const { text } of [...full.rows, ...stripped.rows, ...none.rows]) expect(text).not.toContain('not known');
 });
 
+test('a font that comes after the rows leaves them as high as one that is there at once (PAN-8355)', async ({ browser }) => {
+  const read = async (late: boolean) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'UTC' });
+    const page = await context.newPage();
+    let send = () => {};
+    const held = new Promise<void>((resolve) => { send = resolve; });
+    if (late) await page.route('**/fonts/GeistMono-Variable.woff2', async (r) => { await held; await r.continue(); });
+    await open(page, HOME);
+    for (const { id } of ROWS) await expect(listRow(page, id)).toBeVisible({ timeout: 30_000 });
+    await expect(listRow(page, WAITING.id).getByTestId('issue-state-words')).toHaveText(WAITING.words);
+    // The rows are drawn and have their first height before the font comes.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    if (late) {
+      expect(await page.evaluate(() => document.fonts.check('12px "Geist Mono Variable"'))).toBe(false);
+      send();
+    }
+    await settled(page);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const heights = (await shown(page)).map(({ id, box }) => `${id} ${box.height}`);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+    return heights;
+  };
+  expect(await read(true)).toEqual(await read(false));
+});
+
 /** What is wrong with the lines of words: a dot that begins a wrapped line, a dot that is missing, or a time outside its row. */
 function dotProblems(): string[] {
   const found: string[] = [];

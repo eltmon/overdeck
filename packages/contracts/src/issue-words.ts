@@ -25,8 +25,15 @@ export const ISSUE_WORDS = {
   building: 'Building',
   planning: 'Planning',
   plannedNotStarted: 'Planned, not started',
+  /** The plan is ready, and Docker has no free network for the workspace (PAN-8174). */
+  waitsForDockerRoom: 'Waits for room in Docker',
   parked: 'Parked',
   notStarted: 'Not started',
+  // Before the name of the tracker, where only the tracker knows of the work: "In progress in Linear" (PAN-8035).
+  inProgressIn: 'In progress in',
+  inReviewIn: 'In review in',
+  /** The group of Work, not the word of one issue: that says `plannedNotStarted` or `planning` (PAN-8035). */
+  planned: 'Planned',
   // Until the state of the issue knows the answer that the person gave (PAN-8027).
   sendingAnswer: 'Sending your answer',
   answerSent: 'Answer sent',

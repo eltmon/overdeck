@@ -179,13 +179,18 @@ export async function resolveAcpTranscriptPath(
   return await pathExists(path) ? path : null;
 }
 
+/** The Kimi session recorded for an agent, or null when none was. */
+export async function readKimiSessionId(agentId: string, opts: ResolveJsonlPathOptions = {}): Promise<string | null> {
+  return (await readOptional(join(agentsRoot(opts), agentId, 'kimi-session-id')))?.trim() || null;
+}
+
 export async function resolveKimiWirePath(
   agentId: string,
   opts: ResolveJsonlPathOptions = {},
 ): Promise<string | null> {
   const workspace = opts.workspaceOverride ?? (await readRecordedState(agentId, opts)).workspace;
   if (!workspace) return null;
-  const sessionId = (await readOptional(join(agentsRoot(opts), agentId, 'kimi-session-id')))?.trim() || null;
+  const sessionId = await readKimiSessionId(agentId, opts);
   const kimiHome = opts.kimiHomeOverride ?? kimiHomeDefault();
   return findKimiWirePathAsync(kimiHome, workspace, sessionId);
 }

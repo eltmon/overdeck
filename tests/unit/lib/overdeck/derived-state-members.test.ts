@@ -116,6 +116,27 @@ describe('derived state of an issue spanning registered projects (PAN-6944)', ()
     }
   });
 
+  it('names both open member pull requests, and only while both are open (PAN-8036)', async () => {
+    listings = { '/repos/service': [open(7, SERVICE_PR)], '/repos/deploy': [open(9, DEPLOY_PR)] };
+    for (const derived of [await getDerivedIssueState('SVC-42', offline), await batch()]) {
+      expect(derived.pr).toMatchObject({ number: 7, openPrUrls: [SERVICE_PR, DEPLOY_PR] });
+    }
+    listings = { '/repos/service': [merged(7, SERVICE_PR)], '/repos/deploy': [open(9, DEPLOY_PR)] };
+    for (const derived of [await getDerivedIssueState('SVC-42', offline), await batch()]) {
+      expect(derived.pr).not.toHaveProperty('openPrUrls');
+    }
+  });
+
+  it('asks the approval of the shown pull request only, as before it named the others (PAN-8036)', async () => {
+    const asked: unknown[][] = [];
+    const approvalAtHead = (...args: unknown[]) => { asked.push(args); return args[1] === 'o7'; };
+    listings = { '/repos/service': [open(7, SERVICE_PR)], '/repos/deploy': [open(9, DEPLOY_PR)] };
+    const derived = await getDerivedIssueState('SVC-42', { ...offline, approvalAtHead });
+    expect(derived.pr?.approvedAtHead).toBe(true);
+    expect(asked.length).toBeGreaterThan(0);
+    for (const args of asked) expect(args.slice(0, 3)).toEqual(['SVC-42', 'o7']);
+  });
+
   it('accepts a merge request for SVC-42 instead of refusing it as Already merged', async () => {
     listings = { '/repos/service': [merged(7, SERVICE_PR)], '/repos/deploy': [open(9, DEPLOY_PR)] };
     const derived = await getDerivedIssueState('SVC-42', offline);
@@ -244,6 +265,14 @@ describe('aggregateMemberPrs', () => {
     expect(aggregateMemberPrs([
       { key: 'a', pr: pr(1, true) }, { key: 'b', pr: pr(2, true) },
     ])).toMatchObject({ prMerged: true, landedCount: 2, requiredCount: 2, primaryPr: { number: 2, merged: true } });
+  });
+
+  it('names two open member PRs on a copy, without heads for the approval rule', () => {
+    const first = pr(1, false);
+    const { primaryPr } = aggregateMemberPrs([{ key: 'a', pr: first }, { key: 'b', pr: pr(2, true) }, { key: 'c', pr: pr(3, false) }]);
+    expect(primaryPr).toEqual({ ...first, openPrUrls: ['u1', 'u3'] });
+    expect(primaryPr).not.toHaveProperty('openHeads');
+    expect(first).not.toHaveProperty('openPrUrls');
   });
 
   it('marks the shown PR unmerged while a member has no PR yet', () => {

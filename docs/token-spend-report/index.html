@@ -3,994 +3,265 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Overdeck Token Spend Report — 100% AI-Generated Code</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<title>Overdeck token spend report</title>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0a0a0f;--surface:#12121a;--surface-2:#1a1a25;--text:#e8e8f0;--text-muted:#8a8a9a;--accent:#6366f1;--accent-2:#8b5cf6;--accent-3:#06b6d4;--success:#22c55e;--warning:#f59e0b;--danger:#ef4444;--gradient-1:linear-gradient(135deg,#6366f1,#8b5cf6);--gradient-2:linear-gradient(135deg,#06b6d4,#6366f1);--glow:0 0 40px rgba(99,102,241,.15)}
-*{margin:0;padding:0;box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden}
-::selection{background:rgba(99,102,241,.3)}
-.container{max-width:1200px;margin:0 auto;padding:0 24px}
-
-/* Coverage Banner */
-.coverage-banner{padding:24px;border-radius:16px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.28);margin-bottom:32px}
-.coverage-banner h3{color:var(--warning);margin-bottom:10px}
-.coverage-banner p{color:var(--text-muted);font-size:.95rem;margin:8px 0}
-.coverage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:16px}
-.coverage-pill{padding:12px;border-radius:10px;background:rgba(15,23,42,.45);border:1px solid rgba(245,158,11,.16)}
-.coverage-pill strong{display:block;color:var(--text);font-size:.9rem}
-.coverage-pill span{color:var(--text-muted);font-size:.8rem}
-
-/* Hero */
-.hero{min-height:100vh;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;padding:80px 0}
-.hero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(99,102,241,.12) 0%,transparent 60%),radial-gradient(ellipse at 80% 50%,rgba(6,182,212,.08) 0%,transparent 40%);pointer-events:none}
-.hero-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(99,102,241,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(99,102,241,.03) 1px,transparent 1px);background-size:60px 60px;pointer-events:none;mask-image:radial-gradient(ellipse at center,black 30%,transparent 70%)}
-.hero-content{text-align:center;position:relative;z-index:1;max-width:900px}
-.hero-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;background:var(--surface-2);border:1px solid rgba(99,102,241,.2);font-size:.85rem;font-weight:500;color:var(--accent);margin-bottom:32px;animation:fadeInUp .8s ease}
-.hero-badge::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--success);box-shadow:0 0 8px var(--success);animation:pulse 2s infinite}
-.hero h1{font-size:clamp(2.5rem,6vw,5rem);font-weight:800;line-height:1.05;letter-spacing:-.03em;margin-bottom:24px;background:linear-gradient(135deg,#fff 0%,#a5a5ff 50%,#67e8f9 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:fadeInUp .8s ease .1s both}
-.hero p{font-size:clamp(1.1rem,2.5vw,1.35rem);color:var(--text-muted);max-width:680px;margin:0 auto 48px;animation:fadeInUp .8s ease .2s both}
-.hero-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;max-width:860px;margin:0 auto;animation:fadeInUp .8s ease .3s both}
-.hero-stat{padding:24px 16px;border-radius:16px;background:var(--surface);border:1px solid rgba(255,255,255,.05);backdrop-filter:blur(10px);transition:transform .3s,border-color .3s}
-.hero-stat:hover{transform:translateY(-4px);border-color:rgba(99,102,241,.2)}
-.hero-stat-value{font-size:2rem;font-weight:800;background:var(--gradient-1);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;font-family:'JetBrains Mono',monospace}
-.hero-stat-label{font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted);margin-top:4px}
-
-/* Sections */
-.section{padding:100px 0;position:relative}
-.section-alt{background:var(--surface)}
-.section-header{text-align:center;margin-bottom:64px}
-.section-header h2{font-size:clamp(2rem,4vw,3rem);font-weight:700;letter-spacing:-.02em;margin-bottom:16px}
-.section-header p{color:var(--text-muted);font-size:1.1rem;max-width:600px;margin:0 auto}
-.gradient-text{background:var(--gradient-1);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
-
-/* Cards */
-.card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
-.card{background:var(--surface);border:1px solid rgba(255,255,255,.05);border-radius:20px;padding:32px;transition:transform .3s,border-color .3s,box-shadow .3s}
-.card:hover{transform:translateY(-2px);border-color:rgba(99,102,241,.15);box-shadow:var(--glow)}
-.card h3{font-size:1.1rem;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:10px}
-.card-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1rem;background:rgba(99,102,241,.1);color:var(--accent)}
-
-/* Charts */
-.chart-container{position:relative;height:360px;margin-top:16px}
-.chart-container-lg{height:420px}
-
-/* Big Numbers */
-.big-number{font-size:3.5rem;font-weight:800;font-family:'JetBrains Mono',monospace;line-height:1}
-.big-number-label{font-size:.875rem;color:var(--text-muted);margin-top:8px}
-
-/* Comparison Bars */
-.compare-row{display:flex;align-items:center;gap:16px;margin-bottom:16px}
-.compare-label{width:140px;font-size:.9rem;font-weight:500;flex-shrink:0}
-.compare-bar{flex:1;height:36px;background:var(--surface-2);border-radius:8px;overflow:hidden;position:relative}
-.compare-fill{height:100%;border-radius:8px;display:flex;align-items:center;justify-content:flex-end;padding-right:12px;font-size:.8rem;font-weight:600;font-family:'JetBrains Mono',monospace;transition:width 1.5s ease}
-.compare-fill-ppu{background:linear-gradient(90deg,var(--danger),#f97316)}
-.compare-fill-sub{background:var(--gradient-1)}
-.compare-value{white-space:nowrap}
-
-/* Savings Card */
-.savings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;margin-top:32px}
-.savings-card{padding:28px;border-radius:16px;background:linear-gradient(135deg,rgba(34,197,94,.08),rgba(6,182,212,.08));border:1px solid rgba(34,197,94,.15);text-align:center}
-.savings-card h4{font-size:2rem;font-weight:800;color:var(--success);font-family:'JetBrains Mono',monospace}
-.savings-card p{font-size:.85rem;color:var(--text-muted);margin-top:8px}
-
-/* Timeline */
-.timeline{position:relative;padding-left:32px}
-.timeline::before{content:'';position:absolute;left:8px;top:0;bottom:0;width:2px;background:linear-gradient(to bottom,var(--accent),var(--accent-3))}
-.timeline-item{position:relative;margin-bottom:32px;padding-left:24px}
-.timeline-item::before{content:'';position:absolute;left:-28px;top:4px;width:16px;height:16px;border-radius:50%;background:var(--surface);border:3px solid var(--accent);box-shadow:0 0 0 4px rgba(99,102,241,.1)}
-.timeline-date{font-size:.8rem;color:var(--accent);font-weight:600;font-family:'JetBrains Mono',monospace}
-.timeline-title{font-weight:600;margin:4px 0 6px}
-.timeline-desc{font-size:.9rem;color:var(--text-muted)}
-
-/* Table */
-.data-table{width:100%;border-collapse:collapse;margin-top:16px}
-.data-table th{text-align:left;padding:12px 16px;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);font-weight:600;border-bottom:1px solid rgba(255,255,255,.08)}
-.data-table td{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.04);font-size:.9rem}
-.data-table tr:hover td{background:rgba(99,102,241,.04)}
-.data-table td:nth-child(2),.data-table td:nth-child(3),.data-table td:nth-child(4){font-family:'JetBrains Mono',monospace;font-size:.85rem}
-.data-table td:nth-child(2){color:var(--accent);font-weight:600}
-
-/* Methodology */
-.methodology{padding:24px;border-radius:16px;background:var(--surface-2);border:1px solid rgba(255,255,255,.05);margin-top:32px}
-.methodology h4{margin-bottom:12px;color:var(--accent)}
-.methodology ul{list-style:none;padding:0}
-.methodology li{padding:6px 0;padding-left:24px;position:relative;color:var(--text-muted);font-size:.9rem}
-.methodology li::before{content:'→';position:absolute;left:0;color:var(--accent)}
-
-/* Video Section */
-.video-container{position:relative;border-radius:20px;overflow:hidden;background:var(--surface-2);border:1px solid rgba(255,255,255,.08);aspect-ratio:4/3;max-width:1024px;margin:0 auto;display:flex;align-items:center;justify-content:center}
-.video-container video{width:100%;height:100%;object-fit:cover}
-.video-placeholder{text-align:center;padding:60px}
-.video-placeholder-icon{font-size:4rem;margin-bottom:16px;opacity:.5}
-.live-timelapse{position:relative;margin-top:32px;padding:24px;border-radius:20px;background:var(--surface-2);border:1px solid rgba(255,255,255,.08)}
-.live-timelapse h3{font-size:1.25rem;margin-bottom:8px}
-.live-timelapse p{color:var(--text-muted);margin-bottom:16px}
-.live-timelapse-load{font:inherit;font-weight:600;color:#fff;background:var(--gradient-1);border:0;border-radius:10px;padding:12px 22px;cursor:pointer}
-.live-timelapse-load:disabled{opacity:.7;cursor:progress}
-.live-timelapse-load:focus-visible{outline:2px solid var(--accent-3);outline-offset:3px}
-.live-timelapse-stage{width:min(100%,calc((100vh - 160px) * 4 / 3));aspect-ratio:4/3;min-height:0;margin:0 auto;border-radius:12px;overflow:hidden}
-.live-timelapse p.live-timelapse-help{margin:8px 0 0;text-align:center;font-size:.85rem;color:var(--text-muted)}
-.live-timelapse-tooltip{position:absolute;z-index:5;max-width:min(80%,520px);padding:6px 10px;border-radius:6px;background:var(--surface);border:1px solid rgba(255,255,255,.12);font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--text);pointer-events:none;word-break:break-all}
-@media(max-width:768px){.live-timelapse{padding:16px}.live-timelapse-stage{width:100%;aspect-ratio:auto;min-height:520px;height:520px}}
-
-/* Shoutout */
-.shoutout{text-align:center;padding:80px 40px;border-radius:24px;background:linear-gradient(135deg,rgba(99,102,241,.08),rgba(139,92,246,.08),rgba(6,182,212,.08));border:1px solid rgba(99,102,241,.15);margin-top:48px}
-.shoutout h3{font-size:1.5rem;margin-bottom:16px}
-.shoutout p{color:var(--text-muted);max-width:600px;margin:0 auto}
-
-/* Footer */
-.footer{text-align:center;padding:48px 0;color:var(--text-muted);font-size:.85rem;border-top:1px solid rgba(255,255,255,.05);margin-top:48px}
-
-/* Animations */
-@keyframes fadeInUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
-.animate-in{opacity:0;transform:translateY(24px);transition:opacity .6s ease,transform .6s ease}
-.animate-in.visible{opacity:1;transform:translateY(0)}
-
-/* Scrollbar */
-::-webkit-scrollbar{width:8px}
-::-webkit-scrollbar-track{background:var(--bg)}
-::-webkit-scrollbar-thumb{background:var(--surface-2);border-radius:4px}
-::-webkit-scrollbar-thumb:hover{background:var(--accent)}
-
-/* Responsive */
-@media(max-width:768px){.section{padding:60px 0}.hero-stats{grid-template-columns:repeat(2,1fr)}.compare-label{width:100px;font-size:.8rem}.big-number{font-size:2.5rem}.card-grid{grid-template-columns:1fr}}
+:root {
+  color-scheme: dark;
+  --bg: #0a0a0f;
+  --surface: #12121a;
+  --line: #292936;
+  --text: #ededf6;
+  --muted: #adaebb;
+  --accent: #abaaff;
+  --cyan: #67e8f9;
+  --mono: 'JetBrains Mono', monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0; font: 1rem/1.55 Inter, sans-serif; color: var(--text); background: var(--bg) }
+main, footer { width: min(1080px, 91%); margin: auto }
+a { color: var(--accent); text-underline-offset: 4px }
+a:hover, summary:hover { color: var(--cyan) }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px }
+header { padding: clamp(32px, 6vw, 72px) 0 0 }
+h1, h2, h3, p, dl, dd { margin: 0 }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -.025em }
+h1 { font-size: clamp(2rem, 5vw, 3.75rem); font-weight: 800; text-wrap: balance }
+h1 span { color: var(--accent) }
+header p span::before { content: ' · ' }
+h2 { font-size: clamp(1.4rem, 3vw, 1.85rem) }
+h3 { font-size: 1.1rem; font-weight: 600 }
+p { color: var(--muted); margin-top: 10px; max-width: 74ch }
+dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px 32px; margin-top: 30px }
+dt, th { color: var(--muted); font-weight: 500; font-size: .9rem }
+dd { font: 600 clamp(1.35rem, 3.1vw, 2.15rem)/1.5 var(--mono); letter-spacing: -.03em }
+dl div:first-child dd { color: var(--cyan) }
+section { padding-top: 34px; margin-top: 34px; border-top: 1px solid var(--line) }
+.chart { position: relative; height: 292px; margin-top: 18px }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; margin-top: 32px }
+.pair .chart { height: 228px }
+table { border-collapse: collapse; width: 100%; margin-top: 16px; text-align: right; font-variant-numeric: tabular-nums }
+td, th { padding: 10px 0 10px 14px; border-bottom: 1px solid var(--line) }
+td:first-child, th:first-child { text-align: left; padding-left: 0; overflow-wrap: anywhere }
+td:last-child { color: var(--cyan) }
+td small { display: block; color: var(--muted) }
+tr:hover td { background: var(--surface) }
+details { margin-top: 20px }
+summary { color: var(--accent); cursor: pointer; width: fit-content; padding: 6px 0; font-weight: 500 }
+code { overflow-wrap: anywhere }
+#live-timelapse { position: relative; margin-top: 20px }
+#live-timelapse-stage { width: min(100%, max(600px, (100vh - 140px) * 4 / 3)); aspect-ratio: 4/3; margin: auto; overflow: hidden; border-radius: 12px }
+#live-timelapse-stage:empty { display: grid; place-items: center; background: var(--surface); color: var(--muted) }
+#live-timelapse-stage:empty::before { content: 'Loading history…' }
+#live-timelapse-stage[hidden] { display: none }
+#live-timelapse-load { font: inherit; color: var(--text); padding: 12px 18px; border: 1px solid var(--accent); background: var(--surface); border-radius: 8px; cursor: pointer }
+#live-timelapse-help { text-align: center; max-width: none; font-size: .875rem }
+#live-timelapse-tooltip { position: absolute; z-index: 5; max-width: min(85%, 520px); padding: 6px 10px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); font: .8rem var(--mono); pointer-events: none; overflow-wrap: anywhere }
+footer { margin-top: 42px; border-top: 1px solid var(--line); padding: 22px 0 32px; display: flex; justify-content: space-between }
+@media (max-width: 740px) {
+  dl, .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+  header p span { display: block }
+  header p span::before { content: none }
+  dt { font-size: .8rem }
+  dd { font-size: clamp(1rem, 5vw, 1.4rem) }
+  .pair { grid-template-columns: minmax(0, 1fr); gap: 30px }
+  .chart { height: 235px }
+  td, th { font-size: .8rem; padding-left: 6px }
+  td small { font-size: .75rem }
+  #live-timelapse-stage { width: 100%; height: 520px; aspect-ratio: auto }
+}
 </style>
 </head>
 <body>
-
-<!-- Hero -->
-<section class="hero">
-<div class="hero-grid"></div>
-<div class="container">
-<div class="hero-content">
-<div class="hero-badge">Post-Rebrand Reconstruction &mdash; Generated from events.jsonl</div>
-<h1>$178,591<br>Tracked Token Spend</h1>
-<p>Rebuilt from the canonical Overdeck cost log after the rebrand. This report covers 2026-02-19 through 2026-12-18; older pre-rebrand history is archived, not imported.</p>
-<div class="hero-stats">
-<div class="hero-stat"><div class="hero-stat-value" data-count="178591">$0</div><div class="hero-stat-label">AI Token Cost</div></div>
-<div class="hero-stat"><div class="hero-stat-value" data-count="1940706">0</div><div class="hero-stat-label">API Calls Tracked</div></div>
-<div class="hero-stat"><div class="hero-stat-value" data-count="454767044833">0</div><div class="hero-stat-label">Total Tokens</div></div>
-<div class="hero-stat"><div class="hero-stat-value" data-count="22278">0</div><div class="hero-stat-label">Git Commits</div></div>
-</div>
-</div>
-</div>
+<main>
+<header>
+  <h1><span>Overdeck</span> token spend report</h1>
+  <p>Feb 19 to Dec 31, 2026 UTC <span>Estimated cost at pay-per-use rates</span></p>
+  <dl>
+    <div><dt>Token cost</dt><dd>$236,059</dd></div>
+    <div><dt>API calls</dt><dd>2,117,609</dd></div>
+    <div><dt>Total tokens</dt><dd>510.3B</dd></div>
+    <div><dt>Cache read share</dt><dd>96.6%</dd></div>
+  </dl>
+</header>
+<section>
+  <h2>Monthly spend</h2>
+  <div class="chart"><canvas id="monthlyChart" role="img" aria-label="Monthly token cost in US dollars"></canvas></div>
+  <p>December had the highest cost at $52,131, or 22% of the total.</p>
 </section>
-
-<section class="section" style="padding-top:0">
-<div class="container">
-<div class="coverage-banner animate-in">
-<h3>Coverage boundary</h3>
-<p>This is not the old continuous $54k pre-rebrand report. It is a reconstruction from <code>~/.overdeck/costs/events.jsonl</code>, sorted by timestamp after backfill, with repeated rows removed (see Methodology). Claude Code costs from about 2026-08-06 to 2026-12-05 never reached the cost log when they happened: the stale cost-hook bundle had no price for Opus 5 or Opus 5.5, and its SQLite writes failed after 2026-09-19 (fixed in PAN-5879). Until PAN-6221 (2026-12-06) the live cost path also never logged Claude Code subagent requests. Both were reconstructed from stored transcripts with <code>pan cost backfill</code> on 2026-12-06, and a second backfill on 2026-12-18 added 2,411 more rows (2,383 Claude Code, 28 Pi); a scan afterwards found 980,823 of the 980,965 transcript requests since 2026-08-01 in the log, and the other 142 were made on 2026-12-18 after the log was read. Subagent transcripts are kept only from 2026-08-01, so earlier subagent costs are not in this report, and 30,923 transcript lines with no request id (about $2.2k at list price, nearly all from August and September 2026) could not be matched. The first backfill added Pi sessions and global Codex sessions that the log had never recorded.</p>
-<div class="coverage-grid">
-<div class="coverage-pill"><strong>Claude Code</strong><span>from 2026-05-25 &middot; 16,687 sessions in the log</span></div>
-<div class="coverage-pill"><strong>Pi / ohmypi</strong><span>from 2026-04-11 &middot; 1,377 sessions in the log</span></div>
-<div class="coverage-pill"><strong>Codex</strong><span>from 2026-02-19 &middot; 7,875 sessions in the log</span></div>
-</div>
-</div>
-</div>
+<section>
+  <h2>Cost by model</h2>
+  <div class="chart"><canvas id="modelChart" role="img" aria-label="Ten most expensive models by total cost"></canvas></div>
+  <details>
+    <summary>Calls, tokens and cost by model</summary>
+    <table>
+      <thead><tr><th>Model</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr></thead>
+      <tbody id="modelsTable"></tbody>
+    </table>
+  </details>
+  <div class="pair">
+    <div>
+      <h3>By provider</h3>
+      <div class="chart"><canvas id="providerChart" role="img" aria-label="Cost by provider"></canvas></div>
+    </div>
+    <div>
+      <h3>By session type</h3>
+      <div class="chart"><canvas id="pipelineChart" role="img" aria-label="Cost by session type"></canvas></div>
+    </div>
+  </div>
 </section>
-
-<!-- Executive Summary -->
-<section class="section section-alt">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Executive Summary</h2>
-<p>After the Overdeck rebrand, the canonical cost log contains <strong>1,940,706 cost events</strong>, <strong>454.8B tokens</strong>, and <strong>$178,591</strong> in tracked token spend. The numbers below come from <code>~/.overdeck/costs/events.jsonl</code> only.</p>
-</div>
-<div class="card-grid">
-<div class="card animate-in">
-<h3><span class="card-icon">$</span> Reconstructed Token Spend</h3>
-<div class="big-number" style="color:var(--success)">$178,591</div>
-<div class="big-number-label">Pay-per-use equivalent for the repaired post-rebrand cost log. This is intentionally separate from the archived pre-rebrand report.</div>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(239,68,68,.1);color:var(--danger)">#</span> Events Recovered</h3>
-<div class="big-number" style="color:var(--danger)">1,940,706</div>
-<div class="big-number-label">Deduped cost events in events.jsonl after sweeping Claude Code, Pi/ohmypi, Codex, and current Overdeck agent stores.</div>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(34,197,94,.1);color:var(--success)">C</span> Cache Read Tokens</h3>
-<div class="big-number" style="color:var(--success)">441.4B</div>
-<div class="big-number-label">Prompt-cache reads dominate the reconstructed token volume. Cache savings are directional because provider pricing changes over time.</div>
-</div>
-</div>
-</div>
+<section>
+  <h2>Top issues and other activity</h2>
+  <table>
+    <thead><tr><th>Activity</th><th>Calls</th><th>Cost per call</th><th>Cost</th></tr></thead>
+    <tbody id="issuesTable"></tbody>
+  </table>
+  <details>
+    <summary>How we calculated the totals</summary>
+    <p>We priced recorded usage at API rates. Subscription payments can differ. Calls without a listed rate add tokens and no cost. Cache reads accounted for 493.0B of 510.3B tokens. We count each cached token once.</p>
+    <p>In 2026, the cost log (<code>~/.overdeck/costs/events.jsonl</code>) starts on February 19 for Codex, April 11 for Pi and May 25 for Claude Code. Early months have partial coverage.</p>
+    <p>We counted each request ID once. For calls without IDs, we excluded matching usage from the same agent, issue and model within 60 seconds. Corrections update earlier usage without adding calls.</p>
+    <p>The February 2025 to June 2026 archive (734,117 calls, about $54,000) was deliberately not imported. <a href="coverage.json">View the coverage data</a>.</p>
+  </details>
 </section>
-
-<!-- Methodology -->
-<section class="section">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Methodology</h2>
-<p>How we calculated these numbers</p>
-</div>
-<div class="methodology animate-in">
-<h4>Data Sources</h4>
-<ul>
-<li><strong>~/.overdeck/costs/events.jsonl</strong> &mdash; the single source for this report; 2,357,606 lines, 1,940,706 API calls after counting each provider request once and leaving out the rows below</li>
-<li><strong>Claude Code transcript sweep</strong> &mdash; coverage from 2026-05-25 through 2026-12-18</li>
-<li><strong>Pi / ohmypi sessions</strong> &mdash; coverage from 2026-04-11 through 2026-12-18</li>
-<li><strong>Codex sessions</strong> &mdash; coverage from 2026-02-19 through 2026-12-18</li>
-</ul>
-<h4 style="margin-top:20px">Archival Boundary</h4>
-<ul>
-<li>The pre-rebrand era &mdash; Feb 2025 - Jun 2026, 734,117 calls, about $54k &mdash; was deliberately not imported. That old report remains archived in git history.</li>
-<li>Backfill appends out of chronological order, so the report script sorts every event by <code>ts</code> before aggregating.</li>
-<li>183,539 byte-identical duplicate rows (the same request id written twice, $12,472) are counted once.</li>
-<li>202,413 rows without a request id repeat an earlier kept row's agent, issue, model and token counts within 60 seconds ($28,525) and are dropped, the same rule <code>deduplicateEvents()</code> applies. This is an estimate: 99.95% of these rows are within 1 second of the kept row, so nearly all are the same call written twice, but a distinct call with identical counts would be dropped too.</li>
-<li>30,948 Codex conversation rows with no model name carry cumulative session counters, not per-call usage. They cost &#36;0 and are left out of every call count and token total.</li>
-<li>Claude Code costs from about 2026-08-06 to 2026-12-05 never reached the cost log when they happened: the stale cost-hook bundle had no price for Opus 5 or Opus 5.5, and its SQLite writes failed after 2026-09-19 (fixed in PAN-5879). Until PAN-6221 (2026-12-06) the live cost path also never logged Claude Code subagent requests. Both were reconstructed from stored transcripts with <code>pan cost backfill</code> on 2026-12-06, and a second backfill on 2026-12-18 added 2,411 more rows (2,383 Claude Code, 28 Pi); a scan afterwards found 980,823 of the 980,965 transcript requests since 2026-08-01 in the log, and the other 142 were made on 2026-12-18 after the log was read. Subagent transcripts are kept only from 2026-08-01, so earlier subagent costs are not in this report, and 30,923 transcript lines with no request id (about $2.2k at list price, nearly all from August and September 2026) could not be matched. The first backfill added Pi sessions and global Codex sessions that the log had never recorded.</li>
-<li>UNKNOWN collects calls with no recorded issue, mostly conversation rows written before the CONVERSATIONS, FLYWHEEL and UNATTRIBUTED buckets existed; the report keeps these buckets visible rather than guessing.</li>
-</ul>
-</div>
-</div>
+<section>
+  <h2>Repository growth</h2>
+  <p>From January 17 to December 30, 2026, the repository grew from 12 to 23,687 files across 23,651 commits.</p>
+  <div class="pair">
+    <div>
+      <h3>Files over time</h3>
+      <div class="chart"><canvas id="filesChart" role="img" aria-label="Files in each daily snapshot"></canvas></div>
+    </div>
+    <div>
+      <h3>Commits by month</h3>
+      <div class="chart"><canvas id="commitsChart" role="img" aria-label="Monthly commit counts"></canvas></div>
+    </div>
+  </div>
 </section>
-
-<!-- Cost Breakdown -->
-<section class="section section-alt">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Cost Breakdown by <span class="gradient-text">Model</span></h2>
-<p>Where the reconstructed token spend went &mdash; top models by cost</p>
-</div>
-<div class="card animate-in">
-<div class="chart-container-lg">
-<canvas id="modelChart"></canvas>
-</div>
-</div>
-<div class="card-grid" style="margin-top:24px">
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(99,102,241,.1);color:#818cf8">1</span> claude-opus-5-5</h3>
-<p style="font-size:2rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--text)">$46,773</p>
-<p style="color:var(--text-muted);font-size:.9rem">529,173 calls &middot; 146.42B tokens &middot; Reconstructed from the post-rebrand events log</p>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(139,92,246,.1);color:#a78bfa">2</span> gpt-5.6-sol</h3>
-<p style="font-size:2rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--text)">$33,684</p>
-<p style="color:var(--text-muted);font-size:.9rem">365,900 calls &middot; 50.33B tokens &middot; Reconstructed from the post-rebrand events log</p>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(6,182,212,.1);color:#67e8f9">3</span> claude-fable-5</h3>
-<p style="font-size:2rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--text)">$27,730</p>
-<p style="color:var(--text-muted);font-size:.9rem">64,484 calls &middot; 21.03B tokens &middot; Reconstructed from the post-rebrand events log</p>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(34,197,94,.1);color:#4ade80">4</span> claude-sonnet-5</h3>
-<p style="font-size:2rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--text)">$17,209</p>
-<p style="color:var(--text-muted);font-size:.9rem">258,181 calls &middot; 72.39B tokens &middot; Reconstructed from the post-rebrand events log</p>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(245,158,11,.1);color:#fbbf24">5</span> claude-opus-5</h3>
-<p style="font-size:2rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--text)">$13,806</p>
-<p style="color:var(--text-muted);font-size:.9rem">108,584 calls &middot; 21.29B tokens &middot; Reconstructed from the post-rebrand events log</p>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(239,68,68,.1);color:#f87171">6</span> claude-opus-4-8</h3>
-<p style="font-size:2rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--text)">$10,302</p>
-<p style="color:var(--text-muted);font-size:.9rem">42,399 calls &middot; 14.34B tokens &middot; Reconstructed from the post-rebrand events log</p>
-</div>
-</div>
-</div>
+<section>
+  <h2>Codebase explorer</h2>
+  <p>Drag the timeline to jump to a date. Select a folder to focus on it.</p>
+  <div id="live-timelapse">
+    <button type="button" id="live-timelapse-load" hidden>Could not load the explorer. Try again.</button>
+    <div id="live-timelapse-stage"></div>
+    <p id="live-timelapse-help" hidden>Ctrl or ⌘ + scroll to zoom. Click the timelapse to zoom with the wheel alone.</p>
+    <div id="live-timelapse-tooltip" role="status" hidden></div>
+  </div>
 </section>
-
-<!-- Provider & Pipeline -->
-<section class="section">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Provider & <span class="gradient-text">Pipeline</span> Breakdown</h2>
-<p>By provider and by what phase of development</p>
-</div>
-<div class="card-grid">
-<div class="card animate-in">
-<h3><span class="card-icon">P</span> By Provider</h3>
-<div class="chart-container">
-<canvas id="providerChart"></canvas>
-</div>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon">T</span> By Pipeline Stage</h3>
-<div class="chart-container">
-<canvas id="pipelineChart"></canvas>
-</div>
-</div>
-</div>
-<div class="card animate-in" style="margin-top:24px">
-<h3><span class="card-icon">M</span> Monthly Spend Trajectory</h3>
-<div class="chart-container-lg">
-<canvas id="monthlyChart"></canvas>
-</div>
-<div style="margin-top:16px;padding:12px 16px;border-radius:8px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);display:flex;align-items:center;gap:12px">
-<span style="font-size:1.2rem">&#x26A0;</span>
-<p style="color:var(--text-muted);font-size:.85rem;margin:0"><strong>Coverage note:</strong> Claude Code rows start on 2026-05-25, Pi/ohmypi rows on 2026-04-11 and Codex rows on 2026-02-19; earlier months hold only the recovered tail of those harnesses. Claude Code costs from about 2026-08-06 to 2026-12-05 never reached the cost log when they happened: the stale cost-hook bundle had no price for Opus 5 or Opus 5.5, and its SQLite writes failed after 2026-09-19 (fixed in PAN-5879). Until PAN-6221 (2026-12-06) the live cost path also never logged Claude Code subagent requests. Both were reconstructed from stored transcripts with <code>pan cost backfill</code> on 2026-12-06, and a second backfill on 2026-12-18 added 2,411 more rows (2,383 Claude Code, 28 Pi); a scan afterwards found 980,823 of the 980,965 transcript requests since 2026-08-01 in the log, and the other 142 were made on 2026-12-18 after the log was read. Subagent transcripts are kept only from 2026-08-01, so earlier subagent costs are not in this report, and 30,923 transcript lines with no request id (about $2.2k at list price, nearly all from August and September 2026) could not be matched. The first backfill added Pi sessions and global Codex sessions that the log had never recorded. See the coverage banner for per-harness boundaries.</p>
-</div>
-</div>
-</div>
-</section>
-
-<!-- Subscription vs PPU -->
-<section class="section section-alt">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Archive vs <span class="gradient-text">Reconstruction</span></h2>
-<p>Why this report no longer claims continuity with the pre-rebrand number</p>
-</div>
-<div class="card animate-in">
-<p style="color:var(--text-muted);margin-bottom:32px;font-size:.95rem">The current report is intentionally cache-derivable from transcript stores and the canonical Overdeck events log. The older panopticon database was not imported, even though it contained a larger historical total.</p>
-<div class="chart-container-lg">
-<canvas id="subscriptionChart"></canvas>
-</div>
-<div style="margin-top:32px;padding:24px;border-radius:16px;background:rgba(245,158,11,.05);border:1px solid rgba(245,158,11,.18)">
-<p style="font-size:1.1rem;font-weight:600;color:var(--warning)">Deliberately not imported: Feb 2025 - Jun 2026, 734,117 calls, about $54k</p>
-<p style="color:var(--text-muted);font-size:.9rem;margin-top:8px">That archive remains in git history. This page reports only the post-rebrand reconstructed store, currently $178,591 across 1,940,706 events.</p>
-</div>
-</div>
-</div>
-</section>
-
-<!-- Cache Savings -->
-<section class="section">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Cache <span class="gradient-text">Savings</span></h2>
-<p>Automatic prompt caching: the unsung hero of cost efficiency</p>
-</div>
-<div class="card animate-in">
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:32px;margin-bottom:32px">
-<div style="text-align:center">
-<div style="font-size:3.5rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--accent)">441.4B</div>
-<div style="color:var(--text-muted);font-size:.9rem;margin-top:8px">Cache Read Tokens<br><span style="font-size:.8rem">Served from cache at ~90% discount</span></div>
-</div>
-<div style="text-align:center">
-<div style="font-size:3.5rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--accent-3)">4.7B</div>
-<div style="color:var(--text-muted);font-size:.9rem;margin-top:8px">Cache Write Tokens<br><span style="font-size:.8rem">Pre-loaded for future reuse</span></div>
-</div>
-<div style="text-align:center">
-<div style="font-size:3.5rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--success)">$1.44M+</div>
-<div style="color:var(--text-muted);font-size:.9rem;margin-top:8px">Estimated Savings<br><span style="font-size:.8rem">vs billing cache reads as input</span></div>
-</div>
-</div>
-<p style="color:var(--text-muted);font-size:.9rem;text-align:center">Cache read tokens cost ~10% of input token pricing. Without caching, those 441.4B tokens would have added roughly $1,442,000 to the bill, at each model's list input price. This happens automatically across Anthropic, OpenAI, and other providers that support prompt caching.</p>
-</div>
-<div class="savings-grid">
-<div class="savings-card">
-<h4>7.8B</h4>
-<p>Input tokens billed at full rate</p>
-</div>
-<div class="savings-card">
-<h4>868M</h4>
-<p>Output tokens generated fresh</p>
-</div>
-<div class="savings-card">
-<h4>97%</h4>
-<p>Of all tokens were cache reads</p>
-</div>
-<div class="savings-card">
-<h4>10x</h4>
-<p>Cheaper to read cache vs input</p>
-</div>
-</div>
-</div>
-</section>
-
-<!-- Cost Reduction Features -->
-<section class="section section-alt">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Cost Reduction <span class="gradient-text">Features</span></h2>
-<p>RTK, Caveman, and TLDR — how well are they working?</p>
-</div>
-<div class="grid-2" style="margin-bottom:24px">
-<div class="card animate-in">
-<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
-<div style="width:40px;height:40px;border-radius:10px;background:rgba(99,102,241,.15);display:flex;align-items:center;justify-content:center;font-size:1.2rem">&#9874;</div>
-<h3 style="margin:0">RTK — Bash Output Compression</h3>
-</div>
-<p style="color:var(--text-muted);font-size:.9rem">PreToolUse hook that rewrites Bash commands to compress or filter expensive output (e.g., <code>git log</code> → <code>git log --oneline -20</code>) before it reaches the model.</p>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
-<div style="text-align:center;padding:12px;border-radius:10px;background:rgba(30,41,59,.5)">
-<div style="font-size:1.5rem;font-weight:700;color:var(--text-muted)">?</div>
-<div style="font-size:.75rem;color:var(--text-muted);margin-top:4px">Commands Rewritten</div>
-</div>
-<div style="text-align:center;padding:12px;border-radius:10px;background:rgba(30,41,59,.5)">
-<div style="font-size:1.5rem;font-weight:700;color:var(--text-muted)">?</div>
-<div style="font-size:.75rem;color:var(--text-muted);margin-top:4px">Tokens Saved</div>
-</div>
-</div>
-<div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2)">
-<p style="color:var(--text-muted);font-size:.8rem;margin:0"><strong>Tracking gap:</strong> RTK rewrites commands at the hook layer before cost events are generated. No telemetry captures pre-RTK vs post-RTK token counts. Impact is unmeasured.</p>
-</div>
-</div>
-<div class="card animate-in">
-<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
-<div style="width:40px;height:40px;border-radius:10px;background:rgba(34,197,94,.15);display:flex;align-items:center;justify-content:center;font-size:1.2rem">&#128172;</div>
-<h3 style="margin:0">Caveman — Prompt Compression</h3>
-</div>
-<p style="color:var(--text-muted);font-size:.9rem">Injects terse-response rules into Claude Code sessions. Reduces output verbosity by enforcing fragments, dropping articles, and eliminating hedging.</p>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
-<div style="text-align:center;padding:12px;border-radius:10px;background:rgba(30,41,59,.5)">
-<div style="font-size:1.5rem;font-weight:700;color:var(--success)">5,758</div>
-<div style="font-size:.75rem;color:var(--text-muted);margin-top:4px">Sessions with Caveman</div>
-</div>
-<div style="text-align:center;padding:12px;border-radius:10px;background:rgba(30,41,59,.5)">
-<div style="font-size:1.5rem;font-weight:700;color:var(--success)">1.4%</div>
-<div style="font-size:.75rem;color:var(--text-muted);margin-top:4px">Of Total Events</div>
-</div>
-</div>
-<div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2)">
-<p style="color:var(--text-muted);font-size:.8rem;margin:0"><strong>Active but unmeasured:</strong> Caveman is tracked (variant field present) but token savings are not captured. We know it's enabled but cannot quantify savings without pre/post comparison.</p>
-</div>
-</div>
-</div>
-<div class="grid-2" style="margin-bottom:24px">
-<div class="card animate-in">
-<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
-<div style="width:40px;height:40px;border-radius:10px;background:rgba(245,158,11,.15);display:flex;align-items:center;justify-content:center;font-size:1.2rem">&#128220;</div>
-<h3 style="margin:0">TLDR — Structured Code Summaries</h3>
-</div>
-<p style="color:var(--text-muted);font-size:.9rem">Replaces full file reads with 500–1,200 token structured summaries. Intended to slash context size when agents read large source files.</p>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
-<div style="text-align:center;padding:12px;border-radius:10px;background:rgba(30,41,59,.5)">
-<div style="font-size:1.5rem;font-weight:700;color:var(--danger)">341</div>
-<div style="font-size:.75rem;color:var(--text-muted);margin-top:4px">Interceptions</div>
-</div>
-<div style="text-align:center;padding:12px;border-radius:10px;background:rgba(30,41,59,.5)">
-<div style="font-size:1.5rem;font-weight:700;color:var(--danger)">4,340</div>
-<div style="font-size:.75rem;color:var(--text-muted);margin-top:4px">Bypasses</div>
-</div>
-</div>
-<div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2)">
-<p style="color:var(--text-muted);font-size:.8rem;margin:0"><strong>Not working:</strong> 93% bypass rate (4,340 bypasses vs 341 interceptions) across all workspaces. TLDR is almost never triggering. Either file-size thresholds are too high, the daemon is not running, or the read-enforcer is missing hooks. Cost impact: effectively zero.</p>
-</div>
-</div>
-</div>
-<div class="card animate-in" style="margin-top:24px">
-<h3><span class="card-icon">!</span> Summary &amp; Recommendations</h3>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px;margin-top:16px">
-<div style="padding:16px;border-radius:12px;background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.15)">
-<div style="font-weight:600;color:var(--danger);margin-bottom:6px">TLDR Needs Fixing</div>
-<p style="color:var(--text-muted);font-size:.85rem;margin:0">93% bypass rate means TLDR is effectively dead. Investigate daemon health, hook wiring, and file-size thresholds. This is the highest-potential fix.</p>
-</div>
-<div style="padding:16px;border-radius:12px;background:rgba(245,158,11,.05);border:1px solid rgba(245,158,11,.15)">
-<div style="font-weight:600;color:var(--warning);margin-bottom:6px">Add Telemetry</div>
-<p style="color:var(--text-muted);font-size:.85rem;margin:0">RTK and Caveman both lack pre/post token counts. Add a <code>tokensSaved</code> field to cost events or emit separate metrics events for each feature.</p>
-</div>
-<div style="padding:16px;border-radius:12px;background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.15)">
-<div style="font-weight:600;color:var(--success);margin-bottom:6px">Cache Is Carrying Us</div>
-<p style="color:var(--text-muted);font-size:.85rem;margin:0">Cache reads (441.4B tokens) are doing most of the heavy lifting in the reconstructed store. Keep preserving prompt-cache behavior while improving attribution.</p>
-</div>
-</div>
-</div>
-</div>
-</section>
-
-<!-- Top Issues -->
-<section class="section section-alt">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Top Issues by <span class="gradient-text">Spend</span></h2>
-<p>Which features and bugs consumed the most tokens</p>
-</div>
-<div class="card animate-in">
-<table class="data-table">
-<thead>
-<tr><th>Issue</th><th>Description</th><th>Cost</th><th>Calls</th><th>Avg $/Call</th></tr>
-</thead>
-<tbody id="issuesTable">
-</tbody>
-</table>
-</div>
-</div>
-</section>
-
-<!-- GitHub Actions CI -->
-<section class="section section-alt">
-<div class="container">
-<div class="section-header animate-in">
-<h2>GitHub Actions <span class="gradient-text">CI Cost</span></h2>
-<p>What continuous integration would have cost at standard pay-per-use rates</p>
-</div>
-<div class="card-grid">
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(34,197,94,.1);color:var(--success)">$0</span> Actually Paid</h3>
-<div class="big-number" style="color:var(--success)">$0</div>
-<div class="big-number-label">Public repo = unlimited free GitHub Actions minutes. Zero CI cost for the entire 17-month project.</div>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon" style="background:rgba(239,68,68,.1);color:var(--danger)">$</span> Standard Rate Equivalent</h3>
-<div class="big-number" style="color:var(--danger)">$1,694</div>
-<div class="big-number-label">At $0.008/min for Linux runners. 5,430 total runs &times; ~39 avg job-minutes each. Calibrated from live billing data.</div>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon">&#9889;</span> Total Runs</h3>
-<div class="big-number">5,430</div>
-<div class="big-number-label">Workflow runs since project start. Peaked at 57+ runs/day during heavy development sprints.</div>
-</div>
-</div>
-<div class="card animate-in" style="margin-top:24px">
-<h3><span class="card-icon">W</span> Workflow Breakdown</h3>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:24px;margin-top:16px">
-<div style="text-align:center;padding:20px;border-radius:12px;background:rgba(99,102,241,.05);border:1px solid rgba(99,102,241,.1)">
-<div style="font-size:1.5rem;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--accent)">CI</div>
-<div style="font-size:1.3rem;font-weight:600;margin-top:8px">~3,149 runs</div>
-<div style="color:var(--text-muted);font-size:.8rem;margin-top:4px">Build + Lint + Test + Clean Install<br><span style="color:var(--danger)">~$982 hypothetical</span></div>
-</div>
-<div style="text-align:center;padding:20px;border-radius:12px;background:rgba(6,182,212,.05);border:1px solid rgba(6,182,212,.1)">
-<div style="font-size:1.5rem;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--accent-3)">No-Plan</div>
-<div style="font-size:1.3rem;font-weight:600;margin-top:8px">~1,249 runs</div>
-<div style="color:var(--text-muted);font-size:.8rem;margin-top:4px">Branch protection check<br><span style="color:var(--danger)">~$389 hypothetical</span></div>
-</div>
-<div style="text-align:center;padding:20px;border-radius:12px;background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.1)">
-<div style="font-size:1.5rem;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--success)">Pages</div>
-<div style="font-size:1.3rem;font-weight:600;margin-top:8px">~1,032 runs</div>
-<div style="color:var(--text-muted);font-size:.8rem;margin-top:4px">Deploy this report site<br><span style="color:var(--danger)">~$323 hypothetical</span></div>
-</div>
-</div>
-<div style="margin-top:24px;padding:24px;border-radius:16px;background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.15)">
-<div style="font-size:1.1rem;font-weight:600;color:var(--success);margin-bottom:12px">Reconstructed Infrastructure Cost — AI Tokens + CI = $180,285</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px">
-<div style="padding:16px;border-radius:10px;background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.1)">
-<div style="font-size:1.8rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--danger)">$178,591</div>
-<div style="color:var(--text-muted);font-size:.8rem;margin-top:4px">AI Token Cost (PPU)</div>
-</div>
-<div style="padding:16px;border-radius:10px;background:rgba(245,158,11,.05);border:1px solid rgba(245,158,11,.1)">
-<div style="font-size:1.8rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--warning)">$1,694</div>
-<div style="color:var(--text-muted);font-size:.8rem;margin-top:4px">GitHub Actions CI (PPU)</div>
-</div>
-<div style="padding:16px;border-radius:10px;background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.15)">
-<div style="font-size:1.8rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--success)">~$500</div>
-<div style="color:var(--text-muted);font-size:.8rem;margin-top:4px">Actually Paid (subscriptions + $0 CI)</div>
-</div>
-</div>
-<p style="color:var(--text-muted);font-size:.85rem;margin-top:16px;margin-bottom:0">The CI estimate (runs and minutes as of July 2026) is retained for context; the AI-token figure is the repaired post-rebrand store, not the old $54k archive.</p>
-</div>
-</div>
-</div>
-</section>
-
-<!-- Codebase Evolution -->
-<section class="section">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Codebase <span class="gradient-text">Evolution</span></h2>
-<p>From 12 files to 17,136 in 335 days of tracked git history</p>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon">G</span> File Growth Over Time</h3>
-<div class="chart-container-lg">
-<canvas id="filesChart"></canvas>
-</div>
-</div>
-<div class="card-grid" style="margin-top:24px">
-<div class="card animate-in">
-<h3><span class="card-icon">C</span> Commits by Month</h3>
-<div class="chart-container">
-<canvas id="commitsChart"></canvas>
-</div>
-</div>
-<div class="card animate-in">
-<h3><span class="card-icon">L</span> Lines of Code</h3>
-<div style="text-align:center;padding:32px 0">
-<div style="font-size:3rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--accent)">6,783,633</div>
-<div style="color:var(--text-muted);font-size:.9rem;margin-top:8px">Insertions</div>
-<div style="font-size:2rem;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--danger);margin-top:24px">2,482,376</div>
-<div style="color:var(--text-muted);font-size:.9rem;margin-top:8px">Deletions</div>
-<div style="font-size:1.5rem;font-weight:600;font-family:'JetBrains Mono',monospace;color:var(--success);margin-top:24px">+4,301,257</div>
-<div style="color:var(--text-muted);font-size:.9rem;margin-top:8px">Net Lines Added</div>
-</div>
-</div>
-</div>
-</div>
-</section>
-
-<!-- Cost-Saving Features -->
-<section class="section section-alt">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Cost-Saving <span class="gradient-text">Features</span></h2>
-<p>What we built to spend less</p>
-</div>
-<div class="timeline animate-in">
-<div class="timeline-item">
-<div class="timeline-date">PAN-636</div>
-<div class="timeline-title">Pi Harness Support</div>
-<div class="timeline-desc">Added support for the Pi coding agent (multi-provider, cheaper models) as an alternative to Claude Code, enabling cost-effective model routing.</div>
-</div>
-<div class="timeline-item">
-<div class="timeline-date">PAN-1249</div>
-<div class="timeline-title">Effect-Based Cost Tracking</div>
-<div class="timeline-desc">Migrated cost tracking to Effect.js with proper error handling, enabling accurate per-issue, per-model, and per-pipeline-stage spend analysis.</div>
-</div>
-<div class="timeline-item">
-<div class="timeline-date">PAN-1205</div>
-<div class="timeline-title">Cost Events Database</div>
-<div class="timeline-desc">SQLite-backed cost_events table with deduplication, daily trends, model rollups, and agent-level cost attribution for fine-grained spend visibility.</div>
-</div>
-<div class="timeline-item">
-<div class="timeline-date">Built-in</div>
-<div class="timeline-title">Prompt Caching (Automatic)</div>
-<div class="timeline-desc">All major providers (Anthropic, OpenAI, Google) automatically cache prompts. Overdeck's long-context sessions naturally benefit from 5-minute and 1-hour cache TTLs.</div>
-</div>
-<div class="timeline-item">
-<div class="timeline-date">Built-in</div>
-<div class="timeline-title">Model Routing (Cloister)</div>
-<div class="timeline-desc">Cloister automatically routes work agents to the most cost-effective model for the task &mdash; Sonnet for bulk work, Opus for complex architecture, Haiku for quick tasks.</div>
-</div>
-<div class="timeline-item">
-<div class="timeline-date">Built-in</div>
-<div class="timeline-title">vBRIEF Planning</div>
-<div class="timeline-desc">Structured planning with vBRIEF specs reduces implementation iteration. Better plans = fewer agent restarts = fewer tokens wasted on wrong approaches.</div>
-</div>
-<div class="timeline-item">
-<div class="timeline-date">Built-in</div>
-<div class="timeline-title">Workspace Isolation</div>
-<div class="timeline-desc">Git worktree-based workspaces prevent cross-contamination. When an agent goes off the rails, only one workspace is affected &mdash; not the entire project history.</div>
-</div>
-</div>
-</div>
-</section>
-
-<!-- Video -->
-<section class="section">
-<div class="container">
-<div class="section-header animate-in">
-<h2>Codebase <span class="gradient-text">Timelapse</span></h2>
-<p>Watch Overdeck grow from nothing to 17,136 files</p>
-</div>
-<div class="video-container animate-in">
-<video controls autoplay muted loop playsinline poster="video-poster.jpg">
-<source src="gource.mp4" type="video/mp4">
-<div class="video-placeholder">
-<div class="video-placeholder-icon">🎬</div>
-<h3>Video Loading...</h3>
-<p>If the video doesn't load, your browser may not support MP4 playback.<br>The video shows the codebase structure evolution of Overdeck's growth.</p>
-</div>
-</video>
-</div>
-<p style="text-align:center;color:var(--text-muted);font-size:.85rem;margin-top:16px">Generated with Gource + ffmpeg &middot; 60fps &middot; 1024x768</p>
-<div class="live-timelapse" id="live-timelapse">
-<h3>Explore it live</h3>
-<p>Play, pause, scrub and zoom through the same history in your browser. Click a folder to focus it.</p>
-<button type="button" class="live-timelapse-load" id="live-timelapse-load">Explore it live</button>
-<div class="live-timelapse-stage" id="live-timelapse-stage" hidden></div>
-<p class="live-timelapse-help" id="live-timelapse-help" hidden>Ctrl or ⌘ + scroll to zoom. Click the timelapse to zoom with the wheel alone.</p>
-<div class="live-timelapse-tooltip" id="live-timelapse-tooltip" role="status" hidden></div>
-</div>
-</div>
-</section>
-
-<!-- Shout Out -->
-<section class="section section-alt">
-<div class="container">
-<div class="shoutout animate-in">
-<h3>Post-Rebrand <span class="gradient-text">Reconstruction</span></h3>
-<p>This report was regenerated by sweeping stored JSONL transcripts with <code>pan cost backfill</code>, repairing the canonical events log, and aggregating only <code>~/.overdeck/costs/events.jsonl</code>. The coverage banner and archival note are part of the report contract.</p>
-<p style="margin-top:16px;font-size:.9rem;color:var(--text-muted)">Regenerated on 2026-12-18 &middot; Data through 2026-12-18 &middot; Source: events.jsonl</p>
-</div>
-</div>
-</section>
-
-<!-- Footer -->
-<footer class="footer">
-<div class="container">
-<p>Overdeck CLI Token Spend Report &middot; <a href="https://overdeck.ai" style="color:var(--accent);text-decoration:none">overdeck.ai</a> &middot; Issue PAN-6086</p>
-</div>
-</footer>
-
+</main>
+<footer><a href="https://overdeck.ai">Overdeck</a><a href="https://github.com/eltmon/overdeck">Source on GitHub</a></footer>
 <script>
-// Embedded data
-const reportData = {"overview":{"totalEvents":1940706,"dateRange":{"start":"2026-02-19","end":"2026-12-18"},"totalCost":178591.49,"totalTokens":454767044833,"inputTokens":7767074553,"outputTokens":867665685,"cacheReadTokens":441400583648,"cacheWriteTokens":4731720947},"models":[{"model":"claude-opus-5-5","total_cost":46773.41,"calls":529173,"input_tokens":1106100,"output_tokens":331665693,"cache_read":143817171778,"cache_write":2274208124},{"model":"gpt-5.6-sol","total_cost":33684.13,"calls":365900,"input_tokens":1704354795,"output_tokens":88694782,"cache_read":48533793024,"cache_write":0},{"model":"claude-fable-5","total_cost":27730.36,"calls":64484,"input_tokens":7941117,"output_tokens":48851599,"cache_read":20600291313,"cache_write":368645512},{"model":"claude-sonnet-5","total_cost":17208.51,"calls":258181,"input_tokens":1773537,"output_tokens":80063601,"cache_read":71501024092,"cache_write":806725766},{"model":"claude-opus-5","total_cost":13805.57,"calls":108584,"input_tokens":381335,"output_tokens":25479862,"cache_read":20820781375,"cache_write":441001680},{"model":"claude-opus-4-8","total_cost":10301.89,"calls":42399,"input_tokens":9792394,"output_tokens":63846923,"cache_read":13997658483,"cache_write":265267730},{"model":"claude-sonnet-5-5","total_cost":6878.49,"calls":61429,"input_tokens":126595,"output_tokens":37319597,"cache_read":32067313675,"cache_write":104244069},{"model":"claude-fable-5-1","total_cost":5235.57,"calls":15510,"input_tokens":543145,"output_tokens":15415922,"cache_read":5761311052,"cache_write":91010525},{"model":"gpt-6-astra","total_cost":3622.39,"calls":23084,"input_tokens":60978150,"output_tokens":8535660,"cache_read":2585826603,"cache_write":0},{"model":"gpt-5.5","total_cost":3136.39,"calls":20287,"input_tokens":1149754536,"output_tokens":9049275,"cache_read":3228125056,"cache_write":0}],"providers":[{"provider":"anthropic","total_cost":131957.43,"calls":1157816},{"provider":"openai","total_cost":44921.3,"calls":638577},{"provider":"unknown","total_cost":791.21,"calls":389},{"provider":"custom","total_cost":575.65,"calls":24126},{"provider":"opencode-go","total_cost":342.44,"calls":107246},{"provider":"openai-codex","total_cost":2.03,"calls":93},{"provider":"dashscope","total_cost":1.05,"calls":103},{"provider":"minimax","total_cost":0.34,"calls":62},{"provider":"google","total_cost":0.04,"calls":3},{"provider":"openrouter","total_cost":0,"calls":3812},{"provider":"opencode","total_cost":0,"calls":8479}],"sessionTypes":[{"session_type":"work","total_cost":62273.21,"calls":708379},{"session_type":"implementation","total_cost":59092.71,"calls":350885},{"session_type":"codex","total_cost":31561.95,"calls":532435},{"session_type":"review","total_cost":7554.59,"calls":60238},{"session_type":"planning","total_cost":4257.43,"calls":56098},{"session_type":"plan","total_cost":4051.97,"calls":26636},{"session_type":"flywheel","total_cost":3158.51,"calls":11550},{"session_type":"sequencer","total_cost":2212.19,"calls":25780},{"session_type":"strike","total_cost":1199.89,"calls":13587},{"session_type":"test","total_cost":796.18,"calls":17524},{"session_type":"background","total_cost":585.64,"calls":5326},{"session_type":"review.correctness","total_cost":365.26,"calls":2804},{"session_type":"ohmypi","total_cost":345.9,"calls":119798},{"session_type":"review.requirements","total_cost":280.42,"calls":1974},{"session_type":"review.performance","total_cost":265.91,"calls":1784},{"session_type":"review.security","total_cost":254.13,"calls":1701},{"session_type":"worker","total_cost":187.99,"calls":2215},{"session_type":"review.supervisor","total_cost":55.69,"calls":808},{"session_type":"inspect-deep","total_cost":47.15,"calls":541},{"session_type":"inspect","total_cost":43.47,"calls":636},{"session_type":"knowledge","total_cost":1.31,"calls":7}],"daily":[{"date":"2026-02-19","cost":5.12},{"date":"2026-02-20","cost":10.36},{"date":"2026-02-21","cost":6.89},{"date":"2026-02-22","cost":1.17},{"date":"2026-02-24","cost":0.32},{"date":"2026-03-19","cost":0.07},{"date":"2026-03-24","cost":0.98},{"date":"2026-03-27","cost":12.81},{"date":"2026-04-01","cost":0.3},{"date":"2026-04-03","cost":2.61},{"date":"2026-04-10","cost":0.29},{"date":"2026-04-11","cost":65.77},{"date":"2026-04-12","cost":8.2},{"date":"2026-04-13","cost":31.38},{"date":"2026-04-14","cost":0.77},{"date":"2026-04-18","cost":1.59},{"date":"2026-04-19","cost":1.97},{"date":"2026-04-25","cost":10.21},{"date":"2026-05-05","cost":1.72},{"date":"2026-05-06","cost":5.06},{"date":"2026-05-10","cost":0.09},{"date":"2026-05-11","cost":0.13},{"date":"2026-05-22","cost":0.72},{"date":"2026-05-24","cost":94.05},{"date":"2026-05-25","cost":0.61},{"date":"2026-05-26","cost":0.24},{"date":"2026-05-27","cost":0.06},{"date":"2026-05-31","cost":0.27},{"date":"2026-06-04","cost":0.76},{"date":"2026-06-05","cost":21.69},{"date":"2026-06-06","cost":56.35},{"date":"2026-06-07","cost":352.06},{"date":"2026-06-08","cost":480.33},{"date":"2026-06-09","cost":670.09},{"date":"2026-06-10","cost":935.8},{"date":"2026-06-11","cost":1538.32},{"date":"2026-06-12","cost":713.71},{"date":"2026-06-13","cost":673.15},{"date":"2026-06-14","cost":425.25},{"date":"2026-06-15","cost":186.93},{"date":"2026-06-16","cost":197.4},{"date":"2026-06-17","cost":316.74},{"date":"2026-06-18","cost":285.93},{"date":"2026-06-19","cost":308.91},{"date":"2026-06-20","cost":549.91},{"date":"2026-06-21","cost":603.75},{"date":"2026-06-22","cost":91.2},{"date":"2026-06-23","cost":215.37},{"date":"2026-06-24","cost":299.11},{"date":"2026-06-25","cost":147.39},{"date":"2026-06-26","cost":69.88},{"date":"2026-06-27","cost":248.62},{"date":"2026-06-28","cost":322.73},{"date":"2026-06-29","cost":514.99},{"date":"2026-06-30","cost":325.73},{"date":"2026-07-01","cost":271.16},{"date":"2026-07-02","cost":1255.99},{"date":"2026-07-03","cost":1234.09},{"date":"2026-07-04","cost":429.46},{"date":"2026-07-05","cost":700.49},{"date":"2026-07-06","cost":1372.23},{"date":"2026-07-07","cost":2478.46},{"date":"2026-07-08","cost":870.12},{"date":"2026-07-09","cost":443.63},{"date":"2026-07-10","cost":554.15},{"date":"2026-07-11","cost":622.26},{"date":"2026-07-12","cost":1146.76},{"date":"2026-07-13","cost":966.61},{"date":"2026-07-14","cost":872.85},{"date":"2026-07-15","cost":1521.02},{"date":"2026-07-16","cost":2068.21},{"date":"2026-07-17","cost":1080.89},{"date":"2026-07-18","cost":1119.56},{"date":"2026-07-19","cost":1290.87},{"date":"2026-07-20","cost":656.55},{"date":"2026-07-21","cost":500.8},{"date":"2026-07-22","cost":411.93},{"date":"2026-07-23","cost":234.38},{"date":"2026-07-24","cost":743.33},{"date":"2026-07-25","cost":2289.85},{"date":"2026-07-26","cost":1649.37},{"date":"2026-07-27","cost":568.54},{"date":"2026-07-28","cost":1557.99},{"date":"2026-07-29","cost":888.08},{"date":"2026-07-30","cost":717.06},{"date":"2026-07-31","cost":849.97},{"date":"2026-08-01","cost":2533.7},{"date":"2026-08-02","cost":1752.74},{"date":"2026-08-03","cost":469.62},{"date":"2026-08-04","cost":676.76},{"date":"2026-08-05","cost":737.98},{"date":"2026-08-06","cost":521.67},{"date":"2026-08-07","cost":593.3},{"date":"2026-08-08","cost":196.99},{"date":"2026-08-09","cost":285.49},{"date":"2026-08-10","cost":146.01},{"date":"2026-08-11","cost":939.33},{"date":"2026-08-12","cost":787.92},{"date":"2026-08-13","cost":2630.64},{"date":"2026-08-14","cost":8650.3},{"date":"2026-08-15","cost":1909.44},{"date":"2026-08-16","cost":1152.29},{"date":"2026-08-17","cost":2107.46},{"date":"2026-08-18","cost":1254.04},{"date":"2026-08-19","cost":1273.13},{"date":"2026-08-20","cost":1195.08},{"date":"2026-08-21","cost":1347.7},{"date":"2026-08-22","cost":778.04},{"date":"2026-08-23","cost":782.59},{"date":"2026-08-24","cost":1413.84},{"date":"2026-08-25","cost":1038.22},{"date":"2026-08-26","cost":820.77},{"date":"2026-08-27","cost":1816.17},{"date":"2026-08-28","cost":1817.78},{"date":"2026-08-29","cost":341.88},{"date":"2026-08-30","cost":1129.61},{"date":"2026-08-31","cost":1689.39},{"date":"2026-09-01","cost":3346.78},{"date":"2026-09-02","cost":1889.22},{"date":"2026-09-03","cost":1357.98},{"date":"2026-09-04","cost":1600.77},{"date":"2026-09-05","cost":1248.25},{"date":"2026-09-06","cost":977.23},{"date":"2026-09-07","cost":527.82},{"date":"2026-09-08","cost":531.42},{"date":"2026-09-09","cost":1195.73},{"date":"2026-09-10","cost":6.85},{"date":"2026-09-11","cost":39.02},{"date":"2026-09-16","cost":671.21},{"date":"2026-09-17","cost":1004.22},{"date":"2026-09-18","cost":2509.45},{"date":"2026-09-19","cost":2041.29},{"date":"2026-09-20","cost":1033.27},{"date":"2026-09-21","cost":168.59},{"date":"2026-09-22","cost":37.27},{"date":"2026-09-23","cost":611.44},{"date":"2026-09-24","cost":1074.05},{"date":"2026-09-25","cost":695.47},{"date":"2026-09-26","cost":692.99},{"date":"2026-09-27","cost":710.71},{"date":"2026-09-28","cost":1062.17},{"date":"2026-09-29","cost":1493.85},{"date":"2026-09-30","cost":553.73},{"date":"2026-10-01","cost":247.67},{"date":"2026-10-02","cost":318.31},{"date":"2026-10-03","cost":521.69},{"date":"2026-10-04","cost":716.55},{"date":"2026-10-05","cost":476.55},{"date":"2026-10-06","cost":405.27},{"date":"2026-10-07","cost":59.18},{"date":"2026-10-08","cost":267.83},{"date":"2026-10-09","cost":178.93},{"date":"2026-10-10","cost":771.08},{"date":"2026-10-11","cost":174.92},{"date":"2026-10-12","cost":223.63},{"date":"2026-10-13","cost":236.95},{"date":"2026-10-14","cost":270.69},{"date":"2026-10-15","cost":417.39},{"date":"2026-10-16","cost":972.79},{"date":"2026-10-17","cost":1949.24},{"date":"2026-10-18","cost":1991.9},{"date":"2026-10-19","cost":340.9},{"date":"2026-10-20","cost":731.05},{"date":"2026-10-21","cost":186.03},{"date":"2026-10-22","cost":523.04},{"date":"2026-10-23","cost":309.37},{"date":"2026-10-24","cost":1031.44},{"date":"2026-10-25","cost":592.88},{"date":"2026-10-26","cost":248.89},{"date":"2026-10-27","cost":99.6},{"date":"2026-10-28","cost":612.34},{"date":"2026-10-29","cost":837.84},{"date":"2026-10-30","cost":1460.02},{"date":"2026-10-31","cost":440.77},{"date":"2026-11-01","cost":2482.89},{"date":"2026-11-02","cost":1448.85},{"date":"2026-11-03","cost":1707.85},{"date":"2026-11-04","cost":1409.28},{"date":"2026-11-05","cost":190.49},{"date":"2026-11-06","cost":1011.01},{"date":"2026-11-07","cost":219.61},{"date":"2026-11-08","cost":162.12},{"date":"2026-11-09","cost":33.12},{"date":"2026-11-10","cost":526.17},{"date":"2026-11-11","cost":1149.75},{"date":"2026-11-12","cost":292.91},{"date":"2026-11-13","cost":849.29},{"date":"2026-11-14","cost":1692.18},{"date":"2026-11-15","cost":1611.59},{"date":"2026-11-16","cost":853.67},{"date":"2026-11-17","cost":487.25},{"date":"2026-11-18","cost":636.01},{"date":"2026-11-19","cost":681.03},{"date":"2026-11-20","cost":80.94},{"date":"2026-11-21","cost":45.53},{"date":"2026-11-22","cost":158.85},{"date":"2026-11-23","cost":1107.65},{"date":"2026-11-24","cost":329.93},{"date":"2026-11-25","cost":120.65},{"date":"2026-11-26","cost":1850.04},{"date":"2026-11-27","cost":1849.52},{"date":"2026-11-28","cost":1459.58},{"date":"2026-11-29","cost":1008.02},{"date":"2026-11-30","cost":1756.52},{"date":"2026-12-01","cost":1097.03},{"date":"2026-12-02","cost":1096.14},{"date":"2026-12-03","cost":2109.33},{"date":"2026-12-04","cost":859.48},{"date":"2026-12-05","cost":1962.79},{"date":"2026-12-06","cost":2158.81},{"date":"2026-12-07","cost":2554.75},{"date":"2026-12-08","cost":1190.49},{"date":"2026-12-09","cost":355.54},{"date":"2026-12-10","cost":1073.17},{"date":"2026-12-11","cost":188.97},{"date":"2026-12-12","cost":2965.7},{"date":"2026-12-13","cost":946.2},{"date":"2026-12-14","cost":1358.28},{"date":"2026-12-15","cost":1311.45},{"date":"2026-12-16","cost":237.11},{"date":"2026-12-17","cost":37.18},{"date":"2026-12-18","cost":208.9}],"monthly":[{"month":"2026-02","cost":23.86},{"month":"2026-03","cost":13.86},{"month":"2026-04","cost":123.08},{"month":"2026-05","cost":102.94},{"month":"2026-06","cost":10552.08},{"month":"2026-07","cost":31366.68},{"month":"2026-08","cost":42789.88},{"month":"2026-09","cost":27080.77},{"month":"2026-10","cost":17614.74},{"month":"2026-11","cost":27212.29},{"month":"2026-12","cost":21711.3}],"topIssues":[{"issue_id":"UNKNOWN","total_cost":66279.03,"calls":773714},{"issue_id":"CONVERSATIONS","total_cost":32903.54,"calls":377948},{"issue_id":"UNATTRIBUTED","total_cost":11854.99,"calls":112936},{"issue_id":"sequencer-runner","total_cost":2212.19,"calls":25780},{"issue_id":"FLYWHEEL","total_cost":2184.58,"calls":21867},{"issue_id":"MIN-888","total_cost":1150.4,"calls":8079},{"issue_id":"background","total_cost":585.64,"calls":5326},{"issue_id":"RUN-66","total_cost":518.81,"calls":1089},{"issue_id":"RUN-63","total_cost":514.31,"calls":1881},{"issue_id":"MIN-874","total_cost":511.97,"calls":3717},{"issue_id":"PAN-3836","total_cost":506.68,"calls":2411},{"issue_id":"MIN-901","total_cost":500.12,"calls":1545},{"issue_id":"PAN-6231","total_cost":469.79,"calls":2480},{"issue_id":"PAN-1577","total_cost":467.28,"calls":3512},{"issue_id":"MIN-891","total_cost":451.13,"calls":1447}]};
+const reportData = {"overview":{"totalEvents":2117609,"dateRange":{"start":"2026-02-19","end":"2026-12-31"},"totalCost":236059.25,"totalTokens":510256107527,"inputTokens":10319342782,"outputTokens":1314144383,"cacheReadTokens":493008873762,"cacheWriteTokens":5613746600},"models":[{"model":"claude-opus-5-5","total_cost":58126.8,"calls":579502,"input_tokens":1830730,"output_tokens":425751455,"cache_read":161991065296,"cache_write":2475923196},{"model":"gpt-5.6-sol","total_cost":33686.15,"calls":365973,"input_tokens":1703653398,"output_tokens":88711368,"cache_read":48543428480,"cache_write":0},{"model":"claude-fable-5","total_cost":33321.53,"calls":66461,"input_tokens":363109293,"output_tokens":70037517,"cache_read":20619994290,"cache_write":370027242},{"model":"claude-sonnet-5","total_cost":20244.08,"calls":286688,"input_tokens":1856699,"output_tokens":141094352,"cache_read":80536895792,"cache_write":855296274},{"model":"claude-fable-5-1","total_cost":16179.93,"calls":19864,"input_tokens":847222691,"output_tokens":53961308,"cache_read":5771737759,"cache_write":91187314},{"model":"claude-fable-5-2","total_cost":16123.2,"calls":16931,"input_tokens":1291265814,"output_tokens":83970387,"cache_read":3328190891,"cache_write":68417826},{"model":"claude-opus-5","total_cost":15711.43,"calls":108584,"input_tokens":399764,"output_tokens":83919253,"cache_read":21086595160,"cache_write":449351873},{"model":"claude-opus-4-8","total_cost":10342.09,"calls":42399,"input_tokens":9792420,"output_tokens":64416920,"cache_read":13999662695,"cache_write":265477529},{"model":"claude-opus-5-6","total_cost":10024.15,"calls":58864,"input_tokens":127243,"output_tokens":85455798,"cache_read":19608236808,"cache_write":570730380},{"model":"claude-sonnet-5-5","total_cost":7034.81,"calls":61434,"input_tokens":126611,"output_tokens":37878056,"cache_read":32068129690,"cache_write":104457814}],"providers":[{"provider":"anthropic","total_cost":188923.62,"calls":1325834},{"provider":"openai","total_cost":45421.42,"calls":646862},{"provider":"unknown","total_cost":791.21,"calls":389},{"provider":"custom","total_cost":577.1,"calls":24725},{"provider":"opencode-go","total_cost":342.44,"calls":107246},{"provider":"openai-codex","total_cost":2.03,"calls":93},{"provider":"dashscope","total_cost":1.05,"calls":103},{"provider":"minimax","total_cost":0.34,"calls":62},{"provider":"google","total_cost":0.04,"calls":3},{"provider":"openrouter","total_cost":0,"calls":3812},{"provider":"opencode","total_cost":0,"calls":8479},{"provider":"nous","total_cost":0,"calls":1}],"sessionTypes":[{"session_type":"work","total_cost":72903.01,"calls":774103},{"session_type":"implementation","total_cost":69854.97,"calls":405105},{"session_type":"codex","total_cost":32050.63,"calls":540547},{"session_type":"advisor","total_cost":27770.22,"calls":11805},{"session_type":"review","total_cost":10616.41,"calls":75814},{"session_type":"plan","total_cost":6779.88,"calls":41623},{"session_type":"planning","total_cost":4833.85,"calls":56208},{"session_type":"sequencer","total_cost":3402.63,"calls":28051},{"session_type":"flywheel","total_cost":3158.51,"calls":11550},{"session_type":"strike","total_cost":1203.8,"calls":14128},{"session_type":"test","total_cost":807.47,"calls":17524},{"session_type":"background","total_cost":593.1,"calls":6383},{"session_type":"worker","total_cost":422.39,"calls":4705},{"session_type":"review.correctness","total_cost":365.26,"calls":2804},{"session_type":"ohmypi","total_cost":345.9,"calls":119799},{"session_type":"review.requirements","total_cost":280.42,"calls":1974},{"session_type":"review.performance","total_cost":265.91,"calls":1784},{"session_type":"review.security","total_cost":257.26,"calls":1710},{"session_type":"review.supervisor","total_cost":55.69,"calls":808},{"session_type":"inspect-deep","total_cost":47.15,"calls":541},{"session_type":"inspect","total_cost":43.47,"calls":636},{"session_type":"knowledge","total_cost":1.31,"calls":7}],"topIssues":[{"issue_id":"UNKNOWN","total_cost":70837.8,"calls":811011},{"issue_id":"CONVERSATIONS","total_cost":48440.35,"calls":387957},{"issue_id":"UNATTRIBUTED","total_cost":16581.09,"calls":115104},{"issue_id":"sequencer-runner","total_cost":3607.68,"calls":26848},{"issue_id":"FLYWHEEL","total_cost":2601.87,"calls":22009},{"issue_id":"MIN-888","total_cost":1387.11,"calls":8534},{"issue_id":"PAN-7238","total_cost":879.96,"calls":4924},{"issue_id":"PAN-3836","total_cost":651.54,"calls":2697},{"issue_id":"background","total_cost":593.1,"calls":6383},{"issue_id":"PAN-6231","total_cost":558.26,"calls":2513},{"issue_id":"MIN-889","total_cost":525.22,"calls":5696},{"issue_id":"RUN-66","total_cost":518.81,"calls":1089},{"issue_id":"RUN-63","total_cost":514.31,"calls":1881},{"issue_id":"MIN-874","total_cost":511.97,"calls":3717},{"issue_id":"MIN-1039","total_cost":509.72,"calls":2576}],"daily":[{"date":"2026-02-19","cost":5.12},{"date":"2026-02-20","cost":10.36},{"date":"2026-02-21","cost":6.89},{"date":"2026-02-22","cost":1.17},{"date":"2026-02-24","cost":0.32},{"date":"2026-03-19","cost":0.07},{"date":"2026-03-24","cost":0.98},{"date":"2026-03-27","cost":12.81},{"date":"2026-04-01","cost":0.3},{"date":"2026-04-03","cost":2.61},{"date":"2026-04-10","cost":0.29},{"date":"2026-04-11","cost":65.77},{"date":"2026-04-12","cost":8.2},{"date":"2026-04-13","cost":31.38},{"date":"2026-04-14","cost":0.77},{"date":"2026-04-18","cost":1.59},{"date":"2026-04-19","cost":1.97},{"date":"2026-04-25","cost":10.21},{"date":"2026-05-05","cost":1.72},{"date":"2026-05-06","cost":5.06},{"date":"2026-05-10","cost":0.09},{"date":"2026-05-11","cost":0.13},{"date":"2026-05-22","cost":0.72},{"date":"2026-05-24","cost":94.05},{"date":"2026-05-25","cost":0.61},{"date":"2026-05-26","cost":0.24},{"date":"2026-05-27","cost":0.06},{"date":"2026-05-31","cost":0.27},{"date":"2026-06-04","cost":0.76},{"date":"2026-06-05","cost":21.69},{"date":"2026-06-06","cost":56.35},{"date":"2026-06-07","cost":352.06},{"date":"2026-06-08","cost":480.33},{"date":"2026-06-09","cost":670.09},{"date":"2026-06-10","cost":935.8},{"date":"2026-06-11","cost":1538.32},{"date":"2026-06-12","cost":713.71},{"date":"2026-06-13","cost":673.15},{"date":"2026-06-14","cost":425.25},{"date":"2026-06-15","cost":186.93},{"date":"2026-06-16","cost":197.4},{"date":"2026-06-17","cost":316.74},{"date":"2026-06-18","cost":285.93},{"date":"2026-06-19","cost":308.91},{"date":"2026-06-20","cost":549.91},{"date":"2026-06-21","cost":603.75},{"date":"2026-06-22","cost":91.2},{"date":"2026-06-23","cost":215.37},{"date":"2026-06-24","cost":299.11},{"date":"2026-06-25","cost":147.39},{"date":"2026-06-26","cost":69.88},{"date":"2026-06-27","cost":248.62},{"date":"2026-06-28","cost":322.73},{"date":"2026-06-29","cost":514.99},{"date":"2026-06-30","cost":325.73},{"date":"2026-07-01","cost":271.16},{"date":"2026-07-02","cost":1255.99},{"date":"2026-07-03","cost":1234.09},{"date":"2026-07-04","cost":429.46},{"date":"2026-07-05","cost":700.49},{"date":"2026-07-06","cost":1372.23},{"date":"2026-07-07","cost":2478.46},{"date":"2026-07-08","cost":870.12},{"date":"2026-07-09","cost":443.63},{"date":"2026-07-10","cost":554.15},{"date":"2026-07-11","cost":622.26},{"date":"2026-07-12","cost":1146.76},{"date":"2026-07-13","cost":966.61},{"date":"2026-07-14","cost":872.85},{"date":"2026-07-15","cost":1521.02},{"date":"2026-07-16","cost":2068.21},{"date":"2026-07-17","cost":1080.89},{"date":"2026-07-18","cost":1119.56},{"date":"2026-07-19","cost":1290.87},{"date":"2026-07-20","cost":656.55},{"date":"2026-07-21","cost":500.8},{"date":"2026-07-22","cost":411.93},{"date":"2026-07-23","cost":234.38},{"date":"2026-07-24","cost":743.33},{"date":"2026-07-25","cost":2289.85},{"date":"2026-07-26","cost":1649.37},{"date":"2026-07-27","cost":568.54},{"date":"2026-07-28","cost":1557.99},{"date":"2026-07-29","cost":888.08},{"date":"2026-07-30","cost":717.06},{"date":"2026-07-31","cost":849.97},{"date":"2026-08-01","cost":2533.7},{"date":"2026-08-02","cost":1752.74},{"date":"2026-08-03","cost":469.62},{"date":"2026-08-04","cost":676.76},{"date":"2026-08-05","cost":737.98},{"date":"2026-08-06","cost":522.35},{"date":"2026-08-07","cost":593.3},{"date":"2026-08-08","cost":201.49},{"date":"2026-08-09","cost":293.15},{"date":"2026-08-10","cost":155.15},{"date":"2026-08-11","cost":1210.31},{"date":"2026-08-12","cost":881.07},{"date":"2026-08-13","cost":3320.29},{"date":"2026-08-14","cost":9000.02},{"date":"2026-08-15","cost":2546.02},{"date":"2026-08-16","cost":1393.4},{"date":"2026-08-17","cost":2863.79},{"date":"2026-08-18","cost":1758.18},{"date":"2026-08-19","cost":1658.3},{"date":"2026-08-20","cost":1635.1},{"date":"2026-08-21","cost":1813.72},{"date":"2026-08-22","cost":1067.87},{"date":"2026-08-23","cost":909.13},{"date":"2026-08-24","cost":1473.46},{"date":"2026-08-25","cost":1077.26},{"date":"2026-08-26","cost":962.5},{"date":"2026-08-27","cost":2133.72},{"date":"2026-08-28","cost":2019.7},{"date":"2026-08-29","cost":471.12},{"date":"2026-08-30","cost":1478.1},{"date":"2026-08-31","cost":2178.57},{"date":"2026-09-01","cost":3812.07},{"date":"2026-09-02","cost":2381.84},{"date":"2026-09-03","cost":1692.96},{"date":"2026-09-04","cost":2040.6},{"date":"2026-09-05","cost":1503.7},{"date":"2026-09-06","cost":1145.85},{"date":"2026-09-07","cost":543.75},{"date":"2026-09-08","cost":533.73},{"date":"2026-09-09","cost":1246.81},{"date":"2026-09-10","cost":6.85},{"date":"2026-09-11","cost":45.02},{"date":"2026-09-16","cost":831.83},{"date":"2026-09-17","cost":1174.1},{"date":"2026-09-18","cost":3054.3},{"date":"2026-09-19","cost":2339.22},{"date":"2026-09-20","cost":1203.01},{"date":"2026-09-21","cost":251.33},{"date":"2026-09-22","cost":49.8},{"date":"2026-09-23","cost":1020.79},{"date":"2026-09-24","cost":1816.75},{"date":"2026-09-25","cost":1107.12},{"date":"2026-09-26","cost":992.7},{"date":"2026-09-27","cost":1106.6},{"date":"2026-09-28","cost":1479.14},{"date":"2026-09-29","cost":2255.89},{"date":"2026-09-30","cost":883.82},{"date":"2026-10-01","cost":367.32},{"date":"2026-10-02","cost":497.05},{"date":"2026-10-03","cost":724.23},{"date":"2026-10-04","cost":992.93},{"date":"2026-10-05","cost":718.91},{"date":"2026-10-06","cost":616.07},{"date":"2026-10-07","cost":96.95},{"date":"2026-10-08","cost":401.11},{"date":"2026-10-09","cost":203.7},{"date":"2026-10-10","cost":947.05},{"date":"2026-10-11","cost":244.05},{"date":"2026-10-12","cost":318.06},{"date":"2026-10-13","cost":266.38},{"date":"2026-10-14","cost":359.15},{"date":"2026-10-15","cost":479.05},{"date":"2026-10-16","cost":1260.84},{"date":"2026-10-17","cost":2489.55},{"date":"2026-10-18","cost":2265.45},{"date":"2026-10-19","cost":470.12},{"date":"2026-10-20","cost":899.45},{"date":"2026-10-21","cost":297.02},{"date":"2026-10-22","cost":598.28},{"date":"2026-10-23","cost":337.54},{"date":"2026-10-24","cost":1435.76},{"date":"2026-10-25","cost":652.44},{"date":"2026-10-26","cost":306.33},{"date":"2026-10-27","cost":138.89},{"date":"2026-10-28","cost":712.53},{"date":"2026-10-29","cost":961.26},{"date":"2026-10-30","cost":1686.89},{"date":"2026-10-31","cost":454.91},{"date":"2026-11-01","cost":3421.64},{"date":"2026-11-02","cost":2185.37},{"date":"2026-11-03","cost":2488.86},{"date":"2026-11-04","cost":2098.49},{"date":"2026-11-05","cost":279.66},{"date":"2026-11-06","cost":1190.0},{"date":"2026-11-07","cost":254.54},{"date":"2026-11-08","cost":174.32},{"date":"2026-11-09","cost":45.07},{"date":"2026-11-10","cost":730.95},{"date":"2026-11-11","cost":1479.97},{"date":"2026-11-12","cost":360.04},{"date":"2026-11-13","cost":1125.92},{"date":"2026-11-14","cost":2161.78},{"date":"2026-11-15","cost":2171.6},{"date":"2026-11-16","cost":1125.76},{"date":"2026-11-17","cost":649.76},{"date":"2026-11-18","cost":840.66},{"date":"2026-11-19","cost":870.08},{"date":"2026-11-20","cost":81.25},{"date":"2026-11-21","cost":72.97},{"date":"2026-11-22","cost":191.75},{"date":"2026-11-23","cost":1442.32},{"date":"2026-11-24","cost":458.94},{"date":"2026-11-25","cost":167.67},{"date":"2026-11-26","cost":2102.77},{"date":"2026-11-27","cost":2097.66},{"date":"2026-11-28","cost":1655.6},{"date":"2026-11-29","cost":1197.54},{"date":"2026-11-30","cost":2116.46},{"date":"2026-12-01","cost":1306.6},{"date":"2026-12-02","cost":1481.19},{"date":"2026-12-03","cost":2829.13},{"date":"2026-12-04","cost":1065.54},{"date":"2026-12-05","cost":2635.06},{"date":"2026-12-06","cost":2856.16},{"date":"2026-12-07","cost":3466.99},{"date":"2026-12-08","cost":1764.91},{"date":"2026-12-09","cost":457.17},{"date":"2026-12-10","cost":1532.5},{"date":"2026-12-11","cost":255.47},{"date":"2026-12-12","cost":3303.67},{"date":"2026-12-13","cost":1037.6},{"date":"2026-12-14","cost":1935.86},{"date":"2026-12-15","cost":1653.46},{"date":"2026-12-16","cost":327.04},{"date":"2026-12-17","cost":52.53},{"date":"2026-12-18","cost":1291.75},{"date":"2026-12-19","cost":2281.26},{"date":"2026-12-20","cost":1728.62},{"date":"2026-12-21","cost":2444.82},{"date":"2026-12-22","cost":1388.03},{"date":"2026-12-23","cost":2581.83},{"date":"2026-12-24","cost":3217.65},{"date":"2026-12-25","cost":34.0},{"date":"2026-12-26","cost":1070.15},{"date":"2026-12-27","cost":1856.86},{"date":"2026-12-28","cost":1756.97},{"date":"2026-12-29","cost":2242.62},{"date":"2026-12-30","cost":2237.84},{"date":"2026-12-31","cost":37.31}],"monthly":[{"month":"2026-02","cost":23.86},{"month":"2026-03","cost":13.86},{"month":"2026-04","cost":123.08},{"month":"2026-05","cost":102.94},{"month":"2026-06","cost":10552.08},{"month":"2026-07","cost":31366.68},{"month":"2026-08","cost":49787.86},{"month":"2026-09","cost":34519.62},{"month":"2026-10","cost":22199.28},{"month":"2026-11","cost":35239.39},{"month":"2026-12","cost":52130.59}]};
+const fileGrowth = [{"date":"2026-01-17","files":12},{"date":"2026-01-18","files":101},{"date":"2026-01-19","files":165},{"date":"2026-01-20","files":255},{"date":"2026-01-21","files":286},{"date":"2026-01-22","files":320},{"date":"2026-01-23","files":408},{"date":"2026-01-24","files":419},{"date":"2026-01-25","files":451},{"date":"2026-01-26","files":525},{"date":"2026-01-28","files":481},{"date":"2026-01-29","files":547},{"date":"2026-01-30","files":549},{"date":"2026-02-01","files":572},{"date":"2026-02-02","files":577},{"date":"2026-02-03","files":607},{"date":"2026-02-04","files":608},{"date":"2026-02-05","files":608},{"date":"2026-02-06","files":630},{"date":"2026-02-07","files":665},{"date":"2026-02-08","files":703},{"date":"2026-02-09","files":708},{"date":"2026-02-10","files":708},{"date":"2026-02-11","files":706},{"date":"2026-02-15","files":709},{"date":"2026-02-16","files":710},{"date":"2026-02-17","files":711},{"date":"2026-02-18","files":719},{"date":"2026-02-19","files":719},{"date":"2026-02-20","files":838},{"date":"2026-02-21","files":837},{"date":"2026-02-22","files":749},{"date":"2026-02-23","files":751},{"date":"2026-02-24","files":756},{"date":"2026-02-25","files":766},{"date":"2026-02-26","files":802},{"date":"2026-02-27","files":814},{"date":"2026-02-28","files":829},{"date":"2026-03-01","files":837},{"date":"2026-03-02","files":833},{"date":"2026-03-03","files":833},{"date":"2026-03-04","files":833},{"date":"2026-03-05","files":834},{"date":"2026-03-06","files":856},{"date":"2026-03-07","files":856},{"date":"2026-03-08","files":857},{"date":"2026-03-09","files":863},{"date":"2026-03-11","files":863},{"date":"2026-03-12","files":863},{"date":"2026-03-14","files":867},{"date":"2026-03-15","files":871},{"date":"2026-03-16","files":878},{"date":"2026-03-17","files":886},{"date":"2026-03-18","files":927},{"date":"2026-03-19","files":958},{"date":"2026-03-20","files":966},{"date":"2026-03-21","files":963},{"date":"2026-03-22","files":973},{"date":"2026-03-30","files":973},{"date":"2026-03-31","files":987},{"date":"2026-04-01","files":987},{"date":"2026-04-02","files":978},{"date":"2026-04-03","files":1017},{"date":"2026-04-04","files":1078},{"date":"2026-04-05","files":1162},{"date":"2026-04-06","files":1193},{"date":"2026-04-07","files":1231},{"date":"2026-04-08","files":1248},{"date":"2026-04-09","files":1276},{"date":"2026-04-10","files":1280},{"date":"2026-04-11","files":1330},{"date":"2026-04-12","files":1384},{"date":"2026-04-13","files":1407},{"date":"2026-04-14","files":1470},{"date":"2026-04-15","files":1492},{"date":"2026-04-16","files":1497},{"date":"2026-04-17","files":1520},{"date":"2026-04-18","files":1526},{"date":"2026-04-19","files":1557},{"date":"2026-04-20","files":1587},{"date":"2026-04-21","files":1666},{"date":"2026-04-22","files":1632},{"date":"2026-04-23","files":1643},{"date":"2026-04-24","files":1646},{"date":"2026-04-25","files":1678},{"date":"2026-04-26","files":1730},{"date":"2026-04-27","files":1780},{"date":"2026-04-28","files":1789},{"date":"2026-04-29","files":1803},{"date":"2026-04-30","files":1831},{"date":"2026-05-01","files":1843},{"date":"2026-05-02","files":1843},{"date":"2026-05-03","files":2084},{"date":"2026-05-04","files":2092},{"date":"2026-05-05","files":2107},{"date":"2026-05-06","files":2120},{"date":"2026-05-07","files":2213},{"date":"2026-05-08","files":2239},{"date":"2026-05-09","files":2241},{"date":"2026-05-10","files":2255},{"date":"2026-05-11","files":2222},{"date":"2026-05-12","files":2619},{"date":"2026-05-13","files":2306},{"date":"2026-05-14","files":2316},{"date":"2026-05-15","files":2636},{"date":"2026-05-16","files":2676},{"date":"2026-05-17","files":2619},{"date":"2026-05-18","files":2686},{"date":"2026-05-19","files":2687},{"date":"2026-05-20","files":2687},{"date":"2026-05-21","files":2684},{"date":"2026-05-22","files":2732},{"date":"2026-05-23","files":2859},{"date":"2026-05-24","files":2911},{"date":"2026-05-25","files":3027},{"date":"2026-05-26","files":3038},{"date":"2026-05-27","files":3043},{"date":"2026-05-28","files":3085},{"date":"2026-05-29","files":3106},{"date":"2026-05-30","files":3121},{"date":"2026-05-31","files":3136},{"date":"2026-06-01","files":3162},{"date":"2026-06-02","files":3181},{"date":"2026-06-03","files":3198},{"date":"2026-06-04","files":3506},{"date":"2026-06-05","files":3671},{"date":"2026-06-06","files":3268},{"date":"2026-06-07","files":3297},{"date":"2026-06-08","files":3671},{"date":"2026-06-09","files":3440},{"date":"2026-06-10","files":3452},{"date":"2026-06-11","files":3673},{"date":"2026-06-12","files":3673},{"date":"2026-06-13","files":3652},{"date":"2026-06-14","files":3698},{"date":"2026-06-15","files":3729},{"date":"2026-06-16","files":3792},{"date":"2026-06-17","files":3878},{"date":"2026-06-18","files":3879},{"date":"2026-06-19","files":3906},{"date":"2026-06-20","files":4115},{"date":"2026-06-21","files":4122},{"date":"2026-06-22","files":4011},{"date":"2026-06-23","files":4527},{"date":"2026-06-24","files":4116},{"date":"2026-06-25","files":4164},{"date":"2026-06-26","files":4313},{"date":"2026-06-27","files":4315},{"date":"2026-06-28","files":4320},{"date":"2026-06-29","files":4573},{"date":"2026-06-30","files":4573},{"date":"2026-07-01","files":4573},{"date":"2026-07-02","files":4599},{"date":"2026-07-03","files":4829},{"date":"2026-07-04","files":4787},{"date":"2026-07-05","files":4822},{"date":"2026-07-06","files":4904},{"date":"2026-07-07","files":5178},{"date":"2026-07-08","files":5178},{"date":"2026-07-09","files":4285},{"date":"2026-07-10","files":4445},{"date":"2026-07-11","files":4353},{"date":"2026-07-12","files":4424},{"date":"2026-07-13","files":4477},{"date":"2026-07-14","files":4421},{"date":"2026-07-15","files":4502},{"date":"2026-07-16","files":4596},{"date":"2026-07-17","files":4891},{"date":"2026-07-18","files":4933},{"date":"2026-07-19","files":4764},{"date":"2026-07-20","files":4807},{"date":"2026-07-21","files":5110},{"date":"2026-07-22","files":5112},{"date":"2026-07-23","files":4952},{"date":"2026-07-24","files":5043},{"date":"2026-07-25","files":5080},{"date":"2026-07-26","files":5178},{"date":"2026-07-27","files":5235},{"date":"2026-07-28","files":5279},{"date":"2026-07-29","files":5351},{"date":"2026-07-30","files":5416},{"date":"2026-07-31","files":5443},{"date":"2026-08-01","files":5639},{"date":"2026-08-02","files":5646},{"date":"2026-08-03","files":5647},{"date":"2026-08-04","files":5655},{"date":"2026-08-05","files":5688},{"date":"2026-08-06","files":5719},{"date":"2026-08-07","files":5711},{"date":"2026-08-08","files":5711},{"date":"2026-08-09","files":5744},{"date":"2026-08-10","files":5746},{"date":"2026-08-11","files":5754},{"date":"2026-08-12","files":5756},{"date":"2026-08-13","files":5771},{"date":"2026-08-14","files":5792},{"date":"2026-08-15","files":5802},{"date":"2026-08-16","files":5819},{"date":"2026-08-17","files":5819},{"date":"2026-08-18","files":5821},{"date":"2026-08-19","files":5822},{"date":"2026-08-20","files":5821},{"date":"2026-08-21","files":5821},{"date":"2026-08-22","files":5825},{"date":"2026-08-23","files":5825},{"date":"2026-08-24","files":5833},{"date":"2026-08-25","files":5834},{"date":"2026-08-26","files":5835},{"date":"2026-08-27","files":5835},{"date":"2026-08-29","files":5844},{"date":"2026-09-07","files":5858},{"date":"2026-09-08","files":5868},{"date":"2026-09-09","files":5933},{"date":"2026-09-11","files":5934},{"date":"2026-09-16","files":5932},{"date":"2026-09-17","files":5961},{"date":"2026-09-18","files":5596},{"date":"2026-09-19","files":5645},{"date":"2026-09-20","files":5661},{"date":"2026-09-21","files":5667},{"date":"2026-09-22","files":5668},{"date":"2026-09-23","files":5801},{"date":"2026-09-24","files":5949},{"date":"2026-09-25","files":5989},{"date":"2026-09-26","files":5998},{"date":"2026-09-27","files":6300},{"date":"2026-09-28","files":6564},{"date":"2026-09-29","files":7007},{"date":"2026-09-30","files":7120},{"date":"2026-10-01","files":7200},{"date":"2026-10-02","files":7364},{"date":"2026-10-03","files":7491},{"date":"2026-10-04","files":7607},{"date":"2026-10-05","files":7609},{"date":"2026-10-06","files":7609},{"date":"2026-10-07","files":7611},{"date":"2026-10-08","files":7612},{"date":"2026-10-09","files":7612},{"date":"2026-10-10","files":7612},{"date":"2026-10-11","files":7612},{"date":"2026-10-12","files":7612},{"date":"2026-10-13","files":7613},{"date":"2026-10-14","files":7613},{"date":"2026-10-15","files":7613},{"date":"2026-10-16","files":7613},{"date":"2026-10-17","files":7613},{"date":"2026-10-18","files":7613},{"date":"2026-10-19","files":7615},{"date":"2026-10-20","files":7715},{"date":"2026-10-21","files":7731},{"date":"2026-10-22","files":7731},{"date":"2026-10-23","files":7731},{"date":"2026-10-24","files":7856},{"date":"2026-10-25","files":7856},{"date":"2026-10-26","files":7865},{"date":"2026-10-27","files":7865},{"date":"2026-10-28","files":7865},{"date":"2026-10-29","files":7865},{"date":"2026-10-30","files":7865},{"date":"2026-11-01","files":8748},{"date":"2026-11-02","files":9025},{"date":"2026-11-03","files":9766},{"date":"2026-11-04","files":10158},{"date":"2026-11-05","files":10217},{"date":"2026-11-06","files":10284},{"date":"2026-11-07","files":10284},{"date":"2026-11-08","files":10284},{"date":"2026-11-09","files":10288},{"date":"2026-11-10","files":10365},{"date":"2026-11-11","files":10519},{"date":"2026-11-12","files":10563},{"date":"2026-11-13","files":11106},{"date":"2026-11-14","files":11344},{"date":"2026-11-15","files":11863},{"date":"2026-11-16","files":11983},{"date":"2026-11-17","files":12126},{"date":"2026-11-18","files":12249},{"date":"2026-11-19","files":12255},{"date":"2026-11-21","files":12296},{"date":"2026-11-22","files":12324},{"date":"2026-11-23","files":12489},{"date":"2026-11-24","files":12511},{"date":"2026-11-25","files":12512},{"date":"2026-11-26","files":12512},{"date":"2026-11-27","files":12516},{"date":"2026-11-29","files":12545},{"date":"2026-11-30","files":12664},{"date":"2026-12-01","files":12752},{"date":"2026-12-02","files":12948},{"date":"2026-12-03","files":13307},{"date":"2026-12-04","files":13606},{"date":"2026-12-05","files":14542},{"date":"2026-12-06","files":15059},{"date":"2026-12-07","files":15768},{"date":"2026-12-08","files":15795},{"date":"2026-12-09","files":15914},{"date":"2026-12-10","files":16110},{"date":"2026-12-11","files":16137},{"date":"2026-12-12","files":16422},{"date":"2026-12-13","files":16487},{"date":"2026-12-14","files":16805},{"date":"2026-12-15","files":17108},{"date":"2026-12-16","files":17120},{"date":"2026-12-18","files":17695},{"date":"2026-12-19","files":18184},{"date":"2026-12-20","files":18306},{"date":"2026-12-21","files":18298},{"date":"2026-12-22","files":18713},{"date":"2026-12-23","files":19237},{"date":"2026-12-24","files":19792},{"date":"2026-12-26","files":20445},{"date":"2026-12-27","files":21392},{"date":"2026-12-28","files":22083},{"date":"2026-12-29","files":22995},{"date":"2026-12-30","files":23687}];
+const commitsByMonth = [{"month":"2026-01","commits":1042},{"month":"2026-02","commits":752},{"month":"2026-03","commits":698},{"month":"2026-04","commits":2698},{"month":"2026-05","commits":1519},{"month":"2026-06","commits":4203},{"month":"2026-07","commits":4586},{"month":"2026-08","commits":989},{"month":"2026-09","commits":1337},{"month":"2026-10","commits":768},{"month":"2026-11","commits":2744},{"month":"2026-12","commits":2315}];
 
-// Chart defaults
-Chart.defaults.color = '#8a8a9a';
-Chart.defaults.borderColor = 'rgba(255,255,255,0.05)';
-Chart.defaults.font.family = "'Inter', sans-serif";
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const descriptions = {"UNKNOWN":"No issue recorded","CONVERSATIONS":"Conversations outside issues","UNATTRIBUTED":"No matching issue or conversation","sequencer-runner":"Backlog sequencer agent","FLYWHEEL":"Autonomous work sessions","MIN-888":"Mind Your Now issue (private tracker)","PAN-7238":"Let other pull requests proceed while one waits for CI","PAN-3836":"Create projects from GitHub","background":"Background AI and memory extraction costs","PAN-6231":"Follow-up security audit","MIN-889":"Mind Your Now issue (private tracker)","RUN-66":"Flywheel run (autonomous loop session)","RUN-63":"Flywheel run (autonomous loop session)","MIN-874":"Mind Your Now issue (private tracker)","MIN-1039":"Mind Your Now issue (private tracker)"};
 
-// Model Chart
-const modelCtx = document.getElementById('modelChart').getContext('2d');
-new Chart(modelCtx, {
-  type: 'bar',
-  data: {
-    labels: reportData.models.map(m => m.model.replace('claude-', '').replace('MiniMax-', 'MM ').replace('kimi-', 'Kimi ')),
-    datasets: [{
-      label: 'Cost (USD)',
-      data: reportData.models.map(m => m.total_cost),
-      backgroundColor: [
-        'rgba(99,102,241,0.8)','rgba(139,92,246,0.8)','rgba(6,182,212,0.8)',
-        'rgba(34,197,94,0.8)','rgba(245,158,11,0.8)','rgba(239,68,68,0.8)',
-        'rgba(236,72,153,0.8)','rgba(168,85,247,0.8)'
-      ],
-      borderRadius: 8,
-      borderSkipped: false
-    }]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: {
-      callbacks: { label: ctx => '$' + ctx.raw.toFixed(2) }
-    }},
-    scales: {
-      y: { beginAtZero: true, ticks: { callback: v => '$' + v } },
-      x: { ticks: { maxRotation: 45, minRotation: 45 } }
-    }
-  }
-});
-
-// Provider Chart
-const providerCtx = document.getElementById('providerChart').getContext('2d');
-new Chart(providerCtx, {
-  type: 'doughnut',
-  data: {
-    labels: reportData.providers.map(p => p.provider === 'custom' ? 'Moonshot/MiniMax' : p.provider),
-    datasets: [{
-      data: reportData.providers.map(p => p.total_cost),
-      backgroundColor: ['rgba(99,102,241,0.8)','rgba(34,197,94,0.8)','rgba(6,182,212,0.8)','rgba(245,158,11,0.8)','rgba(239,68,68,0.8)'],
-      borderWidth: 0,
-      hoverOffset: 8
-    }]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    cutout: '65%',
-    plugins: {
-      legend: { position: 'bottom', labels: { padding: 20 } },
-      tooltip: { callbacks: { label: ctx => ' $' + ctx.raw.toFixed(2) } }
-    }
-  }
-});
-
-// Pipeline Chart
-const pipelineCtx = document.getElementById('pipelineChart').getContext('2d');
-new Chart(pipelineCtx, {
-  type: 'doughnut',
-  data: {
-    labels: reportData.sessionTypes.map(s => s.session_type),
-    datasets: [{
-      data: reportData.sessionTypes.map(s => s.total_cost),
-      backgroundColor: [
-        'rgba(99,102,241,0.8)','rgba(6,182,212,0.8)','rgba(139,92,246,0.8)',
-        'rgba(34,197,94,0.8)','rgba(245,158,11,0.8)','rgba(239,68,68,0.8)','rgba(168,85,247,0.8)'
-      ],
-      borderWidth: 0,
-      hoverOffset: 8
-    }]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    cutout: '65%',
-    plugins: {
-      legend: { position: 'bottom', labels: { padding: 20, boxWidth: 12 } },
-      tooltip: { callbacks: { label: ctx => ' $' + ctx.raw.toFixed(2) } }
-    }
-  }
-});
-
-// Monthly Chart
-const monthlyData = reportData.monthly;
-const monthlyCtx = document.getElementById('monthlyChart').getContext('2d');
-new Chart(monthlyCtx, {
-  type: 'bar',
-  data: {
-    labels: monthlyData.map(m => m.month),
-    datasets: [{
-      label: 'Monthly Spend (USD)',
-      data: monthlyData.map(m => m.cost),
-      backgroundColor: monthlyData.map(m =>
-        m.month === '2026-01' ? 'rgba(245,158,11,0.7)' :
-        m.cost > 10000 ? 'rgba(239,68,68,0.7)' :
-        m.cost > 5000 ? 'rgba(245,158,11,0.7)' :
-        'rgba(99,102,241,0.7)'
-      ),
-      borderColor: monthlyData.map(m =>
-        m.month === '2026-01' ? '#f59e0b' :
-        m.cost > 10000 ? '#ef4444' :
-        m.cost > 5000 ? '#f59e0b' :
-        '#6366f1'
-      ),
-      borderWidth: 1,
-      borderRadius: 6,
-      borderSkipped: false
-    }]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: false } },
-    scales: {
-      y: { beginAtZero: true, ticks: { callback: v => '$' + v.toLocaleString() } }
-    }
-  }
-});
-
-// Subscription vs PPU Chart
-const subCtx = document.getElementById('subscriptionChart').getContext('2d');
-new Chart(subCtx, {
-  type: 'bar',
-  data: {
-    labels: ['Archived pre-rebrand', 'Post-rebrand reconstruction'],
-    datasets: [
-      {
-        label: 'Subscription',
-        data: [0, 178591],
-        backgroundColor: 'rgba(99,102,241,0.8)',
-        borderColor: '#6366f1',
-        borderWidth: 1,
-        borderRadius: 6
-      },
-      {
-        label: 'Pay-Per-Use Equivalent',
-        data: [54000, 178591],
-        backgroundColor: 'rgba(239,68,68,0.8)',
-        borderColor: '#ef4444',
-        borderWidth: 1,
-        borderRadius: 6
-      }
-    ]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        position: 'top',
-        labels: { color: '#94a3b8', font: { family: 'Inter' } }
-      },
-      tooltip: {
-        callbacks: {
-          label: ctx => ctx.dataset.label + ': $' + ctx.raw.toLocaleString()
-        }
-      }
-    },
-    scales: {
-      y: {
-        type: 'logarithmic',
-        ticks: {
-          callback: v => '$' + v.toLocaleString(),
-          color: '#64748b'
-        },
-        grid: { color: 'rgba(148,163,184,0.1)' }
-      },
-      x: {
-        ticks: { color: '#94a3b8', font: { family: 'Inter', weight: '600' } },
-        grid: { display: false }
-      }
-    }
-  }
-});
-
-// Files Chart
-const fileGrowth = [{"date":"2026-01-17","files":12},{"date":"2026-01-18","files":101},{"date":"2026-01-19","files":165},{"date":"2026-01-20","files":255},{"date":"2026-01-21","files":286},{"date":"2026-01-22","files":320},{"date":"2026-01-23","files":408},{"date":"2026-01-24","files":419},{"date":"2026-01-25","files":451},{"date":"2026-01-26","files":525},{"date":"2026-01-28","files":481},{"date":"2026-01-29","files":547},{"date":"2026-01-30","files":549},{"date":"2026-02-01","files":572},{"date":"2026-02-02","files":577},{"date":"2026-02-03","files":607},{"date":"2026-02-04","files":608},{"date":"2026-02-05","files":608},{"date":"2026-02-06","files":630},{"date":"2026-02-07","files":665},{"date":"2026-02-08","files":703},{"date":"2026-02-09","files":708},{"date":"2026-02-10","files":708},{"date":"2026-02-11","files":706},{"date":"2026-02-15","files":709},{"date":"2026-02-16","files":710},{"date":"2026-02-17","files":711},{"date":"2026-02-18","files":719},{"date":"2026-02-19","files":719},{"date":"2026-02-20","files":838},{"date":"2026-02-21","files":837},{"date":"2026-02-22","files":749},{"date":"2026-02-23","files":751},{"date":"2026-02-24","files":756},{"date":"2026-02-25","files":766},{"date":"2026-02-26","files":802},{"date":"2026-02-27","files":814},{"date":"2026-02-28","files":829},{"date":"2026-03-01","files":837},{"date":"2026-03-02","files":833},{"date":"2026-03-03","files":833},{"date":"2026-03-04","files":833},{"date":"2026-03-05","files":834},{"date":"2026-03-06","files":856},{"date":"2026-03-07","files":856},{"date":"2026-03-08","files":857},{"date":"2026-03-09","files":863},{"date":"2026-03-11","files":863},{"date":"2026-03-12","files":863},{"date":"2026-03-14","files":867},{"date":"2026-03-15","files":871},{"date":"2026-03-16","files":878},{"date":"2026-03-17","files":886},{"date":"2026-03-18","files":927},{"date":"2026-03-19","files":958},{"date":"2026-03-20","files":966},{"date":"2026-03-21","files":963},{"date":"2026-03-22","files":973},{"date":"2026-03-30","files":973},{"date":"2026-03-31","files":987},{"date":"2026-04-01","files":987},{"date":"2026-04-02","files":978},{"date":"2026-04-03","files":1017},{"date":"2026-04-04","files":1078},{"date":"2026-04-05","files":1162},{"date":"2026-04-06","files":1193},{"date":"2026-04-07","files":1231},{"date":"2026-04-08","files":1248},{"date":"2026-04-09","files":1276},{"date":"2026-04-10","files":1280},{"date":"2026-04-11","files":1330},{"date":"2026-04-12","files":1384},{"date":"2026-04-13","files":1407},{"date":"2026-04-14","files":1470},{"date":"2026-04-15","files":1492},{"date":"2026-04-16","files":1497},{"date":"2026-04-17","files":1520},{"date":"2026-04-18","files":1526},{"date":"2026-04-19","files":1557},{"date":"2026-04-20","files":1587},{"date":"2026-04-21","files":1666},{"date":"2026-04-22","files":1632},{"date":"2026-04-23","files":1643},{"date":"2026-04-24","files":1646},{"date":"2026-04-25","files":1678},{"date":"2026-04-26","files":1730},{"date":"2026-04-27","files":1780},{"date":"2026-04-28","files":1789},{"date":"2026-04-29","files":1803},{"date":"2026-04-30","files":1831},{"date":"2026-05-01","files":1843},{"date":"2026-05-02","files":1843},{"date":"2026-05-03","files":2084},{"date":"2026-05-04","files":2092},{"date":"2026-05-05","files":2107},{"date":"2026-05-06","files":2120},{"date":"2026-05-07","files":2213},{"date":"2026-05-08","files":2239},{"date":"2026-05-09","files":2241},{"date":"2026-05-10","files":2255},{"date":"2026-05-11","files":2222},{"date":"2026-05-12","files":2619},{"date":"2026-05-13","files":2306},{"date":"2026-05-14","files":2316},{"date":"2026-05-15","files":2636},{"date":"2026-05-16","files":2676},{"date":"2026-05-17","files":2619},{"date":"2026-05-18","files":2686},{"date":"2026-05-19","files":2687},{"date":"2026-05-20","files":2687},{"date":"2026-05-21","files":2684},{"date":"2026-05-22","files":2732},{"date":"2026-05-23","files":2859},{"date":"2026-05-24","files":2911},{"date":"2026-05-25","files":3027},{"date":"2026-05-26","files":3038},{"date":"2026-05-27","files":3043},{"date":"2026-05-28","files":3085},{"date":"2026-05-29","files":3106},{"date":"2026-05-30","files":3121},{"date":"2026-05-31","files":3136},{"date":"2026-06-01","files":3162},{"date":"2026-06-02","files":3181},{"date":"2026-06-03","files":3198},{"date":"2026-06-04","files":3506},{"date":"2026-06-05","files":3671},{"date":"2026-06-06","files":3268},{"date":"2026-06-07","files":3297},{"date":"2026-06-08","files":3671},{"date":"2026-06-09","files":3440},{"date":"2026-06-10","files":3452},{"date":"2026-06-11","files":3673},{"date":"2026-06-12","files":3673},{"date":"2026-06-13","files":3652},{"date":"2026-06-14","files":3698},{"date":"2026-06-15","files":3729},{"date":"2026-06-16","files":3792},{"date":"2026-06-17","files":3878},{"date":"2026-06-18","files":3879},{"date":"2026-06-19","files":3906},{"date":"2026-06-20","files":4115},{"date":"2026-06-21","files":4122},{"date":"2026-06-22","files":4011},{"date":"2026-06-23","files":4527},{"date":"2026-06-24","files":4116},{"date":"2026-06-25","files":4164},{"date":"2026-06-26","files":4313},{"date":"2026-06-27","files":4315},{"date":"2026-06-28","files":4320},{"date":"2026-06-29","files":4573},{"date":"2026-06-30","files":4573},{"date":"2026-07-01","files":4573},{"date":"2026-07-02","files":4599},{"date":"2026-07-03","files":4829},{"date":"2026-07-04","files":4787},{"date":"2026-07-05","files":4822},{"date":"2026-07-06","files":4904},{"date":"2026-07-07","files":5178},{"date":"2026-07-08","files":5178},{"date":"2026-07-09","files":4285},{"date":"2026-07-10","files":4445},{"date":"2026-07-11","files":4353},{"date":"2026-07-12","files":4424},{"date":"2026-07-13","files":4477},{"date":"2026-07-14","files":4421},{"date":"2026-07-15","files":4502},{"date":"2026-07-16","files":4596},{"date":"2026-07-17","files":4891},{"date":"2026-07-18","files":4933},{"date":"2026-07-19","files":4764},{"date":"2026-07-20","files":4807},{"date":"2026-07-21","files":5110},{"date":"2026-07-22","files":5112},{"date":"2026-07-23","files":4952},{"date":"2026-07-24","files":5043},{"date":"2026-07-25","files":5080},{"date":"2026-07-26","files":5178},{"date":"2026-07-27","files":5235},{"date":"2026-07-28","files":5279},{"date":"2026-07-29","files":5351},{"date":"2026-07-30","files":5416},{"date":"2026-07-31","files":5443},{"date":"2026-08-01","files":5639},{"date":"2026-08-02","files":5646},{"date":"2026-08-03","files":5647},{"date":"2026-08-04","files":5655},{"date":"2026-08-05","files":5688},{"date":"2026-08-06","files":5719},{"date":"2026-08-07","files":5711},{"date":"2026-08-08","files":5711},{"date":"2026-08-09","files":5744},{"date":"2026-08-10","files":5746},{"date":"2026-08-11","files":5754},{"date":"2026-08-12","files":5756},{"date":"2026-08-13","files":5771},{"date":"2026-08-14","files":5792},{"date":"2026-08-15","files":5802},{"date":"2026-08-16","files":5819},{"date":"2026-08-17","files":5819},{"date":"2026-08-18","files":5821},{"date":"2026-08-19","files":5822},{"date":"2026-08-20","files":5821},{"date":"2026-08-21","files":5821},{"date":"2026-08-22","files":5825},{"date":"2026-08-23","files":5825},{"date":"2026-08-24","files":5833},{"date":"2026-08-25","files":5834},{"date":"2026-08-26","files":5835},{"date":"2026-08-27","files":5835},{"date":"2026-08-29","files":5844},{"date":"2026-09-07","files":5858},{"date":"2026-09-08","files":5868},{"date":"2026-09-09","files":5933},{"date":"2026-09-11","files":5934},{"date":"2026-09-16","files":5932},{"date":"2026-09-17","files":5961},{"date":"2026-09-18","files":5596},{"date":"2026-09-19","files":5645},{"date":"2026-09-20","files":5661},{"date":"2026-09-21","files":5667},{"date":"2026-09-22","files":5668},{"date":"2026-09-23","files":5801},{"date":"2026-09-24","files":5949},{"date":"2026-09-25","files":5989},{"date":"2026-09-26","files":5998},{"date":"2026-09-27","files":6300},{"date":"2026-09-28","files":6564},{"date":"2026-09-29","files":7007},{"date":"2026-09-30","files":7120},{"date":"2026-10-01","files":7200},{"date":"2026-10-02","files":7364},{"date":"2026-10-03","files":7491},{"date":"2026-10-04","files":7607},{"date":"2026-10-05","files":7609},{"date":"2026-10-06","files":7609},{"date":"2026-10-07","files":7611},{"date":"2026-10-08","files":7612},{"date":"2026-10-09","files":7612},{"date":"2026-10-10","files":7612},{"date":"2026-10-11","files":7612},{"date":"2026-10-12","files":7612},{"date":"2026-10-13","files":7613},{"date":"2026-10-14","files":7613},{"date":"2026-10-15","files":7613},{"date":"2026-10-16","files":7613},{"date":"2026-10-17","files":7613},{"date":"2026-10-18","files":7613},{"date":"2026-10-19","files":7615},{"date":"2026-10-20","files":7715},{"date":"2026-10-21","files":7731},{"date":"2026-10-22","files":7731},{"date":"2026-10-23","files":7731},{"date":"2026-10-24","files":7856},{"date":"2026-10-25","files":7856},{"date":"2026-10-26","files":7865},{"date":"2026-10-27","files":7865},{"date":"2026-10-28","files":7865},{"date":"2026-10-29","files":7865},{"date":"2026-10-30","files":7865},{"date":"2026-11-01","files":8748},{"date":"2026-11-02","files":9025},{"date":"2026-11-03","files":9766},{"date":"2026-11-04","files":10158},{"date":"2026-11-05","files":10217},{"date":"2026-11-06","files":10284},{"date":"2026-11-07","files":10284},{"date":"2026-11-08","files":10284},{"date":"2026-11-09","files":10288},{"date":"2026-11-10","files":10365},{"date":"2026-11-11","files":10519},{"date":"2026-11-12","files":10563},{"date":"2026-11-13","files":11106},{"date":"2026-11-14","files":11344},{"date":"2026-11-15","files":11863},{"date":"2026-11-16","files":11983},{"date":"2026-11-17","files":12126},{"date":"2026-11-18","files":12249},{"date":"2026-11-19","files":12255},{"date":"2026-11-21","files":12296},{"date":"2026-11-22","files":12324},{"date":"2026-11-23","files":12489},{"date":"2026-11-24","files":12511},{"date":"2026-11-25","files":12512},{"date":"2026-11-26","files":12512},{"date":"2026-11-27","files":12516},{"date":"2026-11-29","files":12545},{"date":"2026-11-30","files":12664},{"date":"2026-12-01","files":12752},{"date":"2026-12-02","files":12948},{"date":"2026-12-03","files":13307},{"date":"2026-12-04","files":13606},{"date":"2026-12-05","files":14542},{"date":"2026-12-06","files":15059},{"date":"2026-12-07","files":15768},{"date":"2026-12-08","files":15795},{"date":"2026-12-09","files":15914},{"date":"2026-12-10","files":16110},{"date":"2026-12-11","files":16137},{"date":"2026-12-12","files":16422},{"date":"2026-12-13","files":16487},{"date":"2026-12-14","files":16805},{"date":"2026-12-15","files":17108},{"date":"2026-12-16","files":17120},{"date":"2026-12-18","files":17136}];
-
-// fileGrowth holds the true repo file count per day (last commit of each day,
-// counted via `git ls-tree -r --name-only <hash> | wc -l`), so it can be charted directly.
-const filesCtx = document.getElementById('filesChart').getContext('2d');
-new Chart(filesCtx, {
-  type: 'line',
-  data: {
-    labels: fileGrowth.map(d => d.date),
-    datasets: [{
-      label: 'Files in Repo',
-      data: fileGrowth.map(d => d.files),
-      borderColor: '#6366f1',
-      backgroundColor: 'rgba(99,102,241,0.08)',
-      fill: true,
-      tension: 0.3,
-      pointRadius: 0,
-      pointHoverRadius: 6,
-      borderWidth: 2
-    }]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: false } },
-    scales: { y: { beginAtZero: true } }
-  }
-});
-
-// Commits Chart
-const commitsByMonth = [{"month":"2026-01","commits":1042},{"month":"2026-02","commits":752},{"month":"2026-03","commits":698},{"month":"2026-04","commits":2698},{"month":"2026-05","commits":1519},{"month":"2026-06","commits":4203},{"month":"2026-07","commits":4586},{"month":"2026-08","commits":989},{"month":"2026-09","commits":1337},{"month":"2026-10","commits":768},{"month":"2026-11","commits":2744},{"month":"2026-12","commits":942}];
-const commitsCtx = document.getElementById('commitsChart').getContext('2d');
-new Chart(commitsCtx, {
-  type: 'bar',
-  data: {
-    labels: commitsByMonth.map(c => c.month),
-    datasets: [{
-      label: 'Commits',
-      data: commitsByMonth.map(c => c.commits),
-      backgroundColor: 'rgba(99,102,241,0.7)',
-      borderRadius: 8,
-      borderSkipped: false
-    }]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: false } }
-  }
-});
-
-// Issues Table
-const issueDescriptions = {
-  "UNKNOWN": "Calls not tied to an issue, mostly conversations",
-  "CONVERSATIONS": "Operator conversations not tied to an issue",
-  "UNATTRIBUTED": "Sessions with no matching issue or conversation",
-  "sequencer-runner": "Backlog sequencer agent",
-  "FLYWHEEL": "Flywheel loop conversations",
-  "MIN-888": "Mind Your Now issue (private tracker)",
-  "background": "Background AI and memory extraction costs",
-  "RUN-66": "Flywheel run (autonomous loop session)",
-  "RUN-63": "Flywheel run (autonomous loop session)",
-  "MIN-874": "Mind Your Now issue (private tracker)",
-  "PAN-3836": "Deliberate project creation: clone from GitHub, resolve-before-create, remote-derived identity, /projects/new",
-  "MIN-901": "Mind Your Now issue (private tracker)",
-  "PAN-6231": "Security audit, second pass: re-check the first audit's fixes and audit what changed since",
-  "PAN-1577": "Move a conversation to a different project (CLI + drag/drop + menu action)",
-  "MIN-891": "Mind Your Now issue (private tracker)",
-};
-const topIssues = reportData.topIssues.map(issue => ({
-  id: issue.issue_id,
-  desc: issueDescriptions[issue.issue_id] || 'Reconstructed issue bucket from events.jsonl',
-  cost: issue.total_cost,
-  calls: issue.calls
-}));
-const tbody = document.getElementById('issuesTable');
-topIssues.forEach(issue => {
-  const row = document.createElement('tr');
-  const shortDesc = issue.desc.length > 60 ? issue.desc.slice(0,60) + '…' : issue.desc;
-  row.innerHTML = `<td><strong>${issue.id}</strong></td><td style="color:var(--text-muted);font-size:.85rem;max-width:400px" title="${issue.desc}">${shortDesc}</td><td>$${issue.cost.toFixed(2)}</td><td>${issue.calls.toLocaleString()}</td><td>$${(issue.cost/issue.calls).toFixed(4)}</td>`;
-  tbody.appendChild(row);
-});
-
-// Animated counters
-function animateCounter(el) {
-  const target = parseInt(el.dataset.count);
-  const duration = 2000;
-  const start = performance.now();
-  const isDollar = el.textContent.includes('$');
-  const isDecimal = target > 10000000000;
-  function update(now) {
-    const elapsed = now - start;
-    const progress = Math.min(elapsed / duration, 1);
-    const ease = 1 - Math.pow(1 - progress, 3);
-    const current = Math.floor(target * ease);
-    if (isDollar) {
-      el.textContent = '$' + current.toLocaleString();
-    } else if (isDecimal) {
-      el.textContent = (target * ease / 1e9).toFixed(1) + 'B';
-    } else {
-      el.textContent = current.toLocaleString();
-    }
-    if (progress < 1) requestAnimationFrame(update);
-  }
-  requestAnimationFrame(update);
+for (const model of reportData.models) {
+  const row = document.getElementById('modelsTable').insertRow();
+  const tokens = model.input_tokens + model.output_tokens + model.cache_read + model.cache_write;
+  row.insertCell().textContent = model.model;
+  row.insertCell().textContent = model.calls.toLocaleString('en-US');
+  row.insertCell().textContent = compact.format(tokens);
+  row.insertCell().textContent = dollars.format(model.total_cost);
 }
 
-// Intersection Observer for animations
-const observer = new IntersectionObserver((entries) => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      entry.target.classList.add('visible');
-      if (entry.target.querySelectorAll) {
-        entry.target.querySelectorAll('[data-count]').forEach(animateCounter);
-      }
-    }
-  });
-}, { threshold: 0.1 });
+for (const { issue_id: id, calls, total_cost: cost } of reportData.topIssues) {
+  const row = document.getElementById('issuesTable').insertRow();
+  const activity = row.insertCell();
+  if (/^PAN-\d+$/.test(id)) {
+    const link = document.createElement('a');
+    link.href = 'https://github.com/eltmon/overdeck/issues/' + id.slice(4);
+    link.textContent = id;
+    activity.append(link);
+  } else {
+    activity.textContent = id;
+  }
+  if (descriptions[id]) {
+    const label = document.createElement('small');
+    label.textContent = descriptions[id];
+    activity.append(label);
+  }
+  row.insertCell().textContent = calls.toLocaleString('en-US');
+  row.insertCell().textContent = '$' + (cost / calls).toFixed(3);
+  row.insertCell().textContent = dollars.format(cost);
+}
 
-document.querySelectorAll('.animate-in').forEach(el => observer.observe(el));
-document.querySelectorAll('.hero-stat-value[data-count]').forEach(animateCounter);
+document.addEventListener('DOMContentLoaded', () => {
+  if (!window.Chart) {
+    for (const chart of document.querySelectorAll('.chart')) chart.hidden = true;
+    document.querySelector('details').open = true;
+    return;
+  }
+  Chart.defaults.color = '#adaebb';
+  Chart.defaults.borderColor = '#292936';
+  Chart.defaults.font.family = 'Inter, sans-serif';
+  Chart.defaults.animation = false;
+
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const month = value => months[Number(value.slice(5, 7)) - 1];
+  const money = { ticks: { callback: value => '$' + compact.format(value) } };
+  const tooltip = { callbacks: { label: ctx => dollars.format(ctx.raw) } };
+  const bars = { backgroundColor: '#8585f8', borderRadius: 6, borderSkipped: false, maxBarThickness: 58 };
+  function plot(id, type, labels, series, options) {
+    new Chart(document.getElementById(id), {
+      type, data: { labels, datasets: [series] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        ...options,
+        plugins: { legend: { display: false }, ...options.plugins }
+      }
+    });
+  }
+  const { monthly, models, providers, sessionTypes } = reportData;
+  const peak = Math.max(...monthly.map(d => d.cost));
+  plot('monthlyChart', 'bar', monthly.map(d => month(d.month)), {
+    ...bars, data: monthly.map(d => d.cost),
+    backgroundColor: monthly.map(d => d.cost === peak ? '#54d3e4' : bars.backgroundColor)
+  }, { scales: { y: money }, plugins: { tooltip } });
+
+  plot('modelChart', 'bar', models.map(d => d.model.replace(/^claude-/, '')), {
+    ...bars, data: models.map(d => d.total_cost)
+  }, {
+    indexAxis: 'y', plugins: { tooltip },
+    scales: { x: money, y: { grid: { display: false }, ticks: { autoSkip: false } } }
+  });
+
+  function breakdown(id, rows, key) {
+    const top = rows.slice(0, 5);
+    const rest = rows.slice(5).reduce((sum, row) => sum + row.total_cost, 0);
+    if (rest > 0) top.push({ [key]: 'Other', total_cost: rest });
+    const labels = top.map(row => row[key] + '  ' + dollars.format(row.total_cost));
+    plot(id, 'doughnut', labels, {
+      data: top.map(row => row.total_cost), borderWidth: 0,
+      backgroundColor: ['#8585f8', '#54d3e4', '#be8df6', '#66d6a4', '#ffc471', '#a3a4b8']
+    }, { plugins: { legend: { display: true, position: 'right', labels: { boxWidth: 10, padding: 12 } }, tooltip: { enabled: false } } });
+  }
+  breakdown('providerChart', providers, 'provider');
+  breakdown('pipelineChart', sessionTypes, 'session_type');
+
+  plot('filesChart', 'line', fileGrowth.map(d => d.date), {
+    label: 'Files', data: fileGrowth.map(d => d.files), pointRadius: 0, borderWidth: 2,
+    borderColor: '#54d3e4', backgroundColor: 'rgba(84,211,228,.08)', fill: true
+  }, {
+    scales: {
+      x: { ticks: { maxRotation: 0, maxTicksLimit: 6, callback(value) { return month(this.getLabelForValue(value)); } } },
+      y: { beginAtZero: true }
+    },
+    plugins: { tooltip: { mode: 'index', intersect: false } }
+  });
+  plot('commitsChart', 'bar', commitsByMonth.map(d => month(d.month)), {
+    ...bars, label: 'Commits', data: commitsByMonth.map(d => d.commits)
+  }, { scales: { y: { beginAtZero: true } } });
+});
 </script>
 <script>
-// Live codebase timelapse (PAN-6668): nothing under timelapse/ loads until the button is clicked.
-// A separate script element, so it still runs when the chart script above fails (for example, a blocked CDN).
+// Wait for the explorer to enter the viewport before fetching the history.
+// The player honors reduced motion and won't restart after a manual pause.
 (() => {
   const box = document.getElementById('live-timelapse');
   const button = document.getElementById('live-timelapse-load');
@@ -1025,32 +296,37 @@ document.querySelectorAll('.hero-stat-value[data-count]').forEach(animateCounter
           };
           document.head.appendChild(script);
         });
-  button.addEventListener('click', async () => {
-    button.disabled = true;
-    button.textContent = 'Loading…';
+  async function load() {
+    button.hidden = true;
+    stage.hidden = false;
     try {
       await loadPlayer();
       const response = await fetch('timelapse/data.json');
       if (!response.ok) throw new Error('timelapse/data.json: HTTP ' + response.status);
       const data = await response.json();
-      button.hidden = true;
-      stage.hidden = false;
       window.OverdeckTimelapse.mount(stage, data, {
         theme: { fontFamily: "'Inter', sans-serif", monoFontFamily: "'JetBrains Mono', monospace", accent: '#6366f1', background: '#0e1628' },
         onSelectFile: showTooltip,
         debug: new URLSearchParams(location.search).get('debug') === '1',
       });
       stage.addEventListener('pointerdown', hideTooltip);
+      if (navigator.maxTouchPoints > 0) help.textContent = 'Pinch to zoom. Tap the explorer, then drag to pan.';
       help.hidden = false;
     } catch (error) {
       console.error(error);
       stage.hidden = true;
       help.hidden = true;
       button.hidden = false;
-      button.disabled = false;
-      button.textContent = 'Could not load the live view. Try again.';
     }
+  }
+
+  button.addEventListener('click', load);
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    observer.disconnect();
+    load();
   });
+  observer.observe(stage);
 })();
 </script>
 </body>

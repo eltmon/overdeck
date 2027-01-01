@@ -99,7 +99,7 @@ describe('useHomeComposerSeed', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <HomeComposer mode="simple" />
+        <HomeComposer />
       </QueryClientProvider>,
     );
     act(() => useHomeComposerSeed.getState().request('Find and fix a failing test'));

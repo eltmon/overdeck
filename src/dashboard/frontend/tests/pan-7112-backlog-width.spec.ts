@@ -125,7 +125,7 @@ test('the Lanes timeline scrolls in its own box and never widens a 480 px page',
   await page.getByRole('button', { name: 'Forecast', exact: true }).click();
   await page.getByRole('button', { name: 'Lanes', exact: true }).click();
   const lanes = page.getByTestId('forecast-lanes');
-  await expect(lanes.getByRole('button')).toHaveCount(20);
+  await expect(lanes.getByRole('link')).toHaveCount(20);
   await setPageWidth(page, 480);
 
   const measured = await lanes.evaluate((el) => {

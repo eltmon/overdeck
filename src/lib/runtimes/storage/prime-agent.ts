@@ -10,15 +10,17 @@
  * - Prime's own credential store: `~/.prime/agent/auth.json`. Overdeck reads its key
  *   names only (D12) and never writes under `~/.prime/agent`.
  *
- * Leaf module: imports only `node:*` and `../../paths.js`, so any layer can import it
+ * Leaf module: imports only `node:*`, `access-denied.ts` and `../../paths.js`, so any layer can import it
  * without creating a cycle. `npm run lint:harness-storage` keeps these paths from being
  * rebuilt anywhere else.
  */
 import { createHash } from 'node:crypto';
+import type { Dirent } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { getOverdeckHome } from '../../paths.js';
+import { reportDenied } from './access-denied.js';
 
 export const PRIME_AGENT_SESSION_DIR = 'prime-sessions';
 export const PRIME_AGENT_SESSION_FILE_POINTER = 'prime-agent-session-file';
@@ -94,6 +96,8 @@ export async function readPrimeAgentSessionFile(agentId: string, agentsRoot?: st
 export async function listPrimeAgentSessionFiles(
   agentsRoot = join(getOverdeckHome(), 'agents'),
   agentIds?: readonly string[],
+  /** Gets each session folder that may not be read. */
+  onDenied?: (folder: string) => void,
 ): Promise<Array<{ agentId: string; file: string }>> {
   const names = agentIds
     ? [...agentIds]
@@ -107,7 +111,7 @@ export async function listPrimeAgentSessionFiles(
     } catch {
       return [];
     }
-    const files = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    const files = await readdir(dir, { withFileTypes: true }).catch(reportDenied<Dirent[]>(dir, [], onDenied));
     return files
       .filter((file) => file.isFile() && file.name.endsWith('.jsonl'))
       .map((file) => ({ agentId, file: join(dir, file.name) }));

@@ -7,10 +7,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { Effect } from 'effect';
 import type { TerminalBackendName } from '../../terminal-backends/types.js';
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 import { fakeTerminalBackend, type FakeTerminalBackend } from '../../../../tests/helpers/fake-terminal-backend.js';
 
 const mocks = vi.hoisted(() => ({
@@ -38,6 +41,7 @@ const mocks = vi.hoisted(() => ({
   projectPathOverride: null as string | null,
   appendContinueSessionEntryForIssue: vi.fn(),
   emitActivityEntryPortable: vi.fn(async (..._args: unknown[]) => true),
+  closeAgentPane: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
 }));
 
 vi.mock('../../activity-logger.js', async (importOriginal) => ({
@@ -147,8 +151,16 @@ vi.mock('../delivery.js', async (importOriginal) => {
   };
 });
 
+// The real close, watched: the fake host has no pane for it to find.
+vi.mock('../../terminal-backends/launch.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../terminal-backends/launch.js')>();
+  mocks.closeAgentPane.mockImplementation(actual.closeAgentPane);
+  return { ...actual, closeAgentPane: mocks.closeAgentPane };
+});
+
 vi.mock('../resume-pane-choice.js', () => ({
   prepareAutonomousAgentResumePane: mocks.prepareAutonomousAgentResumePane,
+  deliverPastResumeQuestion: vi.fn((deliver: unknown) => deliver),
 }));
 
 vi.mock('../identity.js', async (importOriginal) => {
@@ -274,6 +286,30 @@ describe('resumeAgent relaunches on the host backend (PAN-3960)', () => {
   });
 });
 
+describe('resumeAgent while a vendor has one writer (PAN-8213)', () => {
+  it.each(['claude-code', 'acp'] as const)('a resumed %s agent first drops the credentials that its terminal has', async (harness) => {
+    const odb = setupOverdeckTestDb();
+    try {
+      mocks.host = 'herdr';
+      mocks.resolveHarness.mockResolvedValue(harness);
+      const agentId = `agent-pan-8213-resume-${harness}`;
+      writeStoppedAgent(agentId, 'herdr', 'stopped', harness);
+      ownVendorForTest();
+      await resumeAgent(agentId);
+      expect(herdr.starts).toHaveLength(1);
+      const { argv, env } = herdr.starts[0]!.spec;
+      // The same pane, with a program that only looks at what is left.
+      const at = argv.indexOf('overdeck-launch');
+      expect(argv.slice(at + 1)).toEqual(['bash', join(getAgentDir(agentId), 'launcher.sh')]);
+      const left = execFileSync(argv[argv.indexOf('--') + 1]!, [...argv.slice(argv.indexOf('--') + 2, at + 1), 'env'], { env: { PATH: process.env.PATH!, GITHUB_TOKEN: 'inherited', ...env }, encoding: 'utf8' });
+      expect(left).not.toContain('GITHUB_TOKEN');
+      expect(left).toContain(`OVERDECK_AGENT_ID=${agentId}`);
+    } finally {
+      teardownOverdeckTestDb(odb);
+    }
+  });
+});
+
 describe('resumeAgent advisor tool by role (PAN-7479)', () => {
   it.each(['work', 'review'] as const)('a resumed %s agent starts without the advisor', async (role) => {
     mocks.host = 'herdr';
@@ -383,6 +419,7 @@ describe('resumeAgent on a Herdr host (review of #3992)', () => {
     expect(result).toEqual({ success: true, messageDelivered: true });
     expect(mocks.prepareAutonomousAgentResumePane).toHaveBeenCalledWith(agentId, 'work', {
       pane: expect.objectContaining({ backend: 'herdr', paneId: `w1:p-${agentId}` }),
+      settle: expect.any(Function),
     });
   });
 
@@ -398,7 +435,37 @@ describe('resumeAgent on a Herdr host (review of #3992)', () => {
     const result = await resumeAgent(agentId);
 
     expect(result.success).toBe(false);
+    expect(result.error).toBe(`Could not resume ${agentId}: could not read herdr pane`);
     expect(mocks.deliverResumeMessageWithTranscriptConfirmation).not.toHaveBeenCalled();
+    // The sweep before the launch, then the relaunched pane.
+    expect(mocks.closeAgentPane.mock.calls).toEqual([[agentId], [agentId]]);
+  });
+
+  it.each([
+    ['no ready signal', 'Claude Code did not report that it was ready within 30 seconds'],
+    ['a refused delivery', 'the continue message did not start a turn: refused: agent_blocked'],
+    ['a silent delivery', 'the continue message did not start a turn'],
+    ['a blocked delivery', 'Claude Code shows a permission prompt'],
+    ['a thrown delivery', 'the continue message did not start a turn: socket closed'],
+  ])('says why the resume failed after %s (PAN-8357)', async (failure, reason) => {
+    mocks.host = 'herdr';
+    const agentId = `agent-pan-8357-reason-${failure.replace(/ /g, '-')}`;
+    writeStoppedAgent(agentId, 'herdr');
+    const delivery = mocks.deliverResumeMessageWithTranscriptConfirmation;
+    if (failure === 'no ready signal') mocks.waitForReadySignal.mockResolvedValueOnce(false);
+    if (failure === 'a refused delivery') {
+      delivery.mockResolvedValueOnce({ delivered: false, attempts: 2, lastDelivery: { ok: false, failure: 'refused: agent_blocked' } } as never);
+    }
+    if (failure === 'a silent delivery') delivery.mockResolvedValueOnce({ delivered: false, attempts: 2 });
+    if (failure === 'a blocked delivery') {
+      delivery.mockRejectedValueOnce(Object.assign(new Error(reason), { name: 'ResumeBlockedError' }));
+    }
+    if (failure === 'a thrown delivery') delivery.mockRejectedValueOnce(new Error('socket closed'));
+
+    const result = await resumeAgent(agentId);
+
+    expect(result).toEqual({ success: false, messageDelivered: false, error: `Could not resume ${agentId}: ${reason}` });
+    expect(mocks.closeAgentPane.mock.calls).toEqual([[agentId], [agentId]]);
   });
 
   it('refuses to resume a running agent whose legacy tmux session is live — no close, no relaunch (M3)', async () => {

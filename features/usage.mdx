@@ -144,15 +144,20 @@ A pin means different things for the two providers:
   A Claude pin changes the pool order for other CLIProxy clients only, so the check mark stays on
   the Claude Code sign-in.
 
-Running conversations keep the account they started with. After a switch the details list how
-many conversations may still be on the old account, with **Restart N idle conversations**. Only
-conversations that are between turns restart; a busy conversation keeps the old account until it
-restarts. Work agents pick up the new order the next time they start.
+Running Codex conversations keep the account they started with. After a Codex switch the details
+list how many conversations may still be on the old account, with **Restart N idle conversations**.
+Only conversations that are between turns restart; a busy conversation keeps the old account until
+it restarts. Work agents pick up the new order the next time they start.
+
+A running Claude conversation uses the new sign-in at its next request, so Overdeck offers no
+restart for Claude. A conversation with its own `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CONFIG_DIR`
+keeps the account of that token or folder. For all exceptions, see
+[Switching Claude accounts](/configuration/harnesses#switching-claude-accounts).
 
 The native sign-in row also has **Sign in with another account…**. It opens `claude auth login`
 or `codex login` in a terminal window. Your current sign-in stays until you finish. When you
-press **Done**, Overdeck checks whether the sign-in changed and offers the same restart for idle
-conversations. Overdeck never edits a credential file: the CLI's own login does.
+press **Done**, Overdeck checks whether the sign-in changed. For Codex it then offers the same
+restart for idle conversations. Overdeck never edits a credential file: the CLI's own login does.
 
 Account actions exist for Claude and Codex only; other providers list their accounts without
 them. Every account action is an operator click in the dashboard. Agent, phone and connector

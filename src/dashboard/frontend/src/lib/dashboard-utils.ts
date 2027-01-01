@@ -36,6 +36,8 @@ const FRIENDLY_MODEL_NAMES: Readonly<Record<string, string>> = {
 
 export function getFriendlyModelName(fullModel: string | undefined | null): string {
   if (!fullModel) return 'Unknown';
+  // PAN-8204: which gateway serves a model is part of its name, also when the id holds a familiar model name.
+  if (fullModel.startsWith('custom:')) return fullModel.slice('custom:'.length);
 
   // Normalize legacy provider-prefixed models without surfacing a routing badge.
   const backingModel = fullModel.replace(/^(?:oai|cx|go)@/, '');

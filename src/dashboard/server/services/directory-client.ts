@@ -22,7 +22,7 @@ import {
   FREE_MACHINE_LIMIT_MESSAGE,
   LINK_PROTOCOL_VERSION,
   type AdvertisedEndpoint,
-  type ConnectWirePlan,
+  type ConnectPlan,
   type DirectoryApprovalView,
   type DirectoryClientState,
   type DirectoryJoinView,
@@ -113,8 +113,8 @@ export class DirectoryClient {
   private state: DirectoryClientState = 'off';
   private signedIn = false;
   private url: string | null = null;
-  /** The wire plan of the last `welcome` (PAN-4294 D-13: every paid plan arrives as `tester`). */
-  private plan: ConnectWirePlan | null = null;
+  /** The exact plan of the last `welcome` (`tier`; its `plan` calls every paid plan `tester`, PAN-4294 D-13). */
+  private plan: ConnectPlan | null = null;
   private refusal: string | null = null;
   private machines: DirectoryMachine[] = [];
   private relay: RelayStatus | null = null;
@@ -172,6 +172,8 @@ export class DirectoryClient {
       state: this.state,
       url: this.url,
       plan: this.plan,
+      relayAllowed: this.relayAllowed,
+      inboxAllowed: this.inboxAllowed,
       refusal: this.refusal,
       machines: this.machines.map((m) => ({ ...m, endpoints: [...m.endpoints], linked: linked.has(m.environmentId) })),
       approvals,
@@ -260,6 +262,8 @@ export class DirectoryClient {
       this.machines = [];
       this.relay = null;
       this.plan = null;
+      this.relayAllowed = false;
+      this.inboxAllowed = false;
       return;
     }
     const configured = await this.deps.readDirectoryUrl();
@@ -349,12 +353,12 @@ export class DirectoryClient {
         this.state = 'online';
         this.refusal = null;
         this.backoffMs = BACKOFF_INITIAL_MS;
-        this.plan = frame.plan;
+        this.plan = frame.tier ?? frame.plan;
         this.relayAllowed = frame.relayAllowed;
         this.inboxAllowed = frame.inboxAllowed;
         this.relay = frame.relay;
         this.machines = [...frame.machines];
-        this.log(`directory online (plan ${frame.plan}, ${frame.machines.length} machines)`);
+        this.log(`directory online (plan ${this.plan}, ${frame.machines.length} machines)`);
         break;
       case 'signal': {
         const kind = frame.data.sdp?.type ?? (frame.data.candidate ? 'candidate' : 'empty');

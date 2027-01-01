@@ -98,7 +98,7 @@ describe('selectJiraCredentials (PAN-6924)', () => {
   it('a disconnected site throws even with a token configured, and never uses another site', () => {
     const disconnected = bindings({ sites: { [A]: { state: 'disconnected' }, [B]: { state: 'selected', ...grant('2'), deviceId: 'd' } } });
     expect(() => select({ site: A, bindings: disconnected })).toThrow(TrackerAuthError);
-    expect(() => select({ site: A, bindings: disconnected })).toThrow(/a\.atlassian\.net is disconnected/);
+    expect(() => select({ site: A, bindings: disconnected })).toThrow('https://a.atlassian.net is disconnected from Jira. Reconnect Jira, or save an API token, under Settings → Tracker Keys → Connect Jira.');
     expect(select({ site: B, bindings: disconnected })).toMatchObject({ kind: 'oauth', workspaceId: '2'.repeat(64) });
   });
 
@@ -132,9 +132,8 @@ describe('isCloudJiraSite', () => {
 });
 
 describe('jiraCredentialFix', () => {
-  it('names Connect Jira for Cloud, the token for Data Center and the Settings rows', () => {
-    expect(jiraCredentialFix()).toMatch(/Jira Cloud: choose Connect Jira under Settings → Tracker Keys/);
-    expect(jiraCredentialFix()).toMatch(/Jira Data Center: set JIRA_API_TOKEN to a personal access token/);
+  it('names the place in Settings and no environment variable (PAN-8217)', () => {
+    expect(jiraCredentialFix()).toBe('Open Settings → Tracker Keys → Connect Jira, and sign in or save an API token there.');
   });
 });
 

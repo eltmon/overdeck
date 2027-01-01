@@ -35,7 +35,7 @@ async function bodyOf(response: ReturnType<typeof rejectUnauthorizedDashboardReq
 }
 
 describe('teamMemberFence (PAN-630)', () => {
-  it('lists exactly the sixteen member routes', () => {
+  it('lists exactly the member routes', () => {
     expect(MEMBER_ROUTES.map((route) => `${route.method} ${route.pattern} ${route.action}`)).toEqual([
       'GET /api/team/me principal',
       'GET /api/team/projects/:projectKey/work read',
@@ -53,6 +53,59 @@ describe('teamMemberFence (PAN-630)', () => {
       'POST /api/team/projects/:projectKey/issues/:issueId/notes act',
       'POST /api/team/projects/:projectKey/issues/:issueId/subscription read',
       'POST /api/team/projects/:projectKey/presence read',
+      'GET /api/agent-directory/targets principal',
+      'POST /api/managed-bots/:id/requests principal',
+      'GET /api/managed-bots/jobs/:id principal',
+      'POST /api/managed-bots/jobs/:id/stop principal',
+      'GET /api/managed-bots/chats principal',
+      'POST /api/managed-bots/:id/chats principal',
+      'GET /api/managed-bots/chats/:id principal',
+      'POST /api/managed-bots/chats/:id/messages principal',
+      'POST /api/managed-bots/chats/:id/files principal',
+      'GET /api/managed-bots/files/:id principal',
+      'POST /api/managed-bots/chats/:id/invite principal',
+      'POST /api/managed-bots/chats/:id/remove principal',
+      'POST /api/managed-bots/chats/:id/state principal',
+      'GET /api/managed-bots/shared principal',
+      'GET /api/managed-bots/shared/:id principal',
+      'POST /api/managed-bots/invites/accept principal',
+      'GET /api/managed-bots/:id/members principal',
+      'POST /api/managed-bots/:id/shared principal',
+      'GET /api/managed-bots/:id/shared principal',
+      'GET /api/managed-bots/:id/shared/events principal',
+      'POST /api/managed-bots/handoffs principal',
+      'GET /api/managed-bots/handoffs principal',
+      'GET /api/managed-bots/handoffs/:id principal',
+      'POST /api/managed-bots/handoffs/:id/cancel principal',
+      'GET /api/managed-bots/rooms principal',
+      'GET /api/managed-bots/rooms/:id principal',
+      'POST /api/managed-bots/rooms/:id/posts principal',
+      'POST /api/managed-bots/rooms/:id/files principal',
+      'GET /api/managed-bots/rooms/files/:id principal',
+      'POST /api/managed-bots/rooms/:id/stop principal',
+      'GET /api/managed-bots/:id/memory principal',
+      'POST /api/managed-bots/:id/memory principal',
+      'GET /api/managed-bots/memory/:id principal',
+      'POST /api/managed-bots/memory/:id/change principal',
+      'GET /api/managed-bots/:id/context principal',
+      'GET /api/managed-bots/:id/abilities principal',
+      'POST /api/managed-bots/suggestions/:id/decide principal',
+      'GET /api/managed-bots/items principal',
+      'GET /api/managed-bots/items/:id principal',
+      'POST /api/managed-bots/:id/items principal',
+      'POST /api/managed-bots/items/:id/change principal',
+      'POST /api/managed-bots/items/:id/state principal',
+      'POST /api/managed-bots/:id/work principal',
+      'GET /api/managed-bots/work/targets principal',
+      'GET /api/managed-bots/work principal',
+      'GET /api/managed-bots/work/:id principal',
+      'POST /api/managed-bots/work/:id/stop principal',
+      'GET /api/managed-bots/rules principal',
+      'GET /api/managed-bots/rules/rooms principal',
+      'GET /api/managed-bots/rules/:id principal',
+      'POST /api/managed-bots/:id/rules/preview principal',
+      'POST /api/managed-bots/:id/rules principal',
+      'POST /api/managed-bots/rules/:id/change principal',
     ]);
   });
 
@@ -75,6 +128,15 @@ describe('teamMemberFence (PAN-630)', () => {
     expect(teamMemberFence(MEMBER, 'POST', '/api/team/projects/alpha/issues/PAN-1/subscription')).toBe(false);
     expect(teamMemberFence(MEMBER, 'POST', '/api/team/projects/alpha/presence')).toBe(false);
     expect(teamMemberFence(MEMBER, 'GET', '/api/agents/x/pending-questions')).toBe(true);
+  });
+
+  // AC admission.ac1
+  it('lets a member ask a managed bot (PAN-8187) and refuses grants, decisions and the private view', () => {
+    expect(teamMemberFence(MEMBER, 'POST', '/api/managed-bots/mb_1/requests')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'GET', '/api/managed-bots/jobs/mbj_1')).toBe(false);
+    for (const [method, path] of [['GET', '/api/managed-bots'], ['GET', '/api/managed-bots/authority'], ['POST', '/api/managed-bots/mb_1/grants'], ['POST', '/api/managed-bots/grants/mbg_1/revoke'], ['POST', '/api/managed-bots/effects/mbe_1/decide'], ['POST', '/api/managed-bots/mb_1/chats/adopt'], ['GET', '/api/conversations/mbot-1/messages'], ['GET', '/api/conversations/mbot-1/attachments/plan.pdf']] as const) {
+      expect(teamMemberFence(MEMBER, method, path), path).toBe(true);
+    }
   });
 
   it('passes a member on a member route and refuses it on any other method, path, case or extra segment', () => {

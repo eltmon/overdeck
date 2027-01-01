@@ -12,6 +12,7 @@ vi.mock('../../tmux.js', () => ({
   listSessionNames: mocks.listSessionNames,
   sessionExists: mocks.sessionExists,
   tmuxExecAsync: mocks.tmuxExecAsync,
+  exactSession: (name: string) => `=${name}`,
 }));
 
 import {
@@ -94,6 +95,51 @@ describe('conversationHarnessAlive (PAN-3921)', () => {
     await expect(conversationHarnessAlive('conv-x', herdr({ kind: 'exited', paneId: 'p' }))).resolves.toBe(false);
     const legacy = herdr({ kind: 'absent' }, { sessionExists: vi.fn(async () => true), harnessAlive: vi.fn(async () => true) });
     await expect(conversationHarnessAlive('conv-x', legacy)).resolves.toBe(true);
+  });
+});
+
+describe('conversationHarnessAlive on a Herdr host, when the tmux list failed (PAN-8358)', () => {
+  const absent = (): ConversationLivenessDeps => ({ backend: 'herdr', probeHerdr: async () => ({ kind: 'absent' }) });
+  const failure = (stderr: string): Error => Object.assign(new Error('Command failed: tmux'), { code: 1, stderr });
+  const verbs = (): string[] => mocks.tmuxExecAsync.mock.calls.map((call) => (call as unknown as [string[]])[0][0]!);
+
+  beforeEach(() => {
+    setHostToolFinderForTests((name) => name);
+    mocks.tmuxExecAsync.mockReset();
+  });
+
+  afterEach(() => {
+    mocks.tmuxExecAsync.mockReset();
+    mocks.tmuxExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+    mocks.isHarnessProcessAlive.mockResolvedValue(false);
+  });
+
+  it('asks has-session, and checks the harness of a session that exists', async () => {
+    mocks.tmuxExecAsync.mockRejectedValueOnce(failure('server exited unexpectedly\n'));
+    mocks.tmuxExecAsync.mockResolvedValueOnce({ stdout: '', stderr: '' });
+    mocks.isHarnessProcessAlive.mockResolvedValue(true);
+    await expect(conversationHarnessAlive('conv-legacy', absent())).resolves.toBe(true);
+    expect(verbs()).toEqual(['list-sessions', 'has-session']);
+    expect(mocks.isHarnessProcessAlive).toHaveBeenCalledWith('conv-legacy');
+  });
+
+  it('reads it as dead when has-session fails as well', async () => {
+    mocks.tmuxExecAsync.mockRejectedValue(failure('protocol version mismatch\n'));
+    await expect(conversationHarnessAlive('conv-legacy', absent())).resolves.toBe(false);
+    expect(verbs()).toEqual(['list-sessions', 'has-session']);
+    expect(mocks.isHarnessProcessAlive).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing more when the list was read and lacks the name', async () => {
+    mocks.tmuxExecAsync.mockResolvedValue({ stdout: 'agent-pan-1\n', stderr: '' });
+    await expect(conversationHarnessAlive('conv-legacy', absent())).resolves.toBe(false);
+    expect(verbs()).toEqual(['list-sessions']);
+  });
+
+  it('asks nothing more when no tmux server runs', async () => {
+    mocks.tmuxExecAsync.mockRejectedValue(failure('no server running on /tmp/tmux-1000/overdeck\n'));
+    await expect(conversationHarnessAlive('conv-legacy', absent())).resolves.toBe(false);
+    expect(verbs()).toEqual(['list-sessions']);
   });
 });
 

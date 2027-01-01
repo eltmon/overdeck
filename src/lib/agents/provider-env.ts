@@ -9,6 +9,9 @@ import { validateProviderHealth } from '../provider-health.js';
 import { getProviderEnv, getProviderForModel } from '../providers.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../antigravity-models.js';
 import { GeminiHarnessError, googleHarnessRefusal } from '../harness-policy.js';
+import { restrictOwner } from '../fleet/owner-restrict.js';
+import { launchGateway } from '../fleet/gateway-launch.js';
+import { isGatewayModel } from '../fleet/gateway-model-id.js';
 import { getOllamaLaunchEnv } from './ollama-launch-env.js';
 import { CLIPROXY_GPT56_CONTEXT_WINDOW, CLIPROXY_GPT56_LONG_CONTEXT_WINDOW, GPT56_LONG_CONTEXT_VARIANTS, OPENROUTER_MODEL_CONTEXT_WINDOWS, hasModelCapability, getModelCapability, resolveModelId } from '../model-capabilities.js';
 import type { Role } from './agent-state.js';
@@ -21,6 +24,19 @@ export const CLI_PROXY_MODEL_ALIASES: Record<string, string> = {
   'gpt-5.4-pro': 'gpt-5.4',
 };
 
+/** The model's provider needs an API key, and none is configured. */
+export class ProviderKeyMissingError extends Error {
+  constructor(readonly provider: string, message: string) {
+    super(message);
+    this.name = 'ProviderKeyMissingError';
+  }
+}
+
+/** OpenAI models run on the ChatGPT sign-in of Codex, whatever the harness, and nobody is signed in. */
+export class ChatGptSignInMissingError extends Error {
+  override readonly name = 'ChatGptSignInMissingError';
+}
+
 /**
  * Get provider-specific env vars (BASE_URL, AUTH_TOKEN) for a model.
  * Reads the current API key from settings so resumed/recovered agents
@@ -29,6 +45,11 @@ export const CLI_PROXY_MODEL_ALIASES: Record<string, string> = {
 export async function getProviderEnvForModel(model: string, harness?: RuntimeName): Promise<Record<string, string>> {
   const provider = getProviderForModel(model);
   if (provider.name === 'anthropic') return {};
+  // PAN-8204: checked here, exported by getProviderExportsForModel; a caller without a harness means Claude Code.
+  if (provider.name === 'custom') {
+    await launchGateway(model, harness ?? 'claude-code');
+    return {};
+  }
   // Muse owns login/API credentials; keep them out of Claude's environment.
   if (provider.name === 'meta' && harness === 'muse') return {};
   // agy owns its credential; the ACP host resolves it before launch (PAN-5587 D5, PAN-6434).
@@ -62,7 +83,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     if (apiKey) {
       return getProviderEnv(provider, apiKey, harness);
     }
-    throw new Error(`OpenRouter API key not configured. Add your key in Settings → Providers → OpenRouter before using model "${model}".`);
+    throw new ProviderKeyMissingError(provider.name, `OpenRouter API key not configured. Add your key in Settings → Providers → OpenRouter before using model "${model}".`);
   }
 
   const apiKey = config.apiKeys[provider.name as keyof typeof config.apiKeys];
@@ -77,7 +98,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     }
 
     const configuredKey = apiKey || authStatus.hasOpenAIApiKey;
-    throw new Error(
+    throw new ChatGptSignInMissingError(
       configuredKey
         ? `OpenAI API-key routing is no longer supported for model "${model}" because api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint. Sign in with a Codex/ChatGPT subscription in Settings → Providers → OpenAI.`
         : `Codex/ChatGPT subscription login required for OpenAI model "${model}". Sign in under Settings → Providers → OpenAI.`,
@@ -92,7 +113,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     return getProviderEnv(provider, apiKey, harness);
   }
 
-  throw new Error(`No API key configured for ${provider.displayName}. Configure it in Settings before using model "${model}".`);
+  throw new ProviderKeyMissingError(provider.name, `No API key configured for ${provider.displayName}. Configure it in Settings before using model "${model}".`);
 }
 
 /**
@@ -196,11 +217,20 @@ export function providerExportLine(key: string, value: string): string {
   return `export ${key}='${value.replace(/'/g, `'\\''`)}'`;
 }
 
+/** PAN-8213: lines that drop the credentials of vendors with one writer, for a shell that `launchAgentPane` does not start. Before the exports of a model. */
+export async function vendorUnsetLines(): Promise<string[]> {
+  return (await restrictOwner())?.shellCommands() ?? [];
+}
+
 export async function getProviderExportsForModel(model: string, harness?: RuntimeName): Promise<string> {
   const envVars = await getProviderEnvForModel(model, harness);
-  const unsetLines = PROVIDER_ENV_KEYS.map(key => `unset ${key}`);
+  const gatewayEnv = isGatewayModel(model) ? (await launchGateway(model, harness ?? 'claude-code')).env : {};
+  // PAN-8204: a gateway key of the dashboard's own environment reaches no agent that did not choose that gateway.
+  const unsetLines = [...PROVIDER_ENV_KEYS.map(key => `unset ${key}`), 'unset "${!GATEWAY_@}"'];
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
-  const exportLines = Object.entries(envVars).map(([k, v]) => providerExportLine(k, v));
+  const env = { ...envVars, ...gatewayEnv };
+  // PAN-8213: a key of a vendor with one writer goes here too, because the launcher sets these after the pane was cleaned.
+  const exportLines = Object.entries((await restrictOwner())?.clean('model', env) ?? env).map(([k, v]) => providerExportLine(k, v));
   if (contextPolicy.maxContextTokens !== undefined) {
     exportLines.push(`export CLAUDE_CODE_MAX_CONTEXT_TOKENS="${contextPolicy.maxContextTokens}"`);
   }
@@ -232,10 +262,11 @@ export async function buildSpawnEnvForModel(
     if ((PROVIDER_ENV_KEYS as readonly string[]).includes(k)) continue;
     sanitized[k] = v;
   }
+  const allowed = (await restrictOwner())?.clean('terminal', sanitized) ?? sanitized;
   const providerEnv = await getProviderEnvForModel(model);
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
   return {
-    ...sanitized,
+    ...allowed,
     ...providerEnv,
     ...(contextPolicy.maxContextTokens !== undefined ? { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(contextPolicy.maxContextTokens) } : {}),
     ...(contextPolicy.autoCompactWindow !== undefined ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(contextPolicy.autoCompactWindow) } : {}),

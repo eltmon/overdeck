@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- PAN-8198: clickable mockup of a room: bots and people of several computers in one conversation with threads.
+     Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up.
+     Try: write "@ops look at the build" (two bots have that name), stop the room, take Ops on laptop out, write only to one bot.
+     ?state=empty | error | offline. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot rooms mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--success:#166534;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:12px 0 0}h2{font-size:15px;font-weight:500;margin:0}p{margin:4px 0 0}.muted{color:var(--muted-foreground);font-size:12px}
+section{margin-top:24px}ul{border:1px solid var(--border);border-radius:var(--radius);margin:8px 0 0;padding:0;list-style:none}li{padding:12px 16px;border-top:1px solid var(--border)}li:first-child{border-top:0}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}input,select,textarea{width:100%}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+form,.panel{border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:8px}label{display:block;margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font:12px/1.5 ui-monospace,monospace}
+ins{display:block;color:var(--success);text-decoration:none}del{display:block;color:var(--destructive);text-decoration:none}ins::before{content:"+ "}del::before{content:"− "}.err{color:var(--destructive)}
+.badge{border:1px solid var(--border);border-radius:var(--radius);padding:0 6px;font-size:12px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.b{font-weight:500}
+@media(max-width:560px){main{padding:20px 16px}button,select,input{min-height:44px}}
+dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;margin:8px 0 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}h3{font-size:13px;font-weight:500;margin:16px 0 0}
+.check{display:flex;gap:8px;align-items:center}.check input{width:auto;min-height:0}fieldset{border:0;padding:0;margin:12px 0 0}legend{font-weight:500;padding:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+.room{border:1px solid var(--border);border-radius:var(--radius);margin-top:12px}.post{padding:12px 16px}.thread{border-left:2px solid var(--border);margin:8px 0 0 4px;padding-left:12px}.thread>div{padding:8px 0}.in{border-color:hsl(35 10% 60%)}
+.choices{border:1px solid #b45309;border-radius:var(--radius);padding:8px 12px;margin-top:8px}.composer{position:sticky;bottom:0;background:var(--background);padding:12px 0;border-top:1px solid var(--border);margin-top:16px}
+</style></head><body><main id="main"></main>
+<script>
+const mode=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s);let notice='',panel=null,replyTo=null,text='',direct=false;
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(Boolean));return e},p=(t,c='')=>el('p',{textContent:t,className:c});
+const btn=(t,l,f,c='')=>{const b=el('button',{textContent:t,className:c,onclick:f,type:'button'});b.setAttribute('aria-label',l);return b};
+const check=(t,on,f)=>el('label',{className:'check'},el('input',{type:'checkbox',checked:on,onchange:f}),t);
+let members=[{name:'Ops',host:'desk',at:'ops/desk'},{name:'Ops',host:'laptop',at:'ops/laptop',remote:true},{name:'Docs',host:'laptop',at:'docs',remote:true},{name:'You',person:true,at:'operator'},{name:'Ada',person:true,at:'ada',role:'may write'}];
+let posts=mode==='empty'?[]:[{id:1,by:'You',at:'10:02',text:'@ops/desk Why does the build of main fail?',runs:[{m:members[0],state:'answered',reply:'The lockfile is older than package.json. Commit 4f1c2ab changed it.'}],replies:[{id:2,by:'Ada',at:'10:05',text:'@docs Is there a page about the lockfile?',runs:[{m:members[2],state:'running'}]}]}];
+const all=()=>posts.flatMap((post)=>[post,...post.replies]),open=()=>all().flatMap((post)=>post.runs.filter((run)=>['waiting','running'].includes(run.state)).map((run)=>({post,run})));
+const WORDS={waiting:'has it and has not started',running:'works on it',answered:'answered',cancelled:'stopped, and its computer confirmed it',refused:'was not asked: it is not in the room any more'};
+const say=(t)=>{notice=t;draw()};
+const names=()=>[...text.matchAll(/(?:^|\s)@([a-z0-9/-]+)/g)].map((match)=>match[1]),meant=(name)=>members.filter((m)=>m.at===name||m.name.toLowerCase()===name);
+const runRow=(run)=>el('div',{},el('p',{className:'muted',textContent:`${run.m.name} on ${run.m.host} ${run.stop?`was asked to stop. ${run.m.host} has not confirmed it yet`:WORDS[run.state]}.`}),run.reply&&p(run.reply,'text'));
+const postView=(post,isReply)=>{const box=el('div',{className:isReply?'':'post'},el('p',{},el('span',{className:'b',textContent:post.by}),` · ${post.at}${post.direct?' · only to them':''}`),p(post.text,'text'),...post.runs.map(runRow));
+  if(!isReply){if(post.replies.length)box.append(el('div',{className:'thread'},...post.replies.map((r)=>postView(r,true))));box.append(el('div',{className:'actions'},btn('Reply',`Reply to ${post.by}, ${post.at}`,()=>{replyTo=post;draw();$('textarea').focus()})))}return box};
+function send(){const unclear=names().filter((name)=>meant(name).length>1);if(unclear.length){draw();$('.choices button').focus();return}
+  const asked=names().flatMap(meant).filter((m)=>!m.person),post={id:Date.now(),by:'You',at:'now',text,direct,runs:asked.map((m)=>({m,state:'waiting'})),replies:[]};if(replyTo)replyTo.replies.push(post);else posts.push(post);
+  setTimeout(()=>{for(const run of post.runs)if(run.state==='waiting'&&!run.stop)run.state='running';draw()},2500);replyTo=null;text='';direct=false;say(asked.length?`Asked ${asked.map((m)=>`${m.name} on ${m.host}`).join(' and ')}.`:'Posted. No bot was asked.')}
+function stop(state){const which=open().filter(({run})=>run.state===state);for(const {run} of which){if(run.m.remote){run.stop=true;setTimeout(()=>{run.stop=false;run.state='cancelled';draw()},4000)}else run.state='cancelled'}say(`Asked ${which.length} to stop.`)}
+function draw(){const main=$('#main');main.replaceChildren(btn('Back to rooms','Back to rooms',()=>say('')),el('h1',{textContent:'Launch',tabIndex:-1}),p('Project site · 3 bots · 2 people','muted'));
+  if(mode==='error'||mode==='offline')main.append(el('p',{className:'err',role:'alert'},mode==='error'?'This room may be old. Overdeck does not answer. ':'The computer of this room cannot be reached now. ',btn('Try again','Try again',()=>{})));
+  main.append(el('div',{className:'actions'},btn('Members','Members',()=>{panel=panel==='members'?null:'members';draw()}),open().length&&btn('Stop work…','Stop work',()=>{panel=panel==='stop'?null:'stop';draw()})));
+  main.append(el('p',{role:'status',textContent:notice}));
+  const held=open().filter(({run})=>run.stop);if(held.length)main.append(el('div',{className:'choices'},p(`${held.length} still outstanding: ${held.map(({run})=>`${run.m.name} on ${run.m.host}`).join(', ')}. It may still work until its computer confirms the stop.`)));
+  if(panel==='stop'){const count=(s)=>open().filter(({run})=>run.state===s&&!run.stop).length,row=(s,t)=>count(s)&&el('li',{className:'row'},el('span',{textContent:t(count(s))}),btn('Stop these',t(count(s)),()=>{panel=null;stop(s)}));main.append(el('ul',{},row('waiting',(n)=>`${n} not started`),row('running',(n)=>`${n} at work. What it did already stays.`)))}
+  if(panel==='members')main.append(el('ul',{},...members.map((m)=>el('li',{className:'row'},el('span',{className:'b',textContent:m.name}),el('span',{className:'muted',textContent:`@${m.at} · ${m.person?m.role??'runs this Overdeck':`bot on ${m.host}`}`}),m.name!=='You'&&btn('Take out',`Take out ${m.name} ${m.host??''}`,()=>{members=members.filter((o)=>o!==m);for(const {run} of open())if(run.m===m)run.state='refused';say(`${m.name} is out. Nothing goes there any more.`)})))));
+  main.append(posts.length?el('div',{className:'room'},...posts.map((post)=>postView(post))):p('Nothing here yet. Write @ and the name of a bot to ask it.','muted'));
+  const area=el('textarea',{rows:3,value:text,placeholder:'@docs …',oninput:(e)=>{text=e.target.value;hint()}});area.setAttribute('aria-label',replyTo?`Reply to ${replyTo.by}`:'Write to the room');
+  const hints=el('div');const hint=()=>{hints.replaceChildren();for(const name of new Set(names().filter((n)=>meant(n).length>1)))hints.append(el('div',{className:'choices',role:'group',ariaLabel:`Who is @${name}?`},p(`Two bots are called @${name}. Which one do you mean?`),el('div',{className:'actions'},...meant(name).map((m)=>btn(`${m.name} on ${m.host}`,`${m.name} on ${m.host}`,()=>{text=text.replace(new RegExp(`@${name}(?![a-z0-9/-])`,'g'),`@${m.at}`);draw();$('textarea').focus()})))));
+    const asked=names().filter((n)=>meant(n).length===1).flatMap(meant).filter((m)=>!m.person);hints.append(p(asked.length?`Asks ${asked.map((m)=>`${m.name} on ${m.host}`).join(' and ')}. Nobody else.`:'Asks no bot. Only names with @ are asked.','muted'))};
+  main.append(el('div',{className:'composer'},replyTo&&el('p',{className:'row'},`Reply to ${replyTo.by}`,btn('Not a reply','Not a reply',()=>{replyTo=null;draw()})),area,hints,check('Only to the people and bots I name',direct,(e)=>{direct=e.target.checked}),el('div',{className:'actions'},btn('Send','Send',send,'p'))));hint()}
+draw();
+</script></body></html>
