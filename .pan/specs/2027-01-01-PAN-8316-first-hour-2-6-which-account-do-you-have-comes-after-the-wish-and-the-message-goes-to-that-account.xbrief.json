@@ -4,17 +4,17 @@
     "created": "2027-01-01T15:51:11Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8316: First hour 2/6: \"Which account do you have?\" comes after the wish, and the message goes to that account",
-    "updated": "2027-01-01T15:51:12.725Z"
+    "updated": "2027-01-01T15:51:39.417Z"
   },
   "plan": {
     "id": "pan-8316",
     "title": "First hour 2/6: \"Which account do you have?\" comes after the wish, and the message goes to that account",
-    "status": "proposed",
+    "status": "running",
     "uid": "dba979ad-e3c5-4626-b2b4-94d6a16d2257",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T15:51:11Z",
-    "updated": "2027-01-01T15:51:12.725Z",
+    "updated": "2027-01-01T15:51:39.417Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8316",
@@ -1104,5 +1104,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
