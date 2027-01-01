@@ -126,6 +126,8 @@ const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `managed_bot_route_turns` (`id` text PRIMARY KEY NOT NULL, `thread_id` text NOT NULL, `route_id` text NOT NULL, `host_id` text NOT NULL, `bot_id` text NOT NULL, `provider` text NOT NULL, `installation` text NOT NULL, `event_id` text NOT NULL, `entry_id` text, `room_key` text NOT NULL, `subject` text, `head` text, `state` text NOT NULL, `code` text, `title` text, `text` text, `files` text NOT NULL, `message_id` text, `created_at` integer NOT NULL, UNIQUE (`provider`, `installation`, `event_id`, `host_id`, `bot_id`))',
   "CREATE INDEX IF NOT EXISTS `managed_bot_route_turns_open` ON `managed_bot_route_turns` (`created_at`) WHERE `state` IN ('accepted', 'ready')",
   'CREATE INDEX IF NOT EXISTS `managed_bot_route_turns_thread` ON `managed_bot_route_turns` (`thread_id`, `created_at`)',
+  'CREATE INDEX IF NOT EXISTS `managed_bot_route_turns_room` ON `managed_bot_route_turns` (`provider`, `installation`, `room_key`, `created_at`)',
+  'CREATE INDEX IF NOT EXISTS `managed_bot_route_turns_head` ON `managed_bot_route_turns` (`head`) WHERE `head` IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS `managed_bot_route_history` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `route_id` text NOT NULL, `host_id` text NOT NULL, `bot_id` text NOT NULL, `version` integer NOT NULL, `action` text NOT NULL, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, `at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   ...['UPDATE', 'DELETE'].map((verb) => `CREATE TRIGGER IF NOT EXISTS \`managed_bot_route_history_no_${verb.toLowerCase()}\` BEFORE ${verb} ON \`managed_bot_route_history\` BEGIN SELECT RAISE(ABORT, 'managed_bot_route_history is append-only'); END`),
 ].join(';\n');
@@ -335,6 +337,26 @@ export function listOpenManagedBotRouteTurns(): ManagedBotRouteTurnRecord[] {
 export function readyManagedBotRouteTurn(id: string, text: string, files: readonly string[]): ManagedBotRouteTurnRecord {
   managedBotRouteDatabase().prepare("UPDATE managed_bot_route_turns SET state = 'ready', text = ?, files = ? WHERE id = ? AND state = 'accepted'").run(text, JSON.stringify(files), id);
   return getManagedBotRouteTurn(id)!;
+}
+
+/** What was asked of one bot in one thread, by one person when they are named, newest first. */
+export function listManagedBotRouteTurnsInThread(routeId: string, { place, thread }: Pick<ManagedBotRouteThreadKey, 'place' | 'thread'>, personId?: string): ManagedBotRouteTurnRecord[] {
+  return managedBotRouteDatabase().prepare(`
+    SELECT u.* FROM managed_bot_route_turns u JOIN managed_bot_route_threads t ON t.id = u.thread_id
+    WHERE t.route_id = ? AND t.place = ? AND t.thread = ? AND t.ended_at IS NULL AND (? IS NULL OR t.person_id = ?) ORDER BY u.created_at DESC, u.id
+  `).all<TurnRow>(routeId, place, thread, personId ?? null, personId ?? null).map(turnFromRow);
+}
+
+/** The route whose bot was asked last from this room, such as one session of Linear. */
+export function managedBotRouteOfRoom({ provider, installationId }: Pick<ManagedBotRoute, 'provider' | 'installationId'>, roomKey: string): string | null {
+  return managedBotRouteDatabase().prepare('SELECT route_id AS id FROM managed_bot_route_turns WHERE provider = ? AND installation = ? AND room_key = ? ORDER BY created_at DESC, id LIMIT 1')
+    .get<{ id: string }>(provider, installationId, roomKey)?.id ?? null;
+}
+
+/** The messages about a pull request that were written when it had this commit. */
+export function listManagedBotRouteTurnsAt(subjectPrefix: string, head: string): ManagedBotRouteTurnRecord[] {
+  return managedBotRouteDatabase().prepare("SELECT * FROM managed_bot_route_turns WHERE provider = 'github' AND head = ? AND state <> 'over' ORDER BY created_at, id")
+    .all<TurnRow>(head).map(turnFromRow).filter(({ subject }) => subject?.startsWith(subjectPrefix));
 }
 
 /** The messages of a route that are in the chats of its bot and may still be worked on. */

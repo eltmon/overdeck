@@ -294,7 +294,7 @@ function doorLines(path: string, source: string): string[] {
  *
  * - `held-back`: a model gets it, through `commentsForPrompt` or `holdBack` of `src/lib/tracker/foreign-comments.ts`.
  * - `adapter`: a client that hands the comments to its callers, which are in this list.
- * - `pull-request`: comments of a pull request. A request there never reaches the approval gate.
+ * - `pull-request`: comments of a pull request. Only a request for a named bot reaches the approval gate from there (PAN-8194).
  * - `person`: only a person sees it.
  * - `no-text`: writes a comment, compares one or only names the address. No model gets the text of a comment.
  *
@@ -337,6 +337,9 @@ const COMMENT_READERS = new Map<string, string>([
   ['lib/github-issue-comments.ts|githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody(\'PATCH\', body)),', 'no-text'],
   ['lib/github-issue-comments.ts|const comment = await readNow<{ body?: string | null }>(\'comment read\', `${repoPath(owner, repo)}/issues/comments/${commentId}`);', 'no-text'],
   ['lib/github-issue-comments.ts|`${repoPath(owner, repo)}/issues/${number}/comments`,', 'no-text'],
+  // PAN-8194: the gate compares it with what a bot was asked, and the owner sees a change before they approve.
+  ['lib/github-issue-comments.ts|const path = { body: `issues/${number}`, comment: `issues/comments/${id}`, review: `pulls/${number}/reviews/${id}`, \'review-comment\': `pulls/comments/${id}` }[kind];', 'no-text'],
+  ['lib/github-issue-comments.ts|githubApi<{ id: number }>(`${repoPath(owner, repo)}/pulls/${number}/comments/${discussion}/replies`, withBody(\'POST\', body)),', 'no-text'],
   // PAN-8090: compares commits and pull request texts with the ticket. The refusal names the place, never the text.
   ['lib/projects/ticket-text.ts|[\'issue\', \'view\', String(found.number), \'--repo\', `${found.owner}/${found.repo}`, \'--json\', \'title,body,comments\'],', 'no-text'],
   ['lib/launcher-git-guard-private-tickets.ts|\'        */pulls/*|*/issues/*|*/comments/*|*/contents/*|*/git/*)\',', 'no-text'],

@@ -50,6 +50,7 @@ import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js
 import { JiraOAuthClient, setJiraOAuthClient } from './jira-oauth.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
 import { endLostChecks, githubDoor, setGitHubMirror } from './factory-github.js';
+import { gitHubDoorWithBots } from './managed-bots/routes-tracker.js';
 import { setChatTies, startChatTies, type ChatTieRunner } from './chat-tie-runner.js';
 import { startGoogleChatDelegation } from './factory-google-chat.js';
 import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
@@ -226,7 +227,7 @@ export async function startAnywhere(options: { primary: boolean; startGate: () =
     dashboardUrl: process.env['DASHBOARD_URL'] ?? `http://localhost:${dashboardPort()}`,
   });
   setGitHubMirror(githubMirror);
-  stopGitHubDoor = approvalGate.register(githubDoor());
+  stopGitHubDoor = approvalGate.register(gitHubDoorWithBots(githubDoor()));
   // PAN-6508: Jira automation deliveries reach Jira triggers; the store, mirror and port live here too.
   startJiraDelegation();
   integrationIntake = new IntegrationIntake(directory, {

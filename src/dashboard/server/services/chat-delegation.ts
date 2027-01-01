@@ -127,7 +127,7 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   /** Absent: a new place is not offered to the owner (PAN-7895). `everybodyAllowed` never rejects; a place where it is true needs no notice (PAN-8220). */
   readonly places?: { readonly offer: typeof offerPlace; readonly everybodyAllowed?: (place: ChatPlaceRef) => Promise<boolean> };
   /** The named bots of the connected chats (PAN-8194). Null: this server has none, and no message is for one. */
-  bots?(): Pick<ManagedBotRoutePort, 'resolve' | 'accept' | 'deliver'> | null;
+  bots?(): Pick<ManagedBotRoutePort, 'resolve' | 'accept' | 'deliver' | 'stop'> | null;
   /** The conversation that the one of a tie means now; the same name when there is none. */
   tiedConversation(name: string): string;
   listProjects(): Promise<readonly ProjectEntry[]>;
@@ -279,6 +279,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   private async carryOut(ask: A, plan: ChatPlan, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
     if (plan.kind === 'text') return this.notice(ask, plan.text, plan.outcome);
     if (plan.kind === 'drop') return this.done(ask, 'dropped');
+    if (plan.kind === 'bot' && plan.isStop) return this.notice(ask, (await this.deps.bots!()!.stop(plan)) ? this.port.texts.botStopped(plan.botName) : this.port.texts.botIdle(plan.botName), 'bot_stop');
     // For example `no-model`: no model would have read it, and something changed since. The event comes again.
     if (ask.passed?.by !== 'owner' && ask.passed?.by !== 'approval') throw new Error('this message has to wait for the owner');
     await noteChatForRules(this.deps, this.port.provider, ask, plan);
@@ -350,7 +351,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       case 'conversation':
         return { noModel: false, target: target({ projectKey: plan.projectKey }), ...context };
       case 'bot':
-        return { noModel: false, target: target({ projectKey: plan.projectKey, bot: { id: plan.botId, name: plan.botName } }), ...context };
+        return { noModel: plan.isStop, target: target({ projectKey: plan.projectKey, bot: { id: plan.botId, name: plan.botName } }), ...context };
       case 'tie':
         return { noModel: false, target: target({ conversation: plan.conversation }), ...context };
       case 'ask': {

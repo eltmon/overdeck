@@ -9,7 +9,7 @@
  *   `body` gets its single line breaks marked (`keepLineBreaks`, PAN-8221).
  * - `updateSession` sets the session's plan or adds external URLs such as the pull request
  *   (`agentSessionUpdate`, PAN-6148). Linear replaces the whole plan on every update.
- * - `issueDelegation` reads `issue(id:) { id delegate { id } }` and reports whether the issue's
+ * - `issueDelegation` reads `issue(id:) { id delegate { id } labels }` and reports whether the issue's
  *   delegate is the install's app user (the delegate check of D-5: a mention starts nothing).
  * - `suggestRepositories` asks `issueRepositorySuggestions` to rank candidate repositories, so the
  *   project question lists the likeliest project first (D-12).
@@ -96,6 +96,8 @@ export interface RepositorySuggestion extends RepositoryCandidate {
 export interface LinearIssueDelegation {
   readonly issueUuid: string;
   readonly delegatedToApp: boolean;
+  /** The names of its labels; absent when it has none. */
+  readonly labels?: readonly string[];
 }
 
 export interface LinearAgentApi {
@@ -121,7 +123,7 @@ const AGENT_ACTIVITY_CREATE =
   'mutation AgentActivityCreate($input: AgentActivityCreateInput!) { agentActivityCreate(input: $input) { success } }';
 const AGENT_SESSION_UPDATE =
   'mutation AgentSessionUpdate($id: String!, $input: AgentSessionUpdateInput!) { agentSessionUpdate(id: $id, input: $input) { success } }';
-const ISSUE_DELEGATION = 'query IssueDelegation($id: String!) { issue(id: $id) { id delegate { id } } }';
+const ISSUE_DELEGATION = 'query IssueDelegation($id: String!) { issue(id: $id) { id delegate { id } labels { nodes { name } } } }';
 const SESSION_COMMENT = 'query SessionComment($id: String!) { agentSession(id: $id) { id comment { body archivedAt } } }';
 const PROMPT_COMMENT = 'query PromptComment($id: String!) { agentActivity(id: $id) { id sourceComment { body archivedAt } content { ... on AgentActivityPromptContent { body } } } }';
 const ISSUE_REPOSITORY_SUGGESTIONS =
@@ -219,7 +221,9 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
         }
         const delegate = issue['delegate'];
         const delegateId = isRecord(delegate) && typeof delegate['id'] === 'string' ? delegate['id'] : null;
-        return { issueUuid: issue['id'], delegatedToApp: delegateId !== null && delegateId === token.appUserId };
+        const nodes = isRecord(issue['labels']) ? issue['labels']['nodes'] : null;
+        const labels = (Array.isArray(nodes) ? nodes as unknown[] : []).flatMap((label) => (isRecord(label) && typeof label['name'] === 'string' ? [label['name']] : []));
+        return { issueUuid: issue['id'], delegatedToApp: delegateId !== null && delegateId === token.appUserId, ...(labels.length === 0 ? {} : { labels }) };
       });
     },
 

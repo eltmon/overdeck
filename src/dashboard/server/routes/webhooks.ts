@@ -50,6 +50,7 @@ import {
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { webhookRepositoryRole } from '../services/tracker-config.js';
 import { countWebhookEvent } from '../services/webhook-event-counter.js';
+import { currentManagedBotTracker } from '../services/managed-bots/routes-port.js';
 
 /** What GitHub sends at most. */
 const GITHUB_BODY_MAX_BYTES = 25 * 1_048_576;
@@ -132,6 +133,16 @@ async function delegateFromGitHub(event: 'issue_comment' | 'issues', payload: We
   if (receipt.kind === 'unavailable') throw new Error(`github delegation unavailable: ${receipt.reason}`);
 }
 
+/** PAN-8194: a request that names a managed bot goes to that bot, and to nothing else. It rejects like a delegation does. */
+async function isForNamedBot(event: string, payload: WebhookPayload, { verified }: SignedBody): Promise<boolean> {
+  return await currentManagedBotTracker()?.github({ event, payload, verified }) ?? false;
+}
+
+/** PAN-8194: what is shown of a request on a pull request follows the checks of its commit. */
+function noteCheckForBots(event: string, payload: WebhookPayload): void {
+  currentManagedBotTracker()?.checked(event, payload);
+}
+
 /**
  * PAN-6816: the events an untracked polyrepo member repo may send. Their
  * handlers only refresh that member's cached PR listing, or (PAN-6698) its
@@ -171,18 +182,24 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload, signe
       break;
     case 'check_suite':
       await handleCheckSuite(payload);
+      noteCheckForBots(eventType, payload);
       break;
     case 'check_run':
       await handleCheckRun(payload);
+      noteCheckForBots(eventType, payload);
       break;
     case 'pull_request':
       await handlePullRequest(payload);
+      noteCheckForBots(eventType, payload);
+      await isForNamedBot(eventType, payload, signed);
       break;
     case 'pull_request_review':
       await handlePullRequestReview(payload);
+      await isForNamedBot(eventType, payload, signed);
       break;
     case 'pull_request_review_comment':
       await handlePullRequestReviewComment(payload);
+      await isForNamedBot(eventType, payload, signed);
       break;
     case 'pull_request_review_thread':
       await handlePullRequestReviewThread(payload);
@@ -190,14 +207,15 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload, signe
     case 'issue_comment':
       await handleIssueComment(payload);
       takeOverTicket(eventType, payload);
-      await delegateFromGitHub('issue_comment', payload, signed);
+      if (!await isForNamedBot(eventType, payload, signed)) await delegateFromGitHub('issue_comment', payload, signed);
       break;
     case 'status':
       await handleStatus(payload);
+      noteCheckForBots(eventType, payload);
       break;
     case 'issues':
       takeOverTicket(eventType, payload);
-      await delegateFromGitHub('issues', payload, signed);
+      if (!await isForNamedBot(eventType, payload, signed)) await delegateFromGitHub('issues', payload, signed);
       break;
     case 'deployment_status': {
       // PAN-6518: a wake-up only; verifyRelease re-reads the deployment from the forge.

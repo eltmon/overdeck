@@ -142,6 +142,7 @@ import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../service
 import { type ManagedBotRouteSetup, setupManagedBotRoutes } from '../services/managed-bots/routes-setup.js';
 import { defaultManagedBotRouteSetupDeps } from '../services/managed-bots/routes-setup-deps.js';
 import { threadManagedBotRoutes } from '../services/managed-bots/routes-thread.js';
+import { defaultTrackerManagedBotRoutesDeps, sayOnGitHub, trackerManagedBotRoutes } from '../services/managed-bots/routes-tracker.js';
 import { type ManagedBotSuggestions, suggestManagedBotUpkeep } from '../services/managed-bots/upkeep-suggest.js';
 import { type ManagedBotTidying, tidyManagedBotUpkeep } from '../services/managed-bots/upkeep-tidy.js';
 import { servedManagedBotDoor } from '../services/managed-bots/served-door.js';
@@ -344,7 +345,9 @@ export const managedBotServedDoor = servedManagedBotDoor(admission, managedBotCh
 const chatsDeps = defaultManagedBotChatsDeps(managedBotChatResume.wake);
 const chats = bindingManagedBotChats(admission, chatsDeps);
 /** The messages of connected chats and trackers that are for a named bot; `main.ts` puts it behind the port. */
-export const managedBotRoutes = threadManagedBotRoutes(admission, chatsDeps);
+export const managedBotRoutes = threadManagedBotRoutes(admission, chatsDeps, managedBotChatResume.stopMessage);
+/** The same for GitHub and Linear. */
+export const managedBotTracker = trackerManagedBotRoutes(defaultTrackerManagedBotRoutesDeps(sayOnGitHub, () => undefined));
 const items = commitmentsManagedBotItems(admission);
 /** Started in the same place. */
 export const managedBotItemResume = resumeManagedBotItems(admission, items, defaultManagedBotItemResumeDeps(managedBotChatResume.wake));

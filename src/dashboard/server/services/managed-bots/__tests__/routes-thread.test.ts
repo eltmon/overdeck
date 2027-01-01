@@ -66,9 +66,9 @@ const op = (): string => `operation-${++counter}`;
 
 const admission = admissionManagedBotAuthority({ now: () => now, selfId: async () => HERE, jobOfSession: () => null, messageOrigin: () => null });
 const chatsDeps = { ...defaultManagedBotChatsDeps(() => undefined), now: () => now, selfId: async () => HERE };
-const routes = threadManagedBotRoutes(admission, chatsDeps);
+const routes = threadManagedBotRoutes(admission, chatsDeps, async (id) => { stopped.push(id); });
 const layer = makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, {
-  now: () => now, connections: async () => connections, identityKind: async (_team, id) => kinds[id] ?? 'other', isTied: async (_provider, _installation, place) => place === 'CTIED', stopMessage: async (id) => { stopped.push(id); },
+  now: () => now, connections: async () => connections, personOf: async (_provider, person) => person, identityKind: async (_team, id) => kinds[id] ?? 'other', isTied: async (_provider, _installation, place) => place === 'CTIED', stopMessage: async (id) => { stopped.push(id); },
 }));
 
 async function call(credential: DashboardCredential, method: string, path: string, body: unknown = {}): Promise<{ status: number; json: Record<string, any> }> {

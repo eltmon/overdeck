@@ -1,6 +1,12 @@
 /** PAN-8194: what `routes-setup.ts` needs from the connected accounts of this Overdeck. */
 import type { IntegrationInstallView, ManagedBotRouteConnection, ManagedBotRouteProvider } from '@overdeck/contracts';
 
+import { loadConfigNoMigration } from '../../../../lib/config-yaml.js';
+import { resolveAppBotLogin } from '../../../../lib/github-app.js';
+import { resolveRepoInstallationId } from '../../../../lib/github-app-installations.js';
+import { readGitHubUser } from '../../../../lib/github-issue-comments.js';
+import { parseGitHubRepos } from '../../../../lib/tracker-utils.js';
+import { withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { currentChatTies } from '../chat-tie-runner.js';
 import { currentIntegrationInstalls } from '../integration-installs.js';
@@ -8,8 +14,8 @@ import { currentIntegrationTokens } from '../integration-tokens.js';
 import { slackUserKind } from '../slack-web-api.js';
 import type { ManagedBotRouteSetupDeps } from './routes-setup.js';
 
-const CHATS: readonly string[] = ['slack', 'google-chat'] satisfies ManagedBotRouteProvider[];
-const NAME_OF: Readonly<Record<string, string>> = { slack: 'Slack', 'google-chat': 'Google Chat' };
+const INSTALLED: readonly string[] = ['slack', 'google-chat', 'linear'] satisfies ManagedBotRouteProvider[];
+const NAME_OF: Readonly<Record<string, string>> = { slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear' };
 
 /** A connection of this computer: another one of the same account gets its own messages. */
 export function connectionOfInstall({ provider, workspaceId, workspaceName, installer, allowlist }: IntegrationInstallView): ManagedBotRouteConnection {
@@ -17,17 +23,38 @@ export function connectionOfInstall({ provider, workspaceId, workspaceName, inst
   return { provider: provider as ManagedBotRouteProvider, installationId: workspaceId, label: `${NAME_OF[provider] ?? provider}: ${workspaceName}`, postsAs: '@Overdeck', people };
 }
 
-async function chatConnections(): Promise<ManagedBotRouteConnection[]> {
+/** The installations of the user's own GitHub App, by the repositories that Overdeck works with. GitHub decides who may write there. */
+async function gitHubConnections(): Promise<ManagedBotRouteConnection[]> {
+  const botLogin = await resolveAppBotLogin();
+  if (botLogin === null) return [];
+  const { repositories } = (await loadConfigNoMigration()).config.integrations.github;
+  const known = [...new Set([...repositories, ...parseGitHubRepos().map(({ owner, repo }) => `${owner}/${repo}`.toLowerCase())])].map((name) => name.split('/') as [string, string]);
+  const covered = await withDeliberateLane(() => Promise.all(known.map(async ([owner, repo]) => ({ owner, id: await resolveRepoInstallationId(owner, repo) }))));
+  const owners = new Map(covered.flatMap(({ owner, id }) => (id === null ? [] : [[id, owner] as const])));
+  return [...owners].map(([id, owner]) => ({ provider: 'github', installationId: id, label: `GitHub: ${owner}`, postsAs: `@${botLogin.replace(/\[bot\]$/, '')}`, people: null }));
+}
+
+async function installedConnections(): Promise<ManagedBotRouteConnection[]> {
   const installs = currentIntegrationInstalls();
   if (!installs) throw new Error('overdeck.ai is not connected');
   const { environmentId } = await ensureEnvironmentIdentity();
-  return (await installs.list()).filter((install) => CHATS.includes(install.provider) && install.status === 'active' && install.environmentId === environmentId).map(connectionOfInstall);
+  return (await installs.list()).filter((install) => INSTALLED.includes(install.provider) && install.status === 'active' && install.environmentId === environmentId).map(connectionOfInstall);
 }
 
 export function defaultManagedBotRouteSetupDeps(stopMessage: ManagedBotRouteSetupDeps['stopMessage']): ManagedBotRouteSetupDeps {
   return {
     now: () => Date.now(),
-    connections: chatConnections,
+    async connections() {
+      const [installed, gitHub] = await Promise.allSettled([installedConnections(), gitHubConnections()]);
+      // One of them is enough to go on with. What is missing is named in Settings.
+      if (installed.status === 'rejected' && gitHub.status === 'rejected') throw installed.reason;
+      return [installed, gitHub].flatMap((read) => (read.status === 'fulfilled' ? read.value : []));
+    },
+    async personOf(provider, requester) {
+      if (provider !== 'github') return requester;
+      const user = await withDeliberateLane(() => readGitHubUser(requester.id.replace(/^@/, '')));
+      return user && { id: String(user.id), label: user.login };
+    },
     async identityKind(installationId, id) {
       const tokens = currentIntegrationTokens();
       if (!tokens) throw new Error('Slack is not connected');

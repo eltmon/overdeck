@@ -20,7 +20,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_ROUTE_DIRECT, type ManagedBotProfile, readManagedBotAddress } from '@overdeck/contracts';
 
-import { ROUTED_CHAT_THREAD } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { getManagedBotChatMessage, ROUTED_CHAT_THREAD } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import {
   acceptManagedBotRouteTurn,
@@ -30,6 +30,7 @@ import {
   getManagedBotRouteThread,
   getManagedBotRouteTurn,
   listManagedBotRoutes,
+  listManagedBotRouteTurnsInThread,
   listOpenManagedBotRouteTurns,
   managedBotRoutesInThread,
   type ManagedBotRouteRecord,
@@ -51,6 +52,11 @@ export interface ThreadManagedBotRoutes extends ManagedBotRoutePort {
 /** How long `deliver` has before `recover` takes the message as it was stored. Files and a slow provider fit in. */
 export const MANAGED_BOT_ROUTE_RECOVER_MS = 5 * 60_000;
 
+/** The whole message, or all of it after the name of the bot. */
+const STOP = /^stop[.!]?$/i;
+/** The bot has not finished with a message in one of these states. */
+const OPEN: readonly unknown[] = ['waiting', 'sending', 'running', 'unknown'];
+
 const newId = (prefix: string): string => `${prefix}${randomBytes(16).toString('hex')}`;
 const refused = (code: ManagedBotRouteRefusal['code'], text: string): ManagedBotRouteRefusal => ({ kind: 'refused', code, text });
 
@@ -64,6 +70,7 @@ const EMPTY = refused('empty', 'Nothing started. Write what the bot should do af
 
 const NOT_PASSED = {
   'no-access': 'The bot did not get your message: you cannot ask it from here any more.',
+  stopped: 'Stopped.',
   'bot-unavailable': 'The bot did not get your message: it takes no work now.',
   'too-many-waiting': 'The bot did not get your message: too many wait already. Ask again when it has answered.',
   failed: 'The bot did not get your message. Ask again.',
@@ -79,7 +86,7 @@ function failureOf({ status, body }: ManagedBotAnswer): keyof typeof NOT_PASSED 
 export const isPlaceOfRoute = (route: Pick<ManagedBotRouteRecord, 'places'>, { place, isDirect }: Pick<ManagedBotRouteMessage, 'place' | 'isDirect'>): boolean =>
   route.places.some(({ id }) => id === (isDirect ? MANAGED_BOT_ROUTE_DIRECT : place));
 
-export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'identify' | 'rightsAt'>, deps: ManagedBotChatsDeps): ThreadManagedBotRoutes {
+export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'identify' | 'rightsAt'>, deps: ManagedBotChatsDeps, stopMessage: (messageId: string) => Promise<unknown>): ThreadManagedBotRoutes {
   /** Messages this process is handing over right now. */
   const inFlight = new Set<string>();
 
@@ -116,7 +123,8 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     let route = byName;
     if (route === null) {
       if (otherwise === 'work') return null;
-      const talking = managedBotRoutesInThread({ ...sender, place, thread });
+      const here = routes.find(({ id }) => id === message.routeId);
+      const talking = here ? [here.id] : managedBotRoutesInThread({ ...sender, place, thread });
       if (talking.length > 1) return isReply ? null : AMBIGUOUS;
       route = routes.find(({ id }) => id === talking[0]) ?? (isReply || otherwise !== null ? null : routes.find((candidate) => isPlaceOfRoute(candidate, message)) ?? null);
     }
@@ -124,7 +132,7 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     const bot = await askable(route, sender);
     // Somebody else who talks in the thread of a bot is not told anything.
     if ('kind' in bot) return byName === null && isReply && bot.code === 'no-access' ? null : bot;
-    return { kind: 'bot', routeId: route.id, botId: bot.id, botName: bot.name, projectKey: route.projectKey, message };
+    return { kind: 'bot', routeId: route.id, botId: bot.id, botName: bot.name, projectKey: route.projectKey, isStop: STOP.test(readManagedBotAddress(message.words).rest.trim()), message };
   }
 
   /** The chat of this person for this thread. Each try gives the same one. */
@@ -178,8 +186,21 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     }
   }
 
+  const isOpen = ({ state, messageId }: ManagedBotRouteTurnRecord): boolean => state === 'accepted' || state === 'ready' || (messageId !== null && OPEN.includes(getManagedBotChatMessage(messageId)?.status));
+
   return {
     resolve,
+
+    hasJob: ({ routeId, message }) => listManagedBotRouteTurnsInThread(routeId, message).some(isOpen),
+
+    async stop({ routeId, message }) {
+      const open = listManagedBotRouteTurnsInThread(routeId, message, managedBotRoutePersonId(message.sender)).filter(isOpen);
+      for (const { id, messageId } of open) {
+        if (messageId === null) settleManagedBotRouteTurn(id, { code: 'stopped' });
+        else await stopMessage(messageId);
+      }
+      return open.length > 0;
+    },
 
     async accept({ routeId, message }, request) {
       const { sender, place, thread, isDirect } = message;

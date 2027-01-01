@@ -60,6 +60,8 @@ export interface ManagedBotRouteSetupDeps {
   now: () => number;
   /** The connections of this Overdeck. Rejects when they cannot be read now. */
   connections: () => Promise<readonly ManagedBotRouteConnection[]>;
+  /** The person whom the operator named. In GitHub that is a login, and the answer has the id that stays. Null: nobody. Rejects without an answer. */
+  personOf: (provider: ManagedBotRouteProvider, requester: ManagedBotRouteRequester) => Promise<ManagedBotRouteRequester | null>;
   /** What a Slack user id is in this workspace. Rejects when Slack does not say. */
   identityKind: (installationId: string, id: string) => Promise<'overdeck' | 'app' | 'other'>;
   /** The place hands its messages to a conversation (`chat-ties.ts`). */
@@ -121,8 +123,10 @@ function named<T extends { readonly id: string; readonly label: string }>(value:
 
 function fieldsFrom(input: Record<string, unknown>, provider: ManagedBotRouteProvider): ManagedBotRouteFields | ManagedBotAnswer {
   const isChat = isManagedBotChatRoute(provider);
-  const places = named<ManagedBotRoutePlace>(input['places'], MANAGED_BOT_ROUTE_MAX_PLACES, (id) => PLACE_OF[provider].test(id) || (isChat && id === MANAGED_BOT_ROUTE_DIRECT));
-  if (!places) return refusals.badRequest(`places must hold at most ${MANAGED_BOT_ROUTE_MAX_PLACES} different places of this account: { id, label }`);
+  const given = named<ManagedBotRoutePlace>(input['places'], MANAGED_BOT_ROUTE_MAX_PLACES, (id) => PLACE_OF[provider].test(id) || (isChat && id === MANAGED_BOT_ROUTE_DIRECT));
+  if (!given) return refusals.badRequest(`places must hold at most ${MANAGED_BOT_ROUTE_MAX_PLACES} different places of this account: { id, label }`);
+  // GitHub does not tell names in capitals from others.
+  const places = provider === 'github' ? given.map(({ id, label }) => ({ id: id.toLowerCase(), label })) : given;
   const { anywhere, projectKey, identity } = input;
   if (typeof anywhere !== 'boolean' || (anywhere && !isChat)) return refusals.badRequest('anywhere must be true or false, and false for a tracker');
   if (!anywhere && places.length === 0) return refusals.badRequest('choose at least one place in which people can ask the bot');
@@ -174,7 +178,7 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
     const { grants: _grants, ...shown } = route;
     return [{
       ...shown, botName: bot.name, botHandle: bot.handle, botStatus: bot.status, hostLabel: bot.hostLabel, connection, example: exampleOf(route, bot, connection),
-      requesters: grantsAt(route).filter(({ rights }) => rights.includes('request')).map(({ id, principal }) => ({ id: principal.id.slice(prefixOf(route).length), label: principal.label, grantId: id })),
+      requesters: grantsAt(route).filter(({ rights }) => rights.includes('request')).map(({ id, principal }) => ({ id: principal.id.slice(prefixOf(route).length), label: principal.label, grantId: id })).sort((a, b) => a.label.localeCompare(b.label)),
     }];
   }
 
@@ -197,6 +201,22 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       if (await deps.isTied(provider, installationId, id)) return chatAnswer(409, 'place-tied', `${label} is connected to a conversation. Disconnect it there first.`);
     }
     return null;
+  }
+
+  /** The people of a wish with the ids that the provider's events will have. Somebody who has access already needs no look. */
+  async function peopleOf(route: Pick<ManagedBotRouteRecord, 'provider' | 'installationId'>, requesters: readonly ManagedBotRouteRequester[], known: ReadonlySet<string>): Promise<ManagedBotRouteRequester[] | ManagedBotAnswer> {
+    const people: ManagedBotRouteRequester[] = [];
+    for (const requester of requesters) {
+      let person: ManagedBotRouteRequester | null;
+      try {
+        person = known.has(principalOf(route, requester).id) ? requester : await deps.personOf(route.provider, requester);
+      } catch {
+        return chatAnswer(503, 'person-unread', `Overdeck could not look up ${requester.label.trim()}. Try again.`);
+      }
+      if (person === null) return chatAnswer(404, 'unknown-person', `There is nobody with the name ${requester.label.trim()}.`);
+      if (!people.some(({ id }) => id === person.id)) people.push(person);
+    }
+    return people;
   }
 
   async function connectionOf({ provider, installationId }: Pick<Wish, 'provider' | 'installationId'>): Promise<ManagedBotRouteConnection | ManagedBotAnswer> {
@@ -286,11 +306,13 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       if (isAnswer(wish)) return wish;
       const connection = await connectionOf(wish);
       if (isAnswer(connection)) return connection;
-      const { provider, installationId, fields, requesters, operationId } = wish;
+      const { provider, installationId, fields, operationId } = wish;
       const refusal = await refusalOf(bot, wish, connection, null);
       if (refusal) return refusal;
+      const requesters = await peopleOf(wish, wish.requesters, new Set());
+      if (isAnswer(requesters)) return requesters;
       const route: NewManagedBotRoute = { id: newId('mbrt_'), botId: bot.id, hostId: bot.hostId, provider, installationId, ...fields };
-      const operation = { id: operationId, fingerprint: sha256([bot.id, provider, installationId, fields, requesters]) };
+      const operation = { id: operationId, fingerprint: sha256([bot.id, provider, installationId, fields, wish.requesters]) };
       const outcome = insertManagedBotRoute(route, isManagedBotChatRoute(provider), operation, deps.now(), () => makeGrants(route, requesters));
       return outcome.kind === 'saved' ? saved(outcome.route, 201, outcome.replayed) : outcomeAnswer(outcome);
     },
@@ -349,20 +371,22 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       if (!given) return refusals.badRequest(`fields has only: ${FIELDS.join(', ')}`);
       const fields = fieldsFrom(given, route.provider);
       if (isAnswer(fields)) return fields;
-      const requesters = requestersFrom(input['requesters']);
-      if (isAnswer(requesters)) return requesters;
+      const wanted = requestersFrom(input['requesters']);
+      if (isAnswer(wanted)) return wanted;
       const bot = getManagedBot(route.botId);
       if (!bot) return UNKNOWN_BOT;
       const connection = await connectionOf(route);
       if (isAnswer(connection)) return connection;
       // Somebody who is not on the list of the connection any more can be kept, and their messages do not arrive.
       const known = new Set(grantsAt(route).map(({ principal }) => principal.id));
-      const refusal = await refusalOf(bot, { ...route, fields, requesters: requesters.filter((requester) => !known.has(principalOf(route, requester).id)) }, connection, route.id);
+      const refusal = await refusalOf(bot, { ...route, fields, requesters: wanted.filter((requester) => !known.has(principalOf(route, requester).id)) }, connection, route.id);
       if (refusal) return refusal;
+      const requesters = await peopleOf(route, wanted, known);
+      if (isAnswer(requesters)) return requesters;
       const outcome = updateManagedBotRoute(routeId, version as number, fields, isChat, operation, deps.now(), (before) => {
-        const wanted = new Set(requesters.map((requester) => principalOf(route, requester).id));
+        const named = new Set(requesters.map((requester) => principalOf(route, requester).id));
         const isOther = fields.projectKey !== before.projectKey;
-        for (const { id, principal } of grantsAt(route)) if (!wanted.has(principal.id) || isOther) revokeManagedBotGrant(id, deps.now());
+        for (const { id, principal } of grantsAt(route)) if (!named.has(principal.id) || isOther) revokeManagedBotGrant(id, deps.now());
         const kept = before.grants.filter((id) => grantsAt(route).some((grant) => grant.id === id));
         const missing = requesters.filter((requester) => liveManagedBotGrant(route.botId, principalOf(route, requester), deps.now()) === null);
         return [...kept, ...makeGrants({ ...route, projectKey: fields.projectKey }, missing)];

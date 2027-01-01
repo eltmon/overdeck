@@ -4,6 +4,7 @@
  * every message goes where it went before.
  */
 import type { ManagedBotRouteProvider } from '@overdeck/contracts';
+import type { WebhookPayload } from '../../../../lib/webhook-handlers.js';
 
 /** A person as the provider's own verified event names them. Nothing here may come from the words of a message. */
 export interface ManagedBotRouteSender {
@@ -30,6 +31,8 @@ export interface ManagedBotRouteMessage {
   readonly isReply: boolean;
   /** What takes the message when it names no bot: work of the thread itself, or an issue, a project or a tied conversation. */
   readonly otherwise: 'work' | 'named' | null;
+  /** The route whose bot this part of a thread talks to already, such as one session of Linear. */
+  readonly routeId?: string | null;
 }
 
 export interface ManagedBotRouteMatch {
@@ -38,6 +41,8 @@ export interface ManagedBotRouteMatch {
   readonly botId: string;
   readonly botName: string;
   readonly projectKey: string | null;
+  /** The message only says "stop", so no model reads it. */
+  readonly isStop: boolean;
   readonly message: ManagedBotRouteMessage;
 }
 
@@ -78,6 +83,10 @@ export interface ManagedBotRoutePort {
     /** The bot does not know what was said in the thread: this is its first message here, or others talk in it as well. */
     readonly needsThread: boolean;
   }>;
+  /** Somebody waits for an answer of this bot in this thread already. */
+  hasJob(match: ManagedBotRouteMatch): boolean;
+  /** Ends what the bot does for this person in this thread. False when there is nothing. */
+  stop(match: ManagedBotRouteMatch): Promise<boolean>;
   /** Gives the stored message to the bot, now with its thread and its files. A text says why the bot did not get it. */
   deliver(turnId: string, text: string, files: readonly ManagedBotRouteFile[]): Promise<string | null>;
 }
@@ -88,4 +97,52 @@ export const currentManagedBotRoutes = (): ManagedBotRoutePort | null => current
 
 export function setCurrentManagedBotRoutes(routes: ManagedBotRoutePort | null): void {
   current = routes;
+}
+
+export interface ManagedBotRouteRevision {
+  readonly head: string;
+  /** Null: not known now. */
+  readonly isCurrent: boolean | null;
+  /** Of `head`, and `unknown` once another commit is the newest one. */
+  readonly checks: 'passed' | 'failed' | 'running' | 'unknown';
+}
+
+/** A request on a Linear issue, as its handler knows it. */
+export interface LinearBotRequest {
+  readonly installationId: string;
+  readonly person: { readonly id: string; readonly name: string | null };
+  readonly issueId: string;
+  readonly teamKey: string;
+  readonly sessionId: string;
+  /** Empty for a delegation without words. */
+  readonly text: string;
+  /** The labels of a delegated issue; none for a comment. */
+  readonly labels: readonly string[];
+  /** An agent, a conversation or a question has this session already. */
+  readonly hasWork: boolean;
+}
+
+/** What `routes-tracker.ts` does for the webhook route and the Linear handler. */
+export interface ManagedBotTrackerPort {
+  /** True: the delivery was for a bot, and nothing else may act on it. Rejects when it has to come again. */
+  github(delivery: { readonly event: string; readonly payload: WebhookPayload; readonly verified: boolean }): Promise<boolean>;
+  /** A check or a commit came. Shows the requests again that it is about. */
+  checked(event: string, payload: WebhookPayload): void;
+  /** What is known of the commit that a request was written for. Null when it was about no commit. */
+  revisionOf(turn: { readonly subject: string | null; readonly head: string | null }): ManagedBotRouteRevision | null;
+  /** The bot that a Linear request is for. Null: none. */
+  linearBot(request: LinearBotRequest): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null>;
+  /** Ends what the bot does for this person on the issue. The text is for the session. */
+  stopLinear(match: ManagedBotRouteMatch): Promise<string>;
+  /** Gives a Linear request to its bot. The text is for the session. */
+  askLinear(match: ManagedBotRouteMatch, request: LinearBotRequest & { readonly eventId: string; readonly entryId: string | null; readonly context: string | null; readonly url: string | null }): Promise<string>;
+}
+
+let tracker: ManagedBotTrackerPort | null = null;
+
+/** The same for GitHub and Linear. */
+export const currentManagedBotTracker = (): ManagedBotTrackerPort | null => tracker;
+
+export function setCurrentManagedBotTracker(port: ManagedBotTrackerPort | null): void {
+  tracker = port;
 }
