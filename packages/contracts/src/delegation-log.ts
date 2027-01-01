@@ -38,7 +38,7 @@ export interface DelegationMatch {
   /** Null when no target could get the work. */
   readonly rule: DelegationMatchRule | null
   readonly ruleVersion: number
-  /** The version of the operator's preferences; 0 is none. */
+  /** The version of the fleet policy (PAN-8209); 0 is none. */
   readonly policyVersion: number
   /** The required capabilities, normalized. */
   readonly tags: readonly string[]
@@ -55,6 +55,16 @@ export interface DelegationMatch {
   readonly seenBy: string | null
 }
 
+/** The fleet policy that a delegation started with (PAN-8209). It stays as it was when the policy changes. */
+export interface DelegationPolicyReceipt {
+  /** The version of the policy; 0 when there was only the standard one. */
+  readonly revision: number
+  /** The route: a kind of work, `*`, or null. */
+  readonly route: string | null
+  /** The names of the house rules in the brief, never their text. */
+  readonly rules: readonly string[]
+}
+
 export interface DelegationSelection {
   readonly kind: DelegationSelectionKind
   readonly rule: string
@@ -66,6 +76,8 @@ export interface DelegationSelection {
   readonly routeRef: string | null
   /** Only for work that names a target or requires capabilities (PAN-8208). */
   readonly match?: DelegationMatch
+  /** Absent when nothing was started or sent (PAN-8209). */
+  readonly policy?: DelegationPolicyReceipt
   /** The decisions of earlier tries, oldest first. */
   readonly earlier?: ReadonlyArray<{ readonly match: DelegationMatch; readonly candidates: readonly DelegationCandidate[] }>
 }

@@ -27,7 +27,7 @@ export const NEEDS_PROPERTY = {
 export const MATCH_PROPERTIES = {
   capabilities: { type: 'array', items: { type: 'string' }, maxItems: 32, description: 'Tags that the agent must have, all of them, such as ["mobile-qa","screenshots"]. Overdeck chooses a worker here or an external agent that has them, or refuses and says what is missing. Not with machine, needs or chrome.' },
   target: { type: 'string', description: 'Give the work to this agent: an id from list_agents. With capabilities it must have them too.' },
-  taskType: { type: 'string', description: 'The kind of work in a word or two, such as review. A preference of the operator can depend on it.' },
+  taskType: { type: 'string', description: 'The kind of work in a word or two, such as review. The fleet policy can require capabilities for it, prefer an agent and forbid one, so it can stand without capabilities.' },
 } as const;
 
 /** Copies what is there; the route checks it, so that a wrong value is refused and never dropped. */

@@ -1,7 +1,7 @@
 ---
 title: "Agents Page and Agents Directory"
 sidebarTitle: "Agents page"
-description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History, who asked whom for work in Delegations, and who is good for what in Capabilities
+description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History, who asked whom for work in Delegations, who is good for what in Capabilities, and who gets which work in Policy
 ---
 
 # Agents page
@@ -9,7 +9,7 @@ description: See what is running, what needs you and what is waiting at /agents;
 Open `/agents` (experimental: turn on Settings → Experimental → **Experimental features** to show it) to see what your agents are doing right now. The **Live** view
 lists only work that is running or waiting: what is running and making
 progress, what needs you, and what is waiting in the pipeline. Finished work is
-in **History**. The top bar names the four views, **Live**, **History**, [**Delegations**](#delegations) and [**Capabilities**](#capabilities), and marks the open one. **Start agent** in the top bar opens the Board.
+in **History**. The top bar names the five views, **Live**, **History**, [**Delegations**](#delegations), [**Capabilities**](#capabilities) and [**Policy**](/configuration/fleet-policy), and marks the open one. **Start agent** in the top bar opens the Board.
 
 With the setting off, the navigation hides the Agents page and `/agents` opens Home.
 
@@ -322,7 +322,7 @@ worker agent-pan-42-worker-3: sent to qa.example.com/phone, waiting. phone got i
 An agent does the same with `capabilities` on `delegate_task`. Its tool `match_capability` shows who would get the work now and starts nothing. Overdeck matches again just
 before the start, so an agent that lost its grant in the meantime gets nothing.
 
-If several agents have all the capabilities, the one whose id comes first in the alphabet gets the work. To choose yourself, add `--target <id>` with an id from `pan agents list`. It
+If several agents have all the capabilities, your [fleet policy](/configuration/fleet-policy) decides who comes first. Without one, it is the agent whose id comes first in the alphabet. To choose yourself, add `--target <id>` with an id from `pan agents list`. It
 must have the capabilities too.
 
 **See why.** The conversation that asked shows one line, such as "Given to phone, matched on mobile-qa, screenshots." **Why** opens the decision under [Delegations](#delegations): the rule, and

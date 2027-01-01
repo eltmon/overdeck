@@ -7,12 +7,16 @@
  * release therefore looks at what is left after the `down` and lets
  * `removeComposeProjectNetworks` detach the proxy and remove the network.
  *
+ * A network that a running container of another stack uses stays, and the
+ * stack keeps its containers (PAN-8269): removing it would cut that stack off.
+ *
  * Named volumes are always kept. The caller holds the stack lock; nothing here
  * takes it, because the lock is not re-entrant.
  */
 import { type ComposeProjectNetworkRemoval, removeComposeProjectNetworks } from '../workspace-manager/docker.js';
 import { type DockerNetworkRow, listDockerNetworkRows } from './orphan-networks.js';
 import { type ComposeContainer, composeDownProject, listComposeContainers } from './stack-reclaim-docker.js';
+import { TRAEFIK_CONTAINER } from './traefik-connect.js';
 
 /** Container states that mean the stack is in use. */
 export const ACTIVE_CONTAINER_STATES: ReadonlySet<string> = new Set(['running', 'restarting', 'paused']);
@@ -48,6 +52,14 @@ function isActive(containers: readonly ComposeContainer[], project: string): boo
 }
 
 /**
+ * True when a network of the project has a running container besides the proxy.
+ * The caller has ruled out an active container of the project itself.
+ */
+export function usedByAnotherStack(project: string, rows: readonly DockerNetworkRow[]): boolean {
+  return rows.some((row) => row.composeProject === project && (row.inUseBy ?? []).some((name) => name !== TRAEFIK_CONTAINER));
+}
+
+/**
  * Takes the stopped stack down and removes its networks. `networks` names the
  * ones the caller knows, so that one the `down` removed counts as removed too.
  */
@@ -74,9 +86,9 @@ export async function releaseStackNetworks(
 }
 
 /**
- * After a stop: releases the stack when none of its containers is active and
- * one of its networks takes a place in Docker's address pool. A stack on its
- * own subnet stays as it is, because its network takes no place that anybody
+ * After a stop: releases the stack when none of its containers is active, no
+ * other stack uses its networks, and one of them takes a place in Docker's
+ * address pool. A stack on its own subnet stays as it is, because its network takes no place that anybody
  * waits for. Returns the removed networks; throws when a release was tried and
  * did not succeed.
  */
@@ -88,7 +100,7 @@ export async function releaseStoppedStackNetworks(
   const [containers, rows] = await Promise.all([d.listContainers(), d.listNetworkRows().catch(() => null)]);
   if (containers === null || rows === null || isActive(containers, project)) return [];
   const own = rows.filter((row) => row.composeProject === project);
-  if (!own.some((row) => row.inPool)) return [];
+  if (!own.some((row) => row.inPool) || usedByAnotherStack(project, own)) return [];
   const release = await releaseStackNetworks(project, own.map((row) => row.name), d);
   if (release.kind !== 'released') throw new Error(release.error);
   return release.removed;

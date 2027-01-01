@@ -146,6 +146,12 @@ function Invoke-Timed([string]$File, [string[]]$Arguments, [string]$Cwd = (Get-L
   return [pscustomobject]@{ ExitCode = $code; Output = $text; TimedOut = $timedOut; Started = $true }
 }
 
+# The sign-in token that pan serve puts in the browser address stands in no
+# note and no evidence (PAN-4420).
+function Hide-Token([string]$Text) {
+  $Text -replace '#overdeck_token=[^\s"'']+', '#overdeck_token=<hidden>'
+}
+
 # The process tree under $RootId (command lines) and what listens on $Port.
 function Get-ServeSnapshot([int]$RootId, [int]$Port) {
   $all = foreach ($proc in Get-Process) {
@@ -163,7 +169,51 @@ function Get-ServeSnapshot([int]$RootId, [int]$Port) {
   $listen = if ($IsWindows) {
     (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" }) -join "`n"
   } else { (& ss -ltnp "sport = :$Port" 2>&1 | Out-String).Trim() }
-  "--- process tree under $RootId ---`n$tree`n--- listening on $Port ---`n$(if ($listen) { $listen } else { '(nothing)' })"
+  Hide-Token "--- process tree under $RootId ---`n$tree`n--- listening on $Port ---`n$(if ($listen) { $listen } else { '(nothing)' })"
+}
+
+# Every file that the first page names with src="/…" or href="/…", one line each.
+# Ok only when all answer 200 and there is at least one .js and one .css.
+function Test-PageFiles([string]$Page, [int]$Port) {
+  $paths = @([regex]::Matches($Page, '(?:src|href)="(/(?!/)[^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+  $lines = @()
+  $problem = ''
+  foreach ($path in $paths) {
+    $status = (Get-HttpStatus 'GET' "http://localhost:$Port$path" @{} $null).Status
+    $lines += "GET $path -> $status"
+    if ($status -ne 200 -and -not $problem) { $problem = "GET $path -> $status" }
+  }
+  foreach ($ending in '.js', '.css') {
+    if (-not $problem -and -not ($paths | Where-Object { $_.EndsWith($ending) })) { $problem = "the page names no $ending file" }
+  }
+  [pscustomobject]@{ Ok = -not $problem; Problem = $problem; Lines = $lines -join "`n" }
+}
+
+# The browser that holds the dashboard address: a process, other than cmd and
+# node, whose command line has the port and the token. Waits up to $Seconds.
+function Find-BrowserProcess([int]$Port, [int]$Seconds) {
+  $deadline = (Get-Date).AddSeconds($Seconds)
+  while ($true) {
+    $found = Get-Process | Where-Object {
+      $_.ProcessName -notin 'cmd', 'node' -and $_.CommandLine -and
+      $_.CommandLine.Contains("localhost:$Port") -and $_.CommandLine.Contains('#overdeck_token=')
+    } | Select-Object -First 1
+    if ($found -or (Get-Date) -ge $deadline) { return $found }
+    Start-Sleep -Seconds 1
+  }
+}
+
+# A picture of the first page from the runner's own Edge, beside the results
+# file. Returns a line for the evidence; it never changes a status.
+function Save-PagePicture([string]$Url, [string]$Path) {
+  $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft' 'Edge' 'Application' 'msedge.exe'
+  if (-not (Test-Path -LiteralPath $edge)) { return "picture: no Edge at $edge" }
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path) | Out-Null
+  # An own profile: with the default one the call goes to the Edge that pan serve opened.
+  $r = Invoke-Timed $edge @('--headless=new', '--disable-gpu', "--user-data-dir=$(Join-Path $ProbeTemp 'edge-picture')",
+    '--window-size=1440,900', '--timeout=15000', "--screenshot=$Path", $Url) -TimeoutSec 60
+  if (Test-Path -LiteralPath $Path) { return "picture: $(Split-Path -Leaf $Path)" }
+  "picture: none, Edge exit $($r.ExitCode): $($r.Output)"
 }
 
 $SubjectPrefix = Join-Path $ProbeTemp 'subject'
@@ -245,6 +295,7 @@ if ($SkipServe) {
   # windows-2022 was not measured yet, and a pass returns as soon as GET / is 200.
   $serve = $null
   $ServePoll = ''
+  $PageFiles = ''
   Invoke-Step '1c' "$(Format-Pan @('serve', '--port', "$Port")) (background); GET http://localhost:$Port/ (300 s budget)" {
     $env:OVERDECK_INTERNAL_TOKEN = $Token
     $script:serve = Start-Timed $PanBin @('serve', '--port', "$Port")
@@ -266,8 +317,15 @@ if ($SkipServe) {
     $script:ServeAnswers = $null -ne $last.Status
     $script:ServePoll = "GET / -> $($last.Status)$(if ($last.Status -ne 200) { "`n$($last.Body)" })`n$(Get-ServeSnapshot $script:serve.Process.Id $Port)"
     $exit = if ($script:serve.Process.HasExited) { $script:serve.Process.ExitCode } else { $null }
-    @{ status = $(if ($script:ServeUp) { 'pass' } else { 'fail' }); exitCode = $exit; evidence = $script:ServePoll
-       note = $(if ($script:ServeUp) { '' } elseif ($script:ServeAnswers) { "server up, GET / -> $($last.Status)" } else { 'no HTTP answer' }) }
+    $note = if ($script:ServeAnswers) { "server up, GET / -> $($last.Status)" } else { 'no HTTP answer' }
+    $pass = $false
+    if ($script:ServeUp) {
+      $files = Test-PageFiles $last.Body $Port
+      $script:PageFiles = "`nGET / -> 200`n$($files.Lines)"
+      $pass = $files.Ok
+      $note = $files.Problem
+    }
+    @{ status = $(if ($pass) { 'pass' } else { 'fail' }); exitCode = $exit; evidence = "$($script:ServePoll)$($script:PageFiles)"; note = $note }
   }
 
   # /api/projects has no GET route (POST only), so it is not probed.
@@ -318,24 +376,46 @@ if ($SkipServe) {
     @{ status = 'fail'; evidence = $evidence; note = $note }
   }
 
+  # Look for the browser and take the picture while serve still runs.
+  $BrowserName = ''
+  $BrowserEvidence = ''
+  if ($ServeAnswers) {
+    $browser = Find-BrowserProcess $Port 15
+    if ($browser) {
+      $BrowserName = $browser.ProcessName
+      $BrowserEvidence = Hide-Token "$($browser.ProcessName) $($browser.Id): $($browser.CommandLine)"
+    } else {
+      $near = Get-Process | Where-Object { $_.Id -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains("localhost:$Port") } |
+        ForEach-Object { "$($_.ProcessName) $($_.Id): $($_.CommandLine)" }
+      $BrowserEvidence = Hide-Token "no browser process; processes that name localhost:${Port}:`n$($near -join "`n")"
+    }
+  }
+  if ($IsWindows -and $ServeUp) {
+    $picture = Join-Path (Split-Path -Parent ([IO.Path]::GetFullPath($Out))) "$EnvName.png"
+    $BrowserEvidence += "`n$(Save-PagePicture "http://localhost:$Port/" $picture)"
+  }
+
   $ServeOutput = ''
   if ($serve -and $serve.Process) {
     if (-not $serve.Process.HasExited) { Stop-Tree $serve }
-    $ServeOutput = Get-TimedOutput $serve
-    # The poll result and snapshot go last so the 4000-character tail keeps
-    # them; the serve output contributes its head (the banner) and its tail.
+    $ServeOutput = Hide-Token (Get-TimedOutput $serve)
+    # The poll result, snapshot and page files go last so the 4000-character
+    # tail keeps them; the serve output contributes its head (the banner) and its tail.
     # ($serveText, not $out: PowerShell names are case-insensitive and $Out is the results path.)
     $serveText = if ($ServeOutput.Length -gt 2400) { "$($ServeOutput.Substring(0, 1200))`n[...]`n$($ServeOutput.Substring($ServeOutput.Length - 1200))" } else { $ServeOutput }
-    $Steps['1c'].evidence = Get-Tail "--- serve stdout+stderr ---`n$serveText`n$ServePoll"
+    $Steps['1c'].evidence = Get-Tail "--- serve stdout+stderr ---`n$serveText`n$ServePoll$PageFiles"
   }
 
-  Invoke-Step '1d' 'read serve output for "Open your browser to:"' {
+  Invoke-Step '1d' 'find the browser process that holds the dashboard address; read serve output for "Open your browser to:"' {
     if ($ServeOutput -notmatch 'Starting server on port') {
       return @{ status = 'not-run'; evidence = $ServeOutput; note = '1c failed: serve never printed "Starting server on port"' }
     }
     $line = ($ServeOutput -split "`r?`n") | Where-Object { $_ -match 'Open your browser to:' } | Select-Object -First 1
-    if ($line) { return @{ status = 'fail'; evidence = $ServeOutput; note = $line } }
-    @{ status = 'partial'; evidence = $ServeOutput; note = 'headless runner: openBrowser resolved, not observable' }
+    # The browser lines go last so the 4000-character tail keeps them.
+    $evidence = "$ServeOutput`n--- browser ---`n$BrowserEvidence"
+    if ($line) { return @{ status = 'fail'; evidence = $evidence; note = $line } }
+    if ($BrowserName) { return @{ status = 'pass'; evidence = $evidence; note = "$BrowserName opened the address" } }
+    @{ status = 'partial'; evidence = $evidence; note = 'headless runner: openBrowser resolved, not observable' }
   }
 }
 

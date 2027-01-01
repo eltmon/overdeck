@@ -47,6 +47,7 @@ import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate
 import { gitOriginOf, sameGitOrigin } from '../../../lib/anywhere/project-origin.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
 import { markConversationStartedBy } from '../../../lib/overdeck/conversation-provenance.js';
 import { generateAiTitle } from '../../../lib/overdeck/conversation-reads.js';
 import { handleConversationCreate } from '../../../lib/overdeck/conversation-runtime.js';
@@ -244,7 +245,7 @@ async function startWorkWorker(
     const { id, cwd, branch } = await deps.start(worker);
     return jsonResponse({ id, cwd, branch });
   } catch (error) {
-    const refusal = budgetRefusalResponse(error);
+    const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return jsonResponse(refusal.body, { status: refusal.status });
     return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
   }

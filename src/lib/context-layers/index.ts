@@ -28,6 +28,8 @@ export {
   projectContextFile,
   legacyProjectContextFile,
   resolveProjectContextFile,
+  fleetPolicyFile,
+  fleetPolicyTableFile,
   workspaceContextDir,
   workspaceContextFile,
   legacyWorkspaceContextFile,

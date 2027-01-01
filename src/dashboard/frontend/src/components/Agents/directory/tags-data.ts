@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { DelegationTarget, DelegationTargetsResponse, RegistryPreview, RegistryView, TargetChange } from '@overdeck/contracts';
+import type { DelegationTarget, DelegationTargetsResponse, FleetPolicyView, RegistryPreview, RegistryView, TargetChange } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 
@@ -43,6 +43,11 @@ export const useTargetHistory = (id: string, revision: number) => useQuery({
 });
 
 export const useRegistry = () => useQuery({ ...POLITE, queryKey: [TARGETS_KEY, 'registry'], queryFn: () => call<{ registry: RegistryView | null }>('/registry'), refetchInterval: 60_000 });
+
+/** The policy of a project, or of the operator. It has the key of the targets, so an edit of a tag reads it again too. */
+export const usePolicy = (project: string) => useQuery({
+  ...POLITE, queryKey: [TARGETS_KEY, 'policy', project], queryFn: () => call<FleetPolicyView>(`/policy${project ? `?projectKey=${encodeURIComponent(project)}` : ''}`), refetchInterval: 30_000,
+});
 
 export const editTarget = (body: { id: string; revision: number; tags: string[]; description: string }) => change<{ revision: number }>('POST', '/targets/edit', body);
 export const previewRegistry = (url: string) => change<RegistryPreview>('POST', '/registry/preview', { url });
