@@ -1,0 +1,993 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T14:42:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8410: To approve: let Overdeck's own messages with files go out after a countdown, for a person you choose",
+    "updated": "2027-01-01T14:42:25.165Z"
+  },
+  "plan": {
+    "id": "pan-8410",
+    "title": "To approve: let Overdeck's own messages with files go out after a countdown, for a person you choose",
+    "status": "proposed",
+    "uid": "4170b47a-2a24-4fc5-892e-5f65f0c618ba",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T14:42:17Z",
+    "updated": "2027-01-01T14:42:25.165Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8410",
+        "label": "PAN-8410",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "to-approve",
+      "chat",
+      "slack",
+      "google-chat",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "Every answer with a file and every prepared message waits for a press of Send, also for a person who gets files often.",
+      "Proposal": "The owner chooses a person in one place, and the countdown that exists sends such messages for them unless something makes them wait.",
+      "NonGoals": "- No second timer, countdown, route, CLI verb, MCP tool, config key or feature flag.\n- No agent, tool, linked machine, connector, bot or message text can switch it on, change it or read the list.\n- No automatic sending of held answers without a file, of answers in threads that are not connected to a conversation, or of steps of a managed bot.\n- No support for direct chats beyond what exists.\n- No message goes out by itself because a name stands in its text.\n- No change or deploy of the connect Worker, and no new Slack or Google permission.\n- No line tells the chat that a message counts or went out by itself. The line that an answer with files waits still comes when the answer does wait.\n- No setting for the number of messages in an hour.\n- No edit of docs/legal and no publication of privacy words.\n- An old page or phone app is not changed."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A rule is for one person in one place, in a table of its own",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A new prepared message, a reply to the owner and an entry from before this version have no certain person and wait",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Nothing is built for direct chats, because no conversation can be connected to one",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Answers in which something else spoke, and those the owner wanted to see first, still wait",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A file that is gone counts as changed",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "In Slack, strangers, guests and people of another workspace are from outside; over 2,000 members it cannot be switched on",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Google Chat does not tell who is from outside, and the card says so; no Worker change",
+        "rationale": "PRD D-8: the issue says \"when the service tells us\", and a Worker deploy needs the operator"
+      },
+      {
+        "summary": "The limit is 6 in 60 minutes for each person over all places, and one above it waits until the owner decides",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The thread hears no countdown",
+        "rationale": "PRD D-12"
+      },
+      {
+        "summary": "Disconnecting a place ends its rules",
+        "rationale": "PRD D-13"
+      },
+      {
+        "summary": "Both directions may be on for one person",
+        "rationale": "PRD D-14"
+      },
+      {
+        "summary": "The button that declines keeps its name Do not send",
+        "rationale": "PRD D-15"
+      },
+      {
+        "summary": "Agents are not told whether a rule exists",
+        "rationale": "PRD D-16"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "own-switch",
+          "expected": "The operator switches on, for one person in one place, that answers with files and prepared messages for them go out after a countdown; off by default, apart from the other switch",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It is a switch of its own, off by default."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outgoing-core",
+            "criterion": "outgoing-core.ac1"
+          }
+        },
+        {
+          "id": "settings-list",
+          "expected": "Settings lists both directions with person, service, place, seconds and day; Remove and Pause all work for both",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "which lists both directions in plain words"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "settings-list",
+            "criterion": "settings-list.ac1"
+          }
+        },
+        {
+          "id": "card-counting",
+          "expected": "While it counts, the card shows the seconds, the whole text, each file with name and size, and the buttons",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "work as with the other countdown"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "card",
+            "criterion": "card.ac2"
+          }
+        },
+        {
+          "id": "decided-line",
+          "expected": "Decided says that it was sent automatically, with the files",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "says \"Sent automatically after 30 s\" with the files"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "card",
+            "criterion": "card.ac5"
+          }
+        },
+        {
+          "id": "certain-person",
+          "expected": "Only a message that is certainly for the chosen person goes out; else the card says why it waits",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Who it is for must be certain."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outgoing-core",
+            "criterion": "outgoing-core.ac3"
+          }
+        },
+        {
+          "id": "readers-said",
+          "expected": "Beside the switch stands that others read the messages too",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Say so beside the switch, before it is turned on."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "card",
+            "criterion": "card.ac1"
+          }
+        },
+        {
+          "id": "owner-only",
+          "expected": "Only the operator's own sign-in can switch it on or change it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No agent, no tool, no linked machine and no bot can"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outgoing-core",
+            "criterion": "outgoing-core.ac2"
+          }
+        },
+        {
+          "id": "always-waits",
+          "expected": "A secret, a changed file, a stopped message, one that may have arrived, a place that somebody from outside joined, and a step of a managed bot wait",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "These always wait, also when it is on"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outgoing-core",
+            "criterion": "outgoing-core.ac3"
+          }
+        },
+        {
+          "id": "exact-file",
+          "expected": "The place gets exactly the file of the card",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The file that is sent is exactly the one that the card shows."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outgoing-core",
+            "criterion": "outgoing-core.ac1"
+          }
+        },
+        {
+          "id": "restart-once",
+          "expected": "After sleep or a restart it counts again in full, and nothing goes out twice",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One message never goes out twice."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outgoing-core",
+            "criterion": "outgoing-core.ac4"
+          }
+        },
+        {
+          "id": "hourly-limit",
+          "expected": "Above a number for each person and hour, messages wait",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What is above the limit waits."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outgoing-core",
+            "criterion": "outgoing-core.ac5"
+          }
+        },
+        {
+          "id": "docs-privacy",
+          "expected": "The docs and the changelog say it, and the pull request proposes the privacy words",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Propose the changed words (old and new side by side) in the pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac3"
+          }
+        }
+      ],
+      "sizeJustification": "One rule on one gate: a countdown without its card, its stop, its last look or its true texts would send a file unseen, so no part can ship alone. Half of the files are tests and pages, and most others change by a few lines.",
+      "integrationChecks": [
+        {
+          "interface": "outgoing facts",
+          "owner": "outgoing-core",
+          "check": "chat-tie-approval.test.ts with both real doors: an answer with a file and a prepared reply to the same person go out under one rule"
+        },
+        {
+          "interface": "last look",
+          "owner": "outgoing-core",
+          "check": "approval-outgoing.test.ts: a file that changed before zero keeps the entry waiting with the sentence on the card, and nothing is posted"
+        },
+        {
+          "interface": "outgoing feed",
+          "owner": "settings-list",
+          "check": "pan-8410-outgoing-approval.spec.ts: switched on at the card, the rule stands in Settings, and Remove ends the countdown on the card"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8410-to-approve-let-overdeck-s-own-messages-with-files-go-out-after-a-countdown-for-a-person-you-choose.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "outgoing-facts",
+        "title": "Keep whom an outgoing message is for, whether a secret was found, and what its files were",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T14:42:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8410",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/chat-files.ts",
+            "src/dashboard/server/services/chat-answer-files.ts",
+            "src/dashboard/server/services/approval-answer-files.ts",
+            "src/dashboard/server/services/approval-kept-answers.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/chat-prepared-messages.ts",
+            "src/dashboard/server/services/__tests__/chat-answer-files.test.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/chat-prepared-messages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-answer-files.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-prepared-messages.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "outgoing facts",
+              "expects": "context.outgoing is { person: { id, name } | null, secret?: true } on every answer with files and every prepared message, and context.answerFiles.sources has { name, path, sha256 } for each kept file"
+            }
+          ],
+          "parallelSafeReason": "It is the first item and nothing runs beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8410.md: store the person, the secret mark and the path and sha256 of each file when the message is kept."
+        },
+        "items": [
+          {
+            "id": "outgoing-facts.ac1",
+            "title": "Given a conversation that attaches a file, when its answer is kept, also after a restart in between, then the entry holds the real path and the sha256 of the bytes that were copied.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-facts.ac2",
+            "title": "Given an answer whose text has a secret that the service text hides, or a file left out because it may hold one, when the gate keeps it, then the entry carries the secret mark; without either it has no mark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-facts.ac3",
+            "title": "Given prepared messages that reply to Mia, reply to the owner and start a new message, when each is kept, then the first returns the id and name of Mia as its person and the other two return null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-facts.ac4",
+            "title": "Given a remembered chat message from before this version, when a prepared message replies to it, then the entry has no person and the connection of the place survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "last-look",
+        "title": "Look once more before a message goes out by itself",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T14:42:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8410",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "outgoing-core"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/approval-last-look.ts",
+            "src/dashboard/server/services/approval-place-people.ts",
+            "src/dashboard/server/services/__tests__/approval-last-look.test.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-last-look.test.ts src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-10",
+            "FR-12",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "outgoing facts",
+              "expects": "context.outgoing is { person: { id, name } | null, secret?: true } on every answer with files and every prepared message, and context.answerFiles.sources has { name, path, sha256 } for each kept file"
+            },
+            {
+              "name": "last look",
+              "expects": "makeLastLook(port) gives members(ref), which is null for a service that does not tell and throws when it cannot be read, and trouble(record, door, rule), which is null or a whole sentence"
+            }
+          ],
+          "parallelSafeReason": "It starts after outgoing-facts, and outgoing-core waits for it, so nothing else touches the gate at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8410.md: check the person, new members from outside and the files, with one sentence for each reason."
+        },
+        "items": [
+          {
+            "id": "last-look.ac1",
+            "title": "Given a Slack channel that a stranger, a guest or a person of another workspace joined after the rule began, when the last look runs, then it returns the sentence about somebody from outside; for a new member of the same workspace, or an outsider who was there before, it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-look.ac2",
+            "title": "Given a file whose bytes on the disk or in the copy differ from the stored sha256, or whose path is gone, when the last look runs, then it returns a sentence that names the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-look.ac3",
+            "title": "Given a person who is not on the allowlist any more, a member list that cannot be read, more than 2,000 members, or a look that takes over 30 seconds, when the last look runs, then it returns the matching sentence and never null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-look.ac4",
+            "title": "Given a Google Chat space, when the last look runs, then it returns null for the members without a call to Google, and the person and the files are still checked.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outgoing-core",
+        "title": "Outgoing messages for a chosen person count down and go out once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T14:42:17Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8410",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "card",
+            "settings-list",
+            "outgoing-push"
+          ],
+          "files_scope": [
+            "packages/contracts/src/to-approve.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/approval-refusals.ts",
+            "src/dashboard/server/services/approval-outgoing.ts",
+            "src/dashboard/server/services/approval-countdown.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/approval-kept-answers.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/routes/to-approve.ts",
+            "tests/helpers/test-approval-gate.ts",
+            "src/dashboard/server/services/__tests__/approval-outgoing.test.ts",
+            "src/dashboard/server/services/__tests__/approval-countdown.test.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-outgoing.test.ts src/dashboard/server/services/__tests__/approval-countdown.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "FR-14",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "Review sees only the criteria, and this item holds every rule of the issue: two more name the line in the thread and the end of a connection.",
+          "owns": [
+            "decide which outgoing message counts and send it once"
+          ],
+          "interfaces": [
+            {
+              "name": "outgoing facts",
+              "expects": "context.outgoing is { person: { id, name } | null, secret?: true } on every answer with files and every prepared message, and context.answerFiles.sources has { name, path, sha256 } for each kept file"
+            },
+            {
+              "name": "last look",
+              "expects": "makeLastLook(port) gives members(ref), which is null for a service that does not tell and throws when it cannot be read, and trouble(record, door, rule), which is null or a whole sentence"
+            },
+            {
+              "name": "outgoing feed",
+              "expects": "an outgoing entry has outgoing { person, waits } and, with a person, automatic; the feed has recipients with ids that begin with o-"
+            }
+          ],
+          "parallelSafeReason": "Every item that shares a file with it comes before or after it through the edges."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8410.md: add the rules, the second kind of countdown, the limit, the texts in the thread and the feed, after a pure move of the refusals."
+        },
+        "items": [
+          {
+            "id": "outgoing-core.ac1",
+            "title": "Given the owner switches it on for Mia in one place with 30 seconds, when an answer with a file and a prepared message that replies to Mia are kept there, then each goes out after its countdown with the bytes that the card shows; in another place, for another person, or with only the rule for messages of Mia, it waits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-core.ac2",
+            "title": "Given a credential of an agent, the internal token, a linked machine or a connector, when it calls the routes that switch on, change, remove, hold or pause, then each answer is 403 and the stored rules are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-core.ac3",
+            "title": "Given a rule, when a message has no certain person, a secret mark, a stop, a try that may have arrived, or a sentence of the last look, or comes from a managed bot, then it stays waiting; a prepared message that replaces a stopped one or one that may have arrived waits too, and one that replaces a message with a changed file counts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-core.ac4",
+            "title": "Given a countdown that is over after more than 10 seconds without a pass, when the dashboard runs again, then it starts again in full; given two dashboards and a press at the same moment, the place receives the message once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-core.ac5",
+            "title": "Given 6 messages for one person that went out by themselves within 60 minutes or count now, when a seventh is kept, then it waits, also after the hour, until the owner decides; messages that the owner sent themselves do not count.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-core.ac6",
+            "title": "Given an answer with files that will count, when it is kept and when the dashboard restarts before its files are loaded, then the thread receives no line; when the owner stops it or the last look refuses it, then the thread receives \"The answer has files, so it waits for Ed.\" once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-core.ac7",
+            "title": "Given a rule for a place, when the place is disconnected or connected to another conversation, then the rule is deleted and what counted there waits; after /clear or a handoff of the same connection the rule survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "title": "The card and Decided show an outgoing countdown",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T14:42:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8410",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/toApprove/AutomaticApproval.tsx",
+            "src/dashboard/frontend/src/components/toApprove/OutgoingApproval.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveList.tsx",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/OutgoingApproval.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/AutomaticApproval.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveList.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/fixtures.tsx",
+            "src/dashboard/frontend/tests/pan-7881-to-approve.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run --configLoader runner src/components/toApprove/__tests__/OutgoingApproval.test.tsx src/components/toApprove/__tests__/AutomaticApproval.test.tsx src/components/toApprove/__tests__/ToApproveCard.test.tsx src/components/toApprove/__tests__/ToApproveList.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-15"
+          ],
+          "interfaces": [
+            {
+              "name": "outgoing feed",
+              "expects": "an outgoing entry has outgoing { person, waits } and, with a person, automatic; the feed has recipients with ids that begin with o-"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8410.md: add the switch, the countdown, the reasons and the line under Decided."
+        },
+        "items": [
+          {
+            "id": "card.ac1",
+            "title": "Given an outgoing message for a certain person without a rule, when the card renders, then the box is not ticked and the sentence that everybody in the place can read the messages stands beside it; in Google Chat the card also shows that Google does not tell who is from outside.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac2",
+            "title": "Given a message that counts, when the card renders, then it shows the seconds that are left, the whole text, each file with name and size, and the buttons Send now, Edit, Do not send and Wait for me.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac3",
+            "title": "Given a message that counts, when the owner presses Edit, then the page sends the stop before the field opens; when they press Send now, it sends the approval with the files of the card.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac4",
+            "title": "Given a message without a certain person, or one that waits in spite of a rule, when the card renders, then it shows the sentence of the machine that says why.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac5",
+            "title": "Given an outgoing message that its countdown sent, when Decided renders, then it shows \"Sent automatically after 30 s\" and the names of its files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-list",
+        "title": "Settings lists both directions, with pictures of all states",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T14:42:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8410",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/AutomaticApprovalPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AutomaticApprovalPanel.test.tsx",
+            "src/dashboard/frontend/tests/pan-8410-outgoing-approval.spec.ts",
+            "docs/screenshots/pan-8410/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/AutomaticApprovalPanel.test.tsx",
+            "cd src/dashboard/frontend/ && npx playwright test tests/pan-8410-outgoing-approval.spec.ts"
+          ],
+          "expected_outputs": [
+            "the named test file passes",
+            "the Playwright spec passes and writes the pictures at 1440 and 390 px"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ],
+          "interfaces": [
+            {
+              "name": "outgoing feed",
+              "expects": "an outgoing entry has outgoing { person, waits } and, with a person, automatic; the feed has recipients with ids that begin with o-"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8410.md: add the second list to the panel, and the Playwright spec that makes the pictures."
+        },
+        "items": [
+          {
+            "id": "settings-list.ac1",
+            "title": "Given one rule in each direction, when Settings → Anywhere → Automatic approval renders, then each stands in the list of its direction, and the outgoing one shows the person, the service, the place, the seconds and the day.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-list.ac2",
+            "title": "When the owner presses Remove or Save on an outgoing rule, then the page sends the id of that rule, and the list shows the result; Pause all stops the countdowns of both directions and Resume starts them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-list.ac3",
+            "title": "Given an isolated dashboard and browser context at 1440 px and at 390 px, when the Playwright spec runs, then it renders the card before, counting and waiting, Decided, and both lists, no page is wider than the window, and docs/screenshots/pan-8410/ contains the pictures.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outgoing-push",
+        "title": "The notification names an outgoing countdown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T14:42:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8410",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/push/classify.ts",
+            "tests/unit/lib/push/classify.test.ts",
+            "src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/classify.test.ts src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "expected_outputs": [
+            "both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ],
+          "interfaces": [
+            {
+              "name": "outgoing feed",
+              "expects": "an outgoing entry has outgoing { person, waits } and, with a person, automatic; the feed has recipients with ids that begin with o-"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8410.md: give kind answer its own words, and keep Wait for me."
+        },
+        "items": [
+          {
+            "id": "outgoing-push.ac1",
+            "title": "Given an answer or a prepared message that counts 30 seconds, when it is classified, then the body says that it goes out in 30 seconds unless you stop it, and the notification offers Wait for me and no approval without reading.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outgoing-push.ac2",
+            "title": "Given an outgoing message that could not be sent, when it is classified, then the title says that it did not go out, and a new notification replaces the one of the countdown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-texts",
+        "title": "Agents read words that are true with and without a rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T14:42:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8410",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-chat.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/routes/self-chat-files.ts",
+            "src/dashboard/server/routes/self-chat-messages.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/__tests__/self-chat-files.test.ts",
+            "src/dashboard/server/__tests__/self-chat-messages.test.ts",
+            "tests/unit/lib/mcp/tools-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/__tests__/self-chat-files.test.ts src/dashboard/server/__tests__/self-chat-messages.test.ts tests/unit/lib/mcp/tools-chat.test.ts"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8410.md: change the six texts that promise a look of the operator."
+        },
+        "items": [
+          {
+            "id": "agent-texts.ac1",
+            "title": "When a conversation gets a chat message, or the answer of one of the two tools, then the text says that the operator decides whether it goes out, and never that the operator looks at it first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-texts.ac2",
+            "title": "When the two tools are listed, then their descriptions say that nobody may check the files or the message again, and no text shows whether a rule exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The pages describe it, and the pull request proposes the privacy words",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T14:42:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8410",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/to-approve.mdx",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "configuration/push-notifications.mdx",
+            "configuration/mcp.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/CONNECT-SERVICE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "changelog.d/pan-8410.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --stat origin/main -- docs/legal"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "no output for docs/legal: it is unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8410.md: correct every sentence that says \"always waits\" or \"never counts down\", and put the table of privacy words into the pull request."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "When a reader opens configuration/to-approve.mdx, then a section shows how to switch it on, an example, every case that still waits, the limit of 6 in an hour, and that Google Chat does not tell who is from outside.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "When configuration/, docs/CONNECT-SERVICE.md and docs/DASHBOARD-ARCHITECTURE.md are searched for the sentences that WI-8 names, then none still states that an answer with files or a prepared message always waits or never counts down.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given the pull request, when its description is read, then it contains the old and the new privacy sentences side by side and says that they are not approved, and docs/legal is unchanged in the branch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "outgoing-facts",
+        "to": "last-look",
+        "type": "blocks"
+      },
+      {
+        "from": "last-look",
+        "to": "outgoing-core",
+        "type": "blocks"
+      },
+      {
+        "from": "outgoing-core",
+        "to": "card",
+        "type": "blocks"
+      },
+      {
+        "from": "outgoing-core",
+        "to": "outgoing-push",
+        "type": "blocks"
+      },
+      {
+        "from": "outgoing-core",
+        "to": "agent-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "card",
+        "to": "settings-list",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
