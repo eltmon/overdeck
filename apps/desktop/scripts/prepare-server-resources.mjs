@@ -44,7 +44,7 @@
  * Prerequisite: `npm run build` at the repo root.
  */
 
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -484,7 +484,10 @@ for (const bundle of HOOK_BUNDLES) {
 cpSync(distHooks, join(cliDir, "hooks"), { recursive: true });
 console.log("[prepare-server] Staged hook bundles → cli/hooks/");
 
-const { seen: cliSeen, packages: cliPackages } = scanImportClosure(distRoot, ["cli/index.js"]);
+// PAN-8322: the launcher starts these by path (<packageRoot>/dist/<host>), so no import of the CLI names them.
+// Without them no conversation with Codex, Antigravity or another ACP agent, or Prime Agent starts in the app.
+const AGENT_HOSTS = ["codex-app-server-host.js", "acp-host.js", "prime-agent-host.js"];
+const { seen: cliSeen, packages: cliPackages } = scanImportClosure(distRoot, ["cli/index.js", ...AGENT_HOSTS]);
 for (const file of cliSeen) {
   if (file.startsWith(`cli${OS.platform() === "win32" ? "\\" : "/"}`)) continue;
   const destination = join(cliDir, file);
@@ -535,6 +538,20 @@ checkPackagesLoad(cliDir, "cli");
       stdio: "pipe",
       env: { ...process.env, OVERDECK_HOME: smokeHome },
     });
+    // A host without arguments must come as far as its own complaint about them.
+    for (const host of AGENT_HOSTS) {
+      const { OVERDECK_AGENT_ID: _agent, ...env } = process.env;
+      const { stderr } = spawnSync(process.execPath, [join(smokeRuntime, host)], {
+        cwd: smokeRuntime,
+        encoding: "utf8",
+        timeout: 60_000,
+        env: { ...env, OVERDECK_HOME: smokeHome },
+      });
+      if (!/^Error: .* (?:host requires|is required for) /m.test(stderr)) {
+        console.error(`[prepare-server] the staged ${host} does not start: ${stderr}`);
+        process.exitCode = 1;
+      }
+    }
   } catch (error) {
     console.error(`[prepare-server] Staged CLI smoke run failed with exit ${String(error?.status ?? -1)}.`);
     if (error?.stderr) console.error(String(error.stderr));
@@ -543,7 +560,7 @@ checkPackagesLoad(cliDir, "cli");
     rmSync(smokeRoot, { recursive: true, force: true });
   }
   if (process.exitCode) process.exit(process.exitCode);
-  console.log("[prepare-server] Verified: staged pan CLI boots from an isolated temp directory");
+  console.log("[prepare-server] Verified: the staged pan CLI and the agent hosts boot from an isolated temp directory");
 }
 
 console.log("[prepare-server] Done. server/ and cli/ are ready for packaging.");

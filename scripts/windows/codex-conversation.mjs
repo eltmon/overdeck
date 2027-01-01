@@ -227,5 +227,12 @@ await trial(async () => {
   });
 }, () => {
   writeFileSync(join(home, 'logs', 'stand-in-openai.log'), api.requests.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
-  return name ? [join(codexHome(), 'config.toml'), ...transcripts()] : [];
+  if (!name) return [];
+  // The pane closes with its host, so start the launcher once more to read what the host says.
+  const output = join(home, 'logs', 'launcher-output.log');
+  const { stdout, stderr } = spawnSync(join(home, 'tools', 'bin', 'git', 'bin', 'bash.exe'), [join(home, 'conversations', `conv-${name}`, 'launcher.sh')], {
+    encoding: 'utf8', timeout: 30_000, windowsHide: true,
+  });
+  writeFileSync(output, `${stdout}\n--- stderr\n${stderr}`);
+  return [join(codexHome(), 'config.toml'), output, ...transcripts()];
 });
