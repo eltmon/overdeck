@@ -1,0 +1,150 @@
+{
+  "version": "1",
+  "issueId": "PAN-8238",
+  "created": "2026-12-31T00:14:40.117Z",
+  "updated": "2026-12-31T05:20:32.769Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T05:20Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-31T05:20:32.769Z"
+    }
+  ],
+  "items": {
+    "windows-proof-steps": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8238",
+      "claimedAt": "2026-12-31T00:14:40.117Z",
+      "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "vault-line-endings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8238",
+      "claimedAt": "2026-12-31T00:16:39.554Z",
+      "doneAt": "2026-12-31T01:05:51.117Z"
+    },
+    "windows-proof-steps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "windows-proof-steps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "windows-proof-steps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "windows-proof-steps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "inside-folder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8238",
+      "claimedAt": "2026-12-31T00:39:05.769Z",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "vault-line-endings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:05:51.117Z"
+    },
+    "vault-line-endings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:05:51.117Z"
+    },
+    "vault-line-endings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:05:51.117Z"
+    },
+    "vault-line-endings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:05:51.117Z"
+    },
+    "inside-folder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "inside-folder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "inside-folder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "inside-folder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "inside-folder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "attachment-mentions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8238",
+      "claimedAt": "2026-12-31T01:08:53.826Z",
+      "doneAt": "2026-12-31T01:09:03.486Z"
+    },
+    "attachment-mentions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:03.486Z"
+    },
+    "attachment-mentions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:03.486Z"
+    },
+    "attachment-mentions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:03.486Z"
+    },
+    "attachment-mentions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:03.486Z"
+    },
+    "attachment-mentions.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:03.486Z"
+    },
+    "install-starts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8238",
+      "claimedAt": "2026-12-31T01:09:04.362Z",
+      "doneAt": "2026-12-31T01:09:05.416Z"
+    },
+    "install-starts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:05.416Z"
+    },
+    "install-starts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:05.416Z"
+    },
+    "install-starts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:05.416Z"
+    },
+    "install-starts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:05.416Z"
+    },
+    "install-starts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:09:05.416Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T05:20:32Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8238 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - .github/workflows/windows-conversation.yml\n  - .github/workflows/windows-smoke.yml\n  - docs/SESSION-VAULT.md\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-8238 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    }
+  ]
+}

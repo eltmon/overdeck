@@ -2,6 +2,7 @@ import chalk from 'chalk';
 import { Effect } from 'effect';
 import { listRunningAgents } from '../../lib/agents.js';
 import { listSessions, capturePane } from '../../lib/tmux.js';
+import { parsePaneChoiceMenu, resumeSummaryChoiceIndex } from '../../lib/pane-choice-menu.js';
 
 interface AgentStatusOptions {
   json?: boolean;
@@ -43,11 +44,12 @@ function extractCost(output: string): string | null {
   return match ? match[0] : null;
 }
 
-function detectStatus(output: string): { status: SessionInfo['status']; detail: string } {
+export function detectStatus(output: string): { status: SessionInfo['status']; detail: string } {
   const lines = output.trim().split('\n').filter(Boolean);
   const last20 = lines.slice(-20).join('\n');
 
-  if (/Resume from summary|Don't ask me again|Resume full session/.test(last20)) {
+  const menu = parsePaneChoiceMenu(output);
+  if (menu && resumeSummaryChoiceIndex(menu) !== null) {
     return { status: 'stuck', detail: 'Stuck at session resume prompt' };
   }
   if (/Interrupted.*What should Claude do instead/.test(last20)) {

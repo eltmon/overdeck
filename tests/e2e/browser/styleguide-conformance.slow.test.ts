@@ -462,7 +462,7 @@ afterAll(async () => {
 describe('styleguide rendered surface conformance', () => {
   it('renders shared primitives on the Pipeline route', async () => {
     const pipeline = await openRoute('/pipeline');
-    await expect.poll(() => pipeline.page.locator('[data-component="top-bar"]').count(), renderPoll).toBeGreaterThan(0);
+    await expect.poll(() => pipeline.page.locator('[data-testid="work-filter-bar"]').count(), renderPoll).toBeGreaterThan(0);
     await expect.poll(() => pipeline.page.locator('[data-component="phase-header"]').count(), renderPoll).toBeGreaterThan(0);
     await expect.poll(() => pipeline.page.locator('[data-component="issue-row"][data-issue-id="PAN-1148"]').count(), renderPoll).toBe(1);
     // PAN-8028: the word of the state is on the row's line; a badge would say it a second time.

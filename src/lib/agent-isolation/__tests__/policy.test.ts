@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../../config-yaml/defaults.js';
 import { LEGACY_DB_FILENAME } from '../../legacy-names.js';
-import { buildIsolationPolicy, HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, serializePolicy, type IsolationPolicyInput } from '../policy.js';
+import { buildDelegatedIsolationPolicy, buildIsolationPolicy, HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, serializePolicy, type IsolationPolicyInput } from '../policy.js';
 import { findProjectConfigPaths, removeStaleLockPlaceholders, resolveIsolationPolicyInput } from '../policy-input.js';
 
 const HOME = '/home/op';
@@ -20,6 +20,8 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     overdeckHome: OD,
     homeDir: HOME,
     workspace: '/r/workspaces/feature-pan-1',
+    workspaces: ['/r/workspaces/feature-pan-1'],
+    attachmentsDir: `${OD}/conversation-attachments/agent-pan-1`,
     repoRoots: ['/r/workspaces/feature-pan-1'],
     gitDirs: [{
       commonDir: '/r/.git',
@@ -49,6 +51,34 @@ const under = (path: string, root: string) => path === root || path.startsWith(`
 const writable = (policy: ReturnType<typeof buildIsolationPolicy>, path: string) =>
   policy.allowWrite.some((root) => under(path, root)) && !policy.denyWrite.some((root) => under(path, root));
 
+// AC effects.ac2
+describe('buildDelegatedIsolationPolicy (PAN-8187)', () => {
+  it('leaves a managed bot its own cache and no shell, network, workspace or operator exception', () => {
+    const wide = input({ allowDocker: true, extraAllowWrite: ['/srv/data'] });
+    const policy = buildDelegatedIsolationPolicy(wide);
+    expect(policy.allowWrite).toEqual([wide.agentCacheDir]);
+    for (const path of [`${wide.workspace}/src/a.ts`, '/tmp/x', '/srv/data/x', '/r/.git/refs/heads/main', `${OD}/logs/x`]) expect(writable(policy, path), path).toBe(false);
+    expect(policy.allowedDomains).toEqual([]);
+    expect(policy.allowAllUnixSockets).toBe(false);
+    expect(policy.maskedSocketDirs).toContain('/var/run/docker.sock');
+    expect(policy.builtInTools).toEqual(['Read', 'Glob', 'Grep']);
+    expect(policy.deniedTools).toEqual(expect.arrayContaining(['Bash', 'WebFetch', 'SendMessage', 'RemoteTrigger', 'Agent', 'CronCreate']));
+    expect(policy.deniedTools.filter((tool) => policy.builtInTools!.includes(tool))).toEqual([]);
+    expect(policy.denyRead).toEqual(expect.arrayContaining(buildIsolationPolicy(input()).denyRead));
+  });
+
+  it('lets its file tools read its working directory and nothing beside it (PAN-8188)', () => {
+    const policy = buildDelegatedIsolationPolicy(input());
+    expect(policy.readOnlyWithin).toEqual(['/r/workspaces/feature-pan-1', `${OD}/conversation-attachments/agent-pan-1`]);
+    expect(policy.claudeProjects.own).toEqual([]);
+    expect(policy.allowRead).not.toContain('/home/op/.claude/projects/-r-ws');
+  });
+
+  it('changes nothing for the operator\'s own agents', () => {
+    expect(buildIsolationPolicy(input())).toMatchObject({ allowedDomains: ['*'], builtInTools: null, deniedTools: [], readOnlyWithin: null });
+  });
+});
+
 describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
   it('denies the internal token for read and write and re-allows only the own token dir', () => {
     const policy = buildIsolationPolicy(input());
@@ -65,6 +95,8 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
   it('denies the files of chat messages, also when the folder was not there at launch (PAN-7891)', () => {
     const policy = buildIsolationPolicy(input({ overdeckSecretPaths: [] }));
     expect(policy.denyRead).toContain(`${OD}/chat-files`);
+    expect(policy.denyRead).toContain(`${OD}/managed-bot-files`);
+    expect(policy.denyRead).toContain(`${OD}/managed-bot-memory`);
     expect(writable(policy, `${OD}/chat-files/key/set.json`)).toBe(false);
     // The copies for an agent are its to read.
     expect(policy.denyRead.some((path) => under(`${OD}/chat-files-sent/x/1.png`, path))).toBe(false);

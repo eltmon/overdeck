@@ -125,6 +125,8 @@ export interface ReadReleaseEvidenceOptions {
   producerParked?: boolean;
   /** The evidence a consumer receipt already pinned for this prerequisite. */
   pinned?: ReleaseEvidence;
+  /** PAN-8202: change nothing in the producer's checkout. A tag object that is not there yet is an `error`. */
+  noFetch?: boolean;
 }
 
 function errorText(err: unknown): string {
@@ -375,7 +377,7 @@ export async function readReleaseEvidence(
   // present, and origin must still advertise it after the fetch.
   let after: { object?: string; peeled?: string };
   try {
-    await deps.git(['fetch', '--no-tags', 'origin', ref], cwd);
+    if (!options.noFetch) await deps.git(['fetch', '--no-tags', 'origin', ref], cwd);
     after = await advertise();
   } catch (err) {
     return { state: 'error', retryable: true, reason: `Cannot fetch ${tagName} from origin: ${errorText(err)}` };
@@ -384,6 +386,9 @@ export async function readReleaseEvidence(
     return { state: 'error', retryable: true, reason: `${tagName} changed on origin while it was read (advertised ${object}, then ${after.object ?? 'nothing'})` };
   }
   const fetched = await deps.git(['cat-file', '-e', object], cwd).then(() => true, () => false);
+  if (!fetched && options.noFetch) {
+    return { state: 'error', retryable: true, reason: `${tagName} is on origin but not in ${prereq.project}'s registered checkout, and a dry run fetches nothing; the real start fetches and checks it` };
+  }
   if (!fetched) {
     return { state: 'error', retryable: true, reason: `Fetching ${tagName} did not bring its object ${object} into ${prereq.project}'s registered checkout` };
   }
@@ -569,6 +574,10 @@ export interface BookStartDeps {
   readMerge?: PrerequisiteCheckDeps['readMerge'];
   /** PAN-7353: the live tracker read of an open prerequisite; defaults to the issue's tracker. */
   readIssue?: PrerequisiteCheckDeps['readIssue'];
+  /** PAN-8314: the landing of a merged prerequisite; defaults to `readBlockerLandings`. */
+  blockerLandings?: PrerequisiteCheckDeps['blockerLandings'];
+  /** PAN-8314: whether the merge alone releases; defaults to `releasesOnMerge` (GitLab). */
+  releasesOnMerge?: PrerequisiteCheckDeps['releasesOnMerge'];
 }
 
 function defaultStarted(issueId: string): boolean {
@@ -613,9 +622,8 @@ function holderOf(id: string, index: ActiveOrderBookIndex): HolderRead {
  * and `--force` do not pass a waiting prerequisite or a paused (DRAIN) book.
  *
  * PAN-7353: every prerequisite the issue cache calls open is read live from its tracker, and an
- * ordinary one that is still open releases the item when its pull request is merged into the
- * default branch with no other open ({@link checkOpenPrerequisites}). The refusal says what is
- * missing.
+ * ordinary one that is still open releases the item when it is merged, nothing else of it is open and
+ * a green main has the merge ({@link checkOpenPrerequisites}). The refusal says what is missing.
  *
  * - An issue that no current book holds passes; so does one whose work agent was already launched
  *   (a relaunch keeps the lane it holds and is not a new start).
@@ -624,11 +632,12 @@ function holderOf(id: string, index: ActiveOrderBookIndex): HolderRead {
  * - Unreadable books, an issue state that cannot be read (after one tracker lookup), unreadable
  *   evidence and a duplicate holder refuse (fail closed), each with a "cannot read" reason.
  * - For `plan` a PRD re-verification does not refuse: planning is how it gets done.
+ * - `readOnly` (`pan start --dry-run`, PAN-8202) fetches no tag and pins no receipt.
  * Never throws.
  */
 export async function bookStartRefusal(
   issueId: string,
-  options: { role?: 'plan' | 'work' } = {},
+  options: { role?: 'plan' | 'work'; readOnly?: boolean } = {},
   deps: BookStartDeps = {},
 ): Promise<string | null> {
   const id = issueId.trim().toUpperCase();
@@ -661,7 +670,9 @@ export async function bookStartRefusal(
       return `Cannot start ${id}: the state of ${unknown.join(', ')} cannot be read, so order book ${book.id} of ${owner} cannot release it.`;
     }
     // The cache may be behind the tracker and the forge; read every prerequisite it calls open.
-    const check = await checkOpenPrerequisites(item.prereqs, state, { readMerge: deps.readMerge, readIssue: deps.readIssue });
+    const check = await checkOpenPrerequisites(item.prereqs, state, {
+      readMerge: deps.readMerge, readIssue: deps.readIssue, blockerLandings: deps.blockerLandings, releasesOnMerge: deps.releasesOnMerge,
+    });
     const fresh: OrderIssueLookup = (ids) => {
       const rows = new Map(lookup(ids));
       for (const issue of ids) {
@@ -689,7 +700,7 @@ export async function bookStartRefusal(
     const readEvidence = deps.readEvidence ?? ((prereq, opts) => readReleaseEvidence(prereq, opts));
     const releaseStates = await releaseStatesFor(item.releasePrereqs ?? [], parked, (prereq, opts) => {
       const pin = pinnedEvidenceFor(pinned, prereq);
-      return readEvidence(prereq, pin ? { ...opts, pinned: pin } : opts);
+      return readEvidence(prereq, { ...opts, ...(pin ? { pinned: pin } : {}), ...(options.readOnly ? { noFetch: true } : {}) });
     });
     const eligibility = evaluateOrderDispatchEligibility({
       book,
@@ -701,7 +712,7 @@ export async function bookStartRefusal(
       releaseStates,
     });
     if (eligibility.eligible) {
-      if (bookReceipt && options.role !== 'plan') pinBookReceipt(id, bookReceipt, releaseStates, deps.receipts);
+      if (bookReceipt && options.role !== 'plan' && !options.readOnly) pinBookReceipt(id, bookReceipt, releaseStates, deps.receipts);
       return null;
     }
     if (options.role === 'plan' && eligibility.code === 'reverify-required') return null;

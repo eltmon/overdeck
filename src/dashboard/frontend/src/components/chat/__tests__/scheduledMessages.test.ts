@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePageStatusPush } from '../../../lib/pageStatusPush';
 import {
   applyScheduledStamps,
+  keepForStart,
   scheduledSendLabel,
   scheduledToChatMessages,
   useScheduledLimitRefresh,
@@ -72,6 +73,45 @@ describe('scheduledToChatMessages', () => {
   });
 });
 
+describe('keepForStart (PAN-8248)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  /** Answers the POSTs in turn, and tells the ids they carried. */
+  function stubPosts(...answers: (() => Response)[]) {
+    const ids: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') return Response.json({ supported: true, limit: null, messages: [] });
+      const body = JSON.parse(String(init.body)) as { clientMessageId: string; forStart: boolean };
+      expect(body.forStart).toBe(true);
+      ids.push(body.clientMessageId);
+      return answers.shift()!();
+    }));
+    return ids;
+  }
+  const lost = () => { throw new TypeError('Failed to fetch'); };
+  const kept = () => Response.json({ message: {} }, { status: 201 });
+  const started = () => Response.json({ error: 'started', code: 'already-started' }, { status: 409 });
+
+  it('sends the same text under the same id until the server answered', async () => {
+    const ids = stubPosts(lost, kept, kept);
+    await expect(keepForStart('conv-lost', 'hello')).rejects.toThrow();
+    await expect(keepForStart('conv-lost', 'hello')).resolves.toBe(true);
+    await expect(keepForStart('conv-lost', 'hello')).resolves.toBe(true);
+    expect(ids[0]).toMatch(/^[a-zA-Z0-9_-]{1,128}$/);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it('gives another text, another conversation and a message after the start a new id', async () => {
+    const ids = stubPosts(lost, lost, started, kept);
+    await expect(keepForStart('conv-one', 'hello')).rejects.toThrow();
+    await expect(keepForStart('conv-two', 'hello')).rejects.toThrow();
+    await expect(keepForStart('conv-one', 'hello there')).resolves.toBe(false);
+    await expect(keepForStart('conv-one', 'hello there')).resolves.toBe(true);
+    expect(new Set(ids).size).toBe(4);
+  });
+});
+
 describe('useScheduledMessages', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -89,6 +129,17 @@ describe('useScheduledMessages', () => {
     const { result } = renderHook(() => useScheduledMessages('conv-disabled', false));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(result.current.supported).toBe(false);
+  });
+
+  it('hands on the first kept text only when the server names one (PAN-8248)', async () => {
+    for (const [name, field] of [['conv-text', { firstStartText: 'hi' }], ['conv-none', { firstStartText: null }], ['conv-old', {}]] as const) {
+      stubFetch({ supported: true, limit: null, messages: [message()], ...field });
+      const { result, unmount } = renderHook(() => useScheduledMessages(name, true));
+      await waitFor(() => expect(result.current.messages).toHaveLength(1));
+      expect([name, 'firstStartText' in result.current, result.current.firstStartText])
+        .toEqual([name, 'firstStartText' in field, (field as { firstStartText?: string | null }).firstStartText]);
+      unmount();
+    }
   });
 
   it('loads the queue and sends each mutation to its route', async () => {

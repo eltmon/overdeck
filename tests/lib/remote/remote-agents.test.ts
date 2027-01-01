@@ -630,9 +630,8 @@ describe('remote tmux target (PAN-4734)', () => {
 });
 
 describe('assertRemotePermissionModeSupported (PAN-5151)', () => {
-  it('throws naming bypass and PAN_YOLO under auto', () => {
-    expect(() => assertRemotePermissionModeSupported('auto')).toThrow(/bypass/);
-    expect(() => assertRemotePermissionModeSupported('auto')).toThrow(/PAN_YOLO/);
+  it('throws under auto and names the page with the mode', () => {
+    expect(() => assertRemotePermissionModeSupported('auto')).toThrow(/permission mode Auto.*Settings → Permissions/);
   });
 
   it('does not throw under bypass', () => {
@@ -659,6 +658,6 @@ describe('spawnRemoteAgent refuses auto before touching Fly (PAN-5151)', () => {
           id: 'PAN-5151', issue: 'PAN-5151', provider: 'fly', vmName: 'pan-5151-vm', urls: {},
         },
       }),
-    ).rejects.toThrow(/claude\.permissionMode: bypass/);
+    ).rejects.toThrow(/permission mode Auto/);
   });
 });

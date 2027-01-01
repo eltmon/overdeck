@@ -37,6 +37,7 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 | `health --expect dark\|live [--connect <url>] [--account <url>]` | Four requests without a secret, no retry. `/healthz` has `googleChat` false or true. `/i/google-chat/install` answers 503 or 400. An event without a token answers 503 or 401. The account Worker's owner check names `state`; an old account Worker names `redirect_uri`. |
 | `record --port <n> --public-url <url> --project-number <n> --key-file <path> --client-file <path> --out <dir>` | Listens on 127.0.0.1 for the probe app's events, checks Google's token, and writes each masked body to `<dir>/<nn>-<kind>.json`. `<dir>` must be new or empty. It prints the probe's sign-in page at the start. Ends with Ctrl+C. |
 | `probe-off --key-file <path> --space <id>` | One post while the probe project's Chat API is off (C3). Any well-formed space id will do, for example `AAAA`. |
+| `upload --key-file <path> --space <id> [--size <bytes>]` | Uploads and posts a made-up patch twice, once for each way that Google has: resumable, which the Worker uses, and multipart. 300 KiB without `--size`, so the resumable way needs two pieces. Test space only (PAN-8250). |
 
 **Words.** The first word of a message to the probe app chooses the answer. On a card, it is the first word typed into the field.
 
@@ -48,6 +49,25 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 | any other word | "Recorded." |
 
 **What is stored.** Masking is an allowlist. These stay as they are: keys, numbers, booleans, times in fields that end with `Time`, the enum values of `type`, `spaceType`, `hostApp`, `platform`, `spaceThreadingState` and `messageHistoryState` and `source`, and the words `users`, `spaces`, `threads` and `messages` in a resource name. `authorizationEventObject` becomes `{}` and a link `https://example.com/x`. Every other string becomes a random stand-in of the same length, so ids still match each other within one run. A body whose token Google did not sign is never read. A body with a Google token whose claims differ is stored, but starts no post.
+
+### Files of an answer (PAN-8250)
+
+**Result of 2026-12-31: Google takes no file from our app.** Two trials ran through a Worker that was live for a few minutes. No file was posted in either. The second one printed Google's answers:
+
+| Request | Google's answer |
+| --- | --- |
+| Sign-in of the app | 200 |
+| The space | 200; it belongs to no organization, and people from outside are allowed |
+| Resumable upload at `/resumable/upload/v1/…` | 404 without JSON |
+| Multipart upload at `/upload/v1/…` | 403 `PERMISSION_DENIED`: "When authenticating as an app with a service account, apps created by a consumer account cannot use this API." |
+
+**The refusal is about the app, not the space.** A personal Google account made the app. Google [documents](https://developers.google.com/workspace/chat/api/reference/rest/v1/media/upload) that an app may upload with its own sign-in and the scope `chat.bot`, which the Worker uses, but "only for private apps": they belong to one Workspace organization, are not published in the Marketplace, and upload only to spaces of that organization that "don't allow external users". A public app ([PAN-7676](https://github.com/eltmon/overdeck/issues/7676)) is therefore excluded too. With a person's sign-in and `chat.messages.create` or `chat.messages`, that limit is not named, but the person is then the sender. So no attachment is sent in Google Chat, and a text file goes out as a message; [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-with-an-answer-pan-8250) has both ways.
+
+**The 404 was a wrong address.** Google's API description (`chat.googleapis.com/$discovery/rest?version=v1`) names `/resumable/upload/v1/…`, but a request without a sign-in gets the same 404 there as at a made-up path. `/upload/v1/…?uploadType=resumable` answers 401, and Google's own client library for Python uses that way. The Worker uses it now. That a resumable upload gets through there is not proven, because no app of an organization has tried it.
+
+**With an app of an organization**, `google-chat-live-check.ts upload` tries both ways with its key file and without the Worker: once in a space with only people of the organization, and once in a space with a person from outside. Write the statuses here, and no space id or name.
+
+**Do not rely on `wrangler tail` for this.** In the first trial it showed nothing. A file goes through the handler of a hibernating WebSocket. Cloudflare says that logs of such handlers "are hidden until the WebSocket client closes the connection", and [an open issue](https://github.com/cloudflare/workerd/issues/2089) reports that they are missing without a pattern. That this is the cause is likely and not proven.
 
 ## 1. Dark deploy
 
@@ -171,6 +191,7 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | F6 | A repeated event keeps its `eventTime` | word `retry`, line `retry-second` | **different, without harm:** no repeat came, in one case for 54 minutes; the writer sees "not responding" |
 | F7 | People outside the Workspace can sign in without Google's review | person C, line `sign-in` | as expected with a personal account's project, audience "External", status "Testing", 0 test users |
 | F8 | The real size limit of a message | lines `size-4000` to `size-31000` | 31,000 bytes arrive in full |
+| F9 | Two spaces before a newline are a line break in a message sent as Markdown | the steps under "Line breaks (F9)" below | **not confirmed in the real Google Chat** |
 | C1 | A card shows `&lt;` as `<`, a line break and U+00A0 | picture of the card | as expected |
 | C2 | A repeated `messageId` answers 409 `ALREADY_EXISTS` | line `message-id-again` | **different, without harm:** the same request again returns the same message; another request id gives HTTP 400 `INVALID_ARGUMENT`, which the Worker never causes |
 | C3 | The 403 of a disabled API has the domain `googleapis.com`; the one of a left space has not | lines `post-while-api-off` and `post-after-removal` | as expected |
@@ -178,6 +199,15 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | C5 | The app may change its private message, and `cardsV2: []` removes a card | lines `change-card` and `change-card-to-text` in a space | as expected |
 | C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | as expected |
 | C7 | The text of a quoted message arrives | `quoted text` in the `event` line of the quote | as expected |
+
+**Line breaks (F9)** ([PAN-8221](https://github.com/eltmon/overdeck/issues/8221)): the running dashboard does this; no code and no deploy are needed. Use a space with nobody else in it.
+
+1. Connect a new conversation to the space: `pan integrations connect-conversation <space> <conversation>`.
+2. Let it answer with the exact content of a file: the same two lines four times, each labelled, with a plain newline, two spaces and a newline, a backslash and a newline, and an empty line between the two lines.
+3. `pan integrations send-answer <space> --json` lists the texts. Send the answer only when the listed text equals the file, trailing spaces included.
+4. Note which labels show two lines, then disconnect the conversation. The one to use is the first that works of: two spaces, a backslash, an empty line. A build with PAN-8221 adds two spaces to the plain newline when it posts, so label 1 then looks like label 2.
+
+If two spaces do not work, give `keepLineBreaks` an option for the other encoding and pass it in `google-chat-api.ts`.
 
 **Pictures and files** ([PAN-7880](https://github.com/eltmon/overdeck/issues/7880)): send a mention with a picture, one with a PDF and one with a file from Google Drive. For each file the recorder prints its source, its kind, its size and whether the app may download it. It asks for the first KiB only and keeps nothing of it. Measured on 2026-12-29: the app may download an uploaded picture and a PDF with its own access. Also send a picture without a mention: nothing may arrive. Since [PAN-7891](https://github.com/eltmon/overdeck/issues/7891) the files go to the machine; its live checks are in [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-chat-messages-rollout-pan-7891).
 
@@ -230,6 +260,7 @@ One defect: after every start of an issue the thread also says "Your message did
    - on person A's account object, for the `google-chat` rows of `integration_installs` and `integration_events`.
 
    Every count is 0. "No such table" counts as 0, because the objects differ. A direct message by person B then gets "not connected". Without Data Studio, use that answer and an empty `pan integrations list`, and say so in the evidence.
+8. **One status line** ([PAN-8249](https://github.com/eltmon/overdeck/issues/8249)). Do this before step 7, on a version with the approval gate. Person B is on the list for this step only. Person B asks a question, and person A approves it. The line "Your message waits for … approval." changes in place to "… approved your message.". The thread has no second line, and person B gets no notification for the change. If Google refuses the change, the first line stays and the answer still comes; write that down as a finding.
 
 ## Clean-up
 

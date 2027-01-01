@@ -1,4 +1,4 @@
-import { History, Menu, Moon, Search, Sun } from 'lucide-react';
+import { Menu, Search } from 'lucide-react';
 import { DeaconFrozenChip, DeaconPauseToggle } from '../components/DeaconPauseToggle';
 import { LowCostModePill } from '../components/LowCostModePill';
 import { NeedsYouIndicator } from '../components/flywheel/NeedsYouIndicator';
@@ -26,7 +26,6 @@ import { HeldStartBanner } from '../components/HeldStartBanner';
 import { TtsControl } from '../components/tts/TtsControl';
 import { ConversationSearchIndexingIndicator } from '../components/conversation-search-indexing/ConversationSearchIndexingIndicator';
 import type { Tab } from '../components/Header';
-import { useTheme } from '../hooks/useTheme';
 import { useOverdeckBusy } from '../hooks/useOverdeckBusy';
 import { OverdeckMark } from '../components/OverdeckMark';
 import { OPEN_LEFT_COLUMN_EVENT } from '../components/frame/LeftColumn';
@@ -35,6 +34,9 @@ import { AgentsMenu } from './topbar/AgentsMenu';
 import { VersionLink } from './topbar/VersionLink';
 import { ResumeOfferButton } from './topbar/ResumeOfferButton';
 import { Breadcrumb } from './topbar/Breadcrumb';
+import { ActivityFeedButton, ThemeToggleButton } from './topbar/BarButtons';
+import { MovedControls } from './topbar/MovedControls';
+import { useBarFit } from './topbar/barFit';
 import { AddProjectDialogHost } from '../components/project/new/AddProjectDialog';
 import type { CreatedProject } from '../components/project/new/projectCreateTypes';
 import { CliproxyDownBanner, MissingTrackerKeysBanner, TopBarHealth } from './AppHealthHosts';
@@ -69,6 +71,7 @@ export function AppChrome({
   onGoHome,
   onOpenUpdater,
 }: AppChromeProps) {
+  const barRef = useBarFit();
   return (
     <>
       <AddProjectDialogHost onCreated={onProjectCreated} />
@@ -130,7 +133,7 @@ export function AppChrome({
           menu, Needs you, Resume (PAN-6011), exception chips, health dot, theme. AppChrome calls no
           store selector: every count lives in its own leaf component (E-D1),
           including the shutdown banner and the connection status. */}
-      <div data-testid="topbar" className="group/topbar relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-chrome-border bg-chrome px-3">
+      <div ref={barRef} data-testid="topbar" className="group/topbar relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-chrome-border bg-chrome px-3">
         {/* PAN-5293 F-D18: below 900 px the left column is a drawer opened here. */}
         <button
           type="button"
@@ -146,37 +149,53 @@ export function AppChrome({
           <BrandHome onGoHome={onGoHome} />
           <VersionLink onOpenUpdater={onOpenUpdater} />
         </div>
-        <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
+        {/* PAN-8327: a size container decides whether the crumb or the search box gives way. It has no
+            width of its own, so its minimum widths keep both clear of the signs on the right: the search
+            box's icon (42 px) and the gap before it (54 = 42 + 12, 38 = 26 + 12). Below 640 px it is the
+            search box's padding and border (10 px), or the agents button covers the icon.
+            PAN-8332: a bar that gives way (`data-out`) makes real room: the search box keeps 26 px (from
+            900 px 42 px), and from 768 px the crumb keeps 80 px (118 = 26 + 12 + 80, 134 = 42 + 12 + 80). */}
+        <div className="@container/middle flex min-w-[10px] flex-1 items-center gap-2 sm:min-w-[26px] sm:gap-3 md:min-w-[38px] min-[900px]:min-w-[54px] group-[[data-out]]/topbar:min-w-[26px] md:group-[[data-out]]/topbar:min-w-[118px] min-[900px]:group-[[data-out]]/topbar:min-w-[134px]">
+          <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
 
-        <button
-          type="button"
-          onClick={onPaletteOpen}
-          className="chrome-control bg-chrome-field mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 min-w-0 max-[899px]:px-1 sm:min-w-[26px] min-[900px]:min-w-[140px] lg:min-w-[200px] text-sm text-muted-foreground transition-colors hover:bg-accent"
-          title="Search"
-          data-testid="topbar-search"
-        >
-          <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate max-[899px]:hidden">{PALETTE_SEARCH_PLACEHOLDER}</span>
-          <kbd className="ml-auto shrink-0 rounded border border-border px-1.5 text-[11px] max-lg:hidden">{paletteKeycap()}</kbd>
-        </button>
+          <button
+            type="button"
+            onClick={onPaletteOpen}
+            className="chrome-control bg-chrome-field @container/search mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 min-w-0 max-[899px]:px-1 sm:min-w-[26px] min-[900px]:min-w-[42px] text-sm text-muted-foreground transition-colors hover:bg-accent"
+            title="Search"
+            data-testid="topbar-search"
+          >
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {/* The text and the keycap show when the box itself has room for them. */}
+            <span className="hidden truncate min-[900px]:@[60px]/search:block">{PALETTE_SEARCH_PLACEHOLDER}</span>
+            <kbd className="ml-auto hidden shrink-0 rounded border border-border px-1.5 text-[11px] min-[900px]:@[170px]/search:block">{paletteKeycap()}</kbd>
+          </button>
+        </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 group-data-[out~=padding]/topbar:gap-1">
           <AgentsMenu />
           <NeedsYouIndicator />
           <ToApproveIndicator />
           <ResumeOfferButton />
           {/* Exception chips: each renders only while its condition is true (E-D9). */}
-          <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden">
+          <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden group-data-[out~=chips]/topbar:hidden">
             <DeaconFrozenChip />
             <StoppedAgentsBanner variant="pill" />
-            {/* PAN-6362: sessions still on the old Claude account after a /login (PAN-6352). */}
+            {/* PAN-6362: sessions blocked on the old Claude account after a /login (PAN-6352). */}
             <ClaudeAccountBanner variant="pill" />
             <LowCostModePill onOpenSettings={onOpenSettings} />
             <NetworkStatusChip onOpenSettings={onOpenSettings} />
             <StaleBuildChip />
             <ConversationSearchIndexingIndicator onOpenSettings={onOpenSettings} />
           </div>
-          <TopBarHealth notice={<NetworkMenuNotice onOpenSettings={onOpenSettings} />}>
+          <TopBarHealth
+            notice={(
+              <>
+                <NetworkMenuNotice onOpenSettings={onOpenSettings} />
+                <MovedControls feedOpen={isSessionFeedSidebarOpen} onToggleFeed={onToggleSessionFeedSidebar} onOpenSettings={onOpenSettings} />
+              </>
+            )}
+          >
             <GitHubQuotaSection />
             <HealthSection title="Auto-resume"><DeaconPauseToggle /></HealthSection>
             <StoppedAgentsBanner variant="section" />
@@ -186,20 +205,13 @@ export function AppChrome({
               <ShutdownSystemControl />
             </HealthSection>
           </TopBarHealth>
-          {/* PAN-6650: always-visible TTS mute, volume and settings. */}
-          <TtsControl />
-          <ThemeToggleButton />
-          <button
-            type="button"
-            onClick={onToggleSessionFeedSidebar}
-            aria-label="Toggle activity feed"
-            aria-pressed={isSessionFeedSidebarOpen}
-            title="Activity Feed (])"
-            data-testid="topbar-activity-feed"
-            className={`chrome-control rounded-md p-1.5 transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring ${isSessionFeedSidebarOpen ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-          >
-            <History className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {/* PAN-6650: TTS mute, volume and settings, in the bar while it has room (PAN-8332). The class
+              stands on this wrapper: on a control it would hide the health menu's copy too. */}
+          <div data-testid="topbar-quiet-controls" className="flex items-center gap-1.5 group-data-[out~=quiet]/topbar:hidden">
+            <TtsControl />
+            <ThemeToggleButton />
+          </div>
+          <ActivityFeedButton open={isSessionFeedSidebarOpen} onToggle={onToggleSessionFeedSidebar} className="group-data-[out~=feed]/topbar:hidden" />
         </div>
       </div>
     </>
@@ -218,24 +230,8 @@ function BrandHome({ onGoHome }: { onGoHome: () => void }) {
       className="chrome-control flex shrink-0 items-center gap-2 rounded-md px-1 py-1 transition-opacity hover:opacity-80"
     >
       <OverdeckMark className="h-5 w-5 shrink-0 text-primary" orbiting={busy} />
-      <span className="font-display text-base font-semibold text-foreground max-lg:hidden">Overdeck</span>
-    </button>
-  );
-}
-
-function ThemeToggleButton() {
-  const { theme, toggleTheme } = useTheme();
-  const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-  return (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      aria-label={label}
-      title={label}
-      data-testid="topbar-theme"
-      className="chrome-control rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-    >
-      {theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+      {/* PAN-8332: only a name, so it is the first to go in a full bar; the mark stays. */}
+      <span className="font-display text-base font-semibold text-foreground max-lg:hidden group-data-[out~=chip-words]/topbar:hidden">Overdeck</span>
     </button>
   );
 }

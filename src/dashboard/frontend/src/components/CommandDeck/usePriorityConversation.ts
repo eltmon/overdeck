@@ -8,12 +8,15 @@ const EMPTY_CONVERSATIONS: Conversation[] = [];
 /** PAN-7121: the server removed this failed handoff; reading it again cannot help. */
 class RemovedHandoffError extends Error {}
 
-/** Deep links resolve independently of the enriched sidebar list, including archived rows. */
-export function usePriorityConversation(id: string | null | undefined, list = EMPTY_CONVERSATIONS) {
+/**
+ * Deep links resolve independently of the enriched sidebar list, including archived rows.
+ * `unregistered`: a pane shows this id as a session without a row, so there is nothing to look up (PAN-2649).
+ */
+export function usePriorityConversation(id: string | null | undefined, list = EMPTY_CONVERSATIONS, unregistered = false) {
   const listed = list.find((conversation) => String(conversation.id) === id || conversation.name === id);
   const query = useQuery({
     queryKey: ['conversation', id],
-    enabled: !!id && !listed,
+    enabled: !!id && !listed && !unregistered,
     queryFn: async ({ signal }): Promise<Conversation> => {
       const response = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(id!)}`, { signal });
       if (response.status === 410) {
@@ -28,5 +31,5 @@ export function usePriorityConversation(id: string | null | undefined, list = EM
     retryDelay: 700,
   });
   const conversations = useMemo(() => listed || !query.data ? list : [...list, query.data], [list, listed, query.data]);
-  return { conversations, error: listed ? null : query.error };
+  return { conversations, error: listed || unregistered ? null : query.error };
 }

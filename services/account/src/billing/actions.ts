@@ -15,6 +15,7 @@ import {
   CHECKOUT_RESERVATION_MS,
   chooseProduct,
   parseBillingConfig,
+  PLAN_NOT_YET_TEXT,
   PRODUCTS,
   relayPair,
   type BillingConfig,
@@ -30,6 +31,7 @@ export const ALREADY_SUBSCRIBED_MESSAGE = 'You already have the Anywhere plan.';
 export const FOUNDING_UNAVAILABLE_MESSAGE = 'The founding price is no longer available.';
 export const CHECKOUT_FAILED_MESSAGE = 'Creem could not start the checkout. Try again in a minute.';
 export const SUBSCRIPTION_ENDING_MESSAGE = 'Your subscription is ending; subscribe again to change the relay.';
+export const SUBSCRIPTION_RESUMABLE_MESSAGE = 'Your subscription is ending. Resume it in Manage billing to change the relay.';
 export const UPGRADE_FAILED_MESSAGE = 'Creem could not change the subscription. Try again in a minute.';
 export const NO_SUBSCRIPTION_MESSAGE = 'You have no subscription.';
 export const PORTAL_FAILED_MESSAGE = 'Creem could not open billing. Try again in a minute.';
@@ -46,14 +48,18 @@ const PLAN_CHOICES = {
   founding: { interval: 'year', founding: true },
 } as const;
 
-/** The interstitial page (D-12): one link to an https Creem URL that createCheckout or portalLink already checked. */
-function interstitial(heading: string, url: string, linkText: string, note: string | null): Response {
+/**
+ * The interstitial page (D-12): one link to an https Creem URL that createCheckout or portalLink already checked.
+ * `before` stands above the link, so it is read before the payment (PAN-8156 FR-5).
+ */
+function interstitial(heading: string, url: string, linkText: string, note: string | null, before: string | null = null): Response {
+  const lead = before === null ? '' : `<p>${escapeHtml(before)}</p>\n`;
   const extra = note === null ? '' : `\n<p class="muted">${escapeHtml(note)}</p>`;
   return html(
     layout(
       heading,
       `<h1>${escapeHtml(heading)}</h1>
-<p><a href="${escapeHtml(url)}" rel="noreferrer">${escapeHtml(linkText)}</a></p>${extra}
+${lead}<p><a href="${escapeHtml(url)}" rel="noreferrer">${escapeHtml(linkText)}</a></p>${extra}
 <p><a href="/account">Back to your account</a></p>`,
     ),
   );
@@ -82,7 +88,8 @@ export const checkout: Handler = async (req, rc) => {
   const choice = PLAN_CHOICES[planField as keyof typeof PLAN_CHOICES];
   const now = rc.deps.now();
   const billing = billingStateFor(await loadSubscriptions(rc, session.userId), now);
-  if (billing.paid !== null) return renderAccountPage(rc, session, { error: ALREADY_SUBSCRIBED_MESSAGE, status: 409 });
+  // A cancelled plan with paid days left does not stand in the way of a new one (PAN-8156 FR-6).
+  if (billing.paid !== null && billing.paid.status !== 'canceled') return renderAccountPage(rc, session, { error: ALREADY_SUBSCRIBED_MESSAGE, status: 409 });
 
   const productKey = chooseProduct({ interval: choice.interval, relay: relayField === '1', founding: choice.founding });
   const checkoutId = crypto.randomUUID();
@@ -116,7 +123,7 @@ export const checkout: Handler = async (req, rc) => {
     return renderAccountPage(rc, session, { error: CHECKOUT_FAILED_MESSAGE, status: 502 });
   }
   await db.prepare('UPDATE checkouts SET creem_checkout_id = ? WHERE checkout_id = ?').bind(created.checkoutId, checkoutId).run();
-  return interstitial(CHECKOUT_HEADING, created.checkoutUrl, CHECKOUT_LINK_TEXT, CARD_NOTE);
+  return interstitial(CHECKOUT_HEADING, created.checkoutUrl, CHECKOUT_LINK_TEXT, CARD_NOTE, PLAN_NOT_YET_TEXT);
 };
 
 /** POST /account/billing/relay — move a paying subscription to its relay pair (FR-8). */
@@ -130,6 +137,7 @@ export const relay: Handler = async (req, rc) => {
   const { paid } = billingStateFor(await loadSubscriptions(rc, session.userId), now);
   if (paid === null) return renderAccountPage(rc, session, { error: NO_SUBSCRIPTION_MESSAGE, status: 404 });
   if (paid.status === 'canceled') return renderAccountPage(rc, session, { error: SUBSCRIPTION_ENDING_MESSAGE, status: 409 });
+  if (paid.status === 'scheduled_cancel') return renderAccountPage(rc, session, { error: SUBSCRIPTION_RESUMABLE_MESSAGE, status: 409 });
   if (PRODUCTS[paid.productKey].relay === (action === 'add')) return redirect('/account', 303);
 
   const target = relayPair(paid.productKey);

@@ -131,4 +131,25 @@ describe('findExecutableOnPath', () => {
   it('returns null when PATH is undefined', () => {
     expect(findExecutableOnPath('pan', undefined)).toBeNull();
   });
+
+  describe('on Windows', () => {
+    const PATH = 'C:\\Windows\\System32;C:\\Program Files\\Docker\\bin;D:\\npm';
+    const find = (name: string, files: string[]) => findExecutableOnPath(name, PATH, {
+      platform: 'win32', pathExt: '.COM;.EXE;.BAT;.CMD', isExecutableFile: (path) => files.includes(path),
+    });
+
+    it('splits PATH at the semicolon and finds a program by its extension', () => {
+      expect(find('docker', ['C:\\Program Files\\Docker\\bin\\docker.exe'])).toBe('C:\\Program Files\\Docker\\bin\\docker.exe');
+      expect(find('pan', ['D:\\npm\\pan', 'D:\\npm\\pan.cmd'])).toBe('D:\\npm\\pan.cmd');
+    });
+
+    it('takes the first folder, and in it the first extension of PATHEXT', () => {
+      expect(find('x', ['D:\\npm\\x.exe', 'C:\\Windows\\System32\\x.cmd', 'C:\\Windows\\System32\\x.exe'])).toBe('C:\\Windows\\System32\\x.exe');
+    });
+
+    it('does not find a file without an extension, and takes a name that has one as it is', () => {
+      expect(find('pan', ['D:\\npm\\pan'])).toBeNull();
+      expect(find('docker.exe', ['D:\\npm\\docker.exe'])).toBe('D:\\npm\\docker.exe');
+    });
+  });
 });

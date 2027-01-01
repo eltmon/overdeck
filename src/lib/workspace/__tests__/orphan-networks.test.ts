@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  parseNetworkRows,
   selectOrphanedWorkspaceNetworks,
+  toNetworkRows,
   workspaceNetworkIdentity,
   type DockerNetworkRow,
   type OrphanNetworkDeps,
@@ -31,11 +31,16 @@ function row(name: string, composeProject: string, composeNetwork: string): Dock
 }
 
 describe('orphaned workspace networks (PAN-3900)', () => {
-  it('parses name, compose project, and compose network columns', () => {
-    expect(parseNetworkRows('bridge\t\t\noverdeck-feature-pan-1_devnet\toverdeck-feature-pan-1\tdevnet\n')).toEqual([
-      { name: 'bridge', composeProject: '', composeNetwork: '' },
-      { name: 'overdeck-feature-pan-1_devnet', composeProject: 'overdeck-feature-pan-1', composeNetwork: 'devnet' },
+  it('keeps name, compose project and compose network, and says which rows use the pool', () => {
+    const networks = [
+      { name: 'bridge', composeProject: '', composeNetwork: '', subnets: ['172.17.0.0/16'], inUseBy: [] },
+      { name: 'overdeck-feature-pan-1_devnet', composeProject: 'overdeck-feature-pan-1', composeNetwork: 'devnet', subnets: ['10.213.4.64/26'], inUseBy: ['api-1'] },
+    ];
+    expect(toNetworkRows(networks, null)).toEqual([
+      { name: 'bridge', composeProject: '', composeNetwork: '', inPool: true, inUseBy: [] },
+      { name: 'overdeck-feature-pan-1_devnet', composeProject: 'overdeck-feature-pan-1', composeNetwork: 'devnet', inPool: false, inUseBy: ['api-1'] },
     ]);
+    expect(toNetworkRows(networks, [{ base: '10.213.0.0/16', size: 24 }]).map((r) => r.inPool)).toEqual([false, true]);
   });
 
   it('recognizes workspace, _default, and slot stack networks', () => {

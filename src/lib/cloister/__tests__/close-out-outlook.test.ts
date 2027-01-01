@@ -15,7 +15,7 @@ describe('heldOutlook', () => {
     // The read that failed may hide an open pull request.
     [['unreadable', 'partial'], 'no merged pull request finishes it', false],
   ])('%j: %s', (kinds, reason, needsYou) => {
-    expect(heldOutlook('PAN-9', kinds.map(hold))).toMatchObject({ status: 'held', reason, needsYou });
+    expect(heldOutlook('PAN-9', kinds.map(hold))).toMatchObject({ status: 'held', reason, needsYou, unfinished: true });
   });
 
   it('gives every reason and what closes the issue, but no failed read', () => {
@@ -54,6 +54,7 @@ describe('parseCloseOutOutlook', () => {
     { status: 'not-live', details: 'x' },
     { status: 'scheduled', since: '2026-12-26T10:00:00.000Z' },
     { status: 'held', reason: 'r', details: 'd', needsYou: false },
+    { status: 'held', reason: 'r', details: 'd', needsYou: false, unfinished: true },
   ])('takes %j', (value) => {
     expect(parseCloseOutOutlook(value)).toEqual(value);
   });

@@ -2,7 +2,7 @@
  * PAN-3113 — parse blocking numbered-choice menus from a captured tmux pane.
  *
  * Claude Code (and sibling harnesses) render modal choices as a cursor-driven
- * numbered menu — the session-resume gate is the driving case:
+ * numbered menu — the session-resume gate is the driving case. Its old words:
  *
  *   This session is 4h 5m old and 146.9k tokens.
  *
@@ -14,6 +14,20 @@
  *     3. Don't ask me again
  *
  *   Enter to confirm · Esc to cancel
+ *
+ * and the words of Claude Code 2.1.358 (PAN-8357):
+ *
+ *   This session is 1d 3h old and 324.4k tokens.
+ *
+ *   Resuming the full session uses a lot of your usage limits. Resuming from a summary uses less.
+ *
+ *   ❯ 1. Resume from summary (instant, recommended)
+ *     2. Resume full session as-is
+ *     3. Don't ask again
+ *
+ *   enter to confirm · esc to cancel
+ *
+ * `resumeSummaryChoiceIndex` is the one rule that says a menu is this question.
  *
  * These menus never appear as transcript tool calls, so neither the AUQ
  * pipeline nor the JSONL pending-input scan can see them. This module turns
@@ -83,12 +97,13 @@ const MAX_TRAILING_LINES = 6
 const MAX_CONTEXT_LINES = 8
 const MAX_OPTIONS = 9
 const MAX_LABEL_CHARS = 100
-const RECOMMENDED_SUFFIX = /\s*\((recommended)\)\s*$/i
+/** "(recommended)", or the word after others: "(instant, recommended)". */
+const RECOMMENDED_SUFFIX = /\s*\((?:[^()]*,\s*)?recommended\)\s*$/i
 
 export interface PaneChoiceMenuOption {
   /** Number as rendered in the pane (1-based). */
   number: number
-  /** Option text with any "(recommended)" suffix stripped. */
+  /** Option text with any "(…recommended)" suffix stripped. */
   label: string
   recommended: boolean
 }
@@ -478,6 +493,26 @@ function headlineAboveMenu(paneText: string, menu: Pick<PaneChoiceMenu, 'options
     if (USAGE_LIMIT_HEADLINE.test(lines[i]!)) return lines[i]
   }
   return undefined
+}
+
+const RESUME_SUMMARY_OPTION = /^Resume from summary\b/i
+const RESUME_FULL_SESSION_OPTION = /^Resume full session\b/i
+
+/**
+ * PAN-8357: the index of the summary option when the menu is Claude Code's
+ * question how to resume an old, large session, or null for every other menu.
+ *
+ * The question is known by its meaning: a high-confidence menu with exactly one
+ * recommended "Resume from summary" option and exactly one "Resume full
+ * session" option. The number of options and all other labels may change.
+ */
+export function resumeSummaryChoiceIndex(menu: Pick<PaneChoiceMenu, 'options' | 'confidence'>): number | null {
+  if (menu.confidence !== 'high') return null
+  const summaries = menu.options.flatMap((option, index) => (RESUME_SUMMARY_OPTION.test(option.label) ? [index] : []))
+  const fullSessions = menu.options.filter((option) => RESUME_FULL_SESSION_OPTION.test(option.label))
+  if (summaries.length !== 1 || fullSessions.length !== 1) return null
+  const index = summaries[0]!
+  return menu.options[index]!.recommended ? index : null
 }
 
 /** Stable identity for patrol dedupe — same menu re-parsed must not re-surface. */

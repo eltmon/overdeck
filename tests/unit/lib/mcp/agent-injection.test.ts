@@ -133,6 +133,8 @@ describe('overdeck MCP injection (PAN-4932 W-4)', () => {
     expect(Object.keys(server.env).sort()).toEqual(['OVERDECK_DASHBOARD_URL', 'OVERDECK_HOME', 'OVERDECK_MCP_TOKEN_FILE']);
     expect(server.env.OVERDECK_MCP_TOKEN_FILE).toBe('/t/mcp-token');
     expect(server.env.OVERDECK_HOME).toBe(home);
+    // PAN-8189: it lists the tools of a managed bot only when it is told that it serves one.
+    expect(overdeckStdioServer('/t/mcp-token', true).env).toEqual({ ...server.env, OVERDECK_MANAGED_BOT: '1' });
   });
 
   it('writes a 0600 config that names the 0600 token file and holds no token', async () => {

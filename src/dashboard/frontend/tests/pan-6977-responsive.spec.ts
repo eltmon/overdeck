@@ -231,7 +231,8 @@ test('Home fits every pane width from 240 to 1300 px with the worst-case title a
     const title = home.querySelector<HTMLElement>('header h2 > span')!;
     const pipeline = home.querySelector('section[aria-label="Pipeline"]')!;
     const facts = home.querySelector('[role="group"][aria-label="Project facts"]')!;
-    const body = home.querySelector('section[aria-label="Needs you"]')!.parentElement!;
+    const band = home.querySelector('header')!;
+    const needsYou = home.querySelector('section[aria-label="Needs you"]')!;
     const inside = (el: Element, outer: Element) => box(el).left >= box(outer).left - 0.5 && box(el).right <= box(outer).right + 0.5;
     const oneLine = (el: Element) => {
       const range = document.createRange();
@@ -254,7 +255,8 @@ test('Home fits every pane width from 240 to 1300 px with the worst-case title a
         const last = facts.lastElementChild!;
         if (Math.abs(box(last).width - box(facts).width) > 1) found.push(`460: the fifth fact is ${box(last).width} of ${box(facts).width} px`);
       }
-      if (width === 600 && getComputedStyle(body).paddingTop !== '26px') found.push(`600: the body's top padding is ${getComputedStyle(body).paddingTop}`);
+      const space = box(needsYou).top - box(band).bottom;
+      if (width === 600 && Math.abs(space - 26) > 0.5) found.push(`600: the space above Needs you is ${space} px`);
       if (width < 300) continue;
       // From 300 px: rules 3, 4 and 6 in full.
       if (home.scrollWidth > home.clientWidth) found.push(`${width}: Home scrolls sideways by ${home.scrollWidth - home.clientWidth} px`);

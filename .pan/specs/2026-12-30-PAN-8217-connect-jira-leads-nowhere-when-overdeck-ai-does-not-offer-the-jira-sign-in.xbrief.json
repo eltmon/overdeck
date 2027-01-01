@@ -1,0 +1,832 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:43:54.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8217: \"Connect Jira\" leads nowhere when overdeck.ai does not offer the Jira sign-in",
+    "updated": "2026-12-30T21:51:09.013Z"
+  },
+  "plan": {
+    "id": "pan-8217",
+    "title": "\"Connect Jira\" leads nowhere when overdeck.ai does not offer the Jira sign-in",
+    "status": "running",
+    "uid": "117c8bb8-3700-4595-ae6f-14520074ac58",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T21:43:54.000Z",
+    "updated": "2026-12-30T21:51:09.013Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8217",
+        "label": "PAN-8217",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "jira",
+      "settings",
+      "onboarding",
+      "trackers"
+    ],
+    "narratives": {
+      "Problem": "The line \"Connect Jira\" and the Jira box in Settings lead nowhere while overdeck.ai does not offer the Jira sign-in, so a person cannot connect Jira.",
+      "Proposal": "The server names the repair that works for each site, the line starts it in one press, and the Jira box always shows the next step, with a token form that checks the token before it saves it.",
+      "NonGoals": "- Do not change the overdeck.ai Worker or unpause its Jira sign-ins (PAN-6928)\n- Do not ask overdeck.ai anything from a machine that is signed out of it\n- Do not store more than one Jira token; one token for all sites without a sign-in stays\n- Do not detect a saved token that expired later; the line still shows only what the server knows without a request\n- Do not support Atlassian API tokens with scopes; the refusal says which token to make\n- Do not change how a cleared tracker key is stored: today an emptied row of Settings stays in config.yaml, and the form has no Remove\n- Do not repair an unreadable integrations/jira-sites.json; its sentence in the box stays (PAN-4552)\n- Do not change the fix texts of Linear, GitLab, GitHub and Rally outside the line at the top (PAN-4552)\n- Do not add a feature flag, setting or environment variable for this change"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Signed out of overdeck.ai, the line offers the token form, not the account sign-in",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The server decides the repair of each site",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Going on by itself shows and focuses Continue to Atlassian instead of opening a tab",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The form replaces the three Jira rows and the route use-token",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "One Jira token for all sites stays, and the form says so",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The other trackers get one button each that opens their row; their keys are not tested on saving",
+        "rationale": "The issue asks whether each button leads to the repair. A tested form is asked for Jira only."
+      },
+      {
+        "summary": "No sibling issues, although the plan touches more than 25 files",
+        "rationale": "See plan.metadata.sizeJustification."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "offers-what-works",
+          "expected": "The line at the top and its button name only a step that works now",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The line and its button offer only what works now."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "line-buttons",
+            "criterion": "line-buttons.ac2"
+          }
+        },
+        {
+          "id": "sign-in-one-press",
+          "expected": "When overdeck.ai offers the Jira sign-in, one press on the line starts it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the sign-in is available, the button **starts it** in one press."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "line-buttons",
+            "criterion": "line-buttons.ac1"
+          }
+        },
+        {
+          "id": "token-form",
+          "expected": "Without the sign-in, the button Add an API token opens a form with the site filled in",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it says \"Add an API token\" and leads to a form for exactly that"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "line-buttons",
+            "criterion": "line-buttons.ac2"
+          }
+        },
+        {
+          "id": "check-and-save",
+          "expected": "Check and save tries the token and says who it is signed in as",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "**Check and save**, which tries it and says who it is signed in as."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "jira-box",
+            "criterion": "jira-box.ac3"
+          }
+        },
+        {
+          "id": "box-never-silent",
+          "expected": "The Jira box is always there; when the sign-in is not offered it says so and shows the form",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Jira box in Settings never disappears without a word."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "jira-box",
+            "criterion": "jira-box.ac1"
+          }
+        },
+        {
+          "id": "unknown-try-again",
+          "expected": "When overdeck.ai did not answer, the box says so and has Try again",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is a third state with **Try again**"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "jira-box",
+            "criterion": "jira-box.ac1"
+          }
+        },
+        {
+          "id": "goes-on-after-account",
+          "expected": "After the sign-in to overdeck.ai the Jira sign-in or the form goes on by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the Jira sign-in or the form goes on by itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "jira-box",
+            "criterion": "jira-box.ac4"
+          }
+        },
+        {
+          "id": "other-buttons-repair",
+          "expected": "The buttons of the other trackers and Reconnect Jira lead to something that repairs the problem",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "does each button lead to something that repairs the problem?"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "line-buttons",
+            "criterion": "line-buttons.ac3"
+          }
+        },
+        {
+          "id": "no-env-names",
+          "expected": "No line, button or fix text asks for environment variables; the documentation keeps them",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Three environment variable names are not an instruction. They stay in the documentation."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fix-texts",
+            "criterion": "fix-texts.ac1"
+          }
+        },
+        {
+          "id": "whole-way-proved",
+          "expected": "A browser test goes from the line to a working site against a stand-in for Jira",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a browser test of the whole way with a stand-in for Jira"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-way-and-docs",
+            "criterion": "browser-way-and-docs.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "One way through one screen: the line needs the server field, the form needs the route, and the browser test needs all of them, so no part repairs the dead end when it ships alone. About half of the files are tests and documentation with small changes.",
+      "integrationChecks": [
+        {
+          "interface": "jira repair field",
+          "owner": "browser-way-and-docs",
+          "check": "A real server answers repair token for the project of the stand-in, and the line shows Add an API token for it"
+        },
+        {
+          "interface": "jira token route",
+          "owner": "browser-way-and-docs",
+          "check": "The form sends a wrong and then a right token to the real route and shows both answers"
+        },
+        {
+          "interface": "jira setup request",
+          "owner": "line-buttons",
+          "check": "A press on Connect Jira in the line stores one sign_in request with an open tab, and the Jira box takes it exactly once"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8217-connect-jira-leads-nowhere-when-overdeck-ai-does-not-offer-the-jira-sign-in.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "repair-per-site",
+        "title": "The server names the repair that works for each Jira site",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T21:43:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8217",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/misc/trackers.ts",
+            "tests/unit/dashboard/routes/tracker-status-jira.test.ts",
+            "src/dashboard/server/services/jira-sign-in-availability.ts",
+            "src/dashboard/server/services/__tests__/jira-sign-in-availability.test.ts",
+            "src/dashboard/server/services/page-status-wake.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/tracker-status-jira.test.ts src/dashboard/server/services/__tests__/jira-sign-in-availability.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts"
+          ],
+          "expected_outputs": [
+            "tracker-status-jira, jira-sign-in-availability and anywhere-integrations tests pass"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "jira-box",
+            "line-buttons"
+          ],
+          "owns": [
+            "decide which repair a Jira site gets"
+          ],
+          "interfaces": [
+            {
+              "name": "jira repair field",
+              "expects": "each Jira row of GET /api/tracker-status has repair: 'sign_in' | 'token' | 'account' | null, and site is a string or null"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8217.md: add repair to the Jira rows, a fresh availability read, and the wake of the line when the availability changes."
+        },
+        "items": [
+          {
+            "id": "repair-per-site.ac1",
+            "title": "Given a signed-in machine and a missing, disconnected or needs_reconnect Cloud site, GET /api/tracker-status returns repair 'sign_in' when overdeck.ai offers the sign-in, and 'token' when it is unavailable or unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-per-site.ac2",
+            "title": "GET /api/tracker-status returns repair 'token' for a Data Center site and for a machine signed out of overdeck.ai, 'account' for a signed_out site, and null for connected, token, no_permission and unavailable sites",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-per-site.ac3",
+            "title": "Given a Jira project without any site, GET /api/tracker-status returns one row with site null and state missing; a Cloud token without an e-mail returns state missing with a message that names the e-mail address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-per-site.ac4",
+            "title": "GET /api/anywhere/integrations?fresh=1 returns a newly read availability although the last answer was unknown less than a minute ago; a machine signed out of overdeck.ai, or one without a Jira problem row, sends no request to overdeck.ai",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-per-site.ac5",
+            "title": "When overdeck.ai refuses a Jira start with integration_not_configured, the next GET /api/tracker-status returns repair 'token', and the changed availability emits a trackerStatus wake",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "check-and-save-route",
+        "title": "A route that checks a Jira token before it saves it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T21:43:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-8217",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/jira-token.ts",
+            "src/dashboard/server/routes/__tests__/jira-token.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/lib/settings-api.ts",
+            "tests/lib/settings-api.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/jira-token.test.ts tests/lib/settings-api.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "jira-token, settings-api and no-loss-matrix tests pass"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "jira-box",
+            "browser-way-and-docs"
+          ],
+          "owns": [
+            "check and save a Jira token"
+          ],
+          "interfaces": [
+            {
+              "name": "jira token route",
+              "expects": "POST /api/trackers/jira/token takes { site, email, token: string or null, expectedPreviousId } and answers { site, name, keys } or { error, code, field }"
+            }
+          ],
+          "parallelSafeReason": "Every file it shares with another item belongs to an item that blocks it or that it blocks; fix-texts, the only item beside it, touches other files."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8217.md: add POST /api/trackers/jira/token with the order, the texts and the settings write of the PRD."
+        },
+        "items": [
+          {
+            "id": "check-and-save-route.ac1",
+            "title": "Given a stand-in Jira that accepts the e-mail and token, POST /api/trackers/jira/token persists the token and e-mail in config.yaml, returns the display name, and leaves every other settings key and $VAR reference unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-and-save-route.ac2",
+            "title": "Given a refused token, a missing e-mail on Cloud, an address without Jira, a timeout or an unreachable host, the route returns the status, field and text of the PRD table and writes neither config.yaml nor the bindings file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-and-save-route.ac3",
+            "title": "With token null the route uses the saved token for the saved address and for sites of registered Jira projects, and rejects any other host with field token without sending a request to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-and-save-route.ac4",
+            "title": "On success the route forgets the site's sign-in; when that sign-in changed since the page read it, the route returns 409 binding_changed and saves nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-and-save-route.ac5",
+            "title": "The route rejects a request over a machine link with 403, and no answer, log line or error text contains the token or its saved value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-box",
+        "title": "The Jira box always shows a next step, with the token form",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T21:43:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8217",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/jiraSetup.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JiraTokenForm.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JiraTokenForm.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TrackerKeysSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TrackerKeysSection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/settingsPageConstants.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AccountCard.tsx",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/sections/JiraConnection.test.tsx src/components/Settings/sections/JiraTokenForm.test.tsx src/components/Settings/sections/TrackerKeysSection.test.tsx src/components/Settings/__tests__/settingsPlaces.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "JiraConnection, JiraTokenForm, TrackerKeysSection, settingsPlaces, anywhere-integrations and no-loss-matrix tests pass"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "line-buttons",
+            "browser-way-and-docs"
+          ],
+          "owns": [
+            "show the Jira states and the token form",
+            "take over a setup request"
+          ],
+          "excludes": [
+            "decide which repair a Jira site gets",
+            "check and save a Jira token"
+          ],
+          "interfaces": [
+            {
+              "name": "jira token route",
+              "expects": "POST /api/trackers/jira/token takes { site, email, token: string or null, expectedPreviousId } and answers { site, name, keys } or { error, code, field }"
+            },
+            {
+              "name": "jira setup request",
+              "expects": "requestJiraSetup({ step, site }) in lib/jiraSetup.ts opens the tab inside the click, stores the request and asks for the settings place tracker-keys-connect-jira"
+            }
+          ],
+          "parallelSafeReason": "Every file it shares with another item belongs to an item that blocks it or that it blocks; fix-texts, the only item beside it, touches other files."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8217.md: rebuild the box for every state, add the token form and the request store, and remove the three rows and use-token."
+        },
+        "items": [
+          {
+            "id": "jira-box.ac1",
+            "title": "The Jira box renders its heading and the sentence of the PRD table while loading, when the sign-in is offered, not offered or unanswered, when signed out of overdeck.ai, and when the list cannot be read; the token form shows in each of them, and Try again after no answer reads again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-box.ac2",
+            "title": "A stored sign_in request starts the sign-in and points the tab opened in the click at Atlassian without a second press; when the start is refused the tab closes and the form for that site shows; in the desktop app the page opens through openExternal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-box.ac3",
+            "title": "Check and save renders \"Signed in to {host} as {name}. The token is saved.\" on success and each error at its field; the site is filled in, a saved token can stay empty, and the link opens Atlassian's token page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-box.ac4",
+            "title": "After a sign-in to overdeck.ai that was started in the box, the box shows and focuses Continue to Atlassian when the sign-in is offered, and otherwise the form with the site and typed values preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-box.ac5",
+            "title": "After a save, a later change of another setting preserves the new token, e-mail and address, and a setting changed during the check survives; Reconnect renders only while the sign-in is offered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "line-buttons",
+        "title": "The line and the other tracker buttons lead to the repair",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T21:43:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8217",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/App/api.ts",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "packages/contracts/src/settings-places.ts",
+            "packages/contracts/src/__tests__/settings-places.test.ts",
+            "scripts/lint-settings-paths.mjs",
+            "src/dashboard/frontend/src/components/Settings/sections/TrackerKeysSection.tsx",
+            "src/dashboard/frontend/src/components/project/new/ProjectCreateForm.tsx",
+            "src/dashboard/frontend/src/components/project/new/ProjectCreateForm.jira.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App.test.tsx src/components/project/new/ProjectCreateForm.jira.test.tsx src/components/Settings/__tests__/settingsPlaces.test.tsx",
+            "npx vitest run packages/contracts/src/__tests__/settings-places.test.ts",
+            "npm run lint:settings-paths"
+          ],
+          "expected_outputs": [
+            "App, ProjectCreateForm.jira, settingsPlaces and settings-places tests pass",
+            "lint:settings-paths prints ok"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-6"
+          ],
+          "owns": [
+            "name the step in the line at the top"
+          ],
+          "excludes": [
+            "decide which repair a Jira site gets"
+          ],
+          "interfaces": [
+            {
+              "name": "jira repair field",
+              "expects": "each Jira row of GET /api/tracker-status has repair: 'sign_in' | 'token' | 'account' | null, and site is a string or null"
+            },
+            {
+              "name": "jira setup request",
+              "expects": "requestJiraSetup({ step, site }) in lib/jiraSetup.ts opens the tab inside the click, stores the request and asks for the settings place tracker-keys-connect-jira"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8217.md: follow repair in the line, give each other tracker its own button and place, and correct the link of the project form."
+        },
+        "items": [
+          {
+            "id": "line-buttons.ac1",
+            "title": "For repair sign_in the line renders Connect Jira or Reconnect Jira, and one press opens a tab inside the click and opens Settings at the Jira box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-buttons.ac2",
+            "title": "For repair token the line renders Add an API token and opens the form for that site; for account it renders Sign in; for null it renders no button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-buttons.ac3",
+            "title": "Given Linear, GitHub, GitLab or Rally without a key, the line renders its name and Add the key, which opens Settings at the row of that tracker, and shows no environment variable name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-buttons.ac4",
+            "title": "The link beside the Jira site field of a new project opens /settings#tracker-keys-connect-jira and shows Add an API token while the sign-in is not offered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fix-texts",
+        "title": "Jira fix texts name a place in Settings",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T21:43:54.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8217",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/jira-config.ts",
+            "tests/unit/lib/tracker/jira-config.test.ts",
+            "tests/unit/lib/tracker/jira-api.test.ts",
+            "src/cli/commands/doctor-jira.ts",
+            "tests/cli/commands/doctor-jira.test.ts",
+            "src/cli/commands/doctor-atlassian.ts",
+            "src/cli/commands/__tests__/doctor-atlassian.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/jira-config.test.ts tests/unit/lib/tracker/jira-api.test.ts tests/cli/commands/doctor-jira.test.ts src/cli/commands/__tests__/doctor-atlassian.test.ts",
+            "npm run lint:settings-paths"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "lint:settings-paths prints ok"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8217.md: replace the texts that ask for environment variables in the Jira errors and the doctor."
+        },
+        "items": [
+          {
+            "id": "fix-texts.ac1",
+            "title": "A rejected or missing Jira token returns a fix that names Settings → Tracker Keys → Connect Jira and none of JIRA_API_TOKEN, JIRA_EMAIL and JIRA_BASE_URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-texts.ac2",
+            "title": "For a disconnected site and for a dead sign-in, the CLI and pan doctor show a fix text that names both ways, reconnecting and saving an API token, at Settings → Tracker Keys → Connect Jira; the error returns that text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-texts.ac3",
+            "title": "pan doctor emits no Jira environment variable name for an unreachable Jira site or for an Atlassian MCP server without a sign-in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-way-and-docs",
+        "title": "The whole way in a browser, the documentation and the changelog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T21:43:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8217",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8217-jira-setup.spec.ts",
+            "src/dashboard/frontend/tests/pan-6924-jira-connection.spec.ts",
+            "src/dashboard/frontend/tests/pan-7826-settings-paths.spec.ts",
+            "configuration/issue-trackers.mdx",
+            "reference/settings.mdx",
+            "docs/USAGE.md",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-8217.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8217-jira-setup.spec.ts tests/pan-6924-jira-connection.spec.ts tests/pan-7826-settings-paths.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three named Playwright specs pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "reviews": [
+            "check and save a Jira token",
+            "name the step in the line at the top",
+            "show the Jira states and the token form"
+          ],
+          "interfaces": [
+            {
+              "name": "jira repair field",
+              "expects": "each Jira row of GET /api/tracker-status has repair: 'sign_in' | 'token' | 'account' | null, and site is a string or null"
+            },
+            {
+              "name": "jira token route",
+              "expects": "POST /api/trackers/jira/token takes { site, email, token: string or null, expectedPreviousId } and answers { site, name, keys } or { error, code, field }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8217.md: prove the way from the line to a working site against a stand-in for Jira, and write the documentation."
+        },
+        "items": [
+          {
+            "id": "browser-way-and-docs.ac1",
+            "title": "In an isolated browser and dashboard with a stand-in Jira and no stubbed Overdeck route, the spec goes from the line through Add an API token, a rejected token and an accepted one to \"as Ada\"; the line then disappears and stays away after a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-way-and-docs.ac2",
+            "title": "With stubbed answers the same spec shows the way for each other state: one press on Connect Jira opens the tab at the sign-in address; no answer shows Try again; signed out goes on to Continue to Atlassian after the account sign-in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-way-and-docs.ac3",
+            "title": "The specs of PAN-6924 and PAN-7826 accept the new box: it shows the form when the sign-in is not offered, and a link to Connect Jira lands on the box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-way-and-docs.ac4",
+            "title": "configuration/issue-trackers.mdx shows the token form first and the three environment variables as the other way, says what the box shows in each state, and no page names \"Data Center token or existing Cloud token\" or a use-token route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "repair-per-site",
+        "to": "check-and-save-route",
+        "type": "blocks"
+      },
+      {
+        "from": "repair-per-site",
+        "to": "jira-box",
+        "type": "blocks"
+      },
+      {
+        "from": "check-and-save-route",
+        "to": "jira-box",
+        "type": "blocks"
+      },
+      {
+        "from": "repair-per-site",
+        "to": "line-buttons",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-box",
+        "to": "line-buttons",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-box",
+        "to": "browser-way-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "line-buttons",
+        "to": "browser-way-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

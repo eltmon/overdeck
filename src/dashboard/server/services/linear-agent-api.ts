@@ -5,7 +5,8 @@
  * Four calls, each made with the install's app token inside `tokens.withToken('linear', …)`:
  * - `postActivity` posts a `thought`, `action`, `response`, `error` or `elicitation` into an Agent
  *   Session (`agentActivityCreate`); an elicitation with options is a `select` signal. A thought or
- *   an action may be `ephemeral`, so Linear replaces it with the next activity (PAN-6148).
+ *   an action may be `ephemeral`, so Linear replaces it with the next activity (PAN-6148). Every
+ *   `body` gets its single line breaks marked (`keepLineBreaks`, PAN-8221).
  * - `updateSession` sets the session's plan or adds external URLs such as the pull request
  *   (`agentSessionUpdate`, PAN-6148). Linear replaces the whole plan on every update.
  * - `issueDelegation` reads `issue(id:) { id delegate { id } }` and reports whether the issue's
@@ -29,6 +30,7 @@
 import { outboundCall } from '../../../lib/network/outbound.js';
 import { isLinearMutation, LINEAR_GRAPHQL_URL } from '../../../lib/tracker/linear-client.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
+import { keepLineBreaks } from './answer-line-breaks.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 import { ProviderUnauthorizedError } from './integration-tokens.js';
 
@@ -180,7 +182,7 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
               parameter: activity.parameter,
               ...(activity.result !== undefined ? { result: activity.result } : {}),
             }
-          : { type: activity.type, body: activity.body };
+          : { type: activity.type, body: keepLineBreaks(activity.body) };
       const input: Record<string, unknown> = { agentSessionId: sessionId, content };
       if ((activity.type === 'thought' || activity.type === 'action') && activity.ephemeral === true) input['ephemeral'] = true;
       if (activity.type === 'elicitation' && activity.options !== undefined && activity.options.length > 0) {

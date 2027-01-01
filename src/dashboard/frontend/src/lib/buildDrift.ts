@@ -2,7 +2,8 @@
  * PAN-5236 — does this tab run older frontend code than its server?
  * Bundle commit: __OVERDECK_FRONTEND_BUILD_COMMIT__ (vite.config.ts, build only).
  * Server commit: GET /api/health `buildCommit`, fetched on each stream rising
- * edge of the connection store — never polled. The same answer names the
+ * edge of the connection store. A failed read is repeated every 5 s while the
+ * stream is live, until one is answered (PAN-8257). The same answer names the
  * machine's HTTPS address for `HttpsAddressBanner` (PAN-7515).
  */
 import { create } from 'zustand';
@@ -21,6 +22,8 @@ export function isBuildDrift(bundle: string | null, server: string | null): bool
 }
 
 export const BUILD_DRIFT_FETCH_TIMEOUT_MS = 3_000;
+/** Keep it at 4 s or more: `tests/pan-7440-first-paint.spec.ts` allows no repeated request during the page start. */
+export const BUILD_DRIFT_RETRY_DELAY_MS = 5_000;
 
 type ServerHealth = { ok: true; commit: string | null; secureUrl: string | null } | { ok: false };
 
@@ -84,6 +87,7 @@ export function startBuildDriftWatch(fetchImpl: typeof fetch = fetch): () => voi
   let disposed = false;
   let inFlight = false;
   let pending = false;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   const check = async () => {
     if (disposed) return;
@@ -93,18 +97,24 @@ export function startBuildDriftWatch(fetchImpl: typeof fetch = fetch): () => voi
       pending = true;
       return;
     }
+    clearTimeout(retryTimer);
     inFlight = true;
+    let failed = false;
     try {
       const result = await fetchServerBuildCommit(fetchImpl);
       if (disposed) return;
       if (result.ok) {
         useBuildDrift.setState({ serverCommit: result.commit, secureUrl: result.secureUrl });
+      } else {
+        failed = true;
       }
     } finally {
       inFlight = false;
       if (pending && !disposed) {
         pending = false;
         void check();
+      } else if (failed && !disposed && useConnectionState.getState().streamLive) {
+        retryTimer = setTimeout(() => void check(), BUILD_DRIFT_RETRY_DELAY_MS);
       }
     }
   };
@@ -115,10 +125,12 @@ export function startBuildDriftWatch(fetchImpl: typeof fetch = fetch): () => voi
 
   const unsubscribe = useConnectionState.subscribe((s, prev) => {
     if (s.streamLive && !prev.streamLive) void check();
+    else if (!s.streamLive) clearTimeout(retryTimer);
   });
 
   return () => {
     disposed = true;
+    clearTimeout(retryTimer);
     unsubscribe();
   };
 }

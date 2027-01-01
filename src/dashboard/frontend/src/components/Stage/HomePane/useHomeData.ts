@@ -1,6 +1,6 @@
 /**
  * PAN-5294 G-D13 — the two server reads behind the project Home. One changes
- * query (7 days of first-parent commits on the default branch) feeds the
+ * query (7 days of commits that landed on the default branch) feeds the
  * Landed fact, the metadata line's branch and Recent changes; the spend
  * query feeds the Spend fact. Neither polls faster than 60 s (NFR-1). The
  * spend read gives up after 20 s (PAN-5370).

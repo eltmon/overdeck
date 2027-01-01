@@ -13,6 +13,7 @@ import type { DiskResourcesConfig, DiskResourcesYamlConfig } from './schema-disk
 import type { DashboardYamlConfig, NormalizedDashboardConfig } from './schema-dashboard.js';
 import type { HarnessesYamlConfig, NormalizedHarnessesConfig } from './schema-harnesses.js';
 import type { NormalizedOllamaConfig, YamlOllamaConfig } from './ollama.js';
+import type { NormalizedGateways, YamlGatewayConfig } from './gateways.js';
 
 export type { SubscriptionPlan, AuthMode };
 
@@ -519,7 +520,7 @@ export interface YamlConfig {
   /** Model configuration */
   models?: {
     /** Provider enable/disable and API keys */
-    providers?: Partial<Record<ConfigurableProvider, ProviderConfig | boolean>>;
+    providers?: Partial<Record<ConfigurableProvider, ProviderConfig | boolean>> & { custom?: Record<string, YamlGatewayConfig> }; // custom: PAN-8204, global layer only
 
     /** Gemini thinking level (1-4) */
     gemini_thinking_level?: 1 | 2 | 3 | 4;
@@ -573,6 +574,7 @@ export interface YamlConfig {
   computer_use?: import('./computer-use.js').YamlComputerUseConfig;
   integrations?: import('./integrations.js').YamlIntegrationsConfig; // PAN-6147, global layer only
   browser?: import('./browser.js').YamlBrowserConfig; // PAN-6037, global layer only
+  delegation_log?: import('./delegation-log.js').YamlDelegationLogConfig; // PAN-8211, global layer only
   github_reader?: import('../github-state/config.js').YamlGitHubReaderConfig; // PAN-6698, global layer only
   network?: import('../network/config.js').YamlNetworkConfig; // PAN-7396, global layer only
 
@@ -828,8 +830,11 @@ export interface NormalizedConfig {
   computerUse: import('./computer-use.js').NormalizedComputerUseConfig;
   integrations: import('./integrations.js').NormalizedIntegrationsConfig;
   browser?: import('./browser.js').NormalizedBrowserConfig; // PAN-6037; unset = DEFAULT_NORMALIZED_BROWSER
+  delegationLog?: import('./delegation-log.js').NormalizedDelegationLogConfig; // PAN-8211; unset = the default
   githubReader: import('../github-state/config.js').NormalizedGitHubReaderConfig;
   network: import('../network/config.js').NormalizedNetworkConfig;
+
+  customGateways?: NormalizedGateways; // PAN-8204; unset = NO_GATEWAYS
 
   /** Enabled providers */
   enabledProviders: Set<ModelProvider>;

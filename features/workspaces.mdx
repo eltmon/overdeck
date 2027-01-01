@@ -13,7 +13,7 @@ Each workspace is where an agent's conversation and its work live together: the 
 <ThemedImage
   light="/images/dashboard/board-light.png"
   dark="/images/dashboard/board-dark.png"
-  alt="Board view: Backlog, Plan, Work, Review and Done columns of issue cards showing task progress, agent activity and actions such as Start work, under cycle and project filters and a Needs you strip"
+  alt="Board view: five columns of issue cards showing task progress, agent activity and actions such as Start work, under a bar of filters and a Needs you strip"
 />
 
 ## Workspace kinds
@@ -162,6 +162,36 @@ stops the frontend again after `idle_stop.minutes` of no inbound
 connections. The API server is not stopped by that idle stop by default and
 keeps running until the workspace is torn down, unless the project lists
 `server` in `idle_stop.services`.
+
+### Workspace networks
+
+Each workspace with containers gets its own small address range, separate from
+the ranges Docker hands out. You can have many workspaces at the same time, and
+you do not need to change Docker's settings. Overdeck avoids the ranges that your
+network and your VPN already use.
+
+A stopped workspace that still uses one of Docker's ranges gives it back. Its
+containers are created again when somebody needs them, and its data stays.
+
+If a ticket says **Waits for room in Docker**, its plan is finished, but Docker
+had no free network for the containers. Overdeck keeps trying. If it does not
+work soon, **Needs you** shows it. You can stop the containers of a workspace that
+you do not use, and the work starts at the next try.
+
+### Work without containers
+
+Some projects can be built and tested without their containers. For such a
+project, let the work start anyway when the containers cannot be started. Add this
+to the project's entry in `~/.overdeck/projects.yaml`:
+
+```yaml
+workspace:
+  docker:
+    work_without_containers: true   # default: false
+```
+
+Overdeck still tries to start the containers first. If your disk is almost full,
+the start waits until there is space, also with this setting.
 
 ### Dashboard Integration
 

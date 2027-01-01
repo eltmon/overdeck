@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SetupStrip } from '../SetupStrip';
 import { openSettingsSection } from '../../../lib/settingsSection';
-import { useUiMode } from '../../../lib/simple/uiMode';
 import { CODING_AGENT_CASE_INSTALLED, CODING_AGENT_CASES, codingAgentChecks } from './codingAgentFixtures';
 
 const anywhere = vi.hoisted(() => ({ needsSetUp: false }));
@@ -30,13 +29,13 @@ function report(dockerFound = true) {
   };
 }
 
-function renderStrip(body: unknown, showMemory = true) {
+function renderStrip(body: unknown) {
   const fetchMock = vi.fn(async (..._args: unknown[]) => Response.json(body));
   vi.stubGlobal('fetch', fetchMock);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <SetupStrip showMemory={showMemory} />
+      <SetupStrip />
     </QueryClientProvider>,
   );
   return fetchMock;
@@ -44,7 +43,6 @@ function renderStrip(body: unknown, showMemory = true) {
 
 beforeEach(() => {
   anywhere.needsSetUp = false;
-  useUiMode.setState({ mode: 'simple' });
 });
 
 afterEach(() => {
@@ -64,11 +62,6 @@ describe('SetupStrip', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/prerequisites?refresh=1'));
   });
 
-  it('leaves out free memory when showMemory is false', async () => {
-    renderStrip(report(), false);
-    expect(await screen.findByTestId('home-setup-strip')).not.toHaveTextContent('Free memory');
-  });
-
   it('names a missing Docker and swaps in the card on Set up', async () => {
     renderStrip(report(false));
     expect(await screen.findByText('Docker is not installed')).toBeInTheDocument();
@@ -77,15 +70,11 @@ describe('SetupStrip', () => {
     expect(screen.getByText('Get set up')).toBeInTheDocument();
   });
 
-  it.each([
-    ['simple', 'The terminal helper is not installed'],
-    ['advanced', 'tmux is not installed'],
-  ] as const)('names a missing tmux in %s mode and swaps in the card on Set up (PAN-6557)', async (mode, text) => {
-    useUiMode.setState({ mode });
+  it('names a missing tmux and swaps in the card on Set up (PAN-6557)', async () => {
     const base = report();
     const tmux = { id: 'tmux', name: 'tmux', required: false, purpose: 'p', found: false, version: null, install: { linux: 'sudo apt install tmux', mac: 'brew install tmux', win: 'wsl' } };
     renderStrip({ ...base, checks: [...base.checks, tmux] });
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(await screen.findByText('The terminal helper is not installed')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Set up' }));
     expect(screen.queryByTestId('home-setup-strip')).not.toBeInTheDocument();
     expect(screen.getByText('Get set up')).toBeInTheDocument();
@@ -130,12 +119,6 @@ describe('SetupStrip', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Set up' }));
       expect(screen.queryByTestId('home-setup-strip')).not.toBeInTheDocument();
       expect(screen.getByText('Get set up')).toBeInTheDocument();
-    });
-
-    it('case A (Advanced): uses the full coding agent name', async () => {
-      useUiMode.setState({ mode: 'advanced' });
-      renderStrip(caseReport('A'));
-      expect(await screen.findByTestId('home-setup-strip')).toHaveTextContent('Default model needs Claude Code');
     });
 
     it('case F: a ready default names nothing', async () => {

@@ -1,22 +1,27 @@
 import { Check } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import type { KeyTarget } from '../answerKeys/keyTargets';
 
 interface DialogChoiceProps {
   label: string;
+  /** What happens then. Empty when the asker did not say (PAN-8359). */
   effect: string;
   recommended?: boolean;
   selected?: boolean;
   sending?: boolean;
   disabled?: boolean;
   onClick: () => void;
+  /** The key that presses it on Home and in the drawer (PAN-8037). */
+  keyTarget?: KeyTarget;
 }
 
 /** A recommendation is a hint. Only the user's selection gets a check mark. */
-export function DialogChoice({ label, effect, recommended, selected, sending, disabled, onClick }: DialogChoiceProps) {
+export function DialogChoice({ label, effect, recommended, selected, sending, disabled, onClick, keyTarget }: DialogChoiceProps) {
   return (
     <button
       type="button"
       data-testid="agent-question-choice"
+      data-key={keyTarget}
       aria-pressed={selected}
       disabled={disabled}
       onClick={onClick}
@@ -35,7 +40,7 @@ export function DialogChoice({ label, effect, recommended, selected, sending, di
           ? <span className="text-xs text-muted-foreground">Sending…</span>
           : recommended && <span className="text-xs font-medium text-[color:color-mix(in_srgb,var(--primary-ink)_70%,var(--foreground))]">Recommended</span>}
       </span>
-      <span className="mt-0.5 block break-words text-xs text-body-foreground">{effect}</span>
+      {effect ? <span className="mt-0.5 block break-words text-xs text-body-foreground">{effect}</span> : null}
     </button>
   );
 }

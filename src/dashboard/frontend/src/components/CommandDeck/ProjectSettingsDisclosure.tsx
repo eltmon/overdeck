@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
+import { workLink } from '../../lib/work/workRoute';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { shortName } from '../merge-train/mergeTrainCopy';
 import type { BoardProject, UatGenerationPayload } from '../merge-train/train/boardTypes';
 import { projectTrainQueryKey, useApplyProjectTrainWrite, useMergeTrainBoard, type ProjectTrainWrite } from '../merge-train/train/useMergeTrainBoard';
 import { ProjectSkillsSection } from '../skills/SkillOverridesSections';
+import { IssuesRepoSetting } from './IssuesRepoSetting';
 import { TicketStatusOwnerSetting } from './TicketStatusOwnerSetting';
 import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
 import { ProjectTeamSection } from '../project/team/ProjectTeamSection';
@@ -619,6 +621,7 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
       )}
       </div>
       <TicketStatusOwnerSetting projectKey={projectKey} />
+      <IssuesRepoSetting projectKey={projectKey} />
       <SastGateSetting projectKey={projectKey} />
       <VersionShipSettings projectKey={projectKey} />
       <MergeTrainSummary projectKey={projectKey} />
@@ -630,16 +633,16 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
 /**
  * PAN-4753: scroll to the project's merge train card on the same page. The
  * sparse project Home (no features) renders no card, so the link then opens
- * Awaiting Merge, which always shows the merge train.
+ * Work, Merge for the project, which always shows the merge train.
  */
-function scrollToMergeTrain(event: React.MouseEvent): void {
+function scrollToMergeTrain(event: React.MouseEvent, projectKey: string): void {
   event.preventDefault();
   const card = document.getElementById('merge-train');
   if (card) {
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
-  window.history.pushState({}, '', '/awaiting-merge');
+  window.history.pushState({}, '', workLink('merge', { project: projectKey }));
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
@@ -658,7 +661,7 @@ function useProjectTrain(projectKey: string): { card: BoardProject | undefined; 
 
 /**
  * PAN-1696 ac3: the expanded panel's merge-train line. The count, batch name,
- * status, and the Awaiting Merge link all live on the COLLAPSED <summary> (see
+ * status, and the merge train link all live on the COLLAPSED <summary> (see
  * ProjectSettingsSummary) because that is the surface the operator sees without
  * opening anything; this repeats the detail in context and deliberately does NOT
  * duplicate the link.
@@ -732,7 +735,7 @@ function ProjectSettingsSummary({ projectKey }: { projectKey: string }) {
           as well as the default navigation. */}
       <a
         href="#merge-train"
-        onClick={(event) => { event.stopPropagation(); scrollToMergeTrain(event); }}
+        onClick={(event) => { event.stopPropagation(); scrollToMergeTrain(event, projectKey); }}
         className="shrink-0 font-medium text-primary hover:underline"
         data-testid="project-settings-merge-train-link"
       >

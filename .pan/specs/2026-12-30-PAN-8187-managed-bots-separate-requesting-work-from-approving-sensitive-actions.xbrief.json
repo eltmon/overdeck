@@ -1,0 +1,331 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:06:50.000Z",
+    "updated": "2026-12-31T06:00:23.110Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8187: Managed bots: separate requesting work from approving sensitive actions"
+  },
+  "plan": {
+    "id": "pan-8187",
+    "title": "Managed bots: separate requesting work from approving sensitive actions",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:06:50.000Z",
+    "updated": "2026-12-31T06:00:23.110Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8187",
+        "label": "PAN-8187",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8186",
+        "label": "Prerequisite PAN-8186",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Enforce requester, owner and approver rights at execution, including shell, tool, remote and delegated work. Bind approvals to one action and target, reject replay, keep an audit record and revoke access immediately.",
+      "Proposal": "After PAN-8186 (identity), follow .pan/drafts/pan-8187.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "admission",
+          "expected": "A teammate allowed to ask can file a request but receives a denial for grants, secrets, sensitive approvals and private histories. An unrecognized source starts no job.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "admission",
+            "criterion": "admission.ac1"
+          }
+        },
+        {
+          "id": "effects",
+          "expected": "Two simultaneous approvals for the same action produce one execution. A changed commit, argument, destination, expired grant or revoked role blocks the effect and requires a new decision.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "effects",
+            "criterion": "effects.ac1"
+          }
+        },
+        {
+          "id": "review",
+          "expected": "A denied action shows a safe refusal to the requester and one private receipt to the operator. The original thread never sees the command or secret.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "review",
+            "criterion": "review.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8187-managed-bots-separate-requesting-work-from-approving-sensitive-actions.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "admission",
+        "title": "Verify the caller and job origin",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8187",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/managed-bots/authority-admission.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/authority-admission.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/authority-admission.test.ts"
+          ],
+          "expected_outputs": [
+            "A teammate allowed to ask can file a request but receives a denial for grants, secrets, sensitive approvals and private histories. An unrecognized source starts no job.",
+            "A child with a more powerful host credential still receives the parent restrictions. A quoted operator name or forged requester field grants nothing."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add an immutable acting context at authenticated ingress with principal, installation, source, bot, host, project, job, grant revision and parent. Resolve view, request, reply, stop, administer and approve separately. Default owner only. Intersect grants down every child, bot and host hop. Preserve existing external request review before launch. Never let an agent token mint grants or answer on behalf of a person. Follow FR-1. In `src/dashboard/server/services/managed-bots/authority-admission.ts` add `admissionManagedBotAuthority`. Integrate with `src/dashboard/server/route-scopes.ts`, `src/dashboard/server/route-auth-policy.ts`, `src/lib/overdeck/foreign-message-records.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/authority-admission.test.ts`. See WI-1 of .pan/drafts/pan-8187.md."
+        },
+        "items": [
+          {
+            "id": "admission.ac1",
+            "title": "A teammate allowed to ask can file a request but receives a denial for grants, secrets, sensitive approvals and private histories. An unrecognized source starts no job.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "admission.ac2",
+            "title": "A child with a more powerful host credential still receives the parent restrictions. A quoted operator name or forged requester field grants nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "effects",
+        "title": "Authorize the exact effect before execution",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8187",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-isolation/policy.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/lib/overdeck/session-permission-guard.ts",
+            "src/dashboard/server/routes/agent-permissions.ts",
+            "src/dashboard/server/services/managed-bots/authority-effects.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/authority-effects.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/authority-effects.test.ts"
+          ],
+          "expected_outputs": [
+            "Two simultaneous approvals for the same action produce one execution. A changed commit, argument, destination, expired grant or revoked role blocks the effect and requires a new decision.",
+            "A hostile attachment cannot cause an unrestricted terminal, outbound send or secret read. A harness without enforcement fails closed even under a permissive owner default."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Route writes, shell, tool calls, credential use, external posts, pushes, merges, deploys and deletion through an enforceable broker. Permit only narrow standing grants for routine effects such as same-thread replies. Bind a sensitive decision to approver, job, bot, host, resource, action, canonical arguments, exact revision, expiry and nonce. Consume atomically, recheck live grants at execution and preserve stricter project and release checks. Deny arbitrary shells, inherited secrets, raw network and writable host access to delegated contexts. If runtime controls cannot enforce the boundary, refuse execution and offer a restricted read path. Never depend on model instructions. Follow FR-2. In `src/dashboard/server/services/managed-bots/authority-effects.ts` add `effectsManagedBotAuthority`. Integrate with `src/lib/agent-isolation/policy.ts`, `src/dashboard/server/isolated-agent-fence.ts`, `src/lib/overdeck/session-permission-guard.ts`, `src/dashboard/server/routes/agent-permissions.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/authority-effects.test.ts`. See WI-2 of .pan/drafts/pan-8187.md."
+        },
+        "items": [
+          {
+            "id": "effects.ac1",
+            "title": "Two simultaneous approvals for the same action produce one execution. A changed commit, argument, destination, expired grant or revoked role blocks the effect and requires a new decision.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effects.ac2",
+            "title": "A hostile attachment cannot cause an unrestricted terminal, outbound send or secret read. A harness without enforcement fails closed even under a permissive owner default.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review",
+        "title": "Make decisions auditable and revocable",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8187",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/needs-you-feed.ts",
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/authority-review.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/authority-review.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/authority-review.test.tsx"
+          ],
+          "expected_outputs": [
+            "A denied action shows a safe refusal to the requester and one private receipt to the operator. The original thread never sees the command or secret.",
+            "When access changes during a pause, resuming checks permissions again. Simulated restart preserves the redacted approval record and cannot reuse it."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Show requester, grant source, exact effect, diff or destination, expiry and delegated chain in the private operator view. Offer deny, approve once and revoke. Treat ordinary answers separately. Record redacted request, authorization and effect receipts in append-only order. Invalidate queued work and stop future tool use on revoke, reconcile unknown outcomes without replay. Follow FR-3. In `src/dashboard/frontend/src/components/bots/authority-review.tsx` add `ReviewManagedBotAuthority`. Integrate with `src/dashboard/server/services/needs-you-feed.ts`, `src/dashboard/frontend/src/components/bots/BotRow.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/authority-review.test.tsx`. See WI-3 of .pan/drafts/pan-8187.md."
+        },
+        "items": [
+          {
+            "id": "review.ac1",
+            "title": "A denied action shows a safe refusal to the requester and one private receipt to the operator. The original thread never sees the command or secret.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review.ac2",
+            "title": "When access changes during a pause, resuming checks permissions again. Simulated restart preserves the redacted approval record and cannot reuse it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8187",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/to-approve.mdx",
+            "configuration/bots.mdx",
+            "docs/managed-bots/authority.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/to-approve.mdx shows a worked example for verify the caller and job origin with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/authority.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Show the verify the caller and job origin workflow in configuration/to-approve.mdx and configuration/bots.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/authority.md record state ownership, authorization checks and the test evidence for admission, effects, review. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/to-approve.mdx shows a worked example for verify the caller and job origin with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/authority.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "admission",
+        "to": "effects",
+        "type": "blocks"
+      },
+      {
+        "from": "effects",
+        "to": "review",
+        "type": "blocks"
+      },
+      {
+        "from": "review",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

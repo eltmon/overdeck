@@ -16,6 +16,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { frameKind, PROTOCOL_CAPTURE_FORMAT, type ProtocolFixture, type ProtocolFrame } from '../../protocol-capture/fixture.js';
+import { scenarioTable } from '../../protocol-capture/record.js';
+import { asyncQuestionsOf } from '../async-questions.js';
 import { startCodexReplay, type CodexReplay } from './replay-app-server.js';
 
 let overdeckHome: string;
@@ -251,5 +253,41 @@ describe('codex case 4b: user-input request mid-turn', () => {
     expect(host.status().pendingRequests).toEqual([]);
     expect(manager.getState()).toMatchObject({ state: 'idle', activeTurnId: undefined, lastTurnStatus: facts.ownerTurnStatus });
     expect(replay.unmatchedClientLines()).toEqual([]);
+  });
+});
+
+describe('codex case 5: a question that does not stop the turn (PAN-8359)', () => {
+  it('leaves nothing pending, and takes the answer as the next message', async () => {
+    const { replay, manager, host } = await start('user-input-async');
+    const facts = fixtureFacts(replay.fixture);
+    const askedIndex = facts.index(frame => frame.dir === 'in' && frame.message !== undefined && asyncQuestionsOf(frame.message).length > 0);
+    expect(askedIndex, 're-check case 5 against the new CLI: no question in an item/completed recorded').toBeGreaterThanOrEqual(0);
+    expect(askedIndex, 're-check case 5 against the new CLI: the turn ended before the question').toBeLessThan(facts.ownerCompletedIndex);
+    expect(facts.frames.filter(frame => frame.dir === 'in' && frameKind(frame) === 'request')).toEqual([]);
+
+    const seen: ReturnType<typeof asyncQuestionsOf> = [];
+    manager.on('notification', message => seen.push(...asyncQuestionsOf(message)));
+    const secondMessage = facts.frames.find(frame => frame.dir === 'out' && frame.seq > facts.ownerCompletedIndex)!;
+    const answerStart = facts.frames.find(frame =>
+      frame.dir === 'out' && frame.message?.method === 'turn/start' && frame.seq > facts.ownerCompletedIndex)!;
+    const answer = String(record((params(answerStart).input as unknown[])[0]).text);
+
+    const firstTurnOver = replay.awaitingClient({ dir: 'out', where: frame => frame.seq === secondMessage.seq });
+    expect(await host.handleOp({ op: 'message', content: prompt(replay) })).toMatchObject({ status: 200 });
+    await firstTurnOver;
+    expect(seen).toEqual([{ callId: expect.any(String), index: 0, title: expect.any(String), options: ['red', 'blue'], recommended: 0 }]);
+    expect(host.status().pendingRequests).toEqual([]);
+
+    expect(await host.handleOp({ op: 'message', content: answer })).toMatchObject({ status: 200 });
+    await replay.done;
+    const reply = facts.frames.filter(frame => frame.message?.method === 'item/completed').map(frame => record(params(frame).item))
+      .filter(item => item.type === 'agentMessage').at(-1);
+    expect(reply?.text).toBe('blue');
+    expect(manager.getState()).toMatchObject({ state: 'idle', activeTurnId: undefined, lastTurnStatus: 'completed' });
+    expect(replay.unmatchedClientLines()).toEqual([]);
+  });
+
+  it('is in the recorder table with the model it needs', () => {
+    expect(scenarioTable()).toMatch(/codex +user-input-async +send the answer .*\[model gpt-6\.3-astra\]/);
   });
 });

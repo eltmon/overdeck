@@ -23,7 +23,7 @@ vi.mock('../remote/index.js', () => ({
 }));
 
 vi.mock('../issue-project-path.js', () => ({ issueProjectPath: () => mocks.projectRoot, issueProjectConfig: () => ({ path: mocks.projectRoot }) }));
-vi.mock('../issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => mocks.projectRoot }));
+vi.mock('../issue-home.js', () => ({ requireIssueHome: () => null, requireStartableIssue: () => null, requireIssueProjectPath: () => mocks.projectRoot }));
 vi.mock('../projects.js', () => ({
   extractTeamPrefix: () => 'PAN',
   resolveProjectFromIssueSync: () => null,

@@ -2,20 +2,35 @@
  * PAN-8031: an orb is paint on a canvas, and `window.__orbs` has no place for it, because the river moves it.
  * The canvas writes the ID of the issue above the orb in each frame, so the place is read from that write (PAN-8096).
  * Only for an orb in the river: a parked or waiting orb has its label elsewhere.
- *
- * The first look also stops the aurora, the WebGL background. Without a graphics card (CI) it alone takes the page from
- * 30 frames a second to under 3, and then the tooltip and the drawer come too late for the pointer. No test reads it.
  */
 import { expect, type Page } from '@playwright/test';
 
 /** From the baseline of the label down to the middle of the orb: the label is 8 px above a radius of 11 to 14 px. */
 const LABEL_TO_ORB = 20;
 
+/**
+ * Stops the aurora, the WebGL background of God View. Playwright lets Chromium draw it on the processor where there is
+ * no graphics card (CI), and it alone takes the page from 30 frames a second to under 3. Then the tooltip comes too late
+ * for the pointer, and the drawer too late for a click on an orb or on a row of the news feed (PAN-8264). No test reads
+ * it. Fails when God View has no such canvas.
+ */
+export async function stopAurora(page: Page): Promise<void> {
+  const canvas = page.locator('canvas.confluence-gl');
+  await expect(canvas).toBeAttached({ timeout: 25_000 });
+  const stopped = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const gl = element.getContext('webgl');
+    // Lost already, the context gives no extension.
+    if (!gl || gl.isContextLost()) return true;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return gl.isContextLost();
+  });
+  expect(stopped, 'the aurora is stopped').toBe(true);
+}
+
 /** The place of the orb in the next frame. `press` clicks the canvas there in the same task, so the orb cannot move first; that also works below the drawer's backdrop. */
 async function placeOrb(page: Page, issueId: string, press: boolean): Promise<{ x: number; y: number }> {
+  await stopAurora(page);
   const point = await page.getByLabel('Confluence pipeline river').evaluate(async (element, { id, drop, click }) => {
-    // Lost already, the context gives no extension, so this is done once.
-    document.querySelector<HTMLCanvasElement>('canvas.confluence-gl')?.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
     const store = window as unknown as { __orbLabels?: Map<string, { x: number; y: number }> };
     if (!store.__orbLabels) {
       const labels = (store.__orbLabels = new Map<string, { x: number; y: number }>());

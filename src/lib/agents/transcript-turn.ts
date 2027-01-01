@@ -21,12 +21,16 @@
  *
  * Every other kind (claude, muse) answers false, as does a missing, unreadable
  * or non-regular file.
+ *
+ * `transcriptAnsweredMarker` (PAN-8371) covers every kind. It says whether the
+ * agent answered a prompt that contains a marker.
  */
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { constants, createReadStream } from 'node:fs';
+import { open, stat } from 'node:fs/promises';
 
 import { codexThreadStatus } from '../conversations/codex-thread-status.js';
 import type { TranscriptCandidateKind } from '../session-history.js';
+import { isRealAssistantTurn } from '../transcript-landing.js';
 
 const TAIL_BYTES = 128 * 1024;
 
@@ -106,4 +110,95 @@ export async function transcriptTurnFinished(kind: TranscriptCandidateKind, path
     return false;
   }
   return false;
+}
+
+/** A record that says a prompt waits. The agent has not taken it yet. */
+function isQueuedPrompt(kind: TranscriptCandidateKind, record: JsonRecord): boolean {
+  return (kind === 'claude' && record.type === 'queue-operation') || (kind === 'acp' && record.event === 'prompt_queued');
+}
+
+/** A record that the model of the agent wrote. */
+function isAgentRecord(kind: TranscriptCandidateKind, record: JsonRecord): boolean {
+  const payload = asRecord(record.payload);
+  switch (kind) {
+    case 'claude':
+      return isRealAssistantTurn(record);
+    case 'codex':
+      return record.type === 'response_item' && typeof payload?.type === 'string'
+        && (payload.type === 'reasoning' || payload.type.endsWith('_call')
+          || (payload.type === 'message' && payload.role === 'assistant'));
+    case 'kimi': {
+      const event = asRecord(record.event);
+      return record.type === 'context.append_loop_event' && (event?.type === 'content.part' || event?.type === 'tool.call');
+    }
+    case 'pi':
+    case 'ohmypi':
+    case 'prime-agent': {
+      const message = asRecord(record.message);
+      return record.type === 'message' && message?.role === 'assistant' && message.stopReason !== 'error';
+    }
+    case 'acp':
+      return record.role === 'assistant' || record.role === 'thought' || record.role === 'tool';
+    case 'muse': {
+      // Muse commits a message late in a turn that begins with tools, but it
+      // records the usage of each model request as soon as the request ends.
+      const event = asRecord(payload?.event);
+      return payload?.kind === 'run'
+        && (event?.kind === 'assistant_message_committed' || (event?.kind === 'model_completed' && asRecord(event.usage) !== null));
+    }
+  }
+}
+
+/** How far a search came. Pass it back to read only what the file gained since. */
+export interface MarkerSearch { offset: number; seen: boolean; answered: boolean }
+
+const NEW_SEARCH: MarkerSearch = { offset: 0, seen: false, answered: false };
+
+/** Looks for a record with `marker` and, after it, a record of the agent. An unreadable file answers `from`. */
+export async function searchAnsweredMarker(
+  kind: TranscriptCandidateKind,
+  path: string,
+  marker: string,
+  from: MarkerSearch = NEW_SEARCH,
+): Promise<MarkerSearch> {
+  if (from.answered) return from;
+  try {
+    const info = await stat(path);
+    if (!info.isFile()) return from;
+    let { offset, seen } = info.size < from.offset ? NEW_SEARCH : from;
+    /** True when the line is the answer. */
+    const read = (line: Buffer): boolean => {
+      if (!seen && !line.includes(marker)) return false;
+      let record: JsonRecord | null;
+      try {
+        record = asRecord(JSON.parse(line.toString('utf8')));
+      } catch {
+        return false;
+      }
+      if (!record) return false;
+      if (seen) return isAgentRecord(kind, record);
+      seen = !isQueuedPrompt(kind, record);
+      return false;
+    };
+    let rest: Buffer = Buffer.alloc(0);
+    for await (const chunk of createReadStream(path, { start: offset, highWaterMark: 1024 * 1024 }) as AsyncIterable<Buffer>) {
+      const data: Buffer = rest.length > 0 ? Buffer.concat([rest, chunk]) : chunk;
+      let start = 0;
+      for (let end = data.indexOf(10); end !== -1; end = data.indexOf(10, start)) {
+        if (read(data.subarray(start, end))) return { offset, seen, answered: true };
+        offset += end + 1 - start;
+        start = end + 1;
+      }
+      rest = data.subarray(start);
+    }
+    // The last record can lack its newline; the next search reads it again.
+    return { offset, seen, answered: seen && read(rest) };
+  } catch {
+    return from;
+  }
+}
+
+/** True when the transcript shows an answer of the agent after a prompt that contains `marker` (PAN-8371). */
+export async function transcriptAnsweredMarker(kind: TranscriptCandidateKind, path: string, marker: string): Promise<boolean> {
+  return (await searchAnsweredMarker(kind, path, marker)).answered;
 }

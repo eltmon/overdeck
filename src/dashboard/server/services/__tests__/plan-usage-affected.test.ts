@@ -48,7 +48,7 @@ describe('conversationRoute', () => {
 
 describe('affectedConversations', () => {
   it('selects by change: claude native, claude pool, codex pool, codex native', async () => {
-    expect((await names('claude', 'native')).map((c) => c.name)).toEqual(['conv-claude', 'conv-default']);
+    expect(await names('claude', 'native')).toEqual([]); // PAN-8182: they take the new sign-in by themselves
     expect(await names('claude', 'pool')).toEqual([]);
     expect((await names('codex', 'pool')).map((c) => c.name)).toEqual(['conv-gpt-cc']);
     expect((await names('codex', 'native')).map((c) => c.name)).toEqual(['conv-codex', 'conv-gpt-cc']);
@@ -59,7 +59,7 @@ describe('affectedConversations', () => {
   });
 
   it('answers none when liveness is unknown', async () => {
-    const result = await affectedConversations('claude', 'native', {
+    const result = await affectedConversations('codex', 'native', {
       listConversations: () => CONVERSATIONS,
       listLiveSessions: async () => null,
       isAtTurnBoundary: () => true,
@@ -69,6 +69,7 @@ describe('affectedConversations', () => {
 
   it('affectedRoutes matches the D-6 table', () => {
     expect(affectedRoutes('claude', 'pool')).toEqual([]);
+    expect(affectedRoutes('claude', 'native')).toEqual([]);
     expect(affectedRoutes('codex', 'native')).toEqual(['codex-native', 'codex-cliproxy']);
   });
 });

@@ -11,6 +11,7 @@
  * While a send runs its notes are "in flight": the tray leaves them out of the next send.
  */
 import {
+  attachmentMention,
   type BrowserNote,
   browserNotesContext,
   type ContextEntry,
@@ -190,7 +191,7 @@ export async function sendNotes(source: NoteSource, target: SendTarget, context:
       count = prepared.notes.length;
     }
 
-    const prefix = attachmentPaths.map((path) => `@${path}`).join('\n');
+    const prefix = attachmentPaths.map(attachmentMention).join('\n');
     const lead = leadSentence(source, count);
     const messageOf = (entry: ContextEntry) => {
       const envelope = formatContextEnvelope([entry]);

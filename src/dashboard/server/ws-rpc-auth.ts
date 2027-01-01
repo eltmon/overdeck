@@ -29,6 +29,7 @@ import { PanRpcGroup, WS_METHODS } from '@overdeck/contracts';
 
 import { onAccessTokensRevoked, scopeSatisfies } from '../../lib/access-tokens.js';
 import { isolatedCallerOf } from './isolated-agent-fence.js';
+import { mayOpenManagedBotSessions } from './managed-bot-chat-fence.js';
 import { closeChannelsForPeer } from './channel-listener.js';
 import { closeDeviceConnections, registerDeviceConnection, revocableCredentialId } from './device-connections.js';
 import { jsonResponse } from './http-helpers.js';
@@ -100,8 +101,8 @@ export function restrictedRpcGroup(omit: ReadonlyArray<string>): typeof PanRpcGr
 export interface RpcHandlerSource<A, E, R> {
   /** The handler for the full group (admin credentials). */
   full: A;
-  /** Build the handler for `PanRpcGroup.omit(...omit)`; called once per distinct set. */
-  build: (omit: ReadonlyArray<string>) => Effect.Effect<A, E, R>;
+  /** Build the handler for `PanRpcGroup.omit(...omit)`; called once per distinct set, and apart for a caller who may not read the sessions of managed bots (PAN-8188). */
+  build: (omit: ReadonlyArray<string>, opensBotSessions: boolean) => Effect.Effect<A, E, R>;
 }
 
 const restrictedHandlers = new Map<string, unknown>();
@@ -118,12 +119,13 @@ export function selectRpcHandler<A, E, R>(
   log: (message: string) => void = (message) => console.warn(message),
 ): Effect.Effect<A, E, R> {
   const omit = omittedRpcTags(credential);
+  const opensBotSessions = mayOpenManagedBotSessions(credential);
   const build = (): Effect.Effect<A, E, R> => {
-    if (omit.length === 0) return Effect.succeed(source.full);
-    const key = omit.join(',');
+    if (omit.length === 0 && opensBotSessions) return Effect.succeed(source.full);
+    const key = [opensBotSessions, ...omit].join(',');
     const cached = restrictedHandlers.get(key) as A | undefined;
     if (cached !== undefined) return Effect.succeed(cached);
-    return source.build(omit).pipe(Effect.tap((built) => Effect.sync(() => { restrictedHandlers.set(key, built); })));
+    return source.build(omit, opensBotSessions).pipe(Effect.tap((built) => Effect.sync(() => { restrictedHandlers.set(key, built); })));
   };
   if (credential.kind !== 'phone') return build();
   return Effect.sync(() => {

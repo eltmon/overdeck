@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
-import { readdirSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 
 const mocks = vi.hoisted(() => ({
   getAgentState: vi.fn(),
@@ -162,6 +163,9 @@ vi.mock('../../../../src/lib/agents/provider-env.js', () => ({
 
 import { messageAgent } from '../../../../src/lib/agents/messaging.js';
 
+/** The mail folder is under the temporary home of the test file, not under the mocked `getAgentDir`. */
+const mailDir = (agentId: string) => join(process.env.OVERDECK_HOME!, 'agents', agentId, 'mail');
+
 describe('messageAgent', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -193,12 +197,7 @@ describe('messageAgent', () => {
   });
 
   afterEach(() => {
-    rmSync('/tmp/agent-pan-2262', { recursive: true, force: true });
-    rmSync('/tmp/agent-pan-2701', { recursive: true, force: true });
-    rmSync('/tmp/conv-20260716-1234', { recursive: true, force: true });
-    rmSync('/tmp/conv-20260917-1267', { recursive: true, force: true });
-    rmSync('/tmp/conv-20260917-1300', { recursive: true, force: true });
-    rmSync('/tmp/conv-20260917-1400', { recursive: true, force: true });
+    rmSync(join(process.env.OVERDECK_HOME!, 'agents'), { recursive: true, force: true });
   });
 
   it('delivers to a troubled agent when its tmux session is live', async () => {
@@ -336,9 +335,51 @@ describe('messageAgent', () => {
     await expect(messageAgent('agent-pan-2262', 'review feedback')).resolves.toEqual({
       delivered: false,
       queuedToMail: true,
+      savedForResume: true,
       reason: 'agent is paused',
     });
     expect(mocks.resumeAgent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['paused', { status: 'stopped', paused: true }, 'idle'],
+    ['suspended and gated', { status: 'running', troubled: true }, 'suspended'],
+    ['stopped and gated', { status: 'stopped', troubled: true }, 'idle'],
+  ])('PAN-8371: saves the message of a %s agent with its source and date', async (_name, state, runtime) => {
+    mocks.getAgentRuntimeStateSync.mockReturnValue({ state: runtime, lastActivity: new Date().toISOString() });
+    mocks.getAgentState.mockReturnValue({ id: 'agent-pan-2262', issueId: 'PAN-2262', workspace: '/repo', ...state });
+
+    const outcome = await messageAgent('agent-pan-2262', 'review feedback', 'pan-tell');
+
+    expect(outcome).toMatchObject({ delivered: false, queuedToMail: true, savedForResume: true });
+    const files = readdirSync(mailDir('agent-pan-2262'));
+    expect(files).toEqual([expect.stringMatching(/^[^.]+\.md$/)]);
+    expect(readFileSync(join(mailDir('agent-pan-2262'), files[0]!), 'utf8'))
+      .toMatch(/^# Message\n\nsource: pan-tell\ndate: \d{4}-\d\d-\d\dT[\d:.]+Z\n\nreview feedback\n$/);
+  });
+
+  it.each([
+    ['only a receipt when the resume delivered it', { success: true, messageDelivered: true }, /^[^.]+\.delivered\.md$/, undefined],
+    ['a saved message when the resume failed', { success: false, error: 'no session' }, /^[^.]+\.md$/, true],
+    ['a saved message when the resumed agent did not get it', { success: true, messageDelivered: false }, /^[^.]+\.md$/, true],
+  ])('PAN-8371: a stopped agent has %s', async (_name, resume, fileName, savedForResume) => {
+    mocks.getAgentState.mockReturnValue({ id: 'agent-pan-2262', issueId: 'PAN-2262', status: 'stopped', workspace: '/repo' });
+    mocks.resumeAgent.mockResolvedValue(resume);
+
+    const outcome = await messageAgent('agent-pan-2262', 'review feedback', 'pan-tell');
+
+    expect(outcome.savedForResume).toBe(savedForResume);
+    expect(readdirSync(mailDir('agent-pan-2262'))).toEqual([expect.stringMatching(fileName)]);
+  });
+
+  it('PAN-8371: promises no resume for a message that is saved for a conversation', async () => {
+    mocks.getAgentState.mockReturnValue(undefined);
+    mocks.ensureMainInputTarget.mockResolvedValue({ ok: false, reason: 'no focus', inputTarget: { subagent: 'Counter run' } });
+
+    const outcome = await messageAgent('conv-20260716-1234', 'operator message', 'pan-tell');
+
+    expect(outcome).toMatchObject({ delivered: false, queuedToMail: true });
+    expect(outcome).not.toHaveProperty('savedForResume');
   });
 
   it('reports a failed stopped-agent resume without rotating the session', async () => {
@@ -353,6 +394,7 @@ describe('messageAgent', () => {
     await expect(messageAgent('agent-pan-2262', 'review feedback')).resolves.toEqual({
       delivered: false,
       queuedToMail: true,
+      savedForResume: true,
       reason: expect.stringContaining('resume failed (session not found)'),
     });
     expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
@@ -379,7 +421,7 @@ describe('messageAgent', () => {
       'messageAgent:pan-tell',
       undefined,
     );
-    const pending = readdirSync('/tmp/agent-pan-2701/mail').filter((file) => file.endsWith('.pending.md'));
+    const pending = readdirSync(mailDir('agent-pan-2701')).filter((file) => file.endsWith('.pending.md'));
     expect(pending).toEqual([]);
   });
 
@@ -397,7 +439,7 @@ describe('messageAgent', () => {
     await messageAgent('agent-pan-2701', 'operator message', 'pan-tell');
 
     expect(mocks.deliverAgentMessage).toHaveBeenCalledOnce();
-    const files = readdirSync('/tmp/agent-pan-2701/mail');
+    const files = readdirSync(mailDir('agent-pan-2701'));
     expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/\.md$/);
     expect(files[0]).not.toContain('.pending.md');
@@ -425,7 +467,7 @@ describe('messageAgent', () => {
     expect(first.reason).toBeUndefined();
     expect(second.reason).toBeUndefined();
     expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(2);
-    const pending = readdirSync('/tmp/agent-pan-2701/mail').filter((file) => file.endsWith('.pending.md'));
+    const pending = readdirSync(mailDir('agent-pan-2701')).filter((file) => file.endsWith('.pending.md'));
     expect(pending).toEqual([]);
   });
 
@@ -762,6 +804,7 @@ describe('messageAgent', () => {
       expect(outcome).toEqual({
         delivered: false,
         queuedToMail: true,
+        savedForResume: true,
         confirmed: false,
         landedInSubagent: { agentId: 'agent-1', description: 'Investigate flaky test' },
         reason: 'Claude Code routed the message into running subagent "Investigate flaky test" (agent-1), not the main conversation. Stop or finish that subagent, then resend.',
@@ -793,13 +836,14 @@ describe('messageAgent', () => {
       expect(outcome).toEqual({
         delivered: false,
         queuedToMail: true,
+        savedForResume: true,
         confirmed: false,
         reason,
         inputTargetRefusal: { reason, inputTarget: { subagent: 'Counter run' } },
       });
       expect(mocks.ensureMainInputTarget).toHaveBeenCalledWith('agent-pan-2262');
       expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
-      const files = readdirSync('/tmp/agent-pan-2262/mail');
+      const files = readdirSync(mailDir('agent-pan-2262'));
       expect(files).toHaveLength(1);
       expect(files[0]).toMatch(/\.md$/);
       expect(files[0]).not.toMatch(/\.(pending|delivered)\.md$/);
@@ -870,11 +914,12 @@ describe('messageAgent', () => {
       await expect(messageAgent('agent-pan-2262', 'review feedback', 'pan-tell')).resolves.toEqual({
         delivered: false,
         queuedToMail: true,
+        savedForResume: true,
         reason: 'Could not move agent-pan-2262 to the current Claude account: Resume failed',
       });
 
       expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
-      expect(readdirSync('/tmp/agent-pan-2262/mail').length).toBe(1);
+      expect(readdirSync(mailDir('agent-pan-2262')).length).toBe(1);
     });
 
     it('never checks a paused agent (it is queued, not restarted)', async () => {

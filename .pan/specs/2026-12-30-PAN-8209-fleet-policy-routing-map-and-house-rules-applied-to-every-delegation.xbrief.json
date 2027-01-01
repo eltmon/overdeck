@@ -1,0 +1,332 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:45:33.000Z",
+    "updated": "2026-12-31T23:38:59.911Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8209: Fleet policy: routing map and house rules applied to every delegation"
+  },
+  "plan": {
+    "id": "pan-8209",
+    "title": "Fleet policy: routing map and house rules applied to every delegation",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:45:33.000Z",
+    "updated": "2026-12-31T23:38:59.911Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8209",
+        "label": "PAN-8209",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8208",
+        "label": "Prerequisite PAN-8208",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-fleets"
+    ],
+    "narratives": {
+      "Problem": "Give every coordinator the same validated ownership policy and house rules on every handoff. Apply changes without restarting a running coordinator.",
+      "Proposal": "Prerequisites: PAN-8208 (match). Follow .pan/drafts/pan-8209.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "Do not publish a release or broaden credentials. Respect the original issue scope."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "compile",
+          "expected": "An unknown tag or agent fails validation with its name and location. An uncovered agent produces a warning.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Fleet policy: routing map and house rules applied to every delegation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "compile",
+            "criterion": "compile.ac1"
+          }
+        },
+        {
+          "id": "apply",
+          "expected": "Changing the preferred target changes the next job without a restart. The in-flight job preserves its original revision and rule.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Fleet policy: routing map and house rules applied to every delegation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "apply",
+            "criterion": "apply.ac1"
+          }
+        },
+        {
+          "id": "ownership",
+          "expected": "Changing tags updates the generated table and the active UI from the same snapshot. A second sync produces an identical result.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Fleet policy: routing map and house rules applied to every delegation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ownership",
+            "criterion": "ownership.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The policy loader, runtime enforcement and generated ownership table must use the same decision function. Shipping a table that contradicts enforcement would mislead operators. Tests and docs cover this single contract.",
+      "canonicalFilename": "2026-12-30-PAN-8209-fleet-policy-routing-map-and-house-rules-applied-to-every-delegation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "compile",
+        "title": "Validate a project or operator fleet policy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:33.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8209",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/context-layers/assemble.ts",
+            "src/cli/commands/sync.ts",
+            "src/dashboard/server/services/agent-directory.ts",
+            "src/lib/fleet/policy-compile.ts",
+            "src/lib/fleet/__tests__/policy-compile.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/policy-compile.test.ts"
+          ],
+          "expected_outputs": [
+            "An unknown tag or agent fails validation with its name and location. An uncovered agent produces a warning.",
+            "The compile test shows that an invalid revision cannot silently route under stale preferences. A valid project revision retains mandatory operator constraints."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Store versioned fleet.yaml beside the operator or project context. Validate routes keyed by task type, required tags, preferred qualified agent IDs and tag tie breakers against the current directory. Resolve operator defaults then project preferences, union mandatory restrictions and reject weakening. Report unknown identifiers, duplicate priorities, ambiguous rules and contradictions with file locations. Warn on uncovered agents. Use atomic replacement and keep the last valid version visible. Block affected jobs under invalid policy. Follow FR-1. In `src/lib/fleet/policy-compile.ts` add `compilePolicy`. Integrate with `src/lib/context-layers/assemble.ts`, `src/cli/commands/sync.ts`, `src/dashboard/server/services/agent-directory.ts`. Cover both outcomes in `src/lib/fleet/__tests__/policy-compile.test.ts`. See WI-1 of .pan/drafts/pan-8209.md."
+        },
+        "items": [
+          {
+            "id": "compile.ac1",
+            "title": "An unknown tag or agent fails validation with its name and location. An uncovered agent produces a warning.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compile.ac2",
+            "title": "The compile test shows that an invalid revision cannot silently route under stale preferences. A valid project revision retains mandatory operator constraints.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "apply",
+        "title": "Apply the current policy to each handoff",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:33.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8209",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/worker/start.ts",
+            "src/dashboard/server/routes/self-workers.ts",
+            "src/lib/mcp/tools-delegate.ts",
+            "src/lib/cloister/review-route-records.ts",
+            "src/lib/fleet/policy-apply.ts",
+            "src/lib/fleet/__tests__/policy-apply.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/policy-apply.test.ts"
+          ],
+          "expected_outputs": [
+            "Changing the preferred target changes the next job without a restart. The in-flight job preserves its original revision and rule.",
+            "The apply test shows that local and remote fixture briefs contain mandatory instructions once. A peer cannot replace the effective policy or authorize a sensitive action."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "At dispatch resolve one snapshot for matching, the brief and receipt. Load on change without restarting and invalidate after tag edits. Attach house rules to local and A2A jobs including nested and scheduled jobs. Default to read-only, distrust peer output, require evidence, reserve approval to the operator and escalate external or destructive effects. Keep enforcement in PAN-8187. Project only authorized rules to remote recipients. Follow FR-2. In `src/lib/fleet/policy-apply.ts` add `applyPolicy`. Integrate with `src/lib/agents/worker/start.ts`, `src/dashboard/server/routes/self-workers.ts`, `src/lib/mcp/tools-delegate.ts`, `src/lib/cloister/review-route-records.ts`. Cover both outcomes in `src/lib/fleet/__tests__/policy-apply.test.ts`. See WI-2 of .pan/drafts/pan-8209.md."
+        },
+        "items": [
+          {
+            "id": "apply.ac1",
+            "title": "Changing the preferred target changes the next job without a restart. The in-flight job preserves its original revision and rule.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "apply.ac2",
+            "title": "The apply test shows that local and remote fixture briefs contain mandatory instructions once. A peer cannot replace the effective policy or authorize a sensitive action.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ownership",
+        "title": "Generate the ownership table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:33.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8209",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx",
+            "src/lib/skill-packs/sources.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/policy-ownership.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/policy-ownership.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Agents/directory/__tests__/policy-ownership.test.tsx"
+          ],
+          "expected_outputs": [
+            "Changing tags updates the generated table and the active UI from the same snapshot. A second sync produces an identical result.",
+            "The ownership test shows that a caller without visibility sees a restricted entry without private endpoint details. No credentials enter generated instructions."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Render a deterministic task, required tags, preferred specialist and fallback table from the compiled policy and directory. Include vendor owner rules and coverage warnings. Materialize the same human-readable view during pan sync for every supported harness. Use the live dispatcher as the authority even for older sessions. Follow FR-3. In `src/dashboard/frontend/src/components/Agents/directory/policy-ownership.tsx` add `OwnershipPolicy`. Integrate with `src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx`, `src/lib/skill-packs/sources.ts`. Cover both outcomes in `src/dashboard/frontend/src/components/Agents/directory/__tests__/policy-ownership.test.tsx`. See WI-3 of .pan/drafts/pan-8209.md."
+        },
+        "items": [
+          {
+            "id": "ownership.ac1",
+            "title": "Changing tags updates the generated table and the active UI from the same snapshot. A second sync produces an identical result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership.ac2",
+            "title": "The ownership test shows that a caller without visibility sees a restricted entry without private endpoint details. No credentials enter generated instructions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:33.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8209",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/fleet-policy.mdx",
+            "configuration/context-layers.mdx",
+            "docs/CONTEXT-LAYERS.md",
+            "docs/agent-fleets/policy.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/fleet-policy.mdx shows how to validate a project or operator fleet policy with prerequisites, a refusal and a recovery path.",
+            "docs/agent-fleets/policy.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to validate a project or operator fleet policy in configuration/fleet-policy.mdx and configuration/context-layers.mdx and docs/CONTEXT-LAYERS.md. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/agent-fleets/policy.md record state ownership, authorization checks and the test evidence for compile, apply, ownership. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/fleet-policy.mdx shows how to validate a project or operator fleet policy with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/agent-fleets/policy.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "compile",
+        "to": "apply",
+        "type": "blocks"
+      },
+      {
+        "from": "apply",
+        "to": "ownership",
+        "type": "blocks"
+      },
+      {
+        "from": "ownership",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

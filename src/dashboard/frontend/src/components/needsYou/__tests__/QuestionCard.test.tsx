@@ -177,7 +177,11 @@ describe('QuestionCard', () => {
     show(<QuestionCard item={item([subject({ agentId: 'conv-b', source: 'conversation', kinds: ['agentTurnEnded'] })], { ask: 'Answer the agent' })} />);
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Go on' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    // PAN-8037: answered from the send on, until it fails.
+    const block = screen.getByTestId('question-card-subject');
+    expect(block).toHaveAttribute('data-answered');
     expect(await screen.findByRole('alert')).toHaveTextContent('A menu is open');
+    expect(block).not.toHaveAttribute('data-answered');
     expect(screen.getByLabelText('Your answer')).toHaveValue('Go on');
     expect(posts(fetchMock)).toEqual([{ url: '/api/conversations/conv-b/message', body: { message: 'Go on' } }]);
 
@@ -185,6 +189,7 @@ describe('QuestionCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Sent.');
     expect(screen.getByLabelText('Your answer')).toHaveValue('');
+    expect(block).toHaveAttribute('data-answered');
   });
 
   it('answers a request of the Flywheel', () => {

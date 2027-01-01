@@ -14,7 +14,7 @@ import { COLLECTOR_STEP, SETUP_FAILED_STEP } from '../../src/lib/cloister/ci-set
 
 const root = join(import.meta.dirname, '..', '..');
 interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
-interface Job { needs?: string | string[]; if?: string; outputs?: Record<string, string>; strategy?: { matrix?: { group?: string[] } }; steps: Step[] }
+interface Job { name?: string; needs?: string | string[]; if?: string; outputs?: Record<string, string>; permissions?: Record<string, string>; strategy?: { matrix?: { group?: string[]; shard?: number[] } }; steps: Step[] }
 const jobs = (parse(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')) as { jobs: Record<string, Job> }).jobs;
 const needs = (job: Job): string[] => [job.needs ?? []].flat();
 const filters = parse(String(jobs.integrations!.steps.find((step) => step.id === 'f')!.with!.filters)) as Record<string, string[]>;
@@ -51,6 +51,26 @@ describe('the check `test` is a positive proof', () => {
     expect(jobs.test!.if).toBe('always()');
   });
 
+  it('then says which job was cut off, without a checkout', () => {
+    expect(jobs.test!.permissions).toEqual({ contents: 'read', actions: 'read', checks: 'read' });
+    expect(jobs.test!.steps.filter((one) => one.uses)).toEqual([]);
+    expect(jobs.test!.steps.map((one) => one.name)).toEqual(['The jobs it needs passed', 'Say which job was cut off by its time limit']);
+    const report = jobs.test!.steps[1]!;
+    expect(report.if).toBe('failure()');
+    expect(report.env).toEqual({ RESULTS: '${{ toJSON(needs) }}', GH_TOKEN: '${{ github.token }}' });
+    expect(report.run).toContain('contents/scripts/ci/cut-off-jobs.mjs?ref=$GITHUB_SHA');
+    expect(tracked).toContain('scripts/ci/cut-off-jobs.mjs');
+  });
+
+  it('stays red, and only warns, when GitHub refuses the script', () => {
+    const work = mkdtempSync(join(tmpdir(), 'pan-8304-'));
+    try {
+      writeFileSync(join(work, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      const { status, stdout } = spawnSync('bash', ['-e', '-c', jobs.test!.steps[1]!.run!], { env: { ...process.env, PATH: `${work}:${process.env.PATH}`, RUNNER_TEMP: work }, encoding: 'utf8' });
+      expect({ status, stdout }).toEqual({ status: 0, stdout: '::warning::Could not read which job was cut off.\n' });
+    } finally { rmSync(work, { recursive: true, force: true }); }
+  });
+
   it('is green when every job passed', () => { expect(verdict({})).toBe(0); });
 
   it.each(needs(jobs.test!).flatMap((name) => ['failure', 'cancelled', 'skipped'].map((result) => [name, result])))('is red when %s is %s', (name, result) => {
@@ -75,6 +95,17 @@ describe('the check `test` is a positive proof', () => {
 
   it('is red without any result', () => {
     expect(spawnSync('bash', ['-e', '-c', step.run!], { env: { ...process.env, RESULTS: '{}', EVENT: 'push' } }).status).not.toBe(0);
+  });
+});
+
+describe('the browser parts', () => {
+  it('take their number from the matrix', () => {
+    const { name, strategy, steps } = jobs['test-e2e-shard']!;
+    const parts = strategy!.matrix!.shard!;
+    expect(parts).toEqual(parts.map((_, index) => index + 1));
+    const count = '${{ matrix.shard }}/${{ strategy.job-total }}';
+    expect(name).toBe(`test-e2e-shard (${count})`);
+    expect(steps.find((step) => step.run?.includes('test:playwright'))!.run).toBe(`cd src/dashboard/frontend && npm run test:playwright -- --shard ${count}`);
   });
 });
 
@@ -179,7 +210,7 @@ describe('jobs that a pull request can skip', () => {
 });
 
 describe('a job whose setup failed at the network says so (PAN-7556)', () => {
-  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'windows-conversation.yml', 'windows-smoke.yml'];
+  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'gh-shim-macos.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'windows-conversation.yml', 'windows-smoke.yml', 'windows-terminal.yml'];
   const SETUP_ACTION = /^(actions\/(checkout|setup-[a-z]+|cache|download-artifact)@|oven-sh\/setup-bun@|dorny\/paths-filter@|\.\/\.github\/actions\/)/;
   const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm)|pip install [^\n]*)$/;
   const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release', 'Install Claude Code'];
@@ -244,7 +275,60 @@ describe('a job whose setup failed at the network says so (PAN-7556)', () => {
   it('is not hidden by a later step that runs in spite of a failed setup', () => {
     const later = Object.entries(jobs).flatMap(([name, { steps }]) => steps.slice(steps.findIndex((step) => step.name === SETUP_FAILED_STEP) + 1)
       .filter((step) => step.run && step.name !== COLLECTOR_STEP && /cancelled\(\)|always\(\)|failure\(\)/.test(step.if ?? '')).map((step) => [name, step.if]));
-    expect(later).toEqual([['test-browser', "${{ !cancelled() && steps.browser.outcome != 'skipped' }}"]]);
+    expect(later).toEqual([['test-browser', "${{ !cancelled() && steps.browser.outcome != 'skipped' }}"], ['test', 'failure()']]);
+  });
+});
+
+describe('the Windows workflows start only for what they cover (PAN-8242)', () => {
+  const TRIAL = 'windows-conversation.yml';
+  const TERMINAL = 'windows-terminal.yml';
+  const WINDOWS = [TRIAL, 'windows-smoke.yml', TERMINAL];
+  interface Triggers { push?: { branches?: string[]; tags?: string[]; paths?: string[] }; pull_request?: { paths?: string[] } }
+  const read = (file: string) => parse(readFileSync(join(root, '.github/workflows', file), 'utf8')) as { on: Triggers; concurrency: { group: string; 'cancel-in-progress': string } };
+  const starts = (path: string) => WINDOWS.filter((file) => read(file).on.pull_request!.paths!.some((glob) => matchesGlob(path, glob)));
+
+  // A push filter compares the commits of the push, so a merge of `main` would
+  // count there; and GitHub ignores path filters for a tag.
+  it.each(WINDOWS)('no push of a feature branch or a tag starts %s', (file) => {
+    const { push } = read(file).on;
+    if (!push) return;
+    expect(push.branches).toEqual(['main']);
+    expect(push.tags).toBeUndefined();
+  });
+
+  it('the trial has the same paths on a pull request and on main', () => {
+    const { push, pull_request } = read(TRIAL).on;
+    expect(push!.paths).toEqual(pull_request!.paths);
+  });
+
+  it.each(WINDOWS)('every path of %s names a file of the repository', (file) => {
+    const { push, pull_request } = read(file).on;
+    const globs = [...new Set([...(push?.paths ?? []), ...(pull_request?.paths ?? [])])];
+    expect(globs.length).toBeGreaterThan(0);
+    // The fixed start of a glob first: `matchesGlob` on every file of the repository is slow.
+    const named = (glob: string) => tracked.some((path) => path.startsWith(glob.split('*')[0]!) && matchesGlob(path, glob));
+    expect(globs.filter((glob) => !named(glob))).toEqual([]);
+  });
+
+  it.each([
+    ['src/lib/overdeck/cost.ts', []],
+    ['src/lib/overdeck/conversation-row-timing.ts', []],
+    ['src/lib/launcher-pi-command.ts', []],
+    ['src/lib/launcher-git-guard-private-tickets.ts', []],
+    ['src/lib/terminal-backends/herdr.ts', [TERMINAL]],
+    ['apps/desktop/src/main.ts', [TRIAL]],
+    ['src/lib/managed-tools/pins.ts', [TRIAL]],
+    ['src/dashboard/server/static-root.ts', ['windows-smoke.yml']],
+    ['src/cli/commands/serve.ts', ['windows-smoke.yml']],
+  ])('a change of %s starts %j', (path, files) => {
+    expect(tracked).toContain(path);
+    expect(starts(path)).toEqual(files);
+  });
+
+  it.each(WINDOWS)('a newer push cancels only the run of a pull request: %s', (file) => {
+    const { group, 'cancel-in-progress': cancel } = read(file).concurrency;
+    expect(group).toContain('${{ github.event_name }}-${{ github.ref }}');
+    expect(cancel).toBe("${{ github.event_name == 'pull_request' }}");
   });
 });
 

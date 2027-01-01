@@ -13,14 +13,12 @@
  * operator cancels them; `unknown` is never re-pasted automatically.
  */
 
+import { harnessSupportsScheduledMessages } from '@overdeck/contracts';
+
 import { getOverdeckDatabase } from './infra.js';
-import { getConversationByName } from './conversations.js';
+import { getConversationByName, type LegacyConversation } from './conversations.js';
 import { isVaultBrowseConversation } from './conversation-vault-rows.js';
-import {
-  conversationSupportsScheduledMessages,
-  readConversationUsageLimit,
-  type ConversationLimitState,
-} from './conversation-usage-limit.js';
+import type { ConversationLimitState } from './conversation-provider-error.js';
 
 export const MAX_SCHEDULED_PER_CONVERSATION = 20;
 export const MAX_SCHEDULED_ATTEMPTS = 24;
@@ -30,7 +28,8 @@ export const MAX_SCHEDULED_TEXT_LENGTH = 50_000;
 const DELIVERED_RETENTION_MS = 7 * 24 * 60 * 60_000;
 
 export type ScheduledMessageStatus = 'pending' | 'sending' | 'sent' | 'delivered' | 'failed' | 'unknown';
-export type ScheduledResetSource = 'quota-limits' | 'rollout-rate-limits' | 'message-text' | 'fallback' | null;
+/** 'start' (PAN-8169): kept until its conversation can start. Only `kept-start.ts` moves such a row. */
+export type ScheduledResetSource = 'quota-limits' | 'rollout-rate-limits' | 'message-text' | 'fallback' | 'start' | null;
 
 export interface ScheduledMessage {
   id: number;
@@ -139,17 +138,25 @@ export type ScheduleResult =
     }
   | { status: 'queue-full' };
 
+function countUndelivered(name: string): number {
+  return getOverdeckDatabase().prepare(`
+    SELECT COUNT(*) AS count FROM conversation_scheduled_messages
+    WHERE conversation_id = (SELECT id FROM conversations WHERE name = ?) AND status != 'delivered'
+  `).get<{ count: number }>(name)?.count ?? 0;
+}
+
 export async function scheduleConversationMessage(
   name: string,
   text: unknown,
-  deps: { now?: () => number; readUsageLimit?: typeof readConversationUsageLimit } = {},
+  // The reader is passed in: importing it here closes a cycle through conversation-reads.
+  deps: { now?: () => number; readUsageLimit: (conv: LegacyConversation) => Promise<ConversationLimitState | null> },
 ): Promise<ScheduleResult> {
   const conv = getConversationByName(name);
   if (!conv) return { status: 'not-found' };
   if (isVaultBrowseConversation(conv)) {
     return { status: 'invalid', code: 'vault-browse-copy', error: 'a read-only vault copy cannot receive messages' };
   }
-  if (!conversationSupportsScheduledMessages(conv)) {
+  if (!harnessSupportsScheduledMessages(conv.harness)) {
     return {
       status: 'invalid',
       code: 'limit-detection-unsupported',
@@ -160,21 +167,16 @@ export async function scheduleConversationMessage(
   if (!checked.ok) return { status: 'invalid', code: checked.code, error: checked.error };
 
   const db = getOverdeckDatabase();
-  const countUndelivered = (): number =>
-    db.prepare(`
-      SELECT COUNT(*) AS count FROM conversation_scheduled_messages
-      WHERE conversation_id = (SELECT id FROM conversations WHERE name = ?) AND status != 'delivered'
-    `).get<{ count: number }>(name)?.count ?? 0;
-  if (countUndelivered() >= MAX_SCHEDULED_PER_CONVERSATION) return { status: 'queue-full' };
+  if (countUndelivered(name) >= MAX_SCHEDULED_PER_CONVERSATION) return { status: 'queue-full' };
 
-  const limit = await (deps.readUsageLimit ?? readConversationUsageLimit)(conv);
+  const limit = await deps.readUsageLimit(conv);
   const now = (deps.now ?? Date.now)();
   const next = computeNotBefore(limit, now);
   const id = db.transaction((): number | null => {
     const conversation = db.prepare('SELECT id FROM conversations WHERE name = ?').get<{ id: string }>(name);
     if (!conversation) return null;
     // Re-check under the transaction: the limit read above awaited.
-    if (countUndelivered() >= MAX_SCHEDULED_PER_CONVERSATION) return -1;
+    if (countUndelivered(name) >= MAX_SCHEDULED_PER_CONVERSATION) return -1;
     const result = db.prepare(`
       INSERT INTO conversation_scheduled_messages
         (conversation_id, text, status, not_before, reset_source, limit_window, attempts, created_at, updated_at)
@@ -215,14 +217,14 @@ export function scheduledMessageStamps(): Record<string, string> {
   return Object.fromEntries(rows.map(({ name, count, updated }) => [name, `${count}-${updated}`]));
 }
 
-/** Names of unarchived conversations with a row in flight (`sending`/`sent`) or a due `pending` row. */
+/** Names of unarchived conversations with a row in flight (`sending`/`sent`) or a due `pending` row. One that waits to start has no due work (PAN-8169). */
 export function listConversationsWithDueWork(now: number): string[] {
   return getOverdeckDatabase()
     .prepare(`
       SELECT DISTINCT c.name AS name
       FROM conversation_scheduled_messages m
       JOIN conversations c ON c.id = m.conversation_id
-      WHERE c.archived_at IS NULL
+      WHERE c.archived_at IS NULL AND c.awaiting_start IS NULL
         AND (m.status IN ('sending', 'sent') OR (m.status = 'pending' AND m.not_before <= ?))
       ORDER BY c.name
     `)
@@ -304,13 +306,13 @@ export function failScheduledMessage(id: number, now: number, status: 'failed' |
     .run(status, lastError, now, id);
 }
 
-/** D6: rows a crash left in `sending` become `unknown` (never re-pasted). Returns the count. */
+/** D6: rows a crash left in `sending` become `unknown` (never re-pasted). `start` rows are settled by their own driver (PAN-8169). Returns the count. */
 export function recoverInterruptedScheduledMessages(now: number): number {
   const result = getOverdeckDatabase()
     .prepare(`
       UPDATE conversation_scheduled_messages
       SET status = 'unknown', last_error = 'interrupted while sending', updated_at = ?
-      WHERE status = 'sending'
+      WHERE status = 'sending' AND reset_source IS NOT 'start'
     `)
     .run(now);
   return Number(result.changes);
@@ -360,4 +362,72 @@ export function pruneDeliveredScheduledMessages(now: number): number {
     .prepare(`DELETE FROM conversation_scheduled_messages WHERE status = 'delivered' AND delivered_at < ?`)
     .run(now - DELIVERED_RETENTION_MS);
   return Number(result.changes);
+}
+
+// ── Messages kept until their conversation starts (PAN-8169) ─────────────────
+// The SQL of `kept-start.ts`, which calls these inside its own transactions and
+// decides which conversation and which attempt may write.
+
+const START_ROWS = `conversation_id = (SELECT id FROM conversations WHERE name = ?) AND reset_source = 'start'`;
+
+export type InsertStartMessageResult =
+  | { status: 'kept'; message: ScheduledMessage }
+  | { status: 'invalid'; code: 'empty' | 'too-long' | 'command-not-schedulable'; error: string }
+  | { status: 'queue-full' };
+
+/** Adds the first message of a new conversation as it is: the create door already checked it. */
+export function insertFirstStartMessage(name: string, text: string, now: number, clientMessageId: string | null = null): ScheduledMessage {
+  const result = getOverdeckDatabase().prepare(`
+    INSERT INTO conversation_scheduled_messages
+      (conversation_id, text, status, not_before, reset_source, limit_window, attempts, created_at, updated_at, client_message_id)
+    VALUES ((SELECT id FROM conversations WHERE name = ?), ?, 'pending', ?, 'start', NULL, 0, ?, ?, ?)
+  `).run(name, text, now, now, now, clientMessageId);
+  return getScheduledMessage(Number(result.lastInsertRowid))!;
+}
+
+export function insertStartMessage(name: string, text: unknown, now: number, clientMessageId: string | null = null): InsertStartMessageResult {
+  const checked = checkScheduledText(text);
+  if (!checked.ok) return { status: 'invalid', code: checked.code, error: checked.error };
+  if (countUndelivered(name) >= MAX_SCHEDULED_PER_CONVERSATION) return { status: 'queue-full' };
+  return { status: 'kept', message: insertFirstStartMessage(name, checked.text, now, clientMessageId) };
+}
+
+/** The message a page already sent under this id, whatever became of it since (PAN-8248). */
+export function findByClientMessageId(name: string, clientMessageId: string): ScheduledMessage | null {
+  const row = getOverdeckDatabase()
+    .prepare(`${SELECT_ROW} WHERE c.name = ? AND m.client_message_id = ? ORDER BY m.id LIMIT 1`)
+    .get<ScheduledRow>(name, clientMessageId);
+  return row ? rowToMessage(row) : null;
+}
+
+/** The text of the first kept message as it is now, also when it is delivered. Null: there is none (PAN-8248). */
+export function firstStartText(name: string): string | null {
+  return getOverdeckDatabase()
+    .prepare(`SELECT text FROM conversation_scheduled_messages WHERE ${START_ROWS} ORDER BY id LIMIT 1`)
+    .get<{ text: string }>(name)?.text ?? null;
+}
+
+/** The `start` rows not delivered yet, in queue order. */
+export function listStartMessages(name: string): ScheduledMessage[] {
+  return listScheduledMessages(name).filter((message) => message.resetSource === 'start');
+}
+
+export function releaseStartMessages(name: string, now: number): void {
+  getOverdeckDatabase()
+    .prepare(`UPDATE conversation_scheduled_messages SET status = 'pending', updated_at = ? WHERE ${START_ROWS} AND status = 'sending'`)
+    .run(now, name);
+}
+
+/** The claimed rows are delivered; the others become ordinary queued messages that are due now. Returns how many. */
+export function finishStartMessages(name: string, now: number): number {
+  const db = getOverdeckDatabase();
+  db.prepare(`
+    UPDATE conversation_scheduled_messages SET status = 'delivered', sent_at = ?, delivered_at = ?, updated_at = ?
+    WHERE ${START_ROWS} AND status = 'sending'
+  `).run(now, now, now, name);
+  const rest = db.prepare(`
+    UPDATE conversation_scheduled_messages SET reset_source = NULL, not_before = ?, updated_at = ?
+    WHERE ${START_ROWS} AND status = 'pending'
+  `).run(now, now, name);
+  return Number(rest.changes);
 }

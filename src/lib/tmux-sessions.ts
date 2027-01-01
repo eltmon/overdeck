@@ -32,6 +32,8 @@ export interface TmuxSessions {
   /** False when tmux is not installed, has no server, or failed: `names` is then empty and says nothing about any session. */
   available: boolean;
   names: ReadonlySet<string>;
+  /** Set when tmux is there but this read got no answer (PAN-8358); that result is never stored. */
+  failed?: true;
 }
 
 const UNAVAILABLE: TmuxSessions = { available: false, names: new Set<string>() };
@@ -61,7 +63,7 @@ async function readSnapshot(): Promise<TmuxSessions> {
       return UNAVAILABLE;
     }
     noteHostToolSpawnFailed('tmux', error);
-    return UNAVAILABLE;
+    return { ...UNAVAILABLE, failed: true };
   }
 }
 

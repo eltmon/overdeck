@@ -296,7 +296,8 @@ export class JiraInstallHost extends InstallHostBase {
     if (environmentId !== null && row.environment_id !== environmentId) return json({ ok: true, removed: false });
     this.wipe();
     logFrame('jira-uninstall', row.environment_id, 'removed');
-    return json({ ok: true, removed: true });
+    // The account object keeps an entry that is newer than the grant removed here (PAN-7695 D-4).
+    return json({ ok: true, removed: true, installedAt: row.installed_at });
   }
 
   private meta(): JiraMeta {

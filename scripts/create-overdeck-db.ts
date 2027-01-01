@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { openDatabase, type SqliteDatabase } from '../src/lib/database/driver.js';
+import { applyOverdeckInitMigration } from '../src/lib/overdeck/init-migration.js';
 import {
   getOverdeckDatabasePath,
   OVERDECK_MIGRATION_PATH,
@@ -19,13 +20,6 @@ export interface CreateOverdeckDatabaseOptions {
 export interface CreateOverdeckDatabaseResult {
   dbPath: string;
   tableCount: number;
-}
-
-function migrationStatements(migrationPath: string): string[] {
-  return readFileSync(migrationPath, 'utf8')
-    .split('--> statement-breakpoint')
-    .map((statement) => statement.trim())
-    .filter(Boolean);
 }
 
 function userTableNames(db: SqliteDatabase): string[] {
@@ -56,9 +50,7 @@ function applyMigration(db: SqliteDatabase, migrationPath: string): void {
   db.exec('PRAGMA auto_vacuum = INCREMENTAL');
   db.exec('PRAGMA foreign_keys = ON');
 
-  for (const statement of migrationStatements(migrationPath)) {
-    db.exec(statement);
-  }
+  applyOverdeckInitMigration(db, migrationPath);
 }
 
 export function createOverdeckDatabase(options: CreateOverdeckDatabaseOptions = {}): CreateOverdeckDatabaseResult {

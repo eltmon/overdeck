@@ -1,5 +1,6 @@
 import { openIssueFromClick } from '../lib/openIssue';
 import type { Agent } from '../types';
+import { IssueAnchor } from './issue-link/IssueAnchor';
 
 const RUNNING_AGENT_STATUSES = new Set(['running', 'active', 'starting', 'thinking', 'working']);
 const SYSTEM_AGENT_ROLES = new Set(['flywheel', 'sequencer', 'knowledge']);
@@ -52,17 +53,15 @@ export function AgentPillPopoverRow({
   onNavigate,
 }: AgentPillPopoverRowProps) {
   const issueId = agent.issueId ?? agent.id;
-
-  return (
-    <button
-      type="button"
-      className="block w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent"
-      onClick={() => {
-        if (agent.issueId && !SYSTEM_AGENT_ROLES.has(agent.role ?? '')) navigateToIssue(agent.issueId);
-        else navigateToPath('/agents');
-        onNavigate?.();
-      }}
-    >
+  const opened = SYSTEM_AGENT_ROLES.has(agent.role ?? '') ? undefined : agent.issueId;
+  const className = 'block w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent';
+  const open = () => {
+    if (opened) navigateToIssue(opened);
+    else navigateToPath('/agents');
+    onNavigate?.();
+  };
+  const content = (
+    <>
       <span className="flex min-w-0 items-baseline gap-2 text-xs">
         <span className="shrink-0 font-mono text-[11px] text-foreground">{issueId}</span>
         {title && (
@@ -75,6 +74,9 @@ export function AgentPillPopoverRow({
         )}
       </span>
       <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{contextLine}</span>
-    </button>
+    </>
   );
+  return opened
+    ? <IssueAnchor issueId={opened} onOpen={open} className={className}>{content}</IssueAnchor>
+    : <button type="button" className={className} onClick={open}>{content}</button>;
 }

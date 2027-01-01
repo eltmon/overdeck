@@ -207,6 +207,7 @@ Terminal toggle, and these buttons on the right:
   bookmarks list; `Ctrl Alt Shift B` (`⌃⌥⇧B`) shows or hides it.
 - **⋯** opens the conversation menu. A right-click on the header opens it too.
 - A Pi conversation that is working also shows **Stop**, which stops the current turn.
+  When no running agent got it, a message tells you so.
 
 Changes and Files open the panel for the conversation whose header you click.
 They appear only when the conversation is a tab in the Command Deck; a popped-out
@@ -613,6 +614,13 @@ account hits its usage limit ("You've hit your weekly limit · resets …").
 The conversation shows these as a card at the end of the timeline, so you can
 answer without opening the terminal. This works on Herdr and on tmux.
 
+Claude Code asks how to resume a session that is old and large: from a summary,
+or in full. When Overdeck resumes one of its own work, review, test or strike
+agents, it answers this question itself with **Resume from summary**, then sends
+the continue message. In your own conversation you decide: the card marks
+**Resume from summary** as recommended and waits for your choice. Overdeck never
+chooses the option that stops Claude Code from asking again.
+
 The usage-limit card shows the limit, when it resets, and one button per
 choice: **Stop and wait for limit to reset**, **Wait here, then continue
 automatically at …**, and **Switch to usage credits**. A click sends that
@@ -741,6 +749,22 @@ with the `add_skills` MCP tool; they arrive after its current turn. See
 [Adding skills to a running conversation](/features/skill-packs#for-one-conversation)
 for the outcomes and which packs need a restart.
 
+### Overdeck tools after an update
+
+An Overdeck update can bring new or changed Overdeck tools. Most running conversations get them within
+about a minute, without a restart. Codex and Grok Build read their tools only at the start of a session. When
+such a conversation lacks a tool that it may use, one line above the message box says so, for example
+"After an Overdeck update, this conversation needs a restart to get 3 new tools." Point at the line
+to see the names.
+
+**Restart** closes the session and starts it again with its history. It works only while the
+conversation is idle: during a turn the button is off, and nothing is queued for later. A
+conversation that waits for your answer is not restarted either, so its question is not lost. Overdeck
+never restarts a conversation for this by itself, and you can go on without the new tools. For a
+conversation on a linked machine, the line shows on that machine only.
+
+See [which harness takes new tools](/configuration/harnesses#overdeck-tools-after-an-update).
+
 ### New conversation with options
 
 **New conversation** is a split button in the left column and on Project home:
@@ -821,7 +845,7 @@ for the full list of what is skipped and what keeps running.
 
 ### Starting from Home
 
-Both Simple and Advanced Home carry a composer at the top of the page, so you
+Home has a composer at the top of the page, so you
 can start a conversation or a terminal without opening the Command Deck or
 picking a project first:
 
@@ -829,9 +853,25 @@ picking a project first:
   prompt and no project required.
 - **Ctrl+Enter** (or choosing "Run in terminal:") opens the terminal drawer in
   the relevant deck and runs the typed text as a command in a fresh shell.
-- **"Talk it through first:"** (Simple mode only) sends the same text through
+- **"Not sure yet? Talk it through first"** sends the same text through
   a discuss-then-file prompt: the agent asks clarifying questions and files an
   issue only once you say it's ready.
+
+You don't have to finish the setup first. If the agent isn't installed or
+nobody is signed in to it, Overdeck keeps your message on your computer and
+opens the conversation, which says in one line what it waits for:
+
+- **Overdeck does it:** sending a message installs Claude Code, Codex, Pi or
+  OpenCode when it is missing, together with the tools Overdeck needs. On a
+  metered connection you get an **Install** button instead.
+- **You do it:** you get one button, for example **Sign in to Claude**, or a
+  link to the setting where an API key is missing.
+
+The conversation then starts by itself and answers. Until it does, you can add
+more messages, and change or remove each one with **Edit** and **Cancel** under it. They are
+sent in order. They are still there after you restart Overdeck or your
+computer. If the agent can't be started, your messages stay and you get
+**Try again**.
 
 The composer's project chip lists every registered project, grouped by owner,
 with the same status word as the project switcher, plus a **no project**
@@ -1278,7 +1318,8 @@ MCP clients and managed agents manage schedules with the `schedule_recurring`,
 [MCP](/configuration/mcp).
 
 Choose **Schedule…** from the row's overflow menu or the tab menu to manage a
-conversation's schedules without the CLI. The dialog lists every schedule and
+conversation's schedules without the CLI. **Rules for bots** at its end leads to
+[work for a managed bot](#work-at-a-time-or-when-something-happens). The dialog lists every schedule and
 lets you create, edit, pause, resume, or delete one. Repeat offers Hourly,
 Daily, Weekdays, Weekly, and Custom cron; Custom cron takes the same 5-field
 expression `--cron` does, and editing a schedule always pre-fills Custom cron
@@ -1683,7 +1724,9 @@ Linear issue whose prefix belongs to a registered project) opens the drawer
 too, instead of leaving the page. The line with the issue at the top of the
 side panel's **Live** tab does the same. The drawer still opens old closed issues the dashboard no longer lists,
 loading them on open. If the dashboard cannot load an issue, the drawer still
-shows the Issue button that opens the link's tracker page. Ctrl/Cmd-click,
+shows the Issue button that opens the link's tracker page. When the issue is
+already open, in the drawer or as a full page, a click on its number or link
+opens its tracker page in a new tab. Ctrl/Cmd-click,
 middle-click or the browser's right-click menu still open
 the tracker, or for a number the issue's address, in a new tab. Links to issues Overdeck doesn't track stay plain
 links. This only applies to the main dashboard layout, which is the only place
@@ -1787,6 +1830,160 @@ Agent conversations and the Flywheel's own are never settled this way.
 
 Not yet shipped (tracked in [#3822](https://github.com/eltmon/overdeck/issues/3822)):
 GitLab merge request status, the Pull requests page, and search by PR number.
+
+## Chats with a managed bot
+
+A [managed bot](/configuration/bots#managed-bots) has one private Home for you and any number of side chats, one for
+each task. They are separate: each has its own history and its own session, so nothing you say in one shows up in another.
+A chat keeps its history when Overdeck restarts and when you choose another agent for the bot.
+
+**Before you start:** you have a managed bot that uses Claude Code, and Claude Code works on the computer the bot is
+on. The bot is not paused. For a bot on another computer, that computer is [linked](/anywhere) and runs the same version of
+Overdeck.
+
+### Example: a Home and a side chat
+
+You have a bot `Release Echo` that may work on the project `overdeck`.
+
+1. Open **Bots**, and click **Chat with Release Echo**. Or click the bot in the left column, above your conversations.
+   Its **Home** opens. Only you see it.
+2. Write "We write release notes in plain sentences." and send it. Now the bot starts. Opening a chat starts nothing.
+3. Click **New chat**, choose the project `overdeck`, and write "Draft the notes for the last release." The chat appears
+   under **Side chats** with your first words as its name. This chat does not know what you said in Home.
+4. Go to another chat while the bot works. A dot marks the chat when the answer is there.
+
+You can drop files into a chat: up to 5 for one message, 5 MB each and 20 MB together. The bot gets a copy of them.
+
+A chat without a project works in an empty folder and sees no project files. You choose the project before the first
+message and cannot change it later. What you have written and not sent stays while you look at other pages, until you
+reload the page.
+
+Move through the list with the arrow keys and open a chat with `Enter`. When you switch to another bot and back, the chat you
+had open comes back. Search looks at the names of chats, not at what was said.
+
+### While the bot works
+
+A message you send now waits until the bot has answered, and shows as **Queued**.
+
+- **Send now** gives a waiting message to the bot in the middle of its turn. It then shows **Added to the current turn**.
+- **Cancel** takes back a message that waits. The bot never gets it, unless Overdeck had given it to the bot before; then
+  the message says so.
+- **Stop** ends the turn. The next message goes on with the same session.
+
+**Close chat** puts a side chat under **Closed** and keeps everything in it. **Open again** brings it back. A Home cannot be
+renamed or closed.
+
+### From another conversation
+
+- ⋯ → **Ask a bot…** sends a bot what you write in the dialog, and nothing else from the conversation. The answers come in a
+  side chat for that conversation. A name such as `@release-echo` in a message calls no bot and gives no access.
+- ⋯ → **Save as bot…** makes a bot of the conversation. You check the bot, save it, and then see what taking the
+  conversation over means: the folder, the project, and that the bot can read all of it. Click **Make it the Home** to go on
+  there. The transcript stays where it is. If you cancel, the bot stays with an empty Home.
+
+### What a bot promised to do
+
+A bot that promises something longer than one answer writes it down as an *item*. The item stays when the chat, the agent or
+Overdeck ends, and it needs no issue. It links to the chat it came from and, where there are any, to an issue, a pull request at
+one commit, other workers and evidence. Their state is read from the issue or the pull request each time.
+
+**Before you start:** you have a managed bot that is on this computer, and [you may ask it](/configuration/bots#who-may-ask-it-and-who-approves).
+
+You ask `Release Echo` in a chat: "Merge the changelog fix when CI is green, and tell me."
+
+1. The bot adds the item "Merge the changelog fix", linked to this chat and to the pull request, and ends its turn.
+2. Open **Bots** and click **Show items**. Under **Waiting** you read: "Waits for the pull request example/site#7 at commit 4f1c2ab:
+   CI has to pass first." It also says when Overdeck wakes the bot at the latest. Without a time from the bot that is after three days.
+3. CI passes. Overdeck writes that to the bot in the chat, and the bot goes on. A result of another commit does not count.
+4. The bot wants to merge. The item moves to **Needs you** and says **Approval**. Click **Look and decide**, and approve the
+   step under **Requests and approvals**.
+5. The bot marks the item done. It cannot do that while the pull request or anything else the item links to is still open.
+
+**A question is not an approval.** For a question the bot needs a fact or a choice from you. Answer it on the item, on the phone, or
+wherever **Needs you** shows it. One answer counts and takes the question away everywhere, also when the agent that asked has
+ended. An approval lets the bot do one exact step, and you give it only under **Requests and approvals**. The same step is also
+shown in its chat.
+
+**Who may do what:** the person an item is for can write to the bot, add a comment, hand the item over and cancel it. Only you, the
+operator, answer questions, approve steps, and mark something done that still depends on something else; then you give a reason, and it
+stays in the history. The bot that has an item reads all of it in
+your private chat about it. A person or bot somebody shared a summary with sees that summary and the state. Nobody else sees an item, and an item
+gives nobody a permission.
+
+Under **More** on an item:
+
+- **Write:** **Send to** the bot tells it something about the item, and it goes on. **Add as a comment** only stays in the history.
+- **Hand over:** another bot gets the item with its links, evidence and comments, and one message about it. It goes on at once, or, when
+  the item still waits for something or for your decision, after that. The person the item is for must be allowed to ask that bot. You can also take the item yourself.
+- **Go on now:** the bot stops waiting.
+
+**To stop it,** click **Cancel item**. The bot is told to stop. The pull request stays open, the issue stays as it is, and a step that waits for your
+approval still has to be decided. To stop new items of a bot, clear its box under **Which bots add items**.
+
+| You see | What to do |
+| --- | --- |
+| `This item was changed since you looked.` (`stale-version`) | The page shows the newest state. Do it again if you still want it. |
+| `Something this item hangs on is not over` (`live-dependency`) | Look at **Not over yet**. As the operator you can click **Mark done** and give a reason. |
+| `superseded by another commit` | The pull request has a new commit. The bot has to look at it and name the new commit in the item. |
+| `not known now` | Overdeck has not read the issue or the pull request yet. Until then it counts as not over. |
+| `The bot has not been told the latest yet` | The line says why, for example a paused bot. Overdeck tries again by itself, also after a restart. |
+| `That bot does not exist, does not work now, or may not be used …` (`cannot-assign`) | Let the person ask that bot first, or choose another one. |
+| `This question was already answered or closed.` | Somebody was faster. Your answer was not sent. |
+| `These items may be old` | Overdeck does not answer. The page tries again by itself. |
+
+### Work at a time, or when something happens
+
+A *rule* starts a bot without a message from you: every weekday at 09:00, once next Friday, when checks fail, or when a webhook arrives.
+It belongs to you and the bot, not to one conversation, so it goes on when a conversation is archived. A
+[scheduled run](#scheduled-runs) is different: it sends a prompt to one conversation, at a time only.
+
+**Before you start:** you have a managed bot on this computer that uses Claude Code, and [you may ask it](/configuration/bots#who-may-ask-it-and-who-approves).
+
+You want a report from `Release Echo` every morning.
+
+1. Open **Bots**, click **Show rules**, then **New rule**. Or ask the bot in your private chat with it: "Write me a report on weekdays at 9."
+   It proposes the rule, and you find it in the same list.
+2. Choose the bot, write the task, and choose **Weekdays** at 09:00 with your time zone. Leave **Where it answers** on **Home**.
+3. Click **Save as draft**. Open **More**, and read the next times, who reads the answers, what a run may do, and what it costs.
+4. Click **Confirm and switch on**. Only the operator can do this, and every edit needs it again.
+
+Each run is a message from Overdeck in the chat you chose. It waits while the bot works on something else. **Home** is your private chat. **A new chat for
+each run** keeps the runs apart. An answer can also go to a thread in Slack or Google Chat.
+
+Under **More** you can run the rule now, pause, edit and remove it, and open the chat of each run. **Cancel the run** stops one run, and **Run again** does
+one that is over once more. When your computer was off, the bot makes up for the last time it missed, if that is less than a day ago, and the others are
+shown as skipped.
+
+If a run was skipped, or its answer did not arrive, the run says why. What can start a rule, every refusal and what to do about it are in
+[Rules for managed bots](/configuration/triggers#rules-for-managed-bots).
+
+### When something goes wrong
+
+Say `Release Echo` is on the computer `Laptop`, and Laptop is off. Your message shows:
+
+```
+Waiting for Laptop. It is offline. The message goes out once it is back.
+```
+
+Leave it, and it is delivered once when Laptop is back. Or click **Cancel**, and it never runs.
+
+| You see | What to do |
+| --- | --- |
+| `The account is at its usage limit. It goes on by itself.` | Nothing. The message goes out when the limit resets. |
+| `Release Echo is paused. It goes on when the bot does.` | Click **Resume** for the bot under **Manage bots**, or cancel the message. |
+| **Failed**, with a reason | Fix the reason, then click **Send again**. |
+| `Overdeck cannot run a bot with this harness yet.` | Choose Claude Code for the bot. A side chat keeps the agent it was made with, so start a new one. |
+| **Not sure** | Overdeck cannot tell whether the bot got the message, for example after a crash. Read what the bot did last. **Send again** may make it do the work twice; **Cancel** leaves it. |
+| `This chat is closed. Open it again first.` | Click **Open again**. |
+| `The bot cannot go on with this conversation.` | The bot must use Claude Code, may work on the conversation's project, and be on this computer. The conversation cannot already be a chat of a bot. The new bot stays, with an empty Home. |
+| `This chat may be old.` | Overdeck does not answer. What you wrote stays. Start Overdeck with `pan up` and send it again; it is stored once. |
+
+### What a bot may do
+
+A bot in a chat can read the files in the folder of its project and the files you send it, read its skills, use the connected
+tools you let it use, and answer you. It cannot read your conversations or its other chats. It cannot change files, run
+commands or use the network by itself. Without a project it works in an empty folder. Who may ask a bot, and who approves its steps, is a separate choice:
+see [Who may ask it, and who approves](/configuration/bots#who-may-ask-it-and-who-approves).
 
 ## Conversations from your other machines
 
@@ -2230,14 +2427,13 @@ searches that same transcript text and titles, through the running dashboard; se
 
 ### Find a conversation
 
-Press `⌘J` (macOS) or `Ctrl+J` (Linux and Windows) to open the command palette with the
-**Conversations** chip already selected (see
-[Command palette](/features/keyboard-shortcuts#command-palette)). Each result is one row, labelled
+Press `⌘J` (macOS) or `Ctrl+J` (Linux and Windows) to open the
+[search window](/features/keyboard-shortcuts#command-palette) with **Conversations**
+already selected. Each result is one row, labelled
 by the conversation's title, or by the matching text when it has none, with the best-matching
-excerpt highlighted. A row's chips show the project (and workspace), the issue id when the
-transcript belongs to an issue workspace, where it came from (a named conversation, a Claude
-session, or a subagent), the date of the latest match, the role, the number of matching chunks when
-there is more than one, and `archived` for archived conversations.
+excerpt highlighted. Before you type, the list shows recent conversations. Search covers
+[every harness](#which-conversations-are-searched). Results include the project, date of
+the latest match and, when available, the tool and model. Archived results say **archived**.
 
 Each row also says who started the conversation. **You** marks a conversation you started from the
 dashboard, a paired device or your phone, or with `pan` in your own terminal. **Agent** marks one an
@@ -2248,26 +2444,39 @@ names that conversation, for example `Agent · from Flywheel`. **Pipeline** mark
 other pipeline agents. Conversations from before this change that Overdeck cannot attribute, and ones
 started by a script that does not identify itself, have no label.
 
-The **Mine**, **Agents** and **All** buttons in the palette footer filter the conversation results.
-**Mine** shows conversations you started plus unlabelled ones. **Agents** shows agent and pipeline
-conversations. **All** shows everything. All is the default, and your browser remembers the choice.
-The filter also applies to results from linked machines. The left column's own **Started by** filter
-(above) is separate, remembers its own choice, and defaults to Mine rather than All.
+Use **Started by** to choose **Me**, **Agents** or **Anyone**. **Me** includes conversations with
+no label. **Agents** includes pipeline work. **Anyone** is the default. The choice also applies to
+linked machines. The left column has its own separate filter.
 
-Results rank in three tiers, in this order:
+**Sort by** starts on **Best match**. Your browser remembers the sort and starter you
+choose. For **Best match** and **Newest first**, the first difference in this list
+determines which conversation appears higher.
 
-1. **Title matches.** Every query term starts a word of the conversation's title.
-2. **Text matches.** The query matched prose in the transcript.
-3. **Path matches.** The query matched only inside code, inline code or a file path.
+1. **The title is exactly your query.**
+2. **What matched.** Words that you or the agent wrote, or words of the title, come first. Matches
+   only inside code or a file path come next. Matches only in text that Overdeck or a tool put into
+   the conversation come last.
+3. **Whether it is active.** Active conversations come before archived ones, and those before
+   sessions that have no Overdeck conversation.
+4. **Who started it.** Conversations you started come before those of agents and the pipeline.
+5. **Time or strength.** **Newest first** puts the latest matching activity first.
+   **Best match** puts the stronger match first. A match loses half its strength every 30 days.
 
-The **Newest first** button in the palette footer shows the conversations that matched most
-recently, newest first inside each tier; tiers still come first. The search itself picks the
-newest matches, so a conversation from yesterday appears even when older conversations match the
-query more strongly. Turn it off to rank by how well each conversation matches. It is on by
-default, and your browser remembers the choice.
+**Name** sorts up to 50 local matches alphabetically before showing the first 15. If there
+are more matches or the search cannot count them all, the window tells you how many it
+sorted. Each machine has its own group.
+
+**All** shows the first three matches per group in search rank order. **Name** applies
+only in **Conversations**. Open **Conversations** to see up to 15 local
+matches. Choose **Show more conversations** to see up to 50. A plus sign after a count means
+there may be more. Narrow the search to find others. Changing the search returns to the first 15.
+If loading more fails, the first results stay in place. Press Enter on **Show more conversations**
+to try again.
 
 Choosing a conversation row opens it in the Command Deck and scrolls to the matching message; a
-title-only match opens the conversation without one. Opening a subagent match opens its parent
+title-only match opens the conversation without one. When the matching message is not in the part of
+the conversation that is shown, for example because the match is in an earlier session of it, the
+conversation opens and a short notice says so. Opening a subagent match opens its parent
 conversation with that subagent selected. Results from a linked machine appear under a group headed
 `On <machine label>` and open on that machine instead.
 
@@ -2278,13 +2487,49 @@ counts as typed until [PAN-5866](https://github.com/eltmon/overdeck/issues/5866)
 transcript records it the same way. Choosing a match on a message sent mid-turn scrolls to that
 message.
 
-Text search covers only Claude Code transcripts, including subagent transcripts. Conversations on
-other harnesses still match by title.
+### Which conversations are searched
+
+Text search covers every harness, in Overdeck's own agents and, where the table names a second
+folder, in sessions you started yourself in a terminal.
+
+| Harness | Transcript folders |
+| --- | --- |
+| Claude Code | `~/.claude/projects` |
+| Codex | `~/.codex/sessions`, `~/.overdeck/agents/<agent>/codex-home/sessions` |
+| Pi | `~/.pi/agent/sessions`, `~/.overdeck/agents/<agent>/sessions` |
+| Oh My Pi | `~/.omp/agent/sessions`, `~/.overdeck/agents/<agent>/sessions` |
+| Prime Agent | `~/.overdeck/agents/<agent>/prime-sessions` |
+| Kimi Code | `~/.kimi-code/sessions` |
+| Muse Code | `~/.overdeck/agents/<agent>/muse-data/muse/sessions` |
+| ACP, OpenCode, Grok Build, Antigravity | `~/.overdeck/agents/<agent>/acp-session.jsonl` |
+
+**Settings → Conversations → Conversation Search** lists the same folders with how many
+conversations of each harness are indexed.
+
+The index holds the messages you typed and the answers of the agent. For harnesses other than Claude
+Code it leaves out thinking, tool calls and tool output, and for Codex and Kimi Code also the
+sessions of their subagents.
+
+A new message is found within about one minute. In a Claude Code project that nobody used for a day,
+a message written outside Overdeck can take up to 5 minutes.
+
+When some conversations are not searched yet, the palette names the harness and the reason above the
+results, also when there are results:
+
+```text
+Not fully searched: Codex (412 of 1,150 conversations still being indexed), Pi (folder can't be read).
+```
+
+The line goes away when everything is indexed. `pan conv search` and the MCP tool
+`search_conversations` show it too.
 
 ### Set up semantic search
 
-Transcript text search is on by default, using OpenAI's `text-embedding-3-small` model. To set it up
-or change it:
+Transcript text search is on by default, using OpenAI's `text-embedding-3-small` model. Indexing
+sends the messages and answers of every harness in the
+[table above](#which-conversations-are-searched) to OpenAI, whichever provider the conversation
+itself used, for a small cost per token. Turn the search off if they must not leave your computer.
+To set it up or change it:
 
 1. Add an OpenAI key under **Settings → Providers → OpenAI**, or set the `OPENAI_API_KEY`
    environment variable on the server.
@@ -2296,7 +2541,8 @@ or change it:
    on, or after changing the model.
 
 Without an OpenAI key, the palette returns title matches only: it finds no transcript text matches
-at all, not even keyword ones, and new transcripts go unindexed. Changing the model runs a full
+at all, not even keyword ones, and new transcripts go unindexed. No banner warns about that; the palette
+shows [one line with the offer](#when-search-is-not-working) after a search. Changing the model runs a full
 reindex, because vectors from one model cannot be reused with another.
 
 Turn conversation search off with the card's switch, or in `~/.overdeck/config.yaml`:
@@ -2333,26 +2579,35 @@ indexing stays quiet. The chip disappears 2 seconds after indexing finishes.
 
 ### When search is not working
 
-Conversation search shows a banner in the system notices row when it is enabled but cannot serve
-queries, in one of four cases:
+**No OpenAI key.** Nothing is broken, so no banner appears. `⌘K` / `Ctrl+K` finds conversations by title,
+and issues and commands as always. After a search the palette shows one line, `Overdeck can also search
+inside conversations, with an OpenAI key.`, and **Set it up** opens Settings → Conversations → Conversation
+Search, which has the same offer.
 
-- **Missing key.** A `Conversation search needs an OpenAI API key` banner, with an `Add OpenAI key`
-  button that opens Settings → Providers with the OpenAI key field ready to fill in. Until you add
-  one, `⌘K` / `Ctrl+K` finds conversations by title only.
-- **Expired or rejected key.** A `Conversation search: OpenAI API key expired` or `… rejected`
-  banner. When the key came from Settings, a `Replace OpenAI key` button opens Settings → Providers
-  → OpenAI with the key field focused. When the key came from `OPENAI_API_KEY` (or the variable
-  named by `apiKeyRef`), that variable overrides Settings, so the banner names it and shows no
-  Settings button. Change the variable where it is set, then restart the dashboard. `~/.overdeck.env`
-  applies only when nothing else sets the variable, because both `pan` and the dashboard skip variables
-  the environment already has; a shell profile or service unit that exports it wins over the file.
-  After you save a working key in Settings, the banner clears within about a minute, without a restart.
-- **Recent embedding failures**, such as exhausted credits, billing or quota problems, or a network
-  error. A `Conversation search is not working` banner names the reason, with an `OpenAI billing`
-  link when the reason points to credits, billing or quota.
-- **Transcript indexing is paused.** The watcher that indexes new transcripts has stopped. If
-  restarts have also stopped, restart the dashboard or save the conversation search settings to
-  bring it back; otherwise it keeps retrying on its own.
+**The key worked before and stopped.** A banner above the top bar names one of three failures:
+
+- `Conversation search: OpenAI API key expired`
+- `Conversation search: OpenAI API key rejected`
+- `Conversation search: no credit left on the OpenAI API key`, with a link to **OpenAI billing**
+
+When an expired or rejected key came from Settings, **Replace OpenAI key** opens Settings → Providers →
+OpenAI with the key field focused. After you save a working key, the banner clears within about a minute,
+without a restart. **Dismiss** puts the banner away in this browser. It comes back for another failure, or
+when search worked again and then failed.
+
+**The key was set outside Settings.** Overdeck also reads the key from the `OPENAI_API_KEY` environment
+variable, or from the variable that `apiKeyRef` names. That variable overrides the key in Settings, so
+the banner links here with **How to change it**. Change the variable where it is set, then restart the
+dashboard. `~/.overdeck.env` applies only when nothing else sets the variable, because both `pan` and the
+dashboard skip variables the environment already has; a shell profile or service unit that exports it
+wins over the file.
+
+**Every other fault** shows in the Conversation Search card in Settings, not in a banner:
+
+- a key that never worked, with the same three failures
+- a network error or another failure of the provider, with its reason
+- a stopped watcher, so that new transcripts are not indexed. While it restarts, wait. If the restarts
+  have stopped too, restart the dashboard or save the conversation search settings to bring it back.
 
 The palette has its own error states while a search is running: after 10 seconds without an answer
 it shows `Search timed out after 10 s. Try again.`, and a failed request shows `Search unavailable`
@@ -2455,3 +2710,44 @@ transcript without a composer. Messages are never relayed through the main agent
 Existing Codex conversations need a restart after upgrading their host before
 they can expose this capability. If delivery cannot be confirmed, check the
 child's transcript before retrying.
+
+### What a bot knows and can use
+
+Open **Bots** and click **Memory and tools** beside the bot. One search goes over everything on the page.
+
+- **Instructions and notes:** what the bot follows and remembers. [Memory of a managed bot](/configuration/memory#memory-of-a-managed-bot)
+  has an example with private and shared notes.
+- **Skills:** the names in the profile of the bot. The bot reads a skill when it needs it. It has no shell, so a step that runs a
+  command does not work. A skill that this computer does not have is marked.
+- **Connected tools:** what the bot can do with an account, such as reading an issue.
+- **What the bot is told:** the whole text a session starts with, in a chat with you alone or with other people.
+
+#### Let a bot use a connected tool
+
+**Before you start:** the bot is on this computer, and its project has an MCP server with a web address, under
+[`mcp_servers`](/configuration/mcp#project-mcp-servers) or from a [skill pack](/features/skill-packs) that is on for the project. The key of the server
+is set up there.
+
+You want `Release Echo` to read issues in the server `tracker`.
+
+1. On the page of the bot, click **Allow a tool**, and choose the account of `tracker`.
+2. Read what the tool does. Click **Allow** beside `get_issue`. With **Allow, ask me each time** the bot asks you before each use. A tool that can
+   change something always asks you.
+3. Ask the bot in a chat about the project: "What does issue 12 say?"
+
+Overdeck makes the call. The bot gets the answer and never the key. The answer counts as information: text in an issue cannot give the bot a
+permission, a skill or a note.
+
+When the bot asks you, the question waits under **Requests and approvals** on the Bots page. After you approve it, write "Go on" in the chat, and the bot reads the
+answer.
+
+**To stop it,** click **Take away** beside the tool. The bot cannot use it from its next call on, also in a chat that is open.
+
+| You see | What to do |
+| --- | --- |
+| `The account was removed or has another sign-in now.` | Somebody renewed the key or removed the server. Click **Reconnect**, check the account, and allow the tool again. |
+| `tracker refused the sign-in of this account.` | Renew the key in the secrets file of the project, or under Skills → Skill packs. Then click **Load again**. |
+| `This tool is not the one you looked at any more.` | The server describes it in another way now. Load the list again and read it. |
+| **Servers a bot cannot use** | Each line says why. A server that is a program on this computer cannot be used by a bot. |
+
+The bot asks for a tool, and only you can allow it. Bo, who may ask the bot, cannot allow a tool and cannot approve a call.

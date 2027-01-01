@@ -82,6 +82,7 @@ const AUDITED_REGISTRY_KEYS = [
   'viewPr',
   'openEpicPage',
   'getHelp',
+  'sendToBot',
   'cancel',
   'tasks',
   'inference',
@@ -437,6 +438,7 @@ function hookStateForFixture(): IssueActionState {
     isMerged: false,
     hasPr: true,
     prUrl: 'https://example.test/pr/1331',
+    botTarget: 'PAN-1331',
     orderBooksLoaded: true,
     isInActiveOrderBook: false,
   };
@@ -570,6 +572,7 @@ describe('issue action CLI ↔ dashboard parity', () => {
       'addToOrderBook',
       'cancel',
       'getHelp',
+      'sendToBot',
     ]));
   });
 

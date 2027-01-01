@@ -47,7 +47,7 @@ describe('POST /api/fleet/workers (D-4651-5)', () => {
     const answer = readJsonResponse(await handleFleetWorker(BODY, { actor: { agentId: 'agent-pan-9' } }, d));
     expect(answer).toEqual({ status: 200, body: { id: 'agent-pan-9-worker-2', machine: { environmentId: 'env-desk', label: 'desk', self: false }, reason: null, remote: true } });
     expect(d.fetchPeer).toHaveBeenCalledWith('env-desk', '/api/machines/work/workers', expect.objectContaining({
-      body: { issueId: 'PAN-9', prompt: 'Run the suite.', readOnly: true, gitOrigin: 'github.com/eltmon/overdeck', parentId: 'agent-pan-9' },
+      body: { issueId: 'PAN-9', prompt: expect.stringMatching(/^Run the suite\.\n/), readOnly: true, gitOrigin: 'github.com/eltmon/overdeck', parentId: 'agent-pan-9' },
       actor: { agentId: 'agent-pan-9' },
     }));
     expect(d.writeStandIn).toHaveBeenCalledWith('agent-pan-9-worker-2', expect.objectContaining({

@@ -54,6 +54,7 @@ describe("userMessagePreview", () => {
 
   it("removes leading attachment lines only", () => {
     expect(userMessagePreview(`@${ATTACHMENT}\n@/tmp/b c.png\n${MESSAGE}`)).toBe(PREVIEW)
+    expect(userMessagePreview(`@"C:/Users/Jörg Test/a.png"\n@C:/Users/me/b.txt\n${MESSAGE}`)).toBe(PREVIEW)
     expect(userMessagePreview(`${MESSAGE}\n@${ATTACHMENT}`)).toBe(`${PREVIEW} @${ATTACHMENT}`)
     expect(userMessagePreview(`@${ATTACHMENT}`)).toBe("")
   })

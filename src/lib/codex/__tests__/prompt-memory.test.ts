@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { applyCodexPromptMemory, createCodexTurnMemory, CODEX_PROMPT_MEMORY_TIMEOUT_MS } from '../prompt-memory.js';
+import { applyCodexPromptMemory, createCodexTurnMemory } from '../prompt-memory.js';
+import { CODEX_PROMPT_MEMORY_TIMEOUT_MS } from '../thread-open-limits.js';
 
 const BASE_URL = 'http://127.0.0.1:3011';
 
