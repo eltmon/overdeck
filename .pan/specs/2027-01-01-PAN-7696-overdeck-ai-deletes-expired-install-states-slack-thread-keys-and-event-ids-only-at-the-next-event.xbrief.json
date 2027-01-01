@@ -4,17 +4,17 @@
     "created": "2027-01-01T17:32:15Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7696: overdeck.ai deletes expired install states, Slack thread keys and event ids only at the next event",
-    "updated": "2027-01-01T17:32:22.815Z"
+    "updated": "2027-01-01T17:32:50.460Z"
   },
   "plan": {
     "id": "pan-7696",
     "title": "overdeck.ai deletes expired install states, Slack thread keys and event ids only at the next event",
-    "status": "proposed",
+    "status": "running",
     "uid": "87497748-31eb-4daf-9d2c-c57734288ad0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T17:32:15Z",
-    "updated": "2027-01-01T17:32:22.815Z",
+    "updated": "2027-01-01T17:32:50.460Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7696",
@@ -349,5 +349,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
