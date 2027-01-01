@@ -460,7 +460,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
     ctxSpinner.info('Context layers already up to date');
   }
 
-  await timeAsync('fleet-policy', () => fleetPolicyStep((line) => console.log(line)));
+  await timeAsync('fleet-policy', () => fleetPolicyStep((line) => console.log(line), { write: true }));
 
   // PAN-7461: older workspaces ask for prompt memory a second time, next to the global hook.
   const repairedMemoryHooks = await timeAsync('repair-memory-hooks', () => repairWorkspaceMemoryHooks(listCandidateCheckouts()));

@@ -73,7 +73,7 @@ function invalid(problems: readonly FleetPolicyProblem[]): FleetPolicyError {
 }
 
 /** The preferences of the policy in the form of the matcher, with the ids of the directory. */
-function matchPolicyOf(routes: readonly PolicyRoute[], revision: number, directory: readonly PolicyTarget[]): MatchPolicy {
+export function matchPolicyOf(routes: readonly PolicyRoute[], revision: number, directory: readonly PolicyTarget[]): MatchPolicy {
   const idsOf = (names: readonly string[]): string[] => names.map((name) => directory.find(({ id }) => sameAgent(name, id))?.id ?? name);
   const every = routes.find(({ task }) => task === EVERY_TASK);
   return {

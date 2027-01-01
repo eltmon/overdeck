@@ -324,6 +324,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agent-directory/log/export.jsonl`
 - `/api/agent-directory/log/summary`
 - `/api/agent-directory/match`
+- `/api/agent-directory/policy`
 - `/api/agent-directory/targets`
 - `/api/agent-isolation/settings`
 - `/api/agent-requests`

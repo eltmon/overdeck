@@ -181,11 +181,11 @@ describe('compile.ac2: which version counts', () => {
 
   it('pan sync and pan context validate say what is wrong, each problem once', async () => {
     const lines: string[] = [];
-    expect(await fleetPolicyStep((line) => lines.push(line), async () => DIRECTORY)).toEqual({ errors: 0, warnings: 0 });
+    expect(await fleetPolicyStep((line) => lines.push(line), { write: false, directory: async () => DIRECTORY })).toEqual({ errors: 0, warnings: 0 });
     expect(lines).toEqual([]);
     write(null, OPERATOR.replace('[mobile-qa]', '[holograms]'));
     write(project, 'version: 1');
-    expect(await fleetPolicyStep((line) => lines.push(line), async () => DIRECTORY)).toMatchObject({ errors: 3 });
+    expect(await fleetPolicyStep((line) => lines.push(line), { write: false, directory: async () => DIRECTORY })).toMatchObject({ errors: 3 });
     expect(lines.filter((line) => line.includes('No agent has the tag "holograms"'))).toHaveLength(1);
     expect(lines.join('\n')).toContain(`${fleetPolicyFile(null)}:4:16`);
   });

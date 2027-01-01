@@ -15,7 +15,7 @@ import { Money } from '../../shared/Money';
 import { formatTokenCount } from '../../usage/format';
 import { SERVED_HREF } from './serve-grants';
 import { cancelDelegation, DELEGATION_LOG_KEY, OUTCOME_TEXT, stateOf, stopDelegatedWorker, useLogDetail } from './log-data';
-import { AllowOne, chosenBy, ruleOf } from './match-explain';
+import { AllowOne, chosenBy, policyOf, ruleOf } from './match-explain';
 
 /** History reaches back this far. */
 const HISTORY_MS = 168 * 3_600_000;
@@ -54,6 +54,7 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
     match?.rule && match.reason ? ['Why', match.reason] : null,
     match?.exception ? ['Exception', `${match.exception.by} allowed it: ${match.exception.reason}`] : null,
     ['Rule', ruleOf(selection)],
+    policyOf(selection) === null ? null : ['Fleet policy', policyOf(selection)],
     detail.data?.reviewRoute ? ['Asked during', detail.data.reviewRoute] : null,
     passedOver.length === 0 ? null : ['Passed over', passedOver.join('; ')],
     ['Capabilities', record.capabilities.join(', ') || 'None asked for'],

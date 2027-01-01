@@ -220,7 +220,7 @@ export async function contextValidateCommand(): Promise<void> {
     }
   }
 
-  const policy = await fleetPolicyStep((line) => console.log(line));
+  const policy = await fleetPolicyStep((line) => console.log(line), { write: false });
   errors += policy.errors;
   warnings += policy.warnings;
 

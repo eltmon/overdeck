@@ -81,6 +81,11 @@ export function fleetPolicyFile(projectRoot: string | null): string {
   return join(projectRoot === null ? globalContextDir() : projectContextDir(projectRoot), 'fleet.yaml');
 }
 
+/** The ownership table that `lib/fleet/policy-table.ts` writes from it for launch context. Null is the operator's. */
+export function fleetPolicyTableFile(projectKey: string | null): string {
+  return join(globalContextDir(), 'fleet-policy', projectKey === null ? 'operator.md' : `project-${encodeURIComponent(projectKey)}.md`);
+}
+
 /** `<workspace>/.overdeck/context` — a workspace's layer directory. */
 export function workspaceContextDir(workspacePath: string): string {
   return join(workspacePath, '.overdeck', 'context');

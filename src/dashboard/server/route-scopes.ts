@@ -107,6 +107,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agent-directory/targets', scope: 'read:state' },
   // PAN-8208: the same targets, and which one gets the work. Allowing an exception (/api/agent-directory/log/:id/allow) needs admin, so it has no row.
   { method: 'GET', path: '/api/agent-directory/match', scope: 'read:state' },
+  // PAN-8209: the policy behind it, without the names that the caller may not see.
+  { method: 'GET', path: '/api/agent-directory/policy', scope: 'read:state' },
   // PAN-8211: the delegation log names people, tasks and costs. The route then decides whose delegations a credential reaches.
   { method: 'GET', path: '/api/agent-directory/log', scope: 'read:costs' },
   { method: 'GET', path: '/api/agent-directory/log/summary', scope: 'read:costs' },

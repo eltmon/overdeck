@@ -36,7 +36,14 @@ export function chosenBy({ kind, override, match }: DelegationLogRecord['selecti
 /** The rule and the versions that decided. */
 export function ruleOf({ rule, ruleVersion, match }: DelegationLogRecord['selection']): string {
   if (!match?.rule) return `${rule}, version ${ruleVersion}`;
-  return `${match.rule}, version ${match.ruleVersion}${match.policyVersion > 0 ? `. Preferences version ${match.policyVersion}` : ''}`;
+  return `${match.rule}, version ${match.ruleVersion}${match.policyVersion > 0 ? `. Fleet policy version ${match.policyVersion}` : ''}`;
+}
+
+/** The fleet policy that the work went out with (PAN-8209); null when nothing went out. */
+export function policyOf({ policy }: DelegationLogRecord['selection']): string | null {
+  if (!policy) return null;
+  const version = policy.revision === 0 ? 'The standard one' : `Version ${policy.revision}`;
+  return `${version}${policy.route === null ? '' : policy.route === '*' ? ', the route for every kind of work' : `, the route ${policy.route}`}. House rules: ${policy.rules.join(', ')}`;
 }
 
 /** One sentence about who got the work and how that was decided. */

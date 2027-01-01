@@ -87,11 +87,24 @@ describe('explain.ac1: the target, the tags and the decision itself', () => {
     expect(await screen.findByRole('heading', { name: 'The delegation you opened' })).toBeInTheDocument();
     expect(fact('Chosen by')).toBe('Matched on mobile-qa, screenshots');
     expect(fact('Why')).toBe('It has mobile-qa, screenshots, and no other agent that has this can take the work.');
-    expect(fact('Rule')).toBe('only-match, version 1. Preferences version 4');
+    expect(fact('Rule')).toBe('only-match, version 1. Fleet policy version 4');
     expect(fact('Passed over')).toBe('worker: It lacks mobile-qa.');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText('The delegation you opened')).toBeNull();
     expect(window.location.search).toBe('?view=log');
+  });
+
+  it('says which version of the fleet policy and which house rules went along, and nothing when none did', async () => {
+    const base = record();
+    kept = { ...base, selection: { ...base.selection, policy: { revision: 4, route: 'phone-test', rules: ['read-only', 'billing'] } } };
+    show(<ViewLog />);
+    await screen.findByRole('heading', { name: 'The delegation you opened' });
+    expect(fact('Fleet policy')).toBe('Version 4, the route phone-test. House rules: read-only, billing');
+    cleanup();
+    kept = base;
+    show(<ViewLog />);
+    await screen.findByRole('heading', { name: 'The delegation you opened' });
+    expect(screen.queryByText('Fleet policy', { selector: 'dt' })).toBeNull();
   });
 
   it('is gone from a conversation an hour after the end, and was never there without a delegation', async () => {
