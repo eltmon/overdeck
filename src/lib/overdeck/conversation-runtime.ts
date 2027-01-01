@@ -552,6 +552,8 @@ export async function piConversationSystemPromptFiles(cwd: string, harness: Runt
 function isNotFound(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
 }
+/** Runs the replacement of a conversation's pane, or refuses it: nothing is closed or launched outside `place` (PAN-8248). */
+export type PlacePane = <T>(place: () => Promise<T>) => Promise<T>;
 export async function spawnConversationSession(
   tmuxSession: string,
   cwd: string,
@@ -562,7 +564,7 @@ export async function spawnConversationSession(
   resume = false,
   harness: RuntimeName = 'claude-code',
   plainFork = false,
-  launch: { role?: AgentRole; backend?: TerminalBackend } & ConversationLaunchContext = {},
+  launch: { role?: AgentRole; backend?: TerminalBackend; placePane?: PlacePane } & ConversationLaunchContext = {},
 ): Promise<void> {
   model = model && launchModelId(model); // PAN-8044: every conversation launch
   const bareContext = launch.bareContext === true;
@@ -839,34 +841,37 @@ export async function spawnConversationSession(
       }),
       { mode: 0o700 },
     );
-    await rename(launcherTmp, launcherScript);
-    await closeCompanionTerminalForOwner(tmuxSession); // PAN-3974: a respawned owner gets a new generation
-    await closeConversationPane(tmuxSession);
-    console.log(`[claude-invoke] purpose=conversation-session | model=${model || 'default'} | source=conversations.ts:spawnConversationSession | session=${tmuxSession} | resume=${resume} | bareContext=${bareContext} | command="${runtimeCommand}" | backend=${backend.name}`);
     // PAN-3921 FR-2: the pane goes through the launch door with the live agent
     // name `conv-<name>` and the conversation's tokens. On tmux this is the
     // same createSession call as before (same session name, cwd, env, launcher).
     try {
-      pane = await launchAgentPane({
-        ...(issueId ? { issueId } : {}),
-        cwd,
-        agentId: tmuxSession,
-        argv: ['bash', launcherScript],
-        // PAN-4311: a lane row launches as `lane` (read from the row, so a resume keeps it).
-        cpuClass: cpuClassForConversation(getConversationByTmuxSession(tmuxSession)?.laneRole, role),
-        env: {
-          ...BLANKED_PROVIDER_ENV,
-          ...(primeLaunch?.paneEnv ?? {}),
-          TERM: 'xterm-256color',
-        },
-        tokens: {
-          ...(issueId ? { issue: issueId } : {}),
-          role,
-          harness,
-          model: model ?? 'default',
-        },
-      }, backend);
+      pane = await (launch.placePane ?? ((place) => place()))(async () => {
+        await rename(launcherTmp, launcherScript);
+        await closeCompanionTerminalForOwner(tmuxSession); // PAN-3974: a respawned owner gets a new generation
+        await closeConversationPane(tmuxSession);
+        console.log(`[claude-invoke] purpose=conversation-session | model=${model || 'default'} | source=conversations.ts:spawnConversationSession | session=${tmuxSession} | resume=${resume} | bareContext=${bareContext} | command="${runtimeCommand}" | backend=${backend.name}`);
+        return launchAgentPane({
+          ...(issueId ? { issueId } : {}),
+          cwd,
+          agentId: tmuxSession,
+          argv: ['bash', launcherScript],
+          // PAN-4311: a lane row launches as `lane` (read from the row, so a resume keeps it).
+          cpuClass: cpuClassForConversation(getConversationByTmuxSession(tmuxSession)?.laneRole, role),
+          env: {
+            ...BLANKED_PROVIDER_ENV,
+            ...(primeLaunch?.paneEnv ?? {}),
+            TERM: 'xterm-256color',
+          },
+          tokens: {
+            ...(issueId ? { issue: issueId } : {}),
+            role,
+            harness,
+            model: model ?? 'default',
+          },
+        }, backend);
+      });
     } catch (err) {
+      await rm(launcherTmp, { force: true }); // still there when placePane refused
       const code = (err as { code?: string })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
       if (backend.name === 'tmux' && code === 'ENOENT') {
         throw new Error(
@@ -953,6 +958,8 @@ export interface StartConversationRuntimeDeps {
   stop?: typeof stopConversationRuntime;
   captureTurnBegin?: (conv: { tmuxSession: string; cwd: string }) => Promise<unknown>;
   recordFirstMessage?: typeof recordFirstMessageDelivery;
+  /** Goes to the spawn as it is; the start driver checks under its lock that the start is still its own. */
+  placePane?: PlacePane;
   /** PAN-8169: what a failed start leaves behind; default is `spawn_error` and an event for open pages. */
   recordFailure?: (name: string, reason: string) => void;
 }
@@ -984,7 +991,7 @@ export async function startConversationRuntime(
   // PAN-6891: a launch can wait minutes for a CLI update; the lifecycle poller must not end the row meanwhile.
   const respawn = markRespawnPending(tmuxSession);
   try {
-    await spawn(tmuxSession, cwd, claudeSessionId, model, effort, issueId, false, harness, false, launchContext);
+    await spawn(tmuxSession, cwd, claudeSessionId, model, effort, issueId, false, harness, false, deps.placePane ? { ...launchContext, placePane: deps.placePane } : launchContext);
     console.log(`[conversations] tmux session ${tmuxSession} spawned, sessionId: ${claudeSessionId}`);
     await waitReady(tmuxSession, harness, 'spawn');
     if (message || contextInFirstMessage) {

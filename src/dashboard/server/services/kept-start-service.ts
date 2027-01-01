@@ -26,6 +26,7 @@ import { deliverScheduledHeadNow } from '../../../lib/overdeck/scheduled-message
 import { hostStartReadinessDeps } from '../../../lib/overdeck/start-readiness.js';
 import { rewriteTypedSkill } from '../../../lib/overdeck/typed-skill-invocation.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
+import { withFileLock } from '../../../lib/vault/file-lock.js';
 import { getEventStore } from '../event-store.js';
 import { extractConversationAttachmentPaths, hasConversationAttachment } from './conversation-attachments.js';
 import { sharedSetupInstaller } from './setup-installs.js';
@@ -47,6 +48,9 @@ export async function prepareKeptText(conv: LegacyConversation, text: string): P
   return transformMessageForHarness(inSkillForm, harness, effectiveAttachmentPaths);
 }
 
+/** Herdr may take 60 s to detect the agent, and a lock that looks abandoned before that would let a second start in. */
+const PANE_LOCK = { staleMs: 75_000, timeoutMs: 90_000, retryMs: 100, maxAttempts: Infinity, label: 'conversation start' };
+
 function hostDriver(): KeptStartDriver {
   return createKeptStartDriver({
     readiness: hostStartReadinessDeps(sharedSetupInstaller()),
@@ -58,7 +62,8 @@ function hostDriver(): KeptStartDriver {
     readEvidence: readKeptStartEvidence,
     prepareText: prepareKeptText,
     deliverNext: (name) => deliverScheduledHeadNow(name),
-    resume: (name) => handleConversationResume(name, {}, { resolveSessionFile, resumeCause: 'operator' }),
+    resume: (name, resumeCause) => handleConversationResume(name, {}, { resolveSessionFile, resumeCause }),
+    withPaneLock: (conv, run) => withFileLock(join(conversationStateDir(conv.tmuxSession), 'pane.lock'), run, PANE_LOCK),
     newSessionId: randomUUID,
     isDraining: isShutdownDrainingSync,
     notify: (name) => {

@@ -4,11 +4,12 @@
  * wraps the harness only on tmux.
  */
 import { Effect } from 'effect';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { PlacePane } from '../conversation-runtime.js';
 import type { AgentPaneRef, PaneTokens, StartAgentSpec, TerminalBackend } from '../../terminal-backends/types.js';
 
 const launcherConfigs = vi.hoisted(() => [] as Array<Record<string, unknown>>);
@@ -220,6 +221,30 @@ describe('spawnConversationSession through the launch door (PAN-3921)', () => {
     await spawn('conv-x', backend);
 
     expect(closeConversationPane).toHaveBeenCalledWith('conv-x');
+  });
+
+  it('replaces the pane only inside placePane, and not at all when that refuses (PAN-8248)', async () => {
+    const { backend, starts } = fakeBackend('herdr');
+    const spawnWith = (placePane: PlacePane) => spawnConversationSession(
+      'conv-x', overdeckHome, '11111111-1111-4111-8111-111111111111', undefined, 'high', undefined, false, 'claude-code', false, { backend, placePane },
+    );
+    const launcher = join(overdeckHome, 'conversations', 'conv-x', 'launcher.sh');
+    await expect(spawnWith(async () => { throw new Error('replaced'); })).rejects.toThrow('replaced');
+    expect(closeConversationPane).not.toHaveBeenCalled();
+    expect(starts).toHaveLength(0);
+    // The launcher of the newer start stays as it is, too, and this one leaves no file.
+    expect(readdirSync(join(launcher, '..')).filter((file) => file.startsWith('launcher.sh'))).toEqual([]);
+
+    const order: string[] = [];
+    closeConversationPane.mockImplementationOnce(async () => { order.push(`close, ${starts.length} launched`); });
+    await spawnWith(async (place) => {
+      order.push('enter');
+      const placed = await place();
+      order.push(`leave, ${starts.length} launched`);
+      return placed;
+    });
+    expect(order).toEqual(['enter', 'close, 0 launched', 'leave, 1 launched']);
+    expect(existsSync(launcher)).toBe(true);
   });
 
   it('persists a launch role and stamps it on every later spawn of that conversation', async () => {

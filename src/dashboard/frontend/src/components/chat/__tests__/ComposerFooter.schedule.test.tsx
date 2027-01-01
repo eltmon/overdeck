@@ -220,7 +220,7 @@ describe('ComposerFooter: before the conversation starts (PAN-8169)', () => {
     render(<ComposerFooter conversation={waiting('waiting-a')} onSend={onSend} onKept={onKept} />);
     await type('also the sign-up page');
     await waitFor(() => expect(posts).toEqual([
-      { url: '/api/conversations/waiting-a/scheduled-messages', body: { message: 'also the sign-up page', forStart: true } },
+      { url: '/api/conversations/waiting-a/scheduled-messages', body: { message: 'also the sign-up page', forStart: true, clientMessageId: expect.any(String) } },
     ]));
     await waitFor(() => expect(editorState.text).toBe(''));
     expect(onKept).toHaveBeenCalledTimes(1);
@@ -240,6 +240,28 @@ describe('ComposerFooter: before the conversation starts (PAN-8169)', () => {
     await waitFor(() => expect(onSend).toHaveBeenCalledWith('one more thing', expect.any(String)));
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/message'))).toBe(true));
     expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it('sends a message again under its id when the answer got lost, and not the ordinary way (PAN-8248)', async () => {
+    const { fetchMock, posts } = stubServer({ supported: true, limited: false });
+    const answer = fetchMock.getMockImplementation()!;
+    let lost = false;
+    fetchMock.mockImplementation(async (input, init) => {
+      const response = await answer(input, init);
+      if (init?.method !== 'POST' || !String(input).endsWith('/scheduled-messages') || lost) return response;
+      lost = true;
+      throw new TypeError('Failed to fetch');
+    });
+    const onSend = vi.fn();
+    render(<ComposerFooter conversation={waiting('waiting-d')} onSend={onSend} />);
+    await type('only once');
+    await waitFor(() => expect(mockToastError).toHaveBeenCalled());
+    await type('only once');
+    await waitFor(() => expect(editorState.text).toBe(''));
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual(posts[0]);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/message'))).toBe(false);
   });
 
   it('leaves the text in the editor when it could not be kept', async () => {

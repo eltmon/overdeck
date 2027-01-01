@@ -46,6 +46,8 @@ import { setStartWait } from './start-wait-registry.js';
 type DeliverMessage = NonNullable<StartConversationRuntimeDeps['deliver']>;
 type DeliveryResult = Awaited<ReturnType<DeliverMessage>>;
 
+type ResumeStartCause = 'operator' | 'system';
+
 export interface KeptStartDriverDeps {
   readonly readiness: StartReadinessDeps;
   readonly startRuntime: typeof startConversationRuntime;
@@ -59,7 +61,10 @@ export interface KeptStartDriverDeps {
   readonly prepareText: (conv: LegacyConversation, text: string) => Promise<string>;
   /** Sends the next queued message now; it starts the session again when that is gone. */
   readonly deliverNext: (name: string) => Promise<unknown>;
-  readonly resume: (name: string) => Promise<unknown>;
+  /** `operator`: a person resumed the conversation. `system`: Overdeck does it by itself. */
+  readonly resume: (name: string, cause: ResumeStartCause) => Promise<unknown>;
+  /** Runs one replacement of the conversation's pane at a time, also across processes. */
+  readonly withPaneLock: <T>(conv: LegacyConversation, run: () => Promise<T>) => Promise<T>;
   readonly newSessionId: () => string;
   /** Overdeck shuts down: nothing starts, and a failed launch is not counted. */
   readonly isDraining: () => boolean;
@@ -172,7 +177,8 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
       delay = CHECK_MS;
     }
     entry.running = false;
-    if (entry.wokenAgain) entry.nextAt = 0;
+    // A new message must not use up the next try before its pause is over (PAN-8248).
+    if (entry.wokenAgain && (entry.retry || entry.failures === 0)) entry.nextAt = 0;
     else if (delay === null) watched.delete(name);
     else entry.nextAt = deps.now() + delay;
     schedule();
@@ -264,6 +270,18 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
     return null;
   };
 
+  /** The messages arrived, but no launch says that the session lives: it is resumed when it is gone (PAN-8248). */
+  const finishDelivered = async (name: string, token: string, cause: ResumeStartCause): Promise<null> => {
+    const hasRest = listStartMessages(name).some(({ status }) => status === 'pending');
+    // First, because the resume of a conversation that still waits only wakes this driver.
+    await finish(name, token);
+    const conv = getConversationByName(name);
+    // A message that is left resumes the session when it is delivered.
+    if (!conv || hasRest || deps.isDraining() || await deps.sessionAlive(conv)) return null;
+    await deps.resume(name, cause).catch((error: unknown) => console.warn(`[kept-start] ${name}: resume: ${messageOf(error)}`));
+    return null;
+  };
+
   const giveUp = (name: string, token: string, reason: string, wait: ConversationStartWait): null => {
     failStart(name, token, reason);
     publish(name, wait);
@@ -300,11 +318,11 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
     name: string,
     token: string,
     notSent: () => number | null,
-    delivered: () => Promise<null> = () => finish(name, token),
+    cause: ResumeStartCause = 'system',
   ): Promise<number | null> => {
     switch (await settle(name, token)) {
       case 'delivered':
-        return delivered();
+        return finishDelivered(name, token, cause);
       case 'not-sent':
         return notSent();
       case 'unknown':
@@ -315,20 +333,15 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
   };
 
   /** An attempt that is over, for example of a process that is gone: its messages go out again when they did not arrive. */
-  const releaseUnsent = (name: string, token: string, delivered?: () => Promise<null>): Promise<number | null> =>
+  const releaseUnsent = (name: string, token: string, cause?: ResumeStartCause): Promise<number | null> =>
     conclude(name, token, () => {
       releaseStart(name, token);
       return 0;
-    }, delivered);
+    }, cause);
 
   /** A stop hit an earlier attempt between its claim and its answer, and a person resumed. */
   const settleOlderClaim = (conv: LegacyConversation, token: string): Promise<number | null> =>
-    releaseUnsent(conv.name, token, async () => {
-      const hasRest = listStartMessages(conv.name).some(({ status }) => status === 'pending');
-      await finish(conv.name, token);
-      if (!hasRest && !(await deps.sessionAlive(conv))) await deps.resume(conv.name);
-      return null;
-    });
+    releaseUnsent(conv.name, token, 'operator');
 
   const launch = async (conv: LegacyConversation, token: string): Promise<{ ok: true } | { ok: false; error: string }> => {
     const { name } = conv;
@@ -355,6 +368,11 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
       message: listStartMessages(name).map(({ text }) => text).join(KEPT_MESSAGE_SEPARATOR),
     }, {
       deliver,
+      // Check, close and launch in one turn: a start that was replaced never closes the pane of the newer one.
+      placePane: (place) => deps.withPaneLock(conv, async () => {
+        if (!ownsStartAttempt(name, token)) throw new Error('The start was stopped before its session was opened');
+        return place();
+      }),
       // Settling reads the transcript first, and it stops the session itself.
       stop: async () => undefined,
       recordFailure: () => undefined,

@@ -2955,6 +2955,13 @@ start; an unclear or failed probe launches. A missing agent that Overdeck can in
 metered connection, and where automatic installs are off, the person gets the Install button instead.
 An OpenAI model needs the ChatGPT sign-in of Codex, also when Claude Code or another agent runs it. The person then
 gets the sign-in of Codex, and Overdeck installs Codex first when it is missing.
+Two gaps have a line and no button, because nothing in the dashboard closes them (PAN-8248):
+
+- `kimiCode.binaryPath` or `acp.kimi.binaryPath` is set and names no program that can run: "The path to Kimi Code in
+  your Overdeck configuration does not work". Overdeck looks nowhere else, so an install would not help.
+- An OpenAI model runs on Oh My Pi, whose own ChatGPT sign-in is missing or expired: "Overdeck finds no ChatGPT sign-in
+  for Oh My Pi. Use another coding agent for this model". The launch refuses in the same case.
+
 A project can sign Claude Code in by itself, with Bedrock, a gateway token or a key in its Claude settings or with its
 `secrets_file`. So `claude auth status` runs in the folder of the conversation with the environment of its launch and the
 sign-in variables of those settings (`src/lib/claude-code/sign-in-status.ts`, PAN-8132). While npm installs an agent,
@@ -2964,8 +2971,18 @@ its program counts as missing, because npm puts a placeholder at its place first
 (`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited
 5 minutes for a person. The first delivery joins the kept messages in order with a blank line into one paste of at
 most 50 000 characters. A message that starts with `/` is never joined. The rest become ordinary queued messages. A
-launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A peer
+launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A message
+that arrives in the pause, or while the failing launch still runs, does not shorten the pause; **Try again** does. A peer
 dashboard starts only the conversations it created.
+
+The driver checks that the start is still its own, closes the old pane and launches the new one under one file lock,
+`pane.lock` in the conversation's state folder. So a start that another process replaced never closes the terminal of
+the start that replaced it. The lock counts as abandoned after 75 s, because Herdr can take 60 s to detect the agent.
+
+A queued message after the first one is confirmed by an answer of the agent that is newer than the paste, and the next
+one goes out then. `readDeliveryOutcome` (`conversation-usage-limit.ts`) reads Claude Code's transcript from its end,
+which also finds a new usage limit, and every other transcript with the parser of the page. Without an answer the message
+counts as delivered after 10 minutes.
 
 **Crash rule.** A message is claimed (`pending → sending`) in the moment before the paste. A claimed message is
 never sent again before the old session is stopped and its transcript is read (`kept-start-evidence.ts`):
@@ -2977,12 +2994,23 @@ never sent again before the old session is stopped and its transcript is read (`
 
 At boot the driver takes over every attempt token that another process left, and settles it by the same rule.
 
+When the message is delivered, the session is gone and no kept message is left, the driver finishes the start and resumes
+the session once. The agent is told that Overdeck resumed it (`system`), or that a person did (`operator`) when a person
+resumed a stopped start. A message that is left resumes the session by its own delivery. During a shutdown nothing resumes.
+
 **What the pages get.** Each waiting row of `GET /api/conversations` has `startWait`
 (`packages/contracts/src/start-wait.ts`): a state, one line, and at most one action for a person (`tool`, `sign-in`,
 `settings`, `retry`). `StartWaitNotice.tsx` renders it. The raw reason of a failed launch stays in `spawn_error`.
 **Try again** is `POST /api/conversations/:name/resume`. To add a message, `POST` it to
 `/api/conversations/:name/scheduled-messages` with `forStart: true`. It answers 409 `already-started` when the start has begun
 to send, and the composer then uses the ordinary send. An agent's message to a waiting conversation gets a retryable 409.
+The composer sends a `clientMessageId` with it, and the same one again when the answer got lost. An id that the
+conversation has stored already adds nothing: the answer is the stored row, also after the start (PAN-8248).
+
+`GET /api/conversations/:name/scheduled-messages` has `firstStartText`: the text of the first kept message as it is now,
+also after its delivery, or null when there is none. The browser's copy of a first message
+(`src/dashboard/frontend/src/lib/firstMessage.ts`) goes when that text is another one. With null it goes only when the
+conversation still waits, or when the copy has the mark `kept`, which says that this server version stored the message.
 
 **A resume keeps no message (PAN-8132).** Herdr starts again beside Overdeck after a restart of the computer. So
 `POST /api/conversations/:name/resume` of a conversation that has started before waits up to 60 seconds for the tools,
