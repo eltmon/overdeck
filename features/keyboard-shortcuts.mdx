@@ -59,8 +59,30 @@ These keys work only where named, and the `?` sheet does not list them.
 | Undo the last settle or snooze | `⌘Z` | `Ctrl+Z` | the Conversations list, when it has focus |
 | Open the folder in your preferred editor | `⌘⇧O` | `Ctrl+Shift+O` | a conversation, or an issue's open-in picker |
 | Voice input | `⌘⇧M` | `Ctrl+Shift+M` | the conversation composer |
+| Leave the terminal | `⇧Esc` | `Shift+Esc` | a terminal; `Tab` then goes to the next control |
+| Resize a panel one step, to its smallest or its largest size | arrow keys, `Home` / `End` | arrow keys, `Home` / `End` | the edge of a panel, when it has focus; see [Resize with the keyboard](#resize-with-the-keyboard) |
 | God View help, fullscreen | `H` or `?`, `F` | `H` or `?`, `F` | God View (experimental) |
 | Show cost, tokens or limits | `C`, `T`, `L` | `C`, `T`, `L` | the [Usage page](/features/usage#the-usage-page), when you are not typing; `G` then `C` still opens Command Deck |
+
+## Skip to the content
+
+On a desktop page the first `Tab` shows the link **Skip to content**. Press `↵` to go past the top bar
+and the lists, straight to the page.
+
+## Resize with the keyboard
+
+The edge that you drag to resize one of these panels is also a `Tab` stop. Press the arrow key that points the
+way the edge should move. `Home` gives the panel its smallest size and `End` its largest. The size is saved as
+after a drag.
+
+| Panel | Larger | Smaller |
+| --- | --- | --- |
+| Conversation and issue lists | `→` | `←` |
+| Activity feed, work dock, diff, side panel of a browser extension | `←` | `→` |
+| Terminal drawer | `↑` | `↓` |
+| First of two split panes | `→`, or `↓` when they are one above the other | `←`, or `↑` |
+| Control rail of the Flywheel page | `→` | `←` |
+| Transcript of an agent | `↓` | `↑` |
 
 ## Home and the issue drawer
 
@@ -135,11 +157,23 @@ Inside the palette, `↑` `↓` move the highlight, `↵` chooses the highlighte
 palette. Under **Conversations**, filter by **Started by** or sort by best match, newest first or
 name. See [Find a conversation](/features/conversations#find-a-conversation).
 
+## Turn single keys off
+
+Voice control and some input aids can type a letter that you did not mean as a shortcut. Open
+**Settings → Appearance** and turn off **Single-key shortcuts**. Letters, digits and signs such as `N`, `J`, `1`, `?` and
+`/` then do nothing outside a text field. The `G` shortcuts stop too, and typing on Home no longer goes to the
+message box until you select it. Shortcuts with `⌘`, `Ctrl` or `Alt` stay on, and so do `↵`, `Esc`, `Home`,
+`End` and the arrow keys.
+
+The change acts at once. While the switch is off, `?` does not open the list of shortcuts: choose
+**Help → Keyboard shortcuts** in the menu. The list then leaves out the single keys and says that they are off.
+The switch is saved in the browser, so each browser has its own.
+
 ## Where shortcuts work
 
-Single keys such as `N`, `?`, `/`, `[`, `]`, `J`, `K` and the `G` shortcuts, and the Stage tab keys, work only when you are not typing. They do nothing while focus is in a text field, a terminal or a code editor, so the key goes to what you are typing in.
+Single keys such as `N`, `?`, `/`, `[`, `]`, `J`, `K` and the `G` shortcuts, and the Stage tab keys, work only when you are not typing. They do nothing while focus is in a text field, a terminal or a code editor, so the key goes to what you are typing in. To stop them everywhere, [turn single keys off](#turn-single-keys-off).
 
-Shortcuts with `⌘` or `Ctrl`, such as the command palette, also work in text fields and code editors. In a terminal, the terminal gets the key first: `Ctrl+K` and `Ctrl+J` go to the shell, as they would in any terminal. In a Chrome tab, `Ctrl+W` never reaches the terminal: Chrome keeps it and closes the browser tab. The emergency stop works from anywhere outside a terminal, including text fields.
+Shortcuts with `⌘` or `Ctrl`, such as the command palette, also work in text fields and code editors. In a terminal, the terminal gets the key first: `Ctrl+K` and `Ctrl+J` go to the shell, as they would in any terminal. `Tab` goes to the terminal too. Press `Shift+Esc` to leave it: the terminal says so at its top while it has the focus. In a Chrome tab, `Ctrl+W` never reaches the terminal: Chrome keeps it and closes the browser tab. The emergency stop works from anywhere outside a terminal, including text fields.
 
 The four Files keys (show or hide Files, show or hide Changes, search file contents and Go to file) work only in the Command Deck, where the work dock is. There they work from anywhere, including text fields and the code editor, where they win over the editor's own keys: on macOS `⌘⇧G` opens Changes instead of Monaco's Find Previous. On other pages, `Ctrl+P` keeps the browser's print dialog. In a conversation, `Ctrl+F` (`⌘F`) without Shift opens the conversation's find bar.
 
