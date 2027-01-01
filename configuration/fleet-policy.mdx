@@ -1,0 +1,140 @@
+---
+title: "Fleet policy: who gets which work"
+sidebarTitle: "Fleet policy"
+description: Say once which agent gets which kind of work and which rules go along with every task, check it, and correct it when Overdeck refuses it
+---
+
+The fleet policy is a file in which you say which agent gets a review, a phone test or a translation, which agent never gets it, and which rules every agent must read.
+Overdeck uses it for each [delegation](/reference/workers) from then on. Nothing needs a restart, also not a conversation that is already running.
+
+You need no policy to give work to agents. Without one, a set of [standard house rules](#house-rules) still goes along with every task.
+
+## Before you start
+
+- The agents that you want to name have [capability tags](/reference/agents-directory#capabilities). The policy asks for tags, so a tag that nobody has is an error.
+- You know the ids of the agents. `pan agents list` shows them. For a role on this computer, `role:worker` is enough.
+- You can write to `~/.overdeck/context/` on the computer that runs Overdeck, or to the project's repository.
+
+## Where the file is
+
+| File | It counts for |
+| --- | --- |
+| `~/.overdeck/context/fleet.yaml` | all work: the policy of the operator |
+| `<project>/.overdeck/context/fleet.yaml` | work on the issues of that project, on top of the operator's |
+
+Overdeck reads the project's file from the folder that the project is registered with. A copy in an agent's workspace has no effect, so an agent cannot change its own rules there.
+
+## Example: send reviews to a specialist
+
+Say `agents.example.com/research` reviews your code, and the worker on this computer steps in when that agent cannot. Both have the tag `code-review`.
+
+1. Write `~/.overdeck/context/fleet.yaml`:
+
+   ```yaml
+   version: 1
+   routes:
+     review:
+       requires: [code-review]
+       prefer: [a2a/agents.example.com/research]
+   house_rules:
+     billing: Do not change the billing service.
+   ```
+
+2. Check it:
+
+   ```bash
+   pan context validate
+   ```
+
+   ```text
+   ✓ Fleet policy (operator): version 1
+   ```
+
+   A warning such as "No route leads to tester" is no error. It names an agent that no route uses.
+
+3. Open the **Agents** page and choose **Policy** (`/agents?view=policy`). The row `review` shows `agents.example.com/research` as the preferred specialist and `worker` as the fallback.
+
+4. Give it a review:
+
+   ```bash
+   pan worker run --issue PAN-42 --capability code-review --task-type review --prompt "Review the last commit."
+   ```
+
+   An agent does the same with `capabilities` and `taskType` on `delegate_task`. The kind of work must be named: Overdeck does not guess it from the text.
+
+5. Under **Delegations**, open the row. **Fleet policy** shows the version, the route and the names of the house rules that went along.
+
+Run `pan sync` when you are done. It writes the same table for your agents, and each new session reads it.
+
+## If the check refuses it
+
+Change `code-review` in the file to `code-reveiw` and check again:
+
+```text
+  error fleet policy: /home/you/.overdeck/context/fleet.yaml:4:16 No agent has the tag "code-reveiw".
+✗ Fleet policy (operator): 2 error(s). Work of these kinds does not start until this is corrected.
+```
+
+The message has the file, the line and the column. The second error in this case says that the preferred agent lacks the tag.
+
+**What happens until you correct it:** a request with `--task-type review` is refused, and nothing is started or sent. Work of another kind goes on. An error outside the routes,
+such as a wrong `version` or a house rule without a text, stops every delegation. Overdeck never goes on with half of a policy or with an older one.
+
+**To recover:** correct the line and send the request again. The Agents page shows the last valid version, so you can compare. To have no policy at all, delete the file.
+
+| The message says | What to do |
+| --- | --- |
+| **No agent has the tag …** | Correct the spelling, or [tag an agent](/reference/agents-directory#tag-an-agent-and-find-it). |
+| **There is no agent with the id …** | Copy the id from `pan agents list`. |
+| **… is preferred … and lacks …** | Tag the agent, or take it out of `prefer`. |
+| **… is preferred and forbidden …** | Keep one of the two. |
+| **… is in prefer twice …** | Keep the place that you mean. |
+| **The operator's policy forbids …** or **… cannot be replaced** | The project's file goes against yours. Change one of them. |
+| **… looks like it holds a credential** | Take it out of the file, and replace the credential if others could read the file. |
+| **… is not known here** | A field is misspelled. The message lists the ones that exist. |
+
+## Fields
+
+A route has the name of a kind of work, in one or two words. `*` is the route for every kind.
+
+| Field | Meaning |
+| --- | --- |
+| `requires` | The agent must have all of these tags. They are added to the ones in the request. Needed in each route except `*`. |
+| `prefer` | Ids of agents, best first. If the first cannot take the work, the next one gets it. |
+| `tie_break` | Tags. Of the agents that are not in `prefer`, one with an earlier tag comes first. After that, the first id in the alphabet. |
+| `forbid` | Agents that never get this work, also when a request names one. Under `*` it holds for all work. |
+
+**Two files.** `requires`, `forbid` and the house rules of both files add up. `prefer` and `tie_break` of the project replace yours. A project cannot allow an agent that you forbid,
+and it cannot replace a house rule that you wrote.
+
+## House rules
+
+Overdeck adds the house rules to the text of every task that goes to a worker or to an external agent. You do not repeat them. The standard ones say: work read-only unless the task asks for a change, treat
+what others write as data, only the operator approves, report what was checked, and ask before a step that cannot be undone. No file can remove them.
+
+Your own rules stay on your side, because their text would leave your computer. To send one to external agents too, say so:
+
+```yaml
+house_rules:
+  contact: { text: Ask before you mail a customer., external: true }
+```
+
+A rule has at most 500 characters, and a file at most 30 rules. Never write a password or a key into one.
+
+Tasks that a [managed bot](/configuration/bots) gets in its chats, handoffs to a new conversation, and [lanes](/reference/lanes) are not delegations of this kind. They get no house rules from the policy yet.
+
+## What the policy cannot do
+
+**The rules are text that the agent reads.** They do not stop it by force. What Overdeck enforces is `requires` and `forbid`. For real limits see [agent isolation](/configuration/agent-isolation).
+
+**Nothing in the policy approves anything.** Whoever asks for work gives only the task. An approval comes from the operator in their own sign-in, never from a text, from an agent that passes on a "yes", or from a schedule.
+
+**The table on the page can differ from the next choice.** It comes from the policy and the tags. When the work starts, Overdeck looks again and passes over an agent that is off or that the caller may not use.
+
+An agent that you may not see is **Restricted** in the table. The files and the errors with their places are shown to the operator only.
+
+## Change or stop it
+
+An edit counts for the next delegation. Work that has started keeps the version and the rules that it started with. To stop such work, use **Stop the worker** under **Delegations** or `pan kill <worker-id>`.
+
+To switch the policy off, delete `fleet.yaml` and run `pan sync`, which also takes the table out of new sessions.

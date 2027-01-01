@@ -65,6 +65,7 @@
 | Delegation log (`/agents?view=log`): one row for each delegation, who may read and cancel, retention | [docs/agent-fleets/log.md](docs/agent-fleets/log.md) |
 | Capability tags (`/agents?view=capabilities`, `pan agents list`, `list_agents`): who may edit, registry import, what a tag never grants | [docs/agent-fleets/tags.md](docs/agent-fleets/tags.md) |
 | Delegation by capability (`pan worker run --capability`, `match_capability`): the matcher, the second match before the start, the operator's exception | [docs/agent-fleets/match.md](docs/agent-fleets/match.md) |
+| Fleet policy (`fleet.yaml`, `/agents?view=policy`): routes and house rules on every delegation, versions, the ownership table | [docs/agent-fleets/policy.md](docs/agent-fleets/policy.md) |
 | Roles, sub-roles, agent taxonomy, review architecture | [docs/ROLES.md](docs/ROLES.md), [docs/REVIEW-AGENT-ARCHITECTURE.md](docs/REVIEW-AGENT-ARCHITECTURE.md) |
 | Dashboard server architecture, WS endpoints, terminal protocol | [docs/DASHBOARD-ARCHITECTURE.md](docs/DASHBOARD-ARCHITECTURE.md) |
 | Terminal backends (Herdr default, tmux supported) | [docs/TERMINAL-BACKENDS.md](docs/TERMINAL-BACKENDS.md) |
