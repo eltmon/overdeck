@@ -50,11 +50,19 @@ The same versions and the same date, arm64. All cells are from the probe.
 
 ### Windows
 
-Overdeck does not install Codex on Windows (#8322).
+The same versions and the same date, x64. All cells are from the probe. Overdeck does not install Codex on Windows
+(#8322). There is no stand-in for the browser, so the probe sees that a browser started, but not at which address.
 
 | | Claude Code | Codex | agy |
 | --- | --- | --- | --- |
-| Every row of the table above | not proved | not proved | not proved |
+| Opens the page itself | yes | yes | yes |
+| Printed address | the one of Linux | the one of Linux | the one of Linux |
+| Waits with | `Paste code here if prompted >`, always | nothing to answer | nothing to answer |
+| Refused in the browser | not proved: the probe does not know the opened address | exit 1 | exit 1 |
+| Ctrl+C | exit 130 | ends (`0xC000013A`) | exit 1 |
+| Its terminal is closed | ends | ends | ends |
+| No network | not proved | not proved | not proved |
+| Good end | not proved | not proved | not proved |
 
 ## Without a screen
 
@@ -72,7 +80,7 @@ the versions and the date from above; macOS and Windows always have a screen for
 
 ## The lines
 
-The text of each program on Linux and macOS, without the query of an address. A line outside this list makes Overdeck offer the
+The text of each program, the same on all three systems, without the query of an address. A line outside this list makes Overdeck offer the
 window.
 
 ```text
@@ -119,6 +127,8 @@ agy login --no-browser
 
 - The address that Claude Code prints is for a code, so Overdeck never shows it. "Open the page again" starts the
   program again.
-- agy lives on without its terminal, so Overdeck ends a sign-in with Ctrl+C first and closes the terminal after that.
+- No program asks a question of its own on any system before the browser answers, so none keeps its window there
+  (`WINDOW_ONLY` in `setup-sign-in.ts` is empty).
+- agy lives on without its terminal on Linux and macOS, so Overdeck ends a sign-in with Ctrl+C first and closes the terminal after that.
 - Codex uses port 1455 for every sign-in: a second `codex login` ends the first one (by hand).
 - Claude Code and agy have no way without a screen that needs no answer, so there the window stays.
