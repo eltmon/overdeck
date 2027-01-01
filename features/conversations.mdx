@@ -878,8 +878,13 @@ with the same status word as the project switcher, plus a **no project**
 choice and **Add a project…**. Choosing no project (or having none
 registered yet) starts the conversation or terminal in your home folder
 (`~/Projects` if it exists, otherwise your home directory) instead of blocking
-you. On Windows a conversation makes `Projects` in your user folder when it is
-missing, and the line under the title says where the files are. In the Command Deck, that same no-project state is the **No project**
+you. Two kinds of conversation without a project get
+[a folder of their own](/features/dashboard-views#home) below `Overdeck` in your
+home folder instead: one that you start on the first screen of the simple view,
+on every system, and, on Windows, every one when you have no `Projects` folder,
+because Codex cannot protect your whole user folder there. The line under the
+title says where the files are, and **Show the files** in the menu of the
+conversation lists them. In the Command Deck, that same no-project state is the **No project**
 deck, always reachable from the **No project** item in the project switcher's
 menu, and offered as
 "Start without a project" when nothing else is selected. The app bar reads
