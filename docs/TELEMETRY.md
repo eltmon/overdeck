@@ -515,6 +515,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/schedules`
 - `/api/conversations/:name/schedules/:id`
 - `/api/conversations/:name/send-now`
+- `/api/conversations/:name/sign-in`
 - `/api/conversations/:name/skills`
 - `/api/conversations/:name/stop`
 - `/api/conversations/:name/switch-model`
@@ -948,6 +949,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `shares`
 - `show`
 - `shutdown`
+- `sign-in`
 - `skills`
 - `specialists`
 - `start-account`

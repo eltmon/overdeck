@@ -10,7 +10,7 @@
  *
  * The POST is guarded as the PUT of `routes/home-view.ts`.
  */
-import { isStartAccount, type StartAccount, type StartAccountChoice } from '@overdeck/contracts';
+import { isStartAccount, SIGN_IN_PROGRAM_OF, type StartAccount, type StartAccountChoice } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
@@ -20,6 +20,7 @@ import { getEventStore } from '../event-store.js';
 import { jsonResponse } from '../http-helpers.js';
 import { wakePageStatus } from '../services/page-status-wake.js';
 import { sharedSetupInstaller } from '../services/setup-installs.js';
+import { sharedSignIns } from '../services/setup-sign-in.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -66,6 +67,9 @@ async function answerChoice({ account, conversation }: ChoiceBody): Promise<Retu
   if (result.kind === 'refused') {
     return jsonResponse({ error: REFUSALS[result.code], code: result.code }, { status: result.code === 'no-conversation' ? 404 : 409 });
   }
+  // PAN-8317: nobody waits for the end of the old program.
+  void sharedSignIns().accountChosen(account && SIGN_IN_PROGRAM_OF[account], conversation)
+    .catch(() => console.warn('[start-account] the sign-in of another account could not be ended'));
   if (conversation !== undefined) {
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: conversation } });
   }

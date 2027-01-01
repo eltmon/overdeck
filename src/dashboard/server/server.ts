@@ -269,6 +269,7 @@ import { budgetsRouteLayer } from './routes/budgets.js';
 import { notificationsRouteLayer } from './routes/notifications.js';
 import { homeViewRouteLayer } from './routes/home-view.js';
 import { startAccountRouteLayer } from './routes/start-account.js';
+import { signInRouteLayer } from './routes/sign-in.js';
 import { shutdownRouteLayer } from './routes/shutdown.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
 import { telemetryClientConfigRouteLayer } from './routes/telemetry-client-config.js';
@@ -672,6 +673,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   notificationsRouteLayer,
   homeViewRouteLayer,
   startAccountRouteLayer,
+  signInRouteLayer,
   shutdownRouteLayer,
   harnessAutoUpdateRouteLayer,
   telemetryClientConfigRouteLayer,

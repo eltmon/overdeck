@@ -10,7 +10,7 @@
  */
 import { lookup } from 'node:dns/promises';
 
-import { SIGN_IN_PROGRAMS, type SignInProgram, type SignInRun, type SignInState } from '@overdeck/contracts';
+import { SIGN_IN_PROGRAM_OF, SIGN_IN_PROGRAMS, START_ACCOUNTS, type SignInProgram, type SignInRun, type SignInState } from '@overdeck/contracts';
 
 import { invalidateAgySignInCache } from '../../../lib/antigravity-auth.js';
 import { invalidateAntigravityServedModels } from '../../../lib/antigravity-served-models.js';
@@ -416,8 +416,6 @@ function programOfConversation(name: string): string | null {
   return `${conv.harness ?? 'claude-code'} ${conv.model ? getProviderForModel(conv.model).name : ''}`;
 }
 
-const ACCOUNT_OF = { claude: ACCOUNT_PROGRAMS.claude, codex: ACCOUNT_PROGRAMS.chatgpt, agy: ACCOUNT_PROGRAMS.google };
-
 function forgetSignInAnswers(): void {
   forgetClaudeLogin();
   invalidateAgySignInCache();
@@ -442,7 +440,8 @@ export function sharedSignIns(): SignIns {
     canLookUp,
     signedIn: async (program) => {
       forgetSignInAnswers();
-      return (await readCodingAgentSignIn(ACCOUNT_OF[program].harness, ACCOUNT_OF[program].provider))?.ok !== false;
+      const { harness, provider } = ACCOUNT_PROGRAMS[START_ACCOUNTS.find((account) => SIGN_IN_PROGRAM_OF[account] === program)!];
+      return (await readCodingAgentSignIn(harness, provider))?.ok !== false;
     },
     onEnded: () => {
       forgetSignInAnswers();

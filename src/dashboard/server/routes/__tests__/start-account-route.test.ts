@@ -14,13 +14,14 @@ vi.stubEnv('HOME', TEST_HOME);
 vi.stubEnv('OVERDECK_INTERNAL_TOKEN', 'start-account-internal');
 vi.stubEnv('OVERDECK_DASHBOARD_SESSION_TOKEN', 'start-account-session');
 
-const mocks = vi.hoisted(() => ({ blocked: [] as string[], installed: false, emitOnly: vi.fn(), write: { fails: false, meanwhile: () => {} } }));
+const mocks = vi.hoisted(() => ({ blocked: [] as string[], installed: false, emitOnly: vi.fn(), accountChosen: vi.fn(async () => {}), write: { fails: false, meanwhile: () => {} } }));
 vi.mock('../../services/setup-installs.js', async () => {
   const { SETUP_INSTALL_TARGETS } = await import('../../../../lib/setup-installer.js');
   return { sharedSetupInstaller: () => ({ report: () => ({
     targets: Object.fromEntries(SETUP_INSTALL_TARGETS.map((target) => [target, { block: mocks.blocked.includes(target) ? 'unsupported-platform' : null }])),
   }) }) };
 });
+vi.mock('../../services/setup-sign-in.js', () => ({ sharedSignIns: () => ({ accountChosen: mocks.accountChosen }) }));
 vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ emitOnly: mocks.emitOnly }) }));
 vi.mock('../../../../lib/coding-agent-readiness.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/coding-agent-readiness.js')>()),
@@ -77,7 +78,7 @@ beforeEach(() => {
   mocks.blocked = [];
   mocks.installed = false;
   mocks.write = { fails: false, meanwhile: () => {} };
-  for (const mock of [wake, woken, mocks.emitOnly]) mock.mockClear();
+  for (const mock of [wake, woken, mocks.emitOnly, mocks.accountChosen]) mock.mockClear();
   setPageStatusWake(wake);
 });
 afterAll(() => {
@@ -92,6 +93,7 @@ const nothingWritten = (before: unknown) => {
   expect(getSetting('start.account')).toBeNull();
   expect(wake).not.toHaveBeenCalled();
   expect(woken).not.toHaveBeenCalled();
+  expect(mocks.accountChosen).not.toHaveBeenCalled();
 };
 
 describe('POST /api/start-account', () => {
@@ -108,6 +110,7 @@ describe('POST /api/start-account', () => {
     expect(wake.mock.calls).toEqual([['waitingStart']]);
     expect(woken.mock.calls).toEqual([[NAME, { retry: true, otherProgram: true }]]);
     expect(mocks.emitOnly).toHaveBeenCalledTimes(1);
+    expect(mocks.accountChosen.mock.calls).toEqual([['agy', NAME]]);
   });
 
   it('asks again with null, and leaves the default alone', async () => {
@@ -118,6 +121,7 @@ describe('POST /api/start-account', () => {
     } });
     expect(row()?.awaitingStart).toBe('change-account');
     expect(configText()).toBe(CONFIG);
+    expect(mocks.accountChosen.mock.calls).toEqual([[null, NAME]]);
   });
 
   it('stores only the default without a conversation', async () => {
