@@ -81,9 +81,15 @@
  * - `GET /api/managed-bots/:id/limits` (`read:costs`): its budget, what it has spent and why it waits. All bots together: `GET /api/costs/managed-bots`.
  * - `POST /api/managed-bots/:id/limits` `{ budget, revision, operationId }`: the operator in person; 409 `stale-revision` when it was changed since.
  *
+ * What a bot suggests to do next (PAN-8193, `services/managed-bots/upkeep-suggest.ts`). The operator in person only:
+ *
+ * - `GET /api/managed-bots/:id/look`: when it looks around, the last times, and what it suggests.
+ * - `POST /api/managed-bots/:id/look` `ManagedBotLookChange`: show what settings would do, save them (409 `stale-revision`), or look around once now.
+ * - `POST /api/managed-bots/next-steps/:id/decide` `ManagedBotStepDecision`: dismiss, snooze or start one; 409 `stale-version`.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
- * Adopting, the four writes, the grant and the budget have no row in `route-scopes.ts`: an `admin` credential only, and the services
+ * Adopting, the four writes, the grant, the budget and what a bot suggests have no row in `route-scopes.ts`: an `admin` credential only, and the services
  * refuse every credential that is not the operator's as well. Answers are `no-store`.
  *
  * Skills, connected tools and suggestions (PAN-8189, `services/managed-bots/memory-abilities.ts`):
@@ -119,6 +125,7 @@ import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../servic
 import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services/managed-bots/work-dispatch.js';
 import { defaultManagedBotWorkSuperviseDeps, type ManagedBotWorkSupervision, superviseManagedBotWork, withOpenWork } from '../services/managed-bots/work-supervise.js';
 import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../services/managed-bots/upkeep-limits.js';
+import { type ManagedBotSuggestions, suggestManagedBotUpkeep } from '../services/managed-bots/upkeep-suggest.js';
 import { servedManagedBotDoor } from '../services/managed-bots/served-door.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -270,6 +277,14 @@ export function makeManagedBotLimitsRouteLayer(limits: ManagedBotLimitsService) 
   );
 }
 
+export function makeManagedBotLookRouteLayer(suggestions: Pick<ManagedBotSuggestions, 'read' | 'change' | 'decide'>) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/:id/look', read((credential, _query, id) => suggestions.read(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/look', write((credential, id, body) => suggestions.change(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/next-steps/:id/decide', write((credential, id, body) => suggestions.decide(credential, id, body))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -303,6 +318,9 @@ export const managedBotRuns = runManagedBotAutomation(defaultManagedBotRunsDeps(
 /** What a door of the server hears goes to the rules of the bots; `main.ts` puts it behind the port. */
 export const managedBotEvents = eventsManagedBotAutomation(defaultManagedBotEventsDeps(managedBotRuns.wake));
 
+/** Goes by the clock of the schedules; `main.ts` adds it there. */
+export const managedBotSuggestions = suggestManagedBotUpkeep(admission, chats);
+
 export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
   makeManagedBotAuthorityRouteLayer(admission, effects),
@@ -313,5 +331,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotWorkRouteLayer(dispatchManagedBotWork(admission, chats), managedBotWorkSupervision),
   makeManagedBotRulesRouteLayer(rulesManagedBotAutomation(admission, defaultManagedBotRulesDeps(managedBotRuns.wake, managedBotChatResume.stopMessage))),
   makeManagedBotLimitsRouteLayer(limitsManagedBotUpkeep(admission)),
+  makeManagedBotLookRouteLayer(managedBotSuggestions),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

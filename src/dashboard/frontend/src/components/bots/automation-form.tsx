@@ -222,7 +222,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function Boxes<T extends string>({ legend, options, chosen, onChange }: { legend: string; options: readonly (readonly [value: T, label: string])[]; chosen: readonly T[]; onChange: (chosen: T[]) => void }) {
+export function Boxes<T extends string>({ legend, options, chosen, onChange }: { legend: string; options: readonly (readonly [value: T, label: string])[]; chosen: readonly T[]; onChange: (chosen: T[]) => void }) {
   return (
     <fieldset>
       <legend className={formStyles.label}>{legend}</legend>

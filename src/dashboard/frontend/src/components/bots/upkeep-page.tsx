@@ -10,8 +10,9 @@ import formStyles from '../shared/ModalForm.module.css';
 import { touchable } from './chats-thread';
 import { goToBots } from './managedBotChatsApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY } from './managedBotsApi';
-import { loadLimits, upkeepKey, type UpkeepRun } from './managedBotUpkeepApi';
+import { loadLimits, loadLook, upkeepKey, type UpkeepRun } from './managedBotUpkeepApi';
 import { UpkeepBudget } from './upkeep-budget';
+import { UpkeepLook } from './upkeep-look';
 
 const BUTTON = `${formStyles.button} ${touchable}`;
 
@@ -23,8 +24,9 @@ export function ManagedBotUpkeepPage({ botId }: { botId: string }) {
   const live = { refetchInterval: 5000, retry: false, networkMode: 'always' } as const;
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, retry: false, networkMode: 'always' });
   const limits = useQuery({ queryKey: upkeepKey(botId, 'limits'), queryFn: () => loadLimits(botId), ...live });
+  const look = useQuery({ queryKey: upkeepKey(botId, 'look'), queryFn: () => loadLook(botId), ...live });
   const botName = directory.data?.bots.find((bot) => bot.kind === 'managed' && bot.id === botId)?.name ?? 'This bot';
-  const problem = limits.error;
+  const problem = limits.error ?? look.error;
 
   // Whoever comes from another page has lost the button they used.
   useEffect(() => { headingRef.current?.focus(); }, []);
@@ -53,13 +55,15 @@ export function ManagedBotUpkeepPage({ botId }: { botId: string }) {
         {error && <p role="alert" className="py-2 text-sm text-destructive">{error}</p>}
         {problem && (
           <p role="alert" className="flex flex-wrap items-center gap-2 py-2 text-sm text-destructive">
-            {limits.data ? 'This page may be old.' : 'Could not load all of this page.'} {problem.message}
+            {limits.data && look.data ? 'This page may be old.' : 'Could not load all of this page.'} {problem.message}
             <button type="button" className={BUTTON} onClick={() => void queryClient.invalidateQueries({ queryKey: upkeepKey(botId) })}>Try again</button>
           </p>
         )}
       </div>
       {limits.isPending && <p className="mt-4 text-sm text-muted-foreground">Loading the budget…</p>}
       {limits.data && <UpkeepBudget botId={botId} limits={limits.data} onRun={onRun} />}
+      {look.isPending && <p className="mt-6 text-sm text-muted-foreground">Loading the suggestions…</p>}
+      {look.data && <UpkeepLook botId={botId} look={look.data} onRun={onRun} />}
     </main>
   );
 }

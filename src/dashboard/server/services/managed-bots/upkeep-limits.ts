@@ -22,6 +22,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import {
   canRunManagedBot,
+  formatUsd as usd,
   MANAGED_BOT_BUDGET_MAX_USD,
   MANAGED_BOT_MAX_RUNNING_MAX,
   type ManagedBotBudget,
@@ -246,8 +247,6 @@ export interface ManagedBotLimitsDeps {
 const BUDGET_FIELDS = ['dailyUsd', 'monthlyUsd', 'turnUsd', 'maxRunning', 'timeZone'];
 const OPERATION_ID = /^[A-Za-z0-9_-]{8,100}$/;
 const UNKNOWN_BOT = answer(404, 'unknown-bot', 'There is no such bot.');
-
-const usd = (amount: number): string => `$${amount.toFixed(2)}`;
 
 /** The budget, or what is wrong with it. */
 function budgetFrom(value: unknown): ManagedBotBudget | string {
