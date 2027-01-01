@@ -4,17 +4,17 @@
     "created": "2027-01-01T23:04:33.085Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7924: Review the comments that act as rules",
-    "updated": "2027-01-01T23:04:35.452Z"
+    "updated": "2027-01-01T23:05:07.475Z"
   },
   "plan": {
     "id": "pan-7924",
     "title": "Review the comments that act as rules",
-    "status": "proposed",
+    "status": "running",
     "uid": "fbb7bd53-87c9-438a-8dd2-e2fcb41a2d89",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T23:04:33.085Z",
-    "updated": "2027-01-01T23:04:35.452Z",
+    "updated": "2027-01-01T23:05:07.475Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7924",
@@ -1011,5 +1011,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
