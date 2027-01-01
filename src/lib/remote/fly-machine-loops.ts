@@ -35,12 +35,13 @@
 import { readFile } from 'node:fs/promises';
 
 import type { ActivityAudience } from '@overdeck/contracts';
-import { decideCodexAuthSync, parseCodexAuthSnapshot, pushVmCodexAuth, readVmCodexAuth, writeHomeCodexAuth } from '../anywhere/fly/codex-auth.js';
+import { pushVmCodexAuth, readVmCodexAuth, writeHomeCodexAuth } from '../anywhere/fly/codex-auth.js';
 import type { FlyMachineRecord } from '../anywhere/fly/machine-store.js';
 import { listFlyMachines, removeFlyMachine } from '../anywhere/fly/machine-store.js';
 import { destroyFlyVm, loadFlyApi } from '../anywhere/fly/provision.js';
 import { removeLink } from '../anywhere/link-store.js';
 import { emitActivityEntry } from '../activity-logger.js';
+import { decideCodexAuthSync, parseCodexAuthSnapshot } from '../codex/auth-sync.js';
 import { getNativeCodexAuthPath } from '../codex-auth.js';
 import { loadConfig } from '../config.js';
 import { listLinkedConversations } from '../overdeck/linked-conversations.js';

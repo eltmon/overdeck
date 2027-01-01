@@ -130,10 +130,22 @@ describe('POST /api/start-account', () => {
     expect(mocks.emitOnly).not.toHaveBeenCalled();
   });
 
-  it.each(['', 'null', '{', '{}', '{"account":"other"}', '{"account":null}', '{"account":"claude","conversation":7}', '{"account":"claude","conversation":""}'])('refuses the body %j', async (body) => {
+  it.each(['', 'null', '{', '{}', '{"account":"other"}', '{"account":null}', '{"account":"claude","conversation":7}', '{"account":"claude","conversation":""}', '{"account":"claude","automatic":false}', '{"account":null,"automatic":true}', '{"account":"claude","conversation":"fresh","automatic":true}'])('refuses the body %j', async (body) => {
     const before = seed();
     expect((await call('POST', body)).status).toBe(400);
     nothingWritten(before);
+  });
+
+  it('makes the only account the default by itself, unless somebody saved a default model (PAN-8322)', async () => {
+    expect(await call('POST', { account: 'chatgpt', automatic: true })).toMatchObject({ status: 409, json: { code: 'default-set' } });
+    nothingWritten(null);
+
+    writeFileSync(CONFIG_PATH, '# mine\n');
+    clearConfigCache();
+    expect((await call('POST', { account: 'chatgpt', automatic: true })).status).toBe(200);
+    expect(parse(configText())).toMatchObject({ models: { default_conversation_model: PROVIDERS.openai.tierModels!.sonnet } });
+    // Nobody clicked, so a sign-in to another account goes on.
+    expect(mocks.accountChosen).not.toHaveBeenCalled();
   });
 
   it('knows no conversation of that name', async () => {

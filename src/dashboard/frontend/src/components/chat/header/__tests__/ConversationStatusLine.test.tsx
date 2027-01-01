@@ -99,6 +99,20 @@ describe('ConversationStatusLine', () => {
     expect(screen.queryByText(/commit/)).toBeNull();
   });
 
+  it('says where the files are for a Windows conversation without a project', () => {
+    const cwd = 'C:\\Users\\Jörg Test\\Projects';
+    const line = (folder: string, project?: null) => render(
+      <ConversationStatusLine conversation={{ ...CONVERSATION, cwd: folder } as Conversation} status={STATUS} native={false} project={project} />,
+    );
+    const { unmount } = line(cwd, null);
+    expect(screen.getByText(`Files in ${cwd}`)).toHaveAttribute('title', cwd);
+    unmount();
+    line(cwd);
+    expect(screen.getByText(cwd)).toBeInTheDocument();
+    line('/home/eltmon/Projects', null);
+    expect(screen.getByText('~/Projects')).toBeInTheDocument();
+  });
+
   it('shows the branch in mono with the Local/Worktree word in its tooltip', () => {
     render(<ConversationStatusLine conversation={{ ...CONVERSATION, isWorktree: true } as Conversation} status={STATUS} native={false} />);
     const branch = screen.getByText('main').parentElement!;

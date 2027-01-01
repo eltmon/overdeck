@@ -224,10 +224,10 @@ describe('createSetupInstaller blocks (PAN-6557)', () => {
     expect(harness().blocks()).toEqual({ ...none, socat: 'unsupported-platform' });
   });
 
-  it('Windows gets its tools, Herdr, gh, Claude Code (PAN-8132) and Antigravity (PAN-8321), and starting a blocked target runs nothing', async () => {
+  it('Windows gets its tools, Herdr, gh, Claude Code (PAN-8132), Codex (PAN-8322) and Antigravity (PAN-8321), and starting a blocked target runs nothing', async () => {
     const h = harness({ platform: 'win32' });
     const free = Object.entries(h.blocks()).filter(([, block]) => block === null).map(([target]) => target);
-    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude', 'agy']);
+    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude', 'codex', 'agy']);
     expect(h.installer.start('gh', 'button').job.state).toBe('running');
     expect(h.installer.start('tmux', 'button')).toEqual({ block: 'unsupported-platform', job: { state: 'idle' } });
     await flush();
