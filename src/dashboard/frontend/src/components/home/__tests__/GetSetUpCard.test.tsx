@@ -166,6 +166,35 @@ describe('GetSetUpCard', () => {
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
 
+    it.each([
+      ['Use ChatGPT', 'Signed in with ChatGPT'],
+      ['Use Codex', 'Signed in'],
+    ])('offers the account that is signed in before the install: %s (PAN-8322)', async (button, signInDetail) => {
+      const report = caseReport('A');
+      const agents = report.codingAgents.agents.map((agent) => (agent.harness === 'codex' ? { ...agent, signInDetail } : agent));
+      const fetchMock = renderCard({
+        ...report,
+        codingAgents: { ...report.codingAgents, agents },
+        startAccount: { account: 'chatgpt', signedIn: true, asks: false, offered: ['claude', 'chatgpt'] },
+      });
+      const row = within(await findRow('Your default model needs Claude. Ready now: Codex'));
+      expect(row.getAllByRole('button').map((element) => element.textContent)).toEqual([button, 'Install']);
+      fireEvent.click(row.getByRole('button', { name: button }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/start-account', expect.objectContaining({
+        method: 'POST', body: JSON.stringify({ account: 'chatgpt' }),
+      })));
+    });
+
+    it('says when the account could not become the default (PAN-8322)', async () => {
+      const report = { ...caseReport('A'), startAccount: { account: 'chatgpt', signedIn: true, asks: false, offered: ['chatgpt'] } };
+      const fetchMock = renderCard(report);
+      const button = await screen.findByRole('button', { name: 'Use Codex' });
+      fetchMock.mockImplementation(async (url: string) => (url === '/api/start-account' ? new Response('{}', { status: 500 }) : Response.json(report)));
+      fireEvent.click(button);
+      expect(await screen.findByText('That did not work. Try again.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Use Codex' })).toBeEnabled();
+    });
+
     it('case B: no coding agent is a note with one Install button for each program, never a failure', async () => {
       const report = caseReport('B');
       const { posted } = renderWithInstalls(report, installTargets());
@@ -224,6 +253,71 @@ describe('GetSetUpCard', () => {
       renderCard(signedIn('Gemini API key'));
       expect(await screen.findByText('Google Antigravity is signed in')).toBeInTheDocument();
       expect(screen.queryByText('Signed in with Google')).not.toBeInTheDocument();
+    });
+
+    describe('the ChatGPT account (PAN-8322)', () => {
+      /** Case D after the sign-in, as the server answers while the default model runs on `signInHarness` or on Claude. */
+      const signedIn = (platform: string, signInDetail: string, signInHarness: string | null) => {
+        const report = caseReport('D', { platform });
+        return {
+          ...report,
+          codingAgents: {
+            ...report.codingAgents, state: 'ready', signInHarness,
+            agents: report.codingAgents.agents.map((agent) => (agent.prerequisiteId === 'codex' ? { ...agent, signIn: 'ok', signInDetail, signInCommands: [], ready: true } : agent)),
+          },
+        };
+      };
+
+      it('offers Continue with ChatGPT on Windows', async () => {
+        const { posted } = renderWithInstalls(caseReport('B', { platform: 'win32' }), installTargets());
+        const offer = await findRow('Continue with ChatGPT');
+        expect(offer).toHaveTextContent('The account you use for ChatGPT');
+        fireEvent.click(within(offer).getByRole('button', { name: 'Set up' }));
+        await waitFor(() => expect(posted('codex')).toBe(1));
+        expect(document.body).not.toHaveTextContent('Codex');
+        cleanup();
+
+        const { fetchMock } = renderWithInstalls(caseReport('D', { platform: 'win32' }), installTargets());
+        const signIn = await findRow('Continue with ChatGPT');
+        expect(signIn).toHaveTextContent('The account you use for ChatGPT');
+        fireEvent.click(within(signIn).getByRole('button', { name: 'Sign in' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/prereqs/terminals/codex', expect.objectContaining({ method: 'POST' })));
+      });
+
+      it.each([null, 'codex'])('says when it is done (sign-in program %s)', async (signInHarness) => {
+        renderCard(signedIn('win32', 'Signed in with ChatGPT', signInHarness));
+        const row = await findRow('You are signed in with ChatGPT');
+        expect(row).not.toHaveTextContent('The account you use for ChatGPT');
+        expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+      });
+
+      it('an API key is no ChatGPT account', async () => {
+        renderCard(signedIn('win32', 'Signed in', 'codex'));
+        expect(await screen.findByText('Codex is signed in')).toBeInTheDocument();
+        expect(screen.queryByText(/ChatGPT/)).not.toBeInTheDocument();
+      });
+
+      it('has no button when Overdeck cannot install it', async () => {
+        renderWithInstalls(caseReport('B', { platform: 'win32' }), installTargets({ codex: { block: 'unsupported-platform', job: { state: 'idle' } } }));
+        const row = await findRow('Continue with ChatGPT');
+        expect(row).toHaveTextContent('Overdeck cannot install this on this operating system.');
+        expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+      });
+
+      it.each(['darwin', 'linux'])('keeps Codex on macOS and Linux (%s)', async (platform) => {
+        renderWithInstalls(caseReport('B', { platform }), installTargets());
+        expect(within(await findRow('Codex')).getByRole('button', { name: 'Install' })).toBeInTheDocument();
+        cleanup();
+        renderCard(caseReport('D', { platform }));
+        expect(within(await findRow('Sign in to Codex')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+        cleanup();
+        renderCard(signedIn(platform, 'Signed in with ChatGPT', 'codex'));
+        expect(await screen.findByText('Codex is signed in')).toBeInTheDocument();
+        cleanup();
+        renderCard(signedIn(platform, 'Signed in with ChatGPT', null));
+        expect(await screen.findByText('Your default model needs Claude. Ready now: Codex')).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent('ChatGPT');
+      });
     });
 
     it('a default model without an API key opens Settings', async () => {
@@ -356,11 +450,11 @@ describe('GetSetUpCard', () => {
       const report = caseReport('B', { platform: 'win32' });
       const { posted } = renderWithInstalls(
         { ...report, checks: report.checks.filter(({ id }) => id !== 'tmux') },
-        installTargets({ codex: { block: 'unsupported-platform', job: { state: 'idle' } } }),
+        installTargets({ pi: { block: 'unsupported-platform', job: { state: 'idle' } } }),
       );
       fireEvent.click(within(await findRow('Claude')).getByRole('button', { name: 'Install' }));
       await waitFor(() => expect(posted('claude')).toBe(1));
-      expect(within(await findRow('Codex')).getByText('Overdeck cannot install this on this operating system.')).toBeInTheDocument();
+      expect(within(await findRow('Pi')).getByText('Overdeck cannot install this on this operating system.')).toBeInTheDocument();
       expect(screen.queryByText(/terminal helper/)).not.toBeInTheDocument();
     });
 

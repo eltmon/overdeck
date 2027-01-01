@@ -473,7 +473,7 @@ async function deliverToAgent(
           const appServerBody: Record<string, unknown> = { op: 'message', content: message, meta: { caller } };
           if (state?.model) appServerBody.model = state.model;
           await postUnixSocketJson(
-            appServerSocketPath,
+            hostEndpoint(appServerSocketPath),
             appServerBody,
             CODEX_MESSAGE_TIMEOUT_MS,
             appServerToken,

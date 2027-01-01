@@ -66,6 +66,7 @@
  * - `POST /api/managed-bots/rooms/:id/posts` (`tell`) `{ text, parent?, direct?, kind?, files?, at?, operationId, host? }`: 409 `ambiguous-name` keeps nothing.
  * - `POST /api/managed-bots/rooms/:id/files` (`tell`) and `GET /api/managed-bots/rooms/files/:id?host=` (`read:state`).
  * - `POST /api/managed-bots/rooms/:id/stop` (`operate`) `{ what: waiting | running | scheduled, post?, host? }`.
+ * - `POST /api/managed-bots/rooms/:id/delete` (`operate`) `{ what: post, post, host? }`: the operator in person any post they can read, everybody else their own.
  *
  * The instructions and notes of a bot (PAN-8189, `services/managed-bots/memory-storage.ts`), also for a teammate. The service
  * decides what the caller reads and writes, and the session of a bot reaches none of them:
@@ -389,6 +390,8 @@ export function makeManagedBotRoomsRouteLayer(rooms: ManagedBotRooms) {
     HttpRouter.add('POST', '/api/managed-bots/rooms/:id/posts', write((credential, id, body) => rooms.post(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/rooms/:id/files', write((credential, id, body) => rooms.addFile(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/rooms/:id/stop', write((credential, id, body) => rooms.stopWork(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/rooms/:id/delete', write((credential, id, body) => rooms.remove(credential, id, body))),
+    HttpRouter.add('POST', '/api/machines/work/bot-handoffs/:id/delete', write((credential, id, body) => rooms.deleteRequest(credential, id, body))),
     HttpRouter.add('GET', '/api/managed-bots/rooms/files/:id', httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const authError = rejectUnauthorizedDashboardRequest(request);
@@ -560,6 +563,7 @@ export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
     HttpRouter.add('GET', '/api/machines/work/bot-turns/:id', read((credential, query, id) => host.state(credential, id, Number(query.get('attempt'))))),
     HttpRouter.add('POST', '/api/machines/work/bot-turns/stop', write((credential, _id, body) => host.stop(credential, body))),
+    HttpRouter.add('POST', '/api/machines/work/bot-turns/delete', write((credential, _id, body) => host.remove(credential, body))),
   );
 }
 

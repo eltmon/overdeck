@@ -769,7 +769,7 @@ export async function postCodexAppServerOp<T = Record<string, unknown>>(tmuxSess
     };
     const req = httpRequest(
       {
-        socketPath: transport === 'appserver' ? socketPath : hostEndpoint(socketPath),
+        socketPath: hostEndpoint(socketPath),
         path: '/',
         method: 'POST',
         agent: false,

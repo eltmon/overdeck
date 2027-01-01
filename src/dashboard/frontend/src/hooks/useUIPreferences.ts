@@ -8,14 +8,18 @@ export interface UIPreferences {
   readyToMergeShimmer: boolean;
   /** Token graph and tokens per minute in the top bar, its menu and on the phone (PAN-7208). Default: true */
   tokenRate: boolean;
+  /** Letters, digits and signs act alone while nobody types (PAN-8431). Default: true */
+  singleKeyShortcuts: boolean;
 }
 
 const DEFAULTS: UIPreferences = {
   readyToMergeShimmer: true,
   tokenRate: true,
+  singleKeyShortcuts: true,
 };
 
-function load(): UIPreferences {
+/** The saved preferences, for code outside React. */
+export function readUIPreferences(): UIPreferences {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULTS };
@@ -40,7 +44,7 @@ function persist(prefs: UIPreferences): void {
  * stay in sync without requiring a shared React context.
  */
 export function useUIPreferences() {
-  const [prefs, setPrefs] = useState<UIPreferences>(load);
+  const [prefs, setPrefs] = useState<UIPreferences>(readUIPreferences);
   const isSourceRef = useRef(false);
 
   useEffect(() => {
@@ -49,7 +53,7 @@ export function useUIPreferences() {
         isSourceRef.current = false;
         return;
       }
-      setPrefs(load());
+      setPrefs(readUIPreferences());
     };
     window.addEventListener(CHANGE_EVENT, handler);
     return () => window.removeEventListener(CHANGE_EVENT, handler);

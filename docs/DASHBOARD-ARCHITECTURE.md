@@ -565,14 +565,36 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
 - **The frame:** while the view is simple and Home is open, `frameHeld` in `App.tsx` leaves out the top bar, both
   columns, the palette and the shortcuts sheet, and `useAppShortcuts({ held })` registers no key. Every
   other address keeps the frame.
-- **The way back:** `BackToSimpleView` on the full Home while a choice is stored and there is no project, and the
-  entry in the Help menu while a choice is stored. The help answer has a history entry of its own
+- **The way back** (PAN-8326): for everybody, the entry in the Help menu and the row in the search window
+  (`palette-home-actions.ts`). Both use `useGoToSimpleView()` (`lib/homeView.ts`): it stores `simple` and opens
+  Home. When the server says that the view is simple already, it stores nothing, because a stored choice would outlive
+  the first project.
+  Only the choice changes. `BackToSimpleView` is a button on the full Home while a choice is stored and there is no
+  project. The help answer has a history entry of its own
   (`useHelpAnswer.ts`), so Back in the browser leads to the question.
+- **The offer** (PAN-8326): `offerSimple` in the same answer is true while the view is `everything` and both the
+  newest activity and the last choice are 60 days old (`src/lib/overdeck/long-absence.ts`); `SimpleViewOffer.tsx`
+  shows it above the composer. Activity is the newest of `created_at` of any conversation outside the vault, the last
+  record of each unarchived transcript, and the last activity of each agent. `ended_at` and `last_attached_at` do not
+  count: a start and an opened page write them. `main.ts` reads it once, for at most 5 seconds and before anything
+  resumes; then the value in memory counts, and nothing is stored. The read stops at the first activity inside the 60
+  days, so only a complete one leads to an offer, and it is repeated after 24 hours. A failed read means no offer.
+  A message of a person (`noteMessageOfPerson` in `message-of-person.ts`) ends the offer; one with the
+  internal token does not, because the Deacon and agents send with it.
+- **Waiting questions:** `WaitingQuestions.tsx` counts `usePendingInputSubjects()`, the open questions of
+  conversations and agents, because nothing else of the frame could show them. Its line opens the full view and holds
+  the windows of these questions closed (`useHoldPopups`), but not one that the person asks for. The screen of a
+  waiting message and the help answer have no line, so there the windows open.
 - **The account** (PAN-8316): Claude, ChatGPT or Google. When nobody is signed in and nobody chose, the first message
   waits for the answer to "Which account do you have?" (see "Messages kept until a conversation can start").
   `startAccountReport` (`src/lib/overdeck/start-account.ts`, `startAccount` of `GET /api/prerequisites`) uses the same
   rule as the start, so the line under the box and the button of the help answer name the account that counts.
   Only accounts whose program is here or can be installed here are offered.
+- **The only account becomes the default** (PAN-8322). When one account is signed in, no other one may be, and
+  config.yaml names no default model, `startAccount` has `becomesDefault`. Home then sends that account once to
+  `POST /api/start-account` with `automatic` (`useOnlyAccountAsDefault.ts`). Nobody clicked, so the server writes only
+  while the file still names no default model, and a sign-in to another account goes on. With a default model of their
+  own, the row "Your default model needs …" of the Get set up card offers "Use ChatGPT" before "Install".
 - **Home stays after Send** (PAN-8316): `WaitingMessage.tsx` shows the message that waits until it has gone out, and then
   its conversation opens. The message is the one of the newest waiting conversation that began in the simple view
   (`GET /api/waiting-start`, page status `waitingStart`), so a reload and a second page show it too. `waitingScreen.ts`
@@ -3030,29 +3052,44 @@ its program counts as missing, because npm puts a placeholder at its place first
 **Signing in without a window (PAN-8317).** The sign-ins of Claude Code, Codex and Antigravity on the first screen, in its
 help and in a waiting conversation run in a hidden terminal (`services/setup-sign-in.ts`, name prefix `reauth-hidden-`).
 The program opens its own page in the browser, and nothing shows the terminal. The other sign-in buttons (the **Get set
-up** card, the settings, Plan usage) open a window as before. There are three ways:
+up** card, the settings, Plan usage) open a window as before. There are four ways:
 
 | | A screen, and the person sits at it | No screen, or the person is at another computer |
 | --- | --- | --- |
-| Claude Code | `browser`: the program opens the page | `window`: the terminal window of the other buttons |
+| Claude Code | `browser`: the program opens the page | `paste`: the page shows an address, and the person types in the code from it |
 | Codex | `browser` | `code`: the page shows an address and a one-time code |
-| Antigravity | `browser` | `window` |
+| Antigravity | `browser` | `paste` |
 
 The right column counts when `isHeadlessAuthHost()` is true or the caller is not trusted as local, because the page sends
-the browser back to `localhost`. A pair of program and system in `WINDOW_ONLY` always keeps the window.
+the browser back to `localhost`. The fourth way is `window`, the terminal window of the other buttons: a pair of program
+and system in `WINDOW_ONLY` always keeps it, and one in `WINDOW_WITHOUT_SCREEN` keeps it in the right column. Both lists
+are empty. Only for `browser` may the program open a page on the screen of the server.
 [SIGN-IN-PROGRAMS.md](./SIGN-IN-PROGRAMS.md) says what each program prints and asks, and what proved it.
 
 - **State.** The server reads the terminal once a second. A run is `open`, `asks`, `ended`, `failed` or `timed-out` (10
   minutes). It `asks` when two reads in a row hold a line that the server does not know, or after 15 s without an
-  address; then "Open the window" shows that same terminal. The exit code ends a run. Only the existing check says
-  "signed in": a run that ended well without a sign-in counts as `failed` 30 s later. `offline` is a failed lookup of the
-  provider's host. It only adds a line.
-- **What leaves the server.** The state, and for `code` the address and the one-time code. The text of the program is
-  never logged, stored or sent. The code is not in `startWait` or the page status, whose readers need only
-  `read:conversations`: with it somebody could sign Overdeck in to an account of their own.
+  address (for `paste`: without the address and the line that wants the code); then "Open the window" shows that same
+  terminal. The exit code ends a run. Only the existing check says "signed in": a run that ended well without a sign-in
+  counts as `failed` 30 s later. `offline` is a failed lookup of the provider's host. It only adds a line.
+- **What leaves the server.** The state, for `code` the address and the one-time code, and for `paste` the address on the
+  provider's own host while the program wants the code. The rest of the text of the program is never logged, stored or
+  sent. Address and one-time code are not in `startWait` or the page status, whose readers need only
+  `read:conversations`: with them somebody could sign Overdeck in to an account of their own.
 - **Routes.** `GET` and `POST /api/sign-in/:program` for the help (the operator only), and
   `GET` and `POST /api/conversations/:name/sign-in` (`operate`; both agent fences refuse it). The body is
-  `{ do: 'open' | 'again' | 'stop' | 'window' }`. `window` needs `admin` and sets the one-time cookie of `/ws/terminal`.
+  `{ do: 'open' | 'again' | 'stop' | 'window' }`, or `{ do: 'code', code }`. `window` needs `admin` and sets the one-time
+  cookie of `/ws/terminal`.
+- **The code (PAN-8447).** For `paste` a person types in the code from the page, and the program that runs already gets it.
+  - *Who.* Only `isPersonCredential`: a browser session, a paired device or a paired phone. Every token, the internal
+    token and a linked machine get 403 `person-only`, also when agent isolation is off. A linked conversation shows no
+    field: its owner sees the same actor for a person and for an agent.
+  - *How.* It has 1 to 2048 visible ASCII characters, so no key such as Escape reaches the terminal (400 `not-a-code`).
+    `pasteSecretAsync` gives it to tmux through standard input, and Herdr gets it over its socket. `sendKeys` would write
+    it to a file, and `send-keys` would show it in `ps`.
+  - *What stays.* `codeSent`: that one was sent. Not the code, its length or a hash. While the program answers, the line
+    with the code counts as no question, by its place behind or below the line that wants it.
+  - *A wrong one.* An end with an error, a good end without a sign-in, and a second wish for a code all give `failed` with
+    `codeSent`. On a second wish Overdeck ends the program too, because a new code needs a new page.
 - **Only a click opens a page.** "Continue with …" counts for 10 minutes in the memory of its tab. So the page opens by
   itself once the program is installed, but not after a reload, after a restart or in a second tab. "Open the page again"
   starts the program again, because the address that Claude Code prints is for a code.

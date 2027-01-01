@@ -711,6 +711,20 @@ describe('PipelineView', () => {
     expect(useDashboardStore.getState().drawer).toEqual({ issueId: firstId, tab: 'conversation', tabSource: 'pending' });
   });
 
+  it('j does nothing while single-key shortcuts are off, and Enter still opens the selected row (PAN-8431)', () => {
+    const { container } = renderPipelineView();
+    const chosen = () => [...container.querySelectorAll('[data-component="issue-row"]')].findIndex((row) => row.className.includes('ring-primary'));
+    fireEvent.keyDown(document, { key: 'j' });
+    expect(chosen()).toBe(0);
+
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: false }));
+    expect(fireEvent.keyDown(document, { key: 'j' })).toBe(true);
+    expect(chosen()).toBe(0);
+    fireEvent.keyDown(document, { key: 'Enter' });
+    localStorage.removeItem('overdeck.ui.preferences');
+    expect(useDashboardStore.getState().drawer.issueId).not.toBeNull();
+  });
+
   it('does not move row focus when typing inside an input', () => {
     const { container } = renderPipelineView();
 

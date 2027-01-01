@@ -14,7 +14,7 @@
  * `/token`, `/status`, `/allowlist` and `/uninstall` answer 404 `unknown_install` unless the caller's
  * `HDR_ACCOUNT_DO` names the owning account DO.
  *
- * Installs, uninstalls and the deletion after a revoked probe run one at a time, and `/token`,
+ * Installs, uninstalls and the deletions (after a revoked probe, or 30 days after a refusal) run one at a time, and `/token`,
  * `/status` and `/allowlist` wait for them: a machine lists as soon as the account has the index row,
  * which is before the record is stored (PAN-7695). `/event` does not wait, because Linear wants its
  * answer within 5 seconds.
@@ -33,6 +33,7 @@ import type { LinearActivityContent, LinearApiContext } from './linear-api.ts';
 import { createActivity, graphql, LinearGraphqlError, LinearUnauthorized, LinearUnavailable, refreshTokens, revokeToken } from './linear-api.ts';
 import type { TokenKeySet } from './token-crypto.ts';
 import { decryptToken, encryptToken, parseTokenKeys } from './token-crypto.ts';
+import { expireRows } from './install-expiry.ts';
 import type { InstallRow, TokenResult } from './install-base.ts';
 import {
   aad,
@@ -201,12 +202,14 @@ export class IntegrationInstallHost extends InstallHostBase {
     return { ok: true, accessToken: answer.accessToken, expiresAt, appUserId: current.app_user_id };
   }
 
-  /** D-6140-15: keep the record and allowlist, wipe the tokens, tell the account's machines. */
+  /** D-6140-15: keep the record and allowlist for 30 days (PAN-7697), wipe the tokens, tell the account's machines. */
   private async markReconnect(row: InstallRow): Promise<void> {
+    const now = this.deps.now();
     this.ctx.storage.sql.exec(
       `UPDATE install SET status = 'reconnect', access_ct = NULL, access_expires_at = NULL, refresh_ct = NULL, updated_at = ? WHERE id = 1`,
-      this.deps.now(),
+      now,
     );
+    void expireRows(this.ctx, now);
     logFrame('install-refresh', row.environment_id, 'reconnect');
     try {
       await this.callAccount(row.account_do_id, INTERNAL.integrationNotify, {});
@@ -292,7 +295,11 @@ export class IntegrationInstallHost extends InstallHostBase {
     if (body['oauthClientId'] !== linear.config.clientId) return json({ outcome: 'ignored' });
     const row = this.row();
     if (row === null) return json({ outcome: 'not_installed' });
-    if (row.status !== 'active' || row.access_ct === null) return json({ outcome: 'reconnect' });
+    if (row.status !== 'active' || row.access_ct === null) {
+      // No token is left to probe with, so the 30 days decide (PAN-7697). A row from before they had an alarm gets one.
+      void expireRows(this.ctx, this.deps.now());
+      return json({ outcome: 'reconnect' });
+    }
     this.ctx.waitUntil(this.confirmRevoked(linear, row));
     return json({ outcome: 'checking' });
   }

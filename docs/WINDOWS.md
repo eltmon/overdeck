@@ -64,7 +64,8 @@ The same run also showed:
   user does not count for Overdeck's server.
 - **The address.** `herdrSocketPath()` is the path of the marker file, and
   `herdrEndpoint(path)` is the pipe to connect to.
-- **The host of an ACP agent.** `dist/acp-host.js` listens on the pipe called
+- **The host of an ACP agent and of Codex.** `dist/acp-host.js` and
+  `dist/codex-app-server-host.js` each listen on the pipe called
   after its socket path (`hostEndpoint` in `src/lib/runtimes/host-transport.ts`)
   and leaves an empty marker file at that path. Overdeck looks at the file to
   see whether there is a host, and connects to the pipe.
@@ -82,9 +83,15 @@ The same run also showed:
 - Only a `.exe` counts as a program (`src/lib/executable-search.ts`), because Node
   starts a `.cmd` only through a shell. A Claude Code installed with npm has
   only `claude.cmd` on `PATH`, so Overdeck takes the `claude.exe` of the package
-  behind it (`npmProgramPath`). The npm packages of the other coding agents bring
-  no `.exe`, so the app does not offer to install them on Windows. Google's
-  Antigravity (`agy.exe`) comes as one file from Google, and the app installs it.
+  behind it (`npmProgramPaths`). Codex has its `codex.exe` in a second package for
+  the processor, `@openai/codex-win32-x64` or `-arm64`, which npm puts inside or
+  beside the first one; Overdeck looks at both places. It also finds the Codex of
+  OpenAI's own installer, in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`. The npm
+  packages of Pi and OpenCode are not tried on Windows, so the app does not offer
+  them there. Google's Antigravity (`agy.exe`) comes as one file from Google, and
+  the app installs it.
+- Overdeck updates no coding agent on Windows. A Codex of the user that is too old
+  for the model ends the start with a message that names the needed version.
 - A coding agent counts as installed when it starts with `--version`
   (`src/lib/program-starts.ts`), before a conversation and after an install. A
   file at its place proves nothing: npm first puts a text file of about 1 kB at
@@ -98,8 +105,10 @@ The same run also showed:
 
 The job `installer` in `.github/workflows/windows-conversation.yml` builds
 `Setup.exe`. The job `packed-app` installs it on a
-computer without Git, Node.js, Herdr and Claude Code, and runs twice: as the
-user of the runner, and as a new standard user named `Jörg Test`. Claude Code is
+computer without Git, Node.js, Herdr and Claude Code. Two of its three rows run the
+trial below: as the
+user of the runner, and as a new standard user named `Jörg Test`. The third row
+is [the trial with Codex](#a-conversation-with-codex). Claude Code is
 the real one, in the mode `auto` that a new user has. Only the API behind it is a
 stand-in (`scripts/windows/stand-in-api.mjs`), because no job can sign in.
 Microsoft Defender is on. If a runner refuses to turn it on, the job prints the
@@ -181,6 +190,80 @@ project. On Windows that check ignores case and refuses another drive and a
 network folder (`isWithin` in `src/lib/projects/path-containment.ts`). The checks
 of attachments and of changed files use the same function.
 
+## A conversation with Codex
+
+The third row of `packed-app` holds a conversation with the real Codex in the
+installed app (`scripts/windows/codex-conversation.mjs`), as a new standard user
+named `Jörg Test` who has no Claude Code. Only OpenAI's API is a stand-in
+(`scripts/windows/stand-in-openai.mjs`). Overdeck writes the `config.toml` of a
+conversation new at each launch, so the workflow names the address of the stand-in
+in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
+
+1. The app is installed and updated as above. It starts and gets Git, Node.js and
+   Herdr by itself.
+2. One install request brings `codex.exe`, and `codex --version` answers. No Claude
+   Code comes with it.
+3. A message without a project is kept, and the conversation asks for the sign-in. It
+   starts in the new folder `Projects`.
+4. The sign-in route opens a pane that shows an address at `auth.openai.com`. The
+   script closes the pane. Then the same login runs without a window, asks nothing,
+   and a stop leaves no `codex.exe` of it (PAN-8317).
+5. The script writes a made-up ChatGPT sign-in to `~/.codex/auth.json`. The kept
+   message is answered once, and then a second message. ChatGPT becomes the default of
+   new conversations.
+6. A command writes a file into the folder of the conversation. Neither the user nor
+   Codex's reviewer model is asked.
+7. Codex asks a question, the dashboard shows it, and the answer given there
+   arrives.
+8. A newer sign-in in the copy of the conversation arrives in `~/.codex/auth.json`
+   within 5 s.
+9. Stop leaves no `codex.exe`. Resume continues the same thread with all earlier
+   answers, and a third message is answered once.
+10. No tool opened a window, CLIProxy is not on the disk, and the registry is as
+    before. Herdr and Codex live on after the app ends.
+
+[Run 53188478351](https://github.com/eltmon/overdeck/actions/runs/53188478351) of
+2027-01-01 passed all of this with `codex.exe` 0.180.0. Earlier runs found two faults:
+the packed app lacked the program that hosts Codex, and the sandbox refused the first
+file in the user's whole profile.
+
+No run proves that OpenAI accepts a sign-in from this window, or that a real model
+asks with this tool.
+
+What is different from macOS and Linux:
+
+- **The sign-in is a copy.** A standard user may make no link to a file. So each
+  conversation has a real `auth.json` in its own Codex folder, and its host compares
+  that copy with `~/.codex/auth.json` every second (`src/lib/codex/auth-sync.ts`).
+  The newest refresh wins, because OpenAI ends the older token. Codex reads its
+  file again before it refreshes, so a copy that is one second old is enough. Two
+  conversations that refresh within the same second can still sign each other out;
+  signing in again repairs it. Links to folders are junctions, which need no rights.
+- **The sandbox.** `config.toml` gets `[windows] sandbox = "unelevated"`. This mode
+  needs no set-up and no administrator. Without it Codex has no sandbox on Windows,
+  makes the folder read-only and asks before a command that writes.
+- **The folder `Projects`.** A conversation without a project starts in `Projects` in
+  the user's profile. When it is missing, Overdeck makes it at that moment, on Windows
+  only (`newConversationFolder` in `src/lib/default-cwd.ts`). That counts for each
+  coding agent, because the folder is chosen before the agent. The line under the title
+  says "Files in" and the folder. A conversation in a project makes nothing.
+- **The whole profile as the folder.** The sandbox refuses every write there, in
+  subfolders too, and asks nobody. Somebody who registers the profile itself as a
+  project gets no sandbox for that folder: Overdeck leaves the setting out, and Codex
+  asks first. In the permission mode **Auto-review**, which is the default, Codex's
+  reviewer model answers.
+  [Run 53173960814](https://github.com/eltmon/overdeck/actions/runs/53173960814) of
+  2027-01-01 measured this with `codex.exe` 0.180.0:
+
+  | Folder | With the setting | Without it |
+  | --- | --- | --- |
+  | an ordinary folder | writes, nobody is asked | asks, then writes |
+  | the whole profile | refused, nobody is asked | asks, then writes |
+- **No native Codex terminal.** It needs a Unix socket that Node cannot open on
+  Windows. The Terminal tab says so; messages, questions and commands work.
+- **No CLIProxy.** Codex talks to OpenAI itself, so a conversation with Codex starts
+  no CLIProxy on Windows.
+
 ## A conversation with Google's Antigravity
 
 The workflow `.github/workflows/google-conversation.yml` runs the same trial on
@@ -195,7 +278,8 @@ these three systems. The steps on Windows:
 3. The sign-in route opens a Herdr pane that shows an address at
    `accounts.google.com`. Then the same login runs without a window, and a stop
    leaves no `agy` (PAN-8317). The container on Linux has no screen, so there the
-   sign-in keeps its window.
+   sign-in gives a link at `accounts.google.com` and a field for the code, and no
+   window opens (PAN-8447). The trial types no code, because only a person may.
 4. With an API key in place of an account, the kept message is answered once. A
    second message is answered, a command writes its file, and the answer to a
    question reaches `agy`.
@@ -276,7 +360,7 @@ opened before the dashboard listened
 
 ## What is missing
 
-Conversations with Claude Code and with Google Antigravity run. The notice that the app shows at its first
+Conversations with Claude Code, Codex and Google Antigravity run. The notice that the app shows at its first
 start says so, and it names the parts that are not there yet
 (`apps/desktop/src/windows-notice.ts`): other coding agents, the sandbox for
 agents, Docker stacks and tmux.
@@ -290,7 +374,11 @@ These parts have an issue:
 | [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |
 
 No job signs in to a real account, so the way from the login page back to Claude
-Code or to Antigravity is not proved.
+Code, Codex or Antigravity is not proved.
+
+An agent for an issue that runs Codex still starts CLIProxy, and is not tried on
+Windows. The plan usage of a ChatGPT account may stay empty there, because the
+dashboard looks for `codex` on `PATH` only.
 
 The log of the packed app also names code that still expects Unix. None of it
 stops a conversation, and none of it is repaired yet:
@@ -351,7 +439,8 @@ approval either comes after the merge or holds it like a new required check.
 `packed-app` prints one line for each step, with the seconds since its start. At
 the first step that fails it prints `FAILED` with the reason, then the text of
 every pane, the Herdr log and the log of the app and its dashboard. The artifacts
-`packed-app-0` (the user of the runner) and `packed-app-1` (`Jörg Test`) hold the
+`packed-app-0` (the user of the runner), `packed-app-1` (`Jörg Test`) and
+`packed-app-2` (`Jörg Test` with Codex) hold the
 same files, the launcher and `windows.jsonl`, which lists each visible window.
 
 `terminal` prints one line for each question, writes the table to the job summary, and

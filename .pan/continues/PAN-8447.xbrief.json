@@ -1,0 +1,127 @@
+{
+  "version": "1",
+  "issueId": "PAN-8447",
+  "created": "2027-01-01T21:16:37.652Z",
+  "updated": "2027-01-01T22:04:45.326Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "code-hand-over": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8447",
+      "claimedAt": "2027-01-01T21:16:37.652Z",
+      "doneAt": "2027-01-01T21:26:32.412Z"
+    },
+    "code-hand-over.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:26:32.412Z"
+    },
+    "code-hand-over.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:26:32.412Z"
+    },
+    "code-hand-over.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:26:32.412Z"
+    },
+    "code-hand-over.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:26:32.412Z"
+    },
+    "code-hand-over.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:26:32.412Z"
+    },
+    "link-and-field": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8447",
+      "claimedAt": "2027-01-01T21:26:40.584Z",
+      "doneAt": "2027-01-01T21:30:10.024Z"
+    },
+    "link-and-field.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.024Z"
+    },
+    "link-and-field.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.024Z"
+    },
+    "link-and-field.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.024Z"
+    },
+    "link-and-field.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.024Z"
+    },
+    "link-and-field.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.024Z"
+    },
+    "journeys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8447",
+      "claimedAt": "2027-01-01T21:30:11.740Z",
+      "doneAt": "2027-01-01T21:44:41.995Z"
+    },
+    "journeys.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:44:41.995Z"
+    },
+    "journeys.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:44:41.995Z"
+    },
+    "journeys.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:44:41.995Z"
+    },
+    "journeys.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:44:41.995Z"
+    },
+    "journeys.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:44:41.995Z"
+    },
+    "real-programs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8447",
+      "claimedAt": "2027-01-01T21:44:43.312Z",
+      "doneAt": "2027-01-01T22:04:39.728Z"
+    },
+    "agy-trial": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8447",
+      "claimedAt": "2027-01-01T22:04:33.799Z",
+      "doneAt": "2027-01-01T22:04:45.325Z"
+    },
+    "real-programs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:04:39.728Z"
+    },
+    "real-programs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:04:39.728Z"
+    },
+    "real-programs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:04:39.728Z"
+    },
+    "real-programs.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:04:39.728Z"
+    },
+    "agy-trial.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:04:45.325Z"
+    },
+    "agy-trial.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:04:45.325Z"
+    }
+  }
+}

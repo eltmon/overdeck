@@ -25,7 +25,7 @@ async function show(response: number) {
 
 describe("windowsNoticeDue", () => {
   // 0 is also what a user has who saw the first text, which recorded no revision.
-  it.each([[0, true], [1, true], [2, false], [3, false]])("on win32 with revision %i: %s", (revision, due) => {
+  it.each([[0, true], [1, true], [2, true], [3, false], [4, false]])("on win32 with revision %i: %s", (revision, due) => {
     expect(windowsNoticeDue("win32", () => revision)).toBe(due);
   });
 
@@ -45,9 +45,9 @@ describe("showWindowsNotice", () => {
   it("says what works and what is not there yet", async () => {
     const { box } = await show(1);
     expect(box.title).toBe("Overdeck on Windows");
-    expect(box.message).toBe("Claude Code and Google Antigravity run on this Windows computer now.");
+    expect(box.message).toBe("Claude Code, Codex and Google Antigravity run on this Windows computer now.");
     expect(box.detail).toBe(
-      "What works: conversations with Claude Code, and with Google Antigravity for a Google account. Overdeck installs what they need.\n\n" +
+      "What works: conversations with Claude Code, with Codex for a ChatGPT account, and with Google Antigravity for a Google account. Overdeck installs what they need.\n\n" +
         "Not there yet: other coding agents, the sandbox for agents, Docker stacks and tmux.\n\n" +
         "You can connect later, too: choose Connect to a Machine… in the Overdeck menu.",
     );

@@ -408,3 +408,19 @@ describe('sessions feed', () => {
     }
   });
 });
+
+it('leaves out a session whose post was deleted, scanned or not (PAN-8422)', async () => {
+  const { createConversation, archiveConversation } = await import('../../../../src/lib/overdeck/conversations.js');
+  const { listArchivedConversationsWithEnrichment } = await import('../../../../src/lib/overdeck/conversation-archive.js');
+  const { upsertDiscoveredSession } = await import('../../../../src/lib/overdeck/discovered-sessions.js');
+  const { getSessionsFeedFacets, listSessionsFeed } = await import('../../../../src/lib/overdeck/sessions-feed.js');
+  for (const name of ['scanned', 'unscanned', 'here']) {
+    createConversation({ name, tmuxSession: `conv-${name}`, cwd: '/work', claudeSessionId: `sess-${name}`, harness: 'claude-code' });
+    archiveConversation(name);
+  }
+  upsertDiscoveredSession({ jsonlPath: '/tmp/sess-scanned.jsonl', harness: 'claude-code', sessionId: 'sess-scanned' });
+  const seen = () => [listSessionsFeed({ limit: 10 }).rows.map(({ sessionId }) => sessionId).sort(), listArchivedConversationsWithEnrichment().length, getSessionsFeedFacets({}).sources.reduce((sum, { count }) => sum + count, 0)];
+  expect(seen()).toEqual([['sess-here', 'sess-scanned', 'sess-unscanned'], 3, 3]);
+  (await db()).prepare("UPDATE conversations SET content_deleted_at = 1 WHERE name <> 'here'").run();
+  expect(seen()).toEqual([['sess-here'], 1, 1]);
+});

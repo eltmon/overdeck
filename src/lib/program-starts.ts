@@ -12,6 +12,14 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 const LIMIT_MS = 20_000;
 
+/**
+ * How a `<program> --version` call runs: without a window on Windows, and there for as long as
+ * Microsoft Defender may take to read a large program at its first start (PAN-8322).
+ */
+export function versionCall(timeout: number, platform: NodeJS.Platform = process.platform): { timeout: number; windowsHide: true } {
+  return { timeout: platform === 'win32' ? LIMIT_MS : timeout, windowsHide: true };
+}
+
 /** The files that started, by real path, size and time of change. A waiting conversation asks every 3 s. */
 const started = new Set<string>();
 

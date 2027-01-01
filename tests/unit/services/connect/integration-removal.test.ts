@@ -6,13 +6,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IntegrationRequestFrame } from '../../../../packages/contracts/src/connect.ts';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
-import { INSTALL_PATHS, INTERNAL } from '../../../../services/connect/src/env.ts';
+import { HDR_ACCOUNT_DO, INSTALL_PATHS, INTERNAL } from '../../../../services/connect/src/env.ts';
 import {
   forgetIntegrationMachine, handleIntegrationInternal, handleIntegrationRequest, INTEGRATION_REMOVAL_RETRY_MS, IntegrationAccountStore, integrationAlarm,
   type IntegrationRequestContext,
 } from '../../../../services/connect/src/integrations/account-store.ts';
+import { installAlarm } from '../../../../services/connect/src/integrations/install-alarm.ts';
+import { RECONNECT_RETRY_MS, RECONNECT_TTL_MS } from '../../../../services/connect/src/integrations/install-expiry.ts';
 import { SlackInstallHost } from '../../../../services/connect/src/integrations/slack-install.ts';
-import { ACCOUNT_A, ENV_1, jsonAnswer, NOW, sqlShim } from './google-chat-harness.ts';
+import { ACCOUNT_A, ENV_1, jsonAnswer, NOW, sqlShim, storageShim } from './google-chat-harness.ts';
 
 const ENV_2 = '00000000-0000-4000-8000-000000000002';
 
@@ -24,7 +26,9 @@ beforeEach(() => {
 /** An account with one Slack workspace, T1. `intercept` answers instead of an object when it returns a response. */
 async function world() {
   const clock = { now: NOW };
-  const deps: Deps = { now: () => clock.now, fetch: (async () => jsonAnswer({ ok: true })) as typeof fetch, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) };
+  /** Slack's answer to every call. */
+  const slack: { ok: boolean; error?: string } = { ok: true };
+  const deps: Deps = { now: () => clock.now, fetch: (async () => jsonAnswer(slack)) as typeof fetch, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) };
   const intercept: Record<'install' | 'account', ((path: string, forward: () => Promise<Response>) => Promise<Response> | null) | null> = { install: null, account: null };
   const accountDb = new DatabaseSync(':memory:');
   const store = new IntegrationAccountStore(sqlShim(accountDb), deps);
@@ -52,7 +56,9 @@ async function world() {
     },
   } as unknown as Env;
   const objectDb = new DatabaseSync(':memory:');
-  const object = new SlackInstallHost({ storage: { sql: sqlShim(objectDb), setAlarm: async () => {} }, waitUntil: () => {} } as unknown as DurableObjectState, env, deps);
+  const objectState = storageShim(objectDb);
+  Object.assign(objectState.ctx, { waitUntil: () => {} });
+  const object = new SlackInstallHost(objectState.ctx, env, deps);
   const answers: unknown[] = [];
   const account: IntegrationRequestContext = {
     env, store, accountDoId: ACCOUNT_A, environmentId: ENV_1, publicKeyHex: null,
@@ -75,6 +81,15 @@ async function world() {
     list: () => handleIntegrationRequest({ type: 'integration-list', requestId: 'r' } as IntegrationRequestFrame, account),
     /** When the record and the index row were made: both the same, or neither. */
     both: () => ({ record: times(objectDb, 'install'), entry: times(accountDb, 'integration_installs') }),
+    /** Slack refuses the token, 30 days pass, and the object's alarm fires. */
+    unrenewed: async () => {
+      Object.assign(slack, { ok: false, error: 'invalid_auth' });
+      const body = JSON.stringify({ environmentId: ENV_1, forceRefresh: true });
+      const res = await object.fetch(new Request(`https://install${INSTALL_PATHS.token}`, { method: 'POST', headers: { [HDR_ACCOUNT_DO]: ACCOUNT_A }, body }));
+      expect(res.status).toBe(409);
+      clock.now += RECONNECT_TTL_MS;
+    },
+    alarm: () => installAlarm(objectState.ctx, deps, () => object),
     waiting: () => accountDb.prepare('SELECT next_attempt_at FROM integration_removals').all().map((r) => r['next_attempt_at']),
   };
 }
@@ -172,6 +187,20 @@ describe('an install record and its index row (PAN-7695)', () => {
     t.intercept.install = null;
     t.clock.now += INTEGRATION_REMOVAL_RETRY_MS;
     await integrationAlarm(t.account, t.clock.now);
+    expect(t.both()).toEqual(NEITHER);
+    expect(t.waiting()).toEqual([]);
+  });
+
+  it('the alarm of a connection that nobody signed in to again deletes both, and a failed call neither (PAN-7697)', async () => {
+    const t = await connected();
+    await t.unrenewed();
+    t.intercept.account = (path) => (path === INTERNAL.integrationRemoved ? Promise.resolve(jsonAnswer({}, 500)) : null);
+    await t.alarm();
+    expect(t.both()).toEqual({ record: [NOW + 1], entry: [NOW + 1] });
+
+    t.intercept.account = null;
+    t.clock.now += RECONNECT_RETRY_MS;
+    await t.alarm();
     expect(t.both()).toEqual(NEITHER);
     expect(t.waiting()).toEqual([]);
   });

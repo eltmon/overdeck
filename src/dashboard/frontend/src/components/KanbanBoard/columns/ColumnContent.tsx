@@ -7,7 +7,7 @@ import type { WorkspaceData } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { buildHierarchy } from '../kanban-utils';
 import type { IssueCost, PlanningState } from '../types';
 import { CompactChildCard, DraggableCardWrapper, FeatureCard, IssueCard } from '../cards';
-import { BacklogRollup } from '../BacklogRollup';
+import { backlogGroups, BacklogRollup } from '../BacklogRollup';
 import type { StandingOf } from '../../issue-times/useWordsOf';
 import { useTicketsBeingRead } from '../../tickets-being-read/useTicketsBeingRead';
 
@@ -82,6 +82,7 @@ export function ColumnContent({
   focusedIssueId,
   onSelectIssue,
   onOpenIssue,
+  onMoveCard,
   onPlan,
   onViewTasks,
   onViewXBrief,
@@ -108,6 +109,8 @@ export function ColumnContent({
   focusedIssueId?: string | null;
   onSelectIssue: (id: string | null) => void;
   onOpenIssue: (id: string) => void;
+  /** Puts a card next to another one of this column (PAN-8431). */
+  onMoveCard?: (issueId: string, targetId: string, side: 'before' | 'after') => void;
   onPlan: (issue: Issue) => void;
   onViewTasks: (issue: Issue) => void;
   onViewXBrief?: (issue: Issue) => void;
@@ -125,7 +128,19 @@ export function ColumnContent({
   const hasRallyHierarchy = issues.some(i => i.artifactType?.includes('PortfolioItem'));
   const hierarchy = hasRallyHierarchy ? buildHierarchy(issues) : null;
 
+  const isRolledUp = !hierarchy && rollup && issues.length > ROLLUP_THRESHOLD;
+
+  // The cards above and below each card, as the person sees them.
+  const lists = hierarchy
+    ? [hierarchy.filter((group) => group.type === 'orphan').map((group) => group.children[0]!)]
+    : isRolledUp ? backlogGroups(issues).map((group) => group.issues) : [issues];
+  const neighbors = new Map(lists.flatMap((list) => list.map((issue, index) => [
+    issue.identifier,
+    { above: list[index - 1]?.identifier, below: list[index + 1]?.identifier },
+  ] as const)));
+
   const renderIssueCard = (issue: Issue) => {
+    const { above, below } = neighbors.get(issue.identifier) ?? {};
     const issueIdLower = issue.identifier.toLowerCase();
     const workAgents = issueWorkAgentsById.get(issueIdLower) ?? [];
     const workAgent = workAgents[0];
@@ -151,6 +166,8 @@ export function ColumnContent({
         isSelected={selectedIssue === issue.identifier}
         isFocused={focusedIssueId === issue.identifier}
         onSelect={() => onOpenIssue(issue.identifier)}
+        onMoveUp={onMoveCard && above ? () => onMoveCard(issue.identifier, above, 'before') : undefined}
+        onMoveDown={onMoveCard && below ? () => onMoveCard(issue.identifier, below, 'after') : undefined}
         onPlan={() => onPlan(issue)}
         onViewTasks={(i) => onViewTasks(i)}
         onViewXBrief={onViewXBrief ? (i) => onViewXBrief(i) : undefined}
@@ -177,7 +194,7 @@ export function ColumnContent({
   if (!hierarchy) {
     // PAN-2908 C-BOARD: the backlog column rolls up by project instead of
     // rendering a wall of hundreds of cards.
-    if (rollup && issues.length > ROLLUP_THRESHOLD) {
+    if (isRolledUp) {
       return (
         <div className="p-2 max-h-[calc(100vh-220px)] overflow-y-auto">
           <BacklogRollup issues={issues} renderCard={renderIssueCard} onOpenIssue={onOpenIssue} />

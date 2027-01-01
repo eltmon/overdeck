@@ -104,7 +104,7 @@ vi.mock("../src/tray.js", () => ({ createTray: vi.fn(), destroyTray: vi.fn(), re
 // Seen: on a Windows runner a local boot reads this, and these tests are not about the dialog (PAN-8129).
 vi.mock("../src/settings.js", () => ({
   loadDesktopSettings: vi.fn(),
-  getDesktopSettings: vi.fn(() => ({ windowsNotice: { revision: 2 } })),
+  getDesktopSettings: vi.fn(() => ({ windowsNotice: { revision: Infinity } })),
   updateDesktopSetting: vi.fn(),
 }));
 vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer, setDesktopBrowserHost: vi.fn() }));

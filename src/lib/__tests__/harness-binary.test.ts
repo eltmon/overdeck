@@ -23,7 +23,7 @@ import {
   harnessPathExport,
   isWindowsInteropPath,
   listHarnessInstalls,
-  npmProgramPath,
+  npmProgramPaths,
   prepareHarnessLaunch,
   resolveExecutable,
   resolveExecutableDetailed,
@@ -244,7 +244,10 @@ describe('on Windows (PAN-531)', () => {
   const HOME = 'C:\\Users\\me';
   const APPDATA = `${HOME}\\AppData\\Roaming`;
   const NPM_PROGRAM = 'node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe';
-  beforeEach(() => { vi.stubEnv('APPDATA', APPDATA); });
+  beforeEach(() => {
+    vi.stubEnv('APPDATA', APPDATA);
+    vi.stubEnv('LOCALAPPDATA', `${HOME}\\AppData\\Local`);
+  });
   afterEach(() => { vi.unstubAllEnvs(); });
   const on = (platform: NodeJS.Platform, files: string[]) => ({
     platform, home: HOME, cwd: HOME, pathValue: 'C:\\Program Files\\nodejs;D:\\tools', allowLoginShell: false,
@@ -276,9 +279,38 @@ describe('on Windows (PAN-531)', () => {
     await expect(resolveExecutable('claude', on('win32', files))).resolves.toBe(files[1]);
   });
 
-  it('knows the npm program of claude only', () => {
-    expect(npmProgramPath('C:\\npm', 'claude')).toBe(`C:\\npm\\${NPM_PROGRAM}`);
-    expect(npmProgramPath('C:\\npm', 'codex')).toBeNull();
+  it('knows the npm programs of claude and codex only', () => {
+    expect(npmProgramPaths('C:\\npm', 'claude')).toEqual([`C:\\npm\\${NPM_PROGRAM}`]);
+    expect(npmProgramPaths('C:\\npm', 'codex', 'x64')).toHaveLength(2);
+    expect(npmProgramPaths('C:\\npm', 'codex', 'ia32')).toEqual([]);
+    expect(npmProgramPaths('C:\\npm', 'pi')).toEqual([]);
+  });
+
+  describe('codex (PAN-8322)', () => {
+    const PACKAGES = `${HOME}\\.local\\node_modules\\@openai`;
+    const X64 = 'codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe';
+    const ARM64 = 'codex-win32-arm64\\vendor\\aarch64-pc-windows-msvc\\bin\\codex.exe';
+    const nested = (program: string) => `${PACKAGES}\\codex\\node_modules\\@openai\\${program}`;
+    const hoisted = (program: string) => `${PACKAGES}\\${program}`;
+
+    it('finds codex.exe behind npm on Windows, nested and hoisted', async () => {
+      const both = { ...on('win32', [hoisted(X64), nested(X64), `${HOME}\\.local\\codex.cmd`]), arch: 'x64' as const };
+      await expect(resolveExecutable('codex', both)).resolves.toBe(nested(X64));
+      await expect(listHarnessInstalls('codex', both)).resolves.toEqual([nested(X64), hoisted(X64)]);
+      await expect(resolveExecutable('codex', { ...on('win32', [hoisted(X64)]), arch: 'x64' })).resolves.toBe(hoisted(X64));
+    });
+
+    it('takes the arm64 program on arm64', async () => {
+      const files = [nested(X64), hoisted(ARM64)];
+      await expect(resolveExecutable('codex', { ...on('win32', files), arch: 'arm64' })).resolves.toBe(hoisted(ARM64));
+      await expect(resolveExecutable('codex', { ...on('win32', files), arch: 'x64' })).resolves.toBe(nested(X64));
+    });
+
+    it("finds the Codex of OpenAI's installer", async () => {
+      const program = `${HOME}\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe`;
+      await expect(resolveExecutable('codex', on('win32', [program]))).resolves.toBe(program);
+      await expect(listHarnessInstalls('codex', on('win32', [program]))).resolves.toEqual([program]);
+    });
   });
 
   it('writes the folder as one entry of the PATH of bash', async () => {

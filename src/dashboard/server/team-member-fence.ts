@@ -79,6 +79,7 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'POST', pattern: '/api/managed-bots/rooms/:id/files', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/rooms/files/:id', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/rooms/:id/stop', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/rooms/:id/delete', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/:id/memory', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/:id/memory', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/memory/:id', action: 'principal' },

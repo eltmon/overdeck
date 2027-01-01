@@ -69,6 +69,7 @@ import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-run
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type BotConversation, defaultBotWorkingDirectory, defaultLaunchBotConversation, defaultStopConversation, defaultStoreBotConversation } from '../delegation-conversations.js';
+import { cleanupConversationAttachments } from '../conversation-attachments.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
 import { keepManagedBotChatFile, placeManagedBotChatFiles, readManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
@@ -169,6 +170,8 @@ export async function startManagedBotChatSession(chat: ManagedBotChatRecord, fir
     claimManagedBotChatMessage(first.messageId, { conversation: name, baseline: null }, deps.now());
   });
   if (started.ok) deps.launchConversation(started.conversation);
+  // The chat was stopped or deleted while its files were copied, and nobody else knows this folder.
+  else await cleanupConversationAttachments(name);
   return started;
 }
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { programStarts } from '../program-starts.js';
+import { programStarts, versionCall } from '../program-starts.js';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pan-8238-program-')); });
@@ -18,6 +18,13 @@ const program = (body: string, mode = 0o755): string => {
 /** Writes one line for each start, then does `then`. */
 const counting = (then: string) => program(`#!/bin/sh\necho "$1" >> "${join(dir, 'starts')}"\n${then}\n`);
 const starts = () => readFileSync(join(dir, 'starts'), 'utf8').trim().split('\n');
+
+describe('versionCall (PAN-8322)', () => {
+  it('shows no window, and waits longer on Windows only', () => {
+    expect(versionCall(4_000, 'win32')).toEqual({ timeout: 20_000, windowsHide: true });
+    expect(versionCall(4_000, 'linux')).toEqual({ timeout: 4_000, windowsHide: true });
+  });
+});
 
 describe('programStarts', () => {
   it('asks with --version, and not again while the file is the same', async () => {

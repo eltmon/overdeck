@@ -11,6 +11,8 @@
  * the programs use the keychain and the credential manager, which a new home does not move, so there the
  * probe runs in CI only. A program that opens the browser reaches a stand-in, which notes the address.
  *
+ * Claude Code and agy also get a made-up code for the page (PAN-8447), typed as Overdeck types it.
+ *
  * Codex uses port 1455 for every sign-in: the probe ends a `codex login` that waits on this computer.
  */
 import { execFileSync } from 'node:child_process';
@@ -24,6 +26,8 @@ const windows = process.platform === 'win32';
 const WAIT_MS = 10_000;
 const SETTLE_MS = 2_000;
 const END_MS = 8_000;
+/** The provider has to refuse a code first. */
+const CODE_END_MS = 20_000;
 
 /** The sign-in of each program, and its sign-in on a computer without a screen. */
 export const PROGRAMS = {
@@ -32,13 +36,16 @@ export const PROGRAMS = {
   agy: { screen: ['login'], noScreen: ['login', '--no-browser'] },
 };
 
+/** Codes that no provider gave: a whole one, which is wrong, and one without the part after its `#`. */
+export const MADE_UP = { wrong: 'probeMadeUpCode4417#probeMadeUpState20', cut: 'probeMadeUpCode4417' };
+
 const KEPT = new Set([
   'PATH', 'LANG', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'PROGRAMFILES', 'PROGRAMFILES(X86)',
   'PROGRAMW6432', 'PROGRAMDATA', 'COMMONPROGRAMFILES', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS',
 ]);
 
 /** The variables of one run: nothing in them leads to the home, a key or the keyring of the user. */
-export function probeEnv(home, { screen, env = process.env } = {}) {
+export function probeEnv(home, { screen, browser, env = process.env } = {}) {
   const kept = Object.fromEntries(Object.entries(env).filter(([name]) => KEPT.has(name.toUpperCase())));
   const path = Object.keys(kept).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
   return {
@@ -55,6 +62,7 @@ export function probeEnv(home, { screen, env = process.env } = {}) {
     // A display that no computer has, and the stand-in: the page must never open at the user's own screen.
     ...(screen ? { DISPLAY: ':8317' } : {}),
     ...(screen && !windows ? { BROWSER: join(home, 'bin', 'xdg-open') } : {}),
+    ...(browser ? { BROWSER: browser } : {}),
   };
 }
 
@@ -63,13 +71,14 @@ const unfoldJumps = (text) => text
   .replace(/\x1b\[(?:\d+(?:;\d+)?)?H/g, '\n')
   .replace(/\x1b\[(\d*)C/g, (_, count) => ' '.repeat(Number(count || 1)));
 
-/** The text without its colors, without the query of an address, without a one-time code and without the home. */
+/** The text without its colors, the query of an address, a one-time code, the made-up code and the home. */
 export function cutSecrets(text, home) {
   return unfoldJumps(text)
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|[()][A-Z0-9]|[=>78])/g, '')
     .replace(/\b(https?:\/\/[^\s?#]+)[?#]\S+/g, '$1?…')
     .replace(/(?<![A-Za-z0-9])[A-Z0-9]{4}-[A-Z0-9]{4,6}(?![A-Z0-9])/g, '*****')
+    .replace(/probeMadeUpCode\d+(?:#probeMadeUpState\d+)?/g, '<code>')
     .replaceAll(home, '<home>')
     .split(/\r?\n/)
     .map((line) => line.slice(line.lastIndexOf('\r') + 1).trimEnd())
@@ -158,9 +167,9 @@ function callbackOf(address) {
 
 const isBrowser = (entry) => /^(msedge|chrome|firefox|iexplore|Safari)(\.exe)?$/i.test(entry.name.split('/').pop());
 
-async function run(spawnPty, file, args, { screen, end, wait }) {
+async function run(spawnPty, file, args, { screen, browser, end, wait, code }) {
   const home = newHome();
-  const env = probeEnv(home, { screen });
+  const env = probeEnv(home, { screen, browser });
   const before = new Set(processes().map((entry) => entry.pid));
   const batch = windows && /^\.(cmd|bat)$/i.test(extname(file));
   // So wide that no address is broken into two lines.
@@ -193,9 +202,13 @@ async function run(spawnPty, file, args, { screen, end, wait }) {
           const answer = await fetch(callback, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }).catch((error) => error);
           result.note = `the callback answered ${answer.status ?? cutSecrets(String(answer.cause ?? answer), home)}`;
         }
+      } else if (end === 'code') {
+        pty.write(code);
+        await sleep(300);
+        pty.write('\r');
       } else if (end === 'ctrl-c') pty.write('\x03');
       else if (end === 'closed') pty.destroy ? pty.destroy() : pty.kill();
-      await until(END_MS, () => (end === 'closed' ? alive(tree).length === 0 : exit));
+      await until(end === 'code' ? CODE_END_MS : END_MS, () => (end === 'closed' ? alive(tree).length === 0 : exit));
     }
     const ended = Date.now();
     await sleep(500);
@@ -233,8 +246,6 @@ async function main() {
   const indent = (text) => text.split('\n').map((line) => `    | ${line}`).join('\n');
 
   async function probe(name) {
-    const lines = [];
-    const say = (line) => { lines.push(line); };
     const { screen, noScreen } = PROGRAMS[name];
     const file = given[name] || findInPath(name);
     if (!file) return `\n## ${name}: not installed, nothing proved`;
@@ -246,14 +257,22 @@ async function main() {
       version = `unknown version (${error.code ?? error.status})`;
     }
     removeHome(home);
-    say(`\n## ${name} ${version}`);
     const cases = [
       ['a screen, then Ctrl+C', screen, { screen: true, end: 'ctrl-c', wait: true }],
       ['a screen, then refused in the browser', screen, { screen: true, end: 'refused' }],
       ['a screen, then its terminal is closed', screen, { screen: true, end: 'closed' }],
       ['no screen, then Ctrl+C', noScreen, { screen: false, end: 'ctrl-c', wait: true }],
     ];
-    for (const [title, args, options] of cases) {
+    // Codex gives a code and wants none.
+    const codeCases = name === 'codex' ? [] : [
+      ['no screen, then a wrong code', noScreen, { screen: false, end: 'code', code: MADE_UP.wrong }],
+      ['no screen, then a code without its # part', noScreen, { screen: false, end: 'code', code: MADE_UP.cut }],
+      // As on a server with a screen that the person does not sit at. agy has `--no-browser` for it.
+      ...(name === 'claude' ? [['a screen and BROWSER=true, then Ctrl+C', noScreen, { screen: true, browser: 'true', end: 'ctrl-c', wait: true }]] : []),
+    ];
+    async function answer([title, args, options]) {
+      const lines = [];
+      const say = (line) => { lines.push(line); };
       say(`\n### ${name} ${args.join(' ')}: ${title}`);
       try {
         const result = await run(spawn, file, args, options);
@@ -265,8 +284,16 @@ async function main() {
       } catch (error) {
         say(`  the probe failed: ${error instanceof Error ? error.message : error}`);
       }
+      return lines.join('\n');
     }
-    return lines.join('\n');
+    const inTurn = async (some) => {
+      const answers = [];
+      for (const one of some) answers.push(await answer(one));
+      return answers;
+    };
+    // The cases with a code need no port and no browser, so they run beside the others, but not on Windows (see below).
+    const answers = windows ? await inTurn([...cases, ...codeCases]) : (await Promise.all([cases, codeCases].map(inTurn))).flat();
+    return [`\n## ${name} ${version}`, ...answers].join('\n');
   }
 
   const report = [`# ${process.platform} ${process.arch}, ${new Date().toISOString().slice(0, 10)}`];

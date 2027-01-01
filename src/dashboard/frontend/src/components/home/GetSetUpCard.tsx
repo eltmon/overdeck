@@ -7,6 +7,7 @@ import { SetUpRow, type SetUpRowData } from './SetUpRow';
 import { useSetupInstalls, type SetupInstallTargets } from './useSetupInstalls';
 import type { SetupTerminal } from './useSetupTerminals';
 import { toolAction } from './setUpActions';
+import { ACCOUNT_NAMES, firstProgram } from './simple/simpleAccount';
 import type { CodingAgentStatus, CodingAgentsReport, GetSetUpReport, PrerequisiteCheck } from './setUpReport';
 
 /**
@@ -33,7 +34,7 @@ export function findDefaultAgent(codingAgents: CodingAgentsReport): CodingAgentS
   return codingAgents.agents.find((agent) => agent.harness === codingAgents.defaultHarness);
 }
 
-/** The row that gets the program behind a Google account (PAN-8321); Settings shows it too. */
+/** The row of Settings that gets the program behind a Google account (PAN-8321); the card has the same one. */
 export const GOOGLE_INSTALL_ROW: SetUpRowData = {
   id: 'install-agy', done: false, tone: 'info', label: S.googleAccount, note: S.googleAccountNote, action: toolAction('agy'),
 };
@@ -43,7 +44,35 @@ export const GOOGLE_SIGN_IN_ROW: SetUpRowData = {
   id: 'sign-in', done: false, label: S.googleAccount, note: S.googleAccountNote, action: { kind: 'terminal', terminal: 'agy', button: 'signIn' },
 };
 
+/** A row that speaks of the user's account; the program behind it keeps its own name everywhere else. */
+interface AccountRow {
+  label: string;
+  note: string;
+  done: string;
+  /** What the server answers when that account is signed in; the program can also be ready with an API key. */
+  signInDetail: string;
+}
+
+function accountRow(id: string, platform: string): AccountRow | undefined {
+  if (id === 'agy') return { label: S.googleAccount, note: S.googleAccountNote, done: S.googleDone, signInDetail: S.googleDone };
+  // PAN-8322: macOS and Linux keep the row of Codex.
+  if (id === 'codex' && platform === 'win32') {
+    return { label: S.chatGptAccount, note: S.chatGptAccountNote, done: S.chatGptDone, signInDetail: 'Signed in with ChatGPT' };
+  }
+  return undefined;
+}
+
 const isSetupTerminal = (id: string): id is SetupTerminal => ['claude', 'codex', 'grok', 'agy', 'pi'].includes(id);
+
+/** The account that is signed in although the default model belongs to another one. */
+function accountToUse(report: GetSetUpReport, defaultAgent: CodingAgentStatus): SetUpRowData['insteadUse'] {
+  const start = report.startAccount;
+  const program = firstProgram(report);
+  if (!start?.account || !start.signedIn || !program || program === defaultAgent) return undefined;
+  // Codex and Antigravity can also be ready with an API key; then the button names the program.
+  const byAccount = program.signInDetail === accountRow(program.prerequisiteId, 'win32')?.signInDetail;
+  return { account: start.account, name: byAccount ? ACCOUNT_NAMES[start.account] : program.shortLabel };
+}
 
 /** PAN-6202: the sign-in row (for the sign-in harness) and the coding-agent rows. */
 function codingAgentRows(
@@ -54,18 +83,20 @@ function codingAgentRows(
   if (!codingAgents) return [];
   const rows: SetUpRowData[] = [];
 
-  // The server names no sign-in program once one is ready that the default model does not use: keep Google's row done.
+  const accountOf = (agent: CodingAgentStatus) => accountRow(agent.prerequisiteId, report.platform);
+  const accountSignedIn = (agent: CodingAgentStatus) => agent.signInDetail !== null && agent.signInDetail === accountOf(agent)?.signInDetail;
+  // The server names no sign-in program once one is ready that the default model does not use: keep the account's row done.
   const signInAgent = codingAgents.agents.find((agent) => agent.harness === codingAgents.signInHarness)
-    ?? codingAgents.agents.find((agent) => agent.prerequisiteId === 'agy' && agent.signInDetail === S.googleDone);
+    ?? codingAgents.agents.find(accountSignedIn);
   if (signInAgent) {
     const name = signInAgent.shortLabel;
     const done = signInAgent.signIn !== 'missing';
     const id = signInAgent.prerequisiteId;
-    const google = id === 'agy';
-    // agy can also be ready with an API key; then the row names the program.
-    const signedIn = google && signInAgent.signInDetail === S.googleDone ? S.googleDone : S.signInDone;
+    const account = accountOf(signInAgent);
+    // The program can also be ready with an API key; then the row names the program.
+    const signedIn = account && accountSignedIn(signInAgent) ? account.done : S.signInDone;
     const doneLabel = signInAgent.signIn === 'ok' ? signedIn : S.agentInstalled;
-    const todoLabel = google ? S.googleAccount : S.signInTodo.replace('{name}', name);
+    const todoLabel = account?.label ?? S.signInTodo.replace('{name}', name);
     // Without a login command the key goes into Settings, and the hint says which one.
     const terminal = signInAgent.signInCommands.length > 0 && isSetupTerminal(id) ? id : null;
     rows.push({
@@ -74,7 +105,7 @@ function codingAgentRows(
       label: done
         ? doneLabel.replace('{name}', name)
         : terminal ? todoLabel : signInAgent.signInHint ?? todoLabel,
-      ...(google ? { note: S.googleAccountNote } : {}),
+      ...(account ? { note: account.note } : {}),
       action: terminal ? { kind: 'terminal', terminal, button: 'signIn' } : { kind: 'settings', section: 'providers' },
     });
   }
@@ -91,7 +122,15 @@ function codingAgentRows(
     // An install that was started keeps its row when another agent is ready first.
     const started = !['idle', 'succeeded'].includes(targets?.[id]?.job.state ?? 'idle');
     if (agent && !agent.installed && (noneInstalled || started)) {
-      rows.push(id === 'agy' ? GOOGLE_INSTALL_ROW : { id: `install-${id}`, done: false, tone: 'info', label: agent.shortLabel, action: toolAction(id) });
+      const account = accountOf(agent);
+      rows.push({
+        id: `install-${id}`,
+        done: false,
+        tone: 'info',
+        label: account?.label ?? agent.shortLabel,
+        ...(account ? { note: account.note } : {}),
+        action: account ? { kind: 'install', target: id, button: 'setUp' } : toolAction(id),
+      });
     }
   }
   if (codingAgents.state === 'ready' && defaultAgent && !defaultAgent.installed) {
@@ -102,6 +141,7 @@ function codingAgentRows(
         .replace('{name}', defaultAgent.shortLabel)
         .replace('{names}', readyNames),
       action: toolAction(defaultAgent.prerequisiteId),
+      insteadUse: accountToUse(report, defaultAgent),
     });
   } else if (codingAgents.state === 'ready') {
     rows.push({ id: 'coding-agent', done: true, label: S.codingAgentReady.replace('{names}', readyNames) });
