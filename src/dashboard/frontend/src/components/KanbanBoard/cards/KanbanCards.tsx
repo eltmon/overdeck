@@ -230,7 +230,7 @@ interface DraggableCardWrapperProps {
 }
 
 export function DraggableCardWrapper({ issue, children }: DraggableCardWrapperProps) {
-  const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef: setDraggableNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: issue.id,
     data: { issue },
   });
@@ -240,8 +240,10 @@ export function DraggableCardWrapper({ issue, children }: DraggableCardWrapperPr
   });
   const setNodeRef = useCallback((node: HTMLDivElement | null) => {
     setDraggableNodeRef(node);
+    // Without it Space and Enter on a control inside the card, such as its checkbox, start a drag (PAN-8431).
+    setActivatorNodeRef(node);
     setDroppableNodeRef(node);
-  }, [setDraggableNodeRef, setDroppableNodeRef]);
+  }, [setDraggableNodeRef, setActivatorNodeRef, setDroppableNodeRef]);
 
   const style = transform
     ? {
