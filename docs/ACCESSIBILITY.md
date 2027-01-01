@@ -76,3 +76,14 @@ PAN_A11Y_WRITE=1 npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-
 ```
 
 A row is `<count> <page>|<rule>`, for contrast `<count> <page>|color-contrast@<theme>-<mode>`. A commit that raises a count must name an issue in its message, or `npm run lint:ratchet-audit` rejects it.
+
+## Review again
+
+The review of 2027-01-01 is in [docs/audits/pan-7927-accessibility.md](audits/pan-7927-accessibility.md): 34 findings, each with its ticket. Two tools measure what axe and lint do not see. Neither runs on pull requests. Build first with `npm run build`; both use their own dashboard with example data.
+
+| Tool | What it measures | Time | Results |
+| --- | --- | --- | --- |
+| `npx playwright test tests/pan-7927-audit.spec.ts --workers=2` in `src/dashboard/frontend` | the way of the Tab key, focus after a dialog, focus rings and field borders in all themes, target sizes, zoom, motion, color alone and forced colors, on 64 pages | about 5 minutes | `src/dashboard/frontend/test-results/pan-7927/`: one JSON file for each measure, and `pictures/` |
+| `bash scripts/a11y-orca.sh` | what Orca says on the main pages, on a virtual screen without sound (Linux with Orca and Xvfb) | a few minutes | `orca/orca.log` in the same folder; the script prints the path |
+
+Playwright empties `test-results/` when a run starts, so copy what you want to keep. Check each hit on the page before you call it a problem: the report lists the false alarms. When a ticket is done, change its rows in the report and the page for users, `features/accessibility.mdx`.

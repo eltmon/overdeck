@@ -151,6 +151,8 @@ SPEECH OUTPUT: 'Cycle terminal theme: auto, light, or dark push button.'
 
 ## VoiceOver
 
+The ten steps for both systems are in [#8436](https://github.com/eltmon/overdeck/issues/8436).
+
 | System | Device and version | Result |
 | --- | --- | --- |
 | macOS | none | **Not tested.** The Mac did not answer on 2027-01-01, and its owner wants to be asked first. The question went to the operator with `pan ask` on 2027-01-01 at 17:43 UTC; there is no answer yet. |
