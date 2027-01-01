@@ -120,7 +120,6 @@ export function IssueDrawer() {
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        tabIndex={-1}
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
         data-issue-scroller=""

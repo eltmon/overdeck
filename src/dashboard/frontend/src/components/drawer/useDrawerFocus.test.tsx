@@ -11,7 +11,7 @@ function Window({ issueId, children }: { issueId: string; children?: ReactNode }
   const onKeyDown = useDrawerFocus(ref, issueId);
   return (
     <div>
-      <aside ref={ref} role="dialog" aria-label="Issue" tabIndex={-1} onKeyDown={onKeyDown}>
+      <aside ref={ref} role="dialog" aria-label="Issue" onKeyDown={onKeyDown}>
         <div key={issueId}>
           <button type="button">First</button>
           <button type="button">Middle</button>
@@ -51,6 +51,17 @@ describe('useDrawerFocus', () => {
     rerender(<Page issueId={null} />);
     expect(title).toHaveFocus();
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('can have the focus only until it loses it or the mouse is pressed in it', () => {
+    render(<Page issueId="PAN-1" />);
+    expect(panel()).toHaveFocus();
+    button('First').focus();
+    expect(panel()).not.toHaveAttribute('tabindex');
+    button('Behind').focus();
+    expect(panel()).toHaveFocus();
+    fireEvent.mouseDown(panel());
+    expect(panel()).not.toHaveAttribute('tabindex');
   });
 
   it('leaves the focus to the page when the opener is gone', () => {
