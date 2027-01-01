@@ -46,7 +46,7 @@ import {
   sessionResumeDriftReasons,
 } from './runtime-state.js';
 import { decideResumeSpawnPlan } from './resume-spawn-plan.js';
-import { prepareAutonomousAgentResumePane } from './resume-pane-choice.js';
+import { deliverPastResumeQuestion, prepareAutonomousAgentResumePane } from './resume-pane-choice.js';
 import {
   writeLauncherScriptAtomic,
   writeOhmypiAgentPrompt,
@@ -64,6 +64,7 @@ import {
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { withReviewLifecycleGuardForAgent } from '../review-lifecycle-guard.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
+import { claimSavedMail, retireSavedCopies, waitForSentMail } from './saved-mail.js';
 import { admitAgentRelaunch, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
 import { adoptedRelaunchRefusal } from '../workspace-manager/issue-members.js';
 
@@ -134,6 +135,12 @@ export async function buildCompactRecoverySeed(agentId: string): Promise<{ seed:
 }
 
 type ResumeAgentOptions = { model?: string; harness?: RuntimeName; allowHost?: boolean; compact?: boolean; recoverGated?: boolean; startedBy?: string; resumeCause?: ResumeCause };
+/** PAN-6224's wait for a composer or a menu, reading the pane the resume just launched. */
+async function waitForResumeScreen(agentId: string, read: (id: string) => Promise<string>): Promise<void> {
+  const { waitForClaudeResumeSurface } = await import('../overdeck/claude-readiness.js');
+  await waitForClaudeResumeSurface(agentId, { read });
+}
+
 type ResumeAgentResult = { success: boolean; messageDelivered?: boolean; error?: string };
 
 export async function resumeAgent(agentId: string, message?: string, opts?: ResumeAgentOptions): Promise<ResumeAgentResult> {
@@ -217,7 +224,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     || isCrashed
     || isCompactRecovery;
 
-  // PAN-6360 trigger 3: a live pane still on the old Claude account is moved
+  // PAN-6360 trigger 3: a live pane refused for the old Claude account is moved
   // (the move resumes it on the current account), not refused as healthy.
   if (!canResume && isRunningOrStarting) {
     const accountMove = await ensureOnCurrentClaudeAccount(normalizedId, 'resume');
@@ -490,7 +497,11 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${err.message}`);
       return { success: false, error: err.message };
     }
-    const effectiveMessage = resumeMessage.message ?? defaultResumeMessage;
+    // PAN-8371: the first turn also brings what was saved while the agent was stopped. When
+    // this resume fails, the files stay in mail/sending/ and the next one takes them again.
+    const savedMail = await claimSavedMail(normalizedId, { callerMessage: message });
+    const ownMessage = resumeMessage.message ?? defaultResumeMessage;
+    const effectiveMessage = savedMail ? `${ownMessage}\n\n---\n\n${savedMail.text}` : ownMessage;
 
     const relaunchEffort = resolveRelaunchEffort(agentState, { model, harness: effectiveHarness });
     if (relaunchEffort.warning) logAgentLifecycle(normalizedId, `relaunch effort: ${relaunchEffort.warning}`);
@@ -569,6 +580,9 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     // Caller-supplied message wins.
 
     let messageDelivered = false;
+    // PAN-8357: what a failed resume says stopped it.
+    const noTurnReason = 'the continue message did not start a turn';
+    let failureReason = noTurnReason;
     const hostTransport = hostTransportFor(effectiveHarness);
     if (getHarnessBehavior(effectiveHarness).usesRpcFifo) {
       // ohmypi does not fire the Claude SessionStart hook; wait for ready.json and
@@ -580,6 +594,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`[resumeAgent] ohmypi prompt delivery failed: ${msg}`);
+        failureReason = `${noTurnReason}: ${msg}`;
       }
     } else if (hostTransport) {
       const delivery = await deliverInitialPromptWithRetry(
@@ -602,6 +617,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       if (delivery.ok && resumeMessage.redeliveringKickoff) markKickoffRedelivered(agentState);
       if (!delivery.ok) {
         console.error(`[resumeAgent] Codex continue prompt did not land: ${delivery.failure ?? 'unknown failure'}`);
+        if (delivery.failure) failureReason = `${noTurnReason}: ${delivery.failure}`;
       }
     } else if (effectiveHarness === 'kimi-code') {
       // PAN-1837 review fix: native Kimi never fires the Claude SessionStart
@@ -642,6 +658,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       messageDelivered = delivery.ok;
       if (!delivery.ok) {
         console.error(`[resumeAgent] Fresh-session continue prompt did not land: ${delivery.failure ?? 'unknown failure'}`);
+        if (delivery.failure) failureReason = `${noTurnReason}: ${delivery.failure}`;
       }
     } else {
       // Wait for SessionStart hook to signal ready (PAN-87: reliable message delivery)
@@ -653,8 +670,17 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
         // through the typed pane-choice door before injecting the continuation.
         // Review of #3992 (M2): the relaunched pane is read and keyed on the
         // backend it landed on; a Herdr pane that cannot be read fails safe.
-        const panePreparation = await prepareAutonomousAgentResumePane(normalizedId, agentState.role, { pane });
+        // PAN-8357: Claude Code draws its screen, and a question, after the
+        // ready signal, so the look waits for a settled screen. Another harness
+        // shows no such screen and would wait the full time.
+        const panePreparation = await prepareAutonomousAgentResumePane(normalizedId, agentState.role, {
+          pane,
+          ...(getHarnessBehavior(effectiveHarness).readinessKind === 'claude-session-signal'
+            ? { settle: waitForResumeScreen }
+            : {}),
+        });
         if (!panePreparation.ready) {
+          failureReason = panePreparation.reason;
           console.error(`[resumeAgent] Auto-continue prompt not sent: ${panePreparation.reason}`);
         } else {
           if (panePreparation.action === 'resumed-from-summary') {
@@ -667,6 +693,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
               sessionId,
               message: effectiveMessage,
               caller: 'resumeAgent:auto-continue',
+              deliver: deliverPastResumeQuestion(deliverAgentMessage, { agentId: normalizedId, role: agentState.role, pane }),
               // A relaunched Claude work/strike agent owns a fresh supervisor socket;
               // require that verified PTY path instead of silently falling back to a
               // tmux paste whose compaction summary can masquerade as prompt landing.
@@ -678,6 +705,8 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
             if (delivery.delivered && resumeMessage.redeliveringKickoff) markKickoffRedelivered(agentState);
             if (!delivery.delivered) {
               console.error(`[resumeAgent] Auto-continue prompt did not land after ${delivery.attempts} delivery attempts`);
+              const failure = delivery.lastDelivery?.failure;
+              if (failure) failureReason = `${noTurnReason}: ${failure}`;
             }
           } catch (deliveryError) {
             // A thrown delivery abort (e.g. the pane is blocked on a choice menu —
@@ -687,17 +716,22 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
             // (observed as an unbreakable review-restart loop after the
             // 2026-08-04 OOM killed a reviewer mid-cycle).
             messageDelivered = false;
-            console.error(`[resumeAgent] Auto-continue delivery threw: ${deliveryError instanceof Error ? deliveryError.message : String(deliveryError)}`);
+            const msg = deliveryError instanceof Error ? deliveryError.message : String(deliveryError);
+            console.error(`[resumeAgent] Auto-continue delivery threw: ${msg}`);
+            failureReason = deliveryError instanceof Error && deliveryError.name === 'ResumeBlockedError'
+              ? msg
+              : `${noTurnReason}: ${msg}`;
           }
         }
       } else {
         console.error('Claude SessionStart hook did not fire during resume, continue prompt not sent');
+        failureReason = 'Claude Code did not report that it was ready within 30 seconds';
       }
     }
 
     if (!messageDelivered) {
       await closeAgentPane(normalizedId);
-      const error = `Resume continue prompt did not become a confirmed turn for ${normalizedId}`;
+      const error = `Could not resume ${normalizedId}: ${failureReason}`;
       logAgentLifecycle(normalizedId, `resumeAgent FAILED: ${error}`);
       return { success: false, messageDelivered: false, error };
     }
@@ -752,6 +786,14 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       id: agentResumeFailureId(normalizedId), source: 'work-agent', level: 'success', audience: 'diagnostic',
       message: `${normalizedId} resumed.`, issueId: agentState.issueId,
     });
+
+    if (message) await retireSavedCopies(normalizedId, message);
+    if (savedMail) {
+      const answered = await waitForSentMail(normalizedId);
+      logAgentLifecycle(normalizedId, answered
+        ? `resumeAgent: the agent answered the prompt with ${savedMail.id}`
+        : `resumeAgent: no answer to ${savedMail.id} yet; the next resume or keyed message looks again`);
+    }
 
     return { success: true, messageDelivered };
   } catch (error: unknown) {

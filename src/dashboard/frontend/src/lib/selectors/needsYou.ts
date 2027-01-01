@@ -12,6 +12,7 @@ import { useShallow } from 'zustand/react/shallow'
 import {
   countNeedsYou,
   buildNeedsYouList,
+  type ChatPlaceNoticeRow,
   dismissedNeedsYouItems,
   type FeedRow,
   needsYouTick,
@@ -29,6 +30,7 @@ import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore'
 import { navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision'
 import { openAgentRequestDialog } from '../agentRequestDialogStore'
 import { openAgentQuestionDialog } from '../agentQuestionDialogStore'
+import { openNeedsYouDialog } from '../needsYouDialogStore'
 import { namedQuestionIds, useAgentQuestionFeed } from '../agentQuestions'
 import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
 import { type PushedNeedsYouList, usePushedNeedsYouList } from '../needsYouPush'
@@ -38,7 +40,7 @@ import { requestRevealNeedsYou } from '../flywheelReveal'
 import { useFlywheelStatus } from '../flywheelApi'
 import { navigateToIssue } from '../../components/AgentPillPopoverRow'
 import { familyLink } from '../../components/activityFeed/feedText'
-import { openPath } from '../../components/home/advanced/homeLinks'
+import { openPath } from '../../components/home/homeLinks'
 import { needsYouRows, type NeedsYouRow } from '../../components/flywheel/needsYouRows'
 import { useProjectResolver, type ProjectResolver } from './projectOf'
 
@@ -81,8 +83,19 @@ function openFlywheel(rowKey?: string): void {
   openPath('/flywheel')
 }
 
-function openDecision(decision: Decision): void {
-  if (decision.agentRequest) openAgentRequestDialog(decision.agentRequest.id)
+/** The issue whose page answers a decision: only a broken connection of an agent on this machine has one (PAN-8220). */
+function issueOfDecision(decision: Decision): string | undefined {
+  const onIssue = decision.source !== 'conversation' && !decision.remote && decision.kinds.includes('connectionBroke')
+  return onIssue ? decision.issueId : undefined
+}
+
+/**
+ * Opens where a decision is answered. The dialog is the default (PAN-8220): a kind that nobody thought
+ * of here still shows its text, and never does nothing. `needsYouTargets.test.ts` has a row for each kind.
+ */
+function openDecision(key: string, decision: Decision): void {
+  if (issueOfDecision(decision)) navigateToDecisionSubject(decision)
+  else if (decision.agentRequest) openAgentRequestDialog(decision.agentRequest.id)
   else if (decision.agentQuestion) openAgentQuestionDialog(decision.agentQuestion.id)
   // PAN-5803: the restart-recovery offer has no page; Open shows its dialog.
   else if (decision.backendRestart) useRestartRecoveryDialogStore.getState().openDialog()
@@ -90,18 +103,39 @@ function openDecision(decision: Decision): void {
   else if (decision.usageLimitHold) openActivityFeed()
   // PAN-6057: a near-limit row has no subject; Open shows the provider's usage details.
   else if (decision.planUsageAlert) openPlanUsageDetails(decision.planUsageAlert.provider)
-  else navigateToDecisionSubject(decision)
+  // A conversation has a page, on a linked machine too.
+  else if (decision.source === 'conversation') navigateToDecisionSubject(decision)
+  else openNeedsYouDialog({ key, decision })
+}
+
+/**
+ * An agent without an issue has no page (PAN-8220). Its question or plan has a window of its own, but not
+ * behind a permission prompt, which has to be answered first.
+ */
+function hasNoPage(subject: PendingInputSubject): boolean {
+  const hasWindow = subject.permissionView === undefined && (subject.pendingAskUserQuestion != null || subject.pendingProposedPlan != null)
+  return subject.source === 'agent' && !subject.issueId && !hasWindow
 }
 
 /** Opens what the item is about. */
 function openItem(item: NeedsYouListItem): void {
   const subject = item.subjects?.[0]
-  if (subject) openPendingInputSubject(subject)
-  else if (item.decision) openDecision(item.decision)
+  if (subject && hasNoPage(subject)) openNeedsYouDialog(item)
+  else if (subject) openPendingInputSubject(subject)
+  else if (item.decision) openDecision(item.key, item.decision)
   // The row's card is where the user acts on it; the target stays a secondary link on surfaces.
   else if (item.kind === 'flywheel') openFlywheel(item.key.slice('flywheel:'.length))
   else if (item.entry) openPath(item.entry.link ?? familyLink(item.entry.family))
   else if (item.issueId) navigateToIssue(item.issueId)
+}
+
+/** The issue whose drawer `open()` of the item leads to; undefined when it opens anything else. Follows `openItem`. */
+export function issueOpenedBy(item: NeedsYouListItem): string | undefined {
+  const { decision, subjects } = item
+  const subject = subjects?.[0]
+  if (subject) return subject.source === 'conversation' ? undefined : subject.issueId
+  if (decision) return issueOfDecision(decision)
+  return item.kind === 'flywheel' || item.entry ? undefined : item.issueId
 }
 
 /** The reset time in the hold's label is in the reader's own time zone, not the server's. */
@@ -112,13 +146,25 @@ function inLocalTime(item: NeedsYouListItem): NeedsYouListItem {
   return { ...item, title: label, decision: { ...item.decision, label } }
 }
 
+/** The title of a "People to allow" item. It names the place, so it is for the operator's own lists only. */
+export function chatPlaceTitle({ provider, label }: ChatPlaceNoticeRow): string {
+  if (label) return `People to allow in “${label}”`
+  return `People to allow in a ${provider === 'slack' ? 'Slack channel' : 'Google Chat space'}`
+}
+
+/** The shared list leaves the name of a chat place out, because agents read it; `decision.label` stays as it is (PAN-8220). */
+function withPlaceName(item: NeedsYouListItem): NeedsYouListItem {
+  const place = item.decision?.chatPlace
+  return place ? { ...item, title: chatPlaceTitle(place) } : item
+}
+
 function openable(item: NeedsYouListItem): NeedsYouItem {
   return { ...item, ...(item.subjects ? { subject: item.subjects[0] } : {}), open: () => openItem(item) }
 }
 
 /** The shared list as this tab shows it: without what it answered or dismissed, and each item openable. */
 export function shownNeedsYouItems(list: readonly NeedsYouListItem[], resolution: NeedsYouResolution): NeedsYouItem[] {
-  return openNeedsYouItems(list, resolution).map((item) => openable(inLocalTime(item)))
+  return openNeedsYouItems(list, resolution).map((item) => openable(withPlaceName(inLocalTime(item))))
 }
 
 /** The list from this page's own feeds, by the same rules as the server's. */

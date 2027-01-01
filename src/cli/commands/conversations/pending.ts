@@ -42,7 +42,8 @@ export async function pendingAction(conv: string, opts: { json?: boolean }): Pro
     return;
   }
   for (const message of messages) {
-    console.log(`#${message.id}  ${message.status}  ${localTime(message.notBefore)}  ${preview(message.text)}`);
+    const when = message.resetSource === 'start' ? 'when it starts' : localTime(message.notBefore); // PAN-8169
+    console.log(`#${message.id}  ${message.status}  ${when}  ${preview(message.text)}`);
     if (message.lastError) console.log(chalk.dim(`  last error: ${message.lastError}`));
   }
 }

@@ -7,7 +7,7 @@
  * The viewer is read-only in this slice: there is no composer (D-14). Avatars are built from the
  * numeric GitHub id; the `avatarUrl` the host sends is ignored (D-15).
  */
-import type { PresencePayload, SharedMessage } from '@overdeck/contracts';
+import { SHARE_NO_DIRECT_CONNECTION, type PresencePayload, type SharedMessage } from '@overdeck/contracts';
 import type { ViewerNotice, ViewerPeerPhase } from '../../../src/dashboard/frontend/src/components/chat/sharing/webrtc-viewer.ts';
 import type { BrowserJoinView } from './join-socket.ts';
 
@@ -22,6 +22,8 @@ export interface ViewerModel {
   /** null until the visitor starts a join on this page load. */
   join: BrowserJoinView | null;
   peerPhase: ViewerPeerPhase;
+  /** The peer was connected at least once since this join started; Reconnect keeps it (PAN-8155). */
+  connectedOnce: boolean;
   hasHistory: boolean;
   messages: readonly SharedMessage[];
   presence: PresencePayload | null;
@@ -135,7 +137,7 @@ export function screenFor(model: ViewerModel): Screen {
       'signed-out',
       [
         'No install needed. Sign in with GitHub so the host can see who is asking to join.',
-        'overdeck.ai is invite-only: your GitHub account must be on the allowlist.',
+        'Signing in uses your GitHub account.',
       ],
       [signInLink(code)],
       { heading: 'Join in this browser' },
@@ -159,7 +161,9 @@ export function screenFor(model: ViewerModel): Screen {
       return screen('lobby', [`You are in the lobby as @${session.login}. Waiting for the host to let you in.`], [leave]);
     case 'admitted':
     case 'host-disconnected':
-      if (join.state === 'admitted' && model.peerPhase === 'lost') return screen('lost', ['Connection to the host was lost.'], [button('Reconnect', 'reconnect')]);
+      if (join.state === 'admitted' && model.peerPhase === 'lost') {
+        return screen('lost', [model.connectedOnce ? 'Connection to the host was lost.' : SHARE_NO_DIRECT_CONNECTION], [button('Reconnect', 'reconnect')]);
+      }
       // A share this viewer cannot render (a timelapse, PAN-6708) never sends history: say so instead of waiting.
       if (model.notices.some((n) => n.kind === 'scope_unsupported')) return terminal(noticeText({ kind: 'scope_unsupported' }, code), [leave]);
       if (!model.hasHistory) return screen('waiting-offer', ['Connecting to the host…'], [leave]);

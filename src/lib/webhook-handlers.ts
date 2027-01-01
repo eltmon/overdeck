@@ -425,9 +425,6 @@ const outsidePrOf = (pr: WebhookPr, repo: string) => ({ repo, number: pr.number!
 async function routeOutsidePr(payload: WebhookPayload, pr: WebhookPr, repo: string): Promise<void> {
   try {
     if (pr.number == null || pr.draft === true || !['opened', 'reopened', 'ready_for_review'].includes(payload.action ?? '')) return;
-    // PAN-8020: nothing is reviewed there yet, so there is no advice to give in a comment either.
-    const held = (await import('./projects.js')).getProjectSync(resolveProjectForRepo(repo)?.projectKey ?? '');
-    if (held && (await import('./projects/issues-repo.js')).isSplitProject(held)) return;
     const { getRequestReviewStarter } = await import('./cloister/request-review-pipeline.js');
     const startReview = getRequestReviewStarter();
     if (startReview) await (await import('./cloister/follow-up-pr.js')).handleOutsidePr(outsidePrOf(pr, repo), { startReview });
@@ -461,11 +458,6 @@ async function continueWithNextPr(pr: WebhookPr, repo: string, settled: Promise<
 
 /** Start the pipeline for the pull request on `feature/<issue>`, and adopt its branch when it has no workspace. */
 async function startOwnPrReview(issueId: string, pr: { number: number | undefined; headRef: string; headSha: string | undefined }, repo: string, why: string): Promise<void> {
-  // PAN-8020: quietly. A refused adoption would be a comment on the pull request of a person.
-  if ((await import('./projects/separate-tickets-hold.js')).separateTicketsHold(issueId)) {
-    console.log(`[webhook] Review not started for ${issueId}: its tickets are kept apart from the code`);
-    return;
-  }
   const { getRequestReviewStarter } = await import('./cloister/request-review-pipeline.js');
   const startReview = getRequestReviewStarter();
   if (!startReview) {

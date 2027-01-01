@@ -19,7 +19,7 @@
  *   one action strip. (Adoption in the deck tree's FeatureItem is tracked
  *   in #2962; the density is complete and tested here.)
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { Agent } from '../../types';
 import type { DerivedIssueState } from '../../types';
@@ -37,6 +37,11 @@ import { SpecialistStrip } from './SpecialistStrip';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useIssueConversations } from './useIssueConversations';
 import { useIssueRepositories } from './useIssueRepositories';
+import { CLEAR_OF_STICKY_CLASS } from './clearOfSticky';
+import { followQuestionRoom } from './followQuestionRoom';
+import { followTabRoom } from './followTabRoom';
+import { QuestionButton } from './QuestionButton';
+import { showTabStart } from './showTabStart';
 import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
@@ -45,6 +50,7 @@ import { IssueChecksChip } from '../issue-view/IssueChecksChip';
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueTopBand } from '../issue-view/IssueTopBand';
+import { useAnswerCards } from '../issue-view/useAnswerCards';
 import { IssueMessageDock } from '../issue-view/IssueMessageDock';
 import { shownSession } from '../issue-view/shownSession';
 import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, shownIssueTab, type FolderState, type IssueTabValue, type SessionView } from './issueTabs';
@@ -88,6 +94,8 @@ export interface IssueDetailProps {
   showTabs?: boolean | undefined;
   /** Shell-specific block at the end of the Details tab. The Stage tab passes its launch composition. */
   detailsFooter?: ReactNode;
+  /** Shell-specific controls at the end of the row of tabs, while the whole issue scrolls. */
+  rowEnd?: ReactNode;
   className?: string;
 }
 
@@ -127,7 +135,13 @@ function TasksCount({ issueId }: { issueId: string }) {
 /** Tab count chip: a squared mono chip, never a pill. */
 const TAB_COUNT_CHIP_CLASS = 'ml-[6px] rounded-[4px] border border-border px-[4px] font-mono-ui text-[10.5px] leading-[15px] text-muted-foreground';
 
-function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, hiddenTabIds }: {
+/** The places at the end of the row of tabs, in px: the shell's ✕ and "Question" (PAN-8234). */
+const ROW_CLOSE_WIDTH = 44;
+const QUESTION_WIDTH = 90;
+/** The row's padding is this much more than the distance of its buttons to the edge. */
+const ROW_END_INSET = 5;
+
+function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, hiddenTabIds, endWidth }: {
   issueId: string;
   tab: string;
   onSelectTab: (tab: IssueDetailTabId) => void;
@@ -136,10 +150,12 @@ function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, h
   skillsBadge?: number | null | undefined;
   /** Tab ids this density does not show. */
   hiddenTabIds?: ReadonlySet<string> | undefined;
+  /** While the whole issue scrolls, the width that the last line of the row keeps free for the buttons at its end. */
+  endWidth: number;
 }) {
   return (
     <nav data-component="drawer-tabs" data-testid="drawer-tabs" className="border-b border-border bg-background px-[12px]" role="tablist" aria-label="Issue sections">
-      <div className="flex min-w-0 flex-wrap items-center">
+      <div className={cn('flex min-w-0 flex-wrap items-center', endWidth > 0 && 'whole-scroll:items-end')}>
         {ISSUE_DETAIL_TABS.filter((entry) => !hiddenTabIds?.has(entry.id)).map((entry) => {
           const active = resolveIssueTab(tab)?.entry === entry.id;
           return (
@@ -170,12 +186,14 @@ function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, h
             </button>
           );
         })}
+        {/* PAN-8234: always as wide as what stands at the end of the row, so that no tab moves when a button appears. */}
+        {endWidth > 0 && <span aria-hidden className="ml-auto hidden h-[34px] shrink-0 max-sm:h-[44px] whole-scroll:block" style={{ width: endWidth }} />}
       </div>
     </nav>
   );
 }
 
-export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTab, focusAgentId, tasksBadge, conversationHeight = 420, showTabs = true, detailsFooter, className }: IssueDetailProps) {
+export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTab, focusAgentId, tasksBadge, conversationHeight = 420, showTabs = true, detailsFooter, rowEnd, className }: IssueDetailProps) {
   // PAN-6824: a supervised handoff works in a conversation, not an agent. PAN-7324: the rows of the agents
   // that the snapshot has are left out here, so a finished agent it dropped still shows.
   const { conversations: everyConversation, state: conversationsState } = useIssueConversations(issueId);
@@ -201,11 +219,21 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     || conversations.some((conversation) => conversation.name === selectedAgentId);
   const effectiveAgentId = selectedAgentId && selectionExists ? selectedAgentId : pickDefaultSessionId(agents, conversations, issueId);
 
+  // PAN-8083: every press that opens a tab goes through here, so that an issue that scrolls as a whole shows the start of it. Never
+  // call it from an effect: a tab that the state chooses, or a question that arrives, moves nothing.
+  // State, not a ref: `selectTab` goes into helpers that run during the render, and there a ref stops the React Compiler.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const selectTab = (next: IssueDetailTabId) => {
+    onSelectTab(next);
+    // In the next frame the new tab is on the page.
+    requestAnimationFrame(() => showTabStart(body));
+  };
+
   // C-DETAIL: the phase rail and specialist strip double as the per-agent
   // conversation switcher — click a phase/specialist, talk to it.
   const openAgentConversation = (agentId: string) => {
     setSelectedAgentId(agentId);
-    onSelectTab('conversation');
+    selectTab('conversation');
   };
 
   // PAN-5244 Skills tab: a cache-only badge, and a tab that hides itself when
@@ -292,7 +320,10 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // drawer conversation could not scroll (clipped by the drawer aside).
     // PAN-6327 D-9: the Active agent card left Overview; its marker and the
     // drawer's #active-agent scroll target now live on the Conversation tab.
-    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:min-h-[400px]')}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
+    // PAN-8083: while the whole issue scrolls, the pane's parent has no height, and the `0%` basis of `flex-1` would then give it
+    // the height of the whole transcript; with `0px` it keeps its 400 px, which the virtualized transcript needs.
+    // PAN-8234: 540 px while a card waits, for short windows and for long lists of sessions.
+    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'whole-scroll:shrink-0 whole-scroll:basis-[0px]', drawerLayout && (cardOpen ? 'whole-scroll:min-h-[540px]' : 'whole-scroll:min-h-[400px]'))}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
       agents={sessionAgents}
       conversations={conversations}
@@ -310,6 +341,22 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
 
   const resolved = resolveIssueTab(shownTab);
   const entry = resolved?.entry ?? null;
+  const sessionTab = entry === 'session';
+
+  // PAN-8234: while a card waits and the whole issue scrolls, the Conversation tab gets the room below the row of tabs,
+  // and "Question" in the row leads back to the card. Without one, the tab keeps its height and its input stays in sight.
+  const cardOpen = useAnswerCards(issueId).length > 0;
+  // PAN-8265: from 640 px on, a card that leaves the tab too little room makes the whole issue scroll. Before the effect
+  // below, which measures the row and the message box of that layout.
+  useLayoutEffect(() => {
+    if (!body || !cardOpen) return;
+    return followQuestionRoom(body);
+  }, [body, cardOpen]);
+  useLayoutEffect(() => {
+    if (!body || !sessionTab || !cardOpen) return;
+    return followTabRoom(body);
+  }, [body, sessionTab, cardOpen]);
+  const rowEndWidth = (cardOpen ? QUESTION_WIDTH : 0) + (rowEnd ? ROW_CLOSE_WIDTH : 0);
 
   if (density === 'rail') {
     // Compact inline expansion: rail + active conversation + one action strip.
@@ -324,9 +371,9 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     );
   }
 
-  const sessionTab = entry === 'session';
   return (
-    <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col', className)}>
+    // PAN-8083: with `whole-scroll:` this and the tab's body are as high as their content, so only the shell scrolls.
+    <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col whole-scroll:shrink-0 whole-scroll:basis-auto', className)}>
       <div data-section="Pipeline Band" className="contents">
         <div data-section="PhaseTimeline" className="shrink-0 pb-[8px] pl-[14px] pr-[16px]">
           <IssuePipelineStrip
@@ -339,41 +386,41 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </IssuePipelineStrip>
         </div>
       </div>
-      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => onSelectTab('overview')} />
+      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => selectTab('overview')} keyHints={density === 'drawer'} />
       {showTabs && (
         <div data-section="Detail Tabs" className="contents">
-          <div data-section="DrawerTabs">
+          <div data-section="DrawerTabs" className="whole-scroll:sticky whole-scroll:top-0 whole-scroll:z-40">
             <IssueDetailTabs
               issueId={issueId}
               tab={shownTab}
-              onSelectTab={onSelectTab}
+              onSelectTab={selectTab}
               tasksBadge={tasksBadge}
               skillsBadge={skillsCount}
               hiddenTabIds={hiddenTabIds}
+              endWidth={rowEndWidth > 0 ? rowEndWidth - ROW_END_INSET : 0}
             />
+            {/* Beside the `tablist`, not in it: that may hold only tabs. The sticky wrapper is its containing block. */}
+            {rowEndWidth > 0 ? (
+              <div data-row-end className="absolute bottom-[1px] right-[7px] hidden h-[34px] items-center max-sm:h-[44px] whole-scroll:flex">
+                {cardOpen ? <QuestionButton from={body} /> : null}
+                {rowEnd}
+              </div>
+            ) : null}
           </div>
         </div>
       )}
-      {/* PAN-8029: a narrow window has no height left under the list of conversations, so there the tab scrolls to the composer. */}
-      {/* PAN-8030: on a narrow window the shell scrolls the folder, so that the wheel over a long question reaches the notes.
-          Without a live session the message box stays in the window, and the tab keeps a height of its own above it. */}
-      <div
-        className={cn(
-          'flex min-h-0 min-w-0 flex-1 flex-col',
-          sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]',
-          entry === 'folder' && (session?.conversation.sessionAlive ? 'max-sm:flex-none max-sm:overflow-visible' : 'max-sm:min-h-[420px]'),
-        )}
-      >
+      {/* It keeps `overflow-auto`, so that a wide table scrolls sideways. While the whole issue scrolls, nothing limits its height (PAN-8083). */}
+      <div ref={setBody} className={cn('flex min-h-0 min-w-0 flex-1 flex-col whole-scroll:shrink-0 whole-scroll:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', sessionTab && cardOpen && 'whole-scroll:min-h-[var(--tab-room,0px)]', CLEAR_OF_STICKY_CLASS)}>
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
-            <GatherTicketWork key={issueId} issueId={issueId} members={repositories.members} onClose={() => onSelectTab('repositories')} />
+            <GatherTicketWork key={issueId} issueId={issueId} members={repositories.members} onClose={() => selectTab('repositories')} />
           </div>
         ) : null}
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
               <IssueSessionList issueId={issueId} sections={activity.data?.sections} agents={sessionAgents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
-              {sessionPane(resolved?.view === 'terminal' || resolved?.view === 'short' ? resolved.view : 'conversation', onSelectTab, true)}
+              {sessionPane(resolved?.view === 'terminal' || resolved?.view === 'short' ? resolved.view : 'conversation', selectTab, true)}
             </div>
           )
           : entry === 'tasks' ? (
@@ -383,17 +430,17 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           )
           : entry === 'plan' ? (
             <div data-section="Plan / Activity / Discussion tabs" className="contents">
-              <IssuePlanBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssuePlanBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'changes' ? (
             <div data-section="Changes tab" className="contents">
-              <IssueChangesBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssueChangesBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'repositories' ? (
             <div data-section="Repositories tab" className="contents">
-              <RepositoriesTab issueId={issueId} onOpenTab={onSelectTab} />
+              <RepositoriesTab issueId={issueId} onOpenTab={selectTab} />
             </div>
           )
           : entry === 'folder' ? (
@@ -407,7 +454,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           )
           : entry === 'activity' ? (
             <div data-section="Plan / Activity / Discussion tabs" className="contents">
-              <IssueActivityBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssueActivityBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'discussion' ? (
@@ -435,22 +482,27 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
               onOpenAgentConversation={openAgentConversation}
               session={session}
               listsLoaded={listsLoaded}
-              onOpenTab={onSelectTab}
+              onOpenTab={selectTab}
               skillsAvailable={!skillsUnavailable}
               skillsCount={skillsCount}
               footer={detailsFooter}
             />
           ) : <TabPlaceholder tab={tab} />}
       </div>
-      <IssueMessageDock
-        issueId={issueId}
-        entry={entry}
-        view={resolved?.view ?? null}
-        session={session}
-        listsLoaded={listsLoaded}
-        projectKey={teamProject}
-        onOpenConversation={openAgentConversation}
-      />
+      {/* PAN-8083: a wrapper only while the whole issue scrolls, where the message box stays at the bottom. No `overflow` here: the
+          box's menus open upwards out of it. The failed messages get a limit that a parent without a height still gives. */}
+      <div data-message-dock className="contents whole-scroll:sticky whole-scroll:bottom-0 whole-scroll:z-40 whole-scroll:block whole-scroll:bg-background whole-scroll:[&_[data-failed-messages]]:max-h-[40vh]">
+        <IssueMessageDock
+          issueId={issueId}
+          entry={entry}
+          view={resolved?.view ?? null}
+          session={session}
+          folderFailed={folderState === 'failed'}
+          listsLoaded={listsLoaded}
+          projectKey={teamProject}
+          onOpenConversation={openAgentConversation}
+        />
+      </div>
     </div>
   );
 }

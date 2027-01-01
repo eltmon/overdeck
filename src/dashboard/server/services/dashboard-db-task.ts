@@ -25,6 +25,7 @@ import type { EnrichOptions } from '../../../lib/conversations/enrichment/index.
 import { embedSessions } from '../../../lib/conversations/embeddings/index.js';
 import type { EmbedSessionsOptions } from '../../../lib/conversations/embeddings/index.js';
 import { collectCodexCostEvents } from '../../../lib/overdeck/cost.js';
+import { collectOhmypiCostEvents } from '../../../lib/costs/ohmypi-collector.js';
 import { collectPiCostEvents } from '../../../lib/costs/reconciler.js';
 import { parseAcpConversationMessages } from './acp-conversation-parser.js';
 import { parseCodexConversationMessages } from './codex-conversation-parser.js';
@@ -80,7 +81,7 @@ export type DashboardDbOperation =
 
 /** Payload of `costReconcileSweep`. `claude-correction` (PAN-7459), `claude-makeup` (PAN-7830) and `claude-double-count` (PAN-7841) write to both cost stores in the worker itself. */
 export type CostReconcileSweep =
-  | { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] }
+  | { source: 'codex' | 'pi' | 'ohmypi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] }
   | { source: 'claude-correction'; maxMs: number }
   | { source: 'claude-makeup'; maxMs: number }
   | { source: 'claude-double-count'; maxMs: number };
@@ -571,6 +572,7 @@ async function executeInline(
         return correctDoubleCounts({ maxMs: sweep.maxMs });
       }
       const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
+      if (sweep.source === 'ohmypi') return collectOhmypiCostEvents({ ...options, onBatch: async batch => onProgress?.(batch) });
       return sweep.source === 'pi'
         ? collectPiCostEvents({ ...options, onBatch: async batch => onProgress?.(batch) })
         : collectCodexCostEvents({ ...options, onBatch: async batch => onProgress?.(batch) });

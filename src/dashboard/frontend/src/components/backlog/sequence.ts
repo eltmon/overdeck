@@ -2,6 +2,7 @@
  * The shape of `GET /api/backlog/sequence`, shared by the Backlog page, Project
  * Home and the Orders page. Moved here from the deleted graph view (PAN-6396).
  */
+import type { BlockerLanding } from '../../../../../lib/orders/blocker-landing.js';
 import type { SequenceEdge, SequenceZone } from '../../../../../lib/backlog/types.js';
 
 export interface PipelineState {
@@ -22,7 +23,7 @@ export interface PipelineState {
 
 /** Why an issue waits, judged as if every issue had an agent slot (server: `nodePickupDetails`). */
 export type SequenceWait =
-  | { kind: 'blocked-by'; blockers: string[]; stalled?: Array<{ issue: string; state: 'parked' | 'vetoed' }> }
+  | { kind: 'blocked-by'; blockers: string[]; stalled?: Array<{ issue: string; state: 'parked' | 'vetoed' }>; landings?: Record<string, BlockerLanding> }
   | { kind: 'zone-busy'; zone: string; zoneTitle: string; holder: string };
 
 export interface SequenceNode {
@@ -59,6 +60,10 @@ export interface SequenceNode {
   bookHeld?: boolean;
   frees?: string[];
   blockers?: string[];
+  /** PAN-8314: the landings of the merged ones among `blockers`. */
+  landings?: Record<string, BlockerLanding>;
+  /** PAN-8314: the issues before it whose merge was taken back, also for an issue that started. */
+  takenBack?: string[];
   heldZones?: Array<{ zone: string; holder: string }>;
   /** PAN-6981: frontend-only; true for an open issue the sequence has not ranked yet. */
   unranked?: boolean;

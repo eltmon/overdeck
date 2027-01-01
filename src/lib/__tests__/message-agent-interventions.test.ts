@@ -81,7 +81,8 @@ vi.mock('../agents/delivery.js', async (importOriginal) => {
 });
 
 // PAN-3015 monitor tier is mocked so tests can flip liveness per case.
-vi.mock('../agents/monitor-transport.js', () => ({
+vi.mock('../agents/monitor-transport.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   formatMailFileContent: vi.fn(
     (body: string, source: string, date: Date) =>
       `# Message\n\nsource: ${source}\ndate: ${date.toISOString()}\n\n${body}\n`,

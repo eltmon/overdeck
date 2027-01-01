@@ -76,6 +76,7 @@ import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines,
 import { memberGuardDispatchLines, memberGuardReadOnlyScopeLines, type GuardedRoot } from './launcher-git-guard-members.js';
 import { issuesRepoLauncherLines, issuesRepoShimLines, resolveSplitCheckouts } from './launcher-git-guard-issues-repo.js';
 import { operatorPrShimLines, operatorPushLauncherLines, operatorPushShimLines } from './launcher-git-guard-operator-push.js';
+import { privateTicketGhShimLines, privateTicketShimLines } from './launcher-git-guard-private-tickets.js';
 import { resolveOperatorPushRepos } from './projects/push-policy.js';
 import { bashPathEntry } from './windows/git-bash.js';
 
@@ -695,6 +696,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     // commit carries the Overdeck-Agent trailer.
     ...trailerShimLines('Overdeck-Agent', agentId),
     ...operatorPushShimLines(),
+    ...privateTicketShimLines(),
     ...(readOnly ? readOnlyShimLines(guardedRoots) : [
       ...pushGuardShimLines(),
       'case "\\$_overdeck_git_command" in',
@@ -764,7 +766,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, [...operatorPrShimLines(), ...issuesRepoShimLines(splitCheckouts)], readsOnlyTrustedText(agentId, role), role !== 'ship'),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, [...operatorPrShimLines(), ...issuesRepoShimLines(splitCheckouts), ...privateTicketGhShimLines()], readsOnlyTrustedText(agentId, role), role !== 'ship'),
     prependPathLine(guardDir),
   ];
 }
@@ -903,9 +905,9 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     '#!/bin/sh',
     '_OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"',
     ...ghSubcommandShimLines(),
+    ...ghApiMethodShimLines(),
     // Refuse before counting: a refused call never reached GitHub.
     ...refusalLines,
-    ...ghApiMethodShimLines(),
     // Before the other refusals: only this one speaks on stdout.
     ...(refuseText ? ghReviewReadsShimLines() : []),
     ...(denyGrantLabels ? [...ghAliasDenyShimLines(), ...grantLabelDenyShimLines()] : []),

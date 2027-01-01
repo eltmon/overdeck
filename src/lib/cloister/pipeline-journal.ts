@@ -302,8 +302,11 @@ export function pipelineRunInFlight(entries: readonly PipelineJournalEntry[], re
   return !!reviewDispatchedAt && (!last || !(Date.parse(last.at) >= Date.parse(reviewDispatchedAt)));
 }
 
-/** Why a reclaim stopped containers. An entry without `reason` predates PAN-5250 and is a memory reclaim. */
-export type StackReclaimReason = 'gate-starvation' | 'idle';
+/**
+ * Why Overdeck stopped containers. A reclaim entry without `reason` predates PAN-5250 and is a
+ * memory reclaim; `evicted` is a `stack.evicted` entry (PAN-8174).
+ */
+export type StackReclaimReason = 'gate-starvation' | 'idle' | 'evicted';
 
 export interface OpenStackReclaim {
   /** Newest open reclaim entry's timestamp. */
@@ -322,6 +325,7 @@ export interface OpenStackReclaim {
 }
 
 function reclaimReason(entry: PipelineJournalEntry): StackReclaimReason {
+  if (entry.type === 'stack.evicted') return 'evicted';
   return entry.data?.reason === 'idle' ? 'idle' : 'gate-starvation';
 }
 
@@ -337,15 +341,15 @@ function recordedServicesOf(entry: PipelineJournalEntry): [string, string][] {
 /**
  * PAN-5623/PAN-5250: every `stack.reclaimed` entry after the newest `stack.restored`,
  * merged. Entries without a valid container name are skipped. Null when nothing is open.
- * PAN-6752: a `stack.evicted` entry closes earlier reclaims too, because the
- * eviction removed the reclaimed containers.
+ * PAN-8174: a `stack.evicted` entry (PAN-6752) is open in the same way, because the
+ * restore door creates a stack again that has no containers left.
  */
 export function openStackReclaim(entries: readonly PipelineJournalEntry[]): OpenStackReclaim | null {
   const open: { entry: PipelineJournalEntry; containers: string[] }[] = [];
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    if (entry.type === 'stack.restored' || entry.type === 'stack.evicted') break;
-    if (entry.type !== 'stack.reclaimed') continue;
+    if (entry.type === 'stack.restored') break;
+    if (entry.type !== 'stack.reclaimed' && entry.type !== 'stack.evicted') continue;
     const raw = entry.data?.containers;
     const containers = Array.isArray(raw) ? raw.filter((name): name is string => typeof name === 'string' && name.length > 0) : [];
     if (containers.length > 0) open.unshift({ entry, containers });

@@ -1,12 +1,14 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { compareIssueIds } from '@overdeck/contracts';
+import { isClosedIssue } from '../lib/pipeline-state';
 import { Issue, IssueSource } from '../types';
 
 export interface SearchFilters {
   sources: Set<IssueSource>;
   includeCompleted: boolean;
   deepSearch: boolean;
+  state?: 'all' | 'open' | 'closed';
   /** When set, restrict results to issues with this identifier prefix (PAN-1593). */
   projectPrefix?: string | null;
 }
@@ -14,7 +16,7 @@ export interface SearchFilters {
 export interface SearchResult {
   issue: Issue;
   score: number;
-  matchType: 'identifier' | 'title' | 'description';
+  matchType: 'identifier' | 'title' | 'description' | 'workspace';
 }
 
 export interface UseSearchOptions {
@@ -23,6 +25,8 @@ export interface UseSearchOptions {
   minQueryLength?: number;
   maxResults?: number;
   debounceMs?: number;
+  liveIssues?: Issue[];
+  branches?: ReadonlyMap<string, string>;
 }
 
 export function useSearch(query: string, filters: SearchFilters, options: UseSearchOptions = {}) {
@@ -33,10 +37,13 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
   } = options;
 
   const queryClient = useQueryClient();
-  const [debouncedQuery, setDebouncedQuery] = useState(query);
+  const [pendingQuery, setDebouncedQuery] = useState(query);
 
-  // Debounce the search query
+  const debouncedQuery = debounceMs === 0 ? query : pendingQuery;
+  const { liveIssues, branches } = options;
+  // The palette already debounces its network calls. Keep local matches immediate.
   useEffect(() => {
+    if (debounceMs === 0) return;
     const timer = setTimeout(() => {
       setDebouncedQuery(query);
     }, debounceMs);
@@ -46,19 +53,18 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
 
   // Get issues from React Query cache — search across all cached issue sets
   // so completed issues are findable even if the kanban isn't showing them
-  // Read on every render. SearchModal subscribes to the matching query's
-  // fetch count, so a completed prefetch causes a render; memoizing only by
+  // Read on every render. The palette subscribes to the full list. Memoizing only by
   // query text left this snapshot permanently empty after cold-open search.
   // PAN-6485: a full-description row (Deep search fetch) replaces the
   // truncated list row for the same identifier.
   const cachedIssues = (() => {
     const byId = new Map<string, Issue>();
     const cache = queryClient.getQueriesData<Issue[]>({ queryKey: ['issues'] });
-    for (const [, issues] of cache) {
+    for (const issues of [liveIssues, ...cache.map(([, rows]) => rows)]) {
       if (!issues) continue;
       for (const issue of issues) {
         const existing = byId.get(issue.identifier);
-        if (!existing || (existing.descriptionTruncated && !issue.descriptionTruncated)) {
+        if (!existing || ((existing.descriptionTruncated || !existing.description) && issue.description && !issue.descriptionTruncated)) {
           byId.set(issue.identifier, issue);
         }
       }
@@ -69,7 +75,7 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
   // Search and score results
   const results = useMemo(() => {
     // Don't search if query is too short
-    if (!debouncedQuery || debouncedQuery.trim().length < minQueryLength) {
+    if (debouncedQuery.trim().length < minQueryLength) {
       return [];
     }
 
@@ -83,7 +89,7 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
 
     for (const issue of cachedIssues) {
       // Apply source filter
-      if (filters.sources.size > 0 && issue.source && !filters.sources.has(issue.source)) {
+      if (filters.sources.size > 0 && (!issue.source || !filters.sources.has(issue.source))) {
         continue;
       }
 
@@ -93,11 +99,10 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
         if (prefix !== filters.projectPrefix) continue;
       }
 
-      // Always search completed issues — if they're visible on the board,
-      // they should be findable via search
+      if (filters.state && filters.state !== 'all' && isClosedIssue(issue) !== (filters.state === 'closed')) continue;
 
       let score = 0;
-      let matchType: 'identifier' | 'title' | 'description' | null = null;
+      let matchType: 'identifier' | 'title' | 'description' | 'workspace' | null = null;
 
       // Check identifier
       const identifier = issue.identifier.toLowerCase();
@@ -134,6 +139,12 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
         }
       }
 
+      if (!matchType && branches && [issue.id, issue.workspacePath, branches.get(identifier)]
+        .some(value => value?.toLowerCase().includes(searchTerm))) {
+        score = 40;
+        matchType = 'workspace';
+      }
+
       // Add to results if we found a match
       if (score > 0 && matchType) {
         scored.push({ issue, score, matchType });
@@ -150,7 +161,7 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
 
     // Limit results
     return scored.slice(0, maxResults);
-  }, [debouncedQuery, cachedIssues, filters, minQueryLength, maxResults]);
+  }, [debouncedQuery, cachedIssues, filters, minQueryLength, maxResults, branches]);
 
   // Group results by source
   const groupedResults = useMemo(() => {
@@ -170,6 +181,7 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
   return {
     results,
     groupedResults,
+    cachedIssues,
     // Keep the loading state active until the debounced query catches up.
     // Without trimming here, typing whitespace could briefly publish an empty
     // result set as final while the next meaningful query was still pending.

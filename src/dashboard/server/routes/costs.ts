@@ -7,25 +7,17 @@ import { jsonResponse } from "../http-helpers.js";
  *   GET  /api/costs/summary
  *   GET  /api/costs/by-issue
  *   GET  /api/costs/compute
- *   POST /api/costs/rebuild
- *   POST /api/costs/deduplicate
  *   GET  /api/costs/stream
  *   GET  /api/costs/issue/:id
  *   POST /api/costs/sync-wal
  *   POST /api/costs/reconcile
  *   GET  /api/costs/rolling
+ *   GET  /api/costs/managed-bots
  */
 
 import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
-import {
-  readEvents,
-  tailEvents,
-  migrateAllSessions,
-  rebuildCache,
-  deduplicateEvents,
-} from '../../../lib/costs/index.js';
 import {
   reconcile as reconcileClaudeTranscripts,
   type ReconcileResult as ClaudeReconcileResult,
@@ -39,6 +31,7 @@ import { syncWalFromAllProjects } from '../../../lib/costs/sync-wal.js';
 import { readComputeCostSnapshot } from '../../../lib/costs/compute-cost.js';
 import { buildCostSummary } from '../services/cost-summary.js';
 import { createListDelta, LIST_MARK_HEADER } from '../services/list-delta.js';
+import { managedBotCosts } from '../services/managed-bots/upkeep-limits.js';
 import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, type HeaderMap } from './origin-validation.js';
 // PAN-1938: overdeck read door — CostResolver replaces direct DB calls for read endpoints.
@@ -93,55 +86,59 @@ const getCostsByIssueRoute = HttpRouter.add(
   })),
 );
 
-// ─── Route: POST /api/costs/rebuild ──────────────────────────────────────────
-
-const postCostsRebuildRoute = HttpRouter.add(
-  'POST',
-  '/api/costs/rebuild',
-  httpHandler(Effect.try({
-    try: () => {
-      console.log('Manual cost cache rebuild requested...');
-      const migrationStats = migrateAllSessions();
-      const cache = rebuildCache();
-      return jsonResponse({
-        success: true,
-        message: 'Cost cache rebuilt successfully',
-        migration: {
-          eventsCreated: migrationStats.eventsCreated,
-          totalCost: migrationStats.totalCost,
-          errors: migrationStats.errors.length,
-          warnings: migrationStats.warnings.length,
-        },
-        cache: {
-          issueCount: Object.keys(cache.issues).length,
-          eventCount: cache.lastEventLine,
-          lastEventTs: cache.lastEventTs,
-        },
-      });
-    },
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-  })),
-);
-
-// ─── Route: POST /api/costs/deduplicate ──────────────────────────────────────
-
-const postCostsDeduplicateRoute = HttpRouter.add(
-  'POST',
-  '/api/costs/deduplicate',
-  httpHandler(Effect.try({
-    try: () => {
-      const removed = deduplicateEvents();
-      return jsonResponse({
-        success: true,
-        message: `Deduplication complete: ${removed} duplicate event${removed !== 1 ? 's' : ''} removed`,
-        removed,
-      });
-    },
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-  })),
-);
-
 // ─── Route: GET /api/costs/stream ────────────────────────────────────────────
+// PAN-4544: a page of cost_events, never a scan of events.jsonl — the pages poll
+// this every 5 s. With `since` the page is oldest first from there; without it
+// the page is the newest events. Every list in the answer is oldest first.
+
+const STREAM_DEFAULT_LIMIT = 50;
+const STREAM_MAX_LIMIT = 1000;
+
+export const getCostsStreamHandler = (sinceParam: string | null, limitParam: string | null) =>
+  Effect.gen(function* () {
+    const asked = Number(limitParam);
+    const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, STREAM_MAX_LIMIT) : STREAM_DEFAULT_LIMIT;
+    const since = sinceParam ? new Date(sinceParam) : undefined;
+    if (since && Number.isNaN(since.getTime())) {
+      return jsonResponse({ error: 'since must be an ISO time' }, { status: 400 });
+    }
+
+    const resolver = yield* CostResolver;
+    const page = yield* resolver.recent(limit, since);
+    const events = (since ? page : page.toReversed()).map((row) => ({
+      ts: row.ts.toISOString(),
+      type: 'cost' as const,
+      agentId: row.agentId,
+      issueId: row.issueId ?? 'UNKNOWN',
+      sessionId: row.sessionId,
+      sessionType: row.sessionType,
+      provider: row.provider ?? 'unknown',
+      model: row.model ?? 'unknown',
+      input: row.input,
+      output: row.output,
+      cacheRead: row.cacheRead,
+      cacheWrite: row.cacheWrite,
+      cost: row.cost,
+      // Optional fields of a log line: left out of the JSON when the row has none.
+      source: row.sourceFile ?? undefined,
+      requestId: row.requestId ?? undefined,
+      effort: row.effort ?? undefined,
+      accountKey: row.accountKey ?? undefined,
+      cacheWrite1h: row.cacheWrite1h ?? undefined,
+      contextTokens: row.contextTokens ?? undefined,
+      costBasis: row.costBasis ?? undefined,
+    }));
+
+    const byIssue: Record<string, unknown[]> = {};
+    for (const e of events) {
+      (byIssue[e.issueId] ??= []).push({
+        ts: e.ts, model: e.model, provider: e.provider, cost: e.cost,
+        tokens: e.input + e.output + e.cacheRead + e.cacheWrite,
+      });
+    }
+
+    return jsonResponse({ events: events.slice(0, 50), byIssue, count: events.length });
+  });
 
 const getCostsStreamRoute = HttpRouter.add(
   'GET',
@@ -152,28 +149,8 @@ const getCostsStreamRoute = HttpRouter.add(
     if (Option.isNone(urlOpt)) {
       return jsonResponse({ error: 'Bad Request' }, { status: 400 });
     }
-    const searchParams = urlOpt.value.searchParams;
-    const since = searchParams.get('since');
-    const limit = parseInt(searchParams.get('limit') ?? '50', 10);
-
-    return yield* Effect.try({
-      try: () => {
-        const events = since ? readEvents({ startDate: since, limit }) : tailEvents(limit);
-
-        const byIssue: Record<string, unknown[]> = {};
-        for (const event of events) {
-          const e = event as { issueId: string; ts: string; model: string; provider: string; cost: number; input: number; output: number; cacheRead: number; cacheWrite: number };
-          if (!byIssue[e.issueId]) byIssue[e.issueId] = [];
-          byIssue[e.issueId]!.push({
-            ts: e.ts, model: e.model, provider: e.provider, cost: e.cost,
-            tokens: e.input + e.output + e.cacheRead + e.cacheWrite,
-          });
-        }
-
-        return jsonResponse({ events: events.slice(0, 50), byIssue, count: events.length });
-      },
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    });
+    const { searchParams } = urlOpt.value;
+    return yield* getCostsStreamHandler(searchParams.get('since'), searchParams.get('limit'));
   })),
 );
 
@@ -361,14 +338,21 @@ const getCostsRollingRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: GET /api/costs/managed-bots ──────────────────────────────────────
+// PAN-8193: what the managed bots spent this month, by bot, job, requester, computer, source and kind of turn.
+
+const getCostsManagedBotsRoute = HttpRouter.add(
+  'GET',
+  '/api/costs/managed-bots',
+  httpHandler(Effect.sync(() => jsonResponse(managedBotCosts(Date.now())))),
+);
+
 // ─── Compose all routes into a single Layer ───────────────────────────────────
 
 export const costsRouteLayer = Layer.mergeAll(
   getCostsSummaryRoute,
   getCostsByIssueRoute,
   getCostsBackgroundRoute,
-  postCostsRebuildRoute,
-  postCostsDeduplicateRoute,
   getCostsStreamRoute,
   getCostsIssueRoute,
   postCostsSyncWalRoute,
@@ -376,6 +360,7 @@ export const costsRouteLayer = Layer.mergeAll(
   getCostsExperimentsRoute,
   getCostsComputeRoute,
   getCostsRollingRoute,
+  getCostsManagedBotsRoute,
 );
 
 export default costsRouteLayer;

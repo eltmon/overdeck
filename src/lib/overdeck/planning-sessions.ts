@@ -39,9 +39,9 @@ import { TrackerApiError } from '../../dashboard/server/services/typed-errors.js
 import type { GitHubClientError, GitHubClientShape, GitHubIssue } from '../../dashboard/server/services/github-client.js';
 import { buildChildStoriesFromRally } from './task-generation.js';
 import { readIssuePlan } from './issue-documents.js';
-import { requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
-import { assertTicketNotHeld } from '../projects/separate-tickets-hold.js';
+import { assertTicketStartable, requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
 import { issueProjectPath } from '../issue-project-path.js';
+import { plainFolderBuildRefusal } from '../projects/plain-folder.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -195,7 +195,10 @@ export function startPlanningForIssue(options: {
     void startDocker;
     // PAN-7807: before the feed row, the agent state and the tracker transition.
     const projectPath = requireIssueProjectPath(id);
-    assertTicketNotHeld(id);
+    assertTicketStartable(id);
+    // PAN-8091: a folder without Git can be planned, but no work agent can follow and no other machine can fetch it.
+    const cannotBuild = (body as any).autoStart === true || workspaceLocation === 'remote' ? plainFolderBuildRefusal(id) : null;
+    if (cannotBuild) return jsonResponse({ error: cannotBuild }, { status: 409 });
     // PAN-5498: `pan start --plan auto --host` records the host override on the
     // auto-start consent so the post-planning start skips the workspace Docker
     // stack gate. Like POST /api/agents, it needs the exact confirmation phrase.
@@ -677,7 +680,7 @@ export function restartFromPlan(options: {
 
     // 1. Resolve workspace path
     const projectPath = requireIssueProjectPath(id);
-    assertTicketNotHeld(id);
+    assertTicketStartable(id);
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
 
     if (!existsSync(workspacePath)) {

@@ -56,7 +56,7 @@ export interface DelegationSubject {
 /** Where the machine posts replies and progress for a command. */
 export type DelegationReplyAddress =
   | { readonly kind: "linear-agent-session"; readonly sessionId: string }
-  | { readonly kind: "slack-thread"; readonly channel: string; readonly threadTs: string }
+  | { readonly kind: "slack-thread"; readonly channel: string; /** Null when this machine starts a new message (PAN-8348). */ readonly threadTs: string | null }
   | { readonly kind: "github-issue"; readonly repository: string; readonly number: number }
   /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
   | { readonly kind: "rally-discussion"; readonly artifactRef: string }

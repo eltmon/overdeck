@@ -32,7 +32,7 @@ vi.mock('../../../lib/selectors/agentsWorking', () => ({
 
 function renderHome() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><HomeComposer mode="advanced" /></QueryClientProvider>);
+  return render(<QueryClientProvider client={qc}><HomeComposer /></QueryClientProvider>);
 }
 
 beforeEach(() => {

@@ -123,6 +123,25 @@ describe('WorkStory in each state of its session', () => {
     expect(screen.getByText('Loading the messages…')).toBeInTheDocument();
   });
 
+  it('reads again when the first read times out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let reads = 0;
+      answer = () => (++reads === 1
+        ? Promise.reject(new DOMException('signal timed out', 'TimeoutError'))
+        : payload({ messages: [message('a1', 1, 'Read at the second try')] })());
+      // A stopped session is not polled, so only the retry reads again.
+      show({ status: 'stopped' });
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(screen.getByText('Loading the messages…')).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(await screen.findByText('Read at the second try')).toBeInTheDocument();
+      expect(reads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says that nothing has happened for a session without messages', async () => {
     answer = payload({ messages: [] });
     show();

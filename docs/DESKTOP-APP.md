@@ -44,14 +44,16 @@ When you have chosen another machine (see [Open another machine](#open-another-m
 
 ## First start on Windows
 
-Agents can't start on Windows yet, so the first local start there says so in a native dialog (PAN-8129, `apps/desktop/src/windows-notice.ts`). It names what works, what does not work yet and what stays out at first, and offers **Connect to a Machine…**, which opens the connect window, or **Continue**. Linux, macOS and a boot that opens a chosen machine show no dialog.
+Not every part of Overdeck runs on Windows yet, so the first local start there says in a native dialog what does (PAN-8129, PAN-8132, `apps/desktop/src/windows-notice.ts`): conversations with Claude Code work; other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet. It offers **Connect to a Machine…**, which opens the connect window, or **Continue**, the default button. Linux, macOS and a boot that opens a chosen machine show no dialog.
 
 - **It belongs to the main window** and opens when that window first shows, not at `ready`. A dialog without a parent would end up behind the main window, and closing an early connect window would quit the app, because `window-all-closed` quits on Windows. The embedded server is started before, so the dialog cannot delay it.
-- **The mark `windowsNotice.seen`** in `desktop-settings.json` is saved before the dialog opens, so quitting with the dialog open does not bring it back.
+- **The mark `windowsNotice.revision`** in `desktop-settings.json` is saved before the dialog opens, so quitting with the dialog open does not bring it back. The dialog is due while the saved number is below `WINDOWS_NOTICE_REVISION`, so a text that everybody has to see once more raises that constant. Files from before PAN-8132 hold `seen` instead, which counts as 0.
 - **One dialog per run:** the auto-start question is skipped in the run that shows this dialog and its counter is left alone, so the next start asks it.
 - **Local or remote is decided once, at boot.** **Use This Computer** after a remote boot shows nothing in that run; the next local start shows the dialog.
 
-The dialog is modal and blocks the window. An automated run on Windows writes `{"windowsNotice":{"seen":true}}` to `desktop-settings.json` before it starts the app.
+The dialog is modal and blocks the window. The X of the window does nothing until the dialog is closed, with Continue, Enter, Escape or the dialog's own X. A close request from another program, such as `taskkill` without `/F`, ends the app all the same (PAN-8228). An automated run on Windows writes `{"windowsNotice":{"revision":2}}` to `desktop-settings.json` before it starts the app.
+
+**The tools that arrive.** Behind the dialog, the first start downloads what the computer does not have: Node.js, Git with its Git Bash, and then Herdr, about 117 MB together. Nothing needs administrator rights, no window opens, and PATH and the registry stay as they are. The files are in `%USERPROFILE%\.overdeck\tools` ([MANAGED-TOOLS.md](MANAGED-TOOLS.md), "On Windows"). CLIProxy comes later, with the first model that uses the ChatGPT sign-in.
 
 Tests: `apps/desktop/tests/windows-notice.test.ts`, `apps/desktop/tests/main-windows-notice.test.ts`.
 
@@ -286,7 +288,7 @@ This is equivalent to `pan up` without the Electron wrapper — useful on headle
 
 ## Updating Overdeck
 
-**Version** in the Help menu, at the bottom of the left column, is an update control: it shows `v<version>`, hovering it explains the action, and clicking it opens the updater and always performs a fresh check. In a wide window the top bar shows the version beside the brand too; it opens the changelog, and opens the updater once a newer version is known. The same dialog opens from **Help → Check for Updates…** in the desktop app.
+**Version** in the Help menu, at the bottom of the left column, is an update control: it shows `v<version>`, hovering it explains the action, and clicking it opens the updater and always performs a fresh check. From 900 px the top bar shows the version beside the brand too; it opens the changelog, and opens the updater once a newer version is known. The same dialog opens from **Help → Check for Updates…** in the desktop app.
 
 The dialog shows the installed and target versions, the GitHub release changelog, download/install progress, and the final restart action. If no newer release exists, it confirms that Overdeck is current instead of silently closing. Development checkouts are detected and show a manual-update message rather than modifying the repository.
 
@@ -360,6 +362,32 @@ Two guards backstop that skip, both in `prepare-server-resources.mjs` and
 See "The npm job stopped at 'Build desktop package'" in
 [RELEASING.md](./RELEASING.md) for what to do when either guard fails.
 
+#### Unread files are removed (PAN-8227)
+
+Right after each install, `pruneUnreadPackageFiles`
+(`apps/desktop/scripts/prune-packages.mjs`) deletes the files of
+`server/node_modules` and `cli/node_modules` that the packaged app never reads,
+and the folders that become empty:
+
+- the packages `onnxruntime-web` (`transformers.node.mjs` holds its own copy and
+  loads `onnxruntime-node`), `undici-types` and `@types/*`;
+- type declarations, TypeScript sources, source maps and Flow files;
+- Markdown files. Licence texts always stay;
+- in the installers, the native binaries of other platforms (`prebuilds/` and
+  `onnxruntime-node/bin/`).
+
+The npm package keeps the native binaries of every platform: it is built once,
+on Linux, from the same `server/` folder and runs on macOS and Windows too.
+`build-for-publish.mjs` passes `--all-platforms` for that.
+
+`check-packages-load.mjs` then imports every dependency of each of the two
+folders under Electron, and resolves nothing outside the folder. When it names a
+package, the build stops before electron-builder starts. Read the error: if it
+names a file that the removal deleted, make `isUnreadPackageFile` keep that file
+and add a row for it in `tests/unit/scripts/desktop-package-policy.test.ts`. If
+the package also fails to load from a folder that was not pruned, the removal is
+not the cause.
+
 ### Packaged CLI runtime
 
 The packaged app includes a self-contained `pan` CLI runtime at
@@ -382,6 +410,11 @@ generated CLI manifest at `resources/package.json`, where the shared version
 resolver expects the package-root manifest. The preparation script also copies the
 complete `sync-sources/` tree because commands such as `pan sync` need the
 skills, rules, agents, development skills, and hooks payload.
+
+The staged `cli/node_modules` loses the unread files and passes the same load
+check as the server's packages (see "Unread files are removed" above). The CLI
+ships only in the installers, so it keeps the native binaries of their platform
+alone.
 
 The embedded dashboard server starts under Electron with
 `ELECTRON_RUN_AS_NODE=1`, and every `pan` child inherits that environment. This

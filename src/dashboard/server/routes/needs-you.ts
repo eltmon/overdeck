@@ -26,6 +26,8 @@
  * PAN-7283: `items` is the one list that every page shows, for what this caller may read, as text
  * and ids only (`listEntry`). `itemsMissing` names sources that have not answered yet. `?items=0`
  * leaves both out, for a caller that needs only who waits and cannot wait for every source.
+ * PAN-8361: `items` has every open agent question for every caller. A caller that may not read the
+ * questions gets the title and who asked, never the background, the choices, the link or the answer.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
@@ -63,16 +65,27 @@ export interface LocalNeedsYouDeps {
   issueStateGaps?: () => IssueStateGaps;
   /** PAN-7283: the one list, for this caller. */
   list?: () => Promise<NeedsYouListAnswer>;
+  /** PAN-8361: this caller may read the background of a question. Without it, an entry has only its title and asker. */
+  mayReadQuestions?: boolean;
 }
 
 /** One item of the list as text and ids. What a tool call would run is shown only on its own route, redacted. */
 export interface NeedsYouEntry extends Pick<NeedsYouListItem, 'key' | 'kind' | 'title' | 'ask' | 'issueId' | 'projectKey' | 'since' | 'target'> {
   /** The agents and conversations that wait at this item. */
   waiting?: string[];
+  /** PAN-8361: who asked an agent question, and whether that agent or conversation has ended. */
+  askedBy?: string;
+  askerEnded?: boolean;
 }
 
-export function listEntry({ key, kind, title, ask, issueId, projectKey, since, target, subjects }: NeedsYouListItem): NeedsYouEntry {
-  return { key, kind, title, ask, issueId, projectKey, since, target, ...(subjects ? { waiting: subjects.map((subject) => subject.agentId) } : {}) };
+export function listEntry({ key, kind, title, ask, issueId, projectKey, since, target, subjects, decision }: NeedsYouListItem, mayReadQuestions: boolean): NeedsYouEntry {
+  const question = decision?.agentQuestion;
+  return {
+    key, kind, title, issueId, projectKey, since, target,
+    ask: question && !mayReadQuestions ? `Asked by ${question.askerLabel}${question.askerEnded ? ', which has ended' : ''}. The dashboard has the choices.` : ask,
+    ...(subjects ? { waiting: subjects.map((subject) => subject.agentId) } : {}),
+    ...(question ? { askedBy: question.askerLabel, askerEnded: question.askerEnded } : {}),
+  };
 }
 
 /** A list that cannot be built must not hide who waits: the answer then has none. */
@@ -159,7 +172,7 @@ export async function localNeedsYou(
     ...(gaps.failed.length > 0 ? { issuesFailed: gaps.failed.map(({ key }) => key) } : {}),
     ...(gaps.old.length > 0 ? { projectsOld: gaps.old.map(({ key }) => key) } : {}),
     ...(gaps.unreadable.length > 0 ? { projectsUnreadable: gaps.unreadable.map(({ key }) => key) } : {}),
-    ...(list ? { items: list.items.map(listEntry), ...(list.missing.length > 0 ? { itemsMissing: list.missing } : {}) } : {}) };
+    ...(list ? { items: list.items.map((item) => listEntry(item, deps.mayReadQuestions === true)), ...(list.missing.length > 0 ? { itemsMissing: list.missing } : {}) } : {}) };
 }
 
 export async function handleLocalNeedsYou(deps: LocalNeedsYouDeps): Promise<ReturnType<typeof jsonResponse>> {
@@ -178,9 +191,10 @@ const needsYouRoute = HttpRouter.add(
     const readModel = yield* ReadModelService;
     const request = yield* HttpServerRequest.HttpServerRequest;
     const wantsItems = new URL(request.url, 'http://localhost').searchParams.get('items') !== '0';
+    const caller = needsYouCaller(request);
     return yield* Effect.promise(() =>
       handleLocalNeedsYou({ build: () => buildNeedsYou(), snapshot: () => Effect.runPromise(readModel.getSnapshot), issueStateGaps: () => issueStateGaps(listProjectsSync()),
-        ...(wantsItems ? { list: () => readNeedsYouList(needsYouReader(needsYouCaller(request))) } : {}) }),
+        ...(wantsItems ? { list: () => readNeedsYouList(needsYouReader(caller, { questionTitles: true })), mayReadQuestions: mayReadFeed('questions', caller) } : {}) }),
     );
   }),
 );

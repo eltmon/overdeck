@@ -9,6 +9,8 @@ export interface ConfirmCopy {
   title: string;
   message: string;
   confirmLabel: string;
+  /** The question opens on Cancel (PAN-8036). */
+  focusCancel?: boolean;
 }
 
 /** Short display name: uat/pan-otter-0610 → pan-otter-0610. */
@@ -107,5 +109,6 @@ export function retryAssemblyConfirmCopy(input: { projectName: string; failedNam
     title: `Retry batch assembly for ${projectName}?`,
     message: `The last attempt, ${failedName}, failed. This builds a new test batch from ${projectName}'s ${readyCount} ready feature${readyCount === 1 ? '' : 's'} on a fresh branch off current main.\n\nIt runs git operations in ${projectName}. Nothing merges to main until you click Merge batch.`,
     confirmLabel: 'Retry batch assembly',
+    focusCancel: true,
   };
 }

@@ -96,7 +96,7 @@ const createRoom: Handler = async (req, rc) => {
   const hostTokenHash = await sha256Hex(hostToken);
   for (let attempt = 0; attempt <= CODE_RETRIES; attempt++) {
     const shortCode = newShortCode(rc.deps);
-    const init: RoomInitBody = { shortCode, scope, dataOwner, hostTokenHash, createdAt: rc.deps.now() };
+    const init: RoomInitBody = { shortCode, scope, dataOwner, hostTokenHash, createdAt: rc.deps.now(), relay: verified.relay };
     const res = await roomFetch(rc.env, shortCode, INTERNAL.init, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -10,10 +10,11 @@ import type { Harness } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import { listIssues, type PickupConstraint } from '../components/backlog/pickupStatus';
 import { writePickupLabels } from '../components/backlog/pickupWrites';
-import { pickupStateQuery } from '../components/backlog/usePickupState';
+import { pickupStateQuery, type IssueStateResponse } from '../components/backlog/usePickupState';
 import type { useConfirm } from '../components/DialogProvider';
 import { startIssueAgent } from '../components/Stage/HomePane/startIssue';
 import type { DerivedIssueState } from '../types';
+import { isEpicIssue } from './epicIssue';
 import { fetchFlywheelStatus } from './flywheelApi';
 import { findIssueRow, openIssuePlanDialog } from './planDialogStore';
 import { refreshDashboardState } from './refresh-dashboard-state';
@@ -51,7 +52,7 @@ export const startIssueKey = (issueId: string) => ['start-issue', issueId.toUppe
 const askingKey = (issueId: string) => ['start-issue-asking', issueId.toUpperCase()] as const;
 
 /** This tab starts the issue: it reads or asks what the issue waits for, or it has sent the start. */
-export function useStartSending(issueId: string): boolean {
+function useStartSending(issueId: string): boolean {
   const asking = useIsMutating({ mutationKey: askingKey(issueId), exact: true }) > 0;
   return useIsMutating({ mutationKey: startIssueKey(issueId), exact: true }) > 0 || asking;
 }
@@ -193,7 +194,7 @@ export async function runIssueStart(
   }
 }
 
-/** How long a start waits for a read that only adds to it. */
+/** How long a start waits for a read. */
 const READ_LIMIT_MS = 3_000;
 
 /** The answer of a read, or null when it fails or takes too long. */
@@ -204,8 +205,8 @@ async function readInTime<T>(read: Promise<T>): Promise<T | null> {
 }
 
 /** The start counts as pending until `start` ends, so its button says "Starting…" from the press on, without a gap before the send. */
-async function whileAsking(queryClient: QueryClient, issueId: string, start: () => Promise<StartOutcome>): Promise<StartOutcome> {
-  const observer = new MutationObserver<StartOutcome>(queryClient, {
+export async function whileAsking<T>(queryClient: QueryClient, issueId: string, start: () => Promise<T>): Promise<T> {
+  const observer = new MutationObserver<T>(queryClient, {
     mutationKey: askingKey(issueId), mutationFn: start, networkMode: 'always', retry: false, gcTime: 0,
   });
   try {
@@ -224,47 +225,87 @@ async function startLater(queryClient: QueryClient, issueId: string, constraint:
   return await writePickupLabels(queryClient, issueId, { ready: true, released: true }, text + paused) ? 'waits' : 'failed';
 }
 
+const derivedOf = (issueId: string) => selectDerivedIssueState(issueId)(useDashboardStore.getState());
+
+/** Why nothing starts the issue by itself: what the page knows, and what the server said. A start keeps each of these marks. */
+function holdReasons(issueId: string, server?: IssueStateResponse['state']): string[] {
+  const labels = (findIssueRow(issueId)?.labels ?? []).map((label) => label.toLowerCase());
+  const reasons: Array<[boolean, string]> = [
+    [labels.includes('parked') || derivedOf(issueId)?.state === 'parked' || server?.parked === true,
+      'It was set aside, so nothing starts it by itself. It keeps that mark.'],
+    [labels.includes('vetoed') || server?.vetoed === true,
+      'It was ruled out, so nothing starts it by itself. It keeps that mark.'],
+    [labels.includes('objection') || server?.objection === true,
+      'The planner objected to it and waits for your decision.'],
+  ];
+  return reasons.flatMap(([holds, sentence]) => (holds ? [sentence] : []));
+}
+
+/** No place offers a start of an epic. A press that still arrives, from an old row for example, says why nothing starts (PAN-8078). */
+function declineEpic(issueId: string): StartOutcome {
+  toast.info(`${issueId} is an epic and is never started. Its child issues are built instead.`, { ...PLAIN, id: toastId(issueId) });
+  return 'declined';
+}
+
+/**
+ * Before the work of a planned issue starts (PAN-8032, PAN-8078): reads what holds it back, and asks once about all of
+ * it. A read that fails or takes too long asks too. 'start' when nothing holds it back or the answer is "Start anyway".
+ */
+export async function askBeforeStart({ queryClient }: StartDeps, issueId: string): Promise<'start' | StartOutcome> {
+  const { queryKey, queryFn } = pickupStateQuery(issueId);
+  for (;;) {
+    const pickup = await readInTime(queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0, retry: false }));
+    if (pickup?.state.epic) return declineEpic(issueId);
+    const reasons = holdReasons(issueId, pickup?.state);
+    const constraint = pickup?.constraint ?? null;
+    const unread = !pickup || pickup.constraintUnread;
+    if (reasons.length === 0 && !constraint && !unread) return 'start';
+    const answer = await askStartWait({ issueId, reasons, constraint, unread });
+    if (answer === 'start') return 'start';
+    if (answer === 'later' && constraint) return startLater(queryClient, issueId, constraint);
+    if (answer !== 'again') return 'declined';
+    // `fetchQuery` joins a request that still hangs, also one of the top of the issue.
+    await queryClient.cancelQueries({ queryKey, exact: true });
+  }
+}
+
 /**
  * What a Start button calls. It reads the issue at the press, not at the render: a row can be minutes old. In this order:
- * a start that runs, a parked issue, a plan, a planning that failed in this tab, and else the question how to plan. A
- * planned issue that waits for another one asks first (PAN-8032).
+ * an epic, which never starts, a start that runs, a plan, a planning that failed in this tab, and else the question how to plan. An issue that is held
+ * back, or waits for another one, or could not be checked, asks first (PAN-8032, PAN-8078).
  */
 export async function requestIssueStart(
   deps: StartDeps, issueId: string, work: { model?: string; harness?: Harness } = {},
 ): Promise<StartOutcome> {
-  const { queryClient, confirm } = deps;
-  const readDerived = () => selectDerivedIssueState(issueId)(useDashboardStore.getState());
+  const { queryClient } = deps;
+  const row = findIssueRow(issueId);
+  if (isEpicIssue(row?.title, row?.labels)) return declineEpic(issueId);
   const filters = { mutationKey: startIssueKey(issueId), exact: true };
-  if (queryClient.isMutating(filters) > 0 || readDerived()?.start?.phase === 'preparing') return 'running';
+  const derived = derivedOf(issueId);
+  if (queryClient.isMutating(filters) > 0 || derived?.start?.phase === 'preparing') return 'running';
 
-  if (findIssueRow(issueId)?.labels?.includes('parked') || readDerived()?.state === 'parked') {
-    const yes = await confirm({
-      title: `Start ${issueId}?`,
-      message: 'This task was set aside, so nothing starts it by itself. It keeps that mark.',
-      confirmLabel: 'Start anyway',
-    });
-    if (!yes) return 'declined';
-  }
-
-  const derived = readDerived();
   const mutation = queryClient.getMutationCache().findAll(filters).at(-1);
   const last = mutation && startAttempt(mutation);
-  if (isPlanned(findIssueRow(issueId), derived) && !foundNoPlan(lastStartFailure(last, derived))) {
+  if (isPlanned(row, derived) && !foundNoPlan(lastStartFailure(last, derived))) {
     return whileAsking(queryClient, issueId, async () => {
-      const { queryKey, queryFn } = pickupStateQuery(issueId);
-      const pickup = await readInTime(queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0, retry: false }));
-      if (pickup?.constraint) {
-        const { constraint, state } = pickup;
-        const answer = await askStartWait({ issueId, constraint, canWait: !(state.parked || state.vetoed || state.objection || state.epic) });
-        if (answer === 'cancel') return 'declined';
-        if (answer === 'later') return startLater(queryClient, issueId, constraint);
-      }
+      const answer = await askBeforeStart(deps, issueId);
+      if (answer !== 'start') return answer;
       // The read and the question took time: another press can have started it.
       if (queryClient.isMutating(filters) > 0) return 'running';
       return runIssueStart(deps, issueId, { step: 'work', ...work });
     });
   }
-  if (last?.failure && last.request?.step === 'plan') return runIssueStart(deps, issueId, last.request);
-  openIssuePlanDialog(issueId);
-  return 'asks-how-to-plan';
+
+  const plan = async (): Promise<StartOutcome> => {
+    if (last?.failure && last.request?.step === 'plan') return runIssueStart(deps, issueId, last.request);
+    openIssuePlanDialog(issueId);
+    return 'asks-how-to-plan';
+  };
+  // Without a plan there is nothing to read: only what the page knows asks.
+  const reasons = holdReasons(issueId);
+  if (reasons.length === 0) return plan();
+  return whileAsking(queryClient, issueId, async () => {
+    if (await askStartWait({ issueId, reasons, constraint: null, unread: false }) !== 'start') return 'declined';
+    return queryClient.isMutating(filters) > 0 ? 'running' : plan();
+  });
 }

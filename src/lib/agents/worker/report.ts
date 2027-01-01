@@ -9,11 +9,14 @@
  *
  * Reporting is deliberately NOT a POST to `/api/agents/:id/work-complete`: that
  * emits the work agent's `resolution_set: done` event, and the directory
- * already derives a worker's `done` from its newest report.
+ * already derives a worker's `done` from its newest report. The delegation log
+ * takes the outcome from here (PAN-8211).
  */
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { ledgerLog } from '../../fleet/log-ledger.js';
+import { releaseQueue } from '../../fleet/queue-admit.js';
 import { reportsDir } from './ids.js';
 
 export const WORKER_REPORT_STATUSES = ['done', 'blocked', 'failed'] as const;
@@ -31,7 +34,30 @@ export interface WorkerReport {
   readonly git?: WorkerReportGit;
   /** A critic or verifier lane's verdict (PAN-4223 D24); absent on every other report. */
   readonly verdict?: WorkerReportVerdict;
+  /** Files an external agent sent with its answer (PAN-8205), in `files/` of the worker's directory. */
+  readonly files?: readonly WorkerReportFile[];
 }
+
+export interface WorkerReportFile {
+  /** Its name in `files/`, made by Overdeck. */
+  readonly name: string;
+  readonly mediaType: string;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
+/** One path segment of plain characters. */
+export function isReportFileName(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 120 && /^[A-Za-z0-9_][A-Za-z0-9._ -]*$/.test(value);
+}
+
+function isWorkerReportFile(value: unknown): value is WorkerReportFile {
+  if (typeof value !== 'object' || value === null) return false;
+  const file = value as Record<string, unknown>;
+  return isReportFileName(file.name) && typeof file.mediaType === 'string' && Number.isSafeInteger(file.bytes) && typeof file.sha256 === 'string';
+}
+
+const plainFile = ({ name, mediaType, bytes, sha256 }: WorkerReportFile): WorkerReportFile => ({ name, mediaType, bytes, sha256 });
 
 export const LANE_VERDICTS = ['WOWED', 'IMPRESSED', 'NOT_YET', 'PASS', 'DEFECTS'] as const;
 export type LaneVerdict = (typeof LANE_VERDICTS)[number];
@@ -98,6 +124,7 @@ function parseReport(raw: string): WorkerReport | null {
       ...(isWorkerReportVerdict(parsed.verdict)
         ? { verdict: { value: parsed.verdict.value, defects: parsed.verdict.defects, file: parsed.verdict.file } }
         : {}),
+      ...(Array.isArray(parsed.files) && parsed.files.every(isWorkerReportFile) ? { files: parsed.files.map(plainFile) } : {}),
     };
   } catch {
     return null;
@@ -111,7 +138,7 @@ function parseReport(raw: string): WorkerReport | null {
  */
 export async function writeWorkerReport(
   id: string,
-  report: { body: string; status?: WorkerReportStatus; git?: WorkerReportGit; verdict?: WorkerReportVerdict },
+  report: { body: string; status?: WorkerReportStatus; git?: WorkerReportGit; verdict?: WorkerReportVerdict; files?: readonly WorkerReportFile[] },
   now: () => Date = () => new Date(),
 ): Promise<number> {
   if (Buffer.byteLength(report.body, 'utf8') > MAX_WORKER_REPORT_BYTES) {
@@ -142,9 +169,13 @@ export async function writeWorkerReport(
       body: report.body,
       ...(report.git ? { git: { head: report.git.head, branch: report.git.branch } } : {}),
       ...(report.verdict ? { verdict: { value: report.verdict.value, defects: report.verdict.defects, file: report.verdict.file } } : {}),
+      ...(report.files?.length ? { files: report.files.map(plainFile) } : {}),
     };
     await writeFile(temp, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
     await rename(temp, target);
+    ledgerLog.reported(id, record);
+    // What it does after its first report is an answer to its parent, and the next one has the place (PAN-8212).
+    releaseQueue(id);
     return seq;
   }
   throw new Error(`Could not claim a report sequence number for ${id}.`);

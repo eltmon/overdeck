@@ -21,7 +21,11 @@ pan done <issue-id>
 
 ## What It Does
 
-Signals that work on an issue is complete, in this order:
+First it prints your questions to the operator (`pan ask --title`) that are still open. They
+cause no error and stop nothing. Close a settled one with `pan ask resolve <id>` and leave the others open:
+the answer still reaches the issue after you end.
+
+Then it signals that work on an issue is complete, in this order:
 
 1. Looks for a merge conflict with the target branch. If there is one, it names the
    files and stops; no check has run. Run `git merge origin/<target>` in the directory it

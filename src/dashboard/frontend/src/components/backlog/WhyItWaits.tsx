@@ -2,7 +2,8 @@
  * PAN-8032: the part "Why it waits" in the Overview of an issue: what holds it
  * back, in the sentences of the Backlog page, the objection of the planner, and
  * the corrections of the sequencer. It took over the side panel of the Backlog
- * page. An issue in flight waits for nothing, so it keeps only its code areas.
+ * page. An issue in flight waits for nothing, so it keeps only its code areas,
+ * and a note when the work before it was taken back (PAN-8314).
  */
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +17,7 @@ import { backlogRowStatus } from './list/rowStatus';
 import { fetchOrderBooks } from './list/useProjectBacklog';
 import { buildBacklogIndex, type BacklogIndex } from './page/backlogIndex';
 import { useSequenceEdits } from './page/useSequenceEdits';
-import { whyNotRunning } from './page/whyNotRunning';
+import { takenBackNotes, whyNotRunning } from './page/whyNotRunning';
 import type { PickupStage } from './pickupStatus';
 import { writePickupLabels, type PickupLabelBody } from './pickupWrites';
 import type { SequenceNode, SequenceResponse } from './sequence';
@@ -156,9 +157,11 @@ function Answer({ own, index, data, books, objection }: Known & { books: readonl
 function AreasInFlight({ own, index, data }: Known) {
   const project = data.project ?? null;
   const edits = useSequenceEdits(project);
+  const notes = takenBackNotes(own);
   return (
     <>
-      <CodeAreas issueId={own.issueId} index={index} zones={data.zones ?? []} edits={edits} title="" />
+      {notes.length > 0 && <div className={styles.why}>{notes.map((note) => <p key={note}>{note}</p>)}</div>}
+      <CodeAreas issueId={own.issueId} index={index} zones={data.zones ?? []} edits={edits} title={notes.length > 0 ? undefined : ''} />
       <ShowOnMap issueId={own.issueId} project={project} />
     </>
   );
@@ -187,7 +190,7 @@ export function WhyItWaits({ issueId, stage, onReadObjection }: WhyItWaitsProps)
   if (!open) {
     if (sequence.state === 'failed') return <Part title="Code areas"><NotRead onRetry={retry}>Overdeck could not read the code areas of {issueId}.</NotRead></Part>;
     if (!answer || answer.own.unranked || answer.index.isEpic(answer.own.issueId)) return null;
-    return <Part title="Code areas"><AreasInFlight {...answer} /></Part>;
+    return <Part title={answer.own.takenBack?.length ? 'What came before it' : 'Code areas'}><AreasInFlight {...answer} /></Part>;
   }
 
   const objection = pickup.facts.objection ? <Objection issueId={issueId} onRead={onReadObjection} /> : null;

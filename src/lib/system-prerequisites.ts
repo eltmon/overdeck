@@ -28,12 +28,14 @@ import { hostTerminalBackendName } from './terminal-backends/select.js';
 import type { TerminalBackendName } from './terminal-backends/types.js';
 
 const execFileAsync = promisify(execFile);
+const OVERDECK_GETS_IT = 'Overdeck gets this by itself. Restart Overdeck to try again.';
 const PI_INSTALL_COMMAND = 'npm install -g @earendil-works/pi-coding-agent';
 
 export interface PrerequisiteInstallHints {
   linux: string;
   mac: string;
-  win: string;
+  /** Null: Overdeck does not use the tool on Windows, so the report there has no row for it (PAN-8131). */
+  win: string | null;
 }
 
 export interface PrerequisiteDefinition {
@@ -81,7 +83,7 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
     install: {
       linux: 'sudo apt install tmux',
       mac: 'brew install tmux',
-      win: 'Use WSL2 — inside your distro: sudo apt install tmux',
+      win: null,
     },
   },
   {
@@ -93,7 +95,7 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
     install: {
       linux: 'pan install',
       mac: 'pan install',
-      win: 'pan install',
+      win: OVERDECK_GETS_IT,
     },
   },
   {
@@ -105,7 +107,7 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
     install: {
       linux: 'sudo apt install git',
       mac: 'xcode-select --install',
-      win: 'winget install Git.Git',
+      win: OVERDECK_GETS_IT,
     },
   },
   {
@@ -117,7 +119,7 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
     install: {
       linux: 'Install Node 22+ from https://nodejs.org (or via nvm)',
       mac: 'brew install node@22',
-      win: 'winget install OpenJS.NodeJS.LTS',
+      win: OVERDECK_GETS_IT,
     },
   },
   {
@@ -141,7 +143,7 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
     install: {
       linux: 'sudo apt install gh',
       mac: 'brew install gh',
-      win: 'winget install GitHub.cli',
+      win: 'https://cli.github.com',
     },
   },
   {
@@ -246,6 +248,11 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
   },
 ];
 
+/** The prerequisites that count on `platform`. */
+function prerequisitesFor(platform: NodeJS.Platform): readonly PrerequisiteDefinition[] {
+  return platform === 'win32' ? PREREQUISITES.filter(({ install }) => install.win !== null) : PREREQUISITES;
+}
+
 export type PrerequisiteProbe = (cmd: string, args: string[]) => Promise<string>;
 /**
  * Resolves a prerequisite to its executable path. May return the detailed
@@ -320,7 +327,7 @@ export async function collectSetupDiagnostics(
   resolver: PrerequisiteResolver = defaultResolver,
 ): Promise<SetupDiagnosticsReport> {
   const pathValue = process.env['PATH'] ?? '';
-  const toolLines = await Promise.all(PREREQUISITES.map(async ({ id, versionArgs }) => {
+  const toolLines = await Promise.all(prerequisitesFor(process.platform).map(async ({ id, versionArgs }) => {
     const { path: resolvedPath, windowsInterop } = await resolvePrerequisiteExecutable(id, resolver, pathValue);
     if (!resolvedPath) {
       return windowsInterop.length > 0
@@ -406,14 +413,15 @@ export async function checkSystemPrerequisite(
 export async function checkSystemPrerequisites(
   probe: PrerequisiteProbe = defaultProbe,
   resolver: PrerequisiteResolver = defaultResolver,
-  options?: { backend?: TerminalBackendName },
+  options?: { backend?: TerminalBackendName; platform?: NodeJS.Platform },
 ): Promise<PrerequisitesReport> {
+  const platform = options?.platform ?? process.platform;
   const backend = options?.backend ?? (await hostTerminalBackendName());
   const checks = await Promise.all(
-    PREREQUISITES.map(({ id }) => checkSystemPrerequisite(id, probe, resolver, { backend })),
+    prerequisitesFor(platform).map(({ id }) => checkSystemPrerequisite(id, probe, resolver, { backend })),
   );
   return {
-    platform: process.platform,
+    platform,
     allRequiredFound: checks.every((check) => check.found || !check.required),
     checks,
   };

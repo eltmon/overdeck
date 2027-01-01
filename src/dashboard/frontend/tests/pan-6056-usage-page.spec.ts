@@ -215,7 +215,7 @@ test.describe('PAN-6056 Usage page', () => {
 
     await page.getByRole('tablist', { name: 'Metric' }).getByRole('tab', { name: 'Cost' }).click();
     await breakdown.getByRole('tab', { name: 'Issue' }).click();
-    await breakdown.getByTestId('breakdown-issue-PAN-101').getByRole('button', { name: 'PAN-101' }).click();
+    await breakdown.getByTestId('breakdown-issue-PAN-101').getByRole('link', { name: 'PAN-101' }).click();
     await expect(page).toHaveURL(/\/usage\?.*issue=PAN-101/);
     await context.close();
   });

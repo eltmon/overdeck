@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-8358",
+  "created": "2026-12-31T20:49:17.820Z",
+  "updated": "2026-12-31T20:57:01.691Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "browser-stand-in": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8358",
+      "claimedAt": "2026-12-31T20:49:17.820Z",
+      "doneAt": "2026-12-31T20:57:01.691Z"
+    },
+    "failed-look": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8358",
+      "claimedAt": "2026-12-31T20:54:34.230Z",
+      "doneAt": "2026-12-31T20:54:42.588Z"
+    },
+    "failed-look.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:54:42.588Z"
+    },
+    "failed-look.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:54:42.588Z"
+    },
+    "failed-look.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:54:42.588Z"
+    },
+    "failed-look.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:54:42.588Z"
+    },
+    "failed-look.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:54:42.588Z"
+    },
+    "browser-stand-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:57:01.691Z"
+    },
+    "browser-stand-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:57:01.691Z"
+    },
+    "browser-stand-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:57:01.691Z"
+    },
+    "browser-stand-in.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:57:01.691Z"
+    },
+    "browser-stand-in.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:57:01.691Z"
+    }
+  }
+}

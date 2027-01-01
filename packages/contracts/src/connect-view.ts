@@ -8,7 +8,8 @@ import { AdvertisedEndpoint } from "./machines"
 export const DirectoryClientState = Schema.Literals(["off", "connecting", "online", "refused"])
 export type DirectoryClientState = typeof DirectoryClientState.Type
 
-export const DirectoryPlan = Schema.Literals(["free", "tester"])
+/** The account's exact plan: `tier` of the last `welcome` (PAN-8156), or its `plan` from an older directory. */
+export const DirectoryPlan = Schema.Literals(["free", "tester", "anywhere", "anywhere_relay"])
 export type DirectoryPlan = typeof DirectoryPlan.Type
 
 /** One machine of the account, as the directory lists it. */
@@ -85,6 +86,9 @@ export const DirectoryResponse = Schema.Struct({
   /** The configured directory URL, or null when it is invalid. */
   url: Schema.NullOr(Schema.String),
   plan: Schema.NullOr(DirectoryPlan),
+  /** What the last `welcome` allowed; false when signed out. */
+  relayAllowed: Schema.Boolean,
+  inboxAllowed: Schema.Boolean,
   refusal: Schema.NullOr(Schema.String),
   machines: Schema.Array(DirectoryMachineView),
   approvals: Schema.Array(DirectoryApprovalView),

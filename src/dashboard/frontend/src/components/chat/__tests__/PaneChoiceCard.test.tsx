@@ -39,6 +39,7 @@ vi.mock('@tanstack/react-virtual', () => ({
     getTotalSize: () => count * 40,
     measure: vi.fn(),
     measureElement: vi.fn(),
+    elementsCache: new Map(),
     scrollToIndex: vi.fn(),
   }),
 }));
@@ -81,6 +82,26 @@ describe('PaneChoiceCard — high confidence (mockup A)', () => {
     expect(screen.getByText("Don't ask me again")).toBeTruthy();
     expect(screen.getByText('Recommended')).toBeTruthy();
     expect(screen.getByText('Needs you')).toBeTruthy();
+  });
+
+  // The options are the ones conversation-pane-choice-backend.test.ts gets from
+  // the new resume question (PAN-8357).
+  it('puts the only Recommended badge on Resume from summary for the new question', () => {
+    const choice: PendingPaneChoice = {
+      ...CHOICE,
+      title: 'This session is 1d 3h old and 324.4k tokens.',
+      contextLines: ['This session is 1d 3h old and 324.4k tokens.'],
+      options: [
+        { number: 1, label: 'Resume from summary', recommended: true },
+        { number: 2, label: 'Resume full session as-is', recommended: false },
+        { number: 3, label: "Don't ask again", recommended: false },
+      ],
+      footerHint: 'enter to confirm · esc to cancel',
+    };
+    renderWithQuery(<PaneChoiceCard choice={choice} conversationName="conv-x" />);
+    const badge = screen.getByText('Recommended');
+    expect(badge.closest('button')?.textContent).toContain('Resume from summary');
+    expect(screen.getByText("Don't ask again")).toBeTruthy();
   });
 
   it('sends the selected index + signature and flips to the answered row', async () => {

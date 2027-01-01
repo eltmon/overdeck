@@ -11,11 +11,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { removeWorkerWorktrees } from '../../lifecycle/teardown-workspace.js';
 import { createItemWorktree } from '../item-worktree.js';
 import { reapWorkerWorktrees } from '../worker-worktrees.js';
+
+const repos = vi.hoisted(() => ({ list: null as { repoPath: string; sourceBranch: string }[] | null }));
+vi.mock('../../project-repos.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../../project-repos.js')>(), resolveProjectReposForIssue: () => repos.list }));
 
 const GIT_ENV = {
   ...process.env,
@@ -96,6 +99,23 @@ describe('reapWorkerWorktrees', () => {
     expect(existsSync(join(workspace, '.swarm', 'worker-1', 'draft.txt'))).toBe(true);
     expect(branches(project)).toContain('feature/pan-7-worker-1');
     expect(actions.some((action) => action.startsWith('kept worker branch feature/pan-7-worker-1: checked out in'))).toBe(true);
+  });
+
+  it('cleans up in every repository of the issue, on the branch each one has (PAN-8191)', async () => {
+    const api = join(root, 'api');
+    git(root, 'init', '--quiet', '-b', 'main', api);
+    commitIn(api, 'README.md');
+    const inWorkspace = join(workspace, 'api');
+    git(api, 'worktree', 'add', '--quiet', '-b', 'work/pan-7', inWorkspace, 'main');
+    await createItemWorktree(inWorkspace, 'worker-4');
+    commitIn(await createItemWorktree(inWorkspace, 'worker-5'), 'unmerged.txt');
+    repos.list = [{ repoPath: project, sourceBranch: 'feature/pan-7' }, { repoPath: api, sourceBranch: 'work/pan-7' }];
+
+    const actions = await reapWorkerWorktrees(project, 'PAN-7', { removeWorktrees: true }).finally(() => { repos.list = null; });
+    expect(git(api, 'worktree', 'list')).not.toContain('.swarm/worker-');
+    expect(branches(api)).toEqual(['main', 'work/pan-7', 'work/pan-7-worker-5']);
+    expect(actions).toContain('deleted worker branch feature/pan-7-worker-1');
+    expect(actions).toContain('kept worker branch work/pan-7-worker-5: 1 unmerged commit(s)');
   });
 
   it('is a no-op outside a repository', async () => {

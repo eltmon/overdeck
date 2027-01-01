@@ -10,6 +10,7 @@ import { githubMock } from '../../services/account/helpers/github-mock.ts';
 import { fakeCtx, makeDeps, makeEnv, TEST_BASE_URL, type TestDeps } from '../../services/account/helpers/harness.ts';
 import { ACCESS_DENIED_MESSAGE, loginCommand } from '../../../../src/cli/commands/account/login.js';
 import { accountPath, readAccount, writeAccount } from '../../../../src/lib/account/store.js';
+import { writeVaultConfig } from '../../../../src/lib/vault/config.js';
 import { captureIo, runCli, type CapturedIo } from '../vault/helpers.js';
 
 const OWNER: GitHubIdentity = { githubId: 1, login: 'owner' };
@@ -202,5 +203,66 @@ describe('loginCommand (PAN-4330 W-4)', () => {
         expect(line).not.toContain('odd_');
       }
     }
+  });
+
+  describe('the vault of the account (PAN-4297 WI-6)', () => {
+    const HINT = 'Your account has a Session Vault. To use it on this computer, run: pan vault join overdeck://vault';
+    const originalVaultUrl = process.env.OVERDECK_VAULT_URL;
+    beforeEach(() => { process.env.OVERDECK_VAULT_URL = 'https://vault.test'; });
+    afterEach(() => {
+      if (originalVaultUrl === undefined) delete process.env.OVERDECK_VAULT_URL;
+      else process.env.OVERDECK_VAULT_URL = originalVaultUrl;
+    });
+
+    /** Signs in; `vault` answers the requests to the vault service. Resolves with the output before the vault answered. */
+    async function signIn(vault: (init?: RequestInit) => Promise<Response>) {
+      const { env, deps } = setup(OWNER);
+      const service = serviceFetch(env, deps);
+      const asked: string[] = [];
+      const io = makeIo();
+      const login = loginCommand({ baseUrl: TEST_BASE_URL }, io, {
+        fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (!String(input).startsWith('https://vault.test')) return service(input, init);
+          asked.push(String(input));
+          return vault(init);
+        }) as typeof fetch,
+      });
+      await flushRealIo(() => io.stdout.some((line) => line.startsWith('Waiting')));
+      await approveInBrowser(env, deps, extractUserCode(io.stdout));
+      await vi.advanceTimersByTimeAsync(5000);
+      return { io, login, asked };
+    }
+    const exists = (value: boolean) => async () => Response.json({ exists: value });
+
+    it('says that there is one when the vault is off here', async () => {
+      const { io, login, asked } = await signIn(exists(true));
+      await login;
+      expect(asked).toEqual(['https://vault.test/v1/vault']);
+      expect(io.stdout.at(-1)).toBe(HINT);
+    });
+
+    it('says nothing without a vault, or when one is on here', async () => {
+      const none = await signIn(exists(false));
+      await none.login;
+      expect(none.io.stdout).not.toContain(HINT);
+
+      await writeVaultConfig({ backend: 'dir:/somewhere' });
+      const on = await signIn(exists(true));
+      await on.login;
+      expect(on.asked).toEqual([]);
+      expect(on.io.stdout).not.toContain(HINT);
+    });
+
+    it('waits at most 5 seconds, and a failure does not matter', async () => {
+      const { io, login, asked } = await signIn(
+        (init) => new Promise((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))),
+      );
+      await flushRealIo(() => asked.length === 1);
+      await vi.advanceTimersByTimeAsync(5000);
+      await login;
+      expect(io.stdout.at(-1)).toContain('as owner');
+      expect(io.stderr).toEqual([]);
+      expect(io.exitCode).toBeNull();
+    });
   });
 });
