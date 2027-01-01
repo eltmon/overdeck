@@ -46,11 +46,12 @@ interface CalendarEvent {
 
 const momentOf = (when: When | undefined): string => when?.dateTime ?? when?.date ?? '';
 const guestsOf = (event: CalendarEvent): string[] => (event.attendees ?? []).flatMap(({ email }) => (email ? [email] : []));
+/** What the operator reads before a change. The description is as it is stored, because its words can hide where a link leads. */
 const shown = (event: CalendarEvent) => ({
-  title: event.summary ?? '', start: momentOf(event.start), end: momentOf(event.end), location: event.location ?? '', description: wordsOfHtml(event.description ?? ''), guests: guestsOf(event),
+  title: event.summary ?? '', start: momentOf(event.start), end: momentOf(event.end), location: event.location ?? '', description: event.description ?? '', guests: guestsOf(event),
 });
 /** What a bot reads about an event. */
-const facts = (event: CalendarEvent) => ({ event: event.id, ...shown(event), organizer: event.organizer?.email ?? '', link: event.hangoutLink ?? '' });
+const facts = (event: CalendarEvent) => ({ event: event.id, ...shown(event), description: wordsOfHtml(event.description ?? ''), organizer: event.organizer?.email ?? '', link: event.hangoutLink ?? '' });
 
 function calendarOf({ app }: GoogleAt, args: Args): string {
   const calendar = maybeText(args, 'calendar', 300, CALENDAR_ID) ?? app.limits.calendars?.[0] ?? '';
@@ -166,7 +167,7 @@ const reads = async (at: GoogleAt, operation: string, args: Args): Promise<strin
   const calendar = calendarOf(at, only(args, ['calendar', 'from', 'to', 'query']));
   const [from, to] = [textOf(args, 'from', 40, MOMENT), textOf(args, 'to', 40, MOMENT)];
   const events = await listEvents(at, calendar, from, to, maybeText(args, 'query', 300));
-  return asText({ calendar, events: events.map((event) => ({ ...facts(event), description: cut(shown(event).description, 1_000) })) });
+  return asText({ calendar, events: events.map(facts).map((event) => ({ ...event, description: cut(event.description, 1_000) })) });
 };
 
 const limits: GoogleWork['limits'] = async (at, value) => {

@@ -63,17 +63,46 @@ export const asText = (value: unknown): string => JSON.stringify(value, null, 2)
 export const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}\n[The rest is not shown.]` : text);
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-/** The words of a page, for a reader that sees no page. */
+const withoutEntities = (text: string): string => text.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,6}));/gi, (whole, decimal?: string, hex?: string, name?: string) => {
+  const point = decimal ? Number(decimal) : hex ? Number.parseInt(hex, 16) : null;
+  if (point !== null) return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+  return ENTITIES[name!.toLowerCase()] ?? whole;
+});
+
+/** What a reader of the page does not see, up to where it ends. */
+const UNSEEN: Readonly<Record<string, RegExp>> = { '!--': /-->/g, style: /<\/style\s*>/gi, script: /<\/script\s*>/gi, head: /<\/head\s*>/gi, title: /<\/title\s*>/gi };
+const NEW_LINE = /^(?:br|\/(?:p|div|tr|li|h[1-6]))$/;
+
+/**
+ * The words of a page, for a reader that sees no page. Anybody can send one, so it is read once from the start to the end: a search for an
+ * end that is not there is done one time, and not again for each opening.
+ */
 export function wordsOfHtml(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(style|script|head|title)\b[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6])\b[^>]*>/gi, '\n')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,6}));/gi, (whole, decimal?: string, hex?: string, name?: string) => {
-      const point = decimal ? Number(decimal) : hex ? Number.parseInt(hex, 16) : null;
-      if (point !== null) return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : whole;
-      return ENTITIES[name!.toLowerCase()] ?? whole;
-    })
-    .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const words: string[] = [];
+  const endless = new Set<string>();
+  let at = 0;
+  for (let open = html.indexOf('<'); open !== -1; open = html.indexOf('<', at)) {
+    words.push(html.slice(at, open));
+    const name = /^(?:!--|\/?[a-z][a-z0-9]*)/i.exec(html.slice(open + 1, open + 12))?.[0].toLowerCase() ?? '';
+    const end = Object.hasOwn(UNSEEN, name) && !endless.has(name) ? UNSEEN[name]! : null;
+    if (end !== null) {
+      end.lastIndex = open;
+      if (end.test(html)) {
+        at = end.lastIndex;
+        continue;
+      }
+      endless.add(name);
+    }
+    at = open;
+    const close = html.indexOf('>', open);
+    if (close === -1) break;
+    words.push(NEW_LINE.test(name) ? '\n' : ' ');
+    at = close + 1;
+  }
+  words.push(html.slice(at));
+  return withoutEntities(words.join('')).replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
+
+/** Where the links and pictures of a page lead. Its words can say another address. */
+export const linksOfHtml = (html: string): readonly string[] =>
+  [...new Set([...html.matchAll(/\b(?:href|src|action|background)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map(([, double, single, bare]) => withoutEntities(double ?? single ?? bare ?? '').trim()))].filter(Boolean);

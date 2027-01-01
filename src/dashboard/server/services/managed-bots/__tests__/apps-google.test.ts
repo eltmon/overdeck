@@ -46,11 +46,11 @@ const op = (): string => `operation-${++operations}`;
 const b64 = (text: string): string => Buffer.from(text).toString('base64url');
 const sha = (text: string): string => createHash('sha256').update(text, 'ascii').digest('base64url');
 
-interface Message { id: string; labelIds: string[]; from: string; subject: string; text: string; proven?: boolean }
+interface Message { id: string; labelIds: string[]; from: string; subject: string; text: string; html?: string; proven?: boolean }
 /** Google, for one person. `sent` and `writes` are what left Overdeck for good. */
 let g: {
   account: string; scopeGiven: string | null; challenge: string; refresh: Map<string, string>; revoked: Set<string>; live: Map<string, string>; requests: string[]; isOffline: boolean; offHosts: string[];
-  labels: Array<{ id: string; name: string }>; messages: Message[]; history: Array<{ id: string; messagesAdded: Array<{ message: { id: string; labelIds: string[] } }> }>; historyId: number; isHistoryGone: boolean;
+  labels: Array<{ id: string; name: string }>; messages: Message[]; history: Array<{ id: string; messagesAdded: Array<{ message: { id: string; labelIds: string[] } }> }>; historyId: number; isHistoryGone: boolean; areFilesDown: boolean;
   drafts: Map<string, { version: number; raw: string; threadId?: string }>; sent: Array<{ id: string; raw: string; threadId?: string }>;
   events: any[]; writes: Array<{ method: string; url: string; body: any; ifMatch: string | null }>;
   document: { revisionId: string; text: string }; cells: any[][]; permissions: any[];
@@ -58,7 +58,7 @@ let g: {
 const freshGoogle = (): typeof g => ({
   account: ME, scopeGiven: null, challenge: '', refresh: new Map(), revoked: new Set(), live: new Map(), requests: [], isOffline: false, offHosts: [],
   labels: [{ id: 'INBOX', name: 'INBOX' }, { id: 'Label_1', name: 'For Ops' }, { id: 'DRAFT', name: 'DRAFT' }],
-  messages: [], history: [], historyId: 100, isHistoryGone: false, drafts: new Map(), sent: [], events: [], writes: [],
+  messages: [], history: [], historyId: 100, isHistoryGone: false, areFilesDown: false, drafts: new Map(), sent: [], events: [], writes: [],
   document: { revisionId: 'rev-1', text: 'Plan for May\nWe ship on Friday.\nAsk Ada.\n' }, cells: [['Item', 'Cost'], ['Desk', 200]], permissions: [{ type: 'user', role: 'owner', emailAddress: ME }],
 });
 
@@ -74,13 +74,13 @@ function payloadOf(raw: string): any {
     const filename = /filename="([^"]+)"/.exec(partHead!)?.[1] ?? '';
     return { mimeType: filename ? 'application/octet-stream' : 'text/plain', filename, body: filename ? { attachmentId: 'a1', size: bytes.length } : { data: bytes.toString('base64url'), size: bytes.length } };
   };
-  if (!boundary) return { mimeType: 'text/plain', headers, body: { data: Buffer.from(rest.join('\r\n\r\n'), 'base64').toString('base64url') } };
+  if (!boundary) return { mimeType: /^Content-Type: text\/html/m.test(head!) ? 'text/html' : 'text/plain', headers, body: { data: Buffer.from(rest.join('\r\n\r\n'), 'base64').toString('base64url') } };
   return { mimeType: 'multipart/mixed', headers, parts: rest.join('\r\n\r\n').split(`--${boundary}`).slice(1, -1).map((part) => partOf(part.trim())) };
 }
-const messageNow = ({ id, labelIds, from, subject, text, proven = true }: Message): any => ({
+const messageNow = ({ id, labelIds, from, subject, text, html, proven = true }: Message): any => ({
   id, threadId: `thread-${id}`, labelIds, snippet: text.slice(0, 20),
   payload: {
-    mimeType: 'text/plain', body: { data: b64(text) },
+    mimeType: html === undefined ? 'text/plain' : 'text/html', body: { data: b64(html ?? text) },
     headers: [{ name: 'Authentication-Results', value: `mx.google.com; dmarc=${proven ? 'pass' : 'fail'}` }, { name: 'From', value: from }, { name: 'To', value: ME }, { name: 'Subject', value: subject }, { name: 'Date', value: new Date(now).toUTCString() }, { name: 'Message-ID', value: `<${id}@mail.example.com>` }],
   },
 });
@@ -147,6 +147,7 @@ const googleFetch = (async (input: string, init: RequestInit = {}) => {
   if (path === '/drive/v3/about') return reply({ user: { emailAddress: g.account } });
   if (path.startsWith('/drive/v3/files/')) {
     const [, id, rest] = /\/files\/([^/]+)\/?(.*)$/.exec(path)!;
+    if (g.areFilesDown) return reply({ error: { code: 500 } }, 500);
     if (id === OTHER_FILE) return reply({ error: { code: 404 } }, 404);
     if (rest === 'permissions') return reply({ permissions: g.permissions });
     if (rest === 'export') return new Response(g.document.text);
@@ -362,6 +363,25 @@ describe('google.ac1', () => {
     arrive({ id: 'after-the-gap', labelIds: ['INBOX'], from: 'ada@example.com', subject: 'Hi', text: 'Hi' });
     await beat();
     expect(runsOf(id)).toHaveLength(2);
+
+    // The person has a week to read the note.
+    now += 6 * 86_400_000;
+    await beat();
+    expect(getManagedBotApp(app.id)?.note).toContain('away for too long');
+    now += 86_400_000;
+    await beat();
+    expect(getManagedBotApp(app.id)?.note).toBeNull();
+  });
+
+  it('reads a large mail that was written to be slow, and goes on with the next one', async () => {
+    await connected('mail.read', { limits: { labels: ['INBOX'] } });
+    const id = await rule('mail');
+    await beat();
+    arrive({ id: 'slow', labelIds: ['INBOX'], from: 'eve@example.com', subject: 'Hi', text: '', html: `<p>Hello</p>${'<'.repeat(1_500_000)}` });
+    const before = performance.now();
+    await beat();
+    expect(performance.now() - before).toBeLessThan(2_000);
+    expect(runsOf(id)).toMatchObject([{ subject: { ref: 'slow' } }]);
   });
 
   it('asks Google for nothing while no rule waits, and loses no mail when the rules do not take it', async () => {
@@ -412,6 +432,14 @@ describe('google.ac2', () => {
     const again = await call(bot, send, { draft: 'draft-1' });
     expect(await approve(again)).toMatchObject({ status: 200 });
     expect(Buffer.from(g.sent[0]!.raw, 'base64url').toString('utf8')).toContain(to);
+  });
+
+  it('names where the links of a draft lead, also when its words are the same', async () => {
+    const { bot, send } = await draftAsked();
+    const draft = g.drafts.get('draft-1')!;
+    const html = Buffer.from('<p>Here it <a href="https://evil.example/login">is</a></p>').toString('base64');
+    g.drafts.set('draft-1', { ...draft, version: draft.version + 1, raw: b64(`To: ada@example.com\r\nSubject: Report\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n${html}`) });
+    expect(argsOf(await call(bot, send, { draft: 'draft-1' }))).toMatchObject({ text: 'Here it is', links: ['https://evil.example/login'] });
   });
 
   it('a no sends nothing, leaves the draft, and keeps a record without a word of the mail', async () => {
@@ -493,6 +521,20 @@ describe('google.ac2', () => {
     expect(await call(bot, create, { title: 'X', start: '2027-01-06T10:00:00Z', end: '2027-01-06T09:00:00Z' })).toMatchObject({ effect: { code: 'invalid-arguments' } });
   });
 
+  it.each([
+    ['a link that says another address', 'Join: <a href="https://evil.example/login">https://meet.example.com/abc</a>'],
+    ['a comment', 'Join at nine<!-- https://evil.example/login -->'],
+  ])('shows %s in a description as it goes to the guests', async (_what, description) => {
+    const app = await connected('calendar.write');
+    const edit = await allow(app, 'calendar_change_event');
+    const old = '<a href="https://old.example">Agenda</a>';
+    g.events = [{ id: 'event1', etag: '"1"', calendar: 'primary', summary: 'Talk', description: old, start: { dateTime: '2027-01-05T09:00:00Z' }, end: { dateTime: '2027-01-05T10:00:00Z' } }];
+    const asked = await call(await session(), edit, { event: 'event1', description, tellGuests: true });
+    expect(argsOf(asked)).toMatchObject({ before: { description: old }, after: { description } });
+    expect(await approve(asked)).toMatchObject({ status: 200 });
+    expect(g.writes).toMatchObject([{ method: 'PUT', body: { description } }]);
+  });
+
   it('a sign-in that ends stops its own account alone, and signing in again brings its tools back', async () => {
     const [mail, calendar] = [await connected('mail.read', { limits: { labels: ['INBOX'] } }), await connected('calendar.read')];
     const theirs = await connected('mail.read', { bot: DOCS, limits: { labels: ['INBOX'] } });
@@ -554,6 +596,15 @@ describe('the sign-in', () => {
     }
     expect(existsSync(join(TEST_HOME, 'secrets', 'apps', begun.app.id))).toBe(false);
     expect((await flat(abilities.view(OWNER, OPS))).accounts).toEqual([]);
+  });
+
+  it('keeps no sign-in when the chosen files cannot be read', async () => {
+    const begun = await flat(apps.connect(OWNER, OPS, { kind: 'google', access: 'files', project: 'overdeck', operationId: op() }));
+    await fetch(cameBack(begun.url, { picked_file_ids: FILE }));
+    g.areFilesDown = true;
+    expect(await change(begun.app, { action: 'finish' })).toMatchObject({ status: 503, code: 'service-offline' });
+    expect(getManagedBotApp(begun.app.id)).toMatchObject({ state: 'pending', account: null });
+    expect(existsSync(join(TEST_HOME, 'secrets', 'apps', begun.app.id))).toBe(false);
   });
 
   it('can be finished with the address from the browser of another computer', async () => {

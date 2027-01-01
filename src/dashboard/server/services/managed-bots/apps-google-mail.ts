@@ -9,7 +9,7 @@ import { MANAGED_BOT_APP_LIMIT_MAX } from '@overdeck/contracts';
 
 import { isManagedBotAppDraft, keepManagedBotAppDraft } from '../../../../lib/overdeck/managed-bot-app-records.js';
 import { GoogleError } from './apps-google-client.js';
-import { ADDRESS, type Args, asText, cut, type GoogleAt, type GoogleWork, hashOf, maybeText, ONE_LINE, only, textOf, textsOf, wordsOfHtml } from './apps-google-parts.js';
+import { ADDRESS, type Args, asText, cut, type GoogleAt, type GoogleWork, hashOf, linksOfHtml, maybeText, ONE_LINE, only, textOf, textsOf, wordsOfHtml } from './apps-google-parts.js';
 import { AppRefusal } from './apps-refusals.js';
 import { ownOffer } from './apps-source.js';
 import { objectWith } from './authority-admission.js';
@@ -26,6 +26,8 @@ const PEOPLE_MAX = 50;
 const FILES_MAX = 5;
 const FILES_BYTES = 3 * 1024 * 1024;
 const RAW_BYTES = 16 * 1024 * 1024;
+/** So much of a page is read. What a bot or a person gets of it is far shorter. */
+const HTML_MAX = 1_000_000;
 /** Never in an answer and never the start of a rule, whatever else they have. */
 const UNSENT = ['DRAFT', 'SPAM', 'TRASH'];
 
@@ -49,13 +51,15 @@ const header = (message: GmailMessage, name: string): string =>
   (message.payload?.headers ?? []).filter((entry) => entry.name?.toLowerCase() === name).map(({ value }) => value ?? '').join(', ');
 const partsOf = (part: Part | undefined): Part[] => (part === undefined ? [] : [part, ...(part.parts ?? []).flatMap(partsOf)]);
 
-function bodyOf(message: GmailMessage): { readonly text: string; readonly html: string | null; readonly files: ReadonlyArray<{ readonly name: string; readonly type: string; readonly bytes: number }> } {
+/** `html`: the words of the page, when they are others than those of the plain text. */
+function bodyOf(message: GmailMessage): { readonly text: string; readonly html: string | null; readonly page: string; readonly files: ReadonlyArray<{ readonly name: string; readonly type: string; readonly bytes: number }> } {
   const parts = partsOf(message.payload);
   const read = (type: string): string[] => parts.filter((part) => part.mimeType === type && !part.filename && part.body?.data !== undefined).map((part) => Buffer.from(part.body!.data!, 'base64url').toString('utf8'));
-  const [plain, html] = [read('text/plain').join('\n').trim(), wordsOfHtml(read('text/html').join('\n'))];
+  const page = read('text/html').join('\n');
+  const [plain, html] = [read('text/plain').join('\n').trim(), wordsOfHtml(page.slice(0, HTML_MAX))];
   const words = (text: string): string => text.replace(/\s+/g, ' ').trim();
   return {
-    text: plain || html, html: plain !== '' && html !== '' && words(plain) !== words(html) ? html : null,
+    text: plain || html, html: plain !== '' && html !== '' && words(plain) !== words(html) ? html : null, page,
     files: parts.filter((part) => part.filename || part.body?.attachmentId).map((part) => ({ name: part.filename || '(no name)', type: part.mimeType ?? '', bytes: part.body?.size ?? 0 })),
   };
 }
@@ -307,14 +311,16 @@ export const googleMailDraft: GoogleWork = {
     }
     const draft = ownDraft(at, only(args, ['draft']));
     const { raw, message } = await draftNow(at, draft);
-    const { text, html, files } = bodyOf(message);
-    if (text.length + (html?.length ?? 0) > SHOWN_MAX) throw new AppRefusal('too-large');
+    const { text, html, page, files } = bodyOf(message);
+    if (page.length > HTML_MAX) throw new AppRefusal('too-large');
+    const links = linksOfHtml(page);
+    if (text.length + (html?.length ?? 0) + links.join('\n').length > SHOWN_MAX) throw new AppRefusal('too-large');
     const replyTo = header(message, 'reply-to');
     return {
       revision: hashOf(raw),
       args: {
         draft, from: header(message, 'from') || at.app.account, to: header(message, 'to'), cc: header(message, 'cc'), bcc: header(message, 'bcc'), ...(replyTo ? { replyTo } : {}),
-        subject: header(message, 'subject'), text, ...(html === null ? {} : { textWithFormat: html }), files, isReply: header(message, 'in-reply-to') !== '',
+        subject: header(message, 'subject'), text, ...(html === null ? {} : { textWithFormat: html }), ...(links.length === 0 ? {} : { links }), files, isReply: header(message, 'in-reply-to') !== '',
       },
     };
   },

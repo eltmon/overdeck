@@ -64,6 +64,8 @@ const FIRST_LIMITS: Readonly<Record<ManagedBotGoogleAccess, ManagedBotAppLimits>
 const ONLY_READS: ReadonlySet<ManagedBotGoogleAccess> = new Set(['mail.read', 'calendar.read']);
 const STARTS: Partial<Readonly<Record<ManagedBotGoogleAccess, ManagedBotRuleEventSource>>> = { 'mail.read': 'mail', 'calendar.read': 'calendar' };
 export const GOOGLE_LOOK_MS = 2 * 60_000;
+/** So long the operator can read that mail was not counted. */
+const GAP_NOTE_MS = 7 * 86_400_000;
 const END_THERE = 'Google still lists your own client under myaccount.google.com/permissions. Taking it away there ends every connection that was made with it, also of other bots.';
 
 const refuse = (status: number, code: string, error: string): Refused => ({ refused: answer(status, code, error) });
@@ -140,7 +142,14 @@ export function googleManagedBotApps(deps: GoogleManagedBotAppsDeps = defaultGoo
     google.forget(app.id);
     if (access !== 'files') return { done: { account, note: null } };
     const known = app.limits.files ?? [];
-    const added = (await Promise.all(came.picked.filter((id) => !known.some((file) => file.id === id)).slice(0, Math.max(0, MANAGED_BOT_APP_LIMIT_MAX - known.length)).map((id) => pickedFile({ app, google }, id)))).filter((file) => file !== null);
+    const added = (await Promise.all(came.picked.filter((id) => !known.some((file) => file.id === id)).slice(0, Math.max(0, MANAGED_BOT_APP_LIMIT_MAX - known.length)).map((id) => pickedFile({ app, google }, id))).catch(async (error: unknown) => {
+      // Nothing was connected, so no sign-in stays here. One that was there before is the same account, and goes on with the new token.
+      if (app.account === null) {
+        google.forget(app.id);
+        await removeAppSecret(app.id);
+      }
+      throw error;
+    })).filter((file) => file !== null);
     return { done: { account, note: null, limits: { files: [...known, ...added] }, widened: app.account !== null && added.length > 0 } };
   }
 
@@ -238,11 +247,13 @@ export function googleManagedBotApps(deps: GoogleManagedBotAppsDeps = defaultGoo
       for (const { key, event, text } of await comingMeetings(at(app))) if (!await hand(app, from, key, null, event, text)) return;
       return;
     }
-    const since = app.cursor === null ? null : (JSON.parse(app.cursor) as { history: string }).history;
+    const { history: since = null, gapAt } = JSON.parse(app.cursor ?? '{}') as { history?: string; gapAt?: number };
     const { historyId, mails, hasGap } = await mailSince(at(app), since);
     for (const { id, sender, text } of mails) if (!await hand(app, from, id, sender, id, text)) return;
-    const note = hasGap ? `Overdeck was away for too long, so Google could not say which mail came before ${new Date(deps.now()).toISOString()}. No rule ran for it.` : undefined;
-    if (historyId !== '') noteManagedBotApp(app.id, { cursor: JSON.stringify({ history: historyId }), note });
+    const gap = hasGap ? deps.now() : gapAt;
+    const isOld = gap !== undefined && gap + GAP_NOTE_MS <= deps.now();
+    const note = hasGap ? `Overdeck was away for too long, so Google could not say which mail came before ${new Date(deps.now()).toISOString()}. No rule ran for it.` : isOld ? null : undefined;
+    if (historyId !== '') noteManagedBotApp(app.id, { cursor: JSON.stringify({ history: historyId, ...(gap === undefined || isOld ? {} : { gapAt: gap }) }), note });
   }
 
   async function lookAtAll(): Promise<void> {
@@ -252,7 +263,7 @@ export function googleManagedBotApps(deps: GoogleManagedBotAppsDeps = defaultGoo
       if (from !== 'mail' && from !== 'calendar') continue;
       if (!isWaitedFor(app, from)) {
         // The next rule begins with what comes after it, and not with what came while there was none.
-        if (app.cursor !== null) noteManagedBotApp(app.id, { cursor: null });
+        if (app.cursor !== null) noteManagedBotApp(app.id, { cursor: null, note: null });
         continue;
       }
       if ((lookedAt.get(app.id) ?? -Infinity) + GOOGLE_LOOK_MS > deps.now()) continue;
