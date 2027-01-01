@@ -135,11 +135,12 @@ function agyProcesses() {
     .map((line) => line.trim().split(/\s+/)).filter(([, command]) => command && basename(command) === 'agy').map(([pid]) => pid);
 }
 
-/** The programs that show a terminal on the screen now. */
+/** The programs that show a terminal on the screen now, as `<process id> <name> <title>`. */
 function terminalWindows() {
-  if (!WINDOWS) return spawnSync('ps', ['-axo', 'comm='], { encoding: 'utf8' }).stdout.split('\n').filter((command) => /\/(Terminal|iTerm2?)$/.test(command.trim()));
-  const { stdout } = spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.ProcessName }'], { encoding: 'utf8', windowsHide: true });
-  return stdout.split(/\r?\n/).filter((name) => /^(conhost|OpenConsole|WindowsTerminal|cmd|bash|mintty|herdr|agy)$/i.test(name.trim()));
+  if (!WINDOWS) return spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' }).stdout.split('\n').map((line) => line.trim()).filter((line) => /\/(Terminal|iTerm2?)$/.test(line));
+  const { status, stdout, stderr } = spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { "$($_.Id) $($_.ProcessName) $($_.MainWindowTitle)" }'], { encoding: 'utf8', windowsHide: true });
+  if (status !== 0) throw new Error(`PowerShell could not look at the windows: ${stderr}`);
+  return stdout.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^\d+ (conhost|OpenConsole|WindowsTerminal|cmd|bash|mintty|herdr|agy)\b/i.test(line));
 }
 
 /** What an installer could change for the whole computer. */
@@ -189,6 +190,8 @@ async function keepEvidence() {
 
 let dashboard;
 const before = registry();
+// The runner itself can show a terminal.
+const windowsBefore = new Set(terminalWindows().map((line) => line.split(' ')[0]));
 try {
   await step('a new home without agy', async () => {
     const found = [...process.env.PATH.split(delimiter).map((folder) => join(folder, program)), agy].filter((path) => existsSync(path));
@@ -304,11 +307,12 @@ try {
       const { run } = await signIn();
       if (run?.state !== 'open' || run.page !== null) throw new Error(`the sign-in is ${JSON.stringify(run)}`);
     }
-    const windows = terminalWindows();
-    if (windows.length > 0) throw new Error(`a window is there: ${windows.join(', ')}`);
+    const opened = terminalWindows().filter((line) => !windowsBefore.has(line.split(' ')[0]));
+    if (opened.length > 0) throw new Error(`a window opened: ${opened.join(', ')}`);
     const { run } = await signIn({ do: 'stop' });
     if (run) throw new Error(`after the stop it is ${JSON.stringify(run)}`);
     await until('the end of agy', 20_000, () => agyProcesses().length === 0);
+    return `${windowsBefore.size} terminal windows were there before the start`;
   });
 
   await step('with a key instead of an account, the kept message goes out once and is answered', async () => {
