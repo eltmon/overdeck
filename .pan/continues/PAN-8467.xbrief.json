@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8467",
   "created": "2027-01-01T22:32:40.689Z",
-  "updated": "2027-01-01T22:41:32.761Z",
+  "updated": "2027-01-01T22:41:40.087Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "trial-identity.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T22:41:32.760Z"
+    },
+    "shared-doors": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8467",
+      "claimedAt": "2027-01-01T22:41:40.087Z"
     }
   }
 }
