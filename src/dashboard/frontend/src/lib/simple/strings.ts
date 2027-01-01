@@ -139,6 +139,10 @@ export const SIMPLE_STRINGS = {
     googleAccount: 'Continue with Google',
     googleAccountNote: 'May also work without paying. 18 or older, not in every country',
     googleDone: 'Signed in with Google',
+    // PAN-8322 — the same for a ChatGPT account, on Windows; the program is Codex.
+    chatGptAccount: 'Continue with ChatGPT',
+    chatGptAccountNote: 'The account you use for ChatGPT',
+    chatGptDone: 'You are signed in with ChatGPT',
     codingAgentReady: 'Coding agent ready: {names}',
     codingAgentNone: 'Agents need a coding agent. Install one to start agents; everything else works without one.',
     defaultAgentNotInstalled: 'Your default model needs {name}. Ready now: {names}',

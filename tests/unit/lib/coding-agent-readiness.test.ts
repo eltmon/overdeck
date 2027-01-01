@@ -57,6 +57,15 @@ describe('checkCodingAgents truth table (PRD §4)', () => {
     expect(agent(report.agents, 'claude').ready).toBe(false);
   });
 
+  it('names ChatGPT only for a sign-in with an access token, not for an API key (PAN-8322)', async () => {
+    const access = `h.${Buffer.from(JSON.stringify({ exp: 4_000_000_000 })).toString('base64url')}.s`;
+    const detail = async (codexAuth: string | null) =>
+      agent((await checkCodingAgents({}, deps({ installed: ['codex'], codexAuth }))).agents, 'codex').signInDetail;
+    expect(await detail(JSON.stringify({ tokens: { access_token: access } }))).toBe('Signed in with ChatGPT');
+    expect(await detail(VALID_CODEX_AUTH)).toBe('Signed in');
+    expect(await detail(null)).toBe('Not signed in');
+  });
+
   it('B: nothing installed → none-installed and no sign-in probe runs', async () => {
     const claudeLogin = vi.fn(async () => ({ ok: true, detail: 'x' }));
     const readCodexAuth = vi.fn(async () => null);
