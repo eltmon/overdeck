@@ -222,13 +222,22 @@ describe('a session that restarts (PAN-8439)', () => {
   it('waits, and shows the new terminal', async () => {
     const source = stream();
     live.observe.mockReturnValue(source.observation);
-    const { got, ended } = await waiting();
+    const { client, got, ended } = await waiting();
+    const type = async () => {
+      for (const key of KEYS) client.send(key);
+      await roundTrip(client);
+    };
+    await type();
     expect(live.observe).not.toHaveBeenCalled();
     restart.terminals.set(SESSION, 'term-2');
     ended(true);
     source.push(snapshot);
     await eventually(() => expect(got).toEqual([SNAPSHOT]));
+    await type();
+    await settle();
     expect(live.observe).toHaveBeenCalledExactlyOnceWith('term-2');
+    expect(live.processes).toBe(0);
+    expect(got).toHaveLength(1);
   });
 
   it('closes with 4404 when the restart ends without a terminal', async () => {
