@@ -52,7 +52,7 @@ async function world() {
     },
   } as unknown as Env;
   const objectDb = new DatabaseSync(':memory:');
-  const object = new SlackInstallHost({ storage: { sql: sqlShim(objectDb) }, waitUntil: () => {} } as unknown as DurableObjectState, env, deps);
+  const object = new SlackInstallHost({ storage: { sql: sqlShim(objectDb), setAlarm: async () => {} }, waitUntil: () => {} } as unknown as DurableObjectState, env, deps);
   const answers: unknown[] = [];
   const account: IntegrationRequestContext = {
     env, store, accountDoId: ACCOUNT_A, environmentId: ENV_1, publicKeyHex: null,

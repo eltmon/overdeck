@@ -365,6 +365,62 @@ describe('integration install states (PAN-6140 WI-7)', () => {
   });
 });
 
+describe('install states deleted by the alarm (PAN-7696)', () => {
+  const rows = (t: Setup) => ({
+    states: t.db.prepare('SELECT * FROM integration_states').all().length,
+    owners: t.db.prepare('SELECT * FROM integration_state_owners').all().length,
+  });
+  const create = (t: Setup) => t.internal(INTERNAL.integrationState, { op: 'create', provider: 'linear', environmentId: ENV_1 });
+
+  it('an unfinished install is deleted 15 minutes after it started, with no further event', async () => {
+    const t = setup();
+    const answer = await t.request(t.machine(ENV_1), { type: 'integration-install-start', requestId: 'r1', provider: 'linear' });
+    expect(t.alarm.at).toBe(answer?.['expiresAt']);
+    expect(t.alarm.at).toBe(NOW + INTEGRATION_STATE_TTL_MS);
+    const nonceHash = await sha256Hex(nonceOf(String(answer?.['url'])));
+    await own(t, nonceHash);
+    const identify = { op: 'identify', nonceHash, browserHash: BROWSER, installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme' };
+    expect((await t.internal(INTERNAL.integrationState, identify)).status).toBe(200);
+
+    t.clock.now = NOW + INTEGRATION_STATE_TTL_MS - 1;
+    await t.host.alarm();
+    expect(rows(t)).toEqual({ states: 1, owners: 1 });
+
+    t.clock.now = NOW + INTEGRATION_STATE_TTL_MS;
+    await t.host.alarm();
+    expect(rows(t)).toEqual({ states: 0, owners: 0 });
+    expect(t.alarm.at).toBeNull();
+  });
+
+  it('the internal create op sets the alarm, and each state goes at its own time', async () => {
+    const t = setup();
+    await create(t);
+    expect(t.alarm.at).toBe(NOW + INTEGRATION_STATE_TTL_MS);
+    t.clock.now = NOW + 60_000;
+    await create(t);
+    expect(t.alarm.at).toBe(NOW + INTEGRATION_STATE_TTL_MS);
+
+    t.clock.now = NOW + INTEGRATION_STATE_TTL_MS;
+    await t.host.alarm();
+    expect(rows(t).states).toBe(1);
+    expect(t.alarm.at).toBe(NOW + 60_000 + INTEGRATION_STATE_TTL_MS);
+  });
+
+  it('a held event whose /expired call throws does not keep an expired state', async () => {
+    const t = setup();
+    await t.internal(INTERNAL.integrationEvent, eventRequest());
+    t.clock.now = NOW + 86_400_000 - INTEGRATION_STATE_TTL_MS;
+    const created = await create(t);
+    await own(t, await sha256Hex(String(created.body['state']).split('.')[1] ?? ''));
+    t.installAnswer['/expired'] = () => { throw new Error('install DO down'); };
+
+    t.clock.now = NOW + 86_400_000;
+    await t.host.alarm();
+    expect(t.installCalls.map((call) => call.path)).toEqual(['/expired']);
+    expect(rows(t)).toEqual({ states: 0, owners: 0 });
+  });
+});
+
 describe('install state owners (PAN-6957 D-6, D-7, D-10)', () => {
   async function created(t: Setup, provider = 'slack'): Promise<string> {
     const res = await t.internal(INTERNAL.integrationState, { op: 'create', provider, environmentId: ENV_1 });
