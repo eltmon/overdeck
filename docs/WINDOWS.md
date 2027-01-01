@@ -130,7 +130,9 @@ order:
    start of the app, the conversation says that Claude Code installs, and it
    does. The script fails if three cuts come too late.
 4. The conversation waits for the sign-in. The sign-in route opens a terminal
-   that shows the address of Claude's login. The script puts a gateway token into
+   that shows the address of Claude's login. Then the same login runs without a
+   window: the route of the page says that it is open and asks nothing, no tool
+   shows a window, and a stop leaves no `claude.exe` of it (PAN-8317). The script puts a gateway token into
    `~/.claude/settings.json` instead, and the kept message is answered once. The
    stand-in API got the exact bytes of the picture and the words of the text file,
    and the page can show the picture.
@@ -187,7 +189,9 @@ these three systems. The steps on Windows:
 1. One install request brings `agy.exe`, and `agy --version` answers.
 2. The first message is kept, and the conversation asks for the sign-in.
 3. The sign-in route opens a Herdr pane that shows an address at
-   `accounts.google.com`.
+   `accounts.google.com`. Then the same login runs without a window, and a stop
+   leaves no `agy` (PAN-8317). The container on Linux has no screen, so there the
+   sign-in keeps its window.
 4. With an API key in place of an account, the kept message is answered once. A
    second message is answered, a command writes its file, and the answer to a
    question reaches `agy`.

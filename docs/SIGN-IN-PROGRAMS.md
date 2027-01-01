@@ -80,8 +80,8 @@ the versions and the date from above; macOS and Windows always have a screen for
 
 ## The lines
 
-The text of each program, the same on all three systems, without the query of an address. A line outside this list makes Overdeck offer the
-window.
+The text of each program, the same on all three systems, without the query of an address. A line
+outside this list makes Overdeck offer the window.
 
 ```text
 claude auth login --claudeai
@@ -129,6 +129,7 @@ agy login --no-browser
   program again.
 - No program asks a question of its own on any system before the browser answers, so none keeps its window there
   (`WINDOW_ONLY` in `setup-sign-in.ts` is empty).
-- agy lives on without its terminal on Linux and macOS, so Overdeck ends a sign-in with Ctrl+C first and closes the terminal after that.
+- agy lives on without its terminal on Linux and macOS, so Overdeck ends a sign-in with Ctrl+C first and
+  closes the terminal after that.
 - Codex uses port 1455 for every sign-in: a second `codex login` ends the first one (by hand).
 - Claude Code and agy have no way without a screen that needs no answer, so there the window stays.
