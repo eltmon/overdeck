@@ -108,7 +108,8 @@ describe('a shared file', () => {
     await t.get(`${file.url}/file`);
     const stored = t.stored();
     expect(stored.length).toBeGreaterThan(PIECE);
-    for (const part of ['Entwurf', 'pdf', TEXT, file.key, Buffer.from(file.key, 'base64url').toString('latin1')]) expect(stored).not.toContain(part);
+    // Long parts only: random bytes of this length hold three given letters in one run of 60.
+    for (const part of ['Entwurf', '100%.pdf', TEXT, file.key, Buffer.from(file.key, 'base64url').toString('latin1')]) expect(stored).not.toContain(part);
     expect(logs).toEqual([]);
   });
 
