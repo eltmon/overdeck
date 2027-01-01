@@ -2595,8 +2595,8 @@ the same shutdown path. Every 30 s it reads `/proc` with async
 `fs/promises` calls only (no child processes, no `*Sync` reads): one `stat`
 per process in the Overdeck cgroups, and `environ`, `cmdline` and `cwd` once
 per process identity. Its latest sample feeds `/api/resources`
-`hostProcesses` and the load-spike sampler. It only reports: it never kills,
-pauses or messages anything (see "Runaway processes" in
+`hostProcesses` and the load-spike sampler. By default it only reports,
+because stopping a process can lose work (see "Runaway processes" in
 [PIPELINE-GATES.md](PIPELINE-GATES.md)).
 
 **Resources paid band and Held by issue (PAN-5840).** The Fly read is
@@ -3606,9 +3606,11 @@ WI-7`) — never the agent's raw pane output; there is no output subscription on
 A row's `since` (and its quiet age) is the newest activity across the row and every one of its
 subagents, not just its own: an orchestrator with a working subagent is never quiet just because
 it made no tool call itself. `quiet <age>` replaces the age in the stuck tone past five silent
-minutes — the two never render together. Tones are the `--state-*` tokens in `index.css` (live blue and
-never green, needs-you amber, stuck red, waiting warm neutral, done emerald); see the style
-guide's "State Tokens". The same tokens tone the History row badge.
+minutes — the two never render together. Tones are the `--state-*` tokens in `index.css` (live blue, because
+green is for an outcome, needs-you amber, stuck red, waiting warm neutral, done emerald); see the style
+guide's "State Tokens". The same tokens tone the History row badge. Two lint checks keep the rules for
+what the dashboard shows: `npm run lint:running-color` fails on a new green color for a running state,
+and `npm run lint:anywhere-commands` fails on a new command in the texts of Settings → Anywhere.
 
 A conversation entry is keyed in the directory by `conv:<name>`, but its runtime facts
 (`agentRuntimeById`) are keyed by its tmux session — `DirectoryEntry.runtimeId` carries that
@@ -7356,7 +7358,7 @@ request gate lets loopback peers through without a credential.
 | Route | Scope | Answers |
 | --- | --- | --- |
 | `GET /api/projects/:projectKey/acceptance?issues=A,B` | `read:state` | `{ projectKey, enabled, issues }`; every `ready` issue view carries `replays`. At most 25 IDs. |
-| `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay` | `approve` | `202 { status: 'started', job }`, or `409` refused (`disabled`, `not-replayable`, `in-flight`). Agent tokens never hold `approve`, so an agent cannot replay its own failing result here. |
+| `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay` | `approve` | `202 { status: 'started', job }`, or `409` refused (`disabled`, `not-replayable`, `in-flight`). Of the agents, only the one of a conversation holds `approve`, so a pipeline agent cannot replay its own failing result here. |
 | `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence?name=<name>` | `read:conversations` | One evidence file the receipt lists, as `text/plain` with `nosniff` and `no-store`; the path must stay inside the evidence directory after `realpath`; 1 MiB cap. |
 | `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up?target=<agent>` | `read:conversations` | The preview: owner and its state, other agents, message, earlier follow-ups with their answers, and why a send would be refused. Sends nothing. `403` for a sender that may not see it. |
 | `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up` | `tell` | Body `{ target, after }`. `200 { status: 'sent' \| 'existing', followUp }`, `409` refused with `reason` and `detail`, `403` for `sender-not-allowed`, `400` for a wrong body. |
@@ -7604,7 +7606,7 @@ guard before any read.
 | Route | Scope | Answers |
 | --- | --- | --- |
 | `GET /api/projects/:projectKey/delivery-metrics?days=7\|30\|90` | `read:costs` | `DeliveryMetricsResponse` (`@overdeck/contracts` `delivery-metrics.ts`): `ready` with up to 500 attempts (newest activity first, `truncated` beyond) and `unavailableSources` (`merges`, `tracker`, `release`: sources that could not be read, named on the panel's coverage line), `building` while the first answer is worked out, or `unavailable` / `unsupported-layout` for a polyrepo project. A `ready` answer also has `refreshing`, `refreshFailed` and `timelinesPending` (merges of the project whose timeline the recorder has still to build); they are optional, for a page or server of another version. `400 invalid-days`, `404 unknown-project`, `500 delivery-metrics-unavailable` (logs only the project key). |
-| `POST /api/projects/:projectKey/delivery-metrics/review-activity` | `approve` | Body `{ issueId }`; records one `review-minute` fact with actor `operator`; `{ recorded }` (`false`: this minute is already recorded). `400 invalid-issue`, `404 not-in-project`, `403 phone-not-captured` (a phone credential holds `approve` but phones never record review minutes). Agent tokens never hold `approve`. |
+| `POST /api/projects/:projectKey/delivery-metrics/review-activity` | `approve` | Body `{ issueId }`; records one `review-minute` fact with actor `operator`; `{ recorded }` (`false`: this minute is already recorded). `400 invalid-issue`, `404 not-in-project`, `403 phone-not-captured` (a phone credential holds `approve` but phones never record review minutes). Of the agents, only the one of a conversation holds `approve`. |
 
 **Builder** (`src/dashboard/server/services/delivery-attempts.ts`, `buildDeliveryAttempts`, an
 Effect with every source injectable). Membership: an issue is an attempt when it has a cost event,
@@ -7763,8 +7765,9 @@ work.
 | `POST /api/projects/:projectKey/feedback/proposals/:proposalId/approve` | `approve` |
 
 The reads need `approve` too: excerpts are private customer text and every pipeline agent token holds
-`read:conversations`. No agent token holds `approve`, so no agent can read, import or convert
-feedback; the link fence table classes the six POSTs `refused`.
+`read:conversations`. Of the agents, only the one of a conversation holds `approve`, so it can
+read feedback. The six POSTs answer only a person (`isPersonCredential`): an agent token and the internal
+token get `403 person-only`. The link fence table classes them `refused`.
 
 **Redaction (D-3).** Cut to 20,000 characters, `redactSensitiveText`, e-mail addresses → `[email]`,
 digit runs with at least 9 digits → `[phone]`, URL query and fragment dropped, whitespace collapsed,
@@ -8004,7 +8007,7 @@ The server side is `routes/project-issues.ts` over `services/project-issues.ts`.
 | `POST /api/projects/:projectKey/issue-tracker` | `approve` | `{ githubRepo }` saves `github_repo`, starts a GitHub poll and answers the new view. 409 `origin-changed` or `not-offered`. |
 | `POST /api/projects/:projectKey/issues` | `approve` | `{ title, description? }` creates one issue and answers `{ issueId, url }`. |
 
-Agent tokens never hold `approve`, so no agent can use the two POST routes. A create answers:
+Of the agents, only the one of a conversation holds `approve`, so it can use the two POST routes and a pipeline agent cannot. A create answers:
 
 | Case | Status | Body |
 | --- | --- | --- |

@@ -105,7 +105,7 @@ Merged and **moved to Done on the tracker by the ship/post-merge lifecycle**. Th
 
 ### Close-Out Ceremony
 
-The close-out ceremony is the final human-gated step in the issue lifecycle. It runs after merge and performs these steps in order:
+The close-out ceremony is the final step in the issue lifecycle. An automatic pass runs it once all checks pass, and a person can start it too. It runs after merge and performs these steps in order:
 
 1. **Verify PRD preserved** — Ensures the PRD is in `docs/prds/completed/`. If it's still in `active/`, moves it. (Warn, don't fail)
 2. **Verify branch merged** — Confirms no unmerged commits exist on the feature branch. (**Hard fail** if unmerged)

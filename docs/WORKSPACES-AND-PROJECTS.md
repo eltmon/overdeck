@@ -1458,8 +1458,9 @@ in the section. The conversation list does not carry every question, so
 
 **Writes.** Every write goes to the routes of the section before this one, or
 to `PATCH /api/conversations/:name/issue` for a conversation. Undo sends the
-opposite request, with the addresses of the pull requests. The page changes no
-tracker and never merges. "It's deployed" is a button where no deploy is
+opposite request, with the addresses of the pull requests. By default the page
+changes no tracker, because the tracker's own workflow owns the status, and
+merging from here is not built yet. "It's deployed" is a button where no deploy is
 visible, and a quiet link where Overdeck says that it is not deployed.
 
 **More than a ticket workspace shows.** The page can list several pull requests

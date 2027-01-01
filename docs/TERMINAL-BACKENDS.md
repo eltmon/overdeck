@@ -233,8 +233,9 @@ Overdeck does when one restarts anyway.
 A Herdr session server can still go down: a crash, an OOM stop on a unit without
 `OOMPolicy=continue`, a unit restart. Because
 `resume_agents_on_restore = false`, no harness comes back, and every agent and conversation pane is
-gone. Overdeck never resumes them automatically: relaunching about 40 harnesses into a host that just
-ran out of memory can cause the same OOM again. It offers a supervised resume of the conversations
+gone. By default Overdeck does not resume them by itself: relaunching about 40 harnesses into a host that
+just ran out of memory can cause the same OOM again. Resuming by itself when memory allows is not built
+yet. It offers a supervised resume of the conversations
 and work agents instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary
 dashboard only). The same offer serves a safe shutdown (`pan shutdown`, PAN-5342) and an unclean
 restart of Overdeck itself (step 5):
@@ -365,7 +366,7 @@ projects, unchecked to start; the selection bar and Resume all leave them out. *
 closes the dialog, keeps the offer, and keeps the operator's unchecked items for the next open until a
 resume or Resume none acts on them, and **Resume none** dismisses the offer. During a run it offers
 **Stop after current** and **Hide, keep running**; after a run, **Retry failed** and **Close**.
-Nothing resumes by itself.
+Resuming by itself is not built yet.
 
 A single agent resumes with `pan resume <id>`. A single conversation resumes with `pan conversations
 resume <name>` or the MCP `resume_conversation` tool, over `POST /api/conversations/:name/resume`.

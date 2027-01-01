@@ -561,8 +561,8 @@ address the dashboard cannot build the public URL, and the sign-in documents
 answer 400.
 
 **Publish the paths** (replace `3011` if your dashboard API port is different;
-the Settings panel prints the commands with your port). Overdeck never runs
-`tailscale` for you:
+the Settings panel prints the commands with your port). Overdeck does
+not run `tailscale` for you yet:
 
 ```bash
 tailscale funnel --bg --https=8443 --set-path=/mcp http://127.0.0.1:3011/mcp

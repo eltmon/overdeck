@@ -209,7 +209,7 @@ Lane launches, trigger deliveries, conversations, `pan start`, and dashboard Sta
 are never blocked on CPU.
 Runaway processes (for example a tool call that outlived its agent) are
 reported in the activity feed with the `kill -TERM -<pgid>` command to stop
-them; Overdeck never kills them itself.
+them. By default the decision is yours, because stopping a process can lose work.
 
 Quality gates, local Vitest runs, local Playwright runs and typecheck lanes
 (`scripts/tsc-admitted.mjs`) share an admission queue with

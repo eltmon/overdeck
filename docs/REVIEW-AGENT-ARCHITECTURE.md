@@ -397,9 +397,9 @@ backstop when that exit write is missed — it reconciles the dashboard's
 liveness cache from the terminal backend's own inventory, never from inference
 about review outcome.
 
-The stall sweeper is observation-only. It may recommend that an operator inspect
-fresh evidence, but it never posts a verdict, starts a reviewer, stops an agent,
-or un-parks an issue.
+The stall sweeper only reports: it may recommend that an operator inspect fresh
+evidence. On 2026-08-05 it acted on states that had drifted, and stopped a
+finished review (PAN-3511). Other routines may repair things.
 
 ---
 

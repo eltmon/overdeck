@@ -78,7 +78,7 @@ component from the plan.
 Projects that opt in with `verification.release` in `projects.yaml` record each GitHub deployment, its exact commit, the
 merged changes it carries, and the result of the configured read-only checks.
 This is separate from the `release.components` engine above: neither reads the
-other, and Overdeck never rolls back. A failed release places a hold that stops
+other, and a rollback from here is not built yet. A failed release places a hold that stops
 automatic merges for the project until the operator clears it.
 
 ```bash

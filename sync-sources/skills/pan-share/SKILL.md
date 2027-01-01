@@ -15,8 +15,8 @@ allowed-tools:
 
 `pan share <conversation>` creates the share for one conversation, or finds the one that is already
 live, and prints the join link, the join code (`BCDF-GHJK`) and the two commands a viewer can run.
-It calls the running dashboard with this machine's internal token. It never starts a dashboard: the
-host side of a share lives in the full `pan up` stack.
+It calls the running dashboard with this machine's internal token. The host side of a
+share lives in the full `pan up` stack, and `pan share` does not start that yet.
 
 ## Before You Run It
 
