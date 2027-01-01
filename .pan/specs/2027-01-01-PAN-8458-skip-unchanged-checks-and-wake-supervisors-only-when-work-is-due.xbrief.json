@@ -1,0 +1,310 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8458 — Skip unchanged checks and wake supervisors only when work is due"
+  },
+  "plan": {
+    "id": "pan-8458",
+    "title": "Skip unchanged checks and wake supervisors only when work is due",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8458",
+        "label": "PAN-8458",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "context"
+    ],
+    "narratives": {
+      "Problem": "A cheaper prompt still wastes time when nothing changed. A failed check must also stay distinguishable from a confirmed quiet period.",
+      "Proposal": "Add explicit watch conditions for PR failures, review changes, agent stalls and due commitments to managed schedules. Use local event versions and existing PR baselines. Persist deduplication keys, coalesce overlapping changes, retain pending work until delivery and record unchanged skips with zero usage. Preserve unconditional scheduled reports and direct messages. On stale inputs attempt bounded local reconciliation and surface uncertainty without advancing the cursor. Route eligible Flywheel and specialist wakeups through the same decision. For Managed runs replace the in-chat repeat timer with a durable next due time. Keep liveness recovery independent. Reconcile on boot and on the existing watchdog cadence. Honor pause, approvals, cooldowns, book prerequisites and operator release rules. Record the responsible agent, reason and terminal outcome. Update the Flywheel skill and role together with the required Prompt-Change trailer.",
+      "NonGoals": "- No new GitHub polling loop or changes to who may release, approve or merge."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8458-skip-unchanged-checks-and-wake-supervisors-only-when-work-is-due.xbrief.json",
+      "sizeJustification": "The wake decision and the two existing timer owners must change together or one continues to send a second prompt. The role and skill must describe that same change.",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "One hundred identical green snapshots produce zero model calls. A failed build followed by duplicate notifications produces one wake with the affected commit.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One hundred identical green snapshots produce zero model calls. A failed build followed by duplicate notifications produces one wake with the affected commit."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "An unconditional report fires at its due time. An offline source records unknown and pending work survives reconnect.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An unconditional report fires at its due time. An offline source records unknown and pending work survives reconnect."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "A stalled agent receives one actionable wake after its grace interval. A pending operator decision gets no synthetic answer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A stalled agent receives one actionable wake after its grace interval. A pending operator decision gets no synthetic answer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "When the dashboard restarts, a due commitment wakes the active supervisor once. Paused books, drafts and unreleased issues never dispatch.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After restart a due commitment wakes the active supervisor once. Paused books, drafts and unreleased backlog issues never dispatch."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "features/flywheel.mdx contains a worked example covering quiet checks, due reports, watchdog recovery and release rules.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "features/flywheel.mdx contains a worked example covering quiet checks, due reports, watchdog recovery and release rules."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/FLYWHEEL.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/FLYWHEEL.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Evaluate explicit wake conditions before calling a model",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8458",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/dashboard/server/services/pull-request-watch-notifier.ts",
+            "src/dashboard/server/services/managed-bots/automation-runs.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationScheduleDialog.tsx",
+            "src/dashboard/server/services/automation-wakes.ts",
+            "src/dashboard/server/services/automation-wakes.test.ts",
+            "roles/flywheel.md",
+            "sync-sources/skills/pan-flywheel/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/automation-wakes.test.ts"
+          ],
+          "expected_outputs": [
+            "src/dashboard/server/services/automation-wakes.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add explicit watch conditions for PR failures, review changes, agent stalls and due commitments to managed schedules. Use local event versions and existing PR baselines. Persist deduplication keys, coalesce overlapping changes, retain pending work until delivery and record unchanged skips with zero usage. Preserve unconditional scheduled reports and direct messages. On stale inputs attempt bounded local reconciliation and surface uncertainty without advancing the cursor. Add src/dashboard/server/services/automation-wakes.ts and cover the scenarios in src/dashboard/server/services/automation-wakes.test.ts. Follow item 1 of .pan/drafts/pan-8458.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "One hundred identical green snapshots produce zero model calls. A failed build followed by duplicate notifications produces one wake with the affected commit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "An unconditional report fires at its due time. An offline source records unknown and pending work survives reconnect.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Integrate Flywheel and specialist supervision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8458",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/flywheel-watchdog.ts",
+            "src/lib/cloister/stuck-work-nudge.ts",
+            "src/lib/cloister/flywheel-startable-watch.ts",
+            "src/lib/agents/health.ts",
+            "src/lib/cloister/managed-supervision.ts",
+            "src/lib/cloister/managed-supervision.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/managed-supervision.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/cloister/managed-supervision.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Route eligible Flywheel and specialist wakeups through the same decision. For Managed runs replace the in-chat repeat timer with a durable next due time. Keep liveness recovery independent. Reconcile on boot and on the existing watchdog cadence. Honor pause, approvals, cooldowns, book prerequisites and operator release rules. Record the responsible agent, reason and terminal outcome. Update the Flywheel skill and role together with the required Prompt-Change trailer. Add src/lib/cloister/managed-supervision.ts and cover the scenarios in src/lib/cloister/managed-supervision.test.ts. Follow item 2 of .pan/drafts/pan-8458.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "A stalled agent receives one actionable wake after its grace interval. A pending operator decision gets no synthetic answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "When the dashboard restarts, a due commitment wakes the active supervisor once. Paused books, drafts and unreleased issues never dispatch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8458",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/flywheel.mdx",
+            "docs/FLYWHEEL.md",
+            "changelog.d/pan-8458.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `features/flywheel.mdx` and the relevant section of `docs/FLYWHEEL.md`. Explain quiet checks, due reports, watchdog recovery and release rules. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8458.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "features/flywheel.mdx contains a worked example covering quiet checks, due reports, watchdog recovery and release rules.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/FLYWHEEL.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "4756071b-ad3b-4bff-a9d0-ff2d042d5c2d"
+  }
+}
