@@ -4,17 +4,17 @@
     "created": "2027-01-01T01:35:43.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8390: Desktop app on the Mac: start the finished app once in the release tests",
-    "updated": "2027-01-01T01:42:13.649Z"
+    "updated": "2027-01-01T01:42:35.127Z"
   },
   "plan": {
     "id": "pan-8390",
     "title": "Desktop app on the Mac: start the finished app once in the release tests",
-    "status": "proposed",
+    "status": "running",
     "uid": "35a76fb3-4320-4812-bb8c-fb9b828170ed",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T01:35:43.000Z",
-    "updated": "2027-01-01T01:42:13.649Z",
+    "updated": "2027-01-01T01:42:35.127Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8390",
@@ -268,5 +268,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
