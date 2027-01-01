@@ -46,7 +46,7 @@ import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { createItemWorktree } from '../../lib/workspaces/item-worktree.js';
 import { resolveEffort, InvalidEffortError, type EffortConfigSlice } from '../../lib/agents/resolve-effort.js';
 import { isAgentIsolationActive } from '../../lib/agent-isolation/config.js';
-import { requireBoundary } from '../../lib/fleet/owner-restrict.js';
+import { requireBoundary, VendorBoundaryError } from '../../lib/fleet/owner-restrict.js';
 import { prepareHarnessLaunch } from '../../lib/harness-binary.js';
 // launch.js registers both adapters at import time and owns the one backend
 // resolution (policy + Herdr availability probe, PAN-3956).
@@ -197,7 +197,10 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
   try {
     (deps.boundary ?? requireBoundary)('claude-code', false);
   } catch (error) {
-    console.error(chalk.red(`${(error as Error).message} pan spawn cannot isolate its pane; use \`pan worker run\`.`));
+    const { message } = error as Error;
+    console.error(chalk.red(error instanceof VendorBoundaryError
+      ? `${message} pan spawn cannot isolate its pane; use \`pan worker run\`.`
+      : `Could not check whether a vendor has one writer, so nothing was started: ${message}`));
     return exitCli(1);
   }
 

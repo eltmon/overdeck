@@ -36,6 +36,7 @@ vi.mock('node:fs', async (importOriginal) => ({
   existsSync: (path: string) => (String(path).endsWith('shutdown.json') ? false : mocks.exists(path)),
 }));
 
+import { VendorBoundaryError } from '../../../../src/lib/fleet/owner-restrict.js';
 import { spawnCommand as runSpawn, type SpawnDeps, type SpawnOptions } from '../../../../src/cli/commands/spawn.js';
 
 const WORKER_SETTINGS = '{"skillOverrides":{"docx":"name-only"}}';
@@ -136,16 +137,19 @@ describe('pan spawn', () => {
     expect(printed).toEqual(['w1:p2']);
   });
 
-  it('starts nothing while one agent alone writes at a vendor, because its pane has no boundary (PAN-8213)', async () => {
+  it.each([
+    ['while one agent alone writes at a vendor, because its pane has no boundary', new VendorBoundaryError('vendor-boundary', 'One agent alone writes at GitHub.'), 'pan worker run'],
+    ['when it cannot check that, and says so', new Error('unable to open database file'), 'Could not check whether a vendor has one writer'],
+  ])('starts nothing %s (PAN-8213)', async (_when, refusal, said) => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
-    const boundary = vi.fn(() => { throw new Error('One agent alone writes at GitHub.'); });
+    const boundary = vi.fn(() => { throw refusal; });
     await spawnCommand(
       { issue: 'PAN-1', item: 'item-a', model: 'opus', harness: 'claude-code' },
       { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree, boundary },
     );
     expect(boundary).toHaveBeenCalledWith('claude-code', false);
     expect(exit).toHaveBeenCalledWith(1);
-    expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('pan worker run');
+    expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain(said);
     expect(itemWorktree).not.toHaveBeenCalled();
     expect(started).toHaveLength(0);
     exit.mockRestore();
