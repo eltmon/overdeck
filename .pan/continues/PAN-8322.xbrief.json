@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8322",
   "created": "2027-01-01T15:51:01.728Z",
-  "updated": "2027-01-01T18:52:09.457Z",
+  "updated": "2027-01-01T18:52:10.387Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -165,6 +165,11 @@
     "codex-trial.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T18:52:09.456Z"
+    },
+    "docs-and-pr": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8322",
+      "claimedAt": "2027-01-01T18:52:10.387Z"
     }
   },
   "feedback": [
