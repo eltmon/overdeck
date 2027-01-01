@@ -162,7 +162,7 @@ describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
 });
 
 describe('the way back to the simple Home (PAN-8315)', () => {
-  const EVERYTHING = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false };
+  const EVERYTHING = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false, offerSimple: false };
   const answerWith = (get: unknown, put: () => Response) => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) !== '/api/home-view') return Response.json({ links: [], csrfToken: 'token' });
     return init?.method === 'PUT' ? put() : Response.json(get);
@@ -185,7 +185,7 @@ describe('the way back to the simple Home (PAN-8315)', () => {
   });
 
   it('only opens Home when the view is simple already (PAN-8326)', async () => {
-    const simple: HomeViewState = { view: 'simple', choice: null, answered: false };
+    const simple: HomeViewState = { view: 'simple', choice: null, answered: false, offerSimple: false };
     answerWith(simple, () => Response.json({}));
     renderFooter({ version: '0.90.0' }, { activeTab: 'settings', homeView: simple });
     openHelp();

@@ -14,7 +14,7 @@ vi.mock('../../lib/wsTransport', async (importOriginal) => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
-const EVERYTHING: HomeViewState = { view: 'everything', choice: null, answered: true };
+const EVERYTHING: HomeViewState = { view: 'everything', choice: null, answered: true, offerSimple: false };
 const onNavigate = vi.fn();
 const onClose = vi.fn();
 let put: () => Response;

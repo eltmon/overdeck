@@ -1,9 +1,10 @@
 /**
  * PAN-8034 — Home: one page for everybody (PAN-6033 made it one sheet).
  *
- * Order: "How can I help you?" with the status line, the Home composer
- * (PAN-4280), Get set up while a required check fails, the alert while the
- * memory extraction fails, what changed in the projects since the person looked
+ * Order: "How can I help you?" with the status line, the offer of the simple view
+ * after 60 days away (PAN-8326), the Home composer (PAN-4280), Get set up while a
+ * required check fails, the alert while the memory extraction fails, what changed
+ * in the projects since the person looked
  * (PAN-7685, only with news), then the four sections — Needs you, Ready when you
  * are, Working now, Finished this week — and the quiet setup strip once every
  * required check passes. With no work at all, the fresh-install blocks replace
@@ -42,6 +43,7 @@ import { MemoryFailureAlert } from '../components/home/MemoryFailureAlert';
 import { GetSetUpCard, useGetSetUpReport } from '../components/home/GetSetUpCard';
 import { SetupStrip } from '../components/home/SetupStrip';
 import { HomeColumnsButton, HomeSheetHeader } from '../components/home/sheet/HomeSheetHeader';
+import { SimpleViewOffer } from '../components/home/SimpleViewOffer';
 import { StatusLine } from '../components/home/sheet/StatusLine';
 import { useHomeKeys } from '../components/home/useHomeKeys';
 import { useHomePopupHold } from '../components/home/useHomePopupHold';
@@ -176,6 +178,8 @@ function FullHome({ onOpenSettings }: HomePageProps) {
             />
           )}
         </HomeSheetHeader>
+
+        <SimpleViewOffer />
 
         <div className="mt-[18px]"><HomeComposer shownProject={chosen?.key} /></div>
 

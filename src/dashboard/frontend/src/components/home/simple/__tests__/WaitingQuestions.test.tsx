@@ -11,7 +11,7 @@ vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
-const EVERYTHING: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2027-01-01T10:00:00.000Z' }, answered: true };
+const EVERYTHING: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2027-01-01T10:00:00.000Z' }, answered: true, offerSimple: false };
 
 const question = (name: string) => ({
   name,

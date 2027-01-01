@@ -49,7 +49,7 @@ vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
-const EVERYTHING: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false };
+const EVERYTHING: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false, offerSimple: false };
 const assign = vi.fn();
 let answers: Record<string, () => Response | Promise<Response>>;
 let finePointer: boolean;

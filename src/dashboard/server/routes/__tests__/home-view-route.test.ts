@@ -17,9 +17,11 @@ vi.stubEnv('OVERDECK_DASHBOARD_SESSION_TOKEN', 'home-view-session');
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
 const { HOME_VIEW_CHOICE_SETTING } = await import('../../../../lib/overdeck/home-view.js');
+const { readActivityAtStart } = await import('../../../../lib/overdeck/long-absence.js');
 const { INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
 const { DASHBOARD_CSRF_HEADER, DASHBOARD_SESSION_COOKIE, dashboardCsrfToken } = await import('../dashboard-auth.js');
 const { setPageStatusWake } = await import('../../services/page-status-wake.js');
+const { noteMessageOfPerson } = await import('../../services/conversation-message-door.js');
 const { homeViewRouteLayer } = await import('../home-view.js');
 
 const JSON_TYPE = { 'content-type': 'application/json' };
@@ -65,7 +67,7 @@ afterAll(() => {
 
 describe('/api/home-view', () => {
   it('gives the view, stores a choice with the time of the server, and tells the open pages', async () => {
-    expect(await call('GET')).toEqual({ status: 200, json: { view: 'simple', choice: null, answered: false } });
+    expect(await call('GET')).toEqual({ status: 200, json: { view: 'simple', choice: null, answered: false, offerSimple: false } });
     const before = Date.now();
     const put = await call('PUT', INTERNAL, '{"view":"everything"}');
     expect(put).toMatchObject({ status: 200, json: { view: 'everything', choice: { view: 'everything' } } });
@@ -109,5 +111,39 @@ describe('/api/home-view', () => {
     expect({ files: fileHashes(), rows: databaseRows() }).toEqual(before);
     expect((await call('PUT', INTERNAL, '{"view":"everything"}')).json.view).toBe('everything');
     expect({ files: fileHashes(), rows: databaseRows() }).toEqual(before);
+  });
+
+  describe('the offer after a long time away (PAN-8326)', () => {
+    const offer = async () => (await call('GET')).json.offerSimple;
+    const at = (daysAgo: number) => Date.now() - daysAgo * 86_400_000;
+
+    beforeEach(async () => {
+      createConversation({ name: 'long-ago', tmuxSession: 'conv-long-ago', cwd: TEST_HOME, harness: 'claude-code' });
+      const db = getOverdeckDatabase();
+      db.prepare('UPDATE conversations SET created_at = ?').run(at(61));
+      db.prepare('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)')
+        .run(HOME_VIEW_CHOICE_SETTING, JSON.stringify({ view: 'everything', at: new Date(at(61)).toISOString() }), at(61));
+      await readActivityAtStart(async () => null);
+    });
+    afterEach(() => { getOverdeckDatabase().prepare("DELETE FROM conversations WHERE name = 'long-ago'").run(); });
+
+    it.each(['simple', 'everything'])('ends with the choice "%s", and the GET changes no view by itself', async (view) => {
+      expect((await call('GET')).json).toMatchObject({ view: 'everything', offerSimple: true });
+      expect((await call('PUT', INTERNAL, JSON.stringify({ view }))).json).toMatchObject({ view, offerSimple: false });
+      expect(await offer()).toBe(false);
+    });
+
+    it.each([[null], [{ kind: 'root-session' }], [{ kind: 'device' }], [{ kind: 'phone' }]])('ends with a message of a person, %j', async (credential) => {
+      noteMessageOfPerson(credential as Parameters<typeof noteMessageOfPerson>[0], 200);
+      expect(await offer()).toBe(false);
+      expect(wake.mock.calls).toEqual([['homeView']]);
+    });
+
+    it('stays after a reminder with the internal token, and after a message that was refused', async () => {
+      noteMessageOfPerson({ kind: 'internal-token' } as Parameters<typeof noteMessageOfPerson>[0], 200);
+      noteMessageOfPerson(null, 409);
+      expect(await offer()).toBe(true);
+      expect(wake).not.toHaveBeenCalled();
+    });
   });
 });

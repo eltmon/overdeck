@@ -72,7 +72,7 @@ describe('decideHomeView', () => {
 describe('without a choice', () => {
   it('a fresh Overdeck is simple, also with a token in the shell', async () => {
     vi.stubEnv('GITHUB_TOKEN', 'from-the-shell');
-    expect(await readHomeViewState()).toEqual({ view: 'simple', choice: null, answered: false });
+    expect(await readHomeViewState()).toEqual({ view: 'simple', choice: null, answered: false, offerSimple: false });
   });
 
   it('one project shows everything', async () => {
@@ -136,7 +136,7 @@ describe('the choice', () => {
   it('wins over the facts and holds after a restart', async () => {
     await writeHomeViewChoice('everything', NOW);
     closeOverdeckDatabase();
-    expect(await readHomeViewState()).toEqual({ view: 'everything', choice: { view: 'everything', at: NOW.toISOString() }, answered: false });
+    expect(await readHomeViewState()).toEqual({ view: 'everything', choice: { view: 'everything', at: NOW.toISOString() }, answered: false, offerSimple: false });
     conversation('outside');
     const { view: chosen } = await writeHomeViewChoice('simple', NOW);
     closeOverdeckDatabase();

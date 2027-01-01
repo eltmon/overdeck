@@ -14,7 +14,7 @@ export const HOME_VIEW_QUERY_KEY = ['home-view'] as const;
 
 const firstPaintView = (): HomeView => (document.documentElement.dataset.homeView === 'simple' ? 'simple' : 'everything');
 
-export function useHomeView(): { view: HomeView; choice: HomeViewState['choice'] } {
+export function useHomeView(): Pick<HomeViewState, 'view' | 'choice' | 'offerSimple'> {
   const { data } = useQuery({
     queryKey: HOME_VIEW_QUERY_KEY,
     queryFn: async (): Promise<HomeViewState> => {
@@ -26,7 +26,7 @@ export function useHomeView(): { view: HomeView; choice: HomeViewState['choice']
     retry: false,
     ...usePageStatusPolling('homeView', 60_000),
   });
-  return { view: data?.view ?? firstPaintView(), choice: data?.choice ?? null };
+  return { view: data?.view ?? firstPaintView(), choice: data?.choice ?? null, offerSimple: data?.offerSimple ?? false };
 }
 
 /** Stores the choice for the whole Overdeck. The view changes only when the server has it. */

@@ -13,11 +13,13 @@ import { listLiveConversationSessions } from '../../../lib/overdeck/conversation
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
 import { generateAiTitle, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { shouldReportUnresolvedLiveSession, tmuxSessionExists } from '../../../lib/overdeck/conversation-runtime.js';
+import { noteNewMessage } from '../../../lib/overdeck/long-absence.js';
 import { composerCommandAuthorizer } from '../composer-command-authorization.js';
 import { jsonResponse } from '../http-helpers.js';
 import { messageCallerFromCredential } from '../message-caller.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { withConversationMessageReceipt } from './conversation-message-receipts.js';
+import { wakePageStatus } from './page-status-wake.js';
 
 export const conversationReadDependencies = {
   resolveSessionFile,
@@ -34,6 +36,17 @@ export function conversationNameFromKey(key: string): string {
   return lookupConversation(key)?.name ?? key;
 }
 
+/**
+ * A message that a person sent ends the offer of the simple view (PAN-8326). The internal token does not
+ * count: the Deacon and agents send with it.
+ */
+export function noteMessageOfPerson(credential: DashboardCredential | null, status: number): void {
+  const isPerson = credential === null || credential.kind === 'root-session' || credential.kind === 'device' || credential.kind === 'phone';
+  if (!isPerson || status >= 300) return;
+  noteNewMessage();
+  wakePageStatus('homeView');
+}
+
 /** Sends `body` to the conversation `key` names, as the sender `credential` speaks for. Never rejects. */
 export async function sendConversationMessageAs(
   credential: DashboardCredential | null,
@@ -44,7 +57,7 @@ export async function sendConversationMessageAs(
     const from = messageCallerFromCredential(credential);
     if (!from.ok) return jsonResponse(from.body, { status: from.status });
     const name = conversationNameFromKey(key);
-    return await withConversationMessageReceipt(name, body, (deliveryGate) =>
+    const response = await withConversationMessageReceipt(name, body, (deliveryGate) =>
       handleConversationMessage(name, body, {
         resolveSessionFile,
         generateAiTitle: (title: string, message: string) => generateAiTitle(title, message, conversationReadDependencies),
@@ -53,6 +66,8 @@ export async function sendConversationMessageAs(
         authorizeComposerCommand: composerCommandAuthorizer(credential),
         sender: from.caller.sender,
       }));
+    noteMessageOfPerson(credential, response.status);
+    return response;
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     // Include the stack so failures are diagnosable after the fact (PAN-1552).

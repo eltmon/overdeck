@@ -12,7 +12,7 @@ import { writeGzipCopies } from '../../frontend/compressAssets.js';
 import { acceptsGzip, keepFirstPageFiles, keptFileResponse, staticFileResponse } from '../static-file.js';
 
 const home = vi.hoisted(() => ({ view: 'everything' }));
-vi.mock('../../../lib/overdeck/home-view.js', () => ({ readHomeViewState: async () => ({ view: home.view, choice: null, answered: false }) }));
+vi.mock('../../../lib/overdeck/home-view.js', () => ({ readHomeViewState: async () => ({ view: home.view, choice: null, answered: false, offerSimple: false }) }));
 
 const SCRIPT = 'export const value = 1;\n'.repeat(200);
 let root = '';

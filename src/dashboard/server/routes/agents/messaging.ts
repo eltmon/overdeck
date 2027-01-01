@@ -26,6 +26,8 @@ import {
 import { composerCommandAuthorizerForRequest } from '../../composer-command-authorization.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { messageCallerForRequest, type MessageCaller } from '../../message-caller.js';
+import { noteMessageOfPerson } from '../../services/conversation-message-door.js';
+import { resolveRequestCredential } from '../dashboard-auth.js';
 import { httpHandler } from '../http-handler.js';
 import { validateOrigin } from '../origin-validation.js';
 import { readJsonBody } from './shared.js';
@@ -210,7 +212,7 @@ function postAgentMessageLikeRoute(path: `/${string}`) {
         return jsonResponse({ error: 'Message required' }, { status: 400 });
       }
 
-      return yield* Effect.promise(() => handleAgentMessage(
+      const response = yield* Effect.promise(() => handleAgentMessage(
         id,
         message,
         composerCommandConfirmationFromBody(body as Record<string, unknown>),
@@ -220,6 +222,8 @@ function postAgentMessageLikeRoute(path: `/${string}`) {
           authorizeComposerCommand: composerCommandAuthorizerForRequest(request),
         },
       ));
+      noteMessageOfPerson(resolveRequestCredential(request), response.status);
+      return response;
     })),
   );
 }

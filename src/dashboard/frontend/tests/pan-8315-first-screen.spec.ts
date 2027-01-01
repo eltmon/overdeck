@@ -198,7 +198,7 @@ test('a message from here is kept and does not end the simple view; a conversati
   const panel = page.locator('[data-conversation-panel]').first();
   await expect(panel.locator('p').filter({ hasText: 'A small game with a spaceship' })).toHaveCount(1, { timeout: 60_000 });
   await expect(panel.getByText('Waiting to be sent')).toHaveCount(1, { timeout: 60_000 });
-  expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });
+  expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false, offerSimple: false });
 
   const home = await open(browser, dashboard);
   await expectOnlyTheFirstScreen(home);
@@ -210,7 +210,7 @@ test('a message from here is kept and does not end the simple view; a conversati
   expect(status).toBe(201);
   // Without a reload.
   await expect(frame(home)).toBeVisible({ timeout: 30_000 });
-  expect(await stateOf(dashboard)).toEqual({ view: 'everything', choice: null, answered: false });
+  expect(await stateOf(dashboard)).toEqual({ view: 'everything', choice: null, answered: false, offerSimple: false });
 });
 
 test('a call for help gets the four steps, without an AI, and the steps change by themselves', async ({ browser }) => {
@@ -273,7 +273,7 @@ test('a call for help gets the four steps, without an AI, and the steps change b
     await closeContextQuietly(page.context());
   }
   expect(await (await fetch(`${dashboard.baseUrl}/api/conversations`)).json()).toEqual([]);
-  expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });
+  expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false, offerSimple: false });
 });
 
 test('a server that stops is said in plain words, and the sentence stays in the box', async ({ browser }) => {
