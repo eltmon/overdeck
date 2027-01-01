@@ -137,5 +137,5 @@ export function makeApprovalFeed(port: ApprovalFeedPort) {
     };
   }
 
-  return { canHoldAnswer, looksFirst, peopleNow, feed };
+  return { attachmentsOf, canHoldAnswer, looksFirst, peopleNow, feed };
 }

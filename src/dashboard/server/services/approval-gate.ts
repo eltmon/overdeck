@@ -545,7 +545,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
 
   // ---- what the owner sees ----
 
-  const { canHoldAnswer, looksFirst, peopleNow, feed } = makeApprovalFeed({
+  const { attachmentsOf, canHoldAnswer, looksFirst, peopleNow, feed } = makeApprovalFeed({
     files: deps.files,
     filesOf,
     takesAnswers: (door) => doorOf(door)?.postAnswer !== undefined,
