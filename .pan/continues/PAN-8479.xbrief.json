@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "issueId": "PAN-8479",
+  "created": "2027-01-01T23:20:41.199Z",
+  "updated": "2027-01-01T23:20:41.199Z",
+  "gitState": {
+    "branch": "feature/pan-8479",
+    "dirty": false
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Keep the original Mintlify Update components so the release feed and version anchors remain intact.",
+      "recordedAt": "2027-01-01T23:20:41.199Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Mintlify normally excludes all CSS in this repository.",
+      "mitigation": "Check the one stylesheet exception with a cold preview and verify the public page after merge."
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:codex",
+  "items": {}
+}
