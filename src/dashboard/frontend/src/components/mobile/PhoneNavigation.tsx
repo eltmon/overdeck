@@ -31,6 +31,7 @@ export const SCREEN_TITLES: Record<MobileTab, string> = {
   tools: 'Tools',
   browser: 'Browser',
   usage: 'Usage',
+  bots: 'Bots',
 };
 
 export interface PhonePage {

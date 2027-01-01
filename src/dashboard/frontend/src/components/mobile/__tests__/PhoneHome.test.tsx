@@ -120,6 +120,23 @@ describe('Home', () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
+  it('has a row for the bots of a person who has some, which says when one of them waits (PAN-8200)', async () => {
+    const view = open('/m?tab=home');
+    await screen.findByRole('list', { name: 'Recent chats' });
+    expect(screen.queryByRole('button', { name: /^Bots/ })).toBeNull();
+    view.unmount();
+    answers['/api/managed-bots'] = { bots: [{ kind: 'managed', id: 'mb_ops', name: 'Ops', status: 'active' }, { kind: 'managed', id: 'mb_old', name: 'Old', status: 'archived' }], mayManage: false };
+    const quiet = open('/m?tab=home');
+    expect(await screen.findByRole('button', { name: /^Bots/ })).toHaveTextContent('1 bot');
+    quiet.unmount();
+    feeds.items = [waiting('entry:managed-bot:mb_ops')];
+    open('/m?tab=home');
+    const row = await screen.findByRole('button', { name: /^Bots/ });
+    expect(row).toHaveTextContent('Something waits for you');
+    fireEvent.click(row);
+    expect(address()).toBe('/m/bots');
+  });
+
   it('says on the row that the connection to Claude broke, on Home and on the page of the project (PAN-7651)', async () => {
     const entry = { id: 'x', kind: 'conversation', label: 'x', issueId: null, role: null, since: ago(1), tries: 0, reason: null };
     answers['/api/conversations'] = [chat(1, 'Mine', 40, { tmuxSession: 'conv-1' }), chat(2, 'Of an agent', 2, { tmuxSession: 'conv-2' })];
@@ -403,7 +420,7 @@ describe('the tools of a project and of a machine', () => {
   it('Tools has the tools of the machine, and the settings of the phone', async () => {
     const openSettings = vi.fn();
     const view = open('/m?tab=tools', { machineLabel: 'desk', machineKey: 'env-a', openSettings });
-    expect(inList('Tools').getAllByRole('button').map((b) => b.querySelector('span span')?.textContent)).toEqual(['Browser', 'Pipeline and issues', 'Usage', 'Codebase timelapse', 'Settings']);
+    expect(inList('Tools').getAllByRole('button').map((b) => b.querySelector('span span')?.textContent)).toEqual(['Browser', 'Bots', 'Pipeline and issues', 'Usage', 'Codebase timelapse', 'Settings']);
     fireEvent.click(inList('Tools').getByRole('button', { name: /^Settings/ }));
     expect(openSettings).toHaveBeenCalledTimes(1);
     view.unmount();

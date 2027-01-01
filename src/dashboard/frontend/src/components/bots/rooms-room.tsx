@@ -35,6 +35,7 @@ import { goToBots, ManagedBotChatError } from './managedBotChatsApi';
 import type { ManagedBotAnswer } from './managedBotsApi';
 import { addRoomFile, loadRoom, MANAGED_BOT_ROOMS_QUERY_KEY, type NewRoomPost, postToRoom, type RoomAddress, roomFileUrl, roomKey, stopRoomWork } from './managedBotRoomsApi';
 import { RoomMembers } from './rooms-members';
+import { type RoomDraft, useRoomDrafts } from './surfaces-drafts';
 
 const BUTTON = `${formStyles.button} ${touchable}`;
 const PRIMARY = `${formStyles.primaryButton} ${touchable}`;
@@ -145,8 +146,7 @@ function Post({ room, post, canWrite, open, onReply, onStop }: {
   );
 }
 
-interface Draft { text: string; direct: boolean; kind: ManagedBotHandoffKind; files: File[]; at: string }
-const EMPTY: Draft = { text: '', direct: false, kind: 'question', files: [], at: '' };
+const EMPTY: RoomDraft = { text: '', direct: false, kind: 'question', files: [], at: '' };
 
 /** Whom the text names now, and the question which one is meant. */
 function Named({ text, members, onChoose }: { text: string; members: readonly ManagedBotRoomMember[]; onChoose: (name: string, member: ManagedBotRoomMember) => void }) {
@@ -174,13 +174,14 @@ function Composer({ room, members, replyTo, onPosted, onCancelReply }: { room: R
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const choiceRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState(EMPTY);
+  const key = `${room.host ?? ''}/${room.id}`;
+  const draft = useRoomDrafts((state) => state.drafts[key]) ?? EMPTY;
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Files that Overdeck has already, so that a second try does not send them again.
   const [kept] = useState(() => new Map<File, string>());
   const isDirect = draft.direct || replyTo?.direct === true;
-  const change = (patch: Partial<Draft>) => setDraft((old) => ({ ...old, ...patch }));
+  const change = (patch: Partial<RoomDraft>) => useRoomDrafts.setState(({ drafts }) => ({ drafts: { ...drafts, [key]: { ...(drafts[key] ?? EMPTY), ...patch } } }));
 
   useEffect(() => { if (replyTo) fieldRef.current?.focus(); }, [replyTo]);
 
@@ -218,7 +219,7 @@ function Composer({ room, members, replyTo, onPosted, onCancelReply }: { room: R
     const answer = await postToRoom(room, content);
     fail(answer);
     if (!answer.ok) return;
-    setDraft(EMPTY);
+    change(EMPTY);
     onPosted(answer.value);
     fieldRef.current?.focus();
   }

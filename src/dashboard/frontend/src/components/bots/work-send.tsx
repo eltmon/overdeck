@@ -28,6 +28,7 @@ import { BotTaskDialog } from './BotTaskDialog';
 import { BotTaskList } from './BotTaskList';
 import { botDisplayName, taskTargetFamilies } from './botTaskModel';
 import { goToBots, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError } from './managedBotChatsApi';
+import { useHabitsOf } from './managedBotSurfacesApi';
 import { sendManagedBotWork, useManagedBotWorkChoices } from './managedBotWorkApi';
 import { ManagedBotWorkOfId, WorkTargetLink } from './work-progress';
 
@@ -172,8 +173,6 @@ function SendForm({ address, choices, clients, onSent }: { address: string; choi
   const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [files, setFiles] = useState<readonly File[]>([]);
-  const [workers, setWorkers] = useState(true);
-  const [track, setTrack] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isTaskOpen, setIsTaskOpen] = useState(false);
@@ -182,6 +181,11 @@ function SendForm({ address, choices, clients, onSent }: { address: string; choi
   const free = groups.flatMap(({ options }) => options.filter(({ refusal }) => refusal === null));
   // A bot that went away is not replaced by another one: the person would not see it.
   const chosen = free.find(({ id }) => id === picked)?.id ?? (picked === null && free.length === 1 ? free[0]!.id : null);
+  const habits = useHabitsOf(chosen !== null && !chosen.startsWith('client:') ? chosen : undefined);
+  // Until the person says it, the habits of the chosen bot do (PAN-8200).
+  const [said, setSaid] = useState<{ workers?: boolean; track?: boolean }>({});
+  const workers = said.workers ?? habits.delegation;
+  const track = said.track ?? habits.tracking;
   const client = clients.find(({ clientId }) => `client:${clientId}` === chosen) ?? null;
 
   async function send(botId: string) {
@@ -234,11 +238,11 @@ function SendForm({ address, choices, clients, onSent }: { address: string; choi
             {!running && mode === 'change' && (
               <>
                 <label className="mt-3 flex items-center gap-3 text-sm text-foreground max-md:min-h-11">
-                  <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={workers} disabled={busy} onChange={(event) => setWorkers(event.target.checked)} />
+                  <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={workers} disabled={busy} onChange={(event) => setSaid({ ...said, workers: event.target.checked })} />
                   The bot may ask for workers
                 </label>
                 <label className="mt-1 flex items-center gap-3 text-sm text-foreground max-md:min-h-11">
-                  <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={track} disabled={busy} onChange={(event) => setTrack(event.target.checked)} />
+                  <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={track} disabled={busy} onChange={(event) => setSaid({ ...said, track: event.target.checked })} />
                   Keep an item for it in the list of the bot
                 </label>
               </>

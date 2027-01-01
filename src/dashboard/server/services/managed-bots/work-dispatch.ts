@@ -36,6 +36,7 @@ import {
 
 import { getIssuePause, isAgentTroubled, issuePauseAgentId } from '../../../../lib/agents/agent-state.js';
 import { sameGitOrigin } from '../../../../lib/anywhere/project-origin.js';
+import { managedBotHabitsOf } from '../../../../lib/overdeck/managed-bot-habit-records.js';
 import { getManagedBot, listManagedBots, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
 import { insertManagedBotWork, managedBotWorkReplay, type ManagedBotWorkRecord, markManagedBotWorkSent, rerouteManagedBotWork } from '../../../../lib/overdeck/managed-bot-work-records.js';
 import { buildTrackerTextEnvelope } from '../../../../lib/tracker/untrusted-text.js';
@@ -99,15 +100,16 @@ interface Request {
   readonly note: string;
   readonly comments: readonly string[];
   readonly files: readonly unknown[];
-  readonly workers: boolean;
-  readonly track: boolean;
+  /** Undefined: the habits of the bot say it (PAN-8200). */
+  readonly workers: boolean | undefined;
+  readonly track: boolean | undefined;
   readonly operationId: string;
 }
 
 function requestFrom(body: unknown): Request | ManagedBotAnswer {
   const input = objectWith(body, ['target', 'note', 'comments', 'files', 'workers', 'track', 'operationId']);
   if (!input) return refusals.badRequest('work has only these fields: target, note, comments, files, workers, track, operationId');
-  const { target, note = '', comments = [], files = [], workers = true, track = true, operationId } = input;
+  const { target, note = '', comments = [], files = [], workers, track, operationId } = input;
   if (typeof target !== 'string' || target.length > MANAGED_BOT_WORK_TARGET_MAX) return refusals.badRequest('target must be the address or the id of an issue or a pull request');
   if (typeof note !== 'string' || note.length > MANAGED_BOT_WORK_NOTE_MAX) return refusals.badRequest(`note can have at most ${MANAGED_BOT_WORK_NOTE_MAX} characters`);
   const isTexts = Array.isArray(comments) && comments.length <= MANAGED_BOT_WORK_MAX_COMMENTS && comments.every((text) => typeof text === 'string' && text.trim() !== '');
@@ -115,9 +117,9 @@ function requestFrom(body: unknown): Request | ManagedBotAnswer {
     return refusals.badRequest(`comments can hold at most ${MANAGED_BOT_WORK_MAX_COMMENTS} texts with ${MANAGED_BOT_WORK_COMMENTS_MAX} characters together`);
   }
   if (!Array.isArray(files) || files.length > MANAGED_BOT_CHAT_MAX_FILES) return refusals.badRequest(`files can hold at most ${MANAGED_BOT_CHAT_MAX_FILES} files`);
-  if (typeof workers !== 'boolean' || typeof track !== 'boolean') return refusals.badRequest('workers and track must be true or false');
+  if (![workers, track].every((choice) => choice === undefined || typeof choice === 'boolean')) return refusals.badRequest('workers and track must be true or false');
   if (typeof operationId !== 'string' || !OPERATION_ID.test(operationId)) return refusals.badRequest('operationId must be 8 to 100 letters, digits, hyphens or underscores');
-  return { target, note: note.trim(), comments: comments as string[], files, workers, track, operationId };
+  return { target, note: note.trim(), comments: comments as string[], files, workers: workers as boolean | undefined, track: track as boolean | undefined, operationId };
 }
 
 export function managedBotWorkView(work: ManagedBotWorkRecord): ManagedBotWork {
@@ -227,7 +229,7 @@ export function dispatchManagedBotWork(
       if (!bot) return UNKNOWN_BOT;
       const request = requestFrom(body);
       if (isAnswer(request)) return request;
-      const operation = { id: request.operationId, fingerprint: sha256([caller.principal.kind, caller.principal.id, request.target, request.note, request.comments, request.files, request.workers, request.track]) };
+      const operation = { id: request.operationId, fingerprint: sha256([caller.principal.kind, caller.principal.id, request.target, request.note, request.comments, request.files, request.workers ?? true, request.track ?? true]) };
       const before = managedBotWorkReplay({ botId, hostId: bot.hostId }, operation);
       if (before?.kind === 'operation-reused') return refusals.operationReused;
       if (before && before.work.sentAtMs !== null) return stored(before.work, true);
@@ -242,10 +244,11 @@ export function dispatchManagedBotWork(
       if (agentId !== null && caller.own === null) return WORK_RUNS;
       if (agentId !== null && request.files.length > 0) return NO_FILES;
 
+      const habits = managedBotHabitsOf(botId);
       const text = await resolved.text();
       const outcome = insertManagedBotWork({
         id: `mbw_${randomBytes(16).toString('hex')}`, botId, hostId: bot.hostId, hostIsLocal: bot.hostId === await deps.selfId(), owner: caller.principal,
-        targetKey, target, projectKey, issueId, mode, route: agentId === null ? 'chat' : 'agent', agentId, workers: request.workers, track: request.track,
+        targetKey, target, projectKey, issueId, mode, route: agentId === null ? 'chat' : 'agent', agentId, workers: request.workers ?? habits.delegation, track: request.track ?? habits.tracking,
       }, operation, deps.now());
       if (outcome.kind === 'operation-reused') return refusals.operationReused;
       const work = before && before.work.agentId !== agentId ? rerouteManagedBotWork(before.work.id, agentId) : outcome.work;

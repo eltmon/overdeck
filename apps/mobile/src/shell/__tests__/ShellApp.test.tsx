@@ -469,6 +469,29 @@ describe('ShellApp notification taps', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 
+  it('opens the step of a bot on the computer that sent the notification, and not on the one that was open (PAN-8200)', async () => {
+    await writeMachines([MACHINE, { ...MACHINE, environmentId: OTHER, label: 'attic', tokenId: 'tok-2' }]);
+    localStorage.setItem(CURRENT_MACHINE_KEY, MACHINE.environmentId);
+    const navigate = vi.fn();
+    render(<ShellApp navigate={navigate} />);
+    await screen.findByText('machine view');
+    await tap(`ai.overdeck.app:/open#v=1&e=${OTHER}&p=${encodeURIComponent('/m/bots?view=approvals&step=mbe_1')}&t=7`);
+    expect(navigate).toHaveBeenCalledWith('/m/bots?view=approvals&step=mbe_1');
+    expect(localStorage.getItem(CURRENT_MACHINE_KEY)).toBe(OTHER);
+  });
+
+  it('keeps what was written to the bots of a paired computer, and forgets it with the computer (PAN-8200)', async () => {
+    const key = (id: string) => `overdeck.bots.drafts:${id}`;
+    localStorage.setItem(key(MACHINE.environmentId), '{"chats":{}}');
+    localStorage.setItem(key(OTHER), '{"chats":{}}');
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('Machines');
+    expect(localStorage.getItem(key(MACHINE.environmentId))).not.toBeNull();
+    expect(localStorage.getItem(key(OTHER))).toBeNull();
+    await act(async () => { await writeMachines([]); useShellStore.setState({ machines: [] }); });
+    expect(localStorage.getItem(key(MACHINE.environmentId))).toBeNull();
+  });
+
   it('shows the machine list for a machine this phone is not paired with', async () => {
     const navigate = vi.fn();
     render(<ShellApp navigate={navigate} />);
