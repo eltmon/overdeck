@@ -7,7 +7,8 @@ const observers: Stub[] = [];
 class Stub {
   observed = false;
   constructor(private readonly callback: ResizeObserverCallback) { observers.push(this); }
-  observe(): void { this.observed = true; }
+  observations = 0;
+  observe(): void { this.observed = true; this.observations += 1; }
   unobserve(): void {}
   disconnect(): void { this.observed = false; }
   resize(width: number, height: number): void {
@@ -34,8 +35,15 @@ function shown(width: number, height: number) {
 }
 
 describe('useKeptLines (PAN-8276)', () => {
-  beforeEach(() => { observers.length = 0; vi.stubGlobal('ResizeObserver', Stub); });
-  afterEach(() => { vi.unstubAllGlobals(); });
+  let fonts: EventTarget;
+  const fontArrives = () => fonts.dispatchEvent(new Event('loadingdone'));
+  beforeEach(() => {
+    observers.length = 0;
+    vi.stubGlobal('ResizeObserver', Stub);
+    fonts = new EventTarget();
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); Reflect.deleteProperty(document, 'fonts'); });
 
   it('holds a line that is first shown with one line to one line', () => {
     const { line } = shown(300, 18);
@@ -80,6 +88,38 @@ describe('useKeptLines (PAN-8276)', () => {
     say(true, 'Waiting: Fix the search');
     say(true, 'Building');
     expect(line.dataset.lines).toBe('one');
+  });
+
+  it('measures a height of two lines again when a web font arrives (PAN-8355)', () => {
+    const { line, observer } = shown(300, 37.4);
+    fontArrives();
+    expect(line.style.minHeight).toBe(''); // The line has its own height for the measure.
+    expect(observer.observations).toBe(2);
+    observer.resize(300, 37);
+    expect(line.style.minHeight).toBe('37px');
+  });
+
+  it('keeps the second line when the words fit on one line as the font arrives', () => {
+    const { line, observer } = shown(300, 37);
+    fontArrives();
+    observer.resize(300, 18);
+    expect(line.style.minHeight).toBe('37px');
+  });
+
+  it('leaves a line of one line as it is when a font arrives', () => {
+    const { line, observer } = shown(300, 18);
+    fontArrives();
+    expect(line.dataset.lines).toBe('one');
+    expect(observer.observations).toBe(1);
+  });
+
+  it('measures nothing after the hold has ended', () => {
+    const { line, observer, say } = shown(300, 37);
+    say(false, 'In review');
+    say(false, 'Changes requested');
+    fontArrives();
+    expect(line.style.minHeight).toBe('');
+    expect(observer.observations).toBe(1);
   });
 
   it('never holds a line that is first shown when all is known', () => {

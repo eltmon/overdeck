@@ -107,6 +107,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   send_bot_task: { method: 'POST', path: '/api/bot-tasks' },
   list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
   list_agents: { method: 'GET', path: '/api/agent-directory/targets' },
+  match_capability: { method: 'GET', path: '/api/agent-directory/match' },
   list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
@@ -114,6 +115,12 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   read_bot_skill: { method: 'GET', path: '/api/managed-bots/abilities/skill' },
   use_connected_tool: { method: 'POST', path: '/api/managed-bots/effects' },
   suggest_bot_note: { method: 'POST', path: '/api/managed-bots/suggestions' },
+  list_bot_items: { method: 'GET', path: '/api/managed-bots/items' },
+  add_bot_item: { method: 'POST', path: '/api/managed-bots/me/items' },
+  update_bot_item: { method: 'POST', path: '/api/managed-bots/items/mbi_1/state' },
+  start_bot_issue: { method: 'POST', path: '/api/managed-bots/effects' },
+  start_bot_workers: { method: 'POST', path: '/api/managed-bots/effects' },
+  read_bot_work: { method: 'GET', path: '/api/managed-bots/work' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
@@ -130,6 +137,8 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
       send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
       // PAN-8189: for the session of a managed bot.
       list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', suggest_bot_note: 'managed-bot',
+      list_bot_items: 'managed-bot', add_bot_item: 'managed-bot', update_bot_item: 'managed-bot',
+      start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot',
     });
   });
 
@@ -289,6 +298,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   send_bot_task: 'Send task to bot',
   list_bot_tasks: 'List my Overdeck tasks',
   list_agents: 'List agents by capability',
+  match_capability: 'Match capabilities',
   list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',
@@ -297,6 +307,12 @@ const EXPECTED_TITLES: Record<string, string> = {
   read_bot_skill: 'Read one of my skills',
   use_connected_tool: 'Use a connected tool',
   suggest_bot_note: 'Suggest a note',
+  list_bot_items: 'List my items',
+  add_bot_item: 'Add an item',
+  update_bot_item: 'Update an item',
+  start_bot_issue: 'Ask to start an issue',
+  start_bot_workers: 'Ask for workers',
+  read_bot_work: 'Read the work of this chat',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {

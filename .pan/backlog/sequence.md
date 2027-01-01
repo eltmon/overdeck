@@ -1,92 +1,92 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-31T16:59:12.000Z · model: claude-opus-5-6 · open: 900_
+_Last sequenced: 2026-12-31T21:20:58.000Z · model: claude-opus-5-6 · open: 901_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
 |------|-------|------|------------|-----------|------|------------|-------|-----|
-| 1 | PAN-8250 | L | critical | ok |  |  | approval-gate (0.70), connect-integrations (0.95), mcp-surface (0.50) | An answer in a connected chat space can bring files, such as a patch, after the operator allowed each one. |
-| 2 | PAN-8336 | XS | critical | ok |  |  | dependency-updates (0.95), release-tooling (0.40) | New security warnings for js-yaml and Miniflare's ws make the release check refuse. Raise these two and nothing else. |
-| 3 | PAN-8314 | M | high | ok |  |  | backlog-sequencer (0.90), flywheel (0.40), order-books (0.70) | The next ticket starts when its blocker is merged and main is green, not 1.5 to 2 hours later when it closes. |
-| 4 | PAN-8335 | S | high | ok |  |  | agent-liveness (0.40), host-memory (0.95) | Windows: free memory is read from /proc, so memory protection fails and paused work may not go on by itself. |
-| 5 | PAN-8315 | L | high | ok |  |  | composer-chat (0.40), project-home (0.90) | First hour 1/6: the first screen asks only what you would like to make, and answers a call for help without an AI. |
-| 6 | PAN-8327 | S | medium | ok |  |  | top-bar (0.95) | The version is missing in the top bar below 1360 px, for example on Windows at 150 percent. Show it from 900 px up. |
-| 7 | PAN-8321 | M | high | ok |  |  | ci-workflows (0.30), setup-onboarding (0.90) | First hour: one button gets Google's program (Antigravity) and signs in, on Windows, macOS and Linux. |
-| 8 | PAN-7941 | XL | medium | ok | ✓ |  |  | Epic: redesign the phone app and close the gaps to T3 Code, in 20 children. Planning only until the design review. |
-| 9 | PAN-8111 | M | high | ok |  |  | terminal-delivery (0.90) | A keyed tmux retry can press Enter on text the operator typed; two callers race over a temporary marker. |
-| 10 | PAN-8203 | XL | high | ok | ✓ |  |  | Epic: agent fleets. One coordinator sends work to specialist agents of others, without pairing machines. |
-| 11 | PAN-8185 | XL | high | ok | ✓ |  |  | Epic: managed bots, 15 children from identity to phone, and the end-to-end acceptance suite that runs last. |
-| 12 | PAN-8207 | M | medium | ok |  |  | delegation (0.70), mcp-surface (0.30) | Agents Directory: curated capability tags for local roles and remote agents, with import from a registry. |
-| 13 | PAN-8189 | L | medium | ok |  |  | bots (0.60), memory (0.40), skills (0.30) | Managed bots: editable instructions, private memory, skills and tool grants on each launch. After PAN-8188. |
-| 14 | PAN-8190 | L | medium | ok |  |  | bots (0.60), needs-you (0.30) | Managed bots: commitments, questions, deadlines and replies are tracked and survive a restart. After PAN-8188. |
-| 15 | PAN-8208 | M | medium | ok |  | PAN-8207 | delegation (0.80) | Delegate by capability, refuse a target that lacks it, and record why it was chosen. After PAN-8207. |
-| 16 | PAN-8206 | L | medium | ok |  |  | anywhere-account (0.30), delegation (0.50) | Serve chosen Overdeck agents over A2A, read-only, with a credential per caller that can be revoked. |
-| 17 | PAN-8191 | L | medium | ok |  | PAN-8190 | bots (0.60) | Managed bots: take issues and pull requests, and supervise workers under the usual review rules. After PAN-8190. |
-| 18 | PAN-8192 | L | medium | ok |  | PAN-8190 | bots (0.60) | Managed bots: reminders, recurring jobs and work from filtered events and webhooks. After PAN-8190. |
-| 19 | PAN-8209 | M | medium | ok |  | PAN-8207, PAN-8208 | delegation (0.70) | One fleet policy file: a routing map and house rules added to every delegation. After PAN-8207 and PAN-8208. |
-| 20 | PAN-8254 | XS | high | ok |  |  | anywhere-account (0.30) | Privacy policy: one sentence about automatic approval. Goes out with the release of PAN-8246; needs the operator's yes. |
-| 21 | PAN-8193 | L | medium | ok |  | PAN-8189, PAN-8191, PAN-8192 | bots (0.60), costs (0.40), memory (0.40) | Managed bots: read-only suggestions, memory upkeep with undo, and spending limits. After PAN-8189, 8191 and 8192. |
-| 22 | PAN-7156 | L | critical | ok |  |  | agent-liveness (0.50), host-memory (0.80), verification-gates (0.70) | The operator had to reboot: agent work has no CPU, disk or memory limits. Add a low-priority slice, PSI holds and a pause-all action. |
-| 23 | PAN-8194 | L | medium | ok |  | PAN-8191, PAN-8192 | bots (0.60), connect-integrations (0.70) | Managed bots: Slack, Google Chat, GitHub and Linear threads reach a named bot. After PAN-8191 and PAN-8192. |
-| 24 | PAN-7436 | XL | high | ok | ✓ |  |  | Epic: at most 20 automatic GitHub looks in the first 5 minutes, few connections. No open part is left: verify, then close. |
-| 25 | PAN-8213 | M | medium | ok |  | PAN-8207, PAN-8208 | agent-isolation (0.40), delegation (0.50) | One owner agent per vendor holds the write credential; the others ask it. After PAN-8207 and PAN-8208. |
-| 26 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
-| 27 | PAN-8212 | M | medium | ok |  |  | delegation (0.70) | A limit of parallel delegations per shared agent, with a visible queue and a timeout. After PAN-8205. |
-| 28 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
-| 29 | PAN-8195 | L | medium | ok |  | PAN-8194 | bots (0.60), connect-integrations (0.60) | Managed bots: Telegram and Discord chats, topics and roles. After PAN-8194. |
-| 30 | PAN-6012 | M | high | ok |  |  | agent-liveness (0.50), remote-fly (0.50), terminal-delivery (0.50) | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
-| 31 | PAN-8196 | L | low | ok |  | PAN-8194 | bots (0.60), connect-integrations (0.50) | Managed bots: Feishu, Lark and macOS Messages on the machine of the bot. After PAN-8194. |
-| 32 | PAN-6077 | S | high | ok |  |  | agent-isolation (0.50) | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
-| 33 | PAN-8198 | XL | medium | ok |  | PAN-8193, PAN-8194 | anywhere-account (0.50), bots (0.60) | Managed bots: shared access, and rooms where bots work together across paired machines. After PAN-8193 and 8194. |
-| 34 | PAN-6099 | S | high | ok |  |  | terminal-delivery (0.50) | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
-| 35 | PAN-8197 | L | medium | ok |  | PAN-8189, PAN-8192, PAN-8194 | bots (0.60), connect-integrations (0.50) | Managed bots: Google Workspace, MCP tools and Composio apps with narrow rights. After PAN-8189, 8192 and 8194. |
-| 36 | PAN-7907 | S | high | ok |  |  | agent-hooks (0.50), xbrief-planning (0.60) | A second dashboard writes its planning launcher and context files into ~/.overdeck of the main home. Same class as PAN-6099. |
-| 37 | PAN-8214 | M | medium | ok |  | PAN-8208, PAN-8209 | delegation (0.60), skills (0.40) | Playbooks: named multi-step workflows with an acceptance bar for each step. After PAN-8208 and PAN-8209. |
-| 38 | PAN-6123 | XS | high | ok |  |  | agent-isolation (0.50) | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
-| 39 | PAN-8199 | L | medium | ok |  | PAN-8193, PAN-8197 | bots (0.60) | Managed bots: 24 starter jobs, Overdeck specialists and imports without credentials. After PAN-8193 and PAN-8197. |
-| 40 | PAN-6125 | M | high | ok |  |  | agent-hooks (0.50), agent-isolation (0.50) | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
-| 41 | PAN-8200 | L | medium | ok |  | PAN-8195, PAN-8196, PAN-8198, PAN-8199 | bots (0.60), mobile-app (0.40) | Managed bots: one place on desktop and phone for chat, tasks, approvals and usage. After PAN-8195, 8196, 8198, 8199. |
-| 42 | PAN-6335 | S | high | ok |  |  | anywhere-account (0.50) | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
-| 43 | PAN-6543 | M | high | ok |  |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
-| 44 | PAN-5833 | M | high | ok |  |  | reload-deploy (0.50) | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
-| 45 | PAN-5381 | S | high | needs-refinement |  |  |  | Project roots are cached (PAN-5812), the pull request sync is repaired (PAN-7548). Check loadIssueStatesForProject, then close. |
-| 46 | PAN-7857 | XS | high | ok |  |  | dependency-updates (0.90), release-tooling (0.40) | node-forge 1.5.0 ends six accepted high advisories. Do it on 2027-01-03: from 01-04 CI and the release check refuse them. |
-| 47 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
-| 48 | PAN-8041 | S | high | ok |  |  | xbrief-planning (0.70) | pan task done does not find the plan in a handoff worktree, so supervised work cannot close its items by the command. |
-| 49 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
-| 50 | PAN-5899 | S | high | ok |  |  | connect-integrations (0.50), pipeline-state (0.50), review-pipeline (0.50) | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
+| 1 | PAN-8358 | M | critical | ok |  |  | agent-liveness (0.60), conversation-runtime (0.90) | A message to a running conversation can restart its session, because one look says it is dead while it is alive. |
+| 2 | PAN-8357 | S | high | ok |  |  | agent-liveness (0.40), terminal-delivery (0.70) | Agents with an old, large Claude session cannot be resumed: Claude Code changed the words of its resume menu. |
+| 3 | PAN-8361 | M | high | ok |  |  | agent-liveness (0.30), needs-you (0.90) | An open question leaves Needs you when the agent that asked it has ended, so the operator never sees it. |
+| 4 | PAN-8359 | M | high | ok |  |  | codex-runtime (0.90), needs-you (0.50) | Codex asks with request_user_input_async, which Overdeck does not know, so the question never reaches Needs you. |
+| 5 | PAN-8345 | M | high | ok |  |  | conversation-runtime (0.80), terminal-delivery (0.80) | Stop and some answers send their key only to tmux, so a Pi conversation in Herdr, the default, never gets it. |
+| 6 | PAN-8348 | M | high | ok |  |  | approval-gate (0.90), connect-integrations (0.60), mcp-surface (0.50) | A conversation can prepare a message for its connected chat space, for example with a promised file. The owner sends it. |
+| 7 | PAN-8315 | L | high | ok |  |  | composer-chat (0.40), project-home (0.90) | First hour 1/6: the first screen asks only what you would like to make, and answers a call for help without an AI. |
+| 8 | PAN-8349 | M | medium | ok |  |  | conversation-runtime (0.30), mcp-surface (0.90) | After an update, running conversations keep the old list of Overdeck tools, and nobody is told. |
+| 9 | PAN-8340 | M | medium | ok |  |  | composer-chat (0.40), mobile-app (0.90) | Phone: the top of a conversation takes 40 % of the screen and the right edge is cut off. One bar of at most 56 px. |
+| 10 | PAN-8321 | M | high | ok |  |  | ci-workflows (0.30), setup-onboarding (0.90) | First hour: one button gets Google's program (Antigravity) and signs in, on Windows, macOS and Linux. |
+| 11 | PAN-8355 | S | medium | ok |  |  | e2e-specs (0.70), issue-view (0.30) | Issue list rows keep the height of the substitute font, so a browser test turns red by chance on any pull request. |
+| 12 | PAN-7941 | XL | medium | ok | ✓ |  |  | Epic: redesign the phone app and close the gaps to T3 Code, in 20 children. Planning only until the design review. |
+| 13 | PAN-8111 | M | high | ok |  |  | terminal-delivery (0.90) | A keyed tmux retry can press Enter on text the operator typed; two callers race over a temporary marker. |
+| 14 | PAN-8203 | XL | high | ok | ✓ |  |  | Epic: agent fleets. One coordinator sends work to specialist agents of others, without pairing machines. |
+| 15 | PAN-8185 | XL | high | ok | ✓ |  |  | Epic: managed bots, 15 children from identity to phone, and the end-to-end acceptance suite that runs last. |
+| 16 | PAN-8190 | L | medium | ok |  |  | bots (0.60), needs-you (0.30) | Managed bots: commitments, questions, deadlines and replies are tracked and survive a restart. After PAN-8188. |
+| 17 | PAN-8208 | M | medium | ok |  |  | delegation (0.80) | Delegate by capability, refuse a target that lacks it, and record why it was chosen. After PAN-8207. |
+| 18 | PAN-8206 | L | medium | ok |  |  | anywhere-account (0.30), delegation (0.50) | Serve chosen Overdeck agents over A2A, read-only, with a credential per caller that can be revoked. |
+| 19 | PAN-8191 | L | medium | ok |  | PAN-8190 | bots (0.60) | Managed bots: take issues and pull requests, and supervise workers under the usual review rules. After PAN-8190. |
+| 20 | PAN-8192 | L | medium | ok |  | PAN-8190 | bots (0.60) | Managed bots: reminders, recurring jobs and work from filtered events and webhooks. After PAN-8190. |
+| 21 | PAN-8209 | M | medium | ok |  | PAN-8208 | delegation (0.70) | One fleet policy file: a routing map and house rules added to every delegation. After PAN-8207 and PAN-8208. |
+| 22 | PAN-8254 | XS | high | ok |  |  | anywhere-account (0.30) | Privacy policy: one sentence about automatic approval. Goes out with the release of PAN-8246; needs the operator's yes. |
+| 23 | PAN-8193 | L | medium | ok |  | PAN-8191, PAN-8192 | bots (0.60), costs (0.40), memory (0.40) | Managed bots: read-only suggestions, memory upkeep with undo, and spending limits. After PAN-8189, 8191 and 8192. |
+| 24 | PAN-8352 | XS | high | ok |  |  | anywhere-account (0.30) | Privacy policy: words for prepared chat messages, with the release of PAN-8348. Needs the operator's yes. |
+| 25 | PAN-8194 | L | medium | ok |  | PAN-8191, PAN-8192 | bots (0.60), connect-integrations (0.70) | Managed bots: Slack, Google Chat, GitHub and Linear threads reach a named bot. After PAN-8191 and PAN-8192. |
+| 26 | PAN-7156 | L | critical | ok |  |  | agent-liveness (0.50), host-memory (0.80), verification-gates (0.70) | The operator had to reboot: agent work has no CPU, disk or memory limits. Add a low-priority slice, PSI holds and a pause-all action. |
+| 27 | PAN-8213 | M | medium | ok |  | PAN-8208 | agent-isolation (0.40), delegation (0.50) | One owner agent per vendor holds the write credential; the others ask it. After PAN-8207 and PAN-8208. |
+| 28 | PAN-7436 | XL | high | ok | ✓ |  |  | Epic: at most 20 automatic GitHub looks in the first 5 minutes, few connections. No open part is left: verify, then close. |
+| 29 | PAN-8212 | M | medium | ok |  |  | delegation (0.70) | A limit of parallel delegations per shared agent, with a visible queue and a timeout. After PAN-8205. |
+| 30 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
+| 31 | PAN-8195 | L | medium | ok |  | PAN-8194 | bots (0.60), connect-integrations (0.60) | Managed bots: Telegram and Discord chats, topics and roles. After PAN-8194. |
+| 32 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
+| 33 | PAN-8196 | L | low | ok |  | PAN-8194 | bots (0.60), connect-integrations (0.50) | Managed bots: Feishu, Lark and macOS Messages on the machine of the bot. After PAN-8194. |
+| 34 | PAN-6012 | M | high | ok |  |  | agent-liveness (0.50), remote-fly (0.50), terminal-delivery (0.50) | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
+| 35 | PAN-8198 | XL | medium | ok |  | PAN-8193, PAN-8194 | anywhere-account (0.50), bots (0.60) | Managed bots: shared access, and rooms where bots work together across paired machines. After PAN-8193 and 8194. |
+| 36 | PAN-6077 | S | high | ok |  |  | agent-isolation (0.50) | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
+| 37 | PAN-8197 | L | medium | ok |  | PAN-8192, PAN-8194 | bots (0.60), connect-integrations (0.50) | Managed bots: Google Workspace, MCP tools and Composio apps with narrow rights. After PAN-8189, 8192 and 8194. |
+| 38 | PAN-6099 | S | high | ok |  |  | terminal-delivery (0.50) | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
+| 39 | PAN-8214 | M | medium | ok |  | PAN-8208, PAN-8209 | delegation (0.60), skills (0.40) | Playbooks: named multi-step workflows with an acceptance bar for each step. After PAN-8208 and PAN-8209. |
+| 40 | PAN-7907 | S | high | ok |  |  | agent-hooks (0.50), xbrief-planning (0.60) | A second dashboard writes its planning launcher and context files into ~/.overdeck of the main home. Same class as PAN-6099. |
+| 41 | PAN-8199 | L | medium | ok |  | PAN-8193, PAN-8197 | bots (0.60) | Managed bots: 24 starter jobs, Overdeck specialists and imports without credentials. After PAN-8193 and PAN-8197. |
+| 42 | PAN-6123 | XS | high | ok |  |  | agent-isolation (0.50) | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
+| 43 | PAN-8200 | L | medium | ok |  | PAN-8195, PAN-8196, PAN-8198, PAN-8199 | bots (0.60), mobile-app (0.40) | Managed bots: one place on desktop and phone for chat, tasks, approvals and usage. After PAN-8195, 8196, 8198, 8199. |
+| 44 | PAN-6125 | M | high | ok |  |  | agent-hooks (0.50), agent-isolation (0.50) | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
+| 45 | PAN-6335 | S | high | ok |  |  | anywhere-account (0.50) | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
+| 46 | PAN-6543 | M | high | ok |  |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
+| 47 | PAN-5833 | M | high | ok |  |  | reload-deploy (0.50) | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
+| 48 | PAN-5381 | S | high | needs-refinement |  |  |  | Project roots are cached (PAN-5812), the pull request sync is repaired (PAN-7548). Check loadIssueStatesForProject, then close. |
+| 49 | PAN-7857 | XS | high | ok |  |  | dependency-updates (0.90), release-tooling (0.40) | node-forge 1.5.0 ends six accepted high advisories. Do it on 2027-01-03: from 01-04 CI and the release check refuse them. |
+| 50 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 51 | PAN-4544 | S | high | ok |  |  | costs (0.80) | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
-| 52 | PAN-6094 | M | high | ok |  |  | costs (0.50) | Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later |
-| 53 | PAN-5969 | S | high | ok |  |  | agent-hooks (0.50), costs (0.50) | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
-| 54 | PAN-5971 | S | high | needs-refinement |  |  | agent-hooks (0.50) | Mostly done by PAN-7178 (#7196): an index line is added on a session change or once a minute, not per call. Verify and close. |
-| 55 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
-| 56 | PAN-6116 | S | high | ok |  |  | lanes (0.50), verification-gates (0.50) | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
-| 57 | PAN-6128 | M | high | ok |  |  | conversation-runtime (0.80) | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
-| 58 | PAN-7169 | L | high | ok |  |  | cliproxy (0.50), local-models (0.50), plan-usage (0.60) | 82 fetches in 67 files can still hang forever on a body read; move them to withRequestLimit. PAN-7164's helper is on main: unblocked. |
-| 59 | PAN-7372 | M | high | ok |  |  |  | Each start looks up session ids of 4,279 stopped agents before the server listens: 1.7 s or more; target 200 ms. |
-| 60 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
-| 61 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
-| 62 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
-| 63 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
-| 64 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
-| 65 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
-| 66 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
-| 67 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
-| 68 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
-| 69 | PAN-8109 | S | high | ok |  |  | conversation-runtime (0.30), flywheel (0.40) | The Flywheel still compacts at 1 M tokens from an old launch value; about 30 to 50 dollars a day. Doctor should name such sessions. |
-| 70 | PAN-8108 | M | high | ok |  |  | terminal-delivery (0.30) | Agents print whole files: output above 8,000 characters costs about 207 dollars a day. Measure first, then limit by role. |
-| 71 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
-| 72 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
-| 73 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
-| 74 | PAN-8305 | XS | high | ok |  |  | bots (0.40), conversation-runtime (0.40) | 1 Major CodeRabbit finding on merged PAN-8188 PR #8296: the conversation list may disclose information. Check it first. |
-| 75 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
-| 76 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
-| 77 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
-| 78 | PAN-7395 | M | high | ok |  |  | ci-workflows (0.80) | All 8 test shards exceed the 480 s budget: root 616 to 778 s, e2e 654 to 910 s. Every PR waits for them. |
-| 79 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
-| 80 | PAN-8119 | S | high | ok |  |  | memory (0.80) | Memory recovery sends transcript text to a provider although observations are switched off. |
-| 81 | PAN-8116 | S | high | ok |  |  | memory (0.60) | Full prompts are stored in daily logs for ever, also when retrieval is off; 1.1 GB so far. |
-| 82 | PAN-7695 | M | medium | ok |  |  | connect-integrations (0.80) | A failed uninstall leaves an encrypted Linear, Slack or Jira token on overdeck.ai that nobody can list or remove. |
+| 52 | PAN-8041 | S | high | ok |  |  | xbrief-planning (0.70) | pan task done does not find the plan in a handoff worktree, so supervised work cannot close its items by the command. |
+| 53 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
+| 54 | PAN-5899 | S | high | ok |  |  | connect-integrations (0.50), pipeline-state (0.50), review-pipeline (0.50) | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
+| 55 | PAN-6094 | M | high | ok |  |  | costs (0.50) | Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later |
+| 56 | PAN-5969 | S | high | ok |  |  | agent-hooks (0.50), costs (0.50) | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
+| 57 | PAN-5971 | S | high | needs-refinement |  |  | agent-hooks (0.50) | Mostly done by PAN-7178 (#7196): an index line is added on a session change or once a minute, not per call. Verify and close. |
+| 58 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
+| 59 | PAN-7169 | L | high | ok |  |  | cliproxy (0.50), local-models (0.50), plan-usage (0.60) | 82 fetches in 67 files can still hang forever on a body read; move them to withRequestLimit. PAN-7164's helper is on main: unblocked. |
+| 60 | PAN-7372 | M | high | ok |  |  |  | Each start looks up session ids of 4,279 stopped agents before the server listens: 1.7 s or more; target 200 ms. |
+| 61 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
+| 62 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
+| 63 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
+| 64 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
+| 65 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
+| 66 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
+| 67 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
+| 68 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
+| 69 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
+| 70 | PAN-8109 | S | high | ok |  |  | conversation-runtime (0.30), flywheel (0.40) | The Flywheel still compacts at 1 M tokens from an old launch value; about 30 to 50 dollars a day. Doctor should name such sessions. |
+| 71 | PAN-8108 | M | high | ok |  |  | terminal-delivery (0.30) | Agents print whole files: output above 8,000 characters costs about 207 dollars a day. Measure first, then limit by role. |
+| 72 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
+| 73 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
+| 74 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
+| 75 | PAN-8305 | XS | high | ok |  |  | bots (0.40), conversation-runtime (0.40) | 1 Major CodeRabbit finding on merged PAN-8188 PR #8296: the conversation list may disclose information. Check it first. |
+| 76 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
+| 77 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
+| 78 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 79 | PAN-7395 | M | high | ok |  |  | ci-workflows (0.80) | All 8 test shards exceed the 480 s budget: root 616 to 778 s, e2e 654 to 910 s. Every PR waits for them. |
+| 80 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
+| 81 | PAN-8119 | S | high | ok |  |  | memory (0.80) | Memory recovery sends transcript text to a provider although observations are switched off. |
+| 82 | PAN-8116 | S | high | ok |  |  | memory (0.60) | Full prompts are stored in daily logs for ever, also when retrieval is off; 1.1 GB so far. |
 | 83 | PAN-8223 | M | medium | ok |  |  | anywhere-account (0.70) | Take the paid Anywhere plans live, step by step. PAN-8156 is merged. Most steps need the operator's own yes. |
 | 84 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
 | 85 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
@@ -103,152 +103,152 @@ _Last sequenced: 2026-12-31T16:59:12.000Z · model: claude-opus-5-6 · open: 900
 | 96 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
 | 97 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
 | 98 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
-| 99 | PAN-8329 | L | medium | ok |  |  | approval-gate (0.50), connect-integrations (0.95) | Google Chat refuses file uploads from our app. Choose the operator's own sign-in or a download link, then build it. |
-| 100 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 101 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
-| 102 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
-| 103 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
-| 104 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 105 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
-| 106 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
-| 107 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
-| 108 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 109 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
-| 110 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
-| 111 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
-| 112 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
-| 113 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
-| 114 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
-| 115 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
-| 116 | PAN-8106 | XS | medium | ok |  |  | backlog-sequencer (0.90) | Decided by the owner: one automatic sequencer pass a day instead of every 4 hours; saves about 7 dollars a day. |
-| 117 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
-| 118 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
-| 119 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | A turn's last message is recorded late or never: the Stop hook records no cost. The time stamp part is fixed on main. |
-| 120 | PAN-8115 | S | high | ok |  |  | memory (0.80) | The daily cost cap for memory extraction is not read on normal calls; a fixed 5 dollars counts instead. |
-| 121 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
-| 122 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
-| 123 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
-| 124 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
-| 125 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
-| 126 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
-| 127 | PAN-7360 | M | medium | needs-refinement |  |  | ci-workflows (0.90) | Skip 3 frontend shards when nothing they import changed. First measure PAN-7336 over 2 working days and 40 CI runs, then decide. |
-| 128 | PAN-7650 | S | medium | ok |  |  | ci-workflows (0.50) | CI: one outage of api.nuget.org turned main red. Pause between tries, name the network, check if the package is needed. |
-| 129 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
-| 130 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
-| 131 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
-| 132 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
-| 133 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
-| 134 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
-| 135 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
-| 136 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
-| 137 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
-| 138 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
-| 139 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
-| 140 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
-| 141 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
-| 142 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
-| 143 | PAN-5661 | S | high | ok |  |  | flywheel (0.50), needs-you (0.60) | Issue panel now says when a question is waiting (PAN-7201, #7224). Verify, then fix 'Planning what to build' on idle unplanned issues. |
-| 144 | PAN-8024 | XL | high | ok | ✓ |  |  | Epic: one issue view in two sizes and three lists (Work, Backlog, Home). The operator chose the design. |
-| 145 | PAN-8158 | XL | high | ok | ✓ |  |  | Epic: the first hour. Install, sign in to one AI account, create something, without a terminal, on every system. |
-| 146 | PAN-8326 | L | high | ok |  | PAN-8315 | project-home (0.85), setup-onboarding (0.70) | First hour: a way back to the simple view, a trial of the first day, an offer after 60 days away. After PAN-8315. |
-| 147 | PAN-8316 | L | high | ok |  | PAN-8315, PAN-8326 | composer-chat (0.40), conversation-runtime (0.50), project-home (0.85) | First hour 2/6: after the wish, choose Claude, ChatGPT or Google; the message goes to that account. After PAN-8326. |
-| 148 | PAN-8317 | L | high | ok |  | PAN-8316 | conversation-runtime (0.30), setup-onboarding (0.80) | First hour 3/6: signing in happens in the browser, without a terminal window. After PAN-8316. |
-| 149 | PAN-8318 | M | high | ok |  | PAN-8317 | conversation-runtime (0.70), project-home (0.30) | First hour 4/6: each thing a person makes gets its own folder, not the whole home folder. After PAN-8317. |
-| 150 | PAN-8319 | L | high | ok |  | PAN-8318 | browser-host (0.50), composer-chat (0.50), conversation-runtime (0.60) | First hour 5/6: one line while it works, then the result beside the conversation. After PAN-8318. |
-| 151 | PAN-8320 | M | medium | ok |  | PAN-8319 | project-home (0.90) | First hour 6/6: the next day shows what was made, with the same box. Last step, after PAN-8319. |
-| 152 | PAN-8322 | M | medium | ok |  | PAN-8321 | ci-workflows (0.30), setup-onboarding (0.90) | First hour: one button brings Codex on Windows. First check whether OpenAI has a Windows program. After PAN-8321. |
-| 153 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
-| 154 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
-| 155 | PAN-3532 | S | medium | ok |  |  | ci-workflows (0.50) | Cleanup after PAN-7175: repair the 8 excluded frontend test files and delete the old subset list. PAN-7175 is on main: unblocked. |
-| 156 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
-| 157 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
-| 158 | PAN-7118 | L | medium | needs-refinement |  |  | spanning-members (0.90), ticket-workspace-page (0.70) | A ticket holds one PR per project, so a second PR in a repo is left out of its merge count and close. PAN-6979 has merged: unblocked. |
-| 159 | PAN-7111 | M | medium | ok |  |  | resources-page (0.90) | Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. PAN-7060's sweep helper is on main. |
-| 160 | PAN-4552 | M | high | ok |  |  | setup-onboarding (0.50) | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
-| 161 | PAN-8022 | S | medium | ok |  |  | needs-you (0.90) | File paths in a Needs you question are plain text; make them links with the usual right-click menu. |
-| 162 | PAN-8100 | S | medium | ok |  |  | composer-chat (0.60) | Links to sandbox:/mnt/data files in a conversation look clickable but do nothing; old messages are hit too. |
-| 163 | PAN-8181 | XS | medium | ok |  |  | conversation-runtime (0.40) | A background command ended with TaskStop stays "running" above the composer for 30 minutes. Cause and fix are named. |
-| 164 | PAN-7133 | S | medium | ok |  |  | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The PAN-7060 markup that causes it is on main. |
-| 165 | PAN-7629 | S | medium | ok |  |  | flywheel (0.80) | The Flywheel page says "1 shipped today" on a day with 53 merges. Count merges since midnight from the local state. |
-| 166 | PAN-8332 | S | medium | ok |  | PAN-8327 | top-bar (0.95) | Between 640 and 780 px the last buttons of the top bar leave the window when To approve shows. After PAN-8327. |
-| 167 | PAN-7070 | S | medium | ok |  |  | top-bar (0.80) | Top bar exception chips keep full text at 768-1279 px and squeeze the crumb to 0-11 px; make them compact. Now unblocked. |
-| 168 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
-| 169 | PAN-8112 | M | high | ok |  |  | memory (0.85) | Memory is written under folder names, but doctor, search and the dashboard read by workspace ID: all 2,780 records differ. |
-| 170 | PAN-8113 | S | high | ok |  |  | memory (0.80) | Memory drops Claude user messages stored as plain text, which is most of them (3,038 against 97). |
-| 171 | PAN-8118 | S | high | ok |  |  | codex-runtime (0.30), memory (0.80) | The Codex memory reader finds no turns in present transcripts: 0 of 974 messages in 50 files. |
-| 172 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
-| 173 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
-| 174 | PAN-3708 | M | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
-| 175 | PAN-3605 | XS | high | ok |  |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
-| 176 | PAN-5133 | M | high | ok |  |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
-| 177 | PAN-4792 | S | high | ok |  |  | terminal-delivery (0.50) | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
-| 178 | PAN-8048 | S | medium | needs-refinement |  |  | connect-integrations (0.80) | A trigger hook asks for an event again although its text may stand in the composer. The answer to the sender is undecided. |
-| 179 | PAN-3557 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
-| 180 | PAN-3543 | S | critical | ok |  |  | conversation-runtime (0.50) | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
-| 181 | PAN-5808 | M | high | ok |  |  | connect-integrations (0.50) | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
-| 182 | PAN-7885 | L | medium | ok |  |  | approval-gate (0.80) | Prompts and answers of shared-session guests and team members wait in To approve. Its gate PAN-7881 is merged. |
-| 183 | PAN-7886 | L | medium | ok |  |  | anywhere-account (0.70), approval-gate (0.80) | What machines and apps of other people send waits in To approve. The gate is merged; proof of who owns a link comes first. |
-| 184 | PAN-3314 | M | critical | ok |  |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
-| 185 | PAN-5996 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
-| 186 | PAN-5636 | S | medium | ok |  |  | composer-chat (0.50), conversation-runtime (0.50), workspace-docker (0.50) | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
-| 187 | PAN-6159 | M | medium | ok |  |  | skills (0.50) | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
-| 188 | PAN-7987 | S | medium | ok |  |  |  | The estimate before a paid search reindex hands an unresolved Promise to the page, and its errors are not caught. |
-| 189 | PAN-6213 | M | medium | ok |  |  | composer-chat (0.50), stage-dock (0.50), workspace-docker (0.50) | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
-| 190 | PAN-5997 | M | medium | ok |  |  | agent-isolation (0.50) | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
-| 191 | PAN-3234 | S | critical | needs-refinement |  |  | agent-liveness (0.50), terminal-delivery (0.50) | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
-| 192 | PAN-5642 | M | medium | ok |  |  | review-pipeline (0.50) | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
-| 193 | PAN-5998 | S | medium | needs-refinement |  |  | agent-isolation (0.50), anywhere-account (0.50) | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
-| 194 | PAN-6002 | M | medium | needs-refinement |  |  | agent-isolation (0.50) | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
-| 195 | PAN-6490 | S | medium | ok |  |  | agent-isolation (0.50) | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
-| 196 | PAN-6004 | XL | high | ok | ✓ |  |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
-| 197 | PAN-5668 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
-| 198 | PAN-3118 | S | critical | needs-refinement |  |  | plan-usage (0.50), xbrief-planning (0.50) | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
-| 199 | PAN-3100 | S | critical | ok |  |  | review-pipeline (0.50) | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
-| 200 | PAN-4213 | M | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
-| 201 | PAN-5909 | XS | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), spanning-members (0.50) | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
-| 202 | PAN-6102 | S | high | ok |  |  | plan-usage (0.50) | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
-| 203 | PAN-3043 | S | critical | needs-refinement |  |  | acp-harness (0.50), plan-usage (0.50) | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
-| 204 | PAN-1824 | S | high | ok |  |  | ci-workflows (0.50) | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
-| 205 | PAN-2932 | S | high | ok |  | PAN-2337 | agent-liveness (0.50), reload-deploy (0.50) | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
-| 206 | PAN-6572 | S | high | ok |  |  | pipeline-state (0.50) | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
-| 207 | PAN-5810 | M | high | needs-refinement |  |  | workspace-docker (0.50) | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
-| 208 | PAN-2337 | XS | critical | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
-| 209 | PAN-6026 | S | medium | ok |  |  | conversation-runtime (0.50) | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
-| 210 | PAN-6293 | XS | medium | ok |  |  | mcp-surface (0.50) | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
-| 211 | PAN-7221 | S | medium | needs-refinement |  |  | xbrief-planning (0.50), xbrief-viewer (0.80) | The plan viewer's inspection policy does nothing, and changing it edits the finalized spec. Decide: remove it, or make it work. |
-| 212 | PAN-6384 | XS | medium | ok |  |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
-| 213 | PAN-2957 | XS | high | ok |  | PAN-2337 | reload-deploy (0.50) | npm run build intermittently produces stale frontend bundles |
-| 214 | PAN-2758 | S | critical | needs-refinement |  |  | agent-liveness (0.50) | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
-| 215 | PAN-2817 | M | high | needs-refinement |  |  | composer-chat (0.50), review-pipeline (0.50), workspace-docker (0.50) | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
-| 216 | PAN-5943 | S | high | ok |  |  | remote-fly (0.50) | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
-| 217 | PAN-6103 | S | high | ok |  |  | costs (0.50) | deduplicateEvents can drop cost lines (malformed/partial, no fsync, rename-window appends); simplest fix deletes the unused route. |
-| 218 | PAN-5936 | S | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
-| 219 | PAN-4269 | M | high | ok |  |  | conversation-runtime (0.50), desktop-app (0.50), memory (0.50) | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
-| 220 | PAN-3811 | M | high | ok |  |  | swarm-strike (0.50) | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
-| 221 | PAN-2179 | S | high | needs-refinement |  |  | agent-liveness (0.50) | relaunch can leave a zombie agent |
-| 222 | PAN-2169 | S | high | needs-refinement |  |  | acp-harness (0.50), agent-liveness (0.50) | kimi agent silently frozen at 100% ctx (no thrown overflow error) not caught by CONTEXT_OVERFLOW_PATTERNS |
-| 223 | PAN-3697 | XS | high | ok |  |  | reload-deploy (0.50) | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
-| 224 | PAN-3633 | S | high | ok |  |  | swarm-strike (0.50) | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
-| 225 | PAN-4420 | S | high | ok |  |  | desktop-app (0.50), setup-onboarding (0.50) | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
-| 226 | PAN-8227 | M | medium | ok |  |  | ci-workflows (0.30), desktop-app (0.80) | Windows: the installer takes 4 to 9 minutes and writes 21,000 files twice. An update probably takes as long. |
-| 227 | PAN-7924 | L | medium | ok |  |  |  | Find code comments that act as rules, check where they came from, and let the operator strike them out on a page. |
-| 228 | PAN-1618 | S | high | ok |  |  | workspace-docker (0.50) | Substrate: work-spawn docker-health gate has no autonomous recovery |
-| 229 | PAN-3916 | M | high | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Session pointers go stale after rollover + crash recovery; issue view and pan tell confirmation track a dead transcript |
-| 230 | PAN-3900 | S | high | ok |  |  | workspace-docker (0.50) | Docker bridge pool exhausted by orphaned workspace networks. PAN-8174 is merged: check what is left, then plan. |
-| 231 | PAN-3793 | S | high | ok |  |  | post-merge-closeout (0.50) | resolveIssuePullRequestRef probes only feature/ and strike/ names, so close-out cannot find a merged PR on a descriptive branch |
-| 232 | PAN-2333 | M | high | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), plan-usage (0.50) | feat: handle codex weekly-quota exhaustion gracefully |
-| 233 | PAN-5705 | S | high | ok |  |  | review-pipeline (0.50) | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
-| 234 | PAN-4184 | S | high | needs-refinement |  |  | agent-liveness (0.50), reload-deploy (0.50) | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
-| 235 | PAN-2763 | S | high | ok |  |  | workspace-docker (0.50) | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
-| 236 | PAN-3579 | M | high | ok |  |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
-| 237 | PAN-4453 | XS | high | ok |  |  | codex-runtime (0.50) | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
-| 238 | PAN-2106 | S | high | ok |  |  | swarm-strike (0.50) | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
-| 239 | PAN-2680 | M | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
-| 240 | PAN-4419 | S | high | needs-refinement |  |  | desktop-app (0.50), session-vault (0.50) | vault resume could not start claude on native Windows. Merged PAN-8132 finds the real claude.exe: check, then close. |
-| 241 | PAN-8133 | XL | medium | needs-refinement |  |  | agent-liveness (0.40), verification-gates (0.40) | Windows: a .NET and an npm project go from plan to merge. The body says to split it again. PAN-8132 is merged. |
-| 242 | PAN-8134 | L | medium | ok |  | PAN-4420 | anywhere-account (0.70), reload-deploy (0.40) | Windows: a linked machine that is up after a restart without a sign-in to the desktop. After PAN-4420. |
-| 243 | PAN-8135 | L | medium | ok |  | PAN-8335 | host-memory (0.80), resources-page (0.40) | Windows: agents leave room for a program that must never stutter. Builds on the memory reader of PAN-8335. |
-| 244 | PAN-8092 | S | medium | ok |  |  | issue-view (0.90) | Start work can change into Recover agent under the pointer when the sessions arrive late. PAN-8089 is merged: can start. |
+| 99 | PAN-8367 | M | medium | ok |  |  | acp-harness (0.90), needs-you (0.40) | OpenCode: its question tool always fails in Overdeck, so the operator never sees the question. |
+| 100 | PAN-8368 | M | medium | ok |  |  | acp-harness (0.90), needs-you (0.40) | Antigravity: a question arrives as plain chat text, so Needs you and the phone show nothing. |
+| 101 | PAN-8329 | L | medium | ok |  |  | approval-gate (0.50), connect-integrations (0.95) | Google Chat refuses file uploads from our app. Choose the operator's own sign-in or a download link, then build it. |
+| 102 | PAN-8344 | M | medium | ok |  | PAN-8345 | conversation-runtime (0.80), mcp-surface (0.40), terminal-delivery (0.60) | Stop only the running turn of a Claude Code or Codex conversation, as with Pi. After PAN-8345. |
+| 103 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 104 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
+| 105 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
+| 106 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
+| 107 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 108 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
+| 109 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
+| 110 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 111 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
+| 112 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
+| 113 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 114 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
+| 115 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
+| 116 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
+| 117 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
+| 118 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
+| 119 | PAN-8106 | XS | medium | ok |  |  | backlog-sequencer (0.90) | Decided by the owner: one automatic sequencer pass a day instead of every 4 hours; saves about 7 dollars a day. |
+| 120 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
+| 121 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
+| 122 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | A turn's last message is recorded late or never: the Stop hook records no cost. The time stamp part is fixed on main. |
+| 123 | PAN-8115 | S | high | ok |  |  | memory (0.80) | The daily cost cap for memory extraction is not read on normal calls; a fixed 5 dollars counts instead. |
+| 124 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
+| 125 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
+| 126 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
+| 127 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
+| 128 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
+| 129 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
+| 130 | PAN-7360 | M | medium | needs-refinement |  |  | ci-workflows (0.90) | Skip 3 frontend shards when nothing they import changed. First measure PAN-7336 over 2 working days and 40 CI runs, then decide. |
+| 131 | PAN-7650 | S | medium | ok |  |  | ci-workflows (0.50) | CI: one outage of api.nuget.org turned main red. Pause between tries, name the network, check if the package is needed. |
+| 132 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
+| 133 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
+| 134 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
+| 135 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
+| 136 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
+| 137 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
+| 138 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
+| 139 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
+| 140 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
+| 141 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
+| 142 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 143 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
+| 144 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
+| 145 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
+| 146 | PAN-5661 | S | high | ok |  |  | flywheel (0.50), needs-you (0.60) | Issue panel now says when a question is waiting (PAN-7201, #7224). Verify, then fix 'Planning what to build' on idle unplanned issues. |
+| 147 | PAN-8158 | XL | high | ok | ✓ |  |  | Epic: the first hour. Install, sign in to one AI account, create something, without a terminal, on every system. |
+| 148 | PAN-8326 | L | high | ok |  | PAN-8315 | project-home (0.85), setup-onboarding (0.70) | First hour: a way back to the simple view, a trial of the first day, an offer after 60 days away. After PAN-8315. |
+| 149 | PAN-8316 | L | high | ok |  | PAN-8315, PAN-8326 | composer-chat (0.40), conversation-runtime (0.50), project-home (0.85) | First hour 2/6: after the wish, choose Claude, ChatGPT or Google; the message goes to that account. After PAN-8326. |
+| 150 | PAN-8317 | L | high | ok |  | PAN-8316 | conversation-runtime (0.30), setup-onboarding (0.80) | First hour 3/6: signing in happens in the browser, without a terminal window. After PAN-8316. |
+| 151 | PAN-8318 | M | high | ok |  | PAN-8317 | conversation-runtime (0.70), project-home (0.30) | First hour 4/6: each thing a person makes gets its own folder, not the whole home folder. After PAN-8317. |
+| 152 | PAN-8319 | L | high | ok |  | PAN-8318 | browser-host (0.50), composer-chat (0.50), conversation-runtime (0.60) | First hour 5/6: one line while it works, then the result beside the conversation. After PAN-8318. |
+| 153 | PAN-8320 | M | medium | ok |  | PAN-8319 | project-home (0.90) | First hour 6/6: the next day shows what was made, with the same box. Last step, after PAN-8319. |
+| 154 | PAN-8322 | M | medium | ok |  | PAN-8321 | ci-workflows (0.30), setup-onboarding (0.90) | First hour: one button brings Codex on Windows. First check whether OpenAI has a Windows program. After PAN-8321. |
+| 155 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
+| 156 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
+| 157 | PAN-3532 | S | medium | ok |  |  | ci-workflows (0.50) | Cleanup after PAN-7175: repair the 8 excluded frontend test files and delete the old subset list. PAN-7175 is on main: unblocked. |
+| 158 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
+| 159 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
+| 160 | PAN-7118 | L | medium | needs-refinement |  |  | spanning-members (0.90), ticket-workspace-page (0.70) | A ticket holds one PR per project, so a second PR in a repo is left out of its merge count and close. PAN-6979 has merged: unblocked. |
+| 161 | PAN-7111 | M | medium | ok |  |  | resources-page (0.90) | Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. PAN-7060's sweep helper is on main. |
+| 162 | PAN-4552 | M | high | ok |  |  | setup-onboarding (0.50) | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
+| 163 | PAN-8022 | S | medium | ok |  |  | needs-you (0.90) | File paths in a Needs you question are plain text; make them links with the usual right-click menu. |
+| 164 | PAN-8100 | S | medium | ok |  |  | composer-chat (0.60) | Links to sandbox:/mnt/data files in a conversation look clickable but do nothing; old messages are hit too. |
+| 165 | PAN-8181 | XS | medium | ok |  |  | conversation-runtime (0.40) | A background command ended with TaskStop stays "running" above the composer for 30 minutes. Cause and fix are named. |
+| 166 | PAN-7133 | S | medium | ok |  |  | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The PAN-7060 markup that causes it is on main. |
+| 167 | PAN-8332 | S | medium | ok |  |  | top-bar (0.95) | Between 640 and 780 px the last buttons of the top bar leave the window when To approve shows. After PAN-8327. |
+| 168 | PAN-7070 | S | medium | ok |  |  | top-bar (0.80) | Top bar exception chips keep full text at 768-1279 px and squeeze the crumb to 0-11 px; make them compact. Now unblocked. |
+| 169 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
+| 170 | PAN-8112 | M | high | ok |  |  | memory (0.85) | Memory is written under folder names, but doctor, search and the dashboard read by workspace ID: all 2,780 records differ. |
+| 171 | PAN-8113 | S | high | ok |  |  | memory (0.80) | Memory drops Claude user messages stored as plain text, which is most of them (3,038 against 97). |
+| 172 | PAN-8118 | S | high | ok |  |  | codex-runtime (0.30), memory (0.80) | The Codex memory reader finds no turns in present transcripts: 0 of 974 messages in 50 files. |
+| 173 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
+| 174 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
+| 175 | PAN-3708 | M | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
+| 176 | PAN-3605 | XS | high | ok |  |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
+| 177 | PAN-5133 | M | high | ok |  |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
+| 178 | PAN-4792 | S | high | ok |  |  | terminal-delivery (0.50) | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
+| 179 | PAN-8048 | S | medium | needs-refinement |  |  | connect-integrations (0.80) | A trigger hook asks for an event again although its text may stand in the composer. The answer to the sender is undecided. |
+| 180 | PAN-3557 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
+| 181 | PAN-3543 | S | critical | ok |  |  | conversation-runtime (0.50) | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
+| 182 | PAN-5808 | M | high | ok |  |  | connect-integrations (0.50) | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
+| 183 | PAN-7885 | L | medium | ok |  |  | approval-gate (0.80) | Prompts and answers of shared-session guests and team members wait in To approve. Its gate PAN-7881 is merged. |
+| 184 | PAN-7886 | L | medium | ok |  |  | anywhere-account (0.70), approval-gate (0.80) | What machines and apps of other people send waits in To approve. The gate is merged; proof of who owns a link comes first. |
+| 185 | PAN-3314 | M | critical | ok |  |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
+| 186 | PAN-5996 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
+| 187 | PAN-5636 | S | medium | ok |  |  | composer-chat (0.50), conversation-runtime (0.50), workspace-docker (0.50) | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
+| 188 | PAN-6159 | M | medium | ok |  |  | skills (0.50) | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
+| 189 | PAN-7987 | S | medium | ok |  |  |  | The estimate before a paid search reindex hands an unresolved Promise to the page, and its errors are not caught. |
+| 190 | PAN-6213 | M | medium | ok |  |  | composer-chat (0.50), stage-dock (0.50), workspace-docker (0.50) | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
+| 191 | PAN-5997 | M | medium | ok |  |  | agent-isolation (0.50) | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
+| 192 | PAN-3234 | S | critical | needs-refinement |  |  | agent-liveness (0.50), terminal-delivery (0.50) | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
+| 193 | PAN-5642 | M | medium | ok |  |  | review-pipeline (0.50) | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
+| 194 | PAN-5998 | S | medium | needs-refinement |  |  | agent-isolation (0.50), anywhere-account (0.50) | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
+| 195 | PAN-6002 | M | medium | needs-refinement |  |  | agent-isolation (0.50) | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
+| 196 | PAN-6490 | S | medium | ok |  |  | agent-isolation (0.50) | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
+| 197 | PAN-6004 | XL | high | ok | ✓ |  |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
+| 198 | PAN-5668 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
+| 199 | PAN-3118 | S | critical | needs-refinement |  |  | plan-usage (0.50), xbrief-planning (0.50) | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
+| 200 | PAN-3100 | S | critical | ok |  |  | review-pipeline (0.50) | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
+| 201 | PAN-4213 | M | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
+| 202 | PAN-5909 | XS | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), spanning-members (0.50) | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
+| 203 | PAN-6102 | S | high | ok |  |  | plan-usage (0.50) | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
+| 204 | PAN-3043 | S | critical | needs-refinement |  |  | acp-harness (0.50), plan-usage (0.50) | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
+| 205 | PAN-1824 | S | high | ok |  |  | ci-workflows (0.50) | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
+| 206 | PAN-2932 | S | high | ok |  | PAN-2337 | agent-liveness (0.50), reload-deploy (0.50) | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
+| 207 | PAN-6572 | S | high | ok |  |  | pipeline-state (0.50) | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
+| 208 | PAN-5810 | M | high | needs-refinement |  |  | workspace-docker (0.50) | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
+| 209 | PAN-2337 | XS | critical | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
+| 210 | PAN-6026 | S | medium | ok |  |  | conversation-runtime (0.50) | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
+| 211 | PAN-6293 | XS | medium | ok |  |  | mcp-surface (0.50) | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
+| 212 | PAN-7221 | S | medium | needs-refinement |  |  | xbrief-planning (0.50), xbrief-viewer (0.80) | The plan viewer's inspection policy does nothing, and changing it edits the finalized spec. Decide: remove it, or make it work. |
+| 213 | PAN-6384 | XS | medium | ok |  |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
+| 214 | PAN-2957 | XS | high | ok |  | PAN-2337 | reload-deploy (0.50) | npm run build intermittently produces stale frontend bundles |
+| 215 | PAN-2758 | S | critical | needs-refinement |  |  | agent-liveness (0.50) | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
+| 216 | PAN-2817 | M | high | needs-refinement |  |  | composer-chat (0.50), review-pipeline (0.50), workspace-docker (0.50) | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
+| 217 | PAN-5943 | S | high | ok |  |  | remote-fly (0.50) | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
+| 218 | PAN-6103 | S | high | ok |  |  | costs (0.50) | deduplicateEvents can drop cost lines (malformed/partial, no fsync, rename-window appends); simplest fix deletes the unused route. |
+| 219 | PAN-5936 | S | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
+| 220 | PAN-4269 | M | high | ok |  |  | conversation-runtime (0.50), desktop-app (0.50), memory (0.50) | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
+| 221 | PAN-3811 | M | high | ok |  |  | swarm-strike (0.50) | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
+| 222 | PAN-2179 | S | high | needs-refinement |  |  | agent-liveness (0.50) | relaunch can leave a zombie agent |
+| 223 | PAN-2169 | S | high | needs-refinement |  |  | acp-harness (0.50), agent-liveness (0.50) | kimi agent silently frozen at 100% ctx (no thrown overflow error) not caught by CONTEXT_OVERFLOW_PATTERNS |
+| 224 | PAN-3697 | XS | high | ok |  |  | reload-deploy (0.50) | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
+| 225 | PAN-3633 | S | high | ok |  |  | swarm-strike (0.50) | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
+| 226 | PAN-4420 | S | high | ok |  |  | desktop-app (0.50), setup-onboarding (0.50) | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
+| 227 | PAN-8227 | M | medium | ok |  |  | ci-workflows (0.30), desktop-app (0.80) | Windows: the installer takes 4 to 9 minutes and writes 21,000 files twice. An update probably takes as long. |
+| 228 | PAN-7924 | L | medium | ok |  |  |  | Find code comments that act as rules, check where they came from, and let the operator strike them out on a page. |
+| 229 | PAN-1618 | S | high | ok |  |  | workspace-docker (0.50) | Substrate: work-spawn docker-health gate has no autonomous recovery |
+| 230 | PAN-3916 | M | high | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Session pointers go stale after rollover + crash recovery; issue view and pan tell confirmation track a dead transcript |
+| 231 | PAN-3900 | S | high | ok |  |  | workspace-docker (0.50) | Docker bridge pool exhausted by orphaned workspace networks. PAN-8174 is merged: check what is left, then plan. |
+| 232 | PAN-3793 | S | high | ok |  |  | post-merge-closeout (0.50) | resolveIssuePullRequestRef probes only feature/ and strike/ names, so close-out cannot find a merged PR on a descriptive branch |
+| 233 | PAN-2333 | M | high | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), plan-usage (0.50) | feat: handle codex weekly-quota exhaustion gracefully |
+| 234 | PAN-5705 | S | high | ok |  |  | review-pipeline (0.50) | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
+| 235 | PAN-4184 | S | high | needs-refinement |  |  | agent-liveness (0.50), reload-deploy (0.50) | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
+| 236 | PAN-2763 | S | high | ok |  |  | workspace-docker (0.50) | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
+| 237 | PAN-3579 | M | high | ok |  |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
+| 238 | PAN-4453 | XS | high | ok |  |  | codex-runtime (0.50) | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
+| 239 | PAN-2106 | S | high | ok |  |  | swarm-strike (0.50) | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
+| 240 | PAN-2680 | M | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
+| 241 | PAN-4419 | S | high | needs-refinement |  |  | desktop-app (0.50), session-vault (0.50) | vault resume could not start claude on native Windows. Merged PAN-8132 finds the real claude.exe: check, then close. |
+| 242 | PAN-8133 | XL | medium | needs-refinement |  |  | agent-liveness (0.40), verification-gates (0.40) | Windows: a .NET and an npm project go from plan to merge. The body says to split it again. PAN-8132 is merged. |
+| 243 | PAN-8134 | L | medium | ok |  | PAN-4420 | anywhere-account (0.70), reload-deploy (0.40) | Windows: a linked machine that is up after a restart without a sign-in to the desktop. After PAN-4420. |
+| 244 | PAN-8135 | L | medium | ok |  |  | host-memory (0.80), resources-page (0.40) | Windows: agents leave room for a program that must never stutter. The memory reader of PAN-8335 is done: can start. |
 | 245 | PAN-3734 | S | high | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
 | 246 | PAN-7109 | M | medium | ok | ✓ |  |  | Write-up and clickable mockup for one effort across several tickets, repos and PRs; no product code until the operator picks. |
 | 247 | PAN-3621 | M | high | ok |  |  | reload-deploy (0.50) | pan start intermittently dies resolving a chunk graph spliced across two builds — importer from primary dist, path in the live generation. |
@@ -364,869 +364,870 @@ _Last sequenced: 2026-12-31T16:59:12.000Z · model: claude-opus-5-6 · open: 900
 | 357 | PAN-8298 | M | medium | ok |  |  | agent-isolation (0.50), bots (0.70) | Managed bots answer in a chat only with Claude Code. Prove the limits for Codex and pi; first say so in the bot form. |
 | 358 | PAN-3508 | S | high | ok |  |  | reload-deploy (0.50) | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
 | 359 | PAN-3303 | S | high | ok |  |  | project-home (0.50) | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
-| 360 | PAN-8266 | XS | medium | ok |  |  | ci-workflows (0.60) | CI job bare-host-macos failed once on main and passed on a second run. Count: 1. |
-| 361 | PAN-4364 | S | medium | ok |  |  | model-catalog (0.50) | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
-| 362 | PAN-3196 | S | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
-| 363 | PAN-3186 | XS | high | ok |  |  | pipeline-state (0.50) | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
-| 364 | PAN-6377 | S | medium | ok |  |  | bots (0.50) | Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) on the operator's screen; PAN-6366 merged. |
-| 365 | PAN-5517 | M | medium | ok |  |  | terminal-delivery (0.50) | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
-| 366 | PAN-3179 | M | high | ok |  |  | merge-door (0.50) | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
-| 367 | PAN-3130 | S | high | ok |  |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
-| 368 | PAN-3047 | XS | high | ok |  |  | post-merge-closeout (0.50), swarm-strike (0.50) | Strike-branch teardown uses --is-ancestor, which cannot see a squash merge, so all 96 strike/* branches survive as residue. |
-| 369 | PAN-3046 | XS | high | ok |  |  | conversation-runtime (0.50) | pan exits with ERR_UNHANDLED_REJECTION when the PostHog shutdown flush times out, so callers read a successful merge handoff as failure. |
-| 370 | PAN-1711 | S | high | ok |  |  |  | Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies. |
-| 371 | PAN-7097 | M | medium | ok |  |  | merge-door (0.80), post-merge-closeout (0.50) | Merge door refuses PRs reviewed from external worktrees; merge via the forge only. The branch record it needs landed in PAN-7003. |
-| 372 | PAN-3667 | M | high | ok |  |  | agent-liveness (0.50), cliproxy (0.50), model-catalog (0.50) | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
-| 373 | PAN-5435 | M | medium | ok |  |  | agent-hooks (0.50) | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
-| 374 | PAN-5532 | S | medium | ok |  |  | conversation-list (0.50) | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
-| 375 | PAN-6019 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | Sonner Toaster ignores dashboard theme and permission toasts cover the composer and fire for the on-screen conversation. |
-| 376 | PAN-5551 | S | medium | ok |  |  | agent-liveness (0.50), flywheel (0.50) | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
-| 377 | PAN-5555 | S | medium | ok |  |  | spanning-members (0.50) | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
-| 378 | PAN-4575 | S | high | ok |  |  | acp-harness (0.50) | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
-| 379 | PAN-5552 | S | medium | ok |  |  |  | pan docs disable/enable: default session scope does nothing and project scope acts global; DOCS-RAG.md names wrong keys. |
-| 380 | PAN-7859 | L | medium | ok |  |  | tts-voice (0.90) | Talk 1/4: local voice engine with check, download and removal. First step, the trial, needs an operator yes (heat, 21 GB). |
-| 381 | PAN-7860 | L | medium | ok |  | PAN-7859 | composer-chat (0.60), tts-voice (0.90) | Talk 2/4: talk with the agent in a conversation, docked above the message box. Waits for the engine PAN-7859. |
-| 382 | PAN-7861 | M | low | ok |  | PAN-7860 | anywhere-account (0.50), tts-voice (0.80) | Talk 3/4: talk from the phone or through a linked computer that can run Haru. Waits for PAN-7860. |
-| 383 | PAN-7862 | M | low | ok |  | PAN-7860 | tts-voice (0.90) | Talk 4/4: designed voices or your own clip, with a consent tick the server checks. Waits for PAN-7860. |
-| 384 | PAN-5553 | M | medium | ok |  |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
-| 385 | PAN-5116 | S | high | ok |  |  | acp-harness (0.50), reload-deploy (0.50) | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
-| 386 | PAN-5549 | XS | medium | ok |  |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
-| 387 | PAN-6021 | S | medium | ok |  |  | review-pipeline (0.50) | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
-| 388 | PAN-3510 | S | high | ok |  |  | workspace-docker (0.50) | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
-| 389 | PAN-4616 | S | medium | ok |  |  | github-api (0.50), merge-door (0.50) | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
-| 390 | PAN-4747 | S | high | ok |  |  | reload-deploy (0.50) | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
-| 391 | PAN-3355 | XS | high | ok |  |  | agent-liveness (0.50), terminal-delivery (0.50) | sessionExists collapses 'no such session' and 'could not ask' into false, so callers read not-running when liveness is unknown. |
-| 392 | PAN-4348 | S | medium | ok |  |  | xbrief-planning (0.50) | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
-| 393 | PAN-3218 | S | high | ok |  |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
-| 394 | PAN-6429 | S | high | ok |  |  | release-tooling (0.60) | release.yml publishes packages serially; npm review holds stack past the 45-min wait, so v0.96.1 needed a manual rerun. |
-| 395 | PAN-3210 | XS | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
-| 396 | PAN-5848 | XL | medium | ok | ✓ |  |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
-| 397 | PAN-3108 | XS | high | ok |  |  | costs (0.50) | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
-| 398 | PAN-3094 | XS | high | ok |  |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
-| 399 | PAN-3012 | M | high | ok |  |  | conversation-runtime (0.50) | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
-| 400 | PAN-3627 | XS | high | ok |  |  | backlog-sequencer (0.50), connect-integrations (0.50) | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
-| 401 | PAN-4346 | S | medium | ok |  |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
-| 402 | PAN-3235 | S | high | ok |  |  | terminal-delivery (0.50) | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
-| 403 | PAN-4203 | L | high | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
-| 404 | PAN-3789 | L | medium | needs-refinement |  |  | mcp-surface (0.50) | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
-| 405 | PAN-3175 | M | high | ok |  |  | merge-door (0.50) | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
-| 406 | PAN-6075 | M | medium | ok |  |  | gitlab-forge (0.50), merge-door (0.50) | Single-repo GitLab MRs auto-merge only with a server-recorded approval at the reviewed head; split from PAN-6070. |
-| 407 | PAN-3332 | S | high | ok |  |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
-| 408 | PAN-4426 | M | medium | ok |  |  | deft-sageox (0.50) | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
-| 409 | PAN-4345 | XS | medium | ok |  |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
-| 410 | PAN-3013 | XS | high | ok |  |  | agent-hooks (0.50), mcp-surface (0.50) | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
-| 411 | PAN-4530 | XS | medium | ok |  |  | flywheel (0.50), skills (0.50) | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
-| 412 | PAN-3533 | L | high | ok |  |  | agent-isolation (0.50) | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
-| 413 | PAN-3107 | S | high | ok |  |  | host-memory (0.60) | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
-| 414 | PAN-4512 | M | medium | needs-refinement |  |  | connect-integrations (0.50) | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
-| 415 | PAN-4510 | S | medium | ok |  |  | stage-dock (0.50) | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
-| 416 | PAN-2190 | L | high | ok |  |  | stage-dock (0.50), workspace-docker (0.50) | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
-| 417 | PAN-2233 | L | high | ok |  |  | merge-door (0.50), workspace-docker (0.50) | decompose merge-agent.ts (1,414 lines) into focused modules |
-| 418 | PAN-2186 | S | high | ok |  |  | flywheel (0.50), post-merge-closeout (0.50), review-pipeline (0.50) | Rescoped: after a merge the pending auto-merge row must clear and tracker labels must match the merged PR. Label-retry half is PAN-3557. |
-| 419 | PAN-4632 | S | medium | ok |  |  |  | Markdown chip 'Open in File Manager' xdg-opens the file in its MIME app and sticks as the left-click default; drop it, repair stored pref. |
-| 420 | PAN-2242 | S | high | ok |  |  | xbrief-planning (0.50) | Unidentified duplicate caller fires complete-planning in pairs every ~2 minutes (perpetual loop while session survives) |
-| 421 | PAN-4926 | XS | medium | ok |  |  | github-api (0.50) | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
-| 422 | PAN-2243 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
-| 423 | PAN-2202 | S | high | ok |  |  | xbrief-planning (0.50) | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
-| 424 | PAN-2237 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan done swallows vbrief quality lint details |
-| 425 | PAN-4811 | M | medium | ok |  |  | lanes (0.50), remote-fly (0.50) | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
-| 426 | PAN-5079 | S | high | ok |  |  | xbrief-planning (0.50) | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
-| 427 | PAN-5446 | S | medium | ok |  |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
-| 428 | PAN-6569 | M | medium | ok |  |  | connect-integrations (0.50) | Delegated Linear starts read the issue with the personal Linear key, so a second Linear workspace on one machine cannot start work. |
-| 429 | PAN-4778 | S | medium | ok |  |  | ci-workflows (0.50), remote-fly (0.50) | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
-| 430 | PAN-6570 | XS | medium | ok |  |  | connect-integrations (0.50) | Linear start-failure text says "delegate again", which opens no new session; point users at an @Overdeck mention instead. |
-| 431 | PAN-2211 | M | high | ok |  |  | swarm-strike (0.50) | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
-| 432 | PAN-570 | XS | medium | needs-refinement |  |  | costs (0.50) | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
-| 433 | PAN-2210 | M | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
-| 434 | PAN-6574 | XS | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
-| 435 | PAN-7696 | S | medium | ok |  |  | connect-integrations (0.80) | Expired install states, Slack thread keys and event ids stay on overdeck.ai until the next event. An alarm should delete them. |
-| 436 | PAN-7697 | S | medium | ok |  |  | connect-integrations (0.80) | Names of a Linear install in status reconnect stay after the app was removed in Linear. Needs a time limit, for example 30 days. |
-| 437 | PAN-2754 | S | high | ok |  |  | swarm-strike (0.50) | `always` is inert |
-| 438 | PAN-6638 | M | medium | ok |  |  | connect-integrations (0.50) | 8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state. |
-| 439 | PAN-7977 | L | medium | ok |  |  | anywhere-account (0.80), connect-integrations (0.80) | Move a Slack, Linear or Google Chat installation to another machine when the old one is removed, without a new approval. |
-| 440 | PAN-2809 | M | high | ok |  |  | terminal-delivery (0.50), workspace-docker (0.50) | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
-| 441 | PAN-6636 | M | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
-| 442 | PAN-6632 | S | medium | ok |  |  | anywhere-account (0.50), connect-integrations (0.50) | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first. |
-| 443 | PAN-7887 | M | low | ok |  |  | approval-gate (0.40) | Phone app: Approve and Open buttons on the notification of a waiting message. The gate is merged; needs an app release. |
-| 444 | PAN-7950 | M | medium | ok |  |  | mobile-app (0.70) | Phone: read long turns, step in, follow child agents. Four children build on it. Its base PAN-7945 is done. |
-| 445 | PAN-7948 | M | medium | ok |  | PAN-7947 | mobile-app (0.70) | Phone: start a task with machine, project, branch, agent and model. After PAN-7947. |
-| 446 | PAN-7949 | L | medium | ok |  | PAN-7948 | mobile-app (0.70) | Phone composer: photos, dictation, mentions, drafts, queue. After PAN-7948; Talk itself comes from PAN-7861. |
-| 447 | PAN-7958 | L | medium | ok |  | PAN-7944, PAN-7946 | mobile-app (0.60) | Phone: notifications, widgets, live activity. After PAN-7944 and PAN-7946; its approval buttons come from PAN-7887. |
-| 448 | PAN-7951 | M | medium | ok |  | PAN-7950 | mobile-app (0.60) | Phone: browse files, review changes and attach lines to a message. After PAN-7950. |
-| 449 | PAN-7953 | L | medium | ok |  | PAN-7951 | mobile-app (0.60) | Phone: read checks and submit a pull request review. After PAN-7951. |
-| 450 | PAN-7675 | M | medium | ok |  |  | connect-integrations (0.50) | Put the Slack app into the Slack Marketplace. Parked on 2026-12-29: the submission needs the operator's yes in words. |
-| 451 | PAN-7954 | M | medium | ok |  |  | mobile-app (0.60) | Phone: issues, pipeline progress and workflow runs from Projects. Its base PAN-7945 is done. |
-| 452 | PAN-7955 | M | medium | ok |  | PAN-7950 | mobile-app (0.60) | Phone: terminal of a workspace with control keys and safe paste. After PAN-7950. |
-| 453 | PAN-7952 | M | low | ok |  | PAN-7951 | mobile-app (0.60) | Phone: commit selected work and open a pull request, managed branches protected. After PAN-7951. |
-| 454 | PAN-7956 | M | low | ok |  | PAN-7950 | browser-host (0.50), mobile-app (0.60) | Phone: preview a running app and return to the same conversation. After PAN-7950. |
-| 455 | PAN-7957 | M | low | ok |  | PAN-7950 | mobile-app (0.60) | Phone: scheduled messages, guest access and sharing. After PAN-7950; guest messages come from PAN-7885. |
-| 456 | PAN-7959 | M | low | ok |  |  | mobile-app (0.60) | Phone: usage, preferences and redacted diagnostics of a slow phone. PAN-7945 and the theme picker are done. |
-| 457 | PAN-7960 | M | medium | ok |  | PAN-6335, PAN-7887, PAN-7949, PAN-7952, PAN-7953, PAN-7954, PAN-7955, PAN-7956, PAN-7957, PAN-7958, PAN-7959, PAN-7961 | mobile-app (0.50) | Check the redesigned phone flows on iOS and Android, with accessibility and reconnect. After the other children. |
-| 458 | PAN-7676 | M | low | ok |  |  | connect-integrations (0.40) | Put the Google Chat app into the Google Marketplace. Parked on 2026-12-29: the submission needs the operator's yes in words. |
-| 459 | PAN-1766 | S | high | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | work agents hang on Claude Code settings-file protection when editing .claude/** |
-| 460 | PAN-6573 | S | medium | ok |  |  | reload-deploy (0.50) | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
-| 461 | PAN-6553 | M | medium | ok |  |  | conversation-runtime (0.50) | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
-| 462 | PAN-4853 | M | low | ok |  |  | deft-sageox (0.50) | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 463 | PAN-2266 | M | high | ok |  |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 464 | PAN-1578 | M | high | ok |  |  | codex-runtime (0.50), github-api (0.50) | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
-| 465 | PAN-6576 | M | medium | ok |  |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
-| 466 | PAN-466 | M | high | ok |  |  | codex-runtime (0.50) | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
-| 467 | PAN-6138 | L | low | ok |  |  | browser-host (0.50) | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
-| 468 | PAN-1311 | M | high | needs-refinement |  |  | swarm-strike (0.50) | Swarm: fast-track tier |
-| 469 | PAN-4863 | S | medium | ok |  |  | reload-deploy (0.50), setup-onboarding (0.50) | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
-| 470 | PAN-1246 | M | high | ok |  |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
-| 471 | PAN-1253 | M | high | needs-refinement |  |  | flywheel (0.50) | Flywheel: respect issue dependencies before autopicking work |
-| 472 | PAN-1357 | M | high | ok |  |  | skills (0.50) | Template conversations: load curated skill bundles into a single conversation |
-| 473 | PAN-1915 | M | high | ok |  |  |  | enhancement(security): API key at-rest hardening |
-| 474 | PAN-3333 | M | medium | ok |  |  | model-catalog (0.50), plan-usage (0.50) | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
-| 475 | PAN-4886 | S | medium | ok |  |  | anywhere-account (0.50), remote-fly (0.50) | Parked: live relay check on Fly. Device codes expire unapproved, so an operator must be present to approve one code. |
-| 476 | PAN-1435 | XS | high | ok |  |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
-| 477 | PAN-6071 | M | medium | ok |  |  | browser-host (0.50) | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
-| 478 | PAN-8160 | L | medium | ok |  |  | session-vault (0.90) | pan vault migrate copies a whole vault to another backend. Must exist before the hosted vault opens. Can start. |
-| 479 | PAN-8161 | M | medium | ok |  |  | session-vault (0.90) | Hosted vault in Settings: set up, join, storage used, and why saving stopped. PAN-4297 is closed: can start. |
-| 480 | PAN-8162 | M | medium | ok |  | PAN-8160, PAN-8161 | anywhere-account (0.70), session-vault (0.70) | Create the hosted vault bucket and Worker, check it live, publish the texts. After PAN-8160 and PAN-8161; needs the operator. |
-| 481 | PAN-8251 | S | low | needs-refinement |  |  | session-vault (0.80) | Windows: vault resume writes LF files with CRLF under Git's default. The commit is right; leave it or not is undecided. |
-| 482 | PAN-2350 | L | high | needs-refinement | ✓ |  |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
-| 483 | PAN-1217 | XS | high | ok |  |  | review-pipeline (0.50) | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
-| 484 | PAN-2079 | M | high | needs-refinement |  |  | costs (0.50), reload-deploy (0.50) | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
-| 485 | PAN-4204 | S | medium | ok |  | PAN-4203 | xbrief-planning (0.50) | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
-| 486 | PAN-1219 | M | high | needs-refinement |  |  | review-pipeline (0.50) | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
-| 487 | PAN-1451 | M | high | needs-refinement |  |  | xbrief-planning (0.50) | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
-| 488 | PAN-1452 | M | high | ok |  |  | model-catalog (0.50), reload-deploy (0.50), review-pipeline (0.50) | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
-| 489 | PAN-1553 | M | high | ok |  |  | costs (0.50) | Investigate Claude Code Fast mode support (and fast-tier pricing) |
-| 490 | PAN-1479 | M | high | ok |  |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 491 | PAN-2720 | M | high | ok |  |  | swarm-strike (0.50) | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
-| 492 | PAN-6310 | M | medium | ok |  |  | browser-host (0.50), desktop-app (0.50) | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. P14 (PAN-6050) merged. |
-| 493 | PAN-6280 | XS | low | ok |  |  | browser-host (0.50) | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
-| 494 | PAN-2358 | M | high | ok |  |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
-| 495 | PAN-2193 | S | high | ok |  |  | conversation-runtime (0.50), project-home (0.50) | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
-| 496 | PAN-1984 | XS | high | ok |  |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 497 | PAN-1913 | XS | high | ok |  |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
-| 498 | PAN-6227 | M | medium | needs-refinement |  |  | bots (0.50) | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
-| 499 | PAN-955 | S | high | ok |  |  | workspace-docker (0.50) | Workspace devcontainer template versioning + re-render on demand |
-| 500 | PAN-807 | L | high | ok |  |  |  | Epic C: Workspace state sanity on spawn |
-| 501 | PAN-471 | M | high | ok |  |  | connect-integrations (0.50), costs (0.50) | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 502 | PAN-2717 | S | medium | ok |  |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
-| 503 | PAN-3701 | L | high | ok |  |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
-| 504 | PAN-2563 | S | medium | ok |  |  | desktop-app (0.50), setup-onboarding (0.50), workspace-docker (0.50) | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
-| 505 | PAN-7141 | M | medium | ok |  |  | desktop-app (0.90) | Desktop app started by npx or npm -g runs from files a later install replaces, so lazy imports fail; PAN-7119's copy is the pattern. |
-| 506 | PAN-6597 | S | medium | ok |  |  | okf-knowledge (0.50), skills (0.50) | Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it. |
-| 507 | PAN-5867 | S | medium | ok |  |  | conversation-list (0.50) | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
-| 508 | PAN-5866 | M | medium | ok |  |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
-| 509 | PAN-4303 | S | medium | needs-refinement |  |  | codex-runtime (0.50) | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
-| 510 | PAN-2501 | S | medium | ok |  |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
-| 511 | PAN-2492 | S | medium | needs-refinement |  |  | github-api (0.50) | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
-| 512 | PAN-6030 | S | medium | ok |  |  | costs (0.50) | Costs page shows a 'null' issue row with $14,821; fold string-null cost rows into unattributed and fix the writer. Clear ACs. |
-| 513 | PAN-5865 | M | medium | ok |  |  | ci-workflows (0.50), costs (0.50) | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
-| 514 | PAN-2454 | S | medium | ok |  |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
-| 515 | PAN-2428 | XS | medium | ok |  |  | workspace-docker (0.50) | MYN workspace Traefik routing broken post-rebrand |
-| 516 | PAN-4250 | XS | medium | ok |  |  | model-catalog (0.50) | Stale dated CONVERSATION_TITLE_MODEL literal throws UnknownModelError when titleModel config is unset; one-line fix plus audit |
-| 517 | PAN-2287 | S | medium | ok |  |  | terminal-delivery (0.50) | every supervisor.log line written twice |
-| 518 | PAN-5372 | XS | medium | ok |  |  | stage-dock (0.50) | First split in a Stage deck remounts the open pane, silently dropping an unsaved editor draft; fix with a stable key per paneId. |
-| 519 | PAN-3661 | XS | medium | ok |  |  | composer-chat (0.50), review-pipeline (0.50) | Secure review-mode dispatch dropped the HTTP-200 semantic-rejection surface; two frontend tests fail locally while CI stays green. |
-| 520 | PAN-3288 | XS | medium | ok |  |  | workspace-docker (0.50) | Dev-checkout preflight: after a git pull that adds a dep, the CLI dies with ERR_MODULE_NOT_FOUND instead of saying 'run bun install'. |
-| 521 | PAN-3164 | XS | medium | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | probeUatStack reports readiness from container count, so the UI offers 'Open UAT frontend' while the API is still resolving Maven deps. |
-| 522 | PAN-5436 | L | medium | ok |  |  | composer-chat (0.50) | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
-| 523 | PAN-5438 | L | medium | ok |  |  | left-column (0.50), project-home (0.50), stage-dock (0.50) | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
-| 524 | PAN-5366 | M | medium | ok |  |  | composer-chat (0.50), memory (0.50) | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
-| 525 | PAN-5792 | XS | high | ok |  |  | gitlab-forge (0.50) | Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL. |
-| 526 | PAN-3829 | L | medium | ok |  |  | agent-hooks (0.50) | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
-| 527 | PAN-2280 | M | medium | ok |  |  | agent-liveness (0.50), conversation-runtime (0.50) | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
-| 528 | PAN-2197 | S | medium | ok |  |  | agent-isolation (0.50), codex-runtime (0.50), github-api (0.50) | work agents skip `pan done` (manual push instead) |
-| 529 | PAN-2069 | XS | medium | ok |  |  | agent-hooks (0.50), review-pipeline (0.50) | caveman: follow-up gaps |
-| 530 | PAN-5921 | M | medium | ok |  |  | resources-page (0.50) | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
-| 531 | PAN-4208 | M | medium | ok |  |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
-| 532 | PAN-1846 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | unbounded log growth |
-| 533 | PAN-1830 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.50) | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
-| 534 | PAN-1816 | S | medium | ok |  |  | review-pipeline (0.50) | Scratch/UAT-lifecycle issues (PAN-18031) enter the real pipeline: kanban, review convoys, agent registry |
-| 535 | PAN-1795 | S | medium | ok |  |  | reload-deploy (0.50), xbrief-planning (0.50) | Codebase map bootstrapped in planning worktree is never promoted to main |
-| 536 | PAN-1755 | S | medium | ok |  |  | reload-deploy (0.50) | uat stuck-assembly cap (30m) kills slow-but-alive assemblies and leaves orphaned conflict agents racing the next generation |
-| 537 | PAN-3516 | XS | medium | ok |  |  | conversation-runtime (0.50), flywheel (0.50), skills (0.50) | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
-| 538 | PAN-3016 | M | medium | ok |  |  | anywhere-account (0.50) | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
-| 539 | PAN-5919 | XS | medium | ok |  |  | backlog-sequencer (0.50), order-books (0.50) | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
-| 540 | PAN-5862 | M | medium | ok |  |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
-| 541 | PAN-3890 | S | medium | ok |  |  | acp-harness (0.50), github-api (0.50) | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
-| 542 | PAN-1673 | S | medium | ok |  |  | codex-runtime (0.50) | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
-| 543 | PAN-5227 | S | medium | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
-| 544 | PAN-5439 | L | medium | ok |  |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
-| 545 | PAN-1669 | S | medium | ok |  |  | reload-deploy (0.50) | restart-with-model doesn't emit a live event |
-| 546 | PAN-1627 | M | medium | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
-| 547 | PAN-1624 | S | medium | ok |  |  | conversation-runtime (0.50) | pan handoff --author external: authored doc is socket_write-ten but never submitted |
-| 548 | PAN-3901 | S | medium | ok |  |  | verification-gates (0.50) | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
-| 549 | PAN-5437 | M | medium | ok |  |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
-| 550 | PAN-3862 | L | medium | needs-refinement |  |  | terminal-delivery (0.50) | /agents-v2 machine session explorer over Herdr + all tmux servers; local first, remote via the PAN-3762 environment model |
-| 551 | PAN-1572 | M | medium | needs-refinement |  |  |  | Settings permission-mode can desync from the resolved mode; body cites the removed DSP flag and a renamed symbol — rewrite first |
-| 552 | PAN-4627 | S | medium | ok |  |  |  | Homebrew Claude Code installs get a copy-only upgrade banner; make the brew plan runnable and auto-upgrade outdated runnable installs. |
-| 553 | PAN-1571 | S | medium | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Large multi-line pastes (handoff docs) land unsubmitted |
-| 554 | PAN-1565 | S | medium | ok |  |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
-| 555 | PAN-5312 | S | medium | ok |  |  | verification-gates (0.50) | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
-| 556 | PAN-5982 | S | medium | ok |  |  | remote-fly (0.50) | Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log. |
-| 557 | PAN-5241 | L | medium | ok |  |  | remote-fly (0.50) | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
-| 558 | PAN-1449 | S | medium | ok |  |  | memory (0.50) | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
-| 559 | PAN-5562 | M | medium | ok |  |  | costs (0.50) | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
-| 560 | PAN-5576 | S | medium | ok |  |  | tts-voice (0.50) | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
-| 561 | PAN-5264 | M | medium | ok |  |  | github-api (0.50) | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
-| 562 | PAN-5440 | L | medium | ok |  |  | xbrief-viewer (0.40) | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
-| 563 | PAN-3616 | S | medium | ok |  |  | reload-deploy (0.50), top-bar (0.50) | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
-| 564 | PAN-5556 | M | medium | ok |  |  | desktop-app (0.50) | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
-| 565 | PAN-5322 | S | medium | ok |  |  | project-home (0.50) | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
-| 566 | PAN-7874 | S | low | ok |  |  | tts-voice (0.70) | 4 CodeRabbit findings on the voice trial scripts (PR #7870); 3 Major, one a run that may not stop at its deadline. |
-| 567 | PAN-5317 | S | medium | ok |  |  | codex-runtime (0.50) | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
-| 568 | PAN-5988 | XS | medium | ok |  |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
-| 569 | PAN-6166 | XS | medium | ok |  |  | pipeline-state (0.50) | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
-| 570 | PAN-6216 | XS | medium | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
-| 571 | PAN-7098 | XS | medium | ok |  |  | ci-workflows (0.60) | 2 Minor CodeRabbit findings on merged PAN-7089 PR #7095: mixed stdout/stderr in retry classification, guard misses bun options. |
-| 572 | PAN-7126 | XS | medium | ok |  |  |  | 3 Minor CodeRabbit findings on merged PAN-7061 PR #7120: Enter key on the board column button, drag wording in docs, a scroll test. |
-| 573 | PAN-7260 | S | medium | ok |  |  | backlog-sequencer (0.80), project-home (0.50) | 6 Minor CodeRabbit findings on merged PAN-7251: planning rows can drop off Home, and the Backlog page can hide a failed scan. |
-| 574 | PAN-7725 | S | medium | ok |  |  | browser-host (0.80) | 6 Minor CodeRabbit findings on merged PAN-7711 PR #7722: a tab can be closed without a fresh look at whether it is in use. |
-| 575 | PAN-8079 | S | medium | ok |  |  | issue-view (0.50), ticket-workspace-page (0.50) | 6 Minor CodeRabbit findings on merged PAN-8030 PR #8077: message box missing when Folder has no terminal, Git fetch gaps. |
-| 576 | PAN-8275 | XS | medium | ok |  |  | issue-view (0.90) | 3 Minor CodeRabbit findings on merged PAN-8265 PR #8271: focus lost on the close button, layout flips at 360 px, clipped text. |
-| 577 | PAN-8267 | S | medium | ok |  |  | delegation (0.30), model-catalog (0.70) | 6 Minor CodeRabbit findings on merged PAN-8204 PR #8240: a gateway save can close another open form, model lists wait. |
-| 578 | PAN-7741 | S | medium | ok |  |  | github-api (0.70), project-home (0.60) | 6 Minor CodeRabbit findings on merged PAN-7686 PR #7731: repository stars can be lost or listed under an old owner; two doc fixes. |
-| 579 | PAN-8146 | XS | medium | ok |  |  | issue-view (0.40) | 2 Minor CodeRabbit findings on merged PAN-8088 PR #8094: issue IDs compared with case, and one doc line. |
-| 580 | PAN-8295 | XS | medium | ok |  |  | issue-view (0.60) | 1 Minor CodeRabbit finding on merged PAN-8036 PR #8289: the merge rule disappears after a write without a pull request. |
+| 360 | PAN-4364 | S | medium | ok |  |  | model-catalog (0.50) | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
+| 361 | PAN-3196 | S | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
+| 362 | PAN-3186 | XS | high | ok |  |  | pipeline-state (0.50) | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
+| 363 | PAN-6377 | S | medium | ok |  |  | bots (0.50) | Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) on the operator's screen; PAN-6366 merged. |
+| 364 | PAN-5517 | M | medium | ok |  |  | terminal-delivery (0.50) | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
+| 365 | PAN-3179 | M | high | ok |  |  | merge-door (0.50) | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
+| 366 | PAN-3130 | S | high | ok |  |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
+| 367 | PAN-3047 | XS | high | ok |  |  | post-merge-closeout (0.50), swarm-strike (0.50) | Strike-branch teardown uses --is-ancestor, which cannot see a squash merge, so all 96 strike/* branches survive as residue. |
+| 368 | PAN-3046 | XS | high | ok |  |  | conversation-runtime (0.50) | pan exits with ERR_UNHANDLED_REJECTION when the PostHog shutdown flush times out, so callers read a successful merge handoff as failure. |
+| 369 | PAN-1711 | S | high | ok |  |  |  | Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies. |
+| 370 | PAN-7097 | M | medium | ok |  |  | merge-door (0.80), post-merge-closeout (0.50) | Merge door refuses PRs reviewed from external worktrees; merge via the forge only. The branch record it needs landed in PAN-7003. |
+| 371 | PAN-3667 | M | high | ok |  |  | agent-liveness (0.50), cliproxy (0.50), model-catalog (0.50) | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
+| 372 | PAN-5435 | M | medium | ok |  |  | agent-hooks (0.50) | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
+| 373 | PAN-5532 | S | medium | ok |  |  | conversation-list (0.50) | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
+| 374 | PAN-6019 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | Sonner Toaster ignores dashboard theme and permission toasts cover the composer and fire for the on-screen conversation. |
+| 375 | PAN-5551 | S | medium | ok |  |  | agent-liveness (0.50), flywheel (0.50) | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
+| 376 | PAN-5555 | S | medium | ok |  |  | spanning-members (0.50) | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
+| 377 | PAN-4575 | S | high | ok |  |  | acp-harness (0.50) | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
+| 378 | PAN-5552 | S | medium | ok |  |  |  | pan docs disable/enable: default session scope does nothing and project scope acts global; DOCS-RAG.md names wrong keys. |
+| 379 | PAN-7859 | L | medium | ok |  |  | tts-voice (0.90) | Talk 1/4: local voice engine with check, download and removal. First step, the trial, needs an operator yes (heat, 21 GB). |
+| 380 | PAN-7860 | L | medium | ok |  | PAN-7859 | composer-chat (0.60), tts-voice (0.90) | Talk 2/4: talk with the agent in a conversation, docked above the message box. Waits for the engine PAN-7859. |
+| 381 | PAN-7861 | M | low | ok |  | PAN-7860 | anywhere-account (0.50), tts-voice (0.80) | Talk 3/4: talk from the phone or through a linked computer that can run Haru. Waits for PAN-7860. |
+| 382 | PAN-7862 | M | low | ok |  | PAN-7860 | tts-voice (0.90) | Talk 4/4: designed voices or your own clip, with a consent tick the server checks. Waits for PAN-7860. |
+| 383 | PAN-5553 | M | medium | ok |  |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
+| 384 | PAN-5116 | S | high | ok |  |  | acp-harness (0.50), reload-deploy (0.50) | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
+| 385 | PAN-5549 | XS | medium | ok |  |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
+| 386 | PAN-6021 | S | medium | ok |  |  | review-pipeline (0.50) | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
+| 387 | PAN-3510 | S | high | ok |  |  | workspace-docker (0.50) | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
+| 388 | PAN-4616 | S | medium | ok |  |  | github-api (0.50), merge-door (0.50) | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
+| 389 | PAN-4747 | S | high | ok |  |  | reload-deploy (0.50) | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
+| 390 | PAN-3355 | XS | high | ok |  |  | agent-liveness (0.50), terminal-delivery (0.50) | sessionExists collapses 'no such session' and 'could not ask' into false, so callers read not-running when liveness is unknown. |
+| 391 | PAN-4348 | S | medium | ok |  |  | xbrief-planning (0.50) | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
+| 392 | PAN-3218 | S | high | ok |  |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
+| 393 | PAN-6429 | S | high | ok |  |  | release-tooling (0.60) | release.yml publishes packages serially; npm review holds stack past the 45-min wait, so v0.96.1 needed a manual rerun. |
+| 394 | PAN-3210 | XS | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
+| 395 | PAN-5848 | XL | medium | ok | ✓ |  |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
+| 396 | PAN-3108 | XS | high | ok |  |  | costs (0.50) | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
+| 397 | PAN-3094 | XS | high | ok |  |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
+| 398 | PAN-3012 | M | high | ok |  |  | conversation-runtime (0.50) | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
+| 399 | PAN-3627 | XS | high | ok |  |  | backlog-sequencer (0.50), connect-integrations (0.50) | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
+| 400 | PAN-4346 | S | medium | ok |  |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
+| 401 | PAN-3235 | S | high | ok |  |  | terminal-delivery (0.50) | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
+| 402 | PAN-4203 | L | high | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
+| 403 | PAN-3789 | L | medium | needs-refinement |  |  | mcp-surface (0.50) | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
+| 404 | PAN-3175 | M | high | ok |  |  | merge-door (0.50) | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
+| 405 | PAN-6075 | M | medium | ok |  |  | gitlab-forge (0.50), merge-door (0.50) | Single-repo GitLab MRs auto-merge only with a server-recorded approval at the reviewed head; split from PAN-6070. |
+| 406 | PAN-3332 | S | high | ok |  |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
+| 407 | PAN-4426 | M | medium | ok |  |  | deft-sageox (0.50) | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
+| 408 | PAN-4345 | XS | medium | ok |  |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
+| 409 | PAN-3013 | XS | high | ok |  |  | agent-hooks (0.50), mcp-surface (0.50) | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
+| 410 | PAN-4530 | XS | medium | ok |  |  | flywheel (0.50), skills (0.50) | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
+| 411 | PAN-3533 | L | high | ok |  |  | agent-isolation (0.50) | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
+| 412 | PAN-3107 | S | high | ok |  |  | host-memory (0.60) | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
+| 413 | PAN-4512 | M | medium | needs-refinement |  |  | connect-integrations (0.50) | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
+| 414 | PAN-4510 | S | medium | ok |  |  | stage-dock (0.50) | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
+| 415 | PAN-2190 | L | high | ok |  |  | stage-dock (0.50), workspace-docker (0.50) | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
+| 416 | PAN-2233 | L | high | ok |  |  | merge-door (0.50), workspace-docker (0.50) | decompose merge-agent.ts (1,414 lines) into focused modules |
+| 417 | PAN-2186 | S | high | ok |  |  | flywheel (0.50), post-merge-closeout (0.50), review-pipeline (0.50) | Rescoped: after a merge the pending auto-merge row must clear and tracker labels must match the merged PR. Label-retry half is PAN-3557. |
+| 418 | PAN-4632 | S | medium | ok |  |  |  | Markdown chip 'Open in File Manager' xdg-opens the file in its MIME app and sticks as the left-click default; drop it, repair stored pref. |
+| 419 | PAN-2242 | S | high | ok |  |  | xbrief-planning (0.50) | Unidentified duplicate caller fires complete-planning in pairs every ~2 minutes (perpetual loop while session survives) |
+| 420 | PAN-4926 | XS | medium | ok |  |  | github-api (0.50) | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
+| 421 | PAN-2243 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
+| 422 | PAN-2202 | S | high | ok |  |  | xbrief-planning (0.50) | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
+| 423 | PAN-2237 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan done swallows vbrief quality lint details |
+| 424 | PAN-4811 | M | medium | ok |  |  | lanes (0.50), remote-fly (0.50) | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
+| 425 | PAN-5079 | S | high | ok |  |  | xbrief-planning (0.50) | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
+| 426 | PAN-5446 | S | medium | ok |  |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
+| 427 | PAN-6569 | M | medium | ok |  |  | connect-integrations (0.50) | Delegated Linear starts read the issue with the personal Linear key, so a second Linear workspace on one machine cannot start work. |
+| 428 | PAN-4778 | S | medium | ok |  |  | ci-workflows (0.50), remote-fly (0.50) | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 429 | PAN-6570 | XS | medium | ok |  |  | connect-integrations (0.50) | Linear start-failure text says "delegate again", which opens no new session; point users at an @Overdeck mention instead. |
+| 430 | PAN-2211 | M | high | ok |  |  | swarm-strike (0.50) | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
+| 431 | PAN-570 | XS | medium | needs-refinement |  |  | costs (0.50) | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
+| 432 | PAN-2210 | M | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
+| 433 | PAN-6574 | XS | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
+| 434 | PAN-7696 | S | medium | ok |  |  | connect-integrations (0.80) | Expired install states, Slack thread keys and event ids stay on overdeck.ai until the next event. An alarm should delete them. |
+| 435 | PAN-7697 | S | medium | ok |  |  | connect-integrations (0.80) | Names of a Linear install in status reconnect stay after the app was removed in Linear. Needs a time limit, for example 30 days. |
+| 436 | PAN-2754 | S | high | ok |  |  | swarm-strike (0.50) | `always` is inert |
+| 437 | PAN-6638 | M | medium | ok |  |  | connect-integrations (0.50) | 8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state. |
+| 438 | PAN-7977 | L | medium | ok |  |  | anywhere-account (0.80), connect-integrations (0.80) | Move a Slack, Linear or Google Chat installation to another machine when the old one is removed, without a new approval. |
+| 439 | PAN-2809 | M | high | ok |  |  | terminal-delivery (0.50), workspace-docker (0.50) | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
+| 440 | PAN-6636 | M | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
+| 441 | PAN-6632 | S | medium | ok |  |  | anywhere-account (0.50), connect-integrations (0.50) | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first. |
+| 442 | PAN-7887 | M | low | ok |  |  | approval-gate (0.40) | Phone app: Approve and Open buttons on the notification of a waiting message. The gate is merged; needs an app release. |
+| 443 | PAN-7950 | M | medium | ok |  |  | mobile-app (0.70) | Phone: read long turns, step in, follow child agents. Four children build on it. Its base PAN-7945 is done. |
+| 444 | PAN-7948 | M | medium | ok |  | PAN-7947 | mobile-app (0.70) | Phone: start a task with machine, project, branch, agent and model. After PAN-7947. |
+| 445 | PAN-7949 | L | medium | ok |  | PAN-7948 | mobile-app (0.70) | Phone composer: photos, dictation, mentions, drafts, queue. After PAN-7948; Talk itself comes from PAN-7861. |
+| 446 | PAN-7958 | L | medium | ok |  | PAN-7944, PAN-7946 | mobile-app (0.60) | Phone: notifications, widgets, live activity. After PAN-7944 and PAN-7946; its approval buttons come from PAN-7887. |
+| 447 | PAN-7951 | M | medium | ok |  | PAN-7950 | mobile-app (0.60) | Phone: browse files, review changes and attach lines to a message. After PAN-7950. |
+| 448 | PAN-7953 | L | medium | ok |  | PAN-7951 | mobile-app (0.60) | Phone: read checks and submit a pull request review. After PAN-7951. |
+| 449 | PAN-7675 | M | medium | ok |  |  | connect-integrations (0.50) | Put the Slack app into the Slack Marketplace. Parked on 2026-12-29: the submission needs the operator's yes in words. |
+| 450 | PAN-7954 | M | medium | ok |  |  | mobile-app (0.60) | Phone: issues, pipeline progress and workflow runs from Projects. Its base PAN-7945 is done. |
+| 451 | PAN-7955 | M | medium | ok |  | PAN-7950 | mobile-app (0.60) | Phone: terminal of a workspace with control keys and safe paste. After PAN-7950. |
+| 452 | PAN-7952 | M | low | ok |  | PAN-7951 | mobile-app (0.60) | Phone: commit selected work and open a pull request, managed branches protected. After PAN-7951. |
+| 453 | PAN-7956 | M | low | ok |  | PAN-7950 | browser-host (0.50), mobile-app (0.60) | Phone: preview a running app and return to the same conversation. After PAN-7950. |
+| 454 | PAN-7957 | M | low | ok |  | PAN-7950 | mobile-app (0.60) | Phone: scheduled messages, guest access and sharing. After PAN-7950; guest messages come from PAN-7885. |
+| 455 | PAN-7959 | M | low | ok |  |  | mobile-app (0.60) | Phone: usage, preferences and redacted diagnostics of a slow phone. PAN-7945 and the theme picker are done. |
+| 456 | PAN-7960 | M | medium | ok |  | PAN-6335, PAN-7887, PAN-7949, PAN-7952, PAN-7953, PAN-7954, PAN-7955, PAN-7956, PAN-7957, PAN-7958, PAN-7959, PAN-7961 | mobile-app (0.50) | Check the redesigned phone flows on iOS and Android, with accessibility and reconnect. After the other children. |
+| 457 | PAN-7676 | M | low | ok |  |  | connect-integrations (0.40) | Put the Google Chat app into the Google Marketplace. Parked on 2026-12-29: the submission needs the operator's yes in words. |
+| 458 | PAN-1766 | S | high | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | work agents hang on Claude Code settings-file protection when editing .claude/** |
+| 459 | PAN-6573 | S | medium | ok |  |  | reload-deploy (0.50) | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
+| 460 | PAN-6553 | M | medium | ok |  |  | conversation-runtime (0.50) | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
+| 461 | PAN-4853 | M | low | ok |  |  | deft-sageox (0.50) | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
+| 462 | PAN-2266 | M | high | ok |  |  |  | feat: add zcode harness and make it the default for glm-5.2 |
+| 463 | PAN-1578 | M | high | ok |  |  | codex-runtime (0.50), github-api (0.50) | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
+| 464 | PAN-6576 | M | medium | ok |  |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
+| 465 | PAN-466 | M | high | ok |  |  | codex-runtime (0.50) | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
+| 466 | PAN-6138 | L | low | ok |  |  | browser-host (0.50) | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
+| 467 | PAN-1311 | M | high | needs-refinement |  |  | swarm-strike (0.50) | Swarm: fast-track tier |
+| 468 | PAN-4863 | S | medium | ok |  |  | reload-deploy (0.50), setup-onboarding (0.50) | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
+| 469 | PAN-1246 | M | high | ok |  |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
+| 470 | PAN-1253 | M | high | needs-refinement |  |  | flywheel (0.50) | Flywheel: respect issue dependencies before autopicking work |
+| 471 | PAN-1357 | M | high | ok |  |  | skills (0.50) | Template conversations: load curated skill bundles into a single conversation |
+| 472 | PAN-1915 | M | high | ok |  |  |  | enhancement(security): API key at-rest hardening |
+| 473 | PAN-3333 | M | medium | ok |  |  | model-catalog (0.50), plan-usage (0.50) | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
+| 474 | PAN-4886 | S | medium | ok |  |  | anywhere-account (0.50), remote-fly (0.50) | Parked: live relay check on Fly. Device codes expire unapproved, so an operator must be present to approve one code. |
+| 475 | PAN-1435 | XS | high | ok |  |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
+| 476 | PAN-6071 | M | medium | ok |  |  | browser-host (0.50) | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
+| 477 | PAN-8160 | L | medium | ok |  |  | session-vault (0.90) | pan vault migrate copies a whole vault to another backend. Must exist before the hosted vault opens. Can start. |
+| 478 | PAN-8161 | M | medium | ok |  |  | session-vault (0.90) | Hosted vault in Settings: set up, join, storage used, and why saving stopped. PAN-4297 is closed: can start. |
+| 479 | PAN-8162 | M | medium | ok |  | PAN-8160, PAN-8161 | anywhere-account (0.70), session-vault (0.70) | Create the hosted vault bucket and Worker, check it live, publish the texts. After PAN-8160 and PAN-8161; needs the operator. |
+| 480 | PAN-8251 | S | low | needs-refinement |  |  | session-vault (0.80) | Windows: vault resume writes LF files with CRLF under Git's default. The commit is right; leave it or not is undecided. |
+| 481 | PAN-2350 | L | high | needs-refinement | ✓ |  |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
+| 482 | PAN-1217 | XS | high | ok |  |  | review-pipeline (0.50) | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
+| 483 | PAN-2079 | M | high | needs-refinement |  |  | costs (0.50), reload-deploy (0.50) | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
+| 484 | PAN-4204 | S | medium | ok |  | PAN-4203 | xbrief-planning (0.50) | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
+| 485 | PAN-1219 | M | high | needs-refinement |  |  | review-pipeline (0.50) | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
+| 486 | PAN-1451 | M | high | needs-refinement |  |  | xbrief-planning (0.50) | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
+| 487 | PAN-1452 | M | high | ok |  |  | model-catalog (0.50), reload-deploy (0.50), review-pipeline (0.50) | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
+| 488 | PAN-1553 | M | high | ok |  |  | costs (0.50) | Investigate Claude Code Fast mode support (and fast-tier pricing) |
+| 489 | PAN-1479 | M | high | ok |  |  |  | RTK: Add telemetry to measure token savings from bash output compression |
+| 490 | PAN-2720 | M | high | ok |  |  | swarm-strike (0.50) | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
+| 491 | PAN-6310 | M | medium | ok |  |  | browser-host (0.50), desktop-app (0.50) | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. P14 (PAN-6050) merged. |
+| 492 | PAN-6280 | XS | low | ok |  |  | browser-host (0.50) | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
+| 493 | PAN-2358 | M | high | ok |  |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
+| 494 | PAN-2193 | S | high | ok |  |  | conversation-runtime (0.50), project-home (0.50) | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
+| 495 | PAN-1984 | XS | high | ok |  |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
+| 496 | PAN-1913 | XS | high | ok |  |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
+| 497 | PAN-6227 | M | medium | needs-refinement |  |  | bots (0.50) | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
+| 498 | PAN-955 | S | high | ok |  |  | workspace-docker (0.50) | Workspace devcontainer template versioning + re-render on demand |
+| 499 | PAN-807 | L | high | ok |  |  |  | Epic C: Workspace state sanity on spawn |
+| 500 | PAN-471 | M | high | ok |  |  | connect-integrations (0.50), costs (0.50) | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
+| 501 | PAN-2717 | S | medium | ok |  |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
+| 502 | PAN-3701 | L | high | ok |  |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
+| 503 | PAN-2563 | S | medium | ok |  |  | desktop-app (0.50), setup-onboarding (0.50), workspace-docker (0.50) | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
+| 504 | PAN-7141 | M | medium | ok |  |  | desktop-app (0.90) | Desktop app started by npx or npm -g runs from files a later install replaces, so lazy imports fail; PAN-7119's copy is the pattern. |
+| 505 | PAN-6597 | S | medium | ok |  |  | okf-knowledge (0.50), skills (0.50) | Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it. |
+| 506 | PAN-5867 | S | medium | ok |  |  | conversation-list (0.50) | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
+| 507 | PAN-5866 | M | medium | ok |  |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
+| 508 | PAN-4303 | S | medium | needs-refinement |  |  | codex-runtime (0.50) | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
+| 509 | PAN-2501 | S | medium | ok |  |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
+| 510 | PAN-2492 | S | medium | needs-refinement |  |  | github-api (0.50) | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
+| 511 | PAN-6030 | S | medium | ok |  |  | costs (0.50) | Costs page shows a 'null' issue row with $14,821; fold string-null cost rows into unattributed and fix the writer. Clear ACs. |
+| 512 | PAN-5865 | M | medium | ok |  |  | ci-workflows (0.50), costs (0.50) | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
+| 513 | PAN-2454 | S | medium | ok |  |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
+| 514 | PAN-2428 | XS | medium | ok |  |  | workspace-docker (0.50) | MYN workspace Traefik routing broken post-rebrand |
+| 515 | PAN-4250 | XS | medium | ok |  |  | model-catalog (0.50) | Stale dated CONVERSATION_TITLE_MODEL literal throws UnknownModelError when titleModel config is unset; one-line fix plus audit |
+| 516 | PAN-2287 | S | medium | ok |  |  | terminal-delivery (0.50) | every supervisor.log line written twice |
+| 517 | PAN-5372 | XS | medium | ok |  |  | stage-dock (0.50) | First split in a Stage deck remounts the open pane, silently dropping an unsaved editor draft; fix with a stable key per paneId. |
+| 518 | PAN-3661 | XS | medium | ok |  |  | composer-chat (0.50), review-pipeline (0.50) | Secure review-mode dispatch dropped the HTTP-200 semantic-rejection surface; two frontend tests fail locally while CI stays green. |
+| 519 | PAN-3288 | XS | medium | ok |  |  | workspace-docker (0.50) | Dev-checkout preflight: after a git pull that adds a dep, the CLI dies with ERR_MODULE_NOT_FOUND instead of saying 'run bun install'. |
+| 520 | PAN-3164 | XS | medium | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | probeUatStack reports readiness from container count, so the UI offers 'Open UAT frontend' while the API is still resolving Maven deps. |
+| 521 | PAN-5436 | L | medium | ok |  |  | composer-chat (0.50) | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
+| 522 | PAN-5438 | L | medium | ok |  |  | left-column (0.50), project-home (0.50), stage-dock (0.50) | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
+| 523 | PAN-5366 | M | medium | ok |  |  | composer-chat (0.50), memory (0.50) | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
+| 524 | PAN-5792 | XS | high | ok |  |  | gitlab-forge (0.50) | Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL. |
+| 525 | PAN-3829 | L | medium | ok |  |  | agent-hooks (0.50) | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
+| 526 | PAN-2280 | M | medium | ok |  |  | agent-liveness (0.50), conversation-runtime (0.50) | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
+| 527 | PAN-2197 | S | medium | ok |  |  | agent-isolation (0.50), codex-runtime (0.50), github-api (0.50) | work agents skip `pan done` (manual push instead) |
+| 528 | PAN-2069 | XS | medium | ok |  |  | agent-hooks (0.50), review-pipeline (0.50) | caveman: follow-up gaps |
+| 529 | PAN-5921 | M | medium | ok |  |  | resources-page (0.50) | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
+| 530 | PAN-4208 | M | medium | ok |  |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
+| 531 | PAN-1846 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | unbounded log growth |
+| 532 | PAN-1830 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.50) | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
+| 533 | PAN-1816 | S | medium | ok |  |  | review-pipeline (0.50) | Scratch/UAT-lifecycle issues (PAN-18031) enter the real pipeline: kanban, review convoys, agent registry |
+| 534 | PAN-1795 | S | medium | ok |  |  | reload-deploy (0.50), xbrief-planning (0.50) | Codebase map bootstrapped in planning worktree is never promoted to main |
+| 535 | PAN-1755 | S | medium | ok |  |  | reload-deploy (0.50) | uat stuck-assembly cap (30m) kills slow-but-alive assemblies and leaves orphaned conflict agents racing the next generation |
+| 536 | PAN-3516 | XS | medium | ok |  |  | conversation-runtime (0.50), flywheel (0.50), skills (0.50) | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
+| 537 | PAN-3016 | M | medium | ok |  |  | anywhere-account (0.50) | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
+| 538 | PAN-5919 | XS | medium | ok |  |  | backlog-sequencer (0.50), order-books (0.50) | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
+| 539 | PAN-5862 | M | medium | ok |  |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
+| 540 | PAN-3890 | S | medium | ok |  |  | acp-harness (0.50), github-api (0.50) | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
+| 541 | PAN-1673 | S | medium | ok |  |  | codex-runtime (0.50) | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
+| 542 | PAN-5227 | S | medium | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
+| 543 | PAN-5439 | L | medium | ok |  |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
+| 544 | PAN-1669 | S | medium | ok |  |  | reload-deploy (0.50) | restart-with-model doesn't emit a live event |
+| 545 | PAN-1627 | M | medium | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
+| 546 | PAN-1624 | S | medium | ok |  |  | conversation-runtime (0.50) | pan handoff --author external: authored doc is socket_write-ten but never submitted |
+| 547 | PAN-3901 | S | medium | ok |  |  | verification-gates (0.50) | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
+| 548 | PAN-5437 | M | medium | ok |  |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
+| 549 | PAN-3862 | L | medium | needs-refinement |  |  | terminal-delivery (0.50) | /agents-v2 machine session explorer over Herdr + all tmux servers; local first, remote via the PAN-3762 environment model |
+| 550 | PAN-1572 | M | medium | needs-refinement |  |  |  | Settings permission-mode can desync from the resolved mode; body cites the removed DSP flag and a renamed symbol — rewrite first |
+| 551 | PAN-4627 | S | medium | ok |  |  |  | Homebrew Claude Code installs get a copy-only upgrade banner; make the brew plan runnable and auto-upgrade outdated runnable installs. |
+| 552 | PAN-1571 | S | medium | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Large multi-line pastes (handoff docs) land unsubmitted |
+| 553 | PAN-1565 | S | medium | ok |  |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
+| 554 | PAN-5312 | S | medium | ok |  |  | verification-gates (0.50) | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
+| 555 | PAN-5982 | S | medium | ok |  |  | remote-fly (0.50) | Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log. |
+| 556 | PAN-5241 | L | medium | ok |  |  | remote-fly (0.50) | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
+| 557 | PAN-1449 | S | medium | ok |  |  | memory (0.50) | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
+| 558 | PAN-5562 | M | medium | ok |  |  | costs (0.50) | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
+| 559 | PAN-5576 | S | medium | ok |  |  | tts-voice (0.50) | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
+| 560 | PAN-5264 | M | medium | ok |  |  | github-api (0.50) | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
+| 561 | PAN-5440 | L | medium | ok |  |  | xbrief-viewer (0.40) | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
+| 562 | PAN-3616 | S | medium | ok |  |  | reload-deploy (0.50), top-bar (0.50) | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
+| 563 | PAN-5556 | M | medium | ok |  |  | desktop-app (0.50) | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
+| 564 | PAN-5322 | S | medium | ok |  |  | project-home (0.50) | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
+| 565 | PAN-7874 | S | low | ok |  |  | tts-voice (0.70) | 4 CodeRabbit findings on the voice trial scripts (PR #7870); 3 Major, one a run that may not stop at its deadline. |
+| 566 | PAN-5317 | S | medium | ok |  |  | codex-runtime (0.50) | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
+| 567 | PAN-5988 | XS | medium | ok |  |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
+| 568 | PAN-6166 | XS | medium | ok |  |  | pipeline-state (0.50) | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
+| 569 | PAN-6216 | XS | medium | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
+| 570 | PAN-7098 | XS | medium | ok |  |  | ci-workflows (0.60) | 2 Minor CodeRabbit findings on merged PAN-7089 PR #7095: mixed stdout/stderr in retry classification, guard misses bun options. |
+| 571 | PAN-7126 | XS | medium | ok |  |  |  | 3 Minor CodeRabbit findings on merged PAN-7061 PR #7120: Enter key on the board column button, drag wording in docs, a scroll test. |
+| 572 | PAN-7260 | S | medium | ok |  |  | backlog-sequencer (0.80), project-home (0.50) | 6 Minor CodeRabbit findings on merged PAN-7251: planning rows can drop off Home, and the Backlog page can hide a failed scan. |
+| 573 | PAN-7725 | S | medium | ok |  |  | browser-host (0.80) | 6 Minor CodeRabbit findings on merged PAN-7711 PR #7722: a tab can be closed without a fresh look at whether it is in use. |
+| 574 | PAN-8079 | S | medium | ok |  |  | issue-view (0.50), ticket-workspace-page (0.50) | 6 Minor CodeRabbit findings on merged PAN-8030 PR #8077: message box missing when Folder has no terminal, Git fetch gaps. |
+| 575 | PAN-8275 | XS | medium | ok |  |  | issue-view (0.90) | 3 Minor CodeRabbit findings on merged PAN-8265 PR #8271: focus lost on the close button, layout flips at 360 px, clipped text. |
+| 576 | PAN-8267 | S | medium | ok |  |  | delegation (0.30), model-catalog (0.70) | 6 Minor CodeRabbit findings on merged PAN-8204 PR #8240: a gateway save can close another open form, model lists wait. |
+| 577 | PAN-7741 | S | medium | ok |  |  | github-api (0.70), project-home (0.60) | 6 Minor CodeRabbit findings on merged PAN-7686 PR #7731: repository stars can be lost or listed under an old owner; two doc fixes. |
+| 578 | PAN-8146 | XS | medium | ok |  |  | issue-view (0.40) | 2 Minor CodeRabbit findings on merged PAN-8088 PR #8094: issue IDs compared with case, and one doc line. |
+| 579 | PAN-8295 | XS | medium | ok |  |  | issue-view (0.60) | 1 Minor CodeRabbit finding on merged PAN-8036 PR #8289: the merge rule disappears after a write without a pull request. |
+| 580 | PAN-8341 | XS | medium | ok |  |  | issue-view (0.90) | 1 Minor CodeRabbit finding on merged PAN-8092 PR #8328: Recover agent can show for a live agent. |
 | 581 | PAN-8294 | XS | medium | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-8290 PR #8293: an older shared page status can replace the current one. |
-| 582 | PAN-7550 | XS | low | ok |  |  | github-api (0.30) | 2 Minor CodeRabbit findings on merged PAN-7548 PR #7549: stale project of a folder that returns, and a gap in one test. |
-| 583 | PAN-7486 | XS | medium | ok |  |  | memory (0.50) | 3 CodeRabbit findings on merged PAN-7461 PR #7472; the Major one: a failed rewrite of the memory hook script stops pan sync. |
-| 584 | PAN-8138 | S | medium | ok |  |  |  | Memory docs promise capture for every session; only some harnesses and roles have it. |
-| 585 | PAN-8140 | XS | medium | ok |  |  |  | The Knowledge page says agents see all active facts at launch; a part is left out for lack of room. |
-| 586 | PAN-8123 | XS | low | ok |  |  | memory (0.60) | Memory hints from workspaces without an issue show the text "null" as issue. |
-| 587 | PAN-8141 | XS | low | ok |  |  |  | The setting for the memory sidebar refresh interval does nothing. Connect it or remove it. |
-| 588 | PAN-7468 | XS | medium | ok |  |  | post-merge-closeout (0.60) | 2 Minor CodeRabbit findings on merged PAN-7452 PR #7456: old close-out outlooks survive a Deacon exit; a failed read asks for a person. |
-| 589 | PAN-7237 | S | medium | ok |  |  |  | 3 minor findings on the PAN-7177 pull request: container stats and Needs-you can show old state for a few seconds. |
-| 590 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
-| 591 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
-| 592 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
-| 593 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
-| 594 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
-| 595 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
-| 596 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
-| 597 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
-| 598 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
-| 599 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
-| 600 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
-| 601 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
-| 602 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
-| 603 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
-| 604 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
-| 605 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 606 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
-| 607 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
-| 608 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
-| 609 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
-| 610 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
-| 611 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
-| 612 | PAN-7167 | S | medium | ok |  |  | left-column (0.80), project-home (0.50) | Unknown-status tickets count as Active and can read '0 of N merged'; add an Unknown tab. PAN-7130's state is on main: unblocked. |
-| 613 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 614 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
-| 615 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
-| 616 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
-| 617 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
-| 618 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
-| 619 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
-| 620 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
-| 621 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
-| 622 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
-| 623 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
-| 624 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
-| 625 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
-| 626 | PAN-7373 | M | medium | ok |  |  | skills (0.80) | Add ECC (329 skills) as a known pack: small default set, rest on by module. Needs a fork and a read of its skills before pinning. |
-| 627 | PAN-7847 | S | medium | needs-refinement |  |  | skills (0.80) | Carry out the operator's four choices on Tailwind, Radix and TanStack skills. The answers are still open under Needs you. |
-| 628 | PAN-7925 | L | medium | needs-refinement |  |  |  | Ready-made recurring checks that end in findings. Held for a design: the operator wants a clickable proposal first. |
-| 629 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
-| 630 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
-| 631 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
-| 632 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 633 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
-| 634 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
-| 635 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
-| 636 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
-| 637 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
-| 638 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
-| 639 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
-| 640 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
-| 641 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
-| 642 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
-| 643 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
-| 644 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
-| 645 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
-| 646 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
-| 647 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
-| 648 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 649 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
-| 650 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
-| 651 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
-| 652 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
-| 653 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
-| 654 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
-| 655 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
-| 656 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
-| 657 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
-| 658 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
-| 659 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
-| 660 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
-| 661 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
-| 662 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
-| 663 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
-| 664 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
-| 665 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
-| 666 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
-| 667 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
-| 668 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
-| 669 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
-| 670 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
-| 671 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
-| 672 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
-| 673 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
-| 674 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 675 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
-| 676 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
-| 677 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
-| 678 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
-| 679 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
-| 680 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 681 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
-| 682 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 683 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 684 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
-| 685 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 686 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 687 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
-| 688 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
-| 689 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
-| 690 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
-| 691 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
-| 692 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
-| 693 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
-| 694 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
-| 695 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
-| 696 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
-| 697 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
-| 698 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
-| 699 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
-| 700 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
-| 701 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
-| 702 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 703 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
-| 704 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
-| 705 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 706 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 707 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
-| 708 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
-| 709 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
-| 710 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 711 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 712 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
-| 713 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
-| 714 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 715 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
-| 716 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
-| 717 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
-| 718 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
-| 719 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 720 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
-| 721 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
-| 722 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
-| 723 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
-| 724 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
-| 725 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
-| 726 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
-| 727 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
-| 728 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
-| 729 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
-| 730 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
-| 731 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
-| 732 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
-| 733 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
-| 734 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
-| 735 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
-| 736 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
-| 737 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
-| 738 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
-| 739 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
-| 740 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
-| 741 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
-| 742 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
-| 743 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
-| 744 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
-| 745 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
-| 746 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
-| 747 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
-| 748 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
-| 749 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
-| 750 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 751 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
-| 752 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
-| 753 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
-| 754 | PAN-7316 | S | low | needs-refinement |  |  |  | A list of flaky tests with counts, not a task: repair a listed test when it fails again. The recurring ones have their own issues. |
-| 755 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
-| 756 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
-| 757 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
-| 758 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
-| 759 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
-| 760 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
-| 761 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
-| 762 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
-| 763 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
-| 764 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
-| 765 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
-| 766 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
-| 767 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
-| 768 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
-| 769 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
-| 770 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
-| 771 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
-| 772 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
-| 773 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
-| 774 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
-| 775 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
-| 776 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
-| 777 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
-| 778 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
-| 779 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
-| 780 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
-| 781 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
-| 782 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
-| 783 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
-| 784 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
-| 785 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
-| 786 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
-| 787 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
-| 788 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
-| 789 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
-| 790 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
-| 791 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
-| 792 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
-| 793 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
-| 794 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
-| 795 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
-| 796 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
-| 797 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
-| 798 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
-| 799 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
-| 800 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
-| 801 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
-| 802 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
-| 803 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
-| 804 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
-| 805 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
-| 806 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
-| 807 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
-| 808 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
-| 809 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
-| 810 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
-| 811 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
-| 812 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
-| 813 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
-| 814 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
-| 815 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
-| 816 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
-| 817 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
-| 818 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
-| 819 | PAN-7985 | XS | low | ok |  |  |  | 1 Minor CodeRabbit doc finding on merged PAN-7813 PR #7979: say that runs moved to the same instant merge. |
-| 820 | PAN-8012 | XS | low | ok |  |  | mobile-app (0.70) | 1 Minor CodeRabbit finding on merged PAN-7975 PR #8009: keyboard navigation in the phone app's theme picker. |
-| 821 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
-| 822 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
-| 823 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
-| 824 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
-| 825 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
-| 826 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 827 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 828 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
-| 829 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
-| 830 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 831 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
-| 832 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
-| 833 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
-| 834 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
-| 835 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
-| 836 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
-| 837 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
-| 838 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
-| 839 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
-| 840 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
-| 841 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
-| 842 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
-| 843 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
-| 844 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
-| 845 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 846 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
-| 847 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
-| 848 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
-| 849 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
-| 850 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
-| 851 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
-| 852 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
-| 853 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
-| 854 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
-| 855 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
-| 856 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
-| 857 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
-| 858 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
-| 859 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
-| 860 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
-| 861 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
-| 862 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
-| 863 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
-| 864 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
-| 865 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
-| 866 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
-| 867 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
-| 868 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
-| 869 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
-| 870 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
-| 871 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
-| 872 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
-| 873 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
-| 874 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
-| 875 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
-| 876 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 877 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
-| 878 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 879 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
-| 880 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 881 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
-| 882 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
-| 883 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
-| 884 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
-| 885 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
-| 886 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
-| 887 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
-| 888 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
-| 889 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
-| 890 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
-| 891 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
-| 892 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
-| 893 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
-| 894 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
-| 895 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
-| 896 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
-| 897 | PAN-5456 | M | low | needs-refinement |  |  | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided. PAN-4297 is closed. |
-| 898 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
-| 899 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
-| 900 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 582 | PAN-8366 | XS | medium | ok |  |  | costs (0.80) | 1 Minor CodeRabbit finding on merged PAN-4544 PR #8363: the cost cursor can stop at rows with the same time. |
+| 583 | PAN-7550 | XS | low | ok |  |  | github-api (0.30) | 2 Minor CodeRabbit findings on merged PAN-7548 PR #7549: stale project of a folder that returns, and a gap in one test. |
+| 584 | PAN-7486 | XS | medium | ok |  |  | memory (0.50) | 3 CodeRabbit findings on merged PAN-7461 PR #7472; the Major one: a failed rewrite of the memory hook script stops pan sync. |
+| 585 | PAN-8138 | S | medium | ok |  |  |  | Memory docs promise capture for every session; only some harnesses and roles have it. |
+| 586 | PAN-8140 | XS | medium | ok |  |  |  | The Knowledge page says agents see all active facts at launch; a part is left out for lack of room. |
+| 587 | PAN-8123 | XS | low | ok |  |  | memory (0.60) | Memory hints from workspaces without an issue show the text "null" as issue. |
+| 588 | PAN-8141 | XS | low | ok |  |  |  | The setting for the memory sidebar refresh interval does nothing. Connect it or remove it. |
+| 589 | PAN-7468 | XS | medium | ok |  |  | post-merge-closeout (0.60) | 2 Minor CodeRabbit findings on merged PAN-7452 PR #7456: old close-out outlooks survive a Deacon exit; a failed read asks for a person. |
+| 590 | PAN-7237 | S | medium | ok |  |  |  | 3 minor findings on the PAN-7177 pull request: container stats and Needs-you can show old state for a few seconds. |
+| 591 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
+| 592 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
+| 593 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
+| 594 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
+| 595 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
+| 596 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
+| 597 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
+| 598 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
+| 599 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
+| 600 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
+| 601 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
+| 602 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
+| 603 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
+| 604 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
+| 605 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
+| 606 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
+| 607 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
+| 608 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
+| 609 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
+| 610 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
+| 611 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
+| 612 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
+| 613 | PAN-7167 | S | medium | ok |  |  | left-column (0.80), project-home (0.50) | Unknown-status tickets count as Active and can read '0 of N merged'; add an Unknown tab. PAN-7130's state is on main: unblocked. |
+| 614 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
+| 615 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
+| 616 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
+| 617 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
+| 618 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
+| 619 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
+| 620 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
+| 621 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
+| 622 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
+| 623 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
+| 624 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
+| 625 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
+| 626 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
+| 627 | PAN-7373 | M | medium | ok |  |  | skills (0.80) | Add ECC (329 skills) as a known pack: small default set, rest on by module. Needs a fork and a read of its skills before pinning. |
+| 628 | PAN-7847 | S | medium | needs-refinement |  |  | skills (0.80) | Carry out the operator's four choices on Tailwind, Radix and TanStack skills. The answers are still open under Needs you. |
+| 629 | PAN-7925 | L | medium | needs-refinement |  |  |  | Ready-made recurring checks that end in findings. Held for a design: the operator wants a clickable proposal first. |
+| 630 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
+| 631 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
+| 632 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
+| 633 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
+| 634 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 635 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
+| 636 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
+| 637 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
+| 638 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
+| 639 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
+| 640 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
+| 641 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
+| 642 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
+| 643 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
+| 644 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
+| 645 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
+| 646 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
+| 647 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
+| 648 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
+| 649 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
+| 650 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
+| 651 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
+| 652 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
+| 653 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
+| 654 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
+| 655 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
+| 656 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
+| 657 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
+| 658 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
+| 659 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
+| 660 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
+| 661 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
+| 662 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
+| 663 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
+| 664 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
+| 665 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
+| 666 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
+| 667 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
+| 668 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
+| 669 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
+| 670 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
+| 671 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
+| 672 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
+| 673 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
+| 674 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
+| 675 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 676 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
+| 677 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
+| 678 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
+| 679 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
+| 680 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
+| 681 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
+| 682 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
+| 683 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
+| 684 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
+| 685 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
+| 686 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 687 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
+| 688 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
+| 689 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
+| 690 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
+| 691 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
+| 692 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
+| 693 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
+| 694 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
+| 695 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
+| 696 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
+| 697 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
+| 698 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
+| 699 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
+| 700 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
+| 701 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
+| 702 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
+| 703 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
+| 704 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
+| 705 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
+| 706 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 707 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 708 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
+| 709 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
+| 710 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
+| 711 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
+| 712 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
+| 713 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
+| 714 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
+| 715 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 716 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
+| 717 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
+| 718 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
+| 719 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
+| 720 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
+| 721 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
+| 722 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
+| 723 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
+| 724 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
+| 725 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
+| 726 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
+| 727 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
+| 728 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
+| 729 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
+| 730 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
+| 731 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
+| 732 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
+| 733 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
+| 734 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
+| 735 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
+| 736 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
+| 737 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
+| 738 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
+| 739 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
+| 740 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
+| 741 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
+| 742 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
+| 743 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
+| 744 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
+| 745 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
+| 746 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
+| 747 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
+| 748 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
+| 749 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
+| 750 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
+| 751 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
+| 752 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
+| 753 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
+| 754 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
+| 755 | PAN-7316 | S | low | needs-refinement |  |  |  | A list of flaky tests with counts, not a task: repair a listed test when it fails again. The recurring ones have their own issues. |
+| 756 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
+| 757 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
+| 758 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
+| 759 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
+| 760 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
+| 761 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
+| 762 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
+| 763 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
+| 764 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
+| 765 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
+| 766 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
+| 767 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
+| 768 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
+| 769 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
+| 770 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
+| 771 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
+| 772 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
+| 773 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
+| 774 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
+| 775 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
+| 776 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
+| 777 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
+| 778 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
+| 779 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
+| 780 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
+| 781 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
+| 782 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
+| 783 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
+| 784 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
+| 785 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
+| 786 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
+| 787 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
+| 788 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
+| 789 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
+| 790 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
+| 791 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
+| 792 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
+| 793 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
+| 794 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
+| 795 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
+| 796 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
+| 797 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
+| 798 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
+| 799 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
+| 800 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
+| 801 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
+| 802 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
+| 803 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
+| 804 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
+| 805 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
+| 806 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
+| 807 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 808 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
+| 809 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
+| 810 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
+| 811 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
+| 812 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 813 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
+| 814 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
+| 815 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
+| 816 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
+| 817 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
+| 818 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
+| 819 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
+| 820 | PAN-7985 | XS | low | ok |  |  |  | 1 Minor CodeRabbit doc finding on merged PAN-7813 PR #7979: say that runs moved to the same instant merge. |
+| 821 | PAN-8012 | XS | low | ok |  |  | mobile-app (0.70) | 1 Minor CodeRabbit finding on merged PAN-7975 PR #8009: keyboard navigation in the phone app's theme picker. |
+| 822 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
+| 823 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
+| 824 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
+| 825 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
+| 826 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
+| 827 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
+| 828 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 829 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
+| 830 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
+| 831 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 832 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
+| 833 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
+| 834 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
+| 835 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
+| 836 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
+| 837 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
+| 838 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
+| 839 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
+| 840 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
+| 841 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
+| 842 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
+| 843 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
+| 844 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
+| 845 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 846 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
+| 847 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
+| 848 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
+| 849 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
+| 850 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
+| 851 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
+| 852 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
+| 853 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
+| 854 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
+| 855 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
+| 856 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
+| 857 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
+| 858 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
+| 859 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
+| 860 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
+| 861 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
+| 862 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
+| 863 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
+| 864 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
+| 865 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
+| 866 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
+| 867 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
+| 868 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
+| 869 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
+| 870 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
+| 871 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
+| 872 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
+| 873 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
+| 874 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
+| 875 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
+| 876 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
+| 877 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 878 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
+| 879 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 880 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
+| 881 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 882 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
+| 883 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
+| 884 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
+| 885 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
+| 886 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
+| 887 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
+| 888 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
+| 889 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
+| 890 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
+| 891 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
+| 892 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
+| 893 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
+| 894 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
+| 895 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
+| 896 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
+| 897 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
+| 898 | PAN-5456 | M | low | needs-refinement |  |  | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided. PAN-4297 is closed. |
+| 899 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
+| 900 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
+| 901 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 
 ## Rationale detail
 
-### PAN-8250 (rank 1)
+### PAN-8358 (rank 1)
 
-New issue, pinned because it is in the pipeline. The operator wants it at once, because a partner never received two finished patches. Google allows the upload only while the app is private, and a Worker deploy needs the operator's yes.
+New issue, pinned because it is in the pipeline. If the fault is in the product, a person loses a running answer. It also turned main red once. The cause is not proved yet.
 
-### PAN-8336 (rank 2)
+### PAN-8357 (rank 2)
 
-New issue, pinned because it is in the pipeline. The release check refuses five findings, so no stable release can go out until both packages are raised.
+New issue, pinned because it is in the pipeline. It is substrate work: every long-running agent on the new Claude Code version meets this menu, and the resume fails each time.
 
-### PAN-8314 (rank 3)
+### PAN-8361 (rank 3)
 
-New issue, pinned because it is in the pipeline. Every chain of dependent tickets now loses 1.5 to 2 hours at each step, so this speeds up all order books, first of all the managed bots and the first hour.
+New issue, pinned because it is in the pipeline. A question that a release depended on was lost this way. The answer must also reach someone after the asking agent has ended.
 
-### PAN-8335 (rank 4)
+### PAN-8359 (rank 4)
 
-New issue, pinned because it is in the pipeline. The memory patrol fails on every run on native Windows, and it brings the memory reader that PAN-8133 and PAN-8135 expected to build.
+New issue, pinned because it is in the pipeline. The Codex conversation believes that it asked, but there is no card and nobody is told. It happened twice on one day.
 
-### PAN-8315 (rank 5)
+### PAN-8345 (rank 5)
+
+New issue, pinned because it is in the pipeline. It is merged and is being verified on main. PAN-8344 builds the stop for Claude Code and Codex on the same door.
+
+### PAN-8348 (rank 6)
+
+New issue, pinned because it is in the pipeline. It is merged and is being verified on main. No release may contain it before the words of PAN-8352 are approved and published.
+
+### PAN-8315 (rank 7)
 
 New issue, pinned because it is in the pipeline. It is the first of the steps that the operator chose from the mockup, and all later steps change the same pages after it.
 
-### PAN-8327 (rank 6)
+### PAN-8349 (rank 8)
 
-New issue, pinned because it is in the pipeline. A small visible fault; PAN-8332 changes the same file and starts after it.
+New issue, pinned because it is in the pipeline. A person believes that a new feature is broken, until a stop and resume repairs it.
 
-### PAN-8321 (rank 7)
+### PAN-8340 (rank 9)
+
+New issue, pinned because it is in the pipeline. The operator reported it. It is part of the phone epic PAN-7941 and does not wait for PAN-7950. The operator sees the pictures before the merge.
+
+### PAN-8321 (rank 10)
 
 New issue, pinned because it is in the pipeline. Nothing installs Google's program today. It runs beside the six steps, and PAN-8322 changes the same installer file after it.
 
-### PAN-7941 (rank 8)
+### PAN-8355 (rank 11)
+
+New issue, pinned because it is in the pipeline. People hardly see the fault, but 3 of 12 repeats of the test failed, which stops unrelated pull requests.
+
+### PAN-7941 (rank 12)
 
 New epic, pinned behind the issues already pinned because its planning runs. Its value is that of its children: a phone app that is useful for a whole work session, with a dependable connection first.
 
-### PAN-8111 (rank 9)
+### PAN-8111 (rank 13)
 
 New issue, pinned with the other pipeline work. It is a reproduced fault in message delivery that submits unrelated operator text, though how often it happens live is unknown.
 
-### PAN-8203 (rank 10)
+### PAN-8203 (rank 14)
 
 New epic, pinned because it is in the pipeline. Ten children; PAN-8204 goes first, then the A2A client and the capability tags. It reuses the identity and approval rules of PAN-8185.
 
-### PAN-8185 (rank 11)
+### PAN-8185 (rank 15)
 
 New epic, pinned because it is in the pipeline. The body tracks the whole campaign, so it is kept as a container although it has no epic label. Its own acceptance suite runs after PAN-8200.
 
-### PAN-8207 (rank 12)
-
-New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Routing by capability, the fleet policy and the single writer all need these tags.
-
-### PAN-8189 (rank 13)
-
-New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Its tool grants are also what PAN-8213 builds on.
-
-### PAN-8190 (rank 14)
+### PAN-8190 (rank 16)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. PAN-8191 and PAN-8192 build on it.
 
-### PAN-8208 (rank 15)
+### PAN-8208 (rank 17)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It turns a rule in a prompt into one that is checked.
 
-### PAN-8206 (rank 16)
+### PAN-8206 (rank 18)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It uses the approval rules of PAN-8187, and its check needs the client of PAN-8205.
 
-### PAN-8191 (rank 17)
+### PAN-8191 (rank 19)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Holds, reviews and release decisions stay with people.
 
-### PAN-8192 (rank 18)
+### PAN-8192 (rank 20)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It needs safe catch-up after an outage, so that no job runs twice.
 
-### PAN-8209 (rank 19)
+### PAN-8209 (rank 21)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. PAN-8214 checks its playbooks against this file.
 
-### PAN-8254 (rank 20)
+### PAN-8254 (rank 22)
 
 New issue, placed first among the work that is not in the pipeline, because it must go out with the release that contains PAN-8246, which has merged. The operator has not approved the words yet, so nothing may be published.
 
-### PAN-8193 (rank 21)
+### PAN-8193 (rank 23)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. The limits have to count delegated and background work too.
 
-### PAN-7156 (rank 22)
+### PAN-8352 (rank 24)
 
-New substrate-improvement issue, placed with the critical blockers: on 2026-12-23 background agent work made the operator's workstation unusable and forced a reboot, which stops every agent as well as the operator. The memory governor never held anything back because about 17 GB was still available, and CPU pressure only warns. It overlaps PAN-3314 (one cgroup holds every agent), so plan the systemd slice layout for both together. It also changes when gates may start, so it shares the verification-gates zone with the other gate-queue issues; PAN-7146 has now landed. PAN-7155 was one cause of the load but does not have to land first. The issue asks for a supervised handoff because this is governor code.
+New issue, placed beside PAN-8254, because no release may contain the merged PAN-8348 before these words are approved and published. The operator has not answered yet. Both issues change block P167.
 
-### PAN-8194 (rank 23)
+### PAN-8194 (rank 25)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Every further chat service builds on this routing.
 
-### PAN-7436 (rank 24)
+### PAN-7156 (rank 26)
 
-Rank held. Its last three parts, PAN-7614, PAN-7623 and PAN-7640, are now closed. Quiet starts make 11 to 14 looks, below the limit of 20.
+New substrate-improvement issue, placed with the critical blockers: on 2026-12-23 background agent work made the operator's workstation unusable and forced a reboot, which stops every agent as well as the operator. The memory governor never held anything back because about 17 GB was still available, and CPU pressure only warns. It overlaps PAN-3314 (one cgroup holds every agent), so plan the systemd slice layout for both together. It also changes when gates may start, so it shares the verification-gates zone with the other gate-queue issues; PAN-7146 has now landed. PAN-7155 was one cause of the load but does not have to land first. The issue asks for a supervised handoff because this is governor code.
 
-### PAN-8213 (rank 25)
+### PAN-8213 (rank 27)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It replaces a prompt rule with credentials, and the tool grants of PAN-8189 overlap with it.
 
-### PAN-5527 (rank 26)
+### PAN-7436 (rank 28)
 
-Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.
+Rank held. Its last three parts, PAN-7614, PAN-7623 and PAN-7640, are now closed. Quiet starts make 11 to 14 looks, below the limit of 20.
 
-### PAN-8212 (rank 27)
+### PAN-8212 (rank 29)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Without it one coordinator can swamp a shared agent.
 
-### PAN-6008 (rank 28)
+### PAN-5527 (rank 30)
 
-New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
+Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.
 
-### PAN-8195 (rank 29)
+### PAN-8195 (rank 31)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. The body asks to agree the shared transport with PAN-623.
 
-### PAN-6012 (rank 30)
+### PAN-6008 (rank 32)
 
-New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.
+New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
 
-### PAN-8196 (rank 31)
+### PAN-8196 (rank 33)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It runs only on the assigned machine and has limits per platform.
 
-### PAN-6077 (rank 32)
+### PAN-6012 (rank 34)
 
-Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.
+New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.
 
-### PAN-8198 (rank 33)
+### PAN-8198 (rank 35)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. PAN-8203 is the path without pairing beside it.
 
-### PAN-6099 (rank 34)
+### PAN-6077 (rank 36)
 
-New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.
+Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.
 
-### PAN-8197 (rank 35)
+### PAN-8197 (rank 37)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Writes have to be authorized outside the agent.
 
-### PAN-7907 (rank 36)
+### PAN-6099 (rank 38)
 
-New issue, placed beside PAN-6099 because it is the same leak between two homes: with a shared issue prefix, two dashboards overwrite each other's planning launcher. PAN-4453 is the Codex case of it.
+New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.
 
-### PAN-8214 (rank 37)
+### PAN-8214 (rank 39)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It is the last part of the fleet epic in build order.
 
-### PAN-6123 (rank 38)
+### PAN-7907 (rank 40)
 
-New issue: the isolation policy denies a path the browser host no longer uses, so isolated agents can read the real profile directory, which holds session cookies; the fix is a one-constant change with a test, so it ranks with the other small high-value substrate fixes.
+New issue, placed beside PAN-6099 because it is the same leak between two homes: with a shared issue prefix, two dashboards overwrite each other's planning launcher. PAN-4453 is the Codex case of it.
 
-### PAN-8199 (rank 39)
+### PAN-8199 (rank 41)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Imports must not bring credentials or enabled automations.
 
-### PAN-6125 (rank 40)
+### PAN-6123 (rank 42)
 
-New issue from the PAN-6110 hotfix review: a symlink-following hook install and leftover transient git-dir placeholders can break host git, and item 2 is the open design question of PAN-6002, so this ranks just above it in the substrate band.
+New issue: the isolation policy denies a path the browser host no longer uses, so isolated agents can read the real profile directory, which holds session cookies; the fix is a one-constant change with a test, so it ranks with the other small high-value substrate fixes.
 
-### PAN-8200 (rank 41)
+### PAN-8200 (rank 43)
 
 New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It is the last child before the acceptance suite of PAN-8185.
 
-### PAN-6335 (rank 42)
+### PAN-6125 (rank 44)
+
+New issue from the PAN-6110 hotfix review: a symlink-following hook install and leftover transient git-dir placeholders can break host git, and item 2 is the open design question of PAN-6002, so this ranks just above it in the substrate band.
+
+### PAN-6335 (rank 45)
 
 New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
 
-### PAN-6543 (rank 43)
+### PAN-6543 (rank 46)
 
 New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
 
-### PAN-5833 (rank 44)
+### PAN-5833 (rank 47)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
 
-### PAN-5381 (rank 45)
+### PAN-5381 (rank 48)
 
 Rank held; PAN-7548 closed, so the pull request sync is done and main caches each project root for 30 s (PAN-5812). What remains is to check loadIssueStatesForProject for repeated work and to take a fresh profile against the 2 percent target.
 
-### PAN-7857 (rank 46)
+### PAN-7857 (rank 49)
 
 Rank held, score a little higher: four more advisories came with PAN-8067, so six exceptions now end on the same day. 1.5.0 is too young before 2027-01-03 18:29 UTC.
 
-### PAN-5913 (rank 47)
+### PAN-5913 (rank 50)
 
 New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
-
-### PAN-8041 (rank 48)
-
-New substrate issue, placed beside the other pan task done fault PAN-6423. Every issue needs a plan with closed items, so each supervised conversation outside the workspace meets it; the way around is to call an internal function.
-
-### PAN-6009 (rank 49)
-
-New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
-
-### PAN-5899 (rank 50)
-
-New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
 
 ### PAN-4544 (rank 51)
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small. PAN-7211 changes the cursor of the same route, so the two must not be built at the same time.
 
-### PAN-6094 (rank 52)
+### PAN-8041 (rank 52)
+
+New substrate issue, placed beside the other pan task done fault PAN-6423. Every issue needs a plan with closed items, so each supervised conversation outside the workspace meets it; the way around is to call an internal function.
+
+### PAN-6009 (rank 53)
+
+New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
+
+### PAN-5899 (rank 54)
+
+New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
+
+### PAN-6094 (rank 55)
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
-### PAN-5969 (rank 53)
+### PAN-5969 (rank 56)
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 54)
+### PAN-5971 (rank 57)
 
 Rank held, but little is left to build. The heartbeat hook on main skips the line when the session, model and path are unchanged and the last line is under 60 seconds old, which also keeps the activity signal for restart recovery. A long session still gains up to one line a minute, so decide whether that meets the acceptance text.
 
-### PAN-6084 (rank 55)
+### PAN-6084 (rank 58)
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6116 (rank 56)
-
-New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
-
-### PAN-6128 (rank 57)
-
-New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
-
-### PAN-7169 (rank 58)
+### PAN-7169 (rank 59)
 
 Rank held. PAN-7164 has merged, so the withRequestLimit helper, the lint and the baseline file this issue empties are on main and nothing holds it back. It removes the remaining places where the same hang can happen again. The change is mechanical and can be split, starting with the code the server runs in the background.
 
-### PAN-7372 (rank 59)
+### PAN-7372 (rank 60)
 
 Rank held among the follow-ups of PAN-7176. It is the largest known job before the first answer and grows with every agent ever started. PAN-7379 merged as #7400 and its plan (D6) leaves the session ids to this issue, because they come from other files and must be kept over a restart, so it can be planned now. Measure the lookup again on that build first.
 
-### PAN-7102 (rank 60)
+### PAN-7102 (rank 61)
 
 Rank kept now that PAN-6965 has merged: its order-book release fix and gate checks are on main, but they have no effect through this path, because the gates run only in the Deacon process, where the shared issue service never starts, so every release source is refused with labels-unavailable. It still needs a decision between supplying labels (with five safety gaps to settle) and deleting the path.
 
-### PAN-6556 (rank 61)
+### PAN-6556 (rank 62)
 
 New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.
 
-### PAN-5970 (rank 62)
+### PAN-5970 (rank 63)
 
 New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
-### PAN-6088 (rank 63)
+### PAN-6088 (rank 64)
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
-### PAN-6210 (rank 64)
+### PAN-6210 (rank 65)
 
 New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
 
-### PAN-6504 (rank 65)
+### PAN-6504 (rank 66)
 
 New issue: a verified one-function fix in src/lib/harness-resolve.ts (cache only positive results) that unblocks non-Claude harness spawns after install without a restart; ranked with other small high-value spawn and substrate fixes.
 
-### PAN-6016 (rank 66)
+### PAN-6016 (rank 67)
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
-### PAN-6332 (rank 67)
+### PAN-6332 (rank 68)
 
 New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
 
-### PAN-6334 (rank 68)
+### PAN-6334 (rank 69)
 
 New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.
 
-### PAN-8109 (rank 69)
+### PAN-8109 (rank 70)
 
 New issue, placed high because the saving is large for a small change. The relaunch of the Flywheel is a manual step at a quiet moment, right after a compaction.
 
-### PAN-8108 (rank 70)
+### PAN-8108 (rank 71)
 
 New issue, the largest avoidable cost that the token audit still finds. The size of the real saving is open: if half of the cut results need a second command, nothing is saved.
 
-### PAN-6494 (rank 71)
+### PAN-6494 (rank 72)
 
 New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.
 
-### PAN-6539 (rank 72)
+### PAN-6539 (rank 73)
 
 New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
 
-### PAN-6499 (rank 73)
+### PAN-6499 (rank 74)
 
 New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before its CodeRabbit review settled. One Major finding (first-write keys recorded against an unverified replacement) can still drop or double-count cost events, so it sits beside its parent; the four Minor findings keep it small.
 
-### PAN-8305 (rank 74)
+### PAN-8305 (rank 75)
 
 New issue, placed with the follow-ups that hold Major findings. PAN-8188 promises each person a private Home, so a possible disclosure in the conversation list should be checked before more bot work builds on it.
 
-### PAN-6502 (rank 75)
+### PAN-6502 (rank 76)
 
 New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
 
-### PAN-4675 (rank 76)
+### PAN-4675 (rank 77)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-4705 (rank 77)
+### PAN-4705 (rank 78)
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
-### PAN-7395 (rank 78)
+### PAN-7395 (rank 79)
 
 Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest e2e shard went from 720 to 910, so look for slow browser specs first. More shards cost runner minutes.
 
-### PAN-6093 (rank 79)
+### PAN-6093 (rank 80)
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
-
-### PAN-8119 (rank 80)
-
-New issue. Found by the memory review PAN-8110. It ignores an opt-out for transcript data, so it goes beside the other data exposure repairs.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1235,10 +1236,10 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-31T16:59:12.000Z",
+  "generatedAt": "2026-12-31T21:20:58.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
-  "openCount": 900,
+  "openCount": 901,
   "zones": [
     {
       "id": "acp-harness",
@@ -1852,96 +1853,36 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
   ],
   "nodes": [
     {
-      "issue": "PAN-8250",
+      "issue": "PAN-8358",
       "rank": 1,
-      "size": "L",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "approval-gate",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        },
-        {
-          "zone": "connect-integrations",
-          "source": "ai-inferred",
-          "confidence": 0.95
-        },
-        {
-          "zone": "mcp-surface",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "An answer in a connected chat space can bring files, such as a patch, after the operator allowed each one.",
-      "rationale": "New issue, pinned because it is in the pipeline. The operator wants it at once, because a partner never received two finished patches. Google allows the upload only while the app is private, and a Worker deploy needs the operator's yes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-8336",
-      "rank": 2,
-      "size": "XS",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "dependency-updates",
-          "source": "ai-inferred",
-          "confidence": 0.95
-        },
-        {
-          "zone": "release-tooling",
-          "source": "ai-inferred",
-          "confidence": 0.4
-        }
-      ],
-      "why": "New security warnings for js-yaml and Miniflare's ws make the release check refuse. Raise these two and nothing else.",
-      "rationale": "New issue, pinned because it is in the pipeline. The release check refuses five findings, so no stable release can go out until both packages are raised.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-8314",
-      "rank": 3,
       "size": "M",
-      "importance": "high",
-      "score": 76,
+      "importance": "critical",
+      "score": 82,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
-          "zone": "backlog-sequencer",
+          "zone": "agent-liveness",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        },
+        {
+          "zone": "conversation-runtime",
           "source": "ai-inferred",
           "confidence": 0.9
-        },
-        {
-          "zone": "flywheel",
-          "source": "ai-inferred",
-          "confidence": 0.4
-        },
-        {
-          "zone": "order-books",
-          "source": "ai-inferred",
-          "confidence": 0.7
         }
       ],
-      "why": "The next ticket starts when its blocker is merged and main is green, not 1.5 to 2 hours later when it closes.",
-      "rationale": "New issue, pinned because it is in the pipeline. Every chain of dependent tickets now loses 1.5 to 2 hours at each step, so this speeds up all order books, first of all the managed bots and the first hour.",
+      "why": "A message to a running conversation can restart its session, because one look says it is dead while it is alive.",
+      "rationale": "New issue, pinned because it is in the pipeline. If the fault is in the product, a person loses a running answer. It also turned main red once. The cause is not proved yet.",
       "gate": "auto",
       "planning": "auto"
     },
     {
-      "issue": "PAN-8335",
-      "rank": 4,
+      "issue": "PAN-8357",
+      "rank": 2,
       "size": "S",
       "importance": "high",
-      "score": 72,
+      "score": 78,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
@@ -1951,19 +1892,124 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
           "confidence": 0.4
         },
         {
-          "zone": "host-memory",
+          "zone": "terminal-delivery",
           "source": "ai-inferred",
-          "confidence": 0.95
+          "confidence": 0.7
         }
       ],
-      "why": "Windows: free memory is read from /proc, so memory protection fails and paused work may not go on by itself.",
-      "rationale": "New issue, pinned because it is in the pipeline. The memory patrol fails on every run on native Windows, and it brings the memory reader that PAN-8133 and PAN-8135 expected to build.",
+      "why": "Agents with an old, large Claude session cannot be resumed: Claude Code changed the words of its resume menu.",
+      "rationale": "New issue, pinned because it is in the pipeline. It is substrate work: every long-running agent on the new Claude Code version meets this menu, and the resume fails each time.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8361",
+      "rank": 3,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "agent-liveness",
+          "source": "ai-inferred",
+          "confidence": 0.3
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "An open question leaves Needs you when the agent that asked it has ended, so the operator never sees it.",
+      "rationale": "New issue, pinned because it is in the pipeline. A question that a release depended on was lost this way. The answer must also reach someone after the asking agent has ended.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8359",
+      "rank": 4,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "codex-runtime",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Codex asks with request_user_input_async, which Overdeck does not know, so the question never reaches Needs you.",
+      "rationale": "New issue, pinned because it is in the pipeline. The Codex conversation believes that it asked, but there is no card and nobody is told. It happened twice on one day.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8345",
+      "rank": 5,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "conversation-runtime",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        },
+        {
+          "zone": "terminal-delivery",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "Stop and some answers send their key only to tmux, so a Pi conversation in Herdr, the default, never gets it.",
+      "rationale": "New issue, pinned because it is in the pipeline. It is merged and is being verified on main. PAN-8344 builds the stop for Claude Code and Codex on the same door.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8348",
+      "rank": 6,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "approval-gate",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        },
+        {
+          "zone": "mcp-surface",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "A conversation can prepare a message for its connected chat space, for example with a promised file. The owner sends it.",
+      "rationale": "New issue, pinned because it is in the pipeline. It is merged and is being verified on main. No release may contain it before the words of PAN-8352 are approved and published.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-8315",
-      "rank": 5,
+      "rank": 7,
       "size": "L",
       "importance": "high",
       "score": 70,
@@ -1987,28 +2033,58 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-8327",
-      "rank": 6,
-      "size": "S",
+      "issue": "PAN-8349",
+      "rank": 8,
+      "size": "M",
       "importance": "medium",
-      "score": 56,
+      "score": 60,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
-          "zone": "top-bar",
+          "zone": "conversation-runtime",
           "source": "ai-inferred",
-          "confidence": 0.95
+          "confidence": 0.3
+        },
+        {
+          "zone": "mcp-surface",
+          "source": "ai-inferred",
+          "confidence": 0.9
         }
       ],
-      "why": "The version is missing in the top bar below 1360 px, for example on Windows at 150 percent. Show it from 900 px up.",
-      "rationale": "New issue, pinned because it is in the pipeline. A small visible fault; PAN-8332 changes the same file and starts after it.",
+      "why": "After an update, running conversations keep the old list of Overdeck tools, and nobody is told.",
+      "rationale": "New issue, pinned because it is in the pipeline. A person believes that a new feature is broken, until a stop and resume repairs it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8340",
+      "rank": 9,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "composer-chat",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        },
+        {
+          "zone": "mobile-app",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Phone: the top of a conversation takes 40 % of the screen and the right edge is cut off. One bar of at most 56 px.",
+      "rationale": "New issue, pinned because it is in the pipeline. The operator reported it. It is part of the phone epic PAN-7941 and does not wait for PAN-7950. The operator sees the pictures before the merge.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-8321",
-      "rank": 7,
+      "rank": 10,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -2032,8 +2108,33 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
+      "issue": "PAN-8355",
+      "rank": 11,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "e2e-specs",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        },
+        {
+          "zone": "issue-view",
+          "source": "ai-inferred",
+          "confidence": 0.3
+        }
+      ],
+      "why": "Issue list rows keep the height of the substitute font, so a browser test turns red by chance on any pull request.",
+      "rationale": "New issue, pinned because it is in the pipeline. People hardly see the fault, but 3 of 12 repeats of the test failed, which stops unrelated pull requests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-7941",
-      "rank": 8,
+      "rank": 12,
       "size": "XL",
       "importance": "medium",
       "score": 56,
@@ -2048,7 +2149,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8111",
-      "rank": 9,
+      "rank": 13,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -2068,7 +2169,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8203",
-      "rank": 10,
+      "rank": 14,
       "size": "XL",
       "importance": "high",
       "score": 66,
@@ -2083,7 +2184,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8185",
-      "rank": 11,
+      "rank": 15,
       "size": "XL",
       "importance": "high",
       "score": 66,
@@ -2097,63 +2198,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "isEpic": true
     },
     {
-      "issue": "PAN-8207",
-      "rank": 12,
-      "size": "M",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "delegation",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        },
-        {
-          "zone": "mcp-surface",
-          "source": "ai-inferred",
-          "confidence": 0.3
-        }
-      ],
-      "why": "Agents Directory: curated capability tags for local roles and remote agents, with import from a registry.",
-      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Routing by capability, the fleet policy and the single writer all need these tags.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-8189",
-      "rank": 13,
-      "size": "L",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "bots",
-          "source": "ai-inferred",
-          "confidence": 0.6
-        },
-        {
-          "zone": "memory",
-          "source": "ai-inferred",
-          "confidence": 0.4
-        },
-        {
-          "zone": "skills",
-          "source": "ai-inferred",
-          "confidence": 0.3
-        }
-      ],
-      "why": "Managed bots: editable instructions, private memory, skills and tool grants on each launch. After PAN-8188.",
-      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Its tool grants are also what PAN-8213 builds on.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-8190",
-      "rank": 14,
+      "rank": 16,
       "size": "L",
       "importance": "medium",
       "score": 60,
@@ -2178,14 +2224,12 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8208",
-      "rank": 15,
+      "rank": 17,
       "size": "M",
       "importance": "medium",
       "score": 58,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-8207"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "delegation",
@@ -2200,7 +2244,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8206",
-      "rank": 16,
+      "rank": 18,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -2225,7 +2269,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8191",
-      "rank": 17,
+      "rank": 19,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -2247,7 +2291,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8192",
-      "rank": 18,
+      "rank": 20,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -2269,13 +2313,12 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8209",
-      "rank": 19,
+      "rank": 21,
       "size": "M",
       "importance": "medium",
       "score": 52,
       "condition": "ok",
       "dependsOn": [
-        "PAN-8207",
         "PAN-8208"
       ],
       "zones": [
@@ -2292,7 +2335,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8254",
-      "rank": 20,
+      "rank": 22,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -2312,13 +2355,12 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8193",
-      "rank": 21,
+      "rank": 23,
       "size": "L",
       "importance": "medium",
       "score": 54,
       "condition": "ok",
       "dependsOn": [
-        "PAN-8189",
         "PAN-8191",
         "PAN-8192"
       ],
@@ -2345,8 +2387,56 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
+      "issue": "PAN-8352",
+      "rank": 24,
+      "size": "XS",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "anywhere-account",
+          "source": "ai-inferred",
+          "confidence": 0.3
+        }
+      ],
+      "why": "Privacy policy: words for prepared chat messages, with the release of PAN-8348. Needs the operator's yes.",
+      "rationale": "New issue, placed beside PAN-8254, because no release may contain the merged PAN-8348 before these words are approved and published. The operator has not answered yet. Both issues change block P167.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8194",
+      "rank": 25,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-8191",
+        "PAN-8192"
+      ],
+      "zones": [
+        {
+          "zone": "bots",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        },
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        }
+      ],
+      "why": "Managed bots: Slack, Google Chat, GitHub and Linear threads reach a named bot. After PAN-8191 and PAN-8192.",
+      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Every further chat service builds on this routing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-7156",
-      "rank": 22,
+      "rank": 26,
       "size": "L",
       "importance": "critical",
       "score": 82,
@@ -2375,57 +2465,13 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-8194",
-      "rank": 23,
-      "size": "L",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-8191",
-        "PAN-8192"
-      ],
-      "zones": [
-        {
-          "zone": "bots",
-          "source": "ai-inferred",
-          "confidence": 0.6
-        },
-        {
-          "zone": "connect-integrations",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        }
-      ],
-      "why": "Managed bots: Slack, Google Chat, GitHub and Linear threads reach a named bot. After PAN-8191 and PAN-8192.",
-      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Every further chat service builds on this routing.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7436",
-      "rank": 24,
-      "size": "XL",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [],
-      "why": "Epic: at most 20 automatic GitHub looks in the first 5 minutes, few connections. No open part is left: verify, then close.",
-      "rationale": "Rank held. Its last three parts, PAN-7614, PAN-7623 and PAN-7640, are now closed. Quiet starts make 11 to 14 looks, below the limit of 20.",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
-    },
-    {
       "issue": "PAN-8213",
-      "rank": 25,
+      "rank": 27,
       "size": "M",
       "importance": "medium",
       "score": 48,
       "condition": "ok",
       "dependsOn": [
-        "PAN-8207",
         "PAN-8208"
       ],
       "zones": [
@@ -2446,8 +2492,43 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
+      "issue": "PAN-7436",
+      "rank": 28,
+      "size": "XL",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [],
+      "why": "Epic: at most 20 automatic GitHub looks in the first 5 minutes, few connections. No open part is left: verify, then close.",
+      "rationale": "Rank held. Its last three parts, PAN-7614, PAN-7623 and PAN-7640, are now closed. Quiet starts make 11 to 14 looks, below the limit of 20.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
+      "issue": "PAN-8212",
+      "rank": 29,
+      "size": "M",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "delegation",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        }
+      ],
+      "why": "A limit of parallel delegations per shared agent, with a visible queue and a timeout. After PAN-8205.",
+      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Without it one coordinator can swamp a shared agent.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5527",
-      "rank": 26,
+      "rank": 30,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2471,48 +2552,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-8212",
-      "rank": 27,
-      "size": "M",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "delegation",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        }
-      ],
-      "why": "A limit of parallel delegations per shared agent, with a visible queue and a timeout. After PAN-8205.",
-      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Without it one coordinator can swamp a shared agent.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6008",
-      "rank": 28,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "terminal-delivery",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost.",
-      "rationale": "New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-8195",
-      "rank": 29,
+      "rank": 31,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -2538,8 +2579,55 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
+      "issue": "PAN-6008",
+      "rank": 32,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "terminal-delivery",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost.",
+      "rationale": "New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8196",
+      "rank": 33,
+      "size": "L",
+      "importance": "low",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-8194"
+      ],
+      "zones": [
+        {
+          "zone": "bots",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        },
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Managed bots: Feishu, Lark and macOS Messages on the machine of the bot. After PAN-8194.",
+      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It runs only on the assigned machine and has limits per platform.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6012",
-      "rank": 30,
+      "rank": 34,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2568,55 +2656,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-8196",
-      "rank": 31,
-      "size": "L",
-      "importance": "low",
-      "score": 42,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-8194"
-      ],
-      "zones": [
-        {
-          "zone": "bots",
-          "source": "ai-inferred",
-          "confidence": 0.6
-        },
-        {
-          "zone": "connect-integrations",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "Managed bots: Feishu, Lark and macOS Messages on the machine of the bot. After PAN-8194.",
-      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. It runs only on the assigned machine and has limits per platform.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6077",
-      "rank": 32,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "agent-isolation",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id.",
-      "rationale": "Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-8198",
-      "rank": 33,
+      "rank": 35,
       "size": "XL",
       "importance": "medium",
       "score": 50,
@@ -2643,8 +2684,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-6099",
-      "rank": 34,
+      "issue": "PAN-6077",
+      "rank": 36,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2652,25 +2693,24 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "dependsOn": [],
       "zones": [
         {
-          "zone": "terminal-delivery",
+          "zone": "agent-isolation",
           "source": "ai-inferred",
           "confidence": 0.5
         }
       ],
-      "why": "Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home",
-      "rationale": "New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.",
+      "why": "Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id.",
+      "rationale": "Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-8197",
-      "rank": 35,
+      "rank": 37,
       "size": "L",
       "importance": "medium",
       "score": 50,
       "condition": "ok",
       "dependsOn": [
-        "PAN-8189",
         "PAN-8192",
         "PAN-8194"
       ],
@@ -2692,33 +2732,28 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-7907",
-      "rank": 36,
+      "issue": "PAN-6099",
+      "rank": 38,
       "size": "S",
       "importance": "high",
-      "score": 68,
+      "score": 72,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
-          "zone": "agent-hooks",
+          "zone": "terminal-delivery",
           "source": "ai-inferred",
           "confidence": 0.5
-        },
-        {
-          "zone": "xbrief-planning",
-          "source": "ai-inferred",
-          "confidence": 0.6
         }
       ],
-      "why": "A second dashboard writes its planning launcher and context files into ~/.overdeck of the main home. Same class as PAN-6099.",
-      "rationale": "New issue, placed beside PAN-6099 because it is the same leak between two homes: with a shared issue prefix, two dashboards overwrite each other's planning launcher. PAN-4453 is the Codex case of it.",
+      "why": "Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home",
+      "rationale": "New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-8214",
-      "rank": 37,
+      "rank": 39,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -2745,28 +2780,33 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-6123",
-      "rank": 38,
-      "size": "XS",
+      "issue": "PAN-7907",
+      "rank": 40,
+      "size": "S",
       "importance": "high",
-      "score": 72,
+      "score": 68,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
-          "zone": "agent-isolation",
+          "zone": "agent-hooks",
           "source": "ai-inferred",
           "confidence": 0.5
+        },
+        {
+          "zone": "xbrief-planning",
+          "source": "ai-inferred",
+          "confidence": 0.6
         }
       ],
-      "why": "Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test.",
-      "rationale": "New issue: the isolation policy denies a path the browser host no longer uses, so isolated agents can read the real profile directory, which holds session cookies; the fix is a one-constant change with a test, so it ranks with the other small high-value substrate fixes.",
+      "why": "A second dashboard writes its planning launcher and context files into ~/.overdeck of the main home. Same class as PAN-6099.",
+      "rationale": "New issue, placed beside PAN-6099 because it is the same leak between two homes: with a shared issue prefix, two dashboards overwrite each other's planning launcher. PAN-4453 is the Codex case of it.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-8199",
-      "rank": 39,
+      "rank": 41,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -2788,33 +2828,28 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-6125",
-      "rank": 40,
-      "size": "M",
+      "issue": "PAN-6123",
+      "rank": 42,
+      "size": "XS",
       "importance": "high",
-      "score": 70,
+      "score": 72,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
-        {
-          "zone": "agent-hooks",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
         {
           "zone": "agent-isolation",
           "source": "ai-inferred",
           "confidence": 0.5
         }
       ],
-      "why": "Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002.",
-      "rationale": "New issue from the PAN-6110 hotfix review: a symlink-following hook install and leftover transient git-dir placeholders can break host git, and item 2 is the open design question of PAN-6002, so this ranks just above it in the substrate band.",
+      "why": "Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test.",
+      "rationale": "New issue: the isolation policy denies a path the browser host no longer uses, so isolated agents can read the real profile directory, which holds session cookies; the fix is a one-constant change with a test, so it ranks with the other small high-value substrate fixes.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-8200",
-      "rank": 41,
+      "rank": 43,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -2843,8 +2878,33 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
+      "issue": "PAN-6125",
+      "rank": 44,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "agent-hooks",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        },
+        {
+          "zone": "agent-isolation",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002.",
+      "rationale": "New issue from the PAN-6110 hotfix review: a symlink-following hook install and leftover transient git-dir placeholders can break host git, and item 2 is the open design question of PAN-6002, so this ranks just above it in the substrate band.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6335",
-      "rank": 42,
+      "rank": 45,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2864,7 +2924,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6543",
-      "rank": 43,
+      "rank": 46,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2878,7 +2938,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5833",
-      "rank": 44,
+      "rank": 47,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2898,7 +2958,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5381",
-      "rank": 45,
+      "rank": 48,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2912,7 +2972,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7857",
-      "rank": 46,
+      "rank": 49,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -2937,7 +2997,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5913",
-      "rank": 47,
+      "rank": 50,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2966,8 +3026,28 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
+      "issue": "PAN-4544",
+      "rank": 51,
+      "size": "S",
+      "importance": "high",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "costs",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "/api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl",
+      "rationale": "Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small. PAN-7211 changes the cursor of the same route, so the two must not be built at the same time.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-8041",
-      "rank": 48,
+      "rank": 52,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2987,7 +3067,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6009",
-      "rank": 49,
+      "rank": 53,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3007,7 +3087,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5899",
-      "rank": 50,
+      "rank": 54,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3036,28 +3116,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-4544",
-      "rank": 51,
-      "size": "S",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "costs",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        }
-      ],
-      "why": "/api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl",
-      "rationale": "Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small. PAN-7211 changes the cursor of the same route, so the two must not be built at the same time.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6094",
-      "rank": 52,
+      "rank": 55,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3077,7 +3137,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5969",
-      "rank": 53,
+      "rank": 56,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3102,7 +3162,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5971",
-      "rank": 54,
+      "rank": 57,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3122,7 +3182,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6084",
-      "rank": 55,
+      "rank": 58,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3146,53 +3206,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-6116",
-      "rank": 56,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "lanes",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "verification-gates",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents.",
-      "rationale": "New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6128",
-      "rank": 57,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "conversation-runtime",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        }
-      ],
-      "why": "History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets.",
-      "rationale": "New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show \"Couldn't load history\" under load, and the fix is self-contained with clear acceptance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-7169",
-      "rank": 58,
+      "rank": 59,
       "size": "L",
       "importance": "high",
       "score": 72,
@@ -3222,7 +3237,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7372",
-      "rank": 59,
+      "rank": 60,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -3236,7 +3251,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7102",
-      "rank": 60,
+      "rank": 61,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3261,7 +3276,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6556",
-      "rank": 61,
+      "rank": 62,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -3286,7 +3301,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5970",
-      "rank": 62,
+      "rank": 63,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -3306,7 +3321,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6088",
-      "rank": 63,
+      "rank": 64,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -3336,7 +3351,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6210",
-      "rank": 64,
+      "rank": 65,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -3356,7 +3371,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6504",
-      "rank": 65,
+      "rank": 66,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -3376,7 +3391,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6016",
-      "rank": 66,
+      "rank": 67,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -3401,7 +3416,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6332",
-      "rank": 67,
+      "rank": 68,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3421,7 +3436,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6334",
-      "rank": 68,
+      "rank": 69,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3441,7 +3456,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8109",
-      "rank": 69,
+      "rank": 70,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3466,7 +3481,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8108",
-      "rank": 70,
+      "rank": 71,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -3486,7 +3501,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6494",
-      "rank": 71,
+      "rank": 72,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3506,7 +3521,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6539",
-      "rank": 72,
+      "rank": 73,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3520,7 +3535,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6499",
-      "rank": 73,
+      "rank": 74,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3550,7 +3565,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8305",
-      "rank": 74,
+      "rank": 75,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -3575,7 +3590,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6502",
-      "rank": 75,
+      "rank": 76,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3589,7 +3604,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4675",
-      "rank": 76,
+      "rank": 77,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3619,7 +3634,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4705",
-      "rank": 77,
+      "rank": 78,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3639,7 +3654,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7395",
-      "rank": 78,
+      "rank": 79,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -3659,7 +3674,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6093",
-      "rank": 79,
+      "rank": 80,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3684,7 +3699,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8119",
-      "rank": 80,
+      "rank": 81,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3704,7 +3719,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8116",
-      "rank": 81,
+      "rank": 82,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3719,26 +3734,6 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       ],
       "why": "Full prompts are stored in daily logs for ever, also when retrieval is off; 1.1 GB so far.",
       "rationale": "New issue. Found by the memory review PAN-8110. The logs keep private prompt text without a time limit, so it goes beside the other data exposure repairs.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7695",
-      "rank": 82,
-      "size": "M",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "connect-integrations",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        }
-      ],
-      "why": "A failed uninstall leaves an encrypted Linear, Slack or Jira token on overdeck.ai that nobody can list or remove.",
-      "rationale": "New issue. It leaves credentials behind after an account deletion that reports success, so it ranks with the security follow-ups and ahead of the two late-deletion issues.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4048,8 +4043,58 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-8329",
+      "issue": "PAN-8367",
       "rank": 99,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "acp-harness",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "OpenCode: its question tool always fails in Overdeck, so the operator never sees the question.",
+      "rationale": "New issue from the harness check of PAN-8359, placed with the near conversation faults. The ACP host handles only permission requests, and the turn goes on without an answer.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8368",
+      "rank": 100,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "acp-harness",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "Antigravity: a question arrives as plain chat text, so Needs you and the phone show nothing.",
+      "rationale": "New issue from the harness check of PAN-8359, placed after PAN-8367 because the person can still read the question in the chat. It is not proved yet that the tool was called.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8329",
+      "rank": 101,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -4073,8 +4118,40 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
+      "issue": "PAN-8344",
+      "rank": 102,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-8345"
+      ],
+      "zones": [
+        {
+          "zone": "conversation-runtime",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        },
+        {
+          "zone": "mcp-surface",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        },
+        {
+          "zone": "terminal-delivery",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        }
+      ],
+      "why": "Stop only the running turn of a Claude Code or Codex conversation, as with Pi. After PAN-8345.",
+      "rationale": "New issue, placed with the near follow-ups. It concerns the two most used programs, but the body says that it is not urgent. It uses the stop door that PAN-8345 repairs for Herdr.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5962",
-      "rank": 100,
+      "rank": 103,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4094,7 +4171,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4708",
-      "rank": 101,
+      "rank": 104,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -4108,7 +4185,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6124",
-      "rank": 102,
+      "rank": 105,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4128,7 +4205,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6303",
-      "rank": 103,
+      "rank": 106,
       "size": "S",
       "importance": "high",
       "score": 52,
@@ -4148,7 +4225,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6333",
-      "rank": 104,
+      "rank": 107,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -4168,7 +4245,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3566",
-      "rank": 105,
+      "rank": 108,
       "size": "XS",
       "importance": "critical",
       "score": 92,
@@ -4198,7 +4275,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3050",
-      "rank": 106,
+      "rank": 109,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -4218,7 +4295,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5537",
-      "rank": 107,
+      "rank": 110,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -4238,7 +4315,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6064",
-      "rank": 108,
+      "rank": 111,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -4258,7 +4335,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6120",
-      "rank": 109,
+      "rank": 112,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4288,7 +4365,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6119",
-      "rank": 110,
+      "rank": 113,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -4318,7 +4395,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3524",
-      "rank": 111,
+      "rank": 114,
       "size": "M",
       "importance": "critical",
       "score": 90,
@@ -4348,7 +4425,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3946",
-      "rank": 112,
+      "rank": 115,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -4368,7 +4445,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5632",
-      "rank": 113,
+      "rank": 116,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -4388,7 +4465,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2954",
-      "rank": 114,
+      "rank": 117,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -4418,7 +4495,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6571",
-      "rank": 115,
+      "rank": 118,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4438,7 +4515,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8106",
-      "rank": 116,
+      "rank": 119,
       "size": "XS",
       "importance": "medium",
       "score": 62,
@@ -4458,7 +4535,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6023",
-      "rank": 117,
+      "rank": 120,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -4478,7 +4555,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6091",
-      "rank": 118,
+      "rank": 121,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -4503,7 +4580,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7211",
-      "rank": 119,
+      "rank": 122,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4522,13 +4599,13 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
         }
       ],
       "why": "A turn's last message is recorded late or never: the Stop hook records no cost. The time stamp part is fixed on main.",
-      "rationale": "Moved down from 63 because PAN-7828 (#7832) already gives each row the time of its transcript line, so spend no longer lands on the wrong day. The Stop hook and the stream cursor, which can skip rows with an older time, are still open; PAN-4544 covers the same route.",
+      "rationale": "Moved down from 63 because PAN-7828 (#7832) already gives each row the time of its transcript line, so spend no longer lands on the wrong day. The Stop hook and the stream cursor, which can skip rows with an older time, are still open; PAN-4544 is merged and changed the same route, and PAN-8366 is about the same cursor.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-8115",
-      "rank": 120,
+      "rank": 123,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -4548,7 +4625,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6025",
-      "rank": 121,
+      "rank": 124,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -4568,7 +4645,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4240",
-      "rank": 122,
+      "rank": 125,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4598,7 +4675,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3565",
-      "rank": 123,
+      "rank": 126,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -4628,7 +4705,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3554",
-      "rank": 124,
+      "rank": 127,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -4648,7 +4725,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6132",
-      "rank": 125,
+      "rank": 128,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -4668,7 +4745,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4241",
-      "rank": 126,
+      "rank": 129,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -4688,7 +4765,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7360",
-      "rank": 127,
+      "rank": 130,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -4708,7 +4785,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7650",
-      "rank": 128,
+      "rank": 131,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4728,7 +4805,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5167",
-      "rank": 129,
+      "rank": 132,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4753,7 +4830,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6083",
-      "rank": 130,
+      "rank": 133,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -4778,7 +4855,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3085",
-      "rank": 131,
+      "rank": 134,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -4803,7 +4880,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3653",
-      "rank": 132,
+      "rank": 135,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4828,7 +4905,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6082",
-      "rank": 133,
+      "rank": 136,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -4853,7 +4930,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3805",
-      "rank": 134,
+      "rank": 137,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4873,7 +4950,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5139",
-      "rank": 135,
+      "rank": 138,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4893,7 +4970,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3560",
-      "rank": 136,
+      "rank": 139,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4918,7 +4995,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4439",
-      "rank": 137,
+      "rank": 140,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -4948,7 +5025,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3500",
-      "rank": 138,
+      "rank": 141,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4968,7 +5045,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3313",
-      "rank": 139,
+      "rank": 142,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4988,7 +5065,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4391",
-      "rank": 140,
+      "rank": 143,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -5008,7 +5085,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2706",
-      "rank": 141,
+      "rank": 144,
       "size": "M",
       "importance": "high",
       "score": 84,
@@ -5022,7 +5099,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5228",
-      "rank": 142,
+      "rank": 145,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -5047,7 +5124,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5661",
-      "rank": 143,
+      "rank": 146,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -5071,23 +5148,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-8024",
-      "rank": 144,
-      "size": "XL",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [],
-      "why": "Epic: one issue view in two sizes and three lists (Work, Backlog, Home). The operator chose the design.",
-      "rationale": "Rank held. All listed tickets are done, and PAN-8037 and PAN-8285 are closed. Only PAN-8092 is still open, in review.",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
-    },
-    {
       "issue": "PAN-8158",
-      "rank": 145,
+      "rank": 147,
       "size": "XL",
       "importance": "high",
       "score": 68,
@@ -5102,7 +5164,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8326",
-      "rank": 146,
+      "rank": 148,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -5129,7 +5191,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8316",
-      "rank": 147,
+      "rank": 149,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -5162,7 +5224,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8317",
-      "rank": 148,
+      "rank": 150,
       "size": "L",
       "importance": "high",
       "score": 64,
@@ -5189,7 +5251,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8318",
-      "rank": 149,
+      "rank": 151,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -5216,7 +5278,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8319",
-      "rank": 150,
+      "rank": 152,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -5248,7 +5310,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8320",
-      "rank": 151,
+      "rank": 153,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -5270,7 +5332,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8322",
-      "rank": 152,
+      "rank": 154,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -5297,7 +5359,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5823",
-      "rank": 153,
+      "rank": 155,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -5311,7 +5373,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4550",
-      "rank": 154,
+      "rank": 156,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -5325,7 +5387,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3532",
-      "rank": 155,
+      "rank": 157,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5345,7 +5407,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4566",
-      "rank": 156,
+      "rank": 158,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -5365,7 +5427,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5653",
-      "rank": 157,
+      "rank": 159,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -5379,7 +5441,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7118",
-      "rank": 158,
+      "rank": 160,
       "size": "L",
       "importance": "medium",
       "score": 56,
@@ -5404,7 +5466,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7111",
-      "rank": 159,
+      "rank": 161,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -5424,7 +5486,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4552",
-      "rank": 160,
+      "rank": 162,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -5444,7 +5506,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8022",
-      "rank": 161,
+      "rank": 163,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5464,7 +5526,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8100",
-      "rank": 162,
+      "rank": 164,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5484,7 +5546,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8181",
-      "rank": 163,
+      "rank": 165,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -5504,7 +5566,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7133",
-      "rank": 164,
+      "rank": 166,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -5523,35 +5585,13 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-7629",
-      "rank": 165,
-      "size": "S",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "flywheel",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        }
-      ],
-      "why": "The Flywheel page says \"1 shipped today\" on a day with 53 merges. Count merges since midnight from the local state.",
-      "rationale": "New issue with a visible wrong number on a main page. The cause is only guessed, so the count has to be traced first. It blocks nothing.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-8332",
-      "rank": 166,
+      "rank": 167,
       "size": "S",
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-8327"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "top-bar",
@@ -5566,7 +5606,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7070",
-      "rank": 167,
+      "rank": 168,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -5586,7 +5626,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5193",
-      "rank": 168,
+      "rank": 169,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -5606,7 +5646,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8112",
-      "rank": 169,
+      "rank": 170,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -5626,7 +5666,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8113",
-      "rank": 170,
+      "rank": 171,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -5646,7 +5686,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8118",
-      "rank": 171,
+      "rank": 172,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -5671,7 +5711,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2940",
-      "rank": 172,
+      "rank": 173,
       "size": "M",
       "importance": "critical",
       "score": 92,
@@ -5691,7 +5731,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6193",
-      "rank": 173,
+      "rank": 174,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -5711,7 +5751,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3708",
-      "rank": 174,
+      "rank": 175,
       "size": "M",
       "importance": "critical",
       "score": 84,
@@ -5736,7 +5776,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3605",
-      "rank": 175,
+      "rank": 176,
       "size": "XS",
       "importance": "high",
       "score": 84,
@@ -5750,7 +5790,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5133",
-      "rank": 176,
+      "rank": 177,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -5764,7 +5804,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4792",
-      "rank": 177,
+      "rank": 178,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -5784,7 +5824,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8048",
-      "rank": 178,
+      "rank": 179,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -5804,7 +5844,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3557",
-      "rank": 179,
+      "rank": 180,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5829,7 +5869,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3543",
-      "rank": 180,
+      "rank": 181,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5849,7 +5889,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5808",
-      "rank": 181,
+      "rank": 182,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -5869,7 +5909,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7885",
-      "rank": 182,
+      "rank": 183,
       "size": "L",
       "importance": "medium",
       "score": 60,
@@ -5889,7 +5929,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7886",
-      "rank": 183,
+      "rank": 184,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -5914,7 +5954,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3314",
-      "rank": 184,
+      "rank": 185,
       "size": "M",
       "importance": "critical",
       "score": 84,
@@ -5928,7 +5968,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5996",
-      "rank": 185,
+      "rank": 186,
       "size": "M",
       "importance": "high",
       "score": 66,
@@ -5948,7 +5988,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5636",
-      "rank": 186,
+      "rank": 187,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -5978,7 +6018,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6159",
-      "rank": 187,
+      "rank": 188,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -5998,7 +6038,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7987",
-      "rank": 188,
+      "rank": 189,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -6012,7 +6052,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6213",
-      "rank": 189,
+      "rank": 190,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -6042,7 +6082,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5997",
-      "rank": 190,
+      "rank": 191,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -6062,7 +6102,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3234",
-      "rank": 191,
+      "rank": 192,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -6087,7 +6127,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5642",
-      "rank": 192,
+      "rank": 193,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -6107,7 +6147,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5998",
-      "rank": 193,
+      "rank": 194,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -6132,7 +6172,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6002",
-      "rank": 194,
+      "rank": 195,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -6152,7 +6192,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6490",
-      "rank": 195,
+      "rank": 196,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -6172,7 +6212,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6004",
-      "rank": 196,
+      "rank": 197,
       "size": "XL",
       "importance": "high",
       "score": 64,
@@ -6187,7 +6227,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5668",
-      "rank": 197,
+      "rank": 198,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -6207,7 +6247,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3118",
-      "rank": 198,
+      "rank": 199,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -6232,7 +6272,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3100",
-      "rank": 199,
+      "rank": 200,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -6252,7 +6292,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4213",
-      "rank": 200,
+      "rank": 201,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -6277,7 +6317,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5909",
-      "rank": 201,
+      "rank": 202,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -6307,7 +6347,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6102",
-      "rank": 202,
+      "rank": 203,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -6327,7 +6367,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3043",
-      "rank": 203,
+      "rank": 204,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -6352,7 +6392,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1824",
-      "rank": 204,
+      "rank": 205,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -6372,7 +6412,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2932",
-      "rank": 205,
+      "rank": 206,
       "size": "S",
       "importance": "high",
       "score": 83,
@@ -6399,7 +6439,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6572",
-      "rank": 206,
+      "rank": 207,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -6419,7 +6459,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5810",
-      "rank": 207,
+      "rank": 208,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -6439,7 +6479,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2337",
-      "rank": 208,
+      "rank": 209,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -6464,7 +6504,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6026",
-      "rank": 209,
+      "rank": 210,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -6484,7 +6524,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6293",
-      "rank": 210,
+      "rank": 211,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -6504,7 +6544,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7221",
-      "rank": 211,
+      "rank": 212,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -6529,7 +6569,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6384",
-      "rank": 212,
+      "rank": 213,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -6543,7 +6583,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2957",
-      "rank": 213,
+      "rank": 214,
       "size": "XS",
       "importance": "high",
       "score": 83,
@@ -6565,7 +6605,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2758",
-      "rank": 214,
+      "rank": 215,
       "size": "S",
       "importance": "critical",
       "score": 90,
@@ -6585,7 +6625,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2817",
-      "rank": 215,
+      "rank": 216,
       "size": "M",
       "importance": "high",
       "score": 83,
@@ -6615,7 +6655,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5943",
-      "rank": 216,
+      "rank": 217,
       "size": "S",
       "importance": "high",
       "score": 55,
@@ -6635,7 +6675,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6103",
-      "rank": 217,
+      "rank": 218,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -6655,7 +6695,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5936",
-      "rank": 218,
+      "rank": 219,
       "size": "S",
       "importance": "high",
       "score": 56,
@@ -6680,7 +6720,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4269",
-      "rank": 219,
+      "rank": 220,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -6710,7 +6750,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3811",
-      "rank": 220,
+      "rank": 221,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -6730,7 +6770,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2179",
-      "rank": 221,
+      "rank": 222,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -6750,7 +6790,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2169",
-      "rank": 222,
+      "rank": 223,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -6775,7 +6815,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3697",
-      "rank": 223,
+      "rank": 224,
       "size": "XS",
       "importance": "high",
       "score": 82,
@@ -6794,7 +6834,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3633",
-      "rank": 224,
+      "rank": 225,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -6813,7 +6853,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4420",
-      "rank": 225,
+      "rank": 226,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -6837,7 +6877,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8227",
-      "rank": 226,
+      "rank": 227,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -6862,7 +6902,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7924",
-      "rank": 227,
+      "rank": 228,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -6876,7 +6916,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1618",
-      "rank": 228,
+      "rank": 229,
       "size": "S",
       "importance": "high",
       "score": 81,
@@ -6896,7 +6936,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3916",
-      "rank": 229,
+      "rank": 230,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -6921,7 +6961,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3900",
-      "rank": 230,
+      "rank": 231,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6941,7 +6981,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3793",
-      "rank": 231,
+      "rank": 232,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -6961,7 +7001,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2333",
-      "rank": 232,
+      "rank": 233,
       "size": "M",
       "importance": "high",
       "score": 81,
@@ -6991,7 +7031,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5705",
-      "rank": 233,
+      "rank": 234,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -7011,7 +7051,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4184",
-      "rank": 234,
+      "rank": 235,
       "size": "S",
       "importance": "high",
       "score": 81,
@@ -7036,7 +7076,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2763",
-      "rank": 235,
+      "rank": 236,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -7056,7 +7096,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3579",
-      "rank": 236,
+      "rank": 237,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -7070,7 +7110,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4453",
-      "rank": 237,
+      "rank": 238,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -7089,7 +7129,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2106",
-      "rank": 238,
+      "rank": 239,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -7109,7 +7149,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2680",
-      "rank": 239,
+      "rank": 240,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -7134,7 +7174,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4419",
-      "rank": 240,
+      "rank": 241,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -7159,7 +7199,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8133",
-      "rank": 241,
+      "rank": 242,
       "size": "XL",
       "importance": "medium",
       "score": 56,
@@ -7184,7 +7224,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8134",
-      "rank": 242,
+      "rank": 243,
       "size": "L",
       "importance": "medium",
       "score": 50,
@@ -7211,14 +7251,12 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8135",
-      "rank": 243,
+      "rank": 244,
       "size": "L",
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-8335"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "host-memory",
@@ -7231,28 +7269,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
           "confidence": 0.4
         }
       ],
-      "why": "Windows: agents leave room for a program that must never stutter. Builds on the memory reader of PAN-8335.",
-      "rationale": "Rank held. The plain memory reader now comes with PAN-8335, which is in review, so it no longer waits for the large PAN-8133.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-8092",
-      "rank": 244,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "issue-view",
-          "source": "ai-inferred",
-          "confidence": 0.9
-        }
-      ],
-      "why": "Start work can change into Recover agent under the pointer when the sessions arrive late. PAN-8089 is merged: can start.",
-      "rationale": "Rank held. PAN-8089 has merged and set the rule that no button is swapped, so nothing is left before this one.",
+      "why": "Windows: agents leave room for a program that must never stutter. The memory reader of PAN-8335 is done: can start.",
+      "rationale": "Rank held. The plain memory reader came with PAN-8335, which is closed, so nothing holds it back.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9565,28 +9583,8 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-8266",
-      "rank": 360,
-      "size": "XS",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "ci-workflows",
-          "source": "ai-inferred",
-          "confidence": 0.6
-        }
-      ],
-      "why": "CI job bare-host-macos failed once on main and passed on a second run. Count: 1.",
-      "rationale": "Rank held. Filed by Overdeck itself. One failure without a named cause, so wait for a second one before spending time on it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4364",
-      "rank": 361,
+      "rank": 360,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -9605,7 +9603,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3196",
-      "rank": 362,
+      "rank": 361,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -9629,7 +9627,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3186",
-      "rank": 363,
+      "rank": 362,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -9648,7 +9646,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6377",
-      "rank": 364,
+      "rank": 363,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -9668,7 +9666,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5517",
-      "rank": 365,
+      "rank": 364,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -9688,7 +9686,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3179",
-      "rank": 366,
+      "rank": 365,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -9707,7 +9705,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3130",
-      "rank": 367,
+      "rank": 366,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -9720,7 +9718,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3047",
-      "rank": 368,
+      "rank": 367,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -9745,7 +9743,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3046",
-      "rank": 369,
+      "rank": 368,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -9764,7 +9762,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1711",
-      "rank": 370,
+      "rank": 369,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -9778,7 +9776,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7097",
-      "rank": 371,
+      "rank": 370,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -9803,7 +9801,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3667",
-      "rank": 372,
+      "rank": 371,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -9832,7 +9830,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5435",
-      "rank": 373,
+      "rank": 372,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -9852,7 +9850,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5532",
-      "rank": 374,
+      "rank": 373,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -9872,7 +9870,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6019",
-      "rank": 375,
+      "rank": 374,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -9897,7 +9895,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5551",
-      "rank": 376,
+      "rank": 375,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -9922,7 +9920,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5555",
-      "rank": 377,
+      "rank": 376,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -9942,7 +9940,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4575",
-      "rank": 378,
+      "rank": 377,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -9962,7 +9960,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5552",
-      "rank": 379,
+      "rank": 378,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -9976,7 +9974,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7859",
-      "rank": 380,
+      "rank": 379,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -9996,7 +9994,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7860",
-      "rank": 381,
+      "rank": 380,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -10023,7 +10021,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7861",
-      "rank": 382,
+      "rank": 381,
       "size": "M",
       "importance": "low",
       "score": 38,
@@ -10050,7 +10048,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7862",
-      "rank": 383,
+      "rank": 382,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -10072,7 +10070,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5553",
-      "rank": 384,
+      "rank": 383,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -10086,7 +10084,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5116",
-      "rank": 385,
+      "rank": 384,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -10111,7 +10109,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5549",
-      "rank": 386,
+      "rank": 385,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -10125,7 +10123,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6021",
-      "rank": 387,
+      "rank": 386,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -10145,7 +10143,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3510",
-      "rank": 388,
+      "rank": 387,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -10164,7 +10162,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4616",
-      "rank": 389,
+      "rank": 388,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10189,7 +10187,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4747",
-      "rank": 390,
+      "rank": 389,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -10209,7 +10207,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3355",
-      "rank": 391,
+      "rank": 390,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -10233,7 +10231,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4348",
-      "rank": 392,
+      "rank": 391,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -10252,7 +10250,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3218",
-      "rank": 393,
+      "rank": 392,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -10265,7 +10263,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6429",
-      "rank": 394,
+      "rank": 393,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -10285,7 +10283,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3210",
-      "rank": 395,
+      "rank": 394,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -10309,7 +10307,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5848",
-      "rank": 396,
+      "rank": 395,
       "size": "XL",
       "importance": "medium",
       "score": 58,
@@ -10324,7 +10322,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3108",
-      "rank": 397,
+      "rank": 396,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -10343,7 +10341,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3094",
-      "rank": 398,
+      "rank": 397,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -10356,7 +10354,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3012",
-      "rank": 399,
+      "rank": 398,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -10375,7 +10373,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3627",
-      "rank": 400,
+      "rank": 399,
       "size": "XS",
       "importance": "high",
       "score": 70,
@@ -10399,7 +10397,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4346",
-      "rank": 401,
+      "rank": 400,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10412,7 +10410,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3235",
-      "rank": 402,
+      "rank": 401,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -10431,7 +10429,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4203",
-      "rank": 403,
+      "rank": 402,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -10456,7 +10454,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3789",
-      "rank": 404,
+      "rank": 403,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -10476,7 +10474,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3175",
-      "rank": 405,
+      "rank": 404,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -10495,7 +10493,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6075",
-      "rank": 406,
+      "rank": 405,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -10520,7 +10518,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3332",
-      "rank": 407,
+      "rank": 406,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -10533,7 +10531,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4426",
-      "rank": 408,
+      "rank": 407,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -10552,7 +10550,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4345",
-      "rank": 409,
+      "rank": 408,
       "size": "XS",
       "importance": "medium",
       "score": 54,
@@ -10565,7 +10563,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3013",
-      "rank": 410,
+      "rank": 409,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -10589,7 +10587,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4530",
-      "rank": 411,
+      "rank": 410,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10614,7 +10612,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3533",
-      "rank": 412,
+      "rank": 411,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -10633,7 +10631,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3107",
-      "rank": 413,
+      "rank": 412,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -10652,7 +10650,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4512",
-      "rank": 414,
+      "rank": 413,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -10672,7 +10670,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4510",
-      "rank": 415,
+      "rank": 414,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -10692,7 +10690,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2190",
-      "rank": 416,
+      "rank": 415,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -10717,7 +10715,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2233",
-      "rank": 417,
+      "rank": 416,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -10742,7 +10740,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2186",
-      "rank": 418,
+      "rank": 417,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -10772,7 +10770,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4632",
-      "rank": 419,
+      "rank": 418,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -10786,7 +10784,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2242",
-      "rank": 420,
+      "rank": 419,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -10805,7 +10803,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4926",
-      "rank": 421,
+      "rank": 420,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -10825,7 +10823,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2243",
-      "rank": 422,
+      "rank": 421,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -10844,7 +10842,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2202",
-      "rank": 423,
+      "rank": 422,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -10863,7 +10861,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2237",
-      "rank": 424,
+      "rank": 423,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -10882,7 +10880,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4811",
-      "rank": 425,
+      "rank": 424,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -10907,7 +10905,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5079",
-      "rank": 426,
+      "rank": 425,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -10927,7 +10925,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5446",
-      "rank": 427,
+      "rank": 426,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -10941,7 +10939,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6569",
-      "rank": 428,
+      "rank": 427,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -10961,7 +10959,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4778",
-      "rank": 429,
+      "rank": 428,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -10986,7 +10984,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6570",
-      "rank": 430,
+      "rank": 429,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -11006,7 +11004,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2211",
-      "rank": 431,
+      "rank": 430,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -11026,7 +11024,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-570",
-      "rank": 432,
+      "rank": 431,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -11046,7 +11044,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2210",
-      "rank": 433,
+      "rank": 432,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -11076,7 +11074,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6574",
-      "rank": 434,
+      "rank": 433,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -11101,7 +11099,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7696",
-      "rank": 435,
+      "rank": 434,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -11121,7 +11119,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7697",
-      "rank": 436,
+      "rank": 435,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11141,7 +11139,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2754",
-      "rank": 437,
+      "rank": 436,
       "size": "S",
       "importance": "high",
       "score": 73,
@@ -11160,7 +11158,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6638",
-      "rank": 438,
+      "rank": 437,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -11180,7 +11178,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7977",
-      "rank": 439,
+      "rank": 438,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -11205,7 +11203,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2809",
-      "rank": 440,
+      "rank": 439,
       "size": "M",
       "importance": "high",
       "score": 73,
@@ -11229,7 +11227,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6636",
-      "rank": 441,
+      "rank": 440,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -11254,7 +11252,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6632",
-      "rank": 442,
+      "rank": 441,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -11279,7 +11277,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7887",
-      "rank": 443,
+      "rank": 442,
       "size": "M",
       "importance": "low",
       "score": 38,
@@ -11299,7 +11297,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7950",
-      "rank": 444,
+      "rank": 443,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -11319,7 +11317,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7948",
-      "rank": 445,
+      "rank": 444,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -11341,7 +11339,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7949",
-      "rank": 446,
+      "rank": 445,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -11363,7 +11361,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7958",
-      "rank": 447,
+      "rank": 446,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -11386,7 +11384,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7951",
-      "rank": 448,
+      "rank": 447,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -11408,7 +11406,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7953",
-      "rank": 449,
+      "rank": 448,
       "size": "L",
       "importance": "medium",
       "score": 42,
@@ -11430,7 +11428,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7675",
-      "rank": 450,
+      "rank": 449,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -11450,7 +11448,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7954",
-      "rank": 451,
+      "rank": 450,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -11470,7 +11468,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7955",
-      "rank": 452,
+      "rank": 451,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -11492,7 +11490,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7952",
-      "rank": 453,
+      "rank": 452,
       "size": "M",
       "importance": "low",
       "score": 38,
@@ -11514,7 +11512,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7956",
-      "rank": 454,
+      "rank": 453,
       "size": "M",
       "importance": "low",
       "score": 38,
@@ -11541,7 +11539,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7957",
-      "rank": 455,
+      "rank": 454,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -11563,7 +11561,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7959",
-      "rank": 456,
+      "rank": 455,
       "size": "M",
       "importance": "low",
       "score": 38,
@@ -11583,7 +11581,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7960",
-      "rank": 457,
+      "rank": 456,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -11616,7 +11614,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7676",
-      "rank": 458,
+      "rank": 457,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -11636,7 +11634,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1766",
-      "rank": 459,
+      "rank": 458,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -11660,7 +11658,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6573",
-      "rank": 460,
+      "rank": 459,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -11680,7 +11678,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6553",
-      "rank": 461,
+      "rank": 460,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -11700,7 +11698,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4853",
-      "rank": 462,
+      "rank": 461,
       "size": "M",
       "importance": "low",
       "score": 40,
@@ -11720,7 +11718,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2266",
-      "rank": 463,
+      "rank": 462,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -11733,7 +11731,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1578",
-      "rank": 464,
+      "rank": 463,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -11757,7 +11755,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6576",
-      "rank": 465,
+      "rank": 464,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -11771,7 +11769,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-466",
-      "rank": 466,
+      "rank": 465,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -11790,7 +11788,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6138",
-      "rank": 467,
+      "rank": 466,
       "size": "L",
       "importance": "low",
       "score": 36,
@@ -11810,7 +11808,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1311",
-      "rank": 468,
+      "rank": 467,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -11829,7 +11827,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4863",
-      "rank": 469,
+      "rank": 468,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -11854,7 +11852,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1246",
-      "rank": 470,
+      "rank": 469,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -11867,7 +11865,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1253",
-      "rank": 471,
+      "rank": 470,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -11887,7 +11885,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1357",
-      "rank": 472,
+      "rank": 471,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -11906,7 +11904,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1915",
-      "rank": 473,
+      "rank": 472,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -11919,7 +11917,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3333",
-      "rank": 474,
+      "rank": 473,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -11944,7 +11942,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4886",
-      "rank": 475,
+      "rank": 474,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -11969,7 +11967,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1435",
-      "rank": 476,
+      "rank": 475,
       "size": "XS",
       "importance": "high",
       "score": 69,
@@ -11982,7 +11980,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6071",
-      "rank": 477,
+      "rank": 476,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12002,7 +12000,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8160",
-      "rank": 478,
+      "rank": 477,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -12022,7 +12020,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8161",
-      "rank": 479,
+      "rank": 478,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -12042,7 +12040,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8162",
-      "rank": 480,
+      "rank": 479,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -12070,7 +12068,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8251",
-      "rank": 481,
+      "rank": 480,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -12090,7 +12088,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2350",
-      "rank": 482,
+      "rank": 481,
       "size": "L",
       "importance": "high",
       "score": 69,
@@ -12105,7 +12103,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1217",
-      "rank": 483,
+      "rank": 482,
       "size": "XS",
       "importance": "high",
       "score": 69,
@@ -12124,7 +12122,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2079",
-      "rank": 484,
+      "rank": 483,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -12149,7 +12147,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4204",
-      "rank": 485,
+      "rank": 484,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -12171,7 +12169,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1219",
-      "rank": 486,
+      "rank": 485,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -12191,7 +12189,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1451",
-      "rank": 487,
+      "rank": 486,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -12211,7 +12209,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1452",
-      "rank": 488,
+      "rank": 487,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -12240,7 +12238,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1553",
-      "rank": 489,
+      "rank": 488,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -12259,7 +12257,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1479",
-      "rank": 490,
+      "rank": 489,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -12272,7 +12270,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2720",
-      "rank": 491,
+      "rank": 490,
       "size": "M",
       "importance": "high",
       "score": 67,
@@ -12291,7 +12289,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6310",
-      "rank": 492,
+      "rank": 491,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -12316,7 +12314,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6280",
-      "rank": 493,
+      "rank": 492,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -12336,7 +12334,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2358",
-      "rank": 494,
+      "rank": 493,
       "size": "M",
       "importance": "high",
       "score": 67,
@@ -12349,7 +12347,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2193",
-      "rank": 495,
+      "rank": 494,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -12373,7 +12371,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1984",
-      "rank": 496,
+      "rank": 495,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -12387,7 +12385,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1913",
-      "rank": 497,
+      "rank": 496,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -12400,7 +12398,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6227",
-      "rank": 498,
+      "rank": 497,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12420,7 +12418,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-955",
-      "rank": 499,
+      "rank": 498,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -12439,7 +12437,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-807",
-      "rank": 500,
+      "rank": 499,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -12452,7 +12450,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-471",
-      "rank": 501,
+      "rank": 500,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -12476,7 +12474,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2717",
-      "rank": 502,
+      "rank": 501,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -12489,7 +12487,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3701",
-      "rank": 503,
+      "rank": 502,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -12502,7 +12500,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2563",
-      "rank": 504,
+      "rank": 503,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -12531,7 +12529,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7141",
-      "rank": 505,
+      "rank": 504,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -12551,7 +12549,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6597",
-      "rank": 506,
+      "rank": 505,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -12576,7 +12574,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5867",
-      "rank": 507,
+      "rank": 506,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -12596,7 +12594,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5866",
-      "rank": 508,
+      "rank": 507,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -12610,7 +12608,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4303",
-      "rank": 509,
+      "rank": 508,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -12630,7 +12628,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2501",
-      "rank": 510,
+      "rank": 509,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -12643,7 +12641,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2492",
-      "rank": 511,
+      "rank": 510,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -12663,7 +12661,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6030",
-      "rank": 512,
+      "rank": 511,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12683,7 +12681,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5865",
-      "rank": 513,
+      "rank": 512,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12708,7 +12706,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2454",
-      "rank": 514,
+      "rank": 513,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -12721,7 +12719,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2428",
-      "rank": 515,
+      "rank": 514,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -12740,7 +12738,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4250",
-      "rank": 516,
+      "rank": 515,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -12759,7 +12757,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2287",
-      "rank": 517,
+      "rank": 516,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -12778,7 +12776,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5372",
-      "rank": 518,
+      "rank": 517,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -12798,7 +12796,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3661",
-      "rank": 519,
+      "rank": 518,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -12822,7 +12820,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3288",
-      "rank": 520,
+      "rank": 519,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -12841,7 +12839,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3164",
-      "rank": 521,
+      "rank": 520,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -12865,7 +12863,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5436",
-      "rank": 522,
+      "rank": 521,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -12885,7 +12883,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5438",
-      "rank": 523,
+      "rank": 522,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -12915,7 +12913,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5366",
-      "rank": 524,
+      "rank": 523,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -12940,7 +12938,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5792",
-      "rank": 525,
+      "rank": 524,
       "size": "XS",
       "importance": "high",
       "score": 45,
@@ -12960,7 +12958,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3829",
-      "rank": 526,
+      "rank": 525,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -12980,7 +12978,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2280",
-      "rank": 527,
+      "rank": 526,
       "size": "M",
       "importance": "medium",
       "score": 57,
@@ -13004,7 +13002,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2197",
-      "rank": 528,
+      "rank": 527,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -13033,7 +13031,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2069",
-      "rank": 529,
+      "rank": 528,
       "size": "XS",
       "importance": "medium",
       "score": 57,
@@ -13057,7 +13055,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5921",
-      "rank": 530,
+      "rank": 529,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -13077,7 +13075,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4208",
-      "rank": 531,
+      "rank": 530,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -13091,7 +13089,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1846",
-      "rank": 532,
+      "rank": 531,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -13111,7 +13109,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1830",
-      "rank": 533,
+      "rank": 532,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -13135,7 +13133,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1816",
-      "rank": 534,
+      "rank": 533,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -13154,7 +13152,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1795",
-      "rank": 535,
+      "rank": 534,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -13178,7 +13176,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1755",
-      "rank": 536,
+      "rank": 535,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -13197,7 +13195,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3516",
-      "rank": 537,
+      "rank": 536,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -13226,7 +13224,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3016",
-      "rank": 538,
+      "rank": 537,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -13245,7 +13243,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5919",
-      "rank": 539,
+      "rank": 538,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -13270,7 +13268,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5862",
-      "rank": 540,
+      "rank": 539,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -13284,7 +13282,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3890",
-      "rank": 541,
+      "rank": 540,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -13309,7 +13307,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1673",
-      "rank": 542,
+      "rank": 541,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -13328,7 +13326,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5227",
-      "rank": 543,
+      "rank": 542,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -13352,7 +13350,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5439",
-      "rank": 544,
+      "rank": 543,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -13366,7 +13364,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1669",
-      "rank": 545,
+      "rank": 544,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -13385,7 +13383,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1627",
-      "rank": 546,
+      "rank": 545,
       "size": "M",
       "importance": "medium",
       "score": 55,
@@ -13409,7 +13407,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1624",
-      "rank": 547,
+      "rank": 546,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -13428,7 +13426,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3901",
-      "rank": 548,
+      "rank": 547,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -13448,7 +13446,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5437",
-      "rank": 549,
+      "rank": 548,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13462,7 +13460,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3862",
-      "rank": 550,
+      "rank": 549,
       "size": "L",
       "importance": "medium",
       "score": 55,
@@ -13482,7 +13480,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1572",
-      "rank": 551,
+      "rank": 550,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -13496,7 +13494,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4627",
-      "rank": 552,
+      "rank": 551,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -13510,7 +13508,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1571",
-      "rank": 553,
+      "rank": 552,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -13534,7 +13532,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1565",
-      "rank": 554,
+      "rank": 553,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -13547,7 +13545,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5312",
-      "rank": 555,
+      "rank": 554,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -13566,7 +13564,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5982",
-      "rank": 556,
+      "rank": 555,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -13586,7 +13584,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5241",
-      "rank": 557,
+      "rank": 556,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -13605,7 +13603,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1449",
-      "rank": 558,
+      "rank": 557,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -13624,7 +13622,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5562",
-      "rank": 559,
+      "rank": 558,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -13644,7 +13642,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5576",
-      "rank": 560,
+      "rank": 559,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -13664,7 +13662,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5264",
-      "rank": 561,
+      "rank": 560,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -13683,7 +13681,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5440",
-      "rank": 562,
+      "rank": 561,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -13703,7 +13701,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3616",
-      "rank": 563,
+      "rank": 562,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -13727,7 +13725,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5556",
-      "rank": 564,
+      "rank": 563,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -13747,7 +13745,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5322",
-      "rank": 565,
+      "rank": 564,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -13766,7 +13764,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7874",
-      "rank": 566,
+      "rank": 565,
       "size": "S",
       "importance": "low",
       "score": 34,
@@ -13786,7 +13784,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5317",
-      "rank": 567,
+      "rank": 566,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -13805,7 +13803,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5988",
-      "rank": 568,
+      "rank": 567,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -13819,7 +13817,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6166",
-      "rank": 569,
+      "rank": 568,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -13839,7 +13837,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6216",
-      "rank": 570,
+      "rank": 569,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -13853,7 +13851,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7098",
-      "rank": 571,
+      "rank": 570,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -13873,7 +13871,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7126",
-      "rank": 572,
+      "rank": 571,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -13887,7 +13885,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7260",
-      "rank": 573,
+      "rank": 572,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -13912,7 +13910,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7725",
-      "rank": 574,
+      "rank": 573,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -13932,7 +13930,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8079",
-      "rank": 575,
+      "rank": 574,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -13957,7 +13955,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8275",
-      "rank": 576,
+      "rank": 575,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -13977,7 +13975,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8267",
-      "rank": 577,
+      "rank": 576,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14002,7 +14000,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7741",
-      "rank": 578,
+      "rank": 577,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14027,7 +14025,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8146",
-      "rank": 579,
+      "rank": 578,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -14046,7 +14044,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8295",
-      "rank": 580,
+      "rank": 579,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -14065,6 +14063,26 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
+      "issue": "PAN-8341",
+      "rank": 580,
+      "size": "XS",
+      "importance": "medium",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "issue-view",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "1 Minor CodeRabbit finding on merged PAN-8092 PR #8328: Recover agent can show for a live agent.",
+      "rationale": "New issue, placed with the other follow-ups that hold only Minor findings.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-8294",
       "rank": 581,
       "size": "XS",
@@ -14079,8 +14097,28 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "planning": "auto"
     },
     {
-      "issue": "PAN-7550",
+      "issue": "PAN-8366",
       "rank": 582,
+      "size": "XS",
+      "importance": "medium",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "costs",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "1 Minor CodeRabbit finding on merged PAN-4544 PR #8363: the cost cursor can stop at rows with the same time.",
+      "rationale": "New issue, placed with the other follow-ups that have only Minor findings. PAN-7211 is about the same cursor.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7550",
+      "rank": 583,
       "size": "XS",
       "importance": "low",
       "score": 44,
@@ -14100,7 +14138,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7486",
-      "rank": 583,
+      "rank": 584,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -14120,7 +14158,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8138",
-      "rank": 584,
+      "rank": 585,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14133,7 +14171,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8140",
-      "rank": 585,
+      "rank": 586,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -14146,7 +14184,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8123",
-      "rank": 586,
+      "rank": 587,
       "size": "XS",
       "importance": "low",
       "score": 42,
@@ -14165,7 +14203,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8141",
-      "rank": 587,
+      "rank": 588,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -14178,7 +14216,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7468",
-      "rank": 588,
+      "rank": 589,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -14197,7 +14235,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7237",
-      "rank": 589,
+      "rank": 590,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14211,7 +14249,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7147",
-      "rank": 590,
+      "rank": 591,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -14231,7 +14269,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6323",
-      "rank": 591,
+      "rank": 592,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14245,7 +14283,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5565",
-      "rank": 592,
+      "rank": 593,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -14258,7 +14296,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5903",
-      "rank": 593,
+      "rank": 594,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -14278,7 +14316,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5560",
-      "rank": 594,
+      "rank": 595,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14292,7 +14330,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2976",
-      "rank": 595,
+      "rank": 596,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -14311,7 +14349,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1444",
-      "rank": 596,
+      "rank": 597,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -14330,7 +14368,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5981",
-      "rank": 597,
+      "rank": 598,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14360,7 +14398,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2469",
-      "rank": 598,
+      "rank": 599,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -14390,7 +14428,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5905",
-      "rank": 599,
+      "rank": 600,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -14415,7 +14453,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1433",
-      "rank": 600,
+      "rank": 601,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -14428,7 +14466,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5906",
-      "rank": 601,
+      "rank": 602,
       "size": "L",
       "importance": "medium",
       "score": 50,
@@ -14451,7 +14489,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1416",
-      "rank": 602,
+      "rank": 603,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -14464,7 +14502,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5904",
-      "rank": 603,
+      "rank": 604,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -14484,7 +14522,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5946",
-      "rank": 604,
+      "rank": 605,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -14498,7 +14536,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5582",
-      "rank": 605,
+      "rank": 606,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -14518,7 +14556,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4151",
-      "rank": 606,
+      "rank": 607,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -14543,7 +14581,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1330",
-      "rank": 607,
+      "rank": 608,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -14567,7 +14605,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1173",
-      "rank": 608,
+      "rank": 609,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -14580,7 +14618,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3354",
-      "rank": 609,
+      "rank": 610,
       "size": "XS",
       "importance": "medium",
       "score": 52,
@@ -14599,7 +14637,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3178",
-      "rank": 610,
+      "rank": 611,
       "size": "XL",
       "importance": "medium",
       "score": 52,
@@ -14613,7 +14651,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5571",
-      "rank": 611,
+      "rank": 612,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -14643,7 +14681,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7167",
-      "rank": 612,
+      "rank": 613,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14668,7 +14706,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3017",
-      "rank": 613,
+      "rank": 614,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -14687,7 +14725,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3873",
-      "rank": 614,
+      "rank": 615,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -14707,7 +14745,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5346",
-      "rank": 615,
+      "rank": 616,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -14727,7 +14765,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1150",
-      "rank": 616,
+      "rank": 617,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14746,7 +14784,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1149",
-      "rank": 617,
+      "rank": 618,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14765,7 +14803,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1129",
-      "rank": 618,
+      "rank": 619,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14784,7 +14822,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1128",
-      "rank": 619,
+      "rank": 620,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14803,7 +14841,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1113",
-      "rank": 620,
+      "rank": 621,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14827,7 +14865,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1068",
-      "rank": 621,
+      "rank": 622,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14840,7 +14878,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3938",
-      "rank": 622,
+      "rank": 623,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -14865,7 +14903,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-932",
-      "rank": 623,
+      "rank": 624,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -14884,7 +14922,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-927",
-      "rank": 624,
+      "rank": 625,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -14903,7 +14941,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5497",
-      "rank": 625,
+      "rank": 626,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -14923,7 +14961,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7373",
-      "rank": 626,
+      "rank": 627,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -14943,7 +14981,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7847",
-      "rank": 627,
+      "rank": 628,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -14963,7 +15001,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7925",
-      "rank": 628,
+      "rank": 629,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -14977,7 +15015,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5894",
-      "rank": 629,
+      "rank": 630,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15002,7 +15040,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5895",
-      "rank": 630,
+      "rank": 631,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -15027,7 +15065,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3732",
-      "rank": 631,
+      "rank": 632,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15051,7 +15089,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3700",
-      "rank": 632,
+      "rank": 633,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -15070,7 +15108,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5907",
-      "rank": 633,
+      "rank": 634,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -15096,7 +15134,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3132",
-      "rank": 634,
+      "rank": 635,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -15120,7 +15158,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3290",
-      "rank": 635,
+      "rank": 636,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -15139,7 +15177,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3909",
-      "rank": 636,
+      "rank": 637,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -15159,7 +15197,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2659",
-      "rank": 637,
+      "rank": 638,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -15179,7 +15217,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3831",
-      "rank": 638,
+      "rank": 639,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15199,7 +15237,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-538",
-      "rank": 639,
+      "rank": 640,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -15218,7 +15256,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1164",
-      "rank": 640,
+      "rank": 641,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -15231,7 +15269,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3563",
-      "rank": 641,
+      "rank": 642,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15251,7 +15289,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1041",
-      "rank": 642,
+      "rank": 643,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -15264,7 +15302,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-924",
-      "rank": 643,
+      "rank": 644,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -15277,7 +15315,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4568",
-      "rank": 644,
+      "rank": 645,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -15297,7 +15335,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3530",
-      "rank": 645,
+      "rank": 646,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -15310,7 +15348,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3131",
-      "rank": 646,
+      "rank": 647,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -15329,7 +15367,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3057",
-      "rank": 647,
+      "rank": 648,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -15349,7 +15387,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3892",
-      "rank": 648,
+      "rank": 649,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -15369,7 +15407,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-863",
-      "rank": 649,
+      "rank": 650,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -15388,7 +15426,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-817",
-      "rank": 650,
+      "rank": 651,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -15407,7 +15445,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-646",
-      "rank": 651,
+      "rank": 652,
       "size": "XS",
       "importance": "medium",
       "score": 47,
@@ -15427,7 +15465,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-532",
-      "rank": 652,
+      "rank": 653,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -15446,7 +15484,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2626",
-      "rank": 653,
+      "rank": 654,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15475,7 +15513,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5231",
-      "rank": 654,
+      "rank": 655,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -15488,7 +15526,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5575",
-      "rank": 655,
+      "rank": 656,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -15508,7 +15546,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5574",
-      "rank": 656,
+      "rank": 657,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15528,7 +15566,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2625",
-      "rank": 657,
+      "rank": 658,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -15547,7 +15585,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5577",
-      "rank": 658,
+      "rank": 659,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15567,7 +15605,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2582",
-      "rank": 659,
+      "rank": 660,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15596,7 +15634,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2566",
-      "rank": 660,
+      "rank": 661,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -15611,7 +15649,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2565",
-      "rank": 661,
+      "rank": 662,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15625,7 +15663,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3735",
-      "rank": 662,
+      "rank": 663,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -15644,7 +15682,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3054",
-      "rank": 663,
+      "rank": 664,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15663,7 +15701,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2977",
-      "rank": 664,
+      "rank": 665,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15689,7 +15727,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2557",
-      "rank": 665,
+      "rank": 666,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -15718,7 +15756,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3772",
-      "rank": 666,
+      "rank": 667,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -15737,7 +15775,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3853",
-      "rank": 667,
+      "rank": 668,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -15757,7 +15795,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3830",
-      "rank": 668,
+      "rank": 669,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -15777,7 +15815,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4924",
-      "rank": 669,
+      "rank": 670,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -15797,7 +15835,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4367",
-      "rank": 670,
+      "rank": 671,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -15816,7 +15854,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2443",
-      "rank": 671,
+      "rank": 672,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15835,7 +15873,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2442",
-      "rank": 672,
+      "rank": 673,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15864,7 +15902,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2409",
-      "rank": 673,
+      "rank": 674,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15877,7 +15915,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5145",
-      "rank": 674,
+      "rank": 675,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15901,7 +15939,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5201",
-      "rank": 675,
+      "rank": 676,
       "size": "XL",
       "importance": "medium",
       "score": 44,
@@ -15920,7 +15958,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2392",
-      "rank": 676,
+      "rank": 677,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15940,7 +15978,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2335",
-      "rank": 677,
+      "rank": 678,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -15964,7 +16002,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3767",
-      "rank": 678,
+      "rank": 679,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15983,7 +16021,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3615",
-      "rank": 679,
+      "rank": 680,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -16002,7 +16040,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3558",
-      "rank": 680,
+      "rank": 681,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -16021,7 +16059,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3058",
-      "rank": 681,
+      "rank": 682,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -16034,7 +16072,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2288",
-      "rank": 682,
+      "rank": 683,
       "size": "L",
       "importance": "medium",
       "score": 43,
@@ -16058,7 +16096,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4366",
-      "rank": 683,
+      "rank": 684,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -16077,7 +16115,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5314",
-      "rank": 684,
+      "rank": 685,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -16096,7 +16134,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5267",
-      "rank": 685,
+      "rank": 686,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -16109,7 +16147,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2004",
-      "rank": 686,
+      "rank": 687,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -16128,7 +16166,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5896",
-      "rank": 687,
+      "rank": 688,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -16153,7 +16191,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5910",
-      "rank": 688,
+      "rank": 689,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -16173,7 +16211,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5912",
-      "rank": 689,
+      "rank": 690,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -16193,7 +16231,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1967",
-      "rank": 690,
+      "rank": 691,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16213,7 +16251,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1965",
-      "rank": 691,
+      "rank": 692,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16232,7 +16270,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1937",
-      "rank": 692,
+      "rank": 693,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16251,7 +16289,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1926",
-      "rank": 693,
+      "rank": 694,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16270,7 +16308,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1916",
-      "rank": 694,
+      "rank": 695,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16283,7 +16321,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1854",
-      "rank": 695,
+      "rank": 696,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16302,7 +16340,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1853",
-      "rank": 696,
+      "rank": 697,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16322,7 +16360,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1852",
-      "rank": 697,
+      "rank": 698,
       "size": "XS",
       "importance": "medium",
       "score": 40,
@@ -16341,7 +16379,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1844",
-      "rank": 698,
+      "rank": 699,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16360,7 +16398,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5202",
-      "rank": 699,
+      "rank": 700,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -16381,7 +16419,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5141",
-      "rank": 700,
+      "rank": 701,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16410,7 +16448,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1839",
-      "rank": 701,
+      "rank": 702,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16423,7 +16461,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1776",
-      "rank": 702,
+      "rank": 703,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16442,7 +16480,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4409",
-      "rank": 703,
+      "rank": 704,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -16462,7 +16500,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4410",
-      "rank": 704,
+      "rank": 705,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -16484,7 +16522,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2978",
-      "rank": 705,
+      "rank": 706,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -16511,7 +16549,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4878",
-      "rank": 706,
+      "rank": 707,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -16525,7 +16563,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1754",
-      "rank": 707,
+      "rank": 708,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -16544,7 +16582,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1750",
-      "rank": 708,
+      "rank": 709,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -16568,7 +16606,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1748",
-      "rank": 709,
+      "rank": 710,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -16587,7 +16625,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1685",
-      "rank": 710,
+      "rank": 711,
       "size": "XS",
       "importance": "medium",
       "score": 39,
@@ -16606,7 +16644,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1657",
-      "rank": 711,
+      "rank": 712,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -16625,7 +16663,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1656",
-      "rank": 712,
+      "rank": 713,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -16649,7 +16687,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6420",
-      "rank": 713,
+      "rank": 714,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -16674,7 +16712,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1655",
-      "rank": 714,
+      "rank": 715,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -16698,7 +16736,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6424",
-      "rank": 715,
+      "rank": 716,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -16728,7 +16766,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1654",
-      "rank": 716,
+      "rank": 717,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -16747,7 +16785,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1653",
-      "rank": 717,
+      "rank": 718,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -16760,7 +16798,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5309",
-      "rank": 718,
+      "rank": 719,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -16779,7 +16817,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5308",
-      "rank": 719,
+      "rank": 720,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -16798,7 +16836,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7075",
-      "rank": 720,
+      "rank": 721,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -16818,7 +16856,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1545",
-      "rank": 721,
+      "rank": 722,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -16837,7 +16875,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1542",
-      "rank": 722,
+      "rank": 723,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -16850,7 +16888,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5578",
-      "rank": 723,
+      "rank": 724,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -16875,7 +16913,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1485",
-      "rank": 724,
+      "rank": 725,
       "size": "S",
       "importance": "medium",
       "score": 32,
@@ -16895,7 +16933,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1443",
-      "rank": 725,
+      "rank": 726,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -16915,7 +16953,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1442",
-      "rank": 726,
+      "rank": 727,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -16934,7 +16972,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1223",
-      "rank": 727,
+      "rank": 728,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -16953,7 +16991,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1165",
-      "rank": 728,
+      "rank": 729,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -16972,7 +17010,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1151",
-      "rank": 729,
+      "rank": 730,
       "size": "XS",
       "importance": "medium",
       "score": 35,
@@ -16985,7 +17023,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4360",
-      "rank": 730,
+      "rank": 731,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -17004,7 +17042,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5911",
-      "rank": 731,
+      "rank": 732,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -17024,7 +17062,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1037",
-      "rank": 732,
+      "rank": 733,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -17048,7 +17086,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3157",
-      "rank": 733,
+      "rank": 734,
       "size": "XS",
       "importance": "medium",
       "score": 42,
@@ -17073,7 +17111,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5067",
-      "rank": 734,
+      "rank": 735,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -17092,7 +17130,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4908",
-      "rank": 735,
+      "rank": 736,
       "size": "S",
       "importance": "low",
       "score": 34,
@@ -17106,7 +17144,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5130",
-      "rank": 736,
+      "rank": 737,
       "size": "S",
       "importance": "medium",
       "score": 36,
@@ -17120,7 +17158,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-947",
-      "rank": 737,
+      "rank": 738,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -17139,7 +17177,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-903",
-      "rank": 738,
+      "rank": 739,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -17152,7 +17190,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-901",
-      "rank": 739,
+      "rank": 740,
       "size": "XS",
       "importance": "medium",
       "score": 34,
@@ -17165,7 +17203,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4308",
-      "rank": 740,
+      "rank": 741,
       "size": "S",
       "importance": "medium",
       "score": 38,
@@ -17195,7 +17233,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-675",
-      "rank": 741,
+      "rank": 742,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -17225,7 +17263,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-654",
-      "rank": 742,
+      "rank": 743,
       "size": "L",
       "importance": "medium",
       "score": 33,
@@ -17244,7 +17282,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-649",
-      "rank": 743,
+      "rank": 744,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -17257,7 +17295,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-637",
-      "rank": 744,
+      "rank": 745,
       "size": "XS",
       "importance": "medium",
       "score": 33,
@@ -17276,7 +17314,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-613",
-      "rank": 745,
+      "rank": 746,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -17289,7 +17327,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-452",
-      "rank": 746,
+      "rank": 747,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -17302,7 +17340,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-450",
-      "rank": 747,
+      "rank": 748,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -17315,7 +17353,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5154",
-      "rank": 748,
+      "rank": 749,
       "size": "L",
       "importance": "low",
       "score": 30,
@@ -17334,7 +17372,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1066",
-      "rank": 749,
+      "rank": 750,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -17347,7 +17385,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2936",
-      "rank": 750,
+      "rank": 751,
       "size": "M",
       "importance": "low",
       "score": 29,
@@ -17360,7 +17398,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4373",
-      "rank": 751,
+      "rank": 752,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -17379,7 +17417,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2868",
-      "rank": 752,
+      "rank": 753,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17398,7 +17436,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2767",
-      "rank": 753,
+      "rank": 754,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17417,7 +17455,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7316",
-      "rank": 754,
+      "rank": 755,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -17431,7 +17469,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2679",
-      "rank": 755,
+      "rank": 756,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17460,7 +17498,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2662",
-      "rank": 756,
+      "rank": 757,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17479,7 +17517,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2645",
-      "rank": 757,
+      "rank": 758,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17498,7 +17536,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2635",
-      "rank": 758,
+      "rank": 759,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -17511,7 +17549,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5066",
-      "rank": 759,
+      "rank": 760,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -17535,7 +17573,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4350",
-      "rank": 760,
+      "rank": 761,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -17554,7 +17592,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4003",
-      "rank": 761,
+      "rank": 762,
       "size": "L",
       "importance": "medium",
       "score": 30,
@@ -17568,7 +17606,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4368",
-      "rank": 762,
+      "rank": 763,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -17587,7 +17625,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2622",
-      "rank": 763,
+      "rank": 764,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -17600,7 +17638,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2600",
-      "rank": 764,
+      "rank": 765,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -17619,7 +17657,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2533",
-      "rank": 765,
+      "rank": 766,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -17638,7 +17676,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2514",
-      "rank": 766,
+      "rank": 767,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -17651,7 +17689,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2449",
-      "rank": 767,
+      "rank": 768,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -17675,7 +17713,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5608",
-      "rank": 768,
+      "rank": 769,
       "size": "S",
       "importance": "low",
       "score": 35,
@@ -17695,7 +17733,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3940",
-      "rank": 769,
+      "rank": 770,
       "size": "XL",
       "importance": "low",
       "score": 30,
@@ -17710,7 +17748,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2406",
-      "rank": 770,
+      "rank": 771,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -17730,7 +17768,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4823",
-      "rank": 771,
+      "rank": 772,
       "size": "XL",
       "importance": "medium",
       "score": 32,
@@ -17745,7 +17783,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2353",
-      "rank": 772,
+      "rank": 773,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -17770,7 +17808,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5518",
-      "rank": 773,
+      "rank": 774,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -17784,7 +17822,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3133",
-      "rank": 774,
+      "rank": 775,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -17803,7 +17841,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5082",
-      "rank": 775,
+      "rank": 776,
       "size": "XL",
       "importance": "medium",
       "score": 50,
@@ -17822,7 +17860,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2282",
-      "rank": 776,
+      "rank": 777,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -17846,7 +17884,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2091",
-      "rank": 777,
+      "rank": 778,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -17859,7 +17897,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2085",
-      "rank": 778,
+      "rank": 779,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -17878,7 +17916,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2083",
-      "rank": 779,
+      "rank": 780,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -17905,7 +17943,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2074",
-      "rank": 780,
+      "rank": 781,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -17918,7 +17956,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6976",
-      "rank": 781,
+      "rank": 782,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -17933,7 +17971,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5487",
-      "rank": 782,
+      "rank": 783,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -17953,7 +17991,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2006",
-      "rank": 783,
+      "rank": 784,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -17972,7 +18010,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5550",
-      "rank": 784,
+      "rank": 785,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -17992,7 +18030,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2005",
-      "rank": 785,
+      "rank": 786,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -18021,7 +18059,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2002",
-      "rank": 786,
+      "rank": 787,
       "size": "XS",
       "importance": "low",
       "score": 24,
@@ -18040,7 +18078,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1958",
-      "rank": 787,
+      "rank": 788,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -18053,7 +18091,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1907",
-      "rank": 788,
+      "rank": 789,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -18066,7 +18104,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1782",
-      "rank": 789,
+      "rank": 790,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -18085,7 +18123,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1646",
-      "rank": 790,
+      "rank": 791,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -18098,7 +18136,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1643",
-      "rank": 791,
+      "rank": 792,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18127,7 +18165,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1592",
-      "rank": 792,
+      "rank": 793,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18156,7 +18194,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1581",
-      "rank": 793,
+      "rank": 794,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18185,7 +18223,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1533",
-      "rank": 794,
+      "rank": 795,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18198,7 +18236,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1483",
-      "rank": 795,
+      "rank": 796,
       "size": "XS",
       "importance": "low",
       "score": 22,
@@ -18217,7 +18255,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1482",
-      "rank": 796,
+      "rank": 797,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18230,7 +18268,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1481",
-      "rank": 797,
+      "rank": 798,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18249,7 +18287,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1356",
-      "rank": 798,
+      "rank": 799,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -18268,7 +18306,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1242",
-      "rank": 799,
+      "rank": 800,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -18281,7 +18319,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1222",
-      "rank": 800,
+      "rank": 801,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -18294,7 +18332,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1208",
-      "rank": 801,
+      "rank": 802,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -18313,7 +18351,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4298",
-      "rank": 802,
+      "rank": 803,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -18338,7 +18376,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1152",
-      "rank": 803,
+      "rank": 804,
       "size": "XS",
       "importance": "low",
       "score": 21,
@@ -18357,7 +18395,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1123",
-      "rank": 804,
+      "rank": 805,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -18370,7 +18408,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1121",
-      "rank": 805,
+      "rank": 806,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -18383,7 +18421,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4248",
-      "rank": 806,
+      "rank": 807,
       "size": "L",
       "importance": "medium",
       "score": 24,
@@ -18403,7 +18441,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1117",
-      "rank": 807,
+      "rank": 808,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -18422,7 +18460,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1116",
-      "rank": 808,
+      "rank": 809,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -18441,7 +18479,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1065",
-      "rank": 809,
+      "rank": 810,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -18454,7 +18492,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6563",
-      "rank": 810,
+      "rank": 811,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18474,7 +18512,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3971",
-      "rank": 811,
+      "rank": 812,
       "size": "L",
       "importance": "low",
       "score": 20,
@@ -18493,7 +18531,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3823",
-      "rank": 812,
+      "rank": 813,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -18507,7 +18545,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1049",
-      "rank": 813,
+      "rank": 814,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -18526,7 +18564,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-984",
-      "rank": 814,
+      "rank": 815,
       "size": "XS",
       "importance": "low",
       "score": 19,
@@ -18545,7 +18583,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5431",
-      "rank": 815,
+      "rank": 816,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -18559,7 +18597,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5629",
-      "rank": 816,
+      "rank": 817,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -18579,7 +18617,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6188",
-      "rank": 817,
+      "rank": 818,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -18599,7 +18637,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7136",
-      "rank": 818,
+      "rank": 819,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -18613,7 +18651,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-7985",
-      "rank": 819,
+      "rank": 820,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -18627,7 +18665,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-8012",
-      "rank": 820,
+      "rank": 821,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -18647,7 +18685,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6408",
-      "rank": 821,
+      "rank": 822,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -18661,7 +18699,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-962",
-      "rank": 822,
+      "rank": 823,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -18681,7 +18719,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5365",
-      "rank": 823,
+      "rank": 824,
       "size": "S",
       "importance": "low",
       "score": 40,
@@ -18701,7 +18739,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-908",
-      "rank": 824,
+      "rank": 825,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -18714,7 +18752,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-898",
-      "rank": 825,
+      "rank": 826,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -18727,7 +18765,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-853",
-      "rank": 826,
+      "rank": 827,
       "size": "L",
       "importance": "low",
       "score": 19,
@@ -18740,7 +18778,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4347",
-      "rank": 827,
+      "rank": 828,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -18753,7 +18791,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-797",
-      "rank": 828,
+      "rank": 829,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -18772,7 +18810,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-6568",
-      "rank": 829,
+      "rank": 830,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -18792,7 +18830,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4275",
-      "rank": 830,
+      "rank": 831,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -18812,7 +18850,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2836",
-      "rank": 831,
+      "rank": 832,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -18832,7 +18870,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-790",
-      "rank": 832,
+      "rank": 833,
       "size": "L",
       "importance": "low",
       "score": 18,
@@ -18845,7 +18883,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-786",
-      "rank": 833,
+      "rank": 834,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -18864,7 +18902,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-773",
-      "rank": 834,
+      "rank": 835,
       "size": "XS",
       "importance": "low",
       "score": 17,
@@ -18877,7 +18915,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-772",
-      "rank": 835,
+      "rank": 836,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -18897,7 +18935,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-769",
-      "rank": 836,
+      "rank": 837,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -18919,7 +18957,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-765",
-      "rank": 837,
+      "rank": 838,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -18938,7 +18976,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4425",
-      "rank": 838,
+      "rank": 839,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -18957,7 +18995,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-750",
-      "rank": 839,
+      "rank": 840,
       "size": "L",
       "importance": "low",
       "score": 16,
@@ -18971,7 +19009,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-735",
-      "rank": 840,
+      "rank": 841,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -18990,7 +19028,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-730",
-      "rank": 841,
+      "rank": 842,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -19003,7 +19041,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-701",
-      "rank": 842,
+      "rank": 843,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -19022,7 +19060,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-663",
-      "rank": 843,
+      "rank": 844,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -19041,7 +19079,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-622",
-      "rank": 844,
+      "rank": 845,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -19054,7 +19092,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-623",
-      "rank": 845,
+      "rank": 846,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -19078,7 +19116,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-591",
-      "rank": 846,
+      "rank": 847,
       "size": "XS",
       "importance": "low",
       "score": 14,
@@ -19091,7 +19129,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-568",
-      "rank": 847,
+      "rank": 848,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -19110,7 +19148,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-461",
-      "rank": 848,
+      "rank": 849,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -19129,7 +19167,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2346",
-      "rank": 849,
+      "rank": 850,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -19143,7 +19181,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2345",
-      "rank": 850,
+      "rank": 851,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -19157,7 +19195,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2344",
-      "rank": 851,
+      "rank": 852,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -19171,7 +19209,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2343",
-      "rank": 852,
+      "rank": 853,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -19185,7 +19223,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2071",
-      "rank": 853,
+      "rank": 854,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19204,7 +19242,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2068",
-      "rank": 854,
+      "rank": 855,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19217,7 +19255,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2067",
-      "rank": 855,
+      "rank": 856,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19230,7 +19268,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1684",
-      "rank": 856,
+      "rank": 857,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19243,7 +19281,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1683",
-      "rank": 857,
+      "rank": 858,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19262,7 +19300,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1474",
-      "rank": 858,
+      "rank": 859,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -19275,7 +19313,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-1469",
-      "rank": 859,
+      "rank": 860,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -19294,7 +19332,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-674",
-      "rank": 860,
+      "rank": 861,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19307,7 +19345,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-106",
-      "rank": 861,
+      "rank": 862,
       "size": "M",
       "importance": "high",
       "score": 77,
@@ -19327,7 +19365,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-262",
-      "rank": 862,
+      "rank": 863,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -19346,7 +19384,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-176",
-      "rank": 863,
+      "rank": 864,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -19365,7 +19403,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-304",
-      "rank": 864,
+      "rank": 865,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -19378,7 +19416,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-244",
-      "rank": 865,
+      "rank": 866,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -19398,7 +19436,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4332",
-      "rank": 866,
+      "rank": 867,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -19417,7 +19455,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-113",
-      "rank": 867,
+      "rank": 868,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -19430,7 +19468,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-49",
-      "rank": 868,
+      "rank": 869,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -19443,7 +19481,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-294",
-      "rank": 869,
+      "rank": 870,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -19456,7 +19494,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-277",
-      "rank": 870,
+      "rank": 871,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -19469,7 +19507,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-255",
-      "rank": 871,
+      "rank": 872,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -19488,7 +19526,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-252",
-      "rank": 872,
+      "rank": 873,
       "size": "XS",
       "importance": "medium",
       "score": 31,
@@ -19501,7 +19539,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-243",
-      "rank": 873,
+      "rank": 874,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -19514,7 +19552,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-54",
-      "rank": 874,
+      "rank": 875,
       "size": "L",
       "importance": "medium",
       "score": 31,
@@ -19527,7 +19565,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-37",
-      "rank": 875,
+      "rank": 876,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -19547,7 +19585,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2775",
-      "rank": 876,
+      "rank": 877,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -19577,7 +19615,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5033",
-      "rank": 877,
+      "rank": 878,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -19601,7 +19639,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3505",
-      "rank": 878,
+      "rank": 879,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -19621,7 +19659,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5065",
-      "rank": 879,
+      "rank": 880,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -19640,7 +19678,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-3321",
-      "rank": 880,
+      "rank": 881,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -19654,7 +19692,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-299",
-      "rank": 881,
+      "rank": 882,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -19667,7 +19705,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-298",
-      "rank": 882,
+      "rank": 883,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -19680,7 +19718,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-297",
-      "rank": 883,
+      "rank": 884,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19699,7 +19737,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-271",
-      "rank": 884,
+      "rank": 885,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19712,7 +19750,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-228",
-      "rank": 885,
+      "rank": 886,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19725,7 +19763,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-227",
-      "rank": 886,
+      "rank": 887,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19738,7 +19776,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-198",
-      "rank": 887,
+      "rank": 888,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19752,7 +19790,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-190",
-      "rank": 888,
+      "rank": 889,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19771,7 +19809,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-55",
-      "rank": 889,
+      "rank": 890,
       "size": "M",
       "importance": "low",
       "score": 11,
@@ -19790,7 +19828,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-44",
-      "rank": 890,
+      "rank": 891,
       "size": "M",
       "importance": "low",
       "score": 10,
@@ -19809,7 +19847,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5449",
-      "rank": 891,
+      "rank": 892,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -19829,7 +19867,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5434",
-      "rank": 892,
+      "rank": 893,
       "size": "M",
       "importance": "low",
       "score": 32,
@@ -19859,7 +19897,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5453",
-      "rank": 893,
+      "rank": 894,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -19879,7 +19917,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5029",
-      "rank": 894,
+      "rank": 895,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -19903,7 +19941,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-4851",
-      "rank": 895,
+      "rank": 896,
       "size": "S",
       "importance": "low",
       "score": 15,
@@ -19928,7 +19966,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5207",
-      "rank": 896,
+      "rank": 897,
       "size": "L",
       "importance": "low",
       "score": 15,
@@ -19954,7 +19992,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5456",
-      "rank": 897,
+      "rank": 898,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -19979,7 +20017,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5444",
-      "rank": 898,
+      "rank": 899,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -20009,7 +20047,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-5405",
-      "rank": 899,
+      "rank": 900,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -20023,7 +20061,7 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "issue": "PAN-2423",
-      "rank": 900,
+      "rank": 901,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -20611,6 +20649,13 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "confidence": 1
     },
     {
+      "from": "PAN-7941",
+      "to": "PAN-8340",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-7944",
       "to": "PAN-7947",
       "type": "unblocks",
@@ -20758,13 +20803,6 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "confidence": 1
     },
     {
-      "from": "PAN-8024",
-      "to": "PAN-8092",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-8112",
       "to": "PAN-8137",
       "type": "unblocks",
@@ -20892,13 +20930,6 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "from": "PAN-8185",
-      "to": "PAN-8189",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8185",
       "to": "PAN-8190",
       "type": "contains",
       "source": "github-ref",
@@ -20973,27 +21004,6 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-8189",
-      "to": "PAN-8193",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8189",
-      "to": "PAN-8197",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8189",
-      "to": "PAN-8213",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-8190",
@@ -21130,13 +21140,6 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
     },
     {
       "from": "PAN-8203",
-      "to": "PAN-8207",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8203",
       "to": "PAN-8208",
       "type": "contains",
       "source": "github-ref",
@@ -21169,34 +21172,6 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-8207",
-      "to": "PAN-8206",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-8207",
-      "to": "PAN-8208",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8207",
-      "to": "PAN-8209",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8207",
-      "to": "PAN-8213",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
     },
     {
       "from": "PAN-8208",
@@ -21283,25 +21258,18 @@ New issue. Found by the memory review PAN-8110. It ignores an opt-out for transc
       "confidence": 0.95
     },
     {
-      "from": "PAN-8327",
-      "to": "PAN-8332",
+      "from": "PAN-8345",
+      "to": "PAN-8344",
       "type": "unblocks",
       "source": "ai-inferred",
-      "confidence": 0.95
+      "confidence": 0.8
     },
     {
-      "from": "PAN-8335",
-      "to": "PAN-8133",
+      "from": "PAN-8348",
+      "to": "PAN-8352",
       "type": "unblocks",
       "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-8335",
-      "to": "PAN-8135",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
+      "confidence": 0.6
     }
   ]
 }

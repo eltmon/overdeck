@@ -36,7 +36,7 @@ import { parsePushPolicy } from '../../../../lib/projects/push-policy.js';
 import { findSecretMatches } from '../../../../lib/secret-redaction.js';
 import { credentialKey } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission } from './authority-admission.js';
+import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission, OUTSIDE_CALLER } from './authority-admission.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 
 export interface ManagedBotEffectExecutor {
@@ -84,6 +84,9 @@ const NEVER: ReadonlySet<string> = new Set(['shell', 'credential.read', 'network
 /** What `push_policy` keeps for the operator. */
 const PUSHES: ReadonlySet<string> = new Set(['git.push', 'pull-request.open', 'pull-request.merge', 'release', 'deploy']);
 
+/** All that a job for a caller over A2A may do. A new executor is closed to it until it is named here. */
+const FOR_OUTSIDE: ReadonlySet<string> = new Set(['reply', 'finish']);
+
 /** What the bot can do about a refusal. */
 const REASONS: Readonly<Record<string, string>> = {
   'never-for-a-bot': 'No bot can do this, and nobody can allow it.',
@@ -92,6 +95,24 @@ const REASONS: Readonly<Record<string, string>> = {
   'holds-a-secret': 'This holds something that looks like a password, a token or a key. Leave it out.',
   'tool-not-allowed': 'You may not use this tool here, or not any more. list_bot_abilities shows what you can use. Only the person who runs you can allow more, on the Bots page.',
   'account-missing': 'The account of this tool was removed or has another sign-in now. The person who runs you can connect it again on the Bots page.',
+  'outside-caller': OUTSIDE_CALLER,
+  'work-open': 'The issue, a pull request or a worker of this work is not over yet, so the job stays open. read_bot_work shows what is left.',
+  'investigation': 'This is an investigation: read and report. No issue stands behind it, so nothing can be started.',
+  'work-stopped': 'This work was stopped by a person.',
+  'issue-unknown': 'This issue does not belong to the project you work in, or Overdeck cannot read it now. A change needs an issue.',
+  'issue-over': 'This issue is closed or merged already.',
+  'issue-held': 'This issue is held. Only the operator can let it go on.',
+  'work-runs': 'An agent works on this issue already, so none was started.',
+  'other-overdeck': 'Another Overdeck of the operator looks after this issue.',
+  'workers-off': 'The person wants no workers for this. The agent of the issue does the work.',
+  'no-workspace': 'The issue has no workspace yet. Ask for its start with start_bot_issue first.',
+  'workspace-not-ours': 'The workspace of this issue is not one Overdeck made for it, or it is on another branch, so nothing was started in it.',
+  'bad-tasks': 'A task has these fields: name (small letters, digits, hyphens), brief, repo, after, kind (change, read or review), model, harness, capabilities. A review needs the tasks it reviews in `after`.',
+  'bad-capabilities': '`capabilities` is a list of tags such as mobile-qa. A permission to write somewhere is no capability, and nothing here can give one.',
+  'too-many-tasks': 'That is too many tasks for one step or for this work.',
+  'task-name-taken': 'A task of this work has this name already. Choose another.',
+  'unknown-repo': 'Name one of the repositories of the workspace in `repo`. read_bot_work shows them.',
+  'unknown-dependency': '`after` names a task that does not exist, or tasks wait for each other in a circle.',
   'job-full': 'You have used all your steps for now. Answer with what you have; you can go on at the next message.',
 };
 
@@ -232,7 +253,11 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         serverRun,
         ({ job: live, rights }) => {
           if (live.mode !== 'brokered') return { status: 'refused', code: 'no-boundary' };
-          return blocked ?? { status: executorOf(action)?.standing?.(rights, draft) ? 'running' : 'waiting' };
+          if (blocked) return blocked;
+          // A caller from outside gets words (PAN-8206). What the operator allowed the bot once and for all was allowed for their own
+          // use of it, not for a stranger, and nothing a stranger asked for ever waits for a yes: one click could then do what they wrote.
+          if (job.principal.kind === 'a2a' && !FOR_OUTSIDE.has(action)) return { status: 'refused', code: 'outside-caller' };
+          return { status: executorOf(action)?.standing?.(rights, draft) ? 'running' : 'waiting' };
         },
         now(),
       );

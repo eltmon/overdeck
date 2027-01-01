@@ -304,6 +304,8 @@ describe('deriveBlocker (D11)', () => {
     const first = { ...waits, status: 'retrying', nextRetryAt: at } as const;
     expect(deriveBlocker(facts({ workStart: first }))).toEqual({ kind: 'start-failed', severity: 'waiting', text: 'waits for room in Docker, retrying at 13:05', action: 'start-issue' });
     expect(deriveBlocker(facts({ workStart: first, panes: liveWork }))?.text).not.toBe('waits for room in Docker, retrying at 13:05');
+    // PAN-8269: a held start has no retry that would run at that time.
+    expect(deriveBlocker(facts({ workStart: { ...first, held: true } }))?.text).toBe('waits for room in Docker, held while the Deacon is frozen');
   });
 
   it('rule 5: pr-outside-pipeline shows the first sentence of the fix', () => {

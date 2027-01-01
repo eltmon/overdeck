@@ -5,7 +5,7 @@
  * it asks git the right questions (the branch's own upstream, not origin/HEAD)
  * and spawns without a shell. Mocked exec would prove neither.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,6 +17,15 @@ import {
   parsePorcelainV2Status,
   pullWorkspaceFastForward,
 } from '../../../../src/lib/workspaces/git-state.js';
+import { throughGitDoor } from '../../../../src/lib/network/git-network.js';
+
+vi.mock('../../../../src/lib/network/git-network.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../src/lib/network/git-network.js')>();
+  return { ...real, throughGitDoor: vi.fn(real.throughGitDoor) };
+});
+
+/** The `git fetch` commands that went out. */
+const fetches = () => vi.mocked(throughGitDoor).mock.calls.map(([, args]) => args);
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf-8' }).trim();
@@ -263,6 +272,63 @@ describe('git-state', () => {
         pushedBranchBehindMain();
         const state = await getWorkspaceGitState(ws, { fetch: true, target: { branch: 'gone', ref: 'origin/gone' } });
         expect(state).toMatchObject({ fetchFailed: true, fetchedAt: null, target: { branch: 'gone', behind: null } });
+      });
+
+      /** The checkout fetches only its feature branch, as a narrowed clone does. */
+      function narrowToFeatureBranch(): void {
+        git(ws, 'config', 'remote.origin.fetch', '+refs/heads/feature/x:refs/remotes/origin/feature/x');
+      }
+
+      /** The remote's feature branch gets one commit. */
+      function moveRemoteFeatureBranch(): void {
+        git(seed, 'fetch', '-q', 'origin');
+        git(seed, 'checkout', '-q', '-b', 'feature/x', 'origin/feature/x');
+        commit(seed, 'f.txt', 'f\n', 'remote feature');
+        git(seed, 'push', '-q', 'origin', 'feature/x');
+      }
+
+      it.each(['feature/x', 'local-only'])('PAN-8079: updates origin/main in a narrowed checkout on %s', async (branch) => {
+        pushedBranchBehindMain();
+        narrowToFeatureBranch();
+        if (branch === 'local-only') git(ws, 'checkout', '-q', '-b', branch);
+
+        const state = await getWorkspaceGitState(ws, { fetch: true, target });
+
+        expect(state).toMatchObject({ fetchFailed: false, target: { branch: 'main', behind: 2 } });
+        expect(git(ws, 'rev-parse', 'origin/main')).toBe(git(seed, 'rev-parse', 'main'));
+      });
+
+      it('PAN-8079: still updates the upstream when the target is not on the remote', async () => {
+        pushedBranchBehindMain();
+        moveRemoteFeatureBranch();
+
+        const state = await getWorkspaceGitState(ws, { fetch: true, target: { branch: 'gone', ref: 'origin/gone' } });
+
+        expect(state).toMatchObject({ behind: 1, fetchFailed: true, fetchedAt: null, target: { branch: 'gone', behind: null } });
+      });
+
+      it('PAN-8079: still updates the target when the feature branch was deleted on the remote', async () => {
+        pushedBranchBehindMain();
+        git(seed, 'push', '-q', 'origin', '--delete', 'feature/x');
+
+        const state = await getWorkspaceGitState(ws, { fetch: true, target });
+
+        expect(state).toMatchObject({ fetchFailed: true, fetchedAt: null, target: { branch: 'main', behind: 2 } });
+      });
+
+      it.each(['feature/x', 'local-only'])('PAN-8079: sends one fetch from a normal checkout on %s, also when origin cannot be reached', async (branch) => {
+        pushedBranchBehindMain();
+        if (branch === 'local-only') git(ws, 'checkout', '-q', '-b', branch);
+        vi.mocked(throughGitDoor).mockClear();
+
+        expect((await getWorkspaceGitState(ws, { fetch: true, target })).fetchFailed).toBe(false);
+        expect(fetches()).toHaveLength(1);
+
+        git(ws, 'remote', 'set-url', 'origin', join(root, 'nowhere.git'));
+        vi.mocked(throughGitDoor).mockClear();
+
+        expect((await getWorkspaceGitState(ws, { fetch: true, target })).fetchFailed).toBe(true);
+        expect(fetches()).toHaveLength(1);
       });
 
       it('compares with a local ref and never fetches it', async () => {

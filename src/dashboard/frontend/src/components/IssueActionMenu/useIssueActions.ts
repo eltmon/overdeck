@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { OrderBook } from '@overdeck/contracts';
+import { parseManagedBotWorkTarget, type OrderBook } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -27,6 +27,7 @@ import { pauseOutcomeNotice, toastPauseOutcome, unpauseOutcomeNotice } from '../
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
 import { selectActiveAgentForIssue, selectBackendPanes, selectDerivedIssueState, selectIssueByIdentifier, useDashboardStore } from '../../lib/store';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
+import { goToBots } from '../bots/managedBotChatsApi';
 import { navigateToEpic } from '../epics/openEpic';
 import { DEFT_ISSUES_QUERY_KEY, useDeftIssueSummary } from '../deft/queries';
 import { STATUS_LABELS, type Agent, type Issue, type WorkAgentLifecycle } from '../../types';
@@ -159,6 +160,8 @@ function disabledReasonForAction(action: IssueActionEntry, isEpic: boolean) {
       return 'No pull request URL is available yet.';
     case 'getHelp':
       return 'No help page is known for this issue’s tracker.';
+    case 'sendToBot':
+      return 'Only an open issue can be sent to a bot.';
     case 'openEpicPage':
       return 'Only an epic has an epic page.';
     case 'addToOrderBook':
@@ -306,6 +309,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       isDeftPipeline: isDeft,
       isEpic,
       helpUrl: issue ? getHelpUrl(issue) : null,
+      botTarget: issue ? (parseManagedBotWorkTarget(issue.url ?? '') ? issue.url : issueId) : null,
     };
   }, [agent, derived, isDeft, isEpic, isInActiveOrderBook, issue, issueId, lifecycle, orderBooksQuery.isSuccess, panes, workspace]);
 
@@ -480,6 +484,10 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
     if (action.key === 'getHelp') {
       if (state.helpUrl) window.open(state.helpUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (action.key === 'sendToBot') {
+      if (state.botTarget) goToBots({ send: state.botTarget });
       return;
     }
     if (action.key === 'openEpicPage') {

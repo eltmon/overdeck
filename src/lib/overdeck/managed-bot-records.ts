@@ -19,7 +19,8 @@ import type { ManagedBotAvatar, ManagedBotProfile, ManagedBotRuntime, ManagedBot
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from './infra.js';
 
-export type ManagedBotAction = 'create' | 'edit' | 'pause' | 'resume' | 'archive' | 'restore';
+/** `items-off`, `items-on`: whether it may add new items (PAN-8190). */
+export type ManagedBotAction = 'create' | 'edit' | 'pause' | 'resume' | 'archive' | 'restore' | 'items-off' | 'items-on';
 
 /** One request, so that a retry of it is not done twice (NFR-2). */
 export interface ManagedBotOperation {
@@ -84,6 +85,8 @@ const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `managed_bot_operations` (`host_id` text NOT NULL, `scope` text NOT NULL, `operation_id` text NOT NULL, `action` text NOT NULL, `fingerprint` text NOT NULL, `bot_id` text NOT NULL, `created_at` integer NOT NULL, PRIMARY KEY (`host_id`, `scope`, `operation_id`))',
   // PAN-8188: bots of linked computers that work here. Their profile is a copy, and the row here is not in any list.
   'CREATE TABLE IF NOT EXISTS `managed_bot_mirrors` (`bot_id` text PRIMARY KEY NOT NULL, `environment_id` text NOT NULL)',
+  // PAN-8190: bots that add no new items.
+  'CREATE TABLE IF NOT EXISTS `managed_bot_items_off` (`bot_id` text PRIMARY KEY NOT NULL, `at` integer NOT NULL)',
 ].join(';\n');
 
 const tableReady = new WeakSet<SqliteDatabase>();
@@ -119,6 +122,7 @@ function fromRow(db: SqliteDatabase, row: ManagedBotRow): ManagedBotProfile {
     projects: projects.map((project) => project.project_key),
     skills: JSON.parse(row.skills) as string[],
     status: statusOf(row),
+    ...(db.prepare('SELECT 1 FROM managed_bot_items_off WHERE bot_id = ?').get(row.id) ? { itemsOff: true as const } : {}),
     revision: row.revision,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -250,6 +254,8 @@ export function setManagedBotState(
   nowMs: number,
 ): ManagedBotWriteOutcome {
   return change(id, revision, action, operation, nowMs, (db, row) => {
+    if (action === 'items-off') db.prepare('INSERT INTO managed_bot_items_off (bot_id, at) VALUES (?, ?) ON CONFLICT (bot_id) DO NOTHING').run(id, nowMs);
+    if (action === 'items-on') db.prepare('DELETE FROM managed_bot_items_off WHERE bot_id = ?').run(id);
     if (row.archived_at !== null && (action === 'pause' || action === 'resume')) return { kind: 'archived' };
     const pausedAt = action === 'pause' ? row.paused_at ?? nowMs : action === 'resume' ? null : row.paused_at;
     const archivedAt = action === 'archive' ? row.archived_at ?? nowMs : action === 'restore' ? null : row.archived_at;

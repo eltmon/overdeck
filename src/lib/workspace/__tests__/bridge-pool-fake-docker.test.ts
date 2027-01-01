@@ -44,6 +44,9 @@ class FakeDocker {
         Name: network.name,
         Labels: { 'com.docker.compose.project': network.project, 'com.docker.compose.network': network.key },
         IPAM: { Config: [{ Subnet: network.subnet }] },
+        Containers: Object.fromEntries(this.containers
+          .filter((container) => container.state === 'running' && container.networks.has(network.name))
+          .map((container) => [container.id, { Name: container.name }])),
       })).join('\n');
     }
     if (verb === 'network create') return this.createNetwork(args, after('--subnet'));
@@ -175,7 +178,10 @@ vi.mock('../stack-health.js', async (importOriginal) => ({
   collectDockerContainerLifecycleSnapshot: () => Effect.succeed([]),
   listDockerContainersSince: async () => ({ containers: [], beganAt: '' }),
 }));
-vi.mock('../traefik-connect.js', () => ({ reconcileTraefikNetworks: async () => [] }));
+vi.mock('../traefik-connect.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../traefik-connect.js')>()),
+  reconcileTraefikNetworks: async () => [],
+}));
 vi.mock('../rebuild-bind-mounts.js', () => ({ repairWorkspaceBindMounts: async () => {} }));
 vi.mock('../ensure-devcontainer.js', () => ({
   ensureDevcontainer: ({ workspacePath }: { workspacePath: string }) => {
@@ -267,6 +273,21 @@ describe('a rebuild while Docker has no free network (PAN-8174)', () => {
     expect(docker.networks.find((network) => network.name === `${STOPPED}_devnet`)?.subnet).toMatch(/\/26$/);
     expect(networkNames()).toContain(`${STARTING}_devnet`);
     expect(docker.calls.some((args) => args.includes('--volumes'))).toBe(false);
+  });
+
+  it('leaves a running container of another stack connected to the only stopped stack (PAN-8269)', async () => {
+    docker.ownSubnets = false;
+    docker.containers.push({
+      id: 'foreign-id', name: 'open-design-api-1', state: 'running', project: 'open-design', service: 'api',
+      networks: new Set([`${STOPPED}_devnet`]),
+    });
+
+    const result = await Effect.runPromise(rebuildWorkspaceStack('TST-1'));
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining('fully subnetted') });
+    expect(downProjects()).not.toContain(STOPPED);
+    expect(docker.containers.find((container) => container.id === 'foreign-id')?.networks).toEqual(new Set([`${STOPPED}_devnet`]));
+    expect(networkNames()).toContain(`${STOPPED}_devnet`);
   });
 
   it('keeps the stack of a working agent and reports the refusal', async () => {

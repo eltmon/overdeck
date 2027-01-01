@@ -94,7 +94,9 @@ warning "Without Defender".
 The script presses no button. It uses the routes behind the buttons, in this
 order:
 
-1. The app starts, and its health route answers.
+1. The app is installed, silently and for this user, and then updated with the
+   same installer. The update removes a file that only the old install had. The
+   updated app starts, and its health route answers.
 2. A picture and a text file are uploaded, and a message with both is sent at
    once, without a project. Both names have a space and an umlaut. The
    conversation keeps the message and says what Overdeck installs (PAN-8169). The
@@ -156,6 +158,68 @@ project. On Windows that check ignores case and refuses another drive and a
 network folder (`isWithin` in `src/lib/projects/path-containment.ts`). The checks
 of attachments and of changed files use the same function.
 
+## How long the install takes
+
+`packed-app` installs the app and then updates it with the same installer, and
+prints one line for each with the seconds, the files and the MB of the app
+folder. Microsoft Defender is on.
+
+| | Before (PAN-8227) | After |
+| --- | --- | --- |
+| Files of the installed app | 21,097 | 13,119 |
+| Size of the installed app | 1,259 MB | 811 MB |
+| Fresh install | 224 to 519 s, median 336 s | 43 to 48 s, median 45 s |
+| Update | not measured | 74 to 83 s, median 76 s |
+
+Before: 18 installs of the nine runs from
+[52837986504](https://github.com/eltmon/overdeck/actions/runs/52837986504) to
+[52950303927](https://github.com/eltmon/overdeck/actions/runs/52950303927). After:
+four installs and four updates of the runs
+[52965742422](https://github.com/eltmon/overdeck/actions/runs/52965742422) and
+[52968057706](https://github.com/eltmon/overdeck/actions/runs/52968057706), all of
+2026-12-31.
+
+Two changes make the difference. The installer unpacks straight into the app
+folder ([BUILD.md](./BUILD.md#windows-installer)), and the package no longer holds
+files that the app never reads
+([DESKTOP-APP.md](./DESKTOP-APP.md#packaged-server-dependencies)).
+
+The wait of 60 to 125 s before a fresh install unpacked anything is gone:
+`app-64.7z` lay in the Temp folder after 5 s in all four.
+
+An update unpacks after 36 to 47 s. Until then the uninstaller of the old version
+runs, and it moves the old files to the Temp folder before it deletes them.
+
+## `npx @overdeck/core`
+
+This is the dashboard in your own browser, without the desktop app. On Windows
+you see, in this order:
+
+1. The terminal prints `Overdeck Dashboard` and `Starting server on port 3011
+   (Node …)...`, then the log of the server. The log stays in that terminal as
+   long as the dashboard runs.
+2. When the dashboard answers, the terminal prints `http://localhost:3011` and
+   your default browser opens it, signed in. If the dashboard has not answered
+   after 60 s, the browser opens all the same.
+3. The first page is Home.
+
+[Run 53049963972](https://github.com/eltmon/overdeck/actions/runs/53049963972) of 2026-12-31
+(`windows-smoke`, `windows-2022`) proves this in PowerShell, in Git Bash and with
+`core.autocrlf=false`:
+
+- Step 1c: `GET /` answers 200, and so does every file that the page names,
+  its scripts and style sheet among them.
+- Step 1d: a process of Microsoft Edge, the default browser of the runner, holds
+  the address with the sign-in token.
+- The pictures in the results show Home. A second, headless Edge takes them; no
+  run sees the window that `pan serve` opened.
+
+A run of `windows-smoke` is red when step 1c does not pass in one of the three.
+
+Up to and including version 0.104.0 every page answered 404, and the browser
+opened before the dashboard listened
+([#4420](https://github.com/eltmon/overdeck/issues/4420)).
+
 ## What is missing
 
 Conversations with Claude Code run. The notice that the app shows at its first
@@ -203,24 +267,26 @@ itself. The job `packed-app` runs the real one.
 
 ## Run the checks on a branch
 
-Two workflows cover Windows. Each starts only when a file of its path list
+Three workflows cover Windows. Each starts only when a file of its path list
 changed; the list stands in the workflow, with the step or question of each file.
 
 | Workflow | Jobs | A pull request | A push to `main` | By hand |
 | --- | --- | --- | --- | --- |
 | `windows-conversation.yml` | `installer`, `packed-app` | yes | yes | yes |
 | `windows-terminal.yml` | `terminal` | yes | no | yes |
+| `windows-smoke.yml` | `pack`, `fixture`, `windows`, `wsl`, `summary` | yes | no | yes |
 
-A push to a branch starts neither, so a merge of `main` into a branch starts
+A push to a branch starts none of them, so a merge of `main` into a branch starts
 nothing. To try a branch without a pull request, start a workflow by hand:
 
 ```bash
 gh workflow run windows-conversation.yml --ref <branch>
 gh workflow run windows-terminal.yml --ref <branch>
+gh workflow run windows-smoke.yml --ref <branch>
 ```
 
 A newer push to a pull request cancels its older run. A run on `main` goes on.
-The installer takes about 20 minutes to build and 5 to 7 minutes to install.
+The installer takes about 20 minutes to build and about 45 s to install.
 
 The installer does not wait for the approval of the review. The event
 `pull_request_review` has no path filter, and a trial that appears only after the

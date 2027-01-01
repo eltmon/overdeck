@@ -2,7 +2,8 @@
 
 How people work with a managed bot: a private Home, side chats, and what carries a message to the agent and its
 answer back (PAN-8188). The profile of a bot is in [Managed bot identity](identity.md); who may ask and who may
-approve is in [Managed bot authority](authority.md). User page:
+approve is in [Managed bot authority](authority.md). What a bot promised in a chat and has not done yet is in
+[Managed bot items](items.md), and an issue or a pull request that was sent to a bot is in [Managed bot work](work.md). User page:
 [Chats with a managed bot](../../features/conversations.mdx#chats-with-a-managed-bot).
 
 **A chat is not a conversation.** A chat (`mbc_…`) belongs to people and holds what they read. Behind it is at most one

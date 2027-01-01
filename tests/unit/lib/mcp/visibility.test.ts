@@ -49,7 +49,7 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
   it('a read:state-only token sees list_machines, the order-book read tools and list_skill_packs', async () => {
     const client = await connectClient(fakeApi({}), ['read:state']);
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_bots', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs', 'list_agents']);
+    expect(tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_bots', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs', 'list_agents', 'match_capability']);
   });
 
   it('read:state, read:conversations and operate see every tool but the approve tools', async () => {
@@ -162,8 +162,8 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
     expect(names).toContain('list_pending_input');
   });
 
-  it('the session of a managed bot sees its four tools and no other, and nobody else sees them (PAN-8189)', async () => {
-    const own = ['list_bot_abilities', 'read_bot_skill', 'use_connected_tool', 'suggest_bot_note'];
+  it('the session of a managed bot sees its own tools and no other, and nobody else sees them (PAN-8189)', async () => {
+    const own = ['list_bot_abilities', 'read_bot_skill', 'use_connected_tool', 'suggest_bot_note', 'list_bot_items', 'add_bot_item', 'update_bot_item', 'start_bot_issue', 'start_bot_workers', 'read_bot_work'];
     const refusal = { status: 'refused', effect: { status: 'refused', code: 'tool-not-allowed' }, reason: 'The person who runs you can allow it on the Bots page.' };
     const api = fakeApi({ 'POST /api/managed-bots/effects': { status: 403, json: refusal } });
     const session = await connectClient(api, AGENT_TOKEN_SCOPES.work, true, undefined, true, false, true);

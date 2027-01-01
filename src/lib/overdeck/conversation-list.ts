@@ -27,6 +27,7 @@ import { readCodexConversationProviderError } from './codex-provider-error.js';
 import { readAcpConversationProviderError } from './acp-usage-limit.js';
 import { readConversationProviderError, type ConversationProviderError } from './conversation-provider-error.js';
 import { listPullRequestLinksForConversations } from './conversation-pull-requests.js';
+import { readOutdatedTools } from './mcp-tool-reports.js';
 import { canBeUnread, listReadMarks, newestAfter, READ_FIELDS, transcriptNewsAt, unreadFields } from './conversation-read-state.js';
 import { NOT_WORKING, readConversationWork } from './conversation-working.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
@@ -223,6 +224,8 @@ export async function withCurrentRows(enrichedRows: readonly unknown[], limit: n
       totalCost: enriched.totalCost,
       totalTokens: enriched.totalTokens,
       isFavorited: favorites.has(conv.name),
+      // PAN-8349: read now, not in the build, so the line goes away as soon as the session was restarted.
+      outdatedTools: !ended && built['sessionAlive'] === true ? readOutdatedTools(conv.tmuxSession) : null,
       ...unreadFields(conv, readMarks.get(conv.name), newestAfter(0, [newsAtMs, ended ? null : built.approvalWaitingSince])),
       ...(ended
         ? { sessionAlive: false, isWorking: false, currentTool: null, firstMessageUnsent: false, runningBackgroundTaskCount: 0 }

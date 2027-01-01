@@ -12,8 +12,9 @@
  * sign-in can list its tasks but needs the "Can message" level to claim or
  * report them.
  *
- * PAN-8189: the last four tools are for the session of a managed bot, and it lists no others. Their routes ask at each call
- * what the job of that session may do (`services/managed-bots/memory-abilities.ts`).
+ * PAN-8189, PAN-8190, PAN-8191: the last ten tools are for the session of a managed bot, and it lists no others. Their routes ask at each
+ * call what the job of that session may do (`services/managed-bots/memory-abilities.ts`, `items-commitments.ts`,
+ * `work-supervise.ts`).
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
@@ -23,7 +24,7 @@ import { errorResult, isOk, jsonResult, optionalInteger, optionalString, type Ov
 const MAX_FILES = 4;
 const MAX_LINKS = 20;
 
-/** A route error, plus the code and the candidate bots when the route named them (D-2). */
+/** A route error, plus the code, the candidate bots when the route named them (D-2), and what an item hangs on or its newest version (PAN-8190). */
 function botTaskErrorResult(response: DashboardApiResponse): CallToolResult {
   const base = routeErrorResult(response);
   const body = response.json && typeof response.json === 'object' ? (response.json as Record<string, unknown>) : {};
@@ -31,6 +32,8 @@ function botTaskErrorResult(response: DashboardApiResponse): CallToolResult {
   if (typeof body['code'] === 'string') extra['code'] = body['code'];
   if (typeof body['status'] === 'string') extra['status'] = body['status'];
   if (Array.isArray(body['candidates'])) extra['candidates'] = body['candidates'];
+  if (Array.isArray(body['dependencies'])) extra['dependencies'] = body['dependencies'];
+  if (typeof body['version'] === 'number') extra['version'] = body['version'];
   if (Object.keys(extra).length === 0) return base;
   const text = base.content[0]?.type === 'text' ? base.content[0].text : '';
   return errorResult(`${text}\n${JSON.stringify(extra, null, 2)}`);
@@ -223,6 +226,12 @@ const readBotSkill: OverdeckTool = {
 
 const OPERATION_ID_FIELD = { type: 'string', description: '8 to 100 letters, digits, hyphens or underscores. A new one for each new call; the same one to ask about this call again.' };
 
+/** A refusal carries what the bot can do about it, so it gets the whole answer. */
+function stepResult(response: DashboardApiResponse): CallToolResult {
+  const body = response.json as { effect?: unknown } | null;
+  return isOk(response) || !body?.effect ? botTaskResult(response) : errorResult(JSON.stringify(body, null, 2));
+}
+
 const useConnectedTool: OverdeckTool = {
   name: 'use_connected_tool',
   title: 'Use a connected tool',
@@ -248,10 +257,7 @@ const useConnectedTool: OverdeckTool = {
     if (!tool.ok) return tool.error;
     const operationId = requiredString(args, 'operationId');
     if (!operationId.ok) return operationId.error;
-    const response = await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'tool.call', resource: tool.value, args: args['args'] ?? {}, operationId: operationId.value });
-    // A refusal carries what the bot can do about it, so it gets the whole answer.
-    const body = response.json as { effect?: unknown } | null;
-    return isOk(response) || !body?.effect ? botTaskResult(response) : errorResult(JSON.stringify(body, null, 2));
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'tool.call', resource: tool.value, args: args['args'] ?? {}, operationId: operationId.value }));
   },
 };
 
@@ -279,6 +285,196 @@ const suggestBotNote: OverdeckTool = {
   },
 };
 
+const listBotItems: OverdeckTool = {
+  name: 'list_bot_items',
+  title: 'List my items',
+  description:
+    'What you promised to do for the person you talk to, open ones first. With `item`: that one, with its comments and its history. '
+    + '`dependencies` says what is not over yet. Look here when Overdeck wakes you, and before you say that something is done.',
+  scope: 'read:state',
+  audience: 'managed-bot',
+  inputSchema: { type: 'object', properties: { item: { type: 'string', description: 'The id of one item (mbi_...).' } } },
+  async run(args, ctx) {
+    const item = optionalString(args, 'item');
+    if (!item.ok) return item.error;
+    return botTaskResult(await ctx.api.request('GET', `/api/managed-bots/items${item.value === undefined ? '' : `/${encodeURIComponent(item.value)}`}`));
+  },
+};
+
+const ISSUE_FIELD = { type: 'string', description: 'The id of an issue of this project, such as PAN-12. Leave it out when there is none.' };
+const PULL_REQUEST_FIELD = {
+  type: 'object',
+  description: 'The pull request, at one exact commit. Without `head` it is the commit it has now.',
+  properties: { ref: { type: 'string', description: 'Its address, or #12.' }, head: { type: 'string', description: 'The full commit id.' } },
+  required: ['ref'],
+};
+const DUE_FIELD = { type: 'string', description: 'When it is due, such as 2027-01-31T12:00:00Z.' };
+
+const addBotItem: OverdeckTool = {
+  name: 'add_bot_item',
+  title: 'Add an item',
+  description:
+    'Write down something you promised to do that does not end with this answer, so that it is not forgotten and people see where it stands. It needs no issue. '
+    + 'It gives you no permission. The same `event` gives the same item again.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'What you will do, in at most 160 characters.' },
+      urgent: { type: 'boolean', description: 'Only when the person says so.' },
+      dueAt: DUE_FIELD,
+      issue: ISSUE_FIELD,
+      pullRequest: PULL_REQUEST_FIELD,
+      event: { type: 'string', description: 'The id of the event outside Overdeck that it is about, without spaces.' },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['title', 'operationId'],
+  },
+  async run(args, ctx) {
+    return botTaskResult(await ctx.api.request('POST', '/api/managed-bots/me/items', args));
+  },
+};
+
+/** The changes of an item that move it nowhere (`ManagedBotItemChange`); all others are moves. */
+const ITEM_CHANGES = ['edit', 'comment', 'link'];
+
+const updateBotItem: OverdeckTool = {
+  name: 'update_bot_item',
+  title: 'Update an item',
+  description:
+    'Change one of your items. `version` is the one you read last; when somebody changed it since, look again. '
+    + '"start": you work on it. "wait": something else has to happen first; give `reason` and `on`, then end your turn, and Overdeck wakes you, at `checkAt` at the latest. '
+    + '"ask": the operator has to answer; give `ask` for a new question, or `effect` for a step of yours that waits for consent. Then end your turn. '
+    + '"assign": hand it to the operator when you cannot go on. "done": only when nothing in `dependencies` is left. '
+    + '"edit": another title, due time, issue or pull request, also its new commit. "comment": a line for the history. "link": one worker or one piece of evidence.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      item: { type: 'string', description: 'The id of the item (mbi_...).' },
+      action: { type: 'string', enum: ['start', 'wait', 'ask', 'assign', 'done', ...ITEM_CHANGES], description: 'What to do.' },
+      version: { type: 'integer', description: 'The version of the item you read. Not for a comment.' },
+      reason: { type: 'string', description: 'wait: why. assign: what the operator should do.' },
+      on: {
+        type: 'object',
+        description: 'wait: what for. "issue" and "pull-request" are those of the item; "worker" needs `ref`, and has to be linked first; "time" needs `checkAt`; "other" is something Overdeck cannot see.',
+        properties: { kind: { type: 'string', enum: ['time', 'issue', 'pull-request', 'worker', 'other'] }, ref: { type: 'string' } },
+        required: ['kind'],
+      },
+      checkAt: { type: 'string', description: 'wait: when to look at the latest, such as 2027-01-31T12:00:00Z, within 90 days. Without it: after three days.' },
+      ask: {
+        type: 'object',
+        description: 'ask: a new question that can be understood without this chat.',
+        properties: {
+          title: { type: 'string', description: 'The question, in at most 120 characters.' },
+          context: { type: 'string', description: 'What somebody has to know to answer, in at most 600 characters.' },
+          choices: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'object', properties: { label: { type: 'string' }, effect: { type: 'string', description: 'What happens then.' } }, required: ['label', 'effect'] } },
+        },
+        required: ['title', 'context', 'choices'],
+      },
+      effect: { type: 'string', description: 'ask: the id of your step that waits (mbe_...).' },
+      text: { type: 'string', description: 'comment: the line. done: what came out.' },
+      title: { type: 'string', description: 'edit' },
+      dueAt: { type: ['string', 'null'], description: 'edit: when it is due, such as 2027-01-31T12:00:00Z; null when it is not due at a time any more.' },
+      issue: ISSUE_FIELD,
+      pullRequest: PULL_REQUEST_FIELD,
+      worker: { type: 'string', description: 'link: a job you asked another bot for (mbj_...).' },
+      evidence: { type: 'string', description: 'link: an address or a short note that shows what was done.' },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['item', 'action', 'operationId'],
+  },
+  async run(args, ctx) {
+    const item = requiredString(args, 'item');
+    if (!item.ok) return item.error;
+    const { item: _item, action, ...fields } = args;
+    const isChange = typeof action === 'string' && ITEM_CHANGES.includes(action);
+    const body = { ...fields, action, ...(action === 'assign' ? { to: { kind: 'operator' } } : {}) };
+    return botTaskResult(await ctx.api.request('POST', `/api/managed-bots/items/${encodeURIComponent(item.value)}/${isChange ? 'change' : 'state'}`, body));
+  },
+};
+
+const WAITS = 'effect.status "waiting": the operator has to allow it first. Say so and end your turn. Later, call again with the same arguments and operationId to see what became of it. ';
+
+const startBotIssue: OverdeckTool = {
+  name: 'start_bot_issue',
+  title: 'Ask to start an issue',
+  description:
+    'Ask for the agent of an issue of this project. It plans, changes the code and goes through review and merge; you cannot do any of that yourself. '
+    + 'Every change of code needs this. ' + WAITS + 'read_bot_work shows whether an agent works on the issue already.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: { issue: { type: 'string', description: 'The id of the issue, such as PAN-12.' }, operationId: OPERATION_ID_FIELD },
+    required: ['issue', 'operationId'],
+  },
+  async run(args, ctx) {
+    const issue = requiredString(args, 'issue');
+    if (!issue.ok) return issue.error;
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'issue.start', resource: issue.value.toUpperCase(), args: {}, operationId: args['operationId'] }));
+  },
+};
+
+const startBotWorkers: OverdeckTool = {
+  name: 'start_bot_workers',
+  title: 'Ask for workers',
+  description:
+    'Ask for one to six workers for bounded tasks on an issue that has a workspace. Put all tasks you know into one call: the operator reads every brief and decides once. '
+    + 'Tasks run side by side, at most three at a time; `after` makes one wait for others. In a project with several repositories give each task its `repo`. '
+    + 'Add a "review" by a worker that did not write the change. The agent of the issue takes over what the workers did. ' + WAITS
+    + 'Overdeck tells you in this chat when a task is over. A report is evidence and approves nothing.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      issue: { type: 'string', description: 'The id of the issue, such as PAN-12.' },
+      tasks: {
+        type: 'array', minItems: 1, maxItems: 6,
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'A short name in small letters, digits and hyphens, new for this work.' },
+            brief: { type: 'string', description: 'What to do and how to tell that it is done, in at most 8,000 characters. The worker knows nothing else. No password, token or key.' },
+            repo: { type: 'string', description: 'The key of the repository, from `repositories` of read_bot_work.' },
+            after: { type: 'array', items: { type: 'string' }, description: 'Names of the tasks that have to be done first.' },
+            kind: { type: 'string', enum: ['change', 'read', 'review'], description: '"change" (default) works on its own branch. "read" looks and reports. "review" looks at what the tasks in `after` did.' },
+            model: { type: 'string', description: 'Only when the person names one.' },
+            harness: { type: 'string', description: 'Only when the person names one.' },
+            capabilities: { type: 'array', items: { type: 'string' }, description: 'Tags the worker must have, all of them, such as "mobile-qa". Only when the task cannot be done without them: if the worker lacks one, nothing starts.' },
+          },
+          required: ['name', 'brief'],
+        },
+      },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['issue', 'tasks', 'operationId'],
+  },
+  async run(args, ctx) {
+    const issue = requiredString(args, 'issue');
+    if (!issue.ok) return issue.error;
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'workers.start', resource: issue.value.toUpperCase(), args: { tasks: args['tasks'] }, operationId: args['operationId'] }));
+  },
+};
+
+const readBotWork: OverdeckTool = {
+  name: 'read_bot_work',
+  title: 'Read the work of this chat',
+  description:
+    'Where the work of this chat stands: the issue and its agent, the pull requests with their checks, and each worker with its state, branch and report. '
+    + '`open` says what is not over. Look here before you say that something is done: only `state` "done" means that.',
+  scope: 'read:state',
+  audience: 'managed-bot',
+  inputSchema: { type: 'object', properties: {} },
+  async run(_args, ctx) {
+    return botTaskResult(await ctx.api.request('GET', '/api/managed-bots/work'));
+  },
+};
+
 export const BOT_TASK_TOOLS: readonly OverdeckTool[] = [
   sendBotTask, listBots, listBotTasks, claimBotTask, reportBotTask, listBotAbilities, readBotSkill, useConnectedTool, suggestBotNote,
+  listBotItems, addBotItem, updateBotItem, startBotIssue, startBotWorkers, readBotWork,
 ];

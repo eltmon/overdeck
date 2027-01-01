@@ -79,6 +79,7 @@ vi.mock('../delivery.js', async (importOriginal) => {
 
 vi.mock('../resume-pane-choice.js', () => ({
   prepareAutonomousAgentResumePane: mocks.prepareAutonomousAgentResumePane,
+  deliverPastResumeQuestion: vi.fn((deliver: unknown) => deliver),
 }));
 
 vi.mock('../identity.js', async (importOriginal) => {
@@ -186,6 +187,7 @@ describe('resumeAgent — Claude resume-summary gate (PAN-3636)', () => {
     expect(result).toEqual({ success: true, messageDelivered: true });
     expect(mocks.prepareAutonomousAgentResumePane).toHaveBeenCalledWith(agentId, 'work', {
       pane: expect.objectContaining({ backend: 'tmux', paneId: agentId }),
+      settle: expect.any(Function),
     });
     expect(mocks.deliverResumeMessageWithTranscriptConfirmation).toHaveBeenCalledWith(expect.objectContaining({
       agentId,
@@ -209,7 +211,7 @@ describe('resumeAgent — Claude resume-summary gate (PAN-3636)', () => {
     const result = await resumeAgent(agentId);
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Resume continue prompt did not become a confirmed turn');
+    expect(result.error).toBe(`Could not resume ${agentId}: pane is blocked on a choice menu other than the Claude resume-summary gate`);
     expect(mocks.deliverResumeMessageWithTranscriptConfirmation).not.toHaveBeenCalled();
     // Pre-launch zombie sweep, then the teardown of the relaunched pane.
     expect(mocks.closeAgentPane).toHaveBeenCalledTimes(2);

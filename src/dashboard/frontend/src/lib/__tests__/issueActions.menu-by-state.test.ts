@@ -187,6 +187,13 @@ describe('getMenuActions per derived state', () => {
     expect(new Set(actual)).toEqual(new Set([...expected, 'getHelp']));
   });
 
+  // PAN-8191: Send to bot is in every open state, so the rows and the ceiling leave it out as well.
+  it.each(cases)('%s: and Send to bot, while the issue is open', (_name, state, expected) => {
+    const actual = getMenuActions({ ...state, botTarget: 'https://github.com/example/site/issues/1' }).map((action) => action.key);
+    const isOver = state.derived?.state === 'merged' || state.derived?.state === 'closed';
+    expect(new Set(actual)).toEqual(new Set([...expected, ...(isOver ? [] : ['sendToBot'])]));
+  });
+
   it('never lists a contextual entry', () => {
     for (const [name, state] of cases) {
       const contextual = getMenuActions(state).filter((action) => action.placement !== 'menu');

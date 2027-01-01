@@ -1,10 +1,37 @@
 /** PAN-4944 (PAN-4927 W-APPR1, D-1–D-3): GET /api/needs-you — this machine's Needs-You for any read:conversations token. */
-import { describe, expect, it, vi } from 'vitest';
-import { HttpServerResponse } from 'effect/http';
+import type { AgentQuestion } from '@overdeck/contracts';
+import { Effect, Layer } from 'effect';
+import { HttpRouter, HttpServerResponse } from 'effect/http';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const wired = vi.hoisted(() => ({
+  kind: 'token',
+  list: null as null | { read: (...args: never[]) => unknown },
+}));
+vi.mock('../routes/dashboard-auth.js', async (original) => ({
+  ...(await original<typeof import('../routes/dashboard-auth.js')>()),
+  rejectUnauthorizedDashboardRequest: () => null,
+  resolveRequestCredential: () => ({ kind: wired.kind, scopes: ['read:conversations', 'read:state'] }),
+}));
+vi.mock('../services/needs-you-list.js', async (original) => ({
+  ...(await original<typeof import('../services/needs-you-list.js')>()),
+  readNeedsYouList: (...args: never[]) => wired.list!.read(...args),
+}));
+vi.mock('../services/needs-you-feed.js', async (original) => ({
+  ...(await original<typeof import('../services/needs-you-feed.js')>()),
+  buildNeedsYou: async () => ({ hash: '', conversations: [], agents: [] }),
+}));
+vi.mock('../services/needs-you-state.js', async (original) => ({
+  ...(await original<typeof import('../services/needs-you-state.js')>()),
+  readNeedsYouFeeds: async () => questionFeeds(),
+}));
+
+import { ReadModelService } from '../read-model.js';
 import { requiredScopeFor } from '../route-scopes.js';
-import { handleLocalNeedsYou, localNeedsYou, type LocalNeedsYouDeps } from '../routes/needs-you.js';
+import { handleLocalNeedsYou, localNeedsYou, type LocalNeedsYouDeps, needsYouRouteLayer } from '../routes/needs-you.js';
 import type { NeedsYouFeed } from '../services/needs-you-feed.js';
+import { createNeedsYouList, NEEDS_YOU_INPUT_ROUTES, type NeedsYouListDeps } from '../services/needs-you-list.js';
+import type { NeedsYouFeeds } from '../services/needs-you-state.js';
 
 const feed = (overrides: Partial<NeedsYouFeed> = {}): NeedsYouFeed => ({
   hash: 'should-be-dropped',
@@ -144,6 +171,83 @@ describe('localNeedsYou (PAN-4944)', () => {
         permissionRequests: [{ requestId: 'req-2', toolName: 'Write', description: 'write a file', inputPreview: 'ok', createdAt: '2026-11-03T00:00:00.000Z' }],
       },
     ]);
+  });
+});
+
+/** Two questions about one issue: the asker of the first has ended. */
+const question = (overrides: Partial<AgentQuestion>): AgentQuestion => ({
+  id: 'q-0000000a', askerKind: 'agent', askerId: 'agent-pan-9', askerLabel: 'PAN-9 work', askerEnded: true, issueId: 'PAN-9', title: 'Which region?',
+  context: 'background one', choices: [{ label: 'choice one', effect: 'effect one' }], recommended: 0, careful: false, link: 'https://link.example/one',
+  allowFreeAnswer: true, askedAt: '2026-12-30T12:00:00.000Z', status: 'open', answer: 'answer one', lastError: null, ...overrides,
+});
+const QUESTIONS = [
+  question({}),
+  question({ id: 'q-0000000b', askerLabel: 'PAN-9 helper', askerEnded: false, title: 'Which size?', context: 'background two', choices: [{ label: 'choice two', effect: 'effect two' }], link: 'https://link.example/two', answer: 'answer two', askedAt: '2026-12-30T13:00:00.000Z' }),
+];
+const HIDDEN = /background|choice (one|two)|effect (one|two)|link\.example|answer (one|two)/;
+function questionFeeds(): NeedsYouFeeds {
+  return { revision: 1, ages: {}, unanswered: [], feeds: { questions: { questions: QUESTIONS, endedIds: [] } } };
+}
+
+describe('agent questions on the wired routes (PAN-8361)', () => {
+  const inputs: Record<string, unknown> = {
+    waiting: { subjects: [], permissions: [] }, issues: {}, activity: [], managedBots: [],
+    flywheel: [{ key: 'line', text: 'Answer q-0000000a', label: 'Answer q-0000000a' }, { key: 'own', text: 'Release?', label: 'Release?' }],
+    planUsage: { snapshot: null, warnPercent: 80 },
+  };
+  const web = HttpRouter.toWebHandler(
+    needsYouRouteLayer.pipe(Layer.provideMerge(Layer.succeed(ReadModelService, { getSnapshot: Effect.succeed({ agents: [] }) } as never))) as never,
+    { disableLogger: true },
+  );
+  afterAll(() => web.dispose());
+  beforeEach(() => {
+    wired.kind = 'token';
+    wired.list = createNeedsYouList({
+      sources: Object.fromEntries(Object.keys(NEEDS_YOU_INPUT_ROUTES).map((name) => [name, { read: async () => inputs[name] }])) as NeedsYouListDeps['sources'],
+      readFeeds: async () => questionFeeds(),
+      changed: () => {},
+      titleOf: () => undefined,
+      projects: () => ({ issue: () => 'overdeck', conversation: () => undefined }),
+    }) as never;
+  });
+  const get = async (path: string) => {
+    const response = await web.handler(new Request(`http://dashboard.test${path}`));
+    expect(response.status).toBe(200);
+    return await response.json() as { items: Array<Record<string, unknown>>; feeds: Record<string, unknown>; list?: Array<{ key: string; decision?: { agentQuestion?: unknown } }> };
+  };
+
+  it('lists a question of an ended agent for a token, without background, choices or answer', async () => {
+    const { items } = await get('/api/needs-you');
+    expect(items.filter(({ kind }) => kind === 'decision')).toEqual([
+      { key: 'decision:q-0000000a', kind: 'decision', title: 'Which region?', ask: 'Asked by PAN-9 work, which has ended. The dashboard has the choices.', askedBy: 'PAN-9 work', askerEnded: true, issueId: 'PAN-9', projectKey: 'overdeck', since: '2026-12-30T12:00:00.000Z' },
+      { key: 'decision:q-0000000b', kind: 'decision', title: 'Which size?', ask: 'Asked by PAN-9 helper. The dashboard has the choices.', askedBy: 'PAN-9 helper', askerEnded: false, issueId: 'PAN-9', projectKey: 'overdeck', since: '2026-12-30T13:00:00.000Z' },
+    ]);
+    expect(JSON.stringify(items)).not.toMatch(HIDDEN);
+  });
+
+  it('gives a caller that may read the questions the background as before', async () => {
+    wired.kind = 'device';
+    const { items } = await get('/api/needs-you');
+    expect(items.find(({ key }) => key === 'decision:q-0000000a')).toMatchObject({ ask: 'background one', askedBy: 'PAN-9 work', askerEnded: true });
+  });
+
+  it('lists a question once when a Flywheel line names it', async () => {
+    const { items } = await get('/api/needs-you');
+    expect(items.map(({ key }) => key).sort()).toEqual(['decision:q-0000000a', 'decision:q-0000000b', 'flywheel:own']);
+  });
+
+  it.each(['/api/needs-you/feeds', '/api/needs-you/feeds?list=1'])('gives a token no question on %s', async (path) => {
+    const forToken = await get(path);
+    expect(forToken.feeds).not.toHaveProperty('questions');
+    expect(JSON.stringify(forToken)).not.toMatch(HIDDEN);
+    expect(forToken.list?.some((item) => item.decision?.agentQuestion) ?? false).toBe(false);
+    wired.kind = 'device';
+    const forPerson = await get(path);
+    expect(forPerson.feeds).toHaveProperty('questions');
+    if (path.endsWith('list=1')) {
+      expect(forToken.list?.map((item) => item.key)).toContain('flywheel:line');
+      expect(forPerson.list?.filter((item) => item.decision?.agentQuestion)).toHaveLength(2);
+    }
   });
 });
 

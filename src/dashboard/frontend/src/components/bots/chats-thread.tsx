@@ -13,7 +13,10 @@ import { MANAGED_BOT_CHAT_MAX_FILES, MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_REQ
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { HARNESS_OPTIONS } from '../shared/ModelPicker';
 import formStyles from '../shared/ModalForm.module.css';
-import { actOnManagedBotChat, computerOf, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
+import { plain, stepName } from './authority-review';
+import { useManagedBotAuthority } from './managedBotAuthorityApi';
+import { actOnManagedBotChat, computerOf, goToBots, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
+import { ManagedBotWorkOfChat, WithTrackerTexts } from './work-progress';
 
 const OPEN_POLL_MS = 2000;
 const QUIET_POLL_MS = 5000;
@@ -97,11 +100,11 @@ function Message({ message, open, bot, canSend, onAct }: {
   return (
     <li data-testid="bot-chat-message" data-status={status ?? undefined} className="mx-auto mb-4 max-w-2xl">
       <p className="text-xs text-muted-foreground">
-        <span className="text-sm font-medium text-foreground">{message.from === 'bot' ? bot.name : message.mine ? 'You' : message.author}</span> <time dateTime={message.at}>{timeOf(message.at)}</time>
+        <span className="text-sm font-medium text-foreground">{message.from === 'bot' ? bot.name : message.mine ? 'You' : message.author ?? 'Overdeck'}</span> <time dateTime={message.at}>{timeOf(message.at)}</time>
       </p>
       {message.from === 'bot'
         ? <div className="mt-1 min-w-0 break-words text-sm text-foreground"><ChatMarkdown text={message.text} /></div>
-        : <div className="mt-1 whitespace-pre-wrap break-words rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground">{message.text}</div>}
+        : <div className="mt-1 whitespace-pre-wrap break-words rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground"><WithTrackerTexts text={message.text} /></div>}
       {message.files.length > 0 && (
         <ul aria-label="Files" className="mt-1 flex flex-wrap gap-x-3 text-xs">
           {message.files.map((file) => <li key={file.id} className="min-w-0 break-all"><a href={managedBotChatFileUrl(file.id)} download={file.name} className="text-primary underline-offset-2 hover:underline">{file.name}</a></li>)}
@@ -213,6 +216,25 @@ function Composer({ fieldRef, takeFocus, bot, draft, projects, sending, blocked,
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * The steps of this chat that wait for the operator (PAN-8190). The chat shows them whether the bot keeps items or not, and also
+ * while it is closed. They are decided where everything the decision covers is on the screen.
+ */
+function WaitingApprovals({ chatId }: { chatId: string }) {
+  const waiting = (useManagedBotAuthority().data?.waiting ?? []).filter((entry) => entry.chatId === chatId);
+  if (waiting.length === 0) return null;
+  return (
+    <ul aria-label="Waiting for your approval" className="border-t border-border">
+      {waiting.map((entry) => (
+        <li key={entry.effect.id} className="mx-auto flex max-w-2xl flex-wrap items-center gap-2 px-4 py-2 text-sm text-foreground">
+          <span className="min-w-0 flex-1 basis-48 break-words">{entry.chain.at(-1)?.botName ?? 'The bot'} needs your approval: {stepName(entry)}{entry.tool ? '' : ` on ${plain(entry.effect.resource)}`}</span>
+          <button type="button" className={BUTTON} aria-label={`Look at ${stepName(entry)} and decide`} onClick={() => goToBots({ view: 'approvals' })}>Look and decide</button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -352,6 +374,7 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
       {query.isError && !isGone && (
         <p role="alert" className="border-b border-border px-4 py-2 text-sm text-destructive">{messages.length > 0 ? 'This chat may be old.' : 'Could not load this chat.'} {query.error.message}</p>
       )}
+      {chatId !== null && <ManagedBotWorkOfChat chatId={chatId} />}
       <div
         ref={scroller}
         role="log"
@@ -368,6 +391,7 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
           {messages.map((message) => <Message key={message.id} message={message} open={open} bot={bot} canSend={!closed && blocked === null} onAct={(action) => void actOnMessage(action)} />)}
         </ol>
       </div>
+      {chatId !== null && <WaitingApprovals chatId={chatId} />}
       {closed
         ? <p className="border-t border-border px-4 py-3 text-center text-sm text-muted-foreground">This chat is closed. Its messages stay here. Open it again to go on.</p>
         : <Composer fieldRef={field} takeFocus={focus === 'composer'} bot={bot} draft={draft} projects={chatId === null ? bot.projects : null} sending={sending} blocked={blocked} error={error} onDraft={onDraft} onSend={() => { atEnd.current = true; onSend(); }} />}

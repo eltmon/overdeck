@@ -20,6 +20,7 @@
  *   Answers 201 `{ conversation: '<name>' | '@<env>/<name>', machine: { environmentId, label, self }, reason }`.
  *
  * - `POST /api/fleet/workers { machine, needs?, issueId, prompt, model?, harness?, effort?, readOnly?, name?, parentId? }`
+ *   With `capabilities`, `target` or `taskType`: `workers.ts` `startMatchedWorker` (PAN-8208). Otherwise
  *   → this machine: `startWorker`; another machine: a stand-in directory with
  *   a local id, the owner's worker work door, then `remote.json` and the
  *   follower. Answers `{ id, machine, reason, remote }`.
@@ -79,7 +80,7 @@ import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboard
 import { httpHandler } from './http-handler.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
-import { parseStartWorkerBody, tokenActor } from './workers.js';
+import { asksForMatch, parseStartWorkerBody, startMatchedWorker, tokenActor } from './workers.js';
 
 /** `needs` as a list of capability tags; a comma-separated string is accepted too. */
 export function parseNeeds(raw: unknown): string[] | string {
@@ -547,6 +548,11 @@ const workersRoute = HttpRouter.add(
     const caller = yield* fleetCallerOf;
     if (!caller) return jsonResponse({ error: `invalid ${SENDER_HEADER} header` }, { status: 400 });
     const body = yield* readFleetBody;
+    if (asksForMatch(body)) {
+      const credential = resolveRequestCredential(yield* HttpServerRequest.HttpServerRequest);
+      const matched = yield* Effect.promise(() => startMatchedWorker(credential, body as Record<string, unknown>));
+      return jsonResponse(matched.body, { status: matched.status });
+    }
     return yield* Effect.promise(() => handleFleetWorker(body, caller));
   }),
 );

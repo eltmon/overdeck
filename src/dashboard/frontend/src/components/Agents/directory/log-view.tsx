@@ -6,6 +6,9 @@
  * content. A rate or an amount that is not known reads "Unavailable", never 0. What the same tokens
  * would cost on the asking model is an estimate and always says so.
  *
+ * A link such as the one in a conversation opens one delegation (`delegation=`) above the list, also when it is older
+ * than the chosen time (PAN-8208).
+ *
  * No row moves under the pointer. The list shows only when the numbers above it are read or have failed, news
  * waits while somebody is in the log (`useStillLog.ts`), and messages take no room.
  *
@@ -18,7 +21,7 @@ import { DELEGATION_EXPORT_MAX, type DelegationGroup, type DelegationRate } from
 import { cn } from '../../../lib/utils';
 import { Money } from '../../shared/Money';
 import { LogRow } from './log-row';
-import { LogError, logUrl, useLogFilter, useLogRows, useLogSummary, type LogDays } from './log-data';
+import { LogError, logUrl, useLogDetail, useLogFilter, useLogRows, useLogSummary, type LogDays, useOpenedDelegation } from './log-data';
 import { useStillLog } from './useStillLog';
 
 const DAYS_LABEL: Record<LogDays, string> = { 1: '24 hours', 7: '7 days', 30: '30 days', all: 'All that is kept' };
@@ -124,6 +127,8 @@ export function ViewLog() {
   const [filter, change] = useLogFilter();
   const name = JSON.stringify(filter);
   const rows = useLogRows(filter);
+  const [openedId, close] = useOpenedDelegation();
+  const opened = useLogDetail(openedId);
   const summary = useLogSummary(filter);
   /** Which tables are open on a narrow page. Another filter does not close them. */
   const [openTables, setOpenTables] = useState({ pairs: false, capabilities: false });
@@ -133,10 +138,10 @@ export function ViewLog() {
   // A read that is repeated has no answer yet, whatever the one before it said.
   const answered = summary.data !== undefined || (summary.isFetched && !summary.isFetching);
   if (rows.data && answered && !summary.data && without !== name) setWithout(name);
-  const ready = rows.data !== undefined && (answered || without === name);
+  const ready = rows.data !== undefined && (answered || without === name) && (openedId === null || opened.isFetched);
   const log = useStillLog(name, rows.data, summary.data, ready);
 
-  if (isPrivate(rows.error) || isPrivate(summary.error)) {
+  if (isPrivate(rows.error) || isPrivate(summary.error) || isPrivate(opened.error)) {
     return <p data-component="delegation-log" className="p-4 text-[13px]">The delegation log is private. Ask the person who runs this Overdeck.</p>;
   }
 
@@ -163,6 +168,17 @@ export function ViewLog() {
           />
           <a href={logUrl('/export.jsonl', filter)} download="delegations.jsonl" className={`inline-flex min-h-8 items-center @2xl:ml-auto ${LINK_BUTTON}`}>Export as JSONL</a>
         </div>
+        {openedId !== null && opened.isFetched && (
+          <section aria-labelledby="delegation-opened" className="mt-4">
+            <div className="mb-1 flex min-h-8 items-center justify-between gap-3 max-sm:min-h-11">
+              <h2 id="delegation-opened" className="text-[14px] font-medium">The delegation you opened</h2>
+              <button type="button" onClick={close} className={LINK_BUTTON}>Close</button>
+            </div>
+            {opened.data ? <ul><LogRow key={openedId} record={opened.data.record} opened /></ul>
+              : opened.error instanceof LogError && opened.error.status === 404 ? <p>There is no such delegation, or it is older than the log keeps.</p>
+                : <p role="alert">{again('The delegation could not be loaded.', () => void opened.refetch())}</p>}
+          </section>
+        )}
         {failed ? (
           <p role="alert" className="mt-4">{again('The delegations could not be loaded.', () => { void rows.refetch(); void summary.refetch(); })}</p>
         ) : !ready && <p className="mt-4 text-muted-foreground">Loading the delegations…</p>}

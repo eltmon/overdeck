@@ -46,6 +46,8 @@ export interface ManagedBotProfile {
   projects: string[]
   skills: string[]
   status: ManagedBotStatus
+  /** The operator switched off that it adds new items (PAN-8190). It changes nothing else about the bot. */
+  itemsOff?: true
   /** Raised by every change. An edit names the revision it was made from. */
   revision: number
   createdAt: string

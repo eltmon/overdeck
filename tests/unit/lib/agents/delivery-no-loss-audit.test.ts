@@ -60,6 +60,10 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',
   // PAN-7201: the operator's answer to an agent's question; a failed delivery opens the question again.
   'dashboard/server/services/agent-questions.ts|const result = await deliverAgentMessage(asker.id, message, \'agent-question-answer\', undefined, { sender: senderFromEnv({}) });',
+  // PAN-8361: the answer to an agent that has ended wakes it; only `delivered` counts, else the answer goes to the issue or the Flywheel.
+  'dashboard/server/services/agent-question-route.ts|const outcome = await messageAgent(id, message, \'agent-question-answer\', { sender: senderFromEnv({}), dedupKey });',
+  // PAN-8361: the running Flywheel gets it too; alone, a failed delivery opens the question again.
+  'dashboard/server/services/agent-question-route.ts|const result = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, \'agent-question-answer\', undefined, { sender: senderFromEnv({}) });',
   // PAN-7797: the result of a sign-in that the agent does not wait for; a failed delivery is logged, and sign_in_wait still answers it.
   'dashboard/server/services/sign-ins.ts|await messageAgent(request.agentId, text, \'sign-in\', { dedupKey: request.id });',
   // PAN-6363: bot task report/expiry delivered to the sending agent; any outcome but delivered is held and retried.
@@ -150,6 +154,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/services/delegation-agents.ts|outcome = await messageAgent(agentId, message, caller, { dedupKey });',
   'dashboard/server/services/delegation-agents.ts|outcome = await messageAgent(agentId, message, caller, {});',
   'dashboard/server/services/delegation-agents.ts|(await import(\'../../../lib/agents/messaging.js\')).messageAgent(agentId, message, caller, opts.dedupKey === undefined ? {} : { dedupKey: opts.dedupKey });',
+  // PAN-8191: a worker that was lost without a report gets its own session back, once. Not told means that the task has failed, and the bot hears of it.
+  'dashboard/server/services/managed-bots/work-supervise.ts|const { success, error } = await resumeAgent(id, message, { resumeCause: \'system\' });',
   // PAN-7865: an acceptance follow-up is recorded before delivery, with conflict repair's unkeyed fallback; the
   // outcome is stored beside the record and shown at the failed check, and an unknown one is never retried by an agent.
   'lib/cloister/acceptance-follow-up.ts|outcome = await d.messageAgent(target, message, CALLER, { sender, dedupKey: `acceptance-follow-up:${projectKey}:${issueId}:${number}` });',
@@ -204,6 +210,10 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/services/factory-jira.ts|launch: launchIssueCommand,', 'gated'],
   ['dashboard/server/services/factory-linearStart.ts|launch: launchIssueCommand,', 'gated'],
   ['dashboard/server/services/rally-delegation-service.ts|launch: launchIssueCommand,', 'gated'],
+  // PAN-8191: the operator reads each start and every brief, and approves it in person.
+  ['dashboard/server/services/managed-bots/work-supervise.ts|return launchIssueCommand(args, { issueId, cwd: project.projectPath });', 'gated'],
+  ['dashboard/server/services/managed-bots/work-launch.ts|start?: typeof startWorker;', 'gated'],
+  ['dashboard/server/services/managed-bots/work-launch.ts|const start = (options: StartWorkerOptions) => (deps.start ?? startWorker)({', 'gated'],
   ['dashboard/server/routes/trigger-hooks.ts|await handleConversationMessage(conversationName, { message }, {', 'not-held'],
   ['dashboard/server/routes/trigger-hooks.ts|startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),', 'not-held'],
   ['dashboard/server/services/managed-bots/chats-resume.ts|const [{ resolveSessionFile, decodeDoorResponse }, { handleConversationMessage }] = await Promise.all([doors(), import(\'../../../../lib/overdeck/conversation-message.js\')]);', 'not-held'],
@@ -216,6 +226,8 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/routes/fleet-work.ts|return readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
   ['dashboard/server/routes/fleet-work.ts|return yield* handleFleetIssueStart(params[\'id\'] ?? \'\', body, caller, { ...defaultFleetWorkerDeps(), spawn: spawnIssueAgentForRoute });', 'open: PAN-7886'],
   ['dashboard/server/routes/fleet-work.ts|startLocal: (options) => startWorker(options),', 'open: PAN-7886'],
+  // PAN-8208: the same door (POST /api/fleet/workers) with required capabilities. A linked machine has no grant for a role, so it gets a refusal.
+  ['dashboard/server/routes/workers.ts|const { id } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm });', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work-lanes.ts|launch: (spec, context) => launchOwnedLane(spec, context),', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|create: async (body) => readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|spawn: spawnIssueAgentForRoute,', 'open: PAN-7886'],
@@ -856,6 +868,7 @@ describe('W7 scenario fixtures: confirmed-turn delivery outcomes', () => {
     await expect(messageAgent('agent-pan-3846', 'review feedback', 'internal')).resolves.toEqual({
       delivered: false,
       queuedToMail: true,
+      savedForResume: true,
       reason: 'agent is paused',
     });
     expect(mocks.resumeAgent).not.toHaveBeenCalled();

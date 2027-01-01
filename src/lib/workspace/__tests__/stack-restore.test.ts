@@ -292,6 +292,31 @@ describe('restore of a stack whose containers were removed (PAN-8174)', () => {
     expect(restored()).toHaveLength(1);
   });
 
+  // PAN-8269: an idle-stop entry names the stopped services, never the database.
+  it('creates the stack again when an unnamed database was only created, and closes the entry', async () => {
+    appendPipelineEntry(workspace, { type: 'stack.evicted', issueId: ISSUE, data: { containers: [API], composeProject: PROJECT } });
+    const postgres = 'myn-feature-min-1144-postgres-1';
+    const w = world([container(API, 'exited'), container(postgres, 'created')], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockImplementation(async () => {
+      w.listContainers.mockResolvedValue([container(API, 'running'), container(postgres, 'running')]);
+      return { ok: true };
+    });
+
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [API, postgres] });
+    expect(w.recreateStack).toHaveBeenCalledExactlyOnceWith(COMPOSE, PROJECT);
+    expect(restored()).toMatchObject([{ data: { recreated: true } }]);
+  });
+
+  it('leaves the reclaim open when the creation over a created database fails', async () => {
+    reclaim([API]);
+    const w = world([container(API, 'exited'), container('myn-feature-min-1144-postgres-1', 'created')], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockResolvedValue({ ok: false, error: 'port is already allocated' });
+
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'failed', error: 'port is already allocated' });
+    expect(w.startContainer).not.toHaveBeenCalled();
+    expect(restored()).toHaveLength(0);
+  });
+
   it('does not create a stack again whose containers are all there', async () => {
     reclaim([API, FE]);
     const w = world([container(API, 'exited'), container(FE, 'exited')], { findComposeFile: () => COMPOSE });

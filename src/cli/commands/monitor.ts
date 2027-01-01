@@ -24,6 +24,7 @@ export function registerMonitorCommands(program: Command): void {
     .command('inbox [id]')
     .description('Print full bodies of recent agent mail (unread + read archive); moves nothing')
     .option('--limit <n>', 'Max messages to print (default 10)')
+    .option('--unsent', 'Only messages that are not known to have reached the agent')
     .action(inboxCommand);
 }
 

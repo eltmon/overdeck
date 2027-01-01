@@ -8,6 +8,11 @@
  * .pan/drafts/PAN-4331.md "Results JSON schema") and prints a header, a table
  * with one row per catalogue step and one column per env, and a Details
  * section with the verbatim evidence of every non-pass cell. No dependencies.
+ *
+ *   node scripts/windows-smoke/summarize.mjs <results-dir> --require <step id>
+ *
+ * The gate of the workflow (PAN-4420): prints no table, one ::error line for
+ * each native Windows leg whose step is not `pass`, and exits 1 if there is one.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -43,6 +48,9 @@ const DIAGNOSTIC_ENVS = {
   'windows-pwsh-autocrlf-false':
     'diagnostic: windows-pwsh with `git config --global core.autocrlf false`, to see what breaks behind the step 3a blocker',
 };
+/** The legs that run natively on Windows. */
+export const NATIVE_ENVS = ['windows-pwsh', 'windows-gitbash', 'windows-pwsh-autocrlf-false'];
+
 const STATUSES = new Set(['pass', 'fail', 'partial', 'not-run']);
 
 function escapeCell(text) {
@@ -172,12 +180,37 @@ export function loadResults(dir) {
   return { results, problems };
 }
 
+/** One line for each environment whose step `id` is not `pass`. */
+export function requireStep(results, id, envs = NATIVE_ENVS) {
+  const lines = [];
+  for (const env of envs) {
+    const result = results.find((r) => r.env === env);
+    const step = findStep(result, id);
+    if (step?.status === 'pass') continue;
+    const why = !result ? 'no results file' : !step ? 'missing' : step.note || step.status;
+    lines.push(`${env}: ${id} ${why}`);
+  }
+  return lines;
+}
+
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
   const dir = process.argv[2];
   if (!dir) {
-    console.error('usage: node scripts/windows-smoke/summarize.mjs <results-dir>');
+    console.error('usage: node scripts/windows-smoke/summarize.mjs <results-dir> [--require <step id>]');
     process.exit(2);
+  }
+  const requireAt = process.argv.indexOf('--require');
+  if (requireAt !== -1) {
+    const id = process.argv[requireAt + 1];
+    if (!id) {
+      console.error('--require needs a step id');
+      process.exit(2);
+    }
+    const lines = requireStep(loadResults(dir).results, id);
+    // A workflow command ends at the line end, so a note must stay on one line.
+    for (const line of lines) console.log(`::error title=windows-smoke ${id}::${line.replace(/\r?\n/g, ' ')}`);
+    process.exit(lines.length > 0 ? 1 : 0);
   }
   const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
   const runUrl = GITHUB_SERVER_URL && GITHUB_REPOSITORY && GITHUB_RUN_ID
