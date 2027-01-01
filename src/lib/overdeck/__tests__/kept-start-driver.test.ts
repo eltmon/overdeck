@@ -43,8 +43,8 @@ async function drive(overrides: Partial<KeptStartDriverDeps> = {}) {
   drivers.push({ driver, unsubscribe: kept.onKeptStartWake(driver.wake) });
   return { driver, deps };
 }
-function create(text = 'first', name = NAME) {
-  kept.createKeptConversation({ name, tmuxSession: `conv-${name}`, cwd: home, harness: 'claude-code', claudeSessionId: `id-${name}`, model: 'claude-opus-5-6' }, text);
+function create(text = 'first', name = NAME, beganInSimpleView = false) {
+  kept.createKeptConversation({ name, tmuxSession: `conv-${name}`, cwd: home, harness: 'claude-code', claudeSessionId: `id-${name}`, model: 'claude-opus-5-6' }, text, beganInSimpleView);
   kept.wakeKeptStart(name);
 }
 const conv = (name = NAME) => getConversationByName(name)!;
@@ -487,5 +487,159 @@ describe('a claimed message whose fate is not clear', () => {
     expect(deps.stopRuntime).not.toHaveBeenCalled();
     expect(world.launches).toHaveLength(1);
     expect(conv().awaitingStart).toBeNull();
+  });
+});
+
+describe('the question about the account (PAN-8316)', () => {
+  const ACCOUNT_WAIT = { state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } };
+  const CHATGPT = { harness: 'codex', model: 'gpt-6.1-terra', effort: null } as const;
+  // A turn that answers the question plans the next one; `pass(10)` covers both.
+  const ask = () => create('first', NAME, true);
+  const nothingHappened = (deps: KeptStartDriverDeps) => {
+    expect(deps.readiness.installer.start).not.toHaveBeenCalled();
+    expect(deps.readiness.signInGap).not.toHaveBeenCalled();
+    expect(world.launches).toEqual([]);
+  };
+
+  it('asks before anything is installed', async () => {
+    world.ready.agent = false;
+    const { deps } = await drive();
+    ask();
+    await pass(60_000);
+    expect(wait()).toEqual(ACCOUNT_WAIT);
+    expect(rows()).toEqual([['first', 'pending', 'start']]);
+    nothingHappened(deps);
+  });
+
+  it('asks also when the accounts cannot be read, or the answer takes too long', async () => {
+    const startAccount = vi.fn<KeptStartDriverDeps['startAccount']>().mockRejectedValueOnce(new Error('no config')).mockReturnValue(new Promise(() => {}));
+    const { deps } = await drive({ startAccount });
+    ask();
+    await pass(10);
+    expect(wait()).toEqual(ACCOUNT_WAIT);
+    setStartWait(NAME, null);
+    await pass(15_000);
+    expect(wait()).toEqual(ACCOUNT_WAIT);
+    nothingHappened(deps);
+  });
+
+  it('goes on after a sign-in elsewhere, with the program of that account', async () => {
+    const startAccount = vi.fn<KeptStartDriverDeps['startAccount']>(async () => ({ kind: 'ask' }));
+    const { deps } = await drive({ startAccount });
+    ask();
+    await pass(10 * 60_000);
+    const asked = startAccount.mock.calls.length;
+    await pass(5 * 60_000);
+    expect(startAccount.mock.calls.length - asked).toBeLessThanOrEqual(11);
+
+    startAccount.mockResolvedValue({ kind: 'go', program: CHATGPT });
+    await pass(30_010);
+    expect(delivered(world)).toEqual(['first']);
+    expect(conv()).toMatchObject({ harness: 'codex', model: CHATGPT.model, awaitingStart: null });
+    expect(vi.mocked(deps.readiness.signInGap).mock.calls.every(([harness]) => harness === 'codex')).toBe(true);
+  });
+
+  it('goes on at once with the program of the row when its account is signed in', async () => {
+    await drive({ startAccount: async () => ({ kind: 'go', program: null }) });
+    ask();
+    await pass(10);
+    expect(delivered(world)).toEqual(['first']);
+    expect(conv()).toMatchObject({ harness: 'claude-code', model: 'claude-opus-5-6', awaitingStart: null });
+  });
+
+  it('a restart keeps the question, and launches nothing', async () => {
+    await drive();
+    ask();
+    await pass(10);
+    for (const value of ['ask-account', 'change-account']) {
+      if (value === 'change-account') kept.changeStartAccount(NAME, null);
+      for (const { driver, unsubscribe } of drivers.splice(0)) { unsubscribe(); driver.stop(); }
+      setStartWait(NAME, null);
+      const { driver, deps } = await drive();
+      driver.start();
+      await pass(60_000);
+      expect(conv().awaitingStart).toBe(value);
+      expect(wait()).toEqual(ACCOUNT_WAIT);
+      nothingHappened(deps);
+    }
+  });
+
+  it('is there again after a stop and a resume', async () => {
+    const { deps } = await drive();
+    ask();
+    await pass(10);
+    markConversationEnded(NAME);
+    await pass(5_000);
+    expect(wait()).toBeNull();
+    kept.retryStart(NAME);
+    kept.wakeKeptStart(NAME, { retry: true });
+    await pass(10);
+    expect(wait()).toEqual(ACCOUNT_WAIT);
+    nothingHappened(deps);
+  });
+
+  it('only a person ends the question of a person, also when an account is signed in', async () => {
+    world.ready.signedIn = false;
+    const { deps } = await drive({ startAccount: async () => ({ kind: 'go', program: null }) });
+    ask();
+    await pass(10);
+    expect(wait()).toMatchObject({ action: { kind: 'sign-in' } });
+    kept.changeStartAccount(NAME, null);
+    world.ready.signedIn = true;
+    kept.wakeKeptStart(NAME);
+    await pass(60_000);
+    expect(wait()).toEqual(ACCOUNT_WAIT);
+    expect(world.launches).toEqual([]);
+
+    kept.changeStartAccount(NAME, CHATGPT);
+    kept.wakeKeptStart(NAME, { retry: true });
+    await pass(10);
+    expect(delivered(world)).toEqual(['first']);
+    expect(deps.deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('a choice while the accounts are read wins over their answer', async () => {
+    let answer!: (value: Awaited<ReturnType<KeptStartDriverDeps['startAccount']>>) => void;
+    world.ready.signedIn = false;
+    await drive({ startAccount: () => new Promise((resolve) => { answer = resolve; }) });
+    ask();
+    await pass(10);
+    kept.changeStartAccount(NAME, CHATGPT);
+    answer({ kind: 'go', program: { harness: 'antigravity', model: 'gemini-4-carbon', effort: null } });
+    await pass(10);
+    expect(conv()).toMatchObject({ harness: 'codex', awaitingStart: 'waiting' });
+    expect(wait()).toMatchObject({ action: { kind: 'sign-in', terminal: 'codex' } });
+  });
+
+  it('a change during a check starts only after a new check', async () => {
+    const checks: string[] = [];
+    let end!: () => void;
+    const base = await fakeDeps(world);
+    const shown: (string | undefined)[] = [];
+    await drive({ notify: () => shown.push(wait()?.line), readiness: { ...base.readiness, signInGap: vi.fn(async (harness) => {
+      checks.push(harness);
+      if (harness === 'claude-code') await new Promise<void>((resolve) => { end = resolve; });
+      return harness === 'claude-code' ? { kind: 'sign-in' as const } : null;
+    }) } });
+    create();
+    await pass(10);
+    kept.changeStartAccount(NAME, CHATGPT);
+    kept.wakeKeptStart(NAME, { retry: true });
+    expect(world.launches).toEqual([]);
+
+    end();
+    await pass(10);
+    expect(shown).toEqual(['Starting Codex', undefined]);
+    expect(checks).toEqual(['claude-code', 'codex']);
+    expect(delivered(world)).toEqual(['first']);
+    expect(world.launches).toHaveLength(1);
+  });
+
+  it('a conversation from the full view is never asked', async () => {
+    const { deps } = await drive();
+    create();
+    await pass(10);
+    expect(deps.startAccount).not.toHaveBeenCalled();
+    expect(delivered(world)).toEqual(['first']);
   });
 });

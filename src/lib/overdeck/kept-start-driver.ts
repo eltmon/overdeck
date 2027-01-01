@@ -2,6 +2,9 @@
  * Starts the conversations that wait for their first start, and delivers their kept messages
  * (PAN-8169). It is the only thing that launches a waiting conversation.
  *
+ * One from the simple view asks for the account first (PAN-8316), and nothing is checked or installed
+ * until an account is signed in or a person chose one.
+ *
  * It checks a waiting conversation every 5 s, starts what is missing, and shows what it waits for.
  * When nothing is missing it takes the start (`beginStartAttempt`), launches, claims the messages in
  * the moment before the paste, and finishes. At most one attempt per conversation runs here, and the
@@ -21,6 +24,8 @@ import { listStartMessages } from './conversation-scheduled-messages.js';
 import type { startConversationRuntime, StartConversationRuntimeDeps } from './conversation-runtime.js';
 import type { KeptStartEvidence } from './kept-start-evidence.js';
 import {
+  answerAccountQuestion,
+  AWAITING_START_ASK_ACCOUNT,
   AWAITING_START_WAITING,
   beginStartAttempt,
   claimKeptMessages,
@@ -31,14 +36,17 @@ import {
   ownsStartAttempt,
   releaseStart,
   takeOverStartAttempts,
+  UNCHECKED_DELIVERY,
   type KeptStartWake,
+  type StartProgram,
 } from './kept-start.js';
 import {
+  accountWait,
+  askWithin,
   checkStartReadiness,
   startFailedWait,
   startingWait,
   uncheckedDeliveryWait,
-  UNCHECKED_DELIVERY,
   type StartReadinessDeps,
 } from './start-readiness.js';
 import { setStartWait } from './start-wait-registry.js';
@@ -48,8 +56,13 @@ type DeliveryResult = Awaited<ReturnType<DeliverMessage>>;
 
 type ResumeStartCause = 'operator' | 'system';
 
+/** `go`: the start goes on, with this program, or with the one of the row when it is null. */
+export type StartAccountAnswer = { kind: 'ask' } | { kind: 'go'; program: StartProgram | null };
+
 export interface KeptStartDriverDeps {
   readonly readiness: StartReadinessDeps;
+  /** Which account a message from the simple view goes to (PAN-8316). */
+  readonly startAccount: (conv: LegacyConversation) => Promise<StartAccountAnswer>;
   readonly startRuntime: typeof startConversationRuntime;
   readonly deliver: DeliverMessage;
   readonly stopRuntime: (conv: LegacyConversation) => Promise<void>;
@@ -191,6 +204,33 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
     schedule();
   }
 
+  /** When to look again at a conversation that waits for a person. */
+  const personPace = (entry: Watched): number => {
+    entry.needsPersonSince ??= deps.now();
+    return deps.now() - entry.needsPersonSince >= SLOW_CHECK_AFTER_MS ? SLOW_CHECK_MS : CHECK_MS;
+  };
+
+  /** A person changed the account, stopped or archived the conversation while a check ran: its answer counts for nothing. */
+  const changedSince = (before: LegacyConversation): boolean => {
+    const now = getConversationByName(before.name);
+    return now?.awaitingStart !== before.awaitingStart || now.harness !== before.harness || now.model !== before.model
+      || now.status !== before.status || now.archivedAt !== before.archivedAt;
+  };
+
+  const askForAccount = async (conv: LegacyConversation, entry: Watched): Promise<number> => {
+    const { name } = conv;
+    const answer = await askWithin<StartAccountAnswer>(() => deps.startAccount(conv), { kind: 'ask' });
+    if (changedSince(conv)) return 0;
+    if (answer.kind === 'ask') {
+      publish(name, accountWait());
+      return personPace(entry);
+    }
+    entry.needsPersonSince = null;
+    answerAccountQuestion(name, answer.program);
+    publish(name, null);
+    return 0;
+  };
+
   /** Returns when to look again, or null when this driver has nothing more to do for it. */
   const check = async (name: string, entry: Watched): Promise<number | null> => {
     const conv = getConversationByName(name);
@@ -200,23 +240,27 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
     }
     if (deps.isDraining()) return CHECK_MS;
     if (entry.token !== null && ownsStartAttempt(name, entry.token)) return releaseUnsent(name, entry.token);
-    // Failed for good, or the attempt of another process, which this one leaves alone.
+    if (conv.awaitingStart === AWAITING_START_ASK_ACCOUNT) return askForAccount(conv, entry);
+    // Failed for good, a question that only a person ends, or the attempt of another process, which this one leaves alone.
     if (conv.awaitingStart !== AWAITING_START_WAITING) return null;
 
     const { retry } = entry;
     entry.retry = false;
     const answer = await checkStartReadiness(conv, readiness, { retry });
+    if (changedSince(conv)) {
+      entry.retry ||= retry;
+      return 0;
+    }
     if (!answer.ready) {
       publish(name, answer.wait);
       if (answer.wait.state !== 'needs-you') {
         entry.needsPersonSince = null;
         return CHECK_MS;
       }
-      entry.needsPersonSince ??= deps.now();
-      return deps.now() - entry.needsPersonSince >= SLOW_CHECK_AFTER_MS ? SLOW_CHECK_MS : CHECK_MS;
+      return personPace(entry);
     }
     entry.needsPersonSince = null;
-    const token = beginStartAttempt(name);
+    const token = beginStartAttempt(name, conv);
     if (token === null) return CHECK_MS;
     entry.token = token;
     publish(name, startingWait(conv.harness));

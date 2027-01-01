@@ -14,6 +14,9 @@ import { getProviderForModel, PROVIDERS, type ProviderName } from '../providers.
 import type { RuntimeName } from '../runtimes/types.js';
 import type { SetupInstallStatus, SetupInstallTarget } from '../setup-installer.js';
 import { getSetting } from './control-settings.js';
+import { resolveConversationEffort } from './conversation-effort.js';
+import type { LegacyConversation } from './conversations.js';
+import type { StartProgram } from './kept-start.js';
 
 /** `app_settings` key of the account that a person chose. */
 export const START_ACCOUNT_SETTING = 'start.account';
@@ -120,4 +123,15 @@ export function readChosenAccount(config: DefaultModelConfig = loadConfigSync().
   const stored = getSetting(START_ACCOUNT_SETTING);
   if (!isStartAccount(stored)) return null;
   return resolveDefaultCodingAgent(config).defaultProvider === ACCOUNT_PROGRAMS[stored].provider ? stored : null;
+}
+
+/** What the row of a waiting conversation gets for an account. Its effort fits the new model and program. */
+export function startProgramFor(
+  account: StartAccount,
+  conv: Pick<LegacyConversation, 'effort' | 'issueId'>,
+  config: DefaultModelConfig = loadConfigSync().config,
+): StartProgram {
+  const program = programForAccount(account, config);
+  const effort = conv.effort && resolveConversationEffort({ ...program, effort: conv.effort, issueId: conv.issueId ?? undefined });
+  return { ...program, effort: effort || null };
 }

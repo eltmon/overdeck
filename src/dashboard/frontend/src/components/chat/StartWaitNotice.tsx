@@ -54,6 +54,7 @@ function WaitAction({ conversation, action }: { conversation: Conversation; acti
   if (action.kind === 'retry') return <RetryButton conversation={conversation} />;
   // The rest happens on the machine that runs the conversation, and in its desktop dashboard.
   if (conversation.origin === 'linked' || isNativeShell()) return null;
+  if (action.kind === 'account') return null;
   if (action.kind === 'settings') return <SettingsPathText text={action.path} />;
   if (action.kind === 'sign-in') return <SignInButton terminal={action.terminal as SetupTerminal} label={action.label} />;
   const step = toolAction(action.id);

@@ -12,6 +12,7 @@ import { join } from 'node:path';
 
 import { deliverAgentMessage } from '../../../lib/agents.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { checkCodingAgents } from '../../../lib/coding-agent-readiness.js';
 import { modelSupportsImages } from '../../../lib/model-capabilities.js';
 import { partitionAttachmentsForModel, transformMessageForHarness } from '../../../lib/overdeck/conversation-attachment-stage.js';
 import { conversationHarnessAlive } from '../../../lib/overdeck/conversation-liveness.js';
@@ -19,10 +20,19 @@ import { conversationStateDir } from '../../../lib/overdeck/conversation-pane-ro
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { handleConversationResume, startConversationRuntime, stopConversationRuntime } from '../../../lib/overdeck/conversation-runtime.js';
 import type { LegacyConversation } from '../../../lib/overdeck/conversations.js';
-import { createKeptStartDriver, type KeptStartDriver } from '../../../lib/overdeck/kept-start-driver.js';
+import { createKeptStartDriver, type KeptStartDriver, type StartAccountAnswer } from '../../../lib/overdeck/kept-start-driver.js';
 import { readKeptStartEvidence } from '../../../lib/overdeck/kept-start-evidence.js';
 import { onKeptStartWake } from '../../../lib/overdeck/kept-start.js';
 import { deliverScheduledHeadNow } from '../../../lib/overdeck/scheduled-message-delivery.js';
+import {
+  ACCOUNT_HARNESSES,
+  accountFacts,
+  accountOfProgram,
+  decideStartAccount,
+  offeredAccounts,
+  readChosenAccount,
+  startProgramFor,
+} from '../../../lib/overdeck/start-account.js';
 import { hostStartReadinessDeps } from '../../../lib/overdeck/start-readiness.js';
 import { rewriteTypedSkill } from '../../../lib/overdeck/typed-skill-invocation.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
@@ -48,12 +58,26 @@ export async function prepareKeptText(conv: LegacyConversation, text: string): P
   return transformMessageForHarness(inSkillForm, harness, effectiveAttachmentPaths);
 }
 
+/** PAN-8316: the account of a message from the simple view, or that a person has to say it. */
+async function answerStartAccount(conv: LegacyConversation): Promise<StartAccountAnswer> {
+  const { agents } = await checkCodingAgents({ force: true, only: ACCOUNT_HARNESSES });
+  const decision = decideStartAccount({
+    rowAccount: accountOfProgram(conv.harness, conv.model),
+    chosen: readChosenAccount(),
+    facts: accountFacts(agents),
+    offered: offeredAccounts(agents, sharedSetupInstaller().report().targets),
+  });
+  if (decision.kind === 'ask') return decision;
+  return { kind: 'go', program: decision.kind === 'use' ? startProgramFor(decision.account, conv) : null };
+}
+
 /** Herdr may take 60 s to detect the agent, and a lock that looks abandoned before that would let a second start in. */
 const PANE_LOCK = { staleMs: 75_000, timeoutMs: 90_000, retryMs: 100, maxAttempts: Infinity, label: 'conversation start' };
 
 function hostDriver(): KeptStartDriver {
   return createKeptStartDriver({
     readiness: hostStartReadinessDeps(sharedSetupInstaller()),
+    startAccount: answerStartAccount,
     startRuntime: startConversationRuntime,
     deliver: deliverAgentMessage,
     stopRuntime: (conv) => stopConversationRuntime(conv, conv.name),
