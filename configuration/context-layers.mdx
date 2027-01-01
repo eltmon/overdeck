@@ -186,13 +186,19 @@ pan context sync                  # refresh the inspectable *-global.md renders
 pan context detach --dry-run      # preview legacy managed-region removal
 pan context detach --apply        # back up and remove unambiguous legacy regions
 pan context diff --harness pi     # preview what one harness would receive
-pan context validate              # lint templates for malformed blocks
+pan context validate              # check the templates and the fleet policy
 pan context migrate               # one-shot migration from the deprecated sync.devroot model
 ```
 
 `pan sync` runs the context render as part of its broader sync (skills,
 agents, rules). The dashboard's **Context** page edits the same files with
 per-harness previews.
+
+## The fleet policy
+
+A file `fleet.yaml` beside `global.md` or `project.md` says which agent gets which work and which house rules go along. It is not a template and has no harness blocks. `pan context validate` checks it, and
+`pan sync` adds a table of who gets what to the context of new sessions. Unlike the layers, an edit counts for the next delegation, also from a session that is already running.
+See [Fleet policy](/configuration/fleet-policy).
 
 ## Changes apply to new sessions only
 

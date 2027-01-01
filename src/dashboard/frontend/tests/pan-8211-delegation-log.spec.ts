@@ -257,14 +257,14 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     });
   }
 
-  test(`the top bar names all three views and keeps everything inside (${name})`, async ({ page }, info) => {
+  test(`the top bar names all five views and keeps everything inside (${name})`, async ({ page }, info) => {
     await page.setViewportSize(size);
     const heights: number[] = [];
-    for (const [view, label] of [['live', 'Live'], ['history', 'History'], ['log', 'Delegations']]) {
+    for (const [view, label] of [['live', 'Live'], ['history', 'History'], ['log', 'Delegations'], ['capabilities', 'Capabilities'], ['policy', 'Policy']]) {
       await page.goto(`${dashboard.baseUrl}/agents?view=${view}`, { waitUntil: 'domcontentloaded' });
       const bar = page.locator('[data-component="fleet-agents-view"] [data-component="top-bar"]');
       const links = bar.getByRole('navigation', { name: 'Agents views' }).getByRole('link');
-      await expect(links).toHaveText(['Live', 'History', 'Delegations'], { timeout: 15_000 });
+      await expect(links).toHaveText(['Live', 'History', 'Delegations', 'Capabilities', 'Policy'], { timeout: 15_000 });
       await expect(bar.locator('[aria-current="page"]')).toHaveText(label!);
       if (view === 'live') await expect(bar.locator('[data-component="agents-meta"]')).toBeVisible();
       if (name === 'phone') heights.push((await bar.boundingBox())!.height);

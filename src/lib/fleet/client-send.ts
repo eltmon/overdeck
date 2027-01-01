@@ -15,6 +15,8 @@
  * (`unreachableSince`), and Overdeck goes on asking, less often, until the time
  * is over. A run whose parent has ended is stopped.
  *
+ * The brief ends with the house rules that may leave this Overdeck (PAN-8209, `policy-apply.ts`).
+ *
  * What the agent answers is data of somebody else (`client-parts.ts`): it
  * becomes the text and the files of a report, and never a state, an id or an
  * address outside the `a2a` block.
@@ -33,6 +35,7 @@ import { contextKeyOf, readContext, storeContext } from './client-context.js';
 import { type ClientParts, partsClient } from './client-parts.js';
 import { findClientAgent } from './client-register.js';
 import { DelegationCanceledError, ledgerLog } from './log-ledger.js';
+import { applyPolicy, briefFor, type PolicySnapshot, receiptOf, requireAllowed } from './policy-apply.js';
 import { type A2aAgent, A2aError, type A2aTransportDeps, callA2aAgent, credentialHeaders, isRecord } from './client-transport.js';
 
 export const RUN_LIMIT_MS = 10 * 60_000;
@@ -62,6 +65,8 @@ export interface SendClientRequest {
   delegationId?: string | null;
   /** Asked just before the send (PAN-8208); it throws when the agent may not get this work any more. */
   confirm?: () => Promise<void>;
+  /** The policy that this job was matched with (PAN-8209). Absent: the policy as it is now. A door never takes it from a request. */
+  policy?: PolicySnapshot;
 }
 
 export interface SendClientDeps extends A2aTransportDeps {
@@ -102,6 +107,8 @@ const running = new Map<string, { run: Run; done: Promise<void> }>();
 /** Start one run. Throws `A2aError` or a budget refusal before anything is written or sent. */
 export async function sendClient(request: SendClientRequest, deps: SendClientDeps = {}): Promise<{ id: string; agentId: string; done: Promise<void> }> {
   const agent = await findClientAgent(request.agentId);
+  const policy = request.policy ?? await applyPolicy({ issueId: request.issueId });
+  requireAllowed(policy, `a2a/${agent.id}`);
   await credentialHeaders(agent.endpoint, agent, deps);
   const issueId = request.issueId.toUpperCase();
   const { kind, id: principalId, source } = request.caller;
@@ -112,6 +119,7 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
     await (deps.reserveBudget ?? reserveBudget)({ id, issueId, agentId: agent.id });
     await request.confirm?.();
     if (!ledgerLog.admit(request.delegationId ?? null, id)) throw new DelegationCanceledError();
+    ledgerLog.governed(request.delegationId ?? null, receiptOf(policy, 'external'));
     const startedAt = new Date();
     const createdAt = startedAt.toISOString();
     if (request.freshContext) await storeContext(contextKey, { contextId: null, taskId: null }, createdAt);
@@ -131,7 +139,7 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
       role: 'ROLE_USER',
       ...(context.contextId === null ? {} : { contextId: context.contextId }),
       ...(context.taskId === null ? {} : { taskId: context.taskId }),
-      parts: [{ text: request.task }],
+      parts: [{ text: briefFor(policy, request.task, 'external') }],
       metadata: { via: 'overdeck', caller: { kind, id: principalId, source }, parent: request.knownParentId, issue: issueId },
     };
     return { id, agentId: agent.id, done: start(id, agent, receipt, a2a, message, deps) };

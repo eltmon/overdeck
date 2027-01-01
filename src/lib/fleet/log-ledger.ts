@@ -22,7 +22,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 
 import {
-  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationMatch, type DelegationParty,
+  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationMatch, type DelegationParty, type DelegationPolicyReceipt,
   type DelegationRoute, type DelegationSelection,
 } from '@overdeck/contracts';
 import yaml from 'js-yaml';
@@ -266,6 +266,14 @@ function place(id: string | null, route: DelegationRoute | null, target: Delegat
   });
 }
 
+/** The policy that the brief goes out with (PAN-8209). Call it after `admit`: a delegation that was canceled sends none. */
+function governed(id: string | null, receipt: DelegationPolicyReceipt): void {
+  if (id === null) return;
+  quietly('record the fleet policy', undefined, () => {
+    delegationDatabase().prepare("UPDATE delegation_log SET selection = json_set(selection, '$.policy', json(?)), revision = revision + 1 WHERE id = ?").run(JSON.stringify(receipt), id);
+  });
+}
+
 /**
  * Ask just before the launch. False only when somebody canceled the delegation, and then nothing may
  * start. From here on the row belongs to the worker `workerId`.
@@ -474,7 +482,7 @@ function receivedOverA2a(): string[] {
     .all<{ worker_id: string }>().map(({ worker_id: id }) => id);
 }
 
-export const ledgerLog = { open, place, admit, launched, refuse, reported, ended, cancel, get, list, pages, textOf, settle, receivedOverA2a };
+export const ledgerLog = { open, place, governed, admit, launched, refuse, reported, ended, cancel, get, list, pages, textOf, settle, receivedOverA2a };
 export type LedgerLog = typeof ledgerLog;
 
 /** Somebody canceled the delegation before it started. */

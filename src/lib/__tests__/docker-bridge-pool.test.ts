@@ -54,16 +54,20 @@ function scriptDocker(networks: Record<string, string>, gone: string[] = []): vo
 }
 
 describe('parseBridgeNetworks', () => {
-  it('reads name, compose labels and IPv4 subnets, and drops blank lines', () => {
+  it('reads name, compose labels, IPv4 subnets and running containers, and drops blank lines', () => {
     const stdout = [
       inspected('bridge', ['172.17.0.0/16', 'fd00::/64'], null),
       '',
       inspected('a_devnet', null, { 'com.docker.compose.project': 'a', 'com.docker.compose.network': 'devnet' }),
+      JSON.stringify({ Name: 'b_devnet', Containers: { 'id-1': { Name: 'b-api-1' }, 'id-2': { Name: 'overdeck-traefik' } } }),
+      JSON.stringify({ Name: 'c_devnet', Containers: null }),
       '',
     ].join('\n');
     expect(parseBridgeNetworks(stdout)).toEqual([
-      { name: 'bridge', composeProject: '', composeNetwork: '', subnets: ['172.17.0.0/16'] },
-      { name: 'a_devnet', composeProject: 'a', composeNetwork: 'devnet', subnets: [] },
+      { name: 'bridge', composeProject: '', composeNetwork: '', subnets: ['172.17.0.0/16'], inUseBy: [] },
+      { name: 'a_devnet', composeProject: 'a', composeNetwork: 'devnet', subnets: [], inUseBy: [] },
+      { name: 'b_devnet', composeProject: '', composeNetwork: '', subnets: [], inUseBy: ['b-api-1', 'overdeck-traefik'] },
+      { name: 'c_devnet', composeProject: '', composeNetwork: '', subnets: [], inUseBy: [] },
     ]);
   });
 

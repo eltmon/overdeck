@@ -39,21 +39,21 @@ const matchCapability: OverdeckTool = {
   name: 'match_capability',
   title: 'Match capabilities',
   description:
-    'Ask who would get work that needs these capabilities, and why. It starts nothing. The answer has the target, or ok false with a code and the missing tags; candidates says why each other agent was passed over. '
+    'Ask who would get work that needs these capabilities, or work of this kind, and why. It starts nothing. The answer has the target, or ok false with a code and the missing tags; candidates says why each other agent was passed over. '
     + 'delegate_task with the same capabilities matches again when it starts, so the answer can differ then.',
   scope: 'read:state',
   audience: 'any',
   inputSchema: {
     type: 'object',
     properties: {
-      task: { type: 'string', description: 'The kind of work in a word or two, such as review. Not the brief.' },
-      capabilities: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 32, description: 'Tags that one agent must have, all of them, for example ["mobile-qa","screenshots"].' },
+      task: { type: 'string', description: 'The kind of work in a word or two, such as review. Not the brief. The fleet policy can say what this kind of work needs, so it can stand without capabilities.' },
+      capabilities: { type: 'array', items: { type: 'string' }, maxItems: 32, description: 'Tags that one agent must have, all of them, for example ["mobile-qa","screenshots"].' },
     },
-    required: ['capabilities'],
   },
-  async run({ task, capabilities }, ctx) {
-    if (!Array.isArray(capabilities) || capabilities.length === 0 || capabilities.length > 32 || capabilities.some((tag) => typeof tag !== 'string')) return errorResult('capabilities must be a list of 1 to 32 tags.');
+  async run({ task, capabilities = [] }, ctx) {
+    if (!Array.isArray(capabilities) || capabilities.length > 32 || capabilities.some((tag) => typeof tag !== 'string')) return errorResult('capabilities must be a list of at most 32 tags.');
     if (task !== undefined && typeof task !== 'string') return errorResult('task must be text.');
+    if (capabilities.length === 0 && !task) return errorResult('Name the task, the capabilities, or both.');
     const query = new URLSearchParams(capabilities.map((tag: string) => ['capability', tag]));
     if (task) query.set('taskType', task);
     return routeResult(await ctx.api.request('GET', `/api/agent-directory/match?${query}`));

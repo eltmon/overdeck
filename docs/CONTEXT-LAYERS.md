@@ -301,9 +301,17 @@ pan context detach --dry-run      # preview historical managed blocks
 pan context detach --apply        # back up and remove unambiguous blocks
 pan context diff                  # show what each harness would receive
 pan context diff --harness pi     # just one harness
-pan context validate              # lint templates for malformed blocks
+pan context validate              # check the templates and every fleet.yaml
 pan context migrate               # one-shot migration off sync.devroot
 ```
+
+## Fleet policy (`fleet.yaml`)
+
+`fleet.yaml` lies beside `global.md` and `project.md`, and it is not a layer: it is compiled, not rendered
+(PAN-8209). `pan sync` writes the ownership table from it to `~/.overdeck/context/fleet-policy/`, and
+`renderManagedLaunchContext` adds the project's table, or the operator's, to the launch context of every
+harness. Without a `fleet.yaml` there is no such section. Each delegation reads the file itself, so an edit
+needs no new session. See [agent-fleets/policy.md](agent-fleets/policy.md).
 
 ## Dashboard Context page
 
