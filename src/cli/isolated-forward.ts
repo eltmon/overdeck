@@ -80,6 +80,8 @@ export async function maybeForwardIsolatedVerb(argv: readonly string[] = process
   if (!isIsolatedAgentContext(env) || argv.length === 0 || argv[0]!.startsWith('-') || isHelpRequest(argv)) return null;
   // PAN-7201: a question that does not stop the agent is asked with the agent's own token.
   if (isQuestionForm(argv)) return null;
+  // PAN-8445: a server on stdio can only run here, and the fence of a managed bot refuses every `/api/self/*`.
+  if (argv[0] === 'mcp' && argv[1] === 'serve') return null;
   const call = deps.fetch ?? ((path: string, init?: RequestInit) => dashboardFetch(path, init, env));
   const out = deps.stdout ?? ((text: string) => void process.stdout.write(text));
   const err = deps.stderr ?? ((text: string) => void process.stderr.write(text));

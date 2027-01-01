@@ -46,6 +46,21 @@ describe('maybeForwardIsolatedVerb (PAN-5754 D-7)', () => {
     expect(streams.err.join('')).toContain('role-not-allowed');
   });
 
+  it('runs mcp serve locally without asking the dashboard (PAN-8445)', async () => {
+    const fetch = vi.fn();
+    expect(await maybeForwardIsolatedVerb(['mcp', 'serve'], { env: isolated, fetch })).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the refusal of the fence for every other verb (PAN-8445)', async () => {
+    for (const argv of [['status'], ['mcp', 'status'], ['task', 'done', 'PAN-1', 'a']]) {
+      const streams = io();
+      const fetch = async () => json(403, { error: 'outside the fence', code: 'isolated-fenced' });
+      expect(await maybeForwardIsolatedVerb(argv, { env: isolated, fetch, ...streams })).toBe(1);
+      expect(streams.err.join('')).toContain('isolated-fenced');
+    }
+  });
+
   it('exits 75 when the dashboard lost the job', async () => {
     const streams = io();
     const fetch = vi.fn()
