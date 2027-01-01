@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8195",
   "created": "2027-01-01T06:50:23.668Z",
-  "updated": "2027-01-01T07:15:26.624Z",
+  "updated": "2027-01-01T07:15:27.567Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "discord.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T07:15:26.623Z"
+    },
+    "manage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8195",
+      "claimedAt": "2027-01-01T07:15:27.567Z"
     }
   }
 }
