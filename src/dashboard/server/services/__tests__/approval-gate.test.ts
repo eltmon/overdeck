@@ -47,7 +47,7 @@ const makeGate = (): ApprovalGate => {
   let ids = 0;
   const prefix = Math.random().toString(36).slice(2, 6);
   return makeApprovalGate({
-    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), log: (line) => { lines.push(line); },
+    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { lines.push(line); },
   });
 };
 
@@ -1155,7 +1155,8 @@ describe('a message that a conversation prepared (PAN-8348)', () => {
     const { entries, decided } = await feed();
     expect(decided).toEqual([expect.objectContaining({ id: own, automaticAfter: 5 })]);
     expect(entries).toEqual([expect.objectContaining({ text: 'The budget.', status: 'waiting' })]);
-    expect(gate.switchOn(OWNER, entries[0]!.id, { seconds: 5 })).toMatchObject({ status: 400, body: { code: 'is-answer' } });
+    // Nobody can be sure whom it is for, so it has no switch either (PAN-8410).
+    expect(await gate.switchOn(OWNER, entries[0]!.id, { seconds: 5 })).toMatchObject({ status: 400, body: { code: 'no-person' } });
     expect(place).toEqual([]);
   });
 

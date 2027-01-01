@@ -69,6 +69,8 @@ let changes: string[];
 let status: ChatStatusLines;
 let failure: Record<ChatTieProvider, Error | null>;
 let resting: boolean;
+/** The places whose rules for messages that go out by themselves ended. */
+let rulesEnded: unknown[];
 /** What the approval gate was offered, and whether it keeps it. */
 let offered: unknown[];
 let holds: boolean;
@@ -173,7 +175,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', forgetPlace: (...place) => { rulesEnded.push(place); }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -237,6 +239,7 @@ beforeEach(async () => {
   changes = [];
   failure = { slack: null, 'google-chat': null };
   resting = false;
+  rulesEnded = [];
   offered = [];
   holds = false;
   mixed = [];
@@ -1006,6 +1009,7 @@ describe('rule 4: the answer', () => {
     expect(posts).toEqual([]);
     await runner.disconnected(ended!);
     expect(posts).toEqual([line('disconnected')]);
+    expect(rulesEnded).toEqual([['slack', ended!.tie.installationId, ended!.tie.place]]);
   });
 });
 

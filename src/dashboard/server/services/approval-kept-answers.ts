@@ -1,9 +1,10 @@
 /**
  * The entries of "To approve" that Overdeck wants to post: answers the owner sees first, answers of a tied conversation
- * that need a look, and messages that a conversation prepared by itself. `approval-gate.ts` sends and ends them.
+ * that need a look, and messages that a conversation prepared by itself. `approval-gate.ts` sends and ends them, and
+ * `approval-outgoing.ts` says which of them a countdown may send.
  *
  * A prepared message (PAN-8348) is an entry of kind `answer` with the mark `prepared`. Its place hears nothing before the
- * owner presses Send, so nothing here tells it. One waits for each tie: a newer one ends the one that waits, in one
+ * it is sent, so nothing here tells it. One waits for each tie: a newer one ends the one that waits, in one
  * transaction, and is an entry of its own, because the owner may have read or edited the old text. While the old one is
  * being sent, the newer one is refused.
  *
@@ -22,6 +23,7 @@ import {
   insertForeignMessage,
   insertPreparedMessage,
   livePreparedMessage,
+  oweForeignCountdownText,
 } from '../../../lib/overdeck/foreign-message-records.js';
 import type { AnswerSource, KeptAnswer } from './approval-answer-files.js';
 
@@ -36,6 +38,8 @@ export interface KeptAnswersPort {
   forgetFiles(record: ForeignMessageRecord): void;
   reopenCutOff(): void;
   changed(): void;
+  /** A countdown will send the entry by itself (PAN-8410), so the thread hears that it waits only when that ends. */
+  willCount(id: string): boolean;
   /** Tells the thread that the answer waits: for a look the owner asked for, or because it has files. */
   tellWaits(entry: Pick<ForeignMessageRecord, 'id' | 'door' | 'payload'>, ownerName: string | null, why: 'first' | 'files'): void;
 }
@@ -97,8 +101,8 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
   }
 
   /**
-   * Keeps the answer of a turn in which something else spoke, because it may be private, or one with files: only the
-   * owner can send it. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
+   * Keeps the answer of a turn in which something else spoke, because it may be private, or one with files: the
+   * owner sends it, or a countdown of theirs the one with files. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
    * could never be posted.
    */
   function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files, secret }: KeptAnswer): boolean {
@@ -124,7 +128,9 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     const kept = getForeignMessage(id);
     if (kept !== null) port.loadFiles(kept);
     port.changed();
-    if (!mixed) port.tellWaits({ id, door, payload }, context.ownerName, 'files');
+    if (mixed) return true;
+    if (port.willCount(id)) oweForeignCountdownText(id);
+    else port.tellWaits({ id, door, payload }, context.ownerName, 'files');
     return true;
   }
 

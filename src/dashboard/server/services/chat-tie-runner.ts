@@ -127,6 +127,8 @@ export interface ChatTieRunnerDeps {
   readonly keepAnswer: ApprovalGate['keepAnswer'];
   /** Keeps a message that a conversation prepared by itself (PAN-8348). */
   readonly keepPrepared: ApprovalGate['keepPrepared'];
+  /** Ends what the owner switched on for messages that go out by themselves in this place (PAN-8410). */
+  readonly forgetPlace: ApprovalGate['forgetPlace'];
   /** A post that the provider refused; `conversationId` is where its answer can be read. */
   refused(provider: ChatTieProvider, conversation: string | null): void;
 }
@@ -250,6 +252,11 @@ export class ChatTieRunner {
 
   /** Tells each thread that had an open message that its place is not connected any more. */
   async disconnected({ tie, messages }: EndedTie): Promise<void> {
+    try {
+      this.deps.forgetPlace(tie.provider, tie.installationId, tie.place);
+    } catch {
+      this.log(tie, 'rules_not_ended');
+    }
     const port = this.ports.get(tie.provider);
     const threads = new Map(messages.filter(({ closing }) => closing === null).map((message) => [message.thread, message]));
     if (port === undefined || !(await port.enabled().catch(() => false))) return;
@@ -740,6 +747,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     holdAnswer: approvalGate.holdAnswer,
     keepAnswer: approvalGate.keepAnswer,
     keepPrepared: approvalGate.keepPrepared,
+    forgetPlace: approvalGate.forgetPlace,
     refused(provider, name) {
       const conversation = name === null ? null : doors.conversation(name);
       emitActivityEntry({

@@ -6,7 +6,7 @@
  * heals one second later. The deadline is an absolute time in the row; nothing counts in memory.
  *
  * - A rule belongs to a door, an account there and the id of a writer, never to a name.
- * - What needs a decision never counts: an answer, a message without a project, one whose files are not there, one
+ * - What needs a decision never counts: an answer without files, a message without a project, one whose files are not there, one
  *   that the owner stopped, and one whose delivery failed.
  * - Messages of one person that start together end `seconds` apart, oldest first. One that starts later gets its full
  *   time, and never ends before one that counts already. Every text names the real length.
@@ -14,6 +14,9 @@
  *   passed then was no time for the owner, so its countdown starts again in full. One that is still ahead stays.
  *
  * At zero the message goes through `deliver` of the gate, as after a press. This module gives nothing to a route.
+ *
+ * Messages of Overdeck for a chosen person count here too (PAN-8410). `approval-outgoing.ts` says which ones and for
+ * whom. Their thread hears nothing of a countdown, only that the answer waits, once no countdown will send it.
  */
 import { countdownWords } from '@overdeck/contracts';
 
@@ -21,11 +24,14 @@ import {
   clearForeignCountdown,
   failForeignCountdown,
   type ForeignMessagePerson,
+  type ForeignMessageRecipient,
   type ForeignMessageRecord,
   getForeignMessage,
   getForeignMessageSetting,
   hasCountdownWork,
+  limitForeignMessage,
   listForeignMessagePeople,
+  listForeignMessageRecipients,
   listLiveForeignMessages,
   setForeignMessageSetting,
   startForeignCountdown,
@@ -53,6 +59,19 @@ export function setAutomaticPaused(paused: boolean): void {
   setForeignMessageSetting(PAUSED, paused ? '1' : '0');
 }
 
+/** What the countdown has to know of an entry of kind `answer`. */
+export interface OutgoingCountdown {
+  /** The rule for the person that the message is for, in its place. */
+  ruleOf(record: ForeignMessageRecord, rules?: readonly ForeignMessageRecipient[]): ForeignMessageRecipient | null;
+  /** A countdown sends it, or will as soon as its files are loaded. */
+  willCount(record: ForeignMessageRecord, rules?: readonly ForeignMessageRecipient[]): boolean;
+  /** For whom it is, in all places of an account. */
+  personOf(record: ForeignMessageRecord): string | null;
+  isOverLimit(record: ForeignMessageRecord): boolean;
+  /** Posts in the thread of an answer that it waits. */
+  tellWaits(record: ForeignMessageRecord): void;
+}
+
 export interface CountdownDeps {
   now(): number;
   /** The account of the writer at the door; null while the door is not there. */
@@ -63,16 +82,19 @@ export interface CountdownDeps {
   deliver(record: ForeignMessageRecord, automaticAtMs: number): Promise<string | null>;
   /** The status is for a service that shows it in one line (`GateDoor.status`). */
   tell(record: ForeignMessageRecord, text: string, status: 'waits' | 'countsDown'): void;
+  readonly outgoing: OutgoingCountdown;
   /** Calls the listeners of the list. */
   announce(): void;
   log(id: string, outcome: string): void;
 }
 
+type Rule = ForeignMessagePerson | ForeignMessageRecipient;
+
 export function makeApprovalCountdown(deps: CountdownDeps) {
   /** The time of the last pass. Null until the first `tick`, so a dashboard that is not the primary one moves no deadline. */
   let lastPassMs: number | null = null;
   let isStarted = false;
-  /** The people whose messages are being sent. */
+  /** The rules whose messages are being sent. */
   const sending = new Set<string>();
 
   const isAway = (nowMs: number): boolean => lastPassMs === null || nowMs - lastPassMs > AWAY_AFTER_MS;
@@ -94,17 +116,22 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
     if (!hasCountdownWork()) return false;
 
     const people = listForeignMessagePeople();
+    const recipients = listForeignMessageRecipients();
     const paused = isAutomaticPaused();
+    const ruleFor = (record: ForeignMessageRecord): Rule | null => {
+      if (record.kind === 'answer') return deps.outgoing.willCount(record, recipients) ? deps.outgoing.ruleOf(record, recipients) : null;
+      return !paused && record.autoOff === null && record.target.projects.length === 0 ? ruleOf(record, people) : null;
+    };
     const waiting = listLiveForeignMessages().filter(({ status }) => status === 'waiting');
     /** The entries that do not count now. */
-    const idle: { readonly record: ForeignMessageRecord; readonly rule: ForeignMessagePerson | null }[] = [];
+    const idle: { readonly record: ForeignMessageRecord; readonly rule: Rule | null }[] = [];
     /** By person: when their last countdown ends. */
     const lastEnd = new Map<string, number>();
     let any = false;
 
     for (const record of waiting) {
       const { autoAtMs } = record;
-      const rule = record.kind === 'message' && !paused && record.autoOff === null && record.target.projects.length === 0 ? ruleOf(record, people) : null;
+      const rule = ruleFor(record);
       const isReady = rule !== null && deps.filesReady(record);
       if (autoAtMs === null) {
         idle.push({ record, rule: isReady ? rule : null });
@@ -126,27 +153,36 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
     /** By person: the end of the countdown before, of those that start in this pass. */
     const before = new Map<string, number>();
     for (const { record, rule } of idle) {
-      if (rule !== null) {
+      const isAnswer = record.kind === 'answer';
+      if (rule !== null && isAnswer && deps.outgoing.isOverLimit(record)) {
+        if (!limitForeignMessage(record.id, record.revision)) continue;
+        any = true;
+        deps.log(record.id, 'hourly_limit');
+        if (takeBackForeignCountdownText(record.id)) deps.outgoing.tellWaits(record);
+      } else if (rule !== null) {
         const fullMs = rule.seconds * 1_000;
         const atMs = Math.max((before.get(rule.id) ?? nowMs) + fullMs, lastEnd.get(rule.id) ?? 0);
         const seconds = Math.ceil((atMs - nowMs) / 1_000);
-        if (!startForeignCountdown(record.id, record.revision, { atMs, seconds })) continue;
+        if (!startForeignCountdown(record.id, record.revision, { atMs, seconds, person: isAnswer ? deps.outgoing.personOf(record) : null })) continue;
         before.set(rule.id, atMs);
         any = true;
         deps.log(record.id, 'countdown_started');
-        deps.tell(record, COUNTDOWN_TEXT.goesOn(record.context.ownerName ?? 'the owner', countdownWords(seconds)), 'countsDown');
+        if (!isAnswer) deps.tell(record, COUNTDOWN_TEXT.goesOn(record.context.ownerName ?? 'the owner', countdownWords(seconds)), 'countsDown');
+      } else if (isAnswer && deps.outgoing.willCount(record, recipients)) {
+        // Its files are not loaded yet.
       } else if (takeBackForeignCountdownText(record.id)) {
         any = true;
         deps.log(record.id, 'countdown_stopped');
-        deps.tell(record, COUNTDOWN_TEXT.waitsNow(record.context.ownerName ?? 'the owner'), 'waits');
+        if (isAnswer) deps.outgoing.tellWaits(record);
+        else deps.tell(record, COUNTDOWN_TEXT.waitsNow(record.context.ownerName ?? 'the owner'), 'waits');
       }
     }
     return any;
   }
 
-  /** Sends what is over for one person, one after the other. */
-  async function sendFor(personId: string, due: readonly ForeignMessageRecord[]): Promise<void> {
-    sending.add(personId);
+  /** Sends what is over for one rule, one after the other. */
+  async function sendFor(ruleId: string, due: readonly ForeignMessageRecord[]): Promise<void> {
+    sending.add(ruleId);
     try {
       for (const { id, autoAtMs } of due) {
         // It slept during the delivery before this one: the next pass decides first.
@@ -162,7 +198,7 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
         }
       }
     } finally {
-      sending.delete(personId);
+      sending.delete(ruleId);
     }
   }
 
@@ -173,15 +209,16 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
     if (!hasCountdownWork()) return;
     const nowMs = deps.now();
     const people = listForeignMessagePeople();
+    const recipients = listForeignMessageRecipients();
     const due = new Map<string, ForeignMessageRecord[]>();
     for (const record of listLiveForeignMessages()) {
       if (record.status !== 'waiting' || record.autoAtMs === null || record.autoAtMs > nowMs) continue;
-      const rule = ruleOf(record, people);
+      const rule = record.kind === 'answer' ? deps.outgoing.ruleOf(record, recipients) : ruleOf(record, people);
       if (rule !== null && !sending.has(rule.id)) due.set(rule.id, [...(due.get(rule.id) ?? []), record]);
     }
-    await Promise.all([...due].map(([personId, records]) =>
-      sendFor(personId, records.sort((one, other) => one.autoAtMs! - other.autoAtMs! || one.arrivedAtMs - other.arrivedAtMs))));
+    await Promise.all([...due].map(([ruleId, records]) =>
+      sendFor(ruleId, records.sort((one, other) => one.autoAtMs! - other.autoAtMs! || one.arrivedAtMs - other.arrivedAtMs))));
   }
 
-  return { ruleOf, pass, tick };
+  return { ruleOf, pass, tick, isAway: () => isAway(deps.now()) };
 }

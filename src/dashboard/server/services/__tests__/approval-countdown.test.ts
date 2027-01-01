@@ -63,7 +63,7 @@ function makeGate(): ApprovalGate {
   const prefix = Math.random().toString(36).slice(2, 6);
   let ids = 0;
   const made = makeApprovalGate({
-    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), log: (line) => { lines.push(line); },
+    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { lines.push(line); },
   });
   made.register(door);
   return made;
@@ -390,8 +390,8 @@ describe('what needs a decision waits', () => {
     await gate.idle();
     const [answer] = (await feed()).entries;
     expect(answer).toMatchObject({ kind: 'answer', attachments: { state: 'ready', kept: [{ name: 'fix.patch' }] } });
-    expect(answer).not.toHaveProperty('automatic');
-    expect(switchOn(answer!.id)).toMatchObject({ status: 400 });
+    // The rule for what Mia writes is none for what Overdeck sends them (PAN-8410).
+    expect(answer).toMatchObject({ outgoing: { person: { id: 'U2', name: 'Mia' }, waits: null }, automatic: { rule: null, countdown: null, stopped: null } });
     // Neither the rule of the writer nor a later message of theirs moves it.
     await waits({ target: TALK });
     await pass(4_000);
