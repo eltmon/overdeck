@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8432",
   "created": "2027-01-01T21:07:38.998Z",
-  "updated": "2027-01-01T21:14:30.902Z",
+  "updated": "2027-01-01T21:14:31.725Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "terminal-text.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T21:14:30.901Z"
+    },
+    "conversation-headings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8432",
+      "claimedAt": "2027-01-01T21:14:31.725Z"
     }
   }
 }
