@@ -18,6 +18,7 @@ import { buildTmuxArgs, resizeWindow, sessionExists } from '../../../lib/tmux.js
 import { buildChildEnvWithoutTmux } from '../../../lib/child-env.js';
 import { findHerdrAgent, probeHerdrAgentLiveness, type HerdrLivenessProbe } from '../../../lib/terminal-backends/herdr.js';
 import { controlTerminal, observeTerminal } from '../../../lib/terminal-backends/herdr-stream.js';
+import { findDashboardTerminalId } from '../../../lib/terminal-backends/dashboard-terminal.js';
 import { resolveLaunchBackend } from '../../../lib/terminal-backends/launch.js';
 import { findHerdrCompanionTerminalId } from '../../../lib/overdeck/companion-terminal/herdr-host.js';
 import { hostTerminalBackendName } from '../../../lib/terminal-backends/select.js';
@@ -190,13 +191,18 @@ export interface ResolveHerdrTerminalIdDeps {
   readonly backendName: () => Promise<string>;
   readonly findAgent: (sessionName: string) => Promise<{ readonly terminalId: string } | null>;
   readonly findCompanion: (sessionName: string) => Promise<string | null>;
+  readonly findDashboardTerminal: (sessionName: string) => Promise<string | null>;
 }
 
 const defaultResolveDeps: ResolveHerdrTerminalIdDeps = {
   backendName: async () => (await resolveLaunchBackend()).name,
   findAgent: (sessionName) => findHerdrAgent(sessionName),
   findCompanion: (sessionName) => findHerdrCompanionTerminalId(sessionName),
+  findDashboardTerminal: (sessionName) => findDashboardTerminalId(sessionName),
 };
+
+/** The names of the terminals that hold no agent: a sign-in, a plain shell, a Run command. */
+const DASHBOARD_TERMINAL_NAME = /^(?:reauth|term|ws-run)-/;
 
 /**
  * The Herdr terminal id behind an Overdeck session name, or null when this host
@@ -204,7 +210,8 @@ const defaultResolveDeps: ResolveHerdrTerminalIdDeps = {
  * agent's live Herdr name is the Overdeck agent id (the adapter binds it with
  * `agent.rename`), so one `agent.get` answers it. A companion is not an agent
  * (no `agentId` token — PAN-5122 D2), so it is found by its own `companion`
- * token instead.
+ * token instead. So is a terminal without an agent, which only Windows has in
+ * Herdr (PAN-8132).
  */
 export async function resolveHerdrTerminalId(
   sessionName: string,
@@ -212,6 +219,7 @@ export async function resolveHerdrTerminalId(
 ): Promise<string | null> {
   try {
     if ((await deps.backendName()) !== 'herdr') return null;
+    if (DASHBOARD_TERMINAL_NAME.test(sessionName)) return await deps.findDashboardTerminal(sessionName);
     const agent = await deps.findAgent(sessionName);
     if (agent) return agent.terminalId;
     return sessionName.startsWith('companion-') ? await deps.findCompanion(sessionName) : null;

@@ -182,14 +182,15 @@ export async function resolveSessionFile(conv: Conversation): Promise<string | n
  * This is the operator-facing "history was lost" signal — e.g. the 2026-07-05
  * incident where a boot-time cleanup deleted conv-* dirs holding ohmypi/codex
  * transcripts. Live sessions are excluded: a claude-code session writes its
- * JSONL only on the first message, so a missing file is normal while alive.
+ * JSONL only on the first message, so a missing file is normal while alive. A
+ * conversation that waits for its first start never had one (PAN-8169).
  */
 export function conversationTranscriptMissing(
   conv: Conversation,
   sessionAlive: boolean,
   sessionFile: string | null,
 ): boolean {
-  if (sessionAlive) return false;
+  if (sessionAlive || conv.awaitingStart) return false;
   const hadActivity =
     (conv.totalTokens ?? 0) > 0 || conv.titleSource === 'ai' || conv.titleSource === 'auto';
   if (!hadActivity) return false;
@@ -610,7 +611,13 @@ export async function getConversationMessagesRead(
       agentId === undefined ? { ...rows, messages: withMessageKinds(conv?.tmuxSession ?? name, rows.messages) } : rows;
 
     try {
-      const parsed = await getCachedMessages(sessionFile, false);
+      // PAN-6128: list Claude subagents while the transcript is read. A page read lists none, and Codex needs the parsed work log.
+      const [parsed, claudeSubagents] = await Promise.all([
+        getCachedMessages(sessionFile, false),
+        agentId === undefined && options.mode !== 'page' && !isCodexSessionFile(parentSessionFile)
+          ? listSubagentMetas(parentSessionFile)
+          : undefined,
+      ]);
       if (options.mode === 'page') {
         const transcript = transcriptIdOf(await stat(sessionFile));
         return result(withKinds(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript, { pageMaxBytes: options.maxBytes })));
@@ -623,9 +630,8 @@ export async function getConversationMessagesRead(
 
       const contextUsage = conv ? contextUsageFromParseResult(parsed, conv.model) : null;
       const subagents = agentId === undefined
-        ? isCodexSessionFile(parentSessionFile)
-          ? await listCodexSubagents(parentSessionFile, parsed.workLog)
-          : (await listSubagentMetas(parentSessionFile)).map((meta) => ({ ...meta, status: 'done' as const }))
+        ? claudeSubagents?.map((meta) => ({ ...meta, status: 'done' as const }))
+          ?? await listCodexSubagents(parentSessionFile, parsed.workLog)
         : undefined;
 
       const rows = options.mode === 'all'

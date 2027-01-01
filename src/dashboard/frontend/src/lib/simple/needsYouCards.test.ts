@@ -73,7 +73,7 @@ describe('issueIdOfItem', () => {
 });
 
 describe('simpleNeedsYouCards', () => {
-  it('maps an issue item whose derivation needs you to its Simple reason', () => {
+  it('maps an issue item whose derivation needs you to its reason', () => {
     const question = simple(
       makeIssue(),
       [agent({ pendingAskUserQuestion: { toolUseId: 't', askedAt: '', questions: [] } })],

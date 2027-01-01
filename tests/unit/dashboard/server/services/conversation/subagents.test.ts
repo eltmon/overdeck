@@ -2,15 +2,32 @@ import { appendFile, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../../../helpers/eventually.js';
 import {
   BACKGROUND_SUBAGENT_IDLE_MS,
   createSubagentHumanInputScanner,
   createTaskNotificationScanner,
   listSubagentMetas,
   listSubagentSummaries,
+  SUBAGENT_READ_CONCURRENCY,
   subagentTranscriptPath,
   subagentsDirFor,
 } from '../../../../../../src/dashboard/server/services/conversation/subagents.js';
+
+/** When set, every `readFile` waits for it before it reads. */
+const readGate = vi.hoisted(() => ({ hold: undefined as (() => Promise<() => void>) | undefined }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  const readFile = async (...args: Parameters<typeof actual.readFile>) => {
+    const close = await readGate.hold?.();
+    try {
+      return await actual.readFile(...args);
+    } finally {
+      close?.();
+    }
+  };
+  return { ...actual, readFile };
+});
 
 let tempDir: string;
 let sessionFile: string;
@@ -62,6 +79,41 @@ describe('conversation subagent discovery', () => {
         spawnDepth: 2,
       },
     ]);
+  });
+
+  it('reads subagent metadata in parallel, at most 32 files at a time', async () => {
+    const agentIds = Array.from({ length: 80 }, (_, index) => `a${String(index).padStart(2, '0')}`);
+    for (const agentId of agentIds) {
+      await writeMeta(agentId, { agentType: 'Explore', description: agentId, toolUseId: `toolu_${agentId}`, spawnDepth: 1 });
+    }
+    await writeFile(join(subagentsDirFor(sessionFile), 'agent-a40.meta.json'), '{not json');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    let open = 0;
+    let peak = 0;
+    const waiting: Array<() => void> = [];
+    readGate.hold = async () => {
+      peak = Math.max(peak, ++open);
+      await new Promise<void>((release) => waiting.push(release));
+      return () => { open--; };
+    };
+
+    let listed = false;
+    const listing = listSubagentMetas(sessionFile).finally(() => { listed = true; });
+    try {
+      await eventually(() => expect(waiting).toHaveLength(SUBAGENT_READ_CONCURRENCY));
+      // Release the newest first, so the reads end out of file-name order.
+      while (!listed) {
+        waiting.splice(0).reverse().forEach((release) => release());
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      readGate.hold = undefined;
+    }
+
+    expect(SUBAGENT_READ_CONCURRENCY).toBe(32);
+    expect(peak).toBe(32);
+    expect((await listing).map((meta) => meta.agentId)).toEqual(agentIds.filter((agentId) => agentId !== 'a40'));
   });
 
   it('returns an empty list for absent and empty subagent directories', async () => {

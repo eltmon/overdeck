@@ -20,7 +20,9 @@ export function gatherPrsAction(query: string, issues: readonly { identifier: st
     label: key ? `${LABEL} for ${key}` : `${LABEL}…`,
     description: key ? 'Open the issue and find its pull requests in every project' : 'Type a ticket key after it, for example: gather ABC-123',
     icon: Search,
-    group: 'Issues',
+    // Without a key it is an action like others, and stands below "Open Work: Merge" for "prs" (PAN-8037).
+    group: key ? 'Issues' : 'Navigation',
+    alsoScopes: ['issues' as const],
     rank: Number.MAX_SAFE_INTEGER,
     // The query itself, so the row stays listed while the key is typed.
     keywords: key ? [query] : ['gather', 'pull requests', 'ticket'],

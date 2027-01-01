@@ -1,0 +1,636 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T19:57:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8349: After an update, running conversations keep the old list of Overdeck tools, and nobody is told",
+    "updated": "2026-12-31T20:05:41.750Z"
+  },
+  "plan": {
+    "id": "pan-8349",
+    "title": "After an update, running conversations keep the old list of Overdeck tools, and nobody is told",
+    "status": "running",
+    "uid": "e9ba7be1-f3e7-4365-8157-24962f1b1906",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T19:57:56Z",
+    "updated": "2026-12-31T20:05:41.750Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8349",
+        "label": "PAN-8349",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "conversations",
+      "harnesses"
+    ],
+    "narratives": {
+      "Problem": "After an Overdeck update a running session keeps the tool list from its start, and nobody is told.",
+      "Proposal": "Running tool servers take over the dashboard's list and signal it; a session whose harness does not read it again shows one line with a Restart button.",
+      "NonGoals": "- No automatic or queued restart of any session.\n- Sessions that already run when this version is installed do not report; they need one restart.\n- No line for work, review and other pipeline agents; they get the signal like every session.\n- No change for `pan mcp serve` with a token the user made, for `/mcp` clients, connectors or managed bots.\n- Codex's `mcp_tool_list_changed` feature is not turned on.\n- No line for `kimi-for-coding-highspeed`, which reads the list but may not call an added tool; the model ends on 2027-01-12.\n- No update of project, pack or Semgrep MCP servers.\n- No line in the phone app, and none for a conversation on a linked machine.\n- No new setting or feature flag."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The tool server takes the list and the new tools from the dashboard; the signal alone is not enough.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The session's own behavior decides whether the line is shown, not a table of harness names.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Codex's unreleased list-changed feature stays off.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Any difference in what tools/list shows counts as a changed tool.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A busy session is refused, not queued.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "A Codex resume waits up to 10 s for the old process before it starts an empty thread.",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "live-tools",
+          "expected": "A running session of a harness that reads the list again gets the new list after an update, without a restart, and the new tool can be called there",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "send it after an update when the list differs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tool-server-follow",
+            "criterion": "tool-server-follow.ac1"
+          }
+        },
+        {
+          "id": "old-tools-line",
+          "expected": "A conversation whose harness does not read the list again shows one plain line that says so",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "say so in one plain line in the conversation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "old-tools-line",
+            "criterion": "old-tools-line.ac1"
+          }
+        },
+        {
+          "id": "only-usable-tools",
+          "expected": "The line appears only for an added or changed tool that this conversation may use",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "only when a tool was added or changed that this conversation may use"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tool-list-route",
+            "criterion": "tool-list-route.ac2"
+          }
+        },
+        {
+          "id": "restart-button",
+          "expected": "The line has a button that restarts the session, and it works only while the session is idle",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with a button that restarts the session while it is idle"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "old-tools-line",
+            "criterion": "old-tools-line.ac2"
+          }
+        },
+        {
+          "id": "no-automatic-restart",
+          "expected": "Overdeck never restarts a session for this by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No automatic restart of a session."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "old-tools-line",
+            "criterion": "old-tools-line.ac4"
+          }
+        },
+        {
+          "id": "harness-answers",
+          "expected": "The docs say for each harness whether it reads the list again, and a test holds the answer for each one",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Find out for each harness whether it reads the tool list again"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tool-server-follow",
+            "criterion": "tool-server-follow.ac5"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "tool list report",
+          "owner": "tool-server-follow",
+          "check": "The follower's report passes the real route handler, and the answered list is what tools/list then returns"
+        },
+        {
+          "interface": "outdated tools of a session",
+          "owner": "old-tools-line",
+          "check": "A report recorded for a tmux session puts outdatedTools with the same names on that conversation's row; after forgetToolReport the field is null"
+        },
+        {
+          "interface": "restart route",
+          "owner": "old-tools-line",
+          "check": "One press of Restart posts to the route; a 409 body's error text is shown under the line, and a 200 hides the line"
+        }
+      ],
+      "sizeJustification": "One feature of about 1450 lines in five items; half of it is tests and docs. Of the 32 files, about half are tests, docs, the changelog or one-row route registers. The line needs the reports of the tool servers and its button needs the restart route, so a sibling issue could not ship alone what the ticket asks for.",
+      "canonicalFilename": "2026-12-31-PAN-8349-after-an-update-running-conversations-keep-the-old-list-of-overdeck-tools-and-nobody-is-told.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "tool-list-route",
+        "title": "The dashboard answers with its tool list and keeps the reports",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T19:57:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8349",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/mcp/tool-list.ts",
+            "src/lib/mcp/server.ts",
+            "src/lib/overdeck/mcp-tool-reports.ts",
+            "src/dashboard/server/routes/self-mcp-tools.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/DASHBOARD-AUTH.md",
+            "src/dashboard/server/__tests__/self-mcp-tools.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/self-mcp-tools.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/mcp/visibility.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "self-mcp-tools.test.ts and the two MCP list tests pass",
+            "the four route-list test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "keep the reports of outdated tools"
+          ],
+          "excludes": [
+            "send the tool list signal",
+            "show the line in the conversation"
+          ],
+          "interfaces": [
+            {
+              "name": "tool list report",
+              "expects": "POST /api/self/mcp-tools takes a ToolListReport and answers a ToolListAnswer, both as written in WI-1; fields are only added and unknown fields are ignored"
+            },
+            {
+              "name": "outdated tools of a session",
+              "expects": "readOutdatedTools(tmuxSession) answers { added, changed } with at least one tool name, or null"
+            }
+          ],
+          "foundationFor": [
+            "tool-server-follow",
+            "idle-restart",
+            "old-tools-line"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8349.md: add the tool list digest, `POST /api/self/mcp-tools` and the in-memory store of reports."
+        },
+        "items": [
+          {
+            "id": "tool-list-route.ac1",
+            "title": "Given a report whose digest differs from the caller's current list, then `POST /api/self/mcp-tools` returns the current digest and the full list; given the current digest, or a list already reported as outdated, it returns only the digest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-list-route.ac2",
+            "title": "Given a new tool that the caller's token may not use, then the returned list does not contain it and `readOutdatedTools` returns null for that session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-list-route.ac3",
+            "title": "`readOutdatedTools` returns null for a removed tool, for a report older than 3 minutes, for an `outdated` digest that is no longer current, and for names that are not in the dashboard's list; of two tool servers of one session the one started last wins",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-list-route.ac4",
+            "title": "Given a report with an unknown extra field, then the route accepts it; given a body without a digest, then it returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tool-server-follow",
+        "title": "Running tool servers follow the dashboard's list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T19:57:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tool-follow.ts",
+            "src/lib/mcp/server.ts",
+            "src/lib/mcp/dashboard-api.ts",
+            "src/cli/commands/mcp.ts",
+            "configuration/mcp.mdx",
+            "configuration/harnesses.mdx",
+            "tests/unit/lib/mcp/tool-follow.test.ts",
+            "tests/unit/cli/mcp.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tool-follow.test.ts tests/unit/cli/mcp.test.ts tests/unit/lib/mcp/dashboard-api.test.ts tests/unit/lib/mcp/usage-telemetry.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four MCP test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "send the tool list signal"
+          ],
+          "excludes": [
+            "show the line in the conversation",
+            "restart an idle conversation"
+          ],
+          "interfaces": [
+            {
+              "name": "tool list report",
+              "expects": "POST /api/self/mcp-tools takes a ToolListReport and answers a ToolListAnswer, both as written in WI-1; fields are only added and unknown fields are ignored"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8349.md: let `pan mcp serve` take over the dashboard's list, send the signal, relay calls and report a list that was not read again."
+        },
+        "items": [
+          {
+            "id": "tool-server-follow.ac1",
+            "title": "Given a running `pan mcp serve` whose dashboard gains a tool, when the next check runs, then the same session receives `notifications/tools/list_changed`, `tools/list` returns the new tool, and `tools/call` of it returns the dashboard's result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-server-follow.ac2",
+            "title": "Given a dashboard whose list equals the one the harness read, or a dashboard that does not answer, then the tool server sends no signal, writes nothing to stdout, and still runs its own tools",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-server-follow.ac3",
+            "title": "Given each harness that gets the `overdeck` server, when the test plays its measured behavior, then Claude Code, Antigravity, OpenCode and Kimi (`acp`) end with the new list and Codex and Grok are reported as outdated; the test fails when such a harness has no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-server-follow.ac4",
+            "title": "Given a relayed call that fails, then the call returns an error result that names the tool and the reason, and the tool server keeps running",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-server-follow.ac5",
+            "title": "`configuration/harnesses.mdx` shows one row for each harness with its tested version and whether an added tool works without a restart, and `configuration/mcp.mdx` shows what a running agent gets after an Overdeck update",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-resume-wait",
+        "title": "A Codex resume waits until the old process has let go",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T19:57:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/app-server-manager.ts",
+            "src/lib/codex/__tests__/app-server-manager.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/app-server-manager.test.ts"
+          ],
+          "expected_outputs": [
+            "app-server-manager.test.ts passes"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8349.md: repeat a refused `thread/resume` for at most 10 s before a fresh thread is started."
+        },
+        "items": [
+          {
+            "id": "codex-resume-wait.ac1",
+            "title": "Given a new Codex process whose resume is refused twice with \"already has an active writer\", when the third try is accepted, then the session has the same thread id and no fresh thread is started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-resume-wait.ac2",
+            "title": "Given a refusal that lasts 10 s, then a fresh thread starts and the warning is emitted, and with `strict` the resume throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-resume-wait.ac3",
+            "title": "Given a manager that holds the thread itself, then a refused resume starts the fresh thread at once, without a wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "idle-restart",
+        "title": "Restart one idle conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T19:57:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-idle-restart.ts",
+            "src/dashboard/server/routes/conversation-restart.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/overdeck/__tests__/conversation-idle-restart.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-idle-restart.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-idle-restart.test.ts passes",
+            "the four route-list test files pass"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "restart an idle conversation"
+          ],
+          "excludes": [
+            "show the line in the conversation"
+          ],
+          "interfaces": [
+            {
+              "name": "restart route",
+              "expects": "POST /api/conversations/:name/restart answers 200 after a restart, and otherwise a 4xx or 5xx with { error }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8349.md: add `POST /api/conversations/:name/restart`, which restarts a session only while it is idle."
+        },
+        "items": [
+          {
+            "id": "idle-restart.ac1",
+            "title": "Given an idle live conversation with a history file, when the route is called, then its session is restarted once as a resume of the same session id, the route returns 200, and `readOutdatedTools` returns null for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-restart.ac2",
+            "title": "Given a conversation that is working, or whose work cannot be read, then the route returns 409 with a text that says so, the session keeps running, and no restart follows when the turn ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-restart.ac3",
+            "title": "Given a conversation without a history file, then the route returns 409 and the session keeps running",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-restart.ac4",
+            "title": "Given an unknown, released, saved-copy, starting or stopped conversation, a shutdown, or a second restart at the same time, then the route rejects the call with the status in the PRD and restarts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-restart.ac5",
+            "title": "Given a restart that fails, then the route returns 502 with an error text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "old-tools-line",
+        "title": "The conversation says that it needs a restart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T19:57:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-list.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts",
+            "src/dashboard/frontend/src/components/chat/OutdatedToolsNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/chat/conversationResumeApi.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/OutdatedToolsNotice.test.tsx",
+            "src/lib/overdeck/__tests__/conversation-list-outdated-tools.test.ts",
+            "features/conversations.mdx",
+            "changelog.d/pan-8349.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-list-outdated-tools.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/OutdatedToolsNotice.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "conversation-list-outdated-tools.test.ts passes",
+            "OutdatedToolsNotice.test.tsx passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "show the line in the conversation"
+          ],
+          "excludes": [
+            "restart an idle conversation",
+            "keep the reports of outdated tools"
+          ],
+          "interfaces": [
+            {
+              "name": "outdated tools of a session",
+              "expects": "readOutdatedTools(tmuxSession) answers { added, changed } with at least one tool name, or null"
+            },
+            {
+              "name": "restart route",
+              "expects": "POST /api/conversations/:name/restart answers 200 after a restart, and otherwise a 4xx or 5xx with { error }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8349.md: put the outdated tools on the conversation row and show one line with a Restart button above the message field."
+        },
+        "items": [
+          {
+            "id": "old-tools-line.ac1",
+            "title": "Given a live conversation with an outdated tool list, then the page renders one line that names the tool, or the number of tools, and says that a restart is needed; without an outdated list, for an ended session or for a conversation on a linked machine it renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-tools-line.ac2",
+            "title": "Given that the conversation is working, then the Restart button is disabled and its tooltip says when it can be used; while it is idle, one press sends one `POST /api/conversations/<name>/restart`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-tools-line.ac3",
+            "title": "Given a restart that succeeds, then the line disappears; given one that is refused, then the line stays and shows the error of the route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-tools-line.ac4",
+            "title": "Given an outdated tool list and an idle conversation, when nobody presses Restart, then the page sends no restart request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-tools-line.ac5",
+            "title": "`features/conversations.mdx` shows the line and what the button does, and `changelog.d/pan-8349.md` shows that sessions already running when this version is installed must be restarted once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "tool-list-route",
+        "to": "tool-server-follow",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-list-route",
+        "to": "idle-restart",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-list-route",
+        "to": "old-tools-line",
+        "type": "blocks"
+      },
+      {
+        "from": "idle-restart",
+        "to": "old-tools-line",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

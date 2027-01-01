@@ -38,6 +38,7 @@ import {
 } from '@overdeck/contracts';
 import { Context, Effect, Layer } from 'effect';
 
+import { browserWarn } from '../engine-log.js';
 import { saveBrowserProfileSettings } from '../settings.js';
 import { isExtensionEligibleProfile } from '../server-browser-contexts.js';
 import { ServerBrowser } from '../server-browser.js';
@@ -484,7 +485,7 @@ export function defaultBrowserExtensionsDeps(
         xdgConfigHome: process.env.XDG_CONFIG_HOME,
       }),
     now: Date.now,
-    warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+    warn: browserWarn,
     ...overrides,
   };
 }

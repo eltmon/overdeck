@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-8227",
+  "created": "2026-12-31T11:35:18.844Z",
+  "updated": "2026-12-31T13:33:20.304Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "prune-packages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8227",
+      "claimedAt": "2026-12-31T11:35:18.844Z",
+      "doneAt": "2026-12-31T11:39:42.346Z"
+    },
+    "prune-packages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:39:42.346Z"
+    },
+    "prune-packages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:39:42.346Z"
+    },
+    "prune-packages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:39:42.346Z"
+    },
+    "prune-packages.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:39:42.346Z"
+    },
+    "unpack-in-place": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8227",
+      "claimedAt": "2026-12-31T11:39:43.464Z",
+      "doneAt": "2026-12-31T11:52:41.236Z"
+    },
+    "unpack-in-place.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:52:41.236Z"
+    },
+    "unpack-in-place.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:52:41.236Z"
+    },
+    "unpack-in-place.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:52:41.236Z"
+    },
+    "unpack-in-place.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:52:41.236Z"
+    },
+    "unpack-in-place.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T11:52:41.236Z"
+    },
+    "measure-and-document": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8227",
+      "claimedAt": "2026-12-31T11:52:42.242Z",
+      "doneAt": "2026-12-31T13:33:20.304Z"
+    },
+    "measure-and-document.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:33:20.304Z"
+    },
+    "measure-and-document.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:33:20.304Z"
+    },
+    "measure-and-document.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:33:20.304Z"
+    },
+    "measure-and-document.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:33:20.304Z"
+    },
+    "measure-and-document.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:33:20.304Z"
+    }
+  }
+}

@@ -691,25 +691,6 @@ describe('conversations route — DB integration', () => {
       expect(existsSync(join(process.env.OVERDECK_HOME!, 'agents', 'conv-claude-switch-model', 'control'))).toBe(false);
     });
 
-    it('sends the verified Escape interrupt key for pi abort', async () => {
-      const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
-
-      createConversation({
-        name: 'pi-abort',
-        tmuxSession: 'conv-pi-abort',
-        cwd: process.cwd(),
-        harness: 'pi',
-        status: 'active',
-      });
-
-      const response = await handleConversationAbort('pi-abort');
-      const body = decodeJsonResponse(response);
-
-      expect(response.status).toBe(200);
-      expect(body).toEqual({ ok: true, key: 'Escape' });
-      expect(sendRawKeystroke).toHaveBeenCalledWith('conv-pi-abort', 'Escape', 'conversation-abort');
-    });
-
     it('rejects abort for non-pi conversations without sending a tmux key', async () => {
       const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
 

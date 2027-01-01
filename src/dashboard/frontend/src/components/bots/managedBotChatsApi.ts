@@ -1,0 +1,128 @@
+/**
+ * PAN-8188 WI-3: the client for the chats with managed bots, `/api/managed-bots/chats`, and the address of a chat.
+ *
+ * A message is stored before the server answers. A send that got no answer keeps its operation id, so the same text
+ * sent again to the same chat is the same message.
+ */
+import { useSyncExternalStore } from 'react';
+import type { ManagedBotAdoptionPreview, ManagedBotChatAction, ManagedBotChatFile, ManagedBotChatMember, ManagedBotChatMessage, ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
+
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
+import { answerOf, type ManagedBotAnswer, UNREACHABLE, unreachable } from './managedBotsApi';
+
+export const MANAGED_BOT_CHATS_QUERY_KEY = ['managed-bot-chats'] as const;
+
+export interface ManagedBotChatPage {
+  chat: ManagedBotChatView;
+  messages: ManagedBotChatMessage[];
+  hasMore: boolean;
+  members: ManagedBotChatMember[];
+}
+
+/** `code` tells a chat that is gone from a server that does not answer. */
+export class ManagedBotChatError extends Error {
+  constructor(message: string, readonly code: string | null) {
+    super(message);
+  }
+}
+
+export async function read<T>(path: string): Promise<T> {
+  const response = await fetch(path).catch(() => null);
+  if (!response) throw new ManagedBotChatError(UNREACHABLE, 'unreachable');
+  const body = (await response.json().catch(() => null)) as (T & { error?: string; code?: string }) | null;
+  if (!response.ok || !body) throw new ManagedBotChatError(body?.error ?? `Request failed (${response.status})`, body?.code ?? null);
+  return body;
+}
+
+export async function loadManagedBotChats(): Promise<ManagedBotChatView[]> {
+  const { chats } = await read<{ chats?: ManagedBotChatView[] }>('/api/managed-bots/chats');
+  if (!Array.isArray(chats)) throw new ManagedBotChatError('Overdeck gave no list of chats.', null);
+  return chats;
+}
+
+export const loadManagedBotChat = (chatId: string, before: number | null): Promise<ManagedBotChatPage> =>
+  read(`/api/managed-bots/chats/${encodeURIComponent(chatId)}${before === null ? '' : `?before=${before}`}`);
+
+export async function post<T>(path: string, key: string, body: unknown): Promise<ManagedBotAnswer<T>> {
+  try {
+    return await answerOf<T>(await fetch(path, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) }), key);
+  } catch {
+    return unreachable;
+  }
+}
+
+/** Makes the chat, or gives the one there is: for a Home, for the same thread, and for the same operation id. */
+export const openManagedBotChat = (
+  botId: string,
+  /** Without `project`, a Home takes the only project of the bot; null is no project. */
+  chat: { kind: 'home'; project?: string | null } | { kind: 'side'; project?: string | null; title?: string } & ({ thread: string } | { operationId: string }),
+) => post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats`, 'chat', chat);
+
+const unanswered = new Map<string, string>();
+
+/** A change that got no answer keeps its operation id, so the same change sent again is done once. */
+export async function postOnce<T>(path: string, key: string, change: object): Promise<ManagedBotAnswer<T>> {
+  const request = JSON.stringify([path, change]);
+  const operationId = unanswered.get(request) ?? crypto.randomUUID();
+  unanswered.set(request, operationId);
+  const answer = await post<T>(path, key, { ...change, operationId });
+  // Neither of these says whether the change was saved.
+  if (answer.ok || (answer.failure.code !== 'unreachable' && answer.failure.code !== 'request-failed')) unanswered.delete(request);
+  return answer;
+}
+
+/** Leaves out the operation id of each kind of change, which `postOnce` adds. */
+export type Unsent<T> = T extends unknown ? Omit<T, 'operationId'> : never;
+
+export const sendManagedBotChatMessage = (chatId: string, text: string, files: readonly string[] = []) =>
+  postOnce<ManagedBotChatMessage>(`/api/managed-bots/chats/${chatId}/messages`, 'message', { text, files });
+
+/** A file as the server takes it. */
+export async function fileContent(file: File): Promise<ManagedBotAnswer<{ name: string; type: string; contentBase64: string }>> {
+  const contentBase64 = await new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+  if (contentBase64 === '') return { ok: false, failure: { code: 'file-refused', error: 'The file is empty, or the browser could not read it.' } };
+  return { ok: true, value: { name: file.name, type: file.type, contentBase64 } };
+}
+
+export async function addManagedBotChatFile(chatId: string, file: File): Promise<ManagedBotAnswer<ManagedBotChatFile>> {
+  const content = await fileContent(file);
+  return content.ok ? post(`/api/managed-bots/chats/${chatId}/files`, 'file', content.value) : content;
+}
+
+/** The computer of a bot, and whether it is there. */
+export const computerOf = ({ hostLabel, availability }: Pick<ManagedBotEntry, 'hostLabel' | 'availability'>): string =>
+  `${hostLabel}${availability === 'available' ? '' : availability === 'connecting' ? ' (connecting)' : ' (offline)'}`;
+
+export const managedBotChatFileUrl = (fileId: string): string => `/api/managed-bots/files/${fileId}`;
+
+/** The changed chat, or the changed message. */
+export const actOnManagedBotChat = (chatId: string, action: ManagedBotChatAction) =>
+  post<unknown>(`/api/managed-bots/chats/${chatId}/state`, 'message' in action ? 'message' : 'chat', action);
+
+export const previewManagedBotAdoption = (botId: string, conversation: string) =>
+  post<ManagedBotAdoptionPreview>(`/api/managed-bots/${botId}/chats/preview-adoption`, 'preview', { conversation });
+
+export const adoptConversation = (botId: string, preview: Pick<ManagedBotAdoptionPreview, 'conversation' | 'token'>) =>
+  post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats/adopt`, 'chat', { conversation: preview.conversation, token: preview.token, kind: 'home' });
+
+/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `view=upkeep` what it may spend and how it keeps itself in order (PAN-8193), `/bots?view=items` what the bots promised to do, `/bots?view=approvals` the steps that wait for the operator (PAN-8190), `/bots?view=rules` what gives them work by itself, with `rule=new` or `rule=<id>` for the form (PAN-8192), and `/bots?send=<address>` sends an issue or a pull request to a bot (PAN-8191). `replace`: Back does not come here again. */
+export function goToBots(params: { bot?: string; chat?: string; save?: string; send?: string; view?: 'memory' | 'upkeep' | 'items' | 'approvals' | 'rules'; rule?: string }, { replace = false } = {}): void {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined)).toString();
+  window.history[replace ? 'replaceState' : 'pushState']({ tab: 'bots' }, '', `/bots${query === '' ? '' : `?${query}`}`);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+function subscribe(changed: () => void): () => void {
+  window.addEventListener('popstate', changed);
+  return () => window.removeEventListener('popstate', changed);
+}
+
+export function useBotsAddress(): { bot: string | null; chat: string | null; save: string | null; send: string | null; view: string | null; rule: string | null } {
+  const params = new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
+  return { bot: params.get('bot'), chat: params.get('chat'), save: params.get('save'), send: params.get('send'), view: params.get('view'), rule: params.get('rule') };
+}

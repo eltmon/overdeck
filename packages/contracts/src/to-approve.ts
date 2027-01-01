@@ -9,6 +9,15 @@ export const TO_APPROVE_TEXT_MAX = 40_000
 /** The most characters of the owner's answer to a declined message. */
 export const TO_APPROVE_REASON_MAX = 500
 
+/** How long a message of a chosen person counts before it goes on by itself (PAN-8246). Whole seconds. */
+export const AUTOMATIC_SECONDS = { min: 5, max: 3_600, default: 30 } as const
+
+/** "30 seconds"; whole minutes from 120 seconds on: "2 minutes". */
+export function countdownWords(seconds: number): string {
+  if (seconds >= 120 && seconds % 60 === 0) return `${seconds / 60} minutes`
+  return seconds === 1 ? "1 second" : `${seconds} seconds`
+}
+
 /** `message`: somebody wrote to Overdeck. `answer`: Overdeck's answer that the owner wants to see first. */
 export type ToApproveKind = "message" | "answer"
 
@@ -45,16 +54,44 @@ export interface ToApproveThread {
   readonly more: boolean
 }
 
-/** The files of a message as the owner sees them (PAN-7891). They are loaded once, and the owner approves these bytes. */
+/** The files of a message, or of an answer (PAN-8250), as the owner sees them (PAN-7891). They are loaded once, and the owner approves these bytes. */
 export type ToApproveAttachments =
   | { readonly state: "loading" }
   | {
       readonly state: "ready"
-      /** `n` is the file's number in the message: `GET /api/to-approve/:id/files/:n`. */
+      /** What goes along. `n` is the file's number in the message: `GET /api/to-approve/:id/files/:n`. */
       readonly kept: readonly { readonly n: number; readonly name: string; readonly type: string; readonly size: number }[]
       /** What is not passed on. `why` is the rest of a sentence, such as "it is in Google Drive". */
       readonly left: readonly { readonly name: string; readonly why: string }[]
     }
+
+/** Whether a message goes on by itself (PAN-8246). `rule` belongs to the writer, the rest to this message. */
+export interface ToApproveAutomatic {
+  /** The rule for the writer of this entry; null when there is none. */
+  readonly rule: { readonly id: string; readonly seconds: number } | null
+  /** It counts now. The time is absolute, so nothing here changes by itself. */
+  readonly countdown: { readonly endsAt: string; readonly seconds: number } | null
+  /** `owner`: they stopped it for this message. `failed`: an automatic try did not send it. */
+  readonly stopped: "owner" | "failed" | null
+}
+
+/** One person whose messages go on by themselves: one account of one writer in one service, in all its places. */
+export interface ToApprovePerson {
+  readonly id: string
+  readonly service: DelegationProvider
+  readonly writerId: string
+  readonly writerName: string | null
+  readonly seconds: number
+  readonly since: string
+}
+
+/** A message that a conversation prepared for its connected place (PAN-8348). It answers nobody. */
+export interface ToApprovePrepared {
+  /** The earlier message whose thread it goes into; null: it starts a new one. `writer` is null for the owner. */
+  readonly to: { readonly writer: string | null; readonly at: string } | null
+  /** It took the place of one that was not sent. `trouble`: why the last try to send that one failed. */
+  readonly replaced?: { readonly trouble: string | null }
+}
 
 export interface ToApproveEntry {
   readonly id: string
@@ -74,8 +111,10 @@ export interface ToApproveEntry {
   readonly quoteMissing?: true
   /** For an `answer`: something else was written in the conversation during its turn, so it may be about something else. */
   readonly mixed?: true
+  /** For an `answer` that is none: a conversation prepared it by itself. Only the owner's Send posts it. */
+  readonly prepared?: ToApprovePrepared
   readonly thread: ToApproveThread | null
-  /** How many files the message has. */
+  /** How many files the message has, or the answer (PAN-8250). */
   readonly files: number
   /** Absent when the service gives only the number, and from a machine that does not load files. */
   readonly attachments?: ToApproveAttachments
@@ -89,6 +128,8 @@ export interface ToApproveEntry {
   readonly answers: string | null
   /** Why the last try did not send it, or that its text changed. */
   readonly lastError: string | null
+  /** Only for a `message`. Absent from a machine that has no countdown. */
+  readonly automatic?: ToApproveAutomatic
 }
 
 /** An entry that has ended, with what the owner did. */
@@ -96,8 +137,12 @@ export interface ToApproveDecided extends Pick<ToApproveEntry, "id" | "kind" | "
   readonly endedAt: string
   readonly editedText: string | null
   readonly reason: string | null
-  /** The files of a message that was sent: the names that were passed on, and those that were not with the reason. */
+  /** The files of an entry that was sent: the names that were passed on, and those that were not with the reason. */
   readonly files?: { readonly passedOn: readonly string[]; readonly left: readonly { readonly name: string; readonly why: string }[] }
+  /** It was sent by its countdown of so many seconds, not by the owner. */
+  readonly automaticAfter?: number
+  /** A conversation prepared it by itself. `withdrawn` means that a newer one took its place. */
+  readonly prepared?: true
 }
 
 /** The answer of `GET /api/to-approve`. */
@@ -109,4 +154,8 @@ export interface ToApproveFeed {
   /** Somebody else is on a list of a connected service. */
   readonly othersCanWrite: boolean
   readonly noticeSeen: boolean
+  /** The people whose messages go on by themselves. Absent from a machine that has no countdown. */
+  readonly people?: readonly ToApprovePerson[]
+  /** No message counts, whoever wrote it. */
+  readonly paused?: boolean
 }

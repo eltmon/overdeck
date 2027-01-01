@@ -30,6 +30,9 @@ vi.mock('../../agents/runtime-command.js', async (importOriginal) => ({
   getProviderAuthMode: vi.fn(async () => 'api-key'),
 }));
 
+import { fakeTerminalBackend } from '../../../../tests/helpers/fake-terminal-backend.js';
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 import { registerRuntimeLivenessProbe } from '../runtime-liveness.js';
 import { PrimeAgentRuntimeSync } from '../prime-agent.js';
 
@@ -72,6 +75,27 @@ describe('PrimeAgentRuntimeSync.spawnAgent (PAN-3668 WI-15)', () => {
     expect(order).toEqual(['launch', 'ready', 'deliver']);
     expect(deliver).toHaveBeenCalledWith(agentId, 'hello prime', 'prime-agent-runtime');
     expect(tmuxCli.tmuxCreateSession).not.toHaveBeenCalled();
+  });
+
+  it('starts without the credentials of a vendor that has one writer, and keeps the key of its model (PAN-8213)', async () => {
+    const odb = setupOverdeckTestDb();
+    try {
+      ownVendorForTest();
+      const agentId = 'agent-pan-8213';
+      const dir = join(home, 'agents', agentId);
+      mkdirSync(dir, { recursive: true });
+      mkdirSync(join(home, 'ws'));
+      writeFileSync(join(dir, 'prime-agent-session-id'), 'sid-7\n');
+      const backend = fakeTerminalBackend('herdr');
+      const runtime = new PrimeAgentRuntimeSync({ home: () => home, resolveBackend: async () => backend, waitReady: vi.fn(async () => undefined) });
+      await runtime.spawnAgent({ agentId, workspace: join(home, 'ws'), model: 'gpt-5.4', env: { GITHUB_TOKEN: 'a', COLOR: 'blue' } });
+      const { argv, env } = backend.starts[0]!.spec;
+      expect(argv).toContain('overdeck-launch');
+      expect(env).toMatchObject({ OPENAI_API_KEY: 'sk-runtime-test', COLOR: 'blue' });
+      expect(env).not.toHaveProperty('GITHUB_TOKEN');
+    } finally {
+      teardownOverdeckTestDb(odb);
+    }
   });
 
   it('gives a relaunched worker the guard mode its worker.json records (PAN-6872)', async () => {

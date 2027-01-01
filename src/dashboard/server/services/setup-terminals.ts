@@ -7,6 +7,7 @@ import { invalidateAntigravityServedModels } from '../../../lib/antigravity-serv
 import { resolveExecutable } from '../../../lib/harness-binary.js';
 import { bubblewrapInstallCommand, BUBBLEWRAP_GENERIC_STEP } from '../../../lib/isolation-prereqs/bubblewrap.js';
 import { shellQuote } from '../../../lib/shell-quote.js';
+import { bashPathEntry } from '../../../lib/windows/git-bash.js';
 import { isHeadlessAuthHost, startAuthTerminal } from '../routes/codex-auth.js';
 import { signInCommand } from '../routes/plan-usage-accounts.js';
 
@@ -18,6 +19,7 @@ export interface SetupTerminalDeps {
   bubblewrapCommand: () => Promise<string>;
   open: typeof startAuthTerminal;
   headless: () => boolean;
+  platform: NodeJS.Platform;
 }
 
 const defaultDeps: SetupTerminalDeps = {
@@ -25,6 +27,7 @@ const defaultDeps: SetupTerminalDeps = {
   bubblewrapCommand: () => bubblewrapInstallCommand(),
   open: startAuthTerminal,
   headless: isHeadlessAuthHost,
+  platform: process.platform,
 };
 
 /**
@@ -55,7 +58,8 @@ async function commandOf(id: SetupTerminal, deps: SetupTerminalDeps): Promise<{ 
   const path = await deps.resolve(id);
   if (path === null) return { error: `${id} is not installed` };
   if (id === 'agy') invalidateAntigravityServedModels();
-  return { command: `${shellQuote(path)} ${loginArguments(id, deps.headless())}` };
+  // On Windows the command runs in Git Bash.
+  return { command: `${shellQuote(bashPathEntry(path, deps.platform))} ${loginArguments(id, deps.headless())}` };
 }
 
 /** The window closes when its command ends, so a failure waits until the user has read it. */

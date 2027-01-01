@@ -23,7 +23,7 @@ allowed-tools:
 3. It tells the dashboard to join, waits up to 15 seconds for the share service to answer, and opens
    `/#/shared/<CODE>` in the browser, where you wait in the lobby until the host lets you in.
 
-Viewers must be on the overdeck.ai invite list, or the sign-in is refused.
+Any GitHub account can sign in; the first sign-in creates a free overdeck.ai account.
 
 ## Quick Command
 

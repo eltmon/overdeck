@@ -30,10 +30,6 @@ export const StandalonePaneRoute = lazy(() =>
   import('./StandalonePaneRoute').then((m) => ({ default: m.StandalonePaneRoute })),
 );
 
-export const SearchModal = lazy(() =>
-  import('../components/search/SearchModal').then((m) => ({ default: m.SearchModal })),
-);
-
 const importCommandPalette = () => import('../components/CommandPalette');
 
 export const CommandPalette = lazy(() =>
@@ -61,9 +57,16 @@ export const ShortcutsSheet = lazy(() =>
   import('../lib/shortcuts/ShortcutsSheet').then((m) => ({ default: m.ShortcutsSheet })),
 );
 
+const importIssueDrawer = () => import('../components/drawer/IssueDrawer');
+
 export const IssueDrawer = lazy(() =>
-  import('../components/drawer/IssueDrawer').then((m) => ({ default: m.IssueDrawer })),
+  importIssueDrawer().then((m) => ({ default: m.IssueDrawer })),
 );
+
+/** PAN-8168: fetch the drawer's code while the address of an issue waits, because the drawer may be what opens. */
+export function preloadIssueDrawer(): void {
+  void importIssueDrawer().catch(() => {});
+}
 
 const TasksDialog = lazy(() =>
   import('../components/TasksDialog').then((m) => ({ default: m.TasksDialog })),

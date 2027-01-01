@@ -1,33 +1,152 @@
+import { promises as fsp } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const execFileMock = vi.hoisted(() => vi.fn<(args: string[]) => { stdout: string; code?: number }>());
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return {
+    ...actual,
+    execFile: (_file: string, args: string[], _options: unknown, callback: (error: Error | null, result?: unknown) => void) => {
+      const { stdout, code } = execFileMock(args);
+      if (code === undefined) callback(null, { stdout, stderr: '' });
+      else callback(Object.assign(new Error('docker failed'), { code, stdout }));
+    },
+  };
+});
+
 import {
   assessBridgePoolPressure,
   bridgePoolLimitFromPools,
   type BridgePoolRefusal,
+  cidrOverlaps,
   DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
   deleteBridgePoolRefusal,
+  dockerPoolRanges,
   formatBridgePoolBreakdown,
   groupBridgeNetworkNames,
   isBridgePoolExhaustedError,
   isEvictionSpentError,
-  parseBridgeNetworkNames,
+  listBridgeNetworks,
+  listPoolNetworkNames,
+  parseBridgeNetworks,
   readBridgePoolRefusal,
+  readDockerDaemonPools,
   recordBridgePoolRefusal,
   resolveBridgePoolLimit,
   writeBridgePoolRefusal,
 } from '../docker-bridge-pool.js';
 
-describe('parseBridgeNetworkNames', () => {
-  it('trims and drops blank lines', () => {
-    expect(parseBridgeNetworkNames('bridge\n  overdeck  \n\n')).toEqual(['bridge', 'overdeck']);
+function inspected(name: string, subnets: string[] | null, labels: Record<string, string> | null = {}): string {
+  return JSON.stringify({ Name: name, Labels: labels, IPAM: { Config: subnets?.map((Subnet) => ({ Subnet })) ?? null } });
+}
+
+/** Scripts `docker network ls` and `docker network inspect`; `gone` ids are missing at the inspect. */
+function scriptDocker(networks: Record<string, string>, gone: string[] = []): void {
+  execFileMock.mockImplementation((args) => {
+    if (args[1] === 'ls') return { stdout: [...Object.keys(networks), ...gone].join('\n') + '\n' };
+    return { stdout: Object.values(networks).join('\n') + '\n', ...(gone.length > 0 ? { code: 1 } : {}) };
+  });
+}
+
+describe('parseBridgeNetworks', () => {
+  it('reads name, compose labels, IPv4 subnets and running containers, and drops blank lines', () => {
+    const stdout = [
+      inspected('bridge', ['172.17.0.0/16', 'fd00::/64'], null),
+      '',
+      inspected('a_devnet', null, { 'com.docker.compose.project': 'a', 'com.docker.compose.network': 'devnet' }),
+      JSON.stringify({ Name: 'b_devnet', Containers: { 'id-1': { Name: 'b-api-1' }, 'id-2': { Name: 'overdeck-traefik' } } }),
+      JSON.stringify({ Name: 'c_devnet', Containers: null }),
+      '',
+    ].join('\n');
+    expect(parseBridgeNetworks(stdout)).toEqual([
+      { name: 'bridge', composeProject: '', composeNetwork: '', subnets: ['172.17.0.0/16'], inUseBy: [] },
+      { name: 'a_devnet', composeProject: 'a', composeNetwork: 'devnet', subnets: [], inUseBy: [] },
+      { name: 'b_devnet', composeProject: '', composeNetwork: '', subnets: [], inUseBy: ['b-api-1', 'overdeck-traefik'] },
+      { name: 'c_devnet', composeProject: '', composeNetwork: '', subnets: [], inUseBy: [] },
+    ]);
   });
 
   it('returns an empty list for empty output', () => {
-    expect(parseBridgeNetworkNames('')).toEqual([]);
+    expect(parseBridgeNetworks('')).toEqual([]);
+  });
+});
+
+describe('pool membership (PAN-8174)', () => {
+  beforeEach(() => { execFileMock.mockReset(); });
+
+  it('compares ranges at the wider prefix', () => {
+    expect(cidrOverlaps('10.213.0.64/26', '10.213.0.0/16')).toBe(true);
+    expect(cidrOverlaps('10.0.0.0/8', '10.213.0.64/26')).toBe(true);
+    expect(cidrOverlaps('10.213.0.64/26', '10.213.0.128/26')).toBe(false);
+    expect(cidrOverlaps('192.168.255.0/24', '192.168.0.0/16')).toBe(true);
+    expect(cidrOverlaps('0.0.0.0/0', '203.0.113.0/24')).toBe(true);
+    expect(cidrOverlaps('fd00::/64', '0.0.0.0/0')).toBe(false);
+    expect(cidrOverlaps('10.0.0.256/24', '10.0.0.0/8')).toBe(false);
+  });
+
+  it('uses the declared pools, else the built-in ones without 172.16.0.0/16', () => {
+    expect(dockerPoolRanges([{ base: '10.200.0.0/16', size: 24 }, { base: 'fd00::/48', size: 64 }])).toEqual(['10.200.0.0/16']);
+    for (const pools of [null, [], [{ size: 24 }]]) {
+      const ranges = dockerPoolRanges(pools);
+      expect(ranges).toHaveLength(16);
+      expect(ranges).toContain('172.17.0.0/16');
+      expect(ranges).toContain('172.31.0.0/16');
+      expect(ranges).toContain('192.168.0.0/16');
+      expect(ranges).not.toContain('172.16.0.0/16');
+    }
+  });
+
+  it('counts a network with its own ipam subnet only when that subnet lies in a pool', async () => {
+    scriptDocker({
+      id1: inspected('bridge', ['172.17.0.0/16']),
+      id2: inspected('own-outside', ['10.99.0.0/24']),
+      id3: inspected('own-inside', ['192.168.77.0/24']),
+      id4: inspected('no-subnet', null),
+    });
+
+    expect(await listPoolNetworkNames(null)).toEqual(['bridge', 'own-inside']);
+    expect(await listPoolNetworkNames([{ base: '10.99.0.0/16', size: 24 }])).toEqual(['own-outside']);
+    expect(execFileMock).toHaveBeenLastCalledWith(['network', 'inspect', '--format', '{{json .}}', 'id1', 'id2', 'id3', 'id4']);
+  });
+
+  it('returns the other networks when one goes between the listing and the inspect', async () => {
+    scriptDocker({ id1: inspected('bridge', ['172.17.0.0/16']), id2: inspected('own', ['10.213.0.0/26']) }, ['gone']);
+
+    expect((await listBridgeNetworks()).map((network) => network.name)).toEqual(['bridge', 'own']);
+  });
+
+  it('throws when the inspect fails without rows, and skips it when there is no network', async () => {
+    execFileMock.mockImplementation((args) => (args[1] === 'ls' ? { stdout: 'id1\n' } : { stdout: '\n', code: 1 }));
+    await expect(listBridgeNetworks()).rejects.toThrow('docker failed');
+
+    execFileMock.mockReset();
+    execFileMock.mockReturnValue({ stdout: '\n' });
+    expect(await listBridgeNetworks()).toEqual([]);
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('readDockerDaemonPools without a readable daemon.json (PAN-8174)', () => {
+  beforeEach(() => {
+    execFileMock.mockReset();
+    vi.spyOn(fsp, 'readFile').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('takes the pools that the daemon reports', async () => {
+    execFileMock.mockReturnValue({ stdout: '[{"Base":"10.200.0.0/16","Size":24}]\n' });
+    expect(await readDockerDaemonPools()).toEqual([{ base: '10.200.0.0/16', size: 24 }]);
+    expect(execFileMock).toHaveBeenCalledExactlyOnceWith(['info', '--format', '{{json .DefaultAddressPools}}']);
+  });
+
+  it.each([{ stdout: 'null\n' }, { stdout: '', code: 1 }])('has none when the daemon answers %j', async (answer) => {
+    execFileMock.mockReturnValue(answer);
+    expect(await readDockerDaemonPools()).toBeNull();
   });
 });
 
@@ -247,7 +366,7 @@ describe('PAN-6752 pool refusal, refusal record and learned limit', () => {
     it('records the bridge count and the pool-derived limit', async () => {
       const write = vi.fn(async (_refusal: BridgePoolRefusal) => undefined);
       const result = await recordBridgePoolRefusal({
-        listBridgeNetworkNames: async () => names,
+        listPoolNetworkNames: async () => names,
         readPools: async () => null,
         write,
         now,
@@ -258,10 +377,20 @@ describe('PAN-6752 pool refusal, refusal record and learned limit', () => {
       expect(write).toHaveBeenCalledWith(expected);
     });
 
+    it('counts only the networks that use the pool', async () => {
+      scriptDocker({
+        id1: inspected('bridge', ['172.17.0.0/16']),
+        id2: inspected('own', ['10.213.0.0/26']),
+      });
+      const write = vi.fn(async (_refusal: BridgePoolRefusal) => undefined);
+      const result = await recordBridgePoolRefusal({ readPools: async () => null, write, now });
+      expect(result?.total).toBe(1);
+    });
+
     it('returns null and writes nothing when the network listing fails', async () => {
       const write = vi.fn(async (_refusal: BridgePoolRefusal) => undefined);
       const result = await recordBridgePoolRefusal({
-        listBridgeNetworkNames: async () => {
+        listPoolNetworkNames: async () => {
           throw new Error('docker: command not found');
         },
         readPools: async () => null,
@@ -274,7 +403,7 @@ describe('PAN-6752 pool refusal, refusal record and learned limit', () => {
 
     it('returns null when the write fails', async () => {
       const result = await recordBridgePoolRefusal({
-        listBridgeNetworkNames: async () => names,
+        listPoolNetworkNames: async () => names,
         readPools: async () => null,
         write: async () => {
           throw new Error('EACCES');

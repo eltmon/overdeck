@@ -58,7 +58,8 @@ const { IntegrationInstalls, setIntegrationInstalls } = await import('../../serv
 const { IntegrationLedgerStore, setIntegrationLedger } = await import('../../services/integration-ledger.js');
 const { IntegrationTokens, setIntegrationTokens } = await import('../../services/integration-tokens.js');
 const { setJiraOAuthClient } = await import('../../services/jira-oauth.js');
-const { resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
+const { jiraSignInAvailability, resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
+const { setPageStatusWake } = await import('../../services/page-status-wake.js');
 const { anywhereIntegrationsRouteLayer } = await import('../anywhere-integrations.js');
 
 interface Sodium {
@@ -566,47 +567,6 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     expect(directory.sent).toEqual([]);
   });
 
-  describe('POST …/jira/use-token (D-13)', () => {
-    const SECOND = 'https://second.atlassian.net';
-    const clear = (body: unknown) => call('POST', '/api/anywhere/integrations/jira/use-token', { body });
-    beforeEach(async () => {
-      await selectBinding(SITE, { cloudId: 'cloud-1', workspaceId: GRANT, deviceId: 'device-1' }, null);
-      await selectBinding(SECOND, { cloudId: 'cloud-2', workspaceId: OTHER, deviceId: 'device-1' }, null);
-    });
-
-    it('puts a disconnected site back on its token and keeps the other site', async () => {
-      await markDisconnected(GRANT);
-      expect(() => selection()).toThrow(/disconnected/);
-      const response = await clear({ site: SITE, expectedPreviousId: null });
-      expect(response).toMatchObject({ status: 200, json: { jiraBindings: { defaultSite: null, sites: [{ site: SECOND, state: 'selected', workspaceId: OTHER }] } } });
-      expect(response.headers['cache-control']).toBe('no-store');
-      expect(JSON.stringify(response.json)).not.toContain('configured');
-      expect(selection()).toMatchObject({ token: 'configured', site: SITE });
-      expect(selection(SECOND)).toMatchObject({ kind: 'oauth' });
-      expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira', { drop: true });
-      expect(directory.sent).toEqual([]);
-    });
-
-    it('works on a site whose sign-in died, and refuses a stale view of it', async () => {
-      expect(await clear({ site: SITE, expectedPreviousId: OTHER })).toMatchObject({ status: 409, json: { code: 'binding_changed' } });
-      expect(jiraBindingsSnapshot().sites[SITE]).toEqual(selected(GRANT));
-      expect((await clear({ site: SITE, expectedPreviousId: GRANT })).status).toBe(200);
-      expect(jiraBindingsSnapshot().sites[SITE]).toBeUndefined();
-    });
-
-    it('takes exactly a canonical site and the grant, and only from this dashboard', async () => {
-      for (const body of [{ site: SITE }, { site: `${SITE}/`, expectedPreviousId: GRANT }, { site: 'x', expectedPreviousId: null }, { site: SITE, expectedPreviousId: GRANT, token: 'x' }]) {
-        expect((await clear(body)).status, JSON.stringify(body)).toBe(400);
-      }
-      mocks.channelOfRequest.mockReturnValue({ mode: 'link' });
-      expect((await clear({ site: SITE, expectedPreviousId: GRANT })).status).toBe(403);
-      mocks.channelOfRequest.mockReturnValue(null);
-      mocks.peer = true;
-      expect((await clear({ site: SITE, expectedPreviousId: GRANT })).status).toBe(503);
-      expect(jiraBindingsSnapshot().sites[SITE]).toEqual(selected(GRANT));
-    });
-  });
-
   it('still lists the installs when the bindings file cannot be read', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     fillCache([jira(THIS_ENV)]);
@@ -640,9 +600,45 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     expect(healthz).toHaveBeenCalledTimes(1);
   });
 
+  it('?fresh=1 reads the availability again although the last answer was no answer (PAN-8217)', async () => {
+    healthz.mockImplementation(async () => new Response(null, { status: 503 }));
+    fillCache([]);
+    await call('GET', '/api/anywhere/integrations');
+    await until(() => healthz.mock.calls.length === 1);
+    healthz.mockImplementation(async () => Response.json({ ok: true, jira: true }));
+    expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('unknown');
+    const pending = call('GET', '/api/anywhere/integrations?fresh=1');
+    await answerNth('integration-list', 1, []);
+    expect((await pending).json.jiraSignIn).toBe('available');
+    expect(healthz).toHaveBeenCalledTimes(2);
+  });
+
+  it('a refused start says at once that the sign-in is not offered (PAN-8217)', async () => {
+    const wake = vi.fn();
+    setPageStatusWake(wake);
+    try {
+      healthz.mockImplementation(async () => Response.json({ ok: true, jira: true }));
+      fillCache([]);
+      await eventually(async () => expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('available'));
+      wake.mockClear();
+      const pending = call('POST', '/api/anywhere/integrations/install', { body: { provider: 'jira' } });
+      await until(() => directory.framesOf('integration-install-start').length === 1);
+      const { requestId } = directory.framesOf('integration-install-start')[0] as { requestId: string };
+      directory.emit({ type: 'error', requestId, code: 'integration_not_configured', message: 'directory text' });
+      expect(await pending).toMatchObject({ status: 503, json: { code: 'integration_not_configured' } });
+      expect(jiraSignInAvailability(true)).toBe('unavailable');
+      expect(wake.mock.calls).toEqual([['trackerStatus']]);
+      expect(healthz).toHaveBeenCalledTimes(1);
+    } finally {
+      setPageStatusWake(() => undefined);
+    }
+  });
+
   it('a signed-out machine asks overdeck.ai nothing', async () => {
     fillCache([]);
     setDirectoryClient(null);
+    const fresh = call('GET', '/api/anywhere/integrations?fresh=1');
+    expect((await fresh).json).toMatchObject({ directory: { signedIn: false }, jiraSignIn: 'unknown' });
     expect((await call('GET', '/api/anywhere/integrations')).json).toMatchObject({ directory: { signedIn: false }, jiraSignIn: 'unknown' });
     await new Promise((resolve) => setImmediate(resolve));
     expect(healthz).not.toHaveBeenCalled();

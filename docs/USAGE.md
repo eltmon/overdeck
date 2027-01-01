@@ -143,7 +143,7 @@ Overdeck supports multiple issue trackers:
 | **GitHub Issues** | Secondary tracker | `GITHUB_TOKEN` or `gh auth login` |
 | **GitLab Issues** | Secondary tracker | `glab auth login` |
 | **Rally** | Secondary tracker | `RALLY_API_KEY` in `.overdeck.env` |
-| **Jira** | Per-project tracker (`tracker: jira`) | Connect Jira in Settings → Tracker Keys when offered (Cloud), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env`, or Settings → Tracker Keys |
+| **Jira** | Per-project tracker (`tracker: jira`) | Settings → Tracker Keys → Connect Jira (Atlassian sign-in when offered, or an API token), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env` |
 
 Secondary trackers sync issues to the dashboard alongside Linear issues, allowing unified project management.
 
@@ -809,10 +809,12 @@ conversations are marked **archived**. Title matching works even when conversati
 search indexing is off. Keyword and title matches still return when semantic search
 is slow or the embedding provider fails, and the palette shows
 "Search timed out after 10 s. Try again." if no answer arrives within 10 seconds.
-**Newest first** (on by default, `sort=recent`) then puts the latest match first; with
-it off, the strongest match comes first, and a match loses half its strength every 30
-days. The folders of each harness are in
-[Which conversations are searched](../features/conversations.mdx#which-conversations-are-searched).
+Open **Conversations** for **Started by** and **Sort by**. The server breaks ties by
+match strength for **Best match** (the default) and by latest matching activity for
+**Newest first** (`sort=recent`). A match loses half its strength every 30 days.
+**Name** sorts up to 50 local matches by title before showing the first 15.
+See [Which conversations are searched](../features/conversations.mdx#which-conversations-are-searched)
+for the folders each tool searches.
 See [DESKTOP-APP.md#cmdk-command-palette](DESKTOP-APP.md#cmdk-command-palette).
 
 ### `pan up` Electron Detection
@@ -833,7 +835,7 @@ To skip Electron and use the system browser instead:
 npx overdeck serve
 ```
 
-This starts the server and opens it in your default browser after 1.5 seconds. Useful on headless servers or if you prefer the browser experience.
+This starts the server and opens it in your default browser as soon as the dashboard answers. Useful on headless servers or if you prefer the browser experience.
 
 📖 **[Full desktop app reference →](DESKTOP-APP.md)**
 

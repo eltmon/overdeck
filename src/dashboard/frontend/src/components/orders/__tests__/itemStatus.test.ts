@@ -105,6 +105,13 @@ describe('itemStatus', () => {
     expect(statusOf(value, 'PAN-1')).toEqual({ kind: 'waiting', label: 'Not started', reason: 'Waiting for PAN-9', tone: 'neutral' });
   });
 
+  it('Waiting for a merged issue says how far main is (PAN-8314)', () => {
+    const value = book([item('PAN-1', { prereqs: ['PAN-9', 'PAN-8'] })], {
+      prerequisiteTerminal: { 'PAN-9': false, 'PAN-8': false }, prerequisiteLandings: { 'PAN-9': { state: 'main-checking' } },
+    });
+    expect(statusOf(value, 'PAN-1').reason).toBe('Waiting for PAN-9 (merged, main is being checked), PAN-8');
+  });
+
   describe('release prerequisites (PAN-6944)', () => {
     const release = { project: 'library', issue: 'LIB-7', tag: 'v2.4.0' };
     const waitsOnRelease = (overrides: Partial<OrderBookView> = {}) => book([item('PAN-1', { releasePrereqs: [release] })], overrides);

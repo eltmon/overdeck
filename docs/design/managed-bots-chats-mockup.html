@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- PAN-8188 WI-3: clickable mockup of the chats with managed bots: Home, side chats, and what became of each
+     message. Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up.
+     ?state=empty | error | offline. Below 768 px it shows the list or one chat. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot chats mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted:hsl(30 6% 91%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--warning:#92400e;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{height:100vh;display:grid;grid-template-columns:280px 1fr}nav{border-right:1px solid var(--border);padding:16px 12px;overflow:auto}section{display:flex;flex-direction:column;min-width:0;height:100vh}
+h1{font-size:14px;font-weight:500;margin:0}h2{font-size:12px;font-weight:500;color:var(--muted-foreground);margin:14px 8px 4px}.muted{color:var(--muted-foreground)}.small{font-size:12px}
+button,select,input,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.row{display:flex;gap:8px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:6px 8px}.row[aria-current]{background:var(--muted)}.row:hover{background:var(--card)}.row span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row.new span:first-child{font-weight:600}
+.dot{width:6px;height:6px;background:var(--primary)}header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--border)}header div{flex:1;min-width:140px}
+#log{flex:1;overflow:auto;padding:16px 20px;margin:0;list-style:none}#log li{max-width:640px;margin:0 auto 16px}#log b{font-weight:500}.said{white-space:pre-wrap;overflow-wrap:anywhere}.mine .said{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px}
+.state{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:4px;color:var(--muted-foreground);font-size:12px}.state.bad{color:var(--destructive)}.state button{min-height:24px;padding:0 8px}
+form{padding:12px 20px;border-top:1px solid var(--border)}form>*{max-width:640px;margin:0 auto}form textarea{display:block;width:100%;min-height:64px;resize:vertical}form div{display:flex;gap:8px;align-items:center;margin-top:8px}form.over textarea{border-style:dashed;border-color:var(--primary)}.err{color:var(--destructive)}
+.back{display:none}@media(max-width:767px){main{display:block}nav{border:0}main:not(.open) section,main.open nav{display:none}.back{display:inline-block}button,.state button{min-height:44px}}
+</style></head><body><main>
+<nav aria-label="Chats"><h1>Chats</h1><p class="err" role="alert" id="error"></p>
+<label class="small muted">Bot<select id="bot" style="width:100%;display:block"></select></label>
+<div style="display:flex;gap:8px;margin-top:8px"><input id="q" type="search" aria-label="Search chats" placeholder="Search chats" style="flex:1;min-width:0"><button id="new">New chat</button></div><div id="list"></div></nav>
+<section aria-label="Chat"><header id="head"></header><ol id="log" aria-label="Messages"></ol><form id="f"><textarea id="t" aria-label="Message"></textarea><div><button type="button" id="file">Add files</button><span class="muted small" id="files" style="flex:1">or drop them here</span><button class="p">Send</button></div></form></section></main>
+<script>
+const $=(s)=>document.querySelector(s),state=new URLSearchParams(location.search).get('state'),empty=state==='empty',off=state==='offline';
+const msg=(from,text,status,why)=>({from,text,status,why});
+const bots=empty?[]:[{name:'Release Echo',on:'This computer',chats:[{title:'Home',home:1,log:[msg('me','What landed this week?','Answered'),msg('bot','Three changes landed. The release notes are ready.')]},{title:'Check the changelog',unread:1,log:[msg('me','Check the changelog','Working'),msg('me','Also look at the links','Queued','It goes to the bot after this answer.'),msg('me','And the images','Queued')]},{title:'Old question',closed:1,log:[msg('me','Is it out?','Answered'),msg('bot','Yes.')]}]},
+{name:'Docs',on:'Laptop',chats:[{title:'Home',home:1,log:[]},{title:'Update the guide',log:[msg('me','Update the guide','Waiting for Laptop','It is offline. The message goes out once it is back.')]},{title:'Spell check',log:[msg('me','Check the spelling','Waiting','The account is at its usage limit. It goes on by itself.'),msg('me','Try the new page','Not delivered','The bot did not take it.')]}]}];
+const last=new Map();let bot=bots[0],chat=bot&&bot.chats[0];
+const b=(t,fn,label)=>{const x=document.createElement('button');x.type='button';x.textContent=t;if(label)x.setAttribute('aria-label',label);x.onclick=fn;return x};
+function open(c){chat=c;c.unread=0;if(!c.home)last.set(bot,c);$('main').classList.add('open');draw()}
+function draw(){$('#error').textContent=state==='error'?'Could not load the chats. Overdeck does not answer.':off?'These chats may be old. Overdeck does not answer.':'';if(!bot){$('#list').innerHTML='<p class="muted">No bots yet. Create one on the Bots page.</p>';$('#f').hidden=true;$('#log').innerHTML='';return}
+ const q=$('#q').value.toLowerCase(),l=$('#list');l.replaceChildren();const part=(name,cs)=>{if(!cs.length)return;if(name){const h=document.createElement('h2');h.textContent=name;l.append(h)}cs.forEach((c)=>{const r=b('',()=>open(c));r.className='row'+(c.unread?' new':'');if(c===chat)r.setAttribute('aria-current','true');r.innerHTML=`<span>${c.title}</span>${c.unread?'<i class="dot"></i><span style="position:absolute;left:-99em">new</span>':''}`;l.append(r)})};
+ const m=bot.chats.filter((c)=>c.title.toLowerCase().includes(q));part('',m.filter((c)=>c.home));part('Side chats',m.filter((c)=>!c.home&&!c.closed));part('Closed',m.filter((c)=>c.closed));if(!m.length)l.innerHTML='<p class="muted">No chat has this name.</p>';
+ const h=$('#head');h.replaceChildren();const k=b('Chats',()=>$('main').classList.remove('open'),'Back to the chats');k.className='back';const d=document.createElement('div');d.innerHTML=`<b style="font-weight:500;font-size:14px">${chat.home?`${bot.name}: Home`:chat.title}</b><br><span class="muted small">${bot.on} · Claude Code · claude-sonnet-5-6${chat.home?' · only you see this chat':''}</span>`;h.append(k,d);
+ if(!chat.home){h.append(b('Rename',()=>{const t=prompt('Name of the chat',chat.title);if(t)chat.title=t;draw()}),b(chat.closed?'Open again':'Close chat',()=>{chat.closed=!chat.closed;draw()}))}
+ $('#log').replaceChildren(...chat.log.map((x,i)=>{const li=document.createElement('li');if(x.from==='me')li.className='mine';li.innerHTML=`<b>${x.from==='me'?'You':bot.name}</b><div class="said"></div>`;li.querySelector('.said').textContent=x.text;if(x.status&&x.status!=='Answered'){const s=document.createElement('div');s.className='state'+(x.status==='Not delivered'?' bad':'');s.append(`${x.status}. ${x.why??''}`);const set=(t,w)=>()=>{x.status=t;x.why=w;draw()};
+  if(x.status==='Queued'&&chat.log.some((y)=>y.status==='Working'))s.append(b('Send now',set('Added to the current turn',''),`Send now: ${x.text}`));if(/Queued|Waiting/.test(x.status))s.append(b('Cancel',set('Cancelled','The bot never got it.'),`Cancel: ${x.text}`));if(x.status==='Working')s.append(b('Stop',set('Stopped',''),`Stop: ${x.text}`));if(x.status==='Not delivered')s.append(b('Send again',set('Queued',''),`Send again: ${x.text}`));li.append(s)}return li}));
+ if(!chat.log.length)$('#log').innerHTML=`<li class="muted">Nothing here yet. The bot starts when you send the first message.</li>`;$('#f').hidden=!!chat.closed;$('#t').placeholder=`Message ${bot.name}`}
+bots.forEach((x,i)=>$('#bot').add(new Option(`${x.name} · ${x.on}`,i)));$('#bot').onchange=(e)=>{bot=bots[e.target.value];chat=last.get(bot)??bot.chats[0];draw()};$('#q').oninput=draw;$('#new').onclick=()=>{const c={title:'New chat',log:[]};bot.chats.push(c);open(c);$('#t').focus()};
+$('#list').onkeydown=(e)=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();const r=[...document.querySelectorAll('.row')];r[r.indexOf(document.activeElement)+d]?.focus()};
+$('#f').onsubmit=(e)=>{e.preventDefault();const t=$('#t').value.trim();if(!t)return;chat.log.push(msg('me',t,'Queued'));if(chat.title==='New chat')chat.title=t.slice(0,40);$('#t').value='';$('#files').textContent='or drop them here';draw()};
+$('#t').onkeydown=(e)=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#f').requestSubmit()}};$('#f').ondragover=(e)=>{e.preventDefault();$('#f').className='over'};$('#f').ondrop=(e)=>{e.preventDefault();$('#f').className='';$('#files').textContent=[...e.dataTransfer.files].map((x)=>x.name).join(', ')};
+draw();
+</script></body></html>

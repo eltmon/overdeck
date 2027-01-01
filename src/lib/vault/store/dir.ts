@@ -41,7 +41,7 @@ export function refVersion(bytes: Uint8Array): string {
   return createHash('sha1').update(bytes).digest('hex');
 }
 
-async function writeAtomic(target: string, bytes: Uint8Array): Promise<void> {
+export async function writeAtomic(target: string, bytes: Uint8Array): Promise<void> {
   const temp = `${target}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
   await mkdir(dirname(target), { recursive: true });
   try {
@@ -53,7 +53,7 @@ async function writeAtomic(target: string, bytes: Uint8Array): Promise<void> {
   }
 }
 
-async function readOrNull(path: string): Promise<Buffer | null> {
+export async function readOrNull(path: string): Promise<Buffer | null> {
   try {
     return await readFile(path);
   } catch (error) {

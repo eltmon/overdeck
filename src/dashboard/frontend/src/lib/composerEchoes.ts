@@ -1,4 +1,4 @@
-import { sentSkillForms } from '@overdeck/contracts';
+import { attachmentMention, attachmentMentionPaths, sentSkillForms } from '@overdeck/contracts';
 import type { ChatMessage, FailedMessage, SubagentSummary } from '../components/chat/chat-types';
 
 export interface SendIdentity {
@@ -28,19 +28,18 @@ function recordNotBeforeSend(recordAt: string, sentAt: string): boolean {
 /** PAN-7868: the server may convert a leading `/<skill>`, so a record can hold any of these texts. */
 const sentForms = (text: string) => sentSkillForms(text).map(normalizeWs);
 
-const ATTACHMENT_REF = /@(\/\S+)/g;
-
 /**
  * PAN-5087: harnesses without native attachments get each `@<path>` reference
  * rewritten into a "Use the Read tool…" file list (transformMessageForHarness),
  * so the record matches when it holds every path and the remaining text.
  */
 function containsRewrittenAttachments(recordText: string, localText: string): boolean {
-  const paths = [...localText.matchAll(ATTACHMENT_REF)].map((match) => match[1]!);
+  const paths = attachmentMentionPaths(localText);
   if (paths.length === 0) return false;
   const record = normalizeWs(recordText);
+  const typed = paths.reduce((text, path) => text.split(attachmentMention(path)).join(''), localText);
   return paths.every((path) => record.includes(path))
-    && record.includes(normalizeWs(localText.replace(ATTACHMENT_REF, '')));
+    && record.includes(normalizeWs(typed));
 }
 
 /**

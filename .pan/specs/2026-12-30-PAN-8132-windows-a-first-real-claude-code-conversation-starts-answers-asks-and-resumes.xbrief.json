@@ -1,0 +1,1071 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T19:17:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8132: Windows: a first real Claude Code conversation starts, answers, asks and resumes",
+    "updated": "2026-12-30T19:29:51.887Z"
+  },
+  "plan": {
+    "id": "pan-8132",
+    "title": "Windows: a first real Claude Code conversation starts, answers, asks and resumes",
+    "status": "running",
+    "uid": "edd0f424-da92-4fc6-94bd-bb4b13ad05fc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-30T19:17:07Z",
+    "updated": "2026-12-30T19:29:51.887Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8132",
+        "label": "PAN-8132",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4419",
+        "label": "PAN-4419",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "claude-code",
+      "first-run",
+      "conversations",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "On Windows no Claude Code conversation gets from the first start of the app to an answer: Overdeck does not find or install Claude Code there, its terminals need tmux, and a message sent too early ends in \"Spawn failed\".",
+      "Proposal": "Find and install the real claude.exe, start it with unchanged arguments, open terminals in Herdr, keep an early message until setup is done, and prove the whole way in CI with the real Claude Code.",
+      "NonGoals": "- Loading Herdr, Git, Node, gh or CLIProxy on Windows, `.gitattributes`, and the CI run from `Setup.exe` (PAN-8131)\n- The hook program itself (PAN-8130) and Herdr on Windows (PAN-531)\n- Codex, Pi, OpenCode or another coding agent on Windows\n- The agent sandbox, Docker stacks and tmux on Windows\n- Issue agents, worktrees and a project with a Windows toolchain (#8133)\n- Moving plain terminals from tmux to Herdr on Linux or macOS\n- Updating Claude Code from the dashboard on Windows\n- The warning dialog of the permission mode `bypass`\n- Keeping the message of a lane, a worker or an issue agent\n- A feature flag, an environment switch or a setting for any of this\n- Any access of the work agent to the operator's Windows computer (`ssh windows-testbed`)\n- Raising a file-size limit"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Claude Code is installed with npm, not with the PowerShell script",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Plain terminals and Run open in Herdr on Windows instead of being hidden",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The kept message works on every system, for conversations that a person starts; triggers, agents and lanes keep their spawn error",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Three reasons make a conversation wait; every other failure stays a spawn error",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Resume waits up to 60 seconds for the tools and then answers with the reason",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "CI uses the real Claude Code with a local stand-in for the API",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "A user who has seen the old Windows dialog sees the new one once",
+        "rationale": "PRD WI-7: the old text says the opposite of what is true now"
+      },
+      {
+        "summary": "No `pan done` before #531, #8130 and #8131 are on main",
+        "rationale": "PRD \"Where this stands\""
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "first-conversation",
+          "expected": "On Windows a user gets from the first start to an answer, answers a question, stops and resumes, without typing a command",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "install, first start, sign-in, a conversation that answers, a question answered from the dashboard, stop and resume, without typing a command."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-ci-proof",
+            "criterion": "windows-ci-proof.ac1"
+          }
+        },
+        {
+          "id": "ci-question",
+          "expected": "The CI job runs a question and its answer with the real hooks",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The CI job of #531 also covers a question and its answer, with the real hooks."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-ci-proof",
+            "criterion": "windows-ci-proof.ac2"
+          }
+        },
+        {
+          "id": "vault-resume",
+          "expected": "`pan vault resume` starts Claude Code on Windows",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan vault resume` starts Claude Code on Windows (#4419)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "find-claude",
+            "criterion": "find-claude.ac4"
+          }
+        },
+        {
+          "id": "finds-claude",
+          "expected": "Overdeck finds `claude.exe`, also behind npm's `claude.cmd`",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Resolve to the real `.exe`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "find-claude",
+            "criterion": "find-claude.ac1"
+          }
+        },
+        {
+          "id": "one-button-install",
+          "expected": "One button installs Claude Code",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "decide which of the two on Windows, with one button."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-claude",
+            "criterion": "install-claude.ac1"
+          }
+        },
+        {
+          "id": "sign-in-terminal",
+          "expected": "The sign-in opens in a terminal on Windows",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "They need a Herdr pane."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "herdr-terminals",
+            "criterion": "herdr-terminals.ac1"
+          }
+        },
+        {
+          "id": "message-kept",
+          "expected": "A message sent too early is kept and answered later, and never ends in \"Spawn failed\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A message that the user sends before everything is ready is kept and answered as soon as it is."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "kept-message",
+            "criterion": "kept-message.ac1"
+          }
+        },
+        {
+          "id": "slash-message",
+          "expected": "A first message `/review` arrives unchanged; the agent's own Bash still converts paths",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so set it for the harness call only and test both."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "claude-launch",
+            "criterion": "claude-launch.ac1"
+          }
+        },
+        {
+          "id": "plain-terminals",
+          "expected": "A plain terminal works on Windows",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "hide them on Windows or run them in Herdr."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "herdr-terminals",
+            "criterion": "herdr-terminals.ac3"
+          }
+        },
+        {
+          "id": "no-false-warnings",
+          "expected": "None of three wrong warnings appears",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "none of the three may appear."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-ci-proof",
+            "criterion": "windows-ci-proof.ac4"
+          }
+        },
+        {
+          "id": "first-start-text",
+          "expected": "The first-start notice says what works now",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The first-start notice of #8129 changes its text when this issue lands."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-texts",
+            "criterion": "windows-texts.ac1"
+          }
+        },
+        {
+          "id": "bare-computer",
+          "expected": "The way works on a machine without Git, Node, Herdr and jq",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "on a machine without Git, Node, Herdr and jq."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-ci-proof",
+            "criterion": "windows-ci-proof.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The operator already split native Windows into #531 and #8129 to #8135; this is the part that joins them. Each item is small, but only together do they give one first conversation, and one CI job proves all of them. More sibling issues would each wait for the same three branches and could not be proved alone.",
+      "integrationChecks": [
+        {
+          "interface": "npm program path",
+          "owner": "install-claude",
+          "check": "The test of the install runs with a fake npm that writes a prefix as npm does on Windows, and the search of find-claude returns the installed .exe"
+        },
+        {
+          "interface": "Git Bash for Claude Code",
+          "owner": "claude-launch",
+          "check": "On a fake Windows with Git only in the tools folder, the launch, the sign-in command, the status check and pan vault resume all get the same path"
+        },
+        {
+          "interface": "waiting row",
+          "owner": "windows-ci-proof",
+          "check": "The packed app reports setupWait with coding-agent, then sign-in, then none, while the script follows the buttons"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8132-windows-a-first-real-claude-code-conversation-starts-answers-asks-and-resumes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "find-claude",
+        "title": "Find the real claude.exe on Windows and start it from pan vault resume",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:17:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8132",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/harness-binary.ts",
+            "src/cli/commands/vault/resume.ts",
+            "src/lib/__tests__/harness-binary.test.ts",
+            "tests/unit/cli/vault/resume.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/harness-binary.test.ts tests/unit/cli/vault/resume.test.ts"
+          ],
+          "expected_outputs": [
+            "harness-binary.test.ts and vault/resume.test.ts pass with the Windows cases",
+            "A run of windows-smoke.yml on the feature branch, started with `gh workflow run`, shows step 3g as passed in each native leg that reaches it"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-9"
+          ],
+          "foundationFor": [
+            "install-claude",
+            "windows-ci-proof"
+          ],
+          "inspectionDepth": "fast",
+          "owns": [
+            "find the program of a coding agent on Windows"
+          ],
+          "interfaces": [
+            {
+              "name": "Git Bash for Claude Code",
+              "expects": "claudeProgramEnv() in src/lib/windows/git-bash.ts resolves to { CLAUDE_CODE_GIT_BASH_PATH } on Windows with a Git Bash, else to {}"
+            },
+            {
+              "name": "npm program path",
+              "expects": "npmProgramPath(prefix, name) returns the .exe below an npm prefix on Windows, or null"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8132.md: bring in PAN-531, make the program search return the real .exe behind an npm shim, and use it in `pan vault resume`."
+        },
+        "items": [
+          {
+            "id": "find-claude.ac1",
+            "title": "Given a Windows folder with `claude.cmd` next to `node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe`, the search returns the path of that `.exe`, and never the `.cmd`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-claude.ac2",
+            "title": "Given a `claude.cmd` whose program is missing, the search returns no result for that folder and goes on with the next one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-claude.ac3",
+            "title": "When the search runs on Windows, it covers `%USERPROFILE%\\.local\\bin`, `%USERPROFILE%\\.local` and `%APPDATA%\\npm`, and it spawns no `npm`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-claude.ac4",
+            "title": "When `pan vault resume` runs on Windows, it spawns the resolved `claude.exe`; step 3g of the windows-smoke workflow passes in every native leg that reaches it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-claude.ac5",
+            "title": "Given the agent is not installed, `pan vault resume` prints one line that names it and exits 1, without a stack trace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-claude",
+        "title": "One button installs Claude Code on Windows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:17:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8132",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/coding-agent-install.ts",
+            "src/lib/setup-installer.ts",
+            "src/lib/__tests__/coding-agent-install.test.ts",
+            "src/lib/__tests__/setup-installer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/coding-agent-install.test.ts src/lib/__tests__/setup-installer.test.ts"
+          ],
+          "expected_outputs": [
+            "coding-agent-install.test.ts and setup-installer.test.ts pass with the Windows cases"
+          ],
+          "traces": [
+            "FR-2"
+          ],
+          "owns": [
+            "install Claude Code on Windows"
+          ],
+          "interfaces": [
+            {
+              "name": "npm program path",
+              "expects": "npmProgramPath(prefix, name) returns the .exe below an npm prefix on Windows, or null"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8132.md: run npm through the managed node.exe, check the installed program, and unblock the target `claude` on Windows."
+        },
+        "items": [
+          {
+            "id": "install-claude.ac1",
+            "title": "Given Windows, the install of `claude` spawns `node.exe` with `npm-cli.js` as its first argument, and no `.cmd` file and no PowerShell script",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-claude.ac2",
+            "title": "When npm ends with exit code 0 but the `.exe` of Claude Code is not there, the job fails with a message that names the missing path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-claude.ac3",
+            "title": "Given Windows, the setup report returns no block for `claude`, and still returns `unsupported-platform` for `codex`, `pi`, `opencode`, `tmux` and `socat`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-claude.ac4",
+            "title": "Given Linux or macOS, the install command and the setup report return the same as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-launch",
+        "title": "Start Claude Code on Windows with unchanged arguments, the right Git Bash and no first dialog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:17:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8132",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/launcher-job-control.ts",
+            "src/lib/skill-overrides/launch.ts",
+            "src/lib/skill-overrides/launcher-lines.ts",
+            "src/lib/terminal-backends/launch.ts",
+            "src/lib/windows/git-bash.ts",
+            "src/lib/workspace-manager/worktree-ops.ts",
+            "scripts/windows/terminal-probe.mjs",
+            "src/lib/__tests__/launcher-job-control.test.ts",
+            "src/lib/skill-overrides/__tests__/launch.test.ts",
+            "src/lib/terminal-backends/__tests__/claude-launch-env.test.ts",
+            "tests/unit/lib/workspace-manager/pretrust-directory.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-job-control.test.ts src/lib/skill-overrides/__tests__/launch.test.ts src/lib/terminal-backends/__tests__/claude-launch-env.test.ts tests/unit/lib/workspace-manager/pretrust-directory.test.ts"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "The job `terminal` of windows-conversation.yml is green and prints an answer to questions 8 and 9"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ],
+          "parallelSafeReason": "It changes only the launcher lines, the launch settings and the trust write; no other item edits these files.",
+          "foundationFor": [
+            "find-claude",
+            "herdr-terminals",
+            "kept-message",
+            "windows-ci-proof"
+          ],
+          "inspectionDepth": "fast",
+          "owns": [
+            "pass arguments to Claude Code unchanged",
+            "skip the first dialogs of Claude Code"
+          ],
+          "interfaces": [
+            {
+              "name": "Git Bash for Claude Code",
+              "expects": "claudeProgramEnv() in src/lib/windows/git-bash.ts resolves to { CLAUDE_CODE_GIT_BASH_PATH } on Windows with a Git Bash, else to {}"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8132.md: switch argument rewriting off for the harness call only, name the Git Bash, and mark onboarding as done with the folder trust."
+        },
+        "items": [
+          {
+            "id": "claude-launch.ac1",
+            "title": "Given Windows, the job `terminal` shows that the prompt argument `/review` arrives at the agent as `/review`, and that no argument of the launch starts with `/c/`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-launch.ac2",
+            "title": "Given the setting that Overdeck passes, the job `terminal` shows that a Git Bash below the agent still rewrites `/review` into a Windows path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-launch.ac3",
+            "title": "When `pan skills launch-settings` fails on Windows, the launcher passes settings with an empty `MSYS2_ARG_CONV_EXCL`; a launch whose command has no settings argument contains no `MSYS2_ARG_CONV_EXCL` prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-launch.ac4",
+            "title": "Given Windows, the launch environment of Claude Code and that of the sign-in contain `CLAUDE_CODE_GIT_BASH_PATH` with the path that `findGitBash()` returns; on Linux and macOS the launcher and the environment contain neither name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-launch.ac5",
+            "title": "Given a `~/.claude.json` without `hasCompletedOnboarding`, a launch saves `true` together with the folder trust; an existing value, `false` included, is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "herdr-terminals",
+        "title": "Sign-in, plain terminals and Run open as Herdr panes on Windows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:17:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8132",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/terminal-backends/dashboard-terminal.ts",
+            "src/dashboard/server/routes/codex-auth.ts",
+            "src/dashboard/server/routes/terminals.ts",
+            "src/dashboard/server/routes/workspace-registry.ts",
+            "src/dashboard/server/services/setup-terminals.ts",
+            "src/dashboard/server/services/terminal-service.ts",
+            "src/lib/terminal-backends/__tests__/dashboard-terminal.test.ts",
+            "src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts",
+            "tests/unit/dashboard/terminals-command.test.ts",
+            "tests/unit/dashboard/terminals-delete-idempotent.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/terminal-backends/__tests__/dashboard-terminal.test.ts src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts tests/unit/dashboard/terminals-command.test.ts tests/unit/dashboard/terminals-delete-idempotent.test.ts"
+          ],
+          "expected_outputs": [
+            "The four named test files pass, the new one with a fake Herdr client"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It changes only the terminal routes and a new module; no other item edits these files.",
+          "owns": [
+            "open sign-in terminals on Windows"
+          ],
+          "interfaces": [
+            {
+              "name": "Git Bash for Claude Code",
+              "expects": "claudeProgramEnv() in src/lib/windows/git-bash.ts resolves to { CLAUDE_CODE_GIT_BASH_PATH } on Windows with a Git Bash, else to {}"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8132.md: add one module that opens, lists and closes dashboard terminals, in Herdr on Windows and in tmux elsewhere, and use it in the routes."
+        },
+        "items": [
+          {
+            "id": "herdr-terminals.ac1",
+            "title": "Given Windows, `POST /api/prereqs/terminals/claude` opens a Herdr pane that runs the login of the resolved `claude.exe`, and spawns no `tmux`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-terminals.ac2",
+            "title": "When a browser connects to `/ws/terminal` with the name of such a pane, the server resolves it to the Herdr terminal; for a `reauth-` name it still rejects a connection without the one-time cookie",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-terminals.ac3",
+            "title": "Given Windows, `POST /api/terminals` accepts an absolute Windows folder and opens a shell there, and `DELETE /api/terminals/:name` closes the pane and returns success also when it is already gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-terminals.ac4",
+            "title": "Given Windows, a second Run of a workspace returns 409 while its first pane is open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-terminals.ac5",
+            "title": "Given Linux or macOS, the same routes call the same tmux functions with the same arguments as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cliproxy-need",
+        "title": "\"CLIProxy is down\" shows only when a model needs it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:17:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8132",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/cliproxy-need.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/routes/cliproxy.ts",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/server/services/__tests__/cliproxy-need.test.ts",
+            "src/dashboard/server/routes/__tests__/cliproxy-watchdog.test.ts",
+            "src/dashboard/frontend/src/App/AppHealthHosts.requests.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cliproxy-need.test.ts src/dashboard/server/routes/__tests__/cliproxy-watchdog.test.ts src/dashboard/frontend/src/App/AppHealthHosts.requests.test.tsx"
+          ],
+          "expected_outputs": [
+            "The three named test files pass"
+          ],
+          "traces": [
+            "FR-8"
+          ],
+          "owns": [
+            "decide whether CLIProxy is needed"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8132.md: work out on the server whether a model goes through CLIProxy, and let the banner, the page status and the watchdog follow it."
+        },
+        "items": [
+          {
+            "id": "cliproxy-need.ac1",
+            "title": "Given nobody is signed in to ChatGPT and the pool holds no account of the user, `GET /api/cliproxy/status` returns `needed: false`, and the page shows no \"CLIProxy is down\" while CLIProxy does not run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cliproxy-need.ac2",
+            "title": "Given a ChatGPT sign-in and a configured model or an unarchived conversation that goes through CLIProxy, the status returns `needed: true`, and the page shows the banner while CLIProxy does not run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cliproxy-need.ac3",
+            "title": "When CLIProxy is missing and not needed, the watchdog spawns no install; on Windows a CLIProxy that is not installed yet returns `needed: false`; an installed one that has ended is restarted as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cliproxy-need.ac4",
+            "title": "When the check itself throws, the status returns `needed: true`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-message",
+        "title": "A message sent before setup is done is kept and sent later",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:17:07Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8132",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/conversation-setup-store.ts",
+            "src/lib/overdeck/conversation-setup-blocker.ts",
+            "src/lib/overdeck/conversation-setup-wait.ts",
+            "src/lib/overdeck/conversation-start-types.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/agents/hook-readiness.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationStatus.ts",
+            "src/dashboard/frontend/src/components/chat/SetupWaitNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/FirstMessageNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/sessionStartSignal.ts",
+            "src/dashboard/frontend/src/components/chat/useFirstMessage.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "src/lib/overdeck/__tests__/conversation-create-started-by.test.ts",
+            "src/lib/overdeck/__tests__/conversation-create-draft.test.ts",
+            "src/lib/overdeck/__tests__/conversation-runtime-start.test.ts",
+            "src/lib/overdeck/__tests__/conversation-setup-wait.test.ts",
+            "src/lib/overdeck/__tests__/conversation-setup-blocker.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/SetupWaitNotice.test.tsx",
+            "src/dashboard/frontend/src/components/chat/sessionStartSignal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-create-started-by.test.ts src/lib/overdeck/__tests__/conversation-create-draft.test.ts src/lib/overdeck/__tests__/conversation-runtime-start.test.ts src/lib/overdeck/__tests__/conversation-setup-wait.test.ts src/lib/overdeck/__tests__/conversation-setup-blocker.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts src/dashboard/frontend/src/components/chat/__tests__/SetupWaitNotice.test.tsx src/dashboard/frontend/src/components/chat/sessionStartSignal.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The eight named test files pass, also on a computer without Herdr",
+            "npm run typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It changes only the conversation start and its views; no other item edits these files.",
+          "foundationFor": [
+            "windows-ci-proof"
+          ],
+          "inspectionDepth": "fast",
+          "owns": [
+            "keep a message until setup is done"
+          ],
+          "interfaces": [
+            {
+              "name": "Git Bash for Claude Code",
+              "expects": "claudeProgramEnv() in src/lib/windows/git-bash.ts resolves to { CLAUDE_CODE_GIT_BASH_PATH } on Windows with a Git Bash, else to {}"
+            },
+            {
+              "name": "waiting row",
+              "expects": "the list row has setupWait { blocker: 'tools' | 'coding-agent' | 'sign-in', agent, since }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8132.md: store the message on the conversation row while a tool, the coding agent or the sign-in is missing, show the reason with its button, and start when it is there."
+        },
+        "items": [
+          {
+            "id": "kept-message.ac1",
+            "title": "Given the operator starts a conversation while Claude Code is not installed, is not signed in, or the tools are still on their way, `POST /api/conversations` returns 201, the row shows \"Waiting for setup\" and no spawn error, and the conversation shows the text and the button of that reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-message.ac2",
+            "title": "When the reason is gone, the kept message is sent exactly once; a second message that was sent during the wait returns 202 and is sent after the first in the same turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-message.ac3",
+            "title": "Given a waiting conversation, the message survives a restart of the dashboard and is sent when setup is done; the row is not marked ended after 10 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-message.ac4",
+            "title": "When the user stops or archives a waiting conversation, the message is dropped and no agent starts; a start by an agent, a trigger or a lane, and a start in a home where Overdeck installs nothing, still records `spawnError`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-message.ac5",
+            "title": "Given a Claude Code that is signed in through a gateway token or Bedrock, or a `claude auth status` that times out, the conversation starts at once; a resume while Herdr is still starting waits up to 60 seconds and then returns 409 with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-ci-proof",
+        "title": "CI runs the whole way on Windows with the real Claude Code",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:17:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8132",
+          "requiresInspection": false,
+          "files_scope": [
+            "scripts/windows/stand-in-api.mjs",
+            "scripts/windows/first-conversation.mjs",
+            ".github/workflows/windows-conversation.yml",
+            "docs/WINDOWS.md",
+            "tests/unit/ci-workflow.test.ts",
+            "tests/unit/scripts/workflow-downloads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "The job `packed-app` of windows-conversation.yml is green on the feature branch and prints one `ok` line for each step"
+          ],
+          "traces": [
+            "FR-11"
+          ],
+          "parallelSafeReason": "It runs after every item it proves; only windows-texts shares docs/WINDOWS.md, and an edge orders them.",
+          "reviews": [
+            "find the program of a coding agent on Windows",
+            "install Claude Code on Windows",
+            "pass arguments to Claude Code unchanged",
+            "skip the first dialogs of Claude Code",
+            "open sign-in terminals on Windows",
+            "decide whether CLIProxy is needed",
+            "keep a message until setup is done"
+          ],
+          "interfaces": [
+            {
+              "name": "waiting row",
+              "expects": "the list row has setupWait { blocker: 'tools' | 'coding-agent' | 'sign-in', agent, since }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8132.md: bring in PAN-8130 and PAN-8131, and let the packed app install Claude Code, sign in, answer, ask, stop and resume against a local API."
+        },
+        "items": [
+          {
+            "id": "windows-ci-proof.ac1",
+            "title": "When the job `packed-app` runs in the mode `auto` with the real Claude Code, a message sent right after the first start shows as waiting for the tools, for `coding-agent` and for `sign-in`, and is then answered, with only the routes behind the buttons in between",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-ci-proof.ac2",
+            "title": "When the agent asks a question, the job shows it as pending in the dashboard, answers it through `POST /api/agents/:id/answer-question`, and receives the reply to that answer; a Bash call before it passes without a prompt, through the real hook",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-ci-proof.ac3",
+            "title": "When the job stops and resumes the conversation, the same transcript contains the messages from before and after",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-ci-proof.ac4",
+            "title": "The job fails when the prerequisites, the CLIProxy status or a log contains \"missing required tools\", a needed CLIProxy or \"auto-approve hook is not registered\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-ci-proof.ac5",
+            "title": "Given the job of PAN-8131, which installs `Setup.exe` and hides the Git, Node and Herdr of the runner, all steps pass for the user of the runner and for the user `Jörg Test`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-texts",
+        "title": "App, dashboard and docs say what works on Windows now",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:17:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8132",
+          "requiresInspection": false,
+          "files_scope": [
+            "apps/desktop/src/windows-notice.ts",
+            "apps/desktop/src/settings.ts",
+            "apps/desktop/src/main.ts",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.tsx",
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/components/home/FirstStartLine.tsx",
+            "README.md",
+            "quickstart.mdx",
+            "features/desktop-app.mdx",
+            "configuration/terminal-backend.mdx",
+            "docs/DESKTOP-APP.md",
+            "docs/WINDOWS.md",
+            "changelog.d/pan-8132.md",
+            "apps/desktop/tests/windows-notice.test.ts",
+            "apps/desktop/tests/main-windows-notice.test.ts",
+            "apps/desktop/tests/settings.test.ts",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run apps/desktop/tests/windows-notice.test.ts apps/desktop/tests/main-windows-notice.test.ts apps/desktop/tests/settings.test.ts src/dashboard/frontend/src/components/SetupChecklistBanner.test.tsx src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The six named test files pass",
+            "npm run lint:docs prints no error"
+          ],
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8132.md: change the first-start dialog, show the normal setup in the dashboard on Windows (this deletes WindowsNotice.tsx and its test, left out of files_scope so that a later start does not call the plan stale), and update README, site and docs."
+        },
+        "items": [
+          {
+            "id": "windows-texts.ac1",
+            "title": "When the app starts on Windows for the first time, the dialog shows that conversations with Claude Code work, names other coding agents, the sandbox, Docker stacks and tmux as not there yet, and offers Connect to a Machine…",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-texts.ac2",
+            "title": "Given a user who has seen the old dialog, the next start shows the new one once and records it; the start after that shows none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-texts.ac3",
+            "title": "Given a dashboard on Windows, Home and the banner show the normal setup steps with their buttons, no missing tmux, and no text that agents cannot start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-texts.ac4",
+            "title": "When a reader opens README, quickstart, the desktop app page or `docs/WINDOWS.md`, each shows that conversations with Claude Code run on Windows and which parts are not there yet, the same parts as the dialog, and contains no command to install a tool",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "claude-launch",
+        "to": "find-claude",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-launch",
+        "to": "herdr-terminals",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-launch",
+        "to": "kept-message",
+        "type": "blocks"
+      },
+      {
+        "from": "find-claude",
+        "to": "install-claude",
+        "type": "blocks"
+      },
+      {
+        "from": "install-claude",
+        "to": "windows-ci-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-launch",
+        "to": "windows-ci-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "herdr-terminals",
+        "to": "windows-ci-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "cliproxy-need",
+        "to": "windows-ci-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-message",
+        "to": "windows-ci-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "windows-ci-proof",
+        "to": "windows-texts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

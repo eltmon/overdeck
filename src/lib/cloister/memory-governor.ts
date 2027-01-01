@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { execFile } from 'node:child_process';
-import { cpus, loadavg } from 'node:os';
+import { cpus, loadavg, platform } from 'node:os';
 import { promisify } from 'node:util';
 import { readProcMemory } from '../../dashboard/server/services/system-health-service.js';
 import { loadConfigSync } from '../config-yaml/load.js';
@@ -292,7 +292,7 @@ function bandForGovernorMode(mode: GovernorMode): MemoryPressureBand {
 function unknownMemoryVerdict(
   snapshot: Awaited<ReturnType<typeof readProcMemory>>,
   reserves: GovernorReserves,
-  reading: { loadPerCore: number; cpuPsi: Awaited<ReturnType<typeof readCpuPsi>>; now: number },
+  reading: { loadPerCore: number | null; cpuPsi: Awaited<ReturnType<typeof readCpuPsi>>; now: number },
 ): MemoryVerdict {
   if (snapshot.macPressureLevel === 'critical') {
     if (governorTrigger?.kind !== 'mac-pressure-critical') {
@@ -305,8 +305,8 @@ function unknownMemoryVerdict(
     band: bandForGovernorMode(governorMode),
     availableBytes: null,
     thresholds: { warningBytes: reserves.softBytes, criticalBytes: reserves.hardBytes },
-    swapTotalBytes: snapshot.swapTotal,
-    swapFreeBytes: snapshot.swapFree,
+    swapTotalBytes: snapshot.swapTotal ?? undefined,
+    swapFreeBytes: snapshot.swapFree ?? undefined,
     psiSomeAvg10: snapshot.psiSomeAvg10,
     psiFullAvg10: snapshot.psiFullAvg10,
     loadPerCore: reading.loadPerCore,
@@ -336,7 +336,8 @@ export async function assessMemoryPressure(): Promise<MemoryVerdict> {
   const runwayThresholds = readGovernorRunwayThresholds();
   const psiCalmConfig = readGovernorPsiCalmConfig();
   const snapshot = await readProcMemory();
-  const loadPerCore = loadavg()[0] / Math.max(1, cpus().length);
+  // PAN-8335: os.loadavg() is always 0 on Windows, so the load is unknown there.
+  const loadPerCore = platform() === 'win32' ? null : loadavg()[0] / Math.max(1, cpus().length);
   const cpuPsi = await readCpuPsi();
   const now = Date.now();
   if (snapshot.memAvailable === null) {
@@ -349,8 +350,9 @@ export async function assessMemoryPressure(): Promise<MemoryVerdict> {
     snapshot.memAvailable,
     reserves,
     {
-      swapTotalBytes: snapshot.swapTotal,
-      swapFreeBytes: snapshot.swapFree,
+      // PAN-8335: an unknown page file never holds.
+      swapTotalBytes: snapshot.swapTotal ?? 0,
+      swapFreeBytes: snapshot.swapFree ?? 0,
       psiFullAvg10: snapshot.psiFullAvg10,
       loadPerCore,
       psiCpuSomeAvg60: cpuPsi.someAvg60,
@@ -399,8 +401,8 @@ export async function assessMemoryPressure(): Promise<MemoryVerdict> {
     band: bandForGovernorMode(governorMode),
     availableBytes: snapshot.memAvailable,
     thresholds: { warningBytes: reserves.softBytes, criticalBytes: reserves.hardBytes },
-    swapTotalBytes: snapshot.swapTotal,
-    swapFreeBytes: snapshot.swapFree,
+    swapTotalBytes: snapshot.swapTotal ?? undefined,
+    swapFreeBytes: snapshot.swapFree ?? undefined,
     psiSomeAvg10: snapshot.psiSomeAvg10,
     psiFullAvg10: snapshot.psiFullAvg10,
     loadPerCore,

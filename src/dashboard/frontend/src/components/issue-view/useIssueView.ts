@@ -203,20 +203,46 @@ function sessionAgentKeys(activity: ActivityResponse | undefined): ReadonlySet<s
   return keys;
 }
 
+function isAgentOfIssue(agent: AgentSnapshot, issueId: string): boolean {
+  return agent.issueId?.toLowerCase() === issueId.toLowerCase();
+}
+
 /**
- * The agents `findAgentForSession` can match for these sessions, in store
- * order. Selected through `useShallow`, so a change to an agent of another
- * issue does not re-render this issue's view (PAN-4560).
+ * The agents of this issue, and the agents `findAgentForSession` can match for
+ * these sessions, in store order. Selected through `useShallow`, so a change to
+ * an agent of another issue does not re-render this issue's view (PAN-4560).
  */
-function pickSessionAgents(
+function pickIssueAgents(
   agentsById: Record<string, AgentSnapshot>,
   keys: ReadonlySet<string>,
+  issueId: string,
 ): Record<string, AgentSnapshot> {
   const picked: Record<string, AgentSnapshot> = {};
   for (const [id, agent] of Object.entries(agentsById)) {
-    if (keys.has(agent.id) || (agent.sessionId !== undefined && keys.has(agent.sessionId))) picked[id] = agent;
+    if (keys.has(agent.id) || (agent.sessionId !== undefined && keys.has(agent.sessionId)) || isAgentOfIssue(agent, issueId)) {
+      picked[id] = agent;
+    }
   }
   return picked;
+}
+
+/**
+ * The work agent of the issue, if it has stopped (PAN-8092): `agent-<id>` unless
+ * it plans, else `strike-<id>`. The store answers alone, so that the list of
+ * sessions, which arrives late, changes nothing. A live pane outranks a stored
+ * `stopped` (PAN-4320), and `unknown` means the backend has not answered yet.
+ */
+function findStoppedWorkAgent(
+  agentsById: Record<string, AgentSnapshot>,
+  panes: readonly BackendPane[],
+  issueId: string,
+): AgentSnapshot | undefined {
+  const key = issueId.toLowerCase();
+  const own = agentsById[`agent-${key}`];
+  const agent = own && own.role !== 'plan' ? own : agentsById[`strike-${key}`];
+  if (!agent || agent.status === 'running' || agent.status === 'starting' || agent.status === 'unknown') return undefined;
+  const pane = indexPanesByAgentKey(panes).get(agent.id);
+  return !pane || pane.state === 'exited' ? agent : undefined;
 }
 
 function findCostForSession(session: SessionNode, costs?: IssueCostData, display?: DisplayCurrency): string | undefined {
@@ -416,12 +442,16 @@ function deriveOperator(
   sessions: SessionNode[],
   agentsById: Record<string, AgentSnapshot>,
   derived: DerivedIssueState | undefined,
-  issue?: Issue,
+  issue: Issue | undefined,
+  issueId: string,
+  panes: readonly BackendPane[],
 ): IssueOperatorModel {
   const items: OperatorNeedsYou[] = [];
+  const agentsWithSession = new Set<string>();
 
   for (const session of sessions) {
     const agent = findAgentForSession(session, agentsById);
+    if (agent) agentsWithSession.add(agent.id);
     if (session.awaitingInput || hasPendingInput(agent)) {
       items.push({
         kind: 'awaiting_input',
@@ -437,6 +467,17 @@ function deriveOperator(
         reason: agent?.pausedReason,
       });
     }
+  }
+
+  // An agent that waits is known before its session is (PAN-8092).
+  for (const agent of Object.values(agentsById)) {
+    if (agentsWithSession.has(agent.id) || !isAgentOfIssue(agent, issueId) || !hasPendingInput(agent)) continue;
+    items.push({
+      kind: 'awaiting_input',
+      sessionId: agent.id,
+      prompt: agent.pendingQuestionPrompt ?? agent.pendingAskUserQuestion?.questions[0]?.question,
+      reason: agent.pendingQuestionReason,
+    });
   }
 
   if (derived?.attention === 'stuck' || derived?.attention === 'api-error') {
@@ -458,17 +499,16 @@ function deriveOperator(
     items.push({ kind: 'ready_for_merge' });
   }
 
-  const work = sessions.find((s) => s.type === 'work' || s.type === 'strike');
+  const stopped = findStoppedWorkAgent(agentsById, panes, issueId);
   if (
-    work &&
-    !isAgentRunning(work, findAgentForSession(work, agentsById)) &&
+    stopped &&
     // A finished issue's work agent is stopped because the work is done. Until the state is
     // known, the issue may be a finished one (PAN-7324).
     derived !== undefined &&
     derived.state !== 'merged' &&
     derived.state !== 'closed'
   ) {
-    items.push({ kind: 'stopped', sessionId: work.sessionId });
+    items.push({ kind: 'stopped', sessionId: stopped.id });
   }
 
   const needsYouItems = sortOperatorNeeds(items);
@@ -501,7 +541,7 @@ export function buildIssueViewModel(
     ship: deriveShip(derived),
     activity: deriveActivity(activity),
     resources: deriveResources(workspace),
-    operator: deriveOperator(sessions, agentsById, derived, issue),
+    operator: deriveOperator(sessions, agentsById, derived, issue, issueId, panes),
   };
 }
 
@@ -520,7 +560,7 @@ export function useIssueView(
   const activity = useActivityQuery(issueId);
   const { display } = useMoneyFormat();
   const sessionKeys = useMemo(() => sessionAgentKeys(activity.data), [activity.data]);
-  const agentsById = useDashboardStore(useShallow((s) => pickSessionAgents(s.agentsById, sessionKeys)));
+  const agentsById = useDashboardStore(useShallow((s) => pickIssueAgents(s.agentsById, sessionKeys, issueId)));
   const issue = useDashboardStore((s) =>
     ((selectIssues(s) as Issue[] | undefined) ?? []).find((candidate) => candidate.identifier.toLowerCase() === issueId.toLowerCase()));
 

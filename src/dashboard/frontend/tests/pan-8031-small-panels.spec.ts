@@ -15,7 +15,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { findOrb, pressOrb, pressOrbBehindDrawer } from './fixtures/god-view.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { seedIssuePlaces, titleOf, usageHome } from './fixtures/issue-places.js';
-import { minutesAgo, type SeededIssue } from './fixtures/simple-issue.js';
+import { freePickupRoute, minutesAgo, type SeededIssue } from './fixtures/simple-issue.js';
 
 const PICTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../docs/screenshots/pan-8031');
 const LONG = 'Remember the last open project of every window, also after a restart of the computer and after a new name of the project';
@@ -72,6 +72,7 @@ async function open(page: Page, address: string, { width, theme }: Look, { issue
   // age that is made a moment after this line at its whole number. Timers and frames run on.
   await page.clock.setFixedTime(Date.now() + 30_000);
   await seedIssuePlaces(page, { theme, issues, leftColumn });
+  await freePickupRoute(page);
   const files = [{ path: 'src/lib/projects/last-open.ts', additions: 24, deletions: 3 }, { path: 'src/lib/projects/last-open.test.ts', additions: 31, deletions: 0 }];
   const pr = { number: 901, title: titleOf('PAN-101'), url: 'https://github.com/acme/overdeck/pull/901', state: 'OPEN', isDraft: false, baseRefName: 'main', headRefName: 'feature/pan-101', author: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), reviewDecision: null, reviewRequests: [], statusCheckRollup: [], additions: 55, deletions: 3, files };
   await page.route('**/api/issues/PAN-101/pr', (route) => route.fulfill({ json: { issueId: 'PAN-101', pr } }));
@@ -365,7 +366,7 @@ for (const theme of ['light', 'dark'] as const) {
     await agent.click({ button: 'right' });
     await expect(page.getByRole('menuitem').first()).toBeVisible();
     await page.keyboard.press('Escape');
-    await row.getByText('PAN-101', { exact: true }).click({ button: 'right' });
+    await row.getByText(LONG).first().click({ button: 'right' });
     await expect(page.getByRole('menuitem').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await row.getByRole('button', { name: 'Full page' }).click();

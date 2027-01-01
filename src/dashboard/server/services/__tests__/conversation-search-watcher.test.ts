@@ -517,6 +517,29 @@ describe('conversation search watcher', () => {
       await watcher.stop();
     });
 
+    it('counts only a run that embedded text as proof that the key works (PAN-8159)', async () => {
+      const indexAll = vi.fn().mockResolvedValue(EMPTY_INDEX_RESULT);
+      const indexFile = vi.fn()
+        .mockResolvedValueOnce({ ...EMPTY_INDEX_RESULT, filesScanned: 1, chunksSkipped: 1 })
+        .mockResolvedValue({ ...EMPTY_INDEX_RESULT, filesScanned: 1, filesIndexed: 1, chunksIndexed: 2 });
+      const { watcher, watchers } = restartableWatcher({ indexAll, indexFile });
+      watcher.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getConversationSearchHealth()).toMatchObject({ lastSuccessAt: expect.any(String), lastEmbedSuccessAt: null });
+
+      watchers[0]!.emit('add', '/tmp/conversations/new.jsonl');
+      await vi.advanceTimersByTimeAsync(25);
+      expect(indexFile).toHaveBeenCalledTimes(1);
+      expect(getConversationSearchHealth().lastEmbedSuccessAt).toBeNull();
+
+      watchers[0]!.emit('change', '/tmp/conversations/new.jsonl');
+      await vi.advanceTimersByTimeAsync(25);
+      expect(indexFile).toHaveBeenCalledTimes(2);
+      expect(getConversationSearchHealth().lastEmbedSuccessAt).toEqual(expect.any(String));
+
+      await watcher.stop();
+    });
+
     it('bounds the catch-up to files modified during the outage and leaves older files unread', async () => {
       const root = mkdtempSync(join(tmpdir(), 'pan-watcher-catchup-'));
       try {

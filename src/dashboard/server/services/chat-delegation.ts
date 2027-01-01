@@ -29,6 +29,8 @@
  * project and the thread that the owner saw. Both decide with `plan`, as `start` and `steer` do, so the
  * card and the work cannot differ. Nobody but the owner is ever asked for a project.
  *
+ * PAN-8192: a message that passed is also handed to the rules of the managed bots (`chat-rule-events.ts`), beside what it does here.
+ *
  * The files of a message (PAN-7891) are loaded on the thread's chain, just before it goes to the conversation
  * or the agent, and forgotten when that work is over. The thread hears which ones did not go along.
  *
@@ -47,11 +49,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { ChatFileFacts, ChatFileRef, ChatQuoteFacts, DelegationProvider, DerivedIssueState, MessageTarget } from '@overdeck/contracts';
 
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
-import type { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
+import type { ChatPlaceRef, offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import type { ManagedBotIncomingEvent } from './managed-bots/automation-event-port.js';
 import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
+import { noteChatForRules, tellManagedBotRules } from './chat-rule-events.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { allLeft, chatFileKey, chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import {
@@ -196,8 +200,8 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
   /** Absent: no place is tied to a conversation. */
   readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop' | 'mentioned'>;
-  /** Absent: a new place is not offered to the owner (PAN-7895). */
-  readonly places?: { readonly offer: typeof offerPlace };
+  /** Absent: a new place is not offered to the owner (PAN-7895). `everybodyAllowed` never rejects; a place where it is true needs no notice (PAN-8220). */
+  readonly places?: { readonly offer: typeof offerPlace; readonly everybodyAllowed?: (place: ChatPlaceRef) => Promise<boolean> };
   /** The conversation that the one of a tie means now; the same name when there is none. */
   tiedConversation(name: string): string;
   listProjects(): Promise<readonly ProjectEntry[]>;
@@ -218,6 +222,8 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   createConversation(body: { readonly message: string; readonly projectKey: string; readonly draftId?: string; readonly attachments?: readonly string[] }): Promise<DoorAnswer>;
   messageConversation(name: string, message: string): Promise<DoorAnswer>;
   conversationLastMessageId(name: string): Promise<string | null>;
+  /** PAN-8192: tells the rules of the managed bots. Rejects when that could not be stored; absent: no rule hears of a chat. */
+  noteEvent?(event: ManagedBotIncomingEvent): Promise<void>;
   now(): number;
   newId(): string;
   log(line: string): void;
@@ -246,6 +252,7 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
     createConversation: defaultCreateConversation,
     messageConversation: defaultMessageConversation,
     conversationLastMessageId,
+    noteEvent: tellManagedBotRules,
     now: Date.now,
     newId: randomUUID,
     log: (line) => console.info(line),
@@ -345,6 +352,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (plan.kind === 'drop') return this.done(ask, 'dropped');
     // For example `no-model`: no model would have read it, and something changed since. The event comes again.
     if (ask.passed?.by !== 'owner' && ask.passed?.by !== 'approval') throw new Error('this message has to wait for the owner');
+    await noteChatForRules(this.deps, this.port.provider, ask, plan);
     switch (plan.kind) {
       case 'issue':
         await this.claim(ask, null, (startId) => this.startIssue(ask, plan.issueId, startId));
@@ -373,7 +381,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (places === undefined || at === null || ask.passed?.by !== 'owner') return;
     const { provider, installationId, place } = at;
     const failed = () => this.log(ask, 'place_not_offered');
-    const offer = async (done: boolean) => {
+    const offer = async (settled: boolean) => {
+      const done = settled || (await places.everybodyAllowed?.(at)) === true;
       const name = done ? null : await label(); // Nobody sees the name of a place that is done.
       if (name === undefined || !places.offer({ provider, installationId, place, label: name, done, now: this.deps.now() }) || done) return;
       this.tellPerson(ask, this.port.texts.allowPeople(this.port.name.place), 'allow_people');

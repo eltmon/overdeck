@@ -149,7 +149,7 @@ The three push-back shapes that require this signal: **self-abort** (the work ca
 
 ## Boundaries
 
-- Never `cd` outside the workspace; never history-rewrite (`rebase -i`, `commit --amend`, `reset --hard`).
+- Never `cd` outside the workspace; never history-rewrite (`rebase -i`, `commit --amend`, `reset --hard`). One exception: when `pan task push`, `pan done` or `pan sync-main` refuses commits because they hold text of a private ticket, run the `git reset --soft <commit>` it prints and commit again.
 - Fix root causes, not symptoms; no bandaids.
 - Never delete `.jsonl` Claude session files.
 - Never send destructive HTTP requests speculatively.

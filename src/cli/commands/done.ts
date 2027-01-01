@@ -31,7 +31,6 @@ import { cleanupWorkflowLabels } from '../../core/state-mapping.js';
 import { getForgeAdapter, type CreateReviewArtifactResult, type ForgeAdapter } from '../../lib/forge.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
-import { issueReferenceLine } from '../../lib/issue-pr-reference.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { buildMergeSetForIssue } from '../../lib/merge-set.js';
 import type { RebaseResult, TargetConflict } from '../../lib/rebase-helper.js';
@@ -48,13 +47,16 @@ import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
 export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
-import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
+import { issuesRepoStop, splitProjectOf } from '../../lib/projects/issues-repo.js';
+import { buildPullRequestText } from '../../lib/pull-request-text.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
+import { openQuestionNotice } from './done-open-questions.js';
 import { finishForOperatorPush } from './done-operator-push.js';
 import { finishForStaysLocal } from './done-stays-local.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
-import { separateTicketsHold } from '../../lib/projects/separate-tickets-hold.js';
+import { ticketTextRefusal } from '../../lib/work/ticket-text-check.js';
+import { isAdoptedMember } from '../../lib/workspace-manager/issue-members.js';
 import { issueStaysLocal, staysLocalUnsupported } from '../../lib/projects/stays-local.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
@@ -229,24 +231,6 @@ async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
 
 // ─── The PR ──────────────────────────────────────────────────────────────────
 
-/**
- * Acceptance criteria from the plan, so the PR body carries the checklist.
- * `issueRef` replaces the repo-relative `#<n>` (PAN-6944: a member PR links the canonical tracker URL).
- */
-async function buildPrBody(issueId: string, workspacePath: string, issueRef?: string): Promise<string> {
-  const lines = [issueRef ? `**Issue:** ${issueRef}` : issueReferenceLine(issueId), ''];
-  try {
-    const { readWorkspacePlanSync } = await import('../../lib/xbrief/io.js');
-    const items = readWorkspacePlanSync(workspacePath)?.plan.items ?? [];
-    if (items.length > 0) {
-      lines.push('## Acceptance Criteria', '');
-      for (const item of items) lines.push(`- [${item.status === 'completed' ? 'x' : ' '}] ${item.title}`);
-      lines.push('');
-    }
-  } catch { /* body enrichment only */ }
-  return lines.join('\n').trim() || `Automated review artifact for ${issueId}`;
-}
-
 export interface OpenedPr {
   repoKey: string;
   url?: string;
@@ -280,7 +264,9 @@ export async function openOrUpdatePullRequests(
   const repos = resolveProjectReposForIssue(issueId);
   const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   const forgeByKey = new Map((repos ?? []).map((repo) => [repo.repoKey, repo.forge]));
-  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
+  const textOf = (root: TrustedWorkspaceRepoRoot | undefined, issueRef?: string) => buildPullRequestText(issueId, {
+    workspacePath, dir: root?.dir ?? null, targetBranch: root?.targetBranch ?? 'main', env: root?.gitEnv, issueRef,
+  });
   const announce = async (root: TrustedWorkspaceRepoRoot, adapter: ForgeAdapter, artifact: CreateReviewArtifactResult) => {
     // PAN-3822/PAN-4457: the issue's agent conversations and operator conversations in its workspace show this PR at once.
     linkCreatedPullRequestToIssueConversations(issueId, artifact.url, workspacePath);
@@ -295,19 +281,17 @@ export async function openOrUpdatePullRequests(
   // PAN-6944: a spanning issue opens or reuses one PR per member, all members required.
   if (hasRegisteredMembers(issueId)) {
     const { canonicalIssueUrl, openMemberPullRequests, withoutClosingKeywords } = await import('../../lib/work/member-prs.js');
-    const issueRef = (await canonicalIssueUrl(issueId)) ?? issueId;
-    const body = withoutClosingKeywords(await buildPrBody(issueId, workspacePath, issueRef));
-    return openMemberPullRequests(issueId, roots, { title, body, repos, announce });
+    // PAN-8090: the address of a private ticket is no text for a pull request. The home comes first.
+    const { title, body } = await textOf(roots[0], splitProjectOf(issueId) ? undefined : (await canonicalIssueUrl(issueId)) ?? issueId);
+    return openMemberPullRequests(issueId, roots, { title, body: withoutClosingKeywords(body), repos, announce });
   }
 
-  const body = await buildPrBody(issueId, workspacePath);
   const opened: OpenedPr[] = [];
   for (const root of roots) {
     if (!(await repoHasChanges(root.dir, root.targetBranch, root.gitEnv))) continue;
     const adapter = getForgeAdapter(forgeByKey.get(root.repoKey) ?? 'github');
     const artifact = await adapter.createReviewArtifact({
-      title,
-      body,
+      ...await textOf(root),
       sourceBranch: root.sourceBranch,
       targetBranch: root.targetBranch,
       cwd: root.dir,
@@ -418,10 +402,26 @@ async function installForContractChecks(
   }
 }
 
+/**
+ * PAN-8090: why commits of a private ticket may not be published, one text per repository. Asked before the target branch
+ * is merged in, because with a merge on top the agent could not write a refused commit again. --force does not skip it.
+ */
+export async function checkBeforeUpdate(issueId: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<string[]> {
+  const refusals: string[] = [];
+  for (const { repoKey, dir, layout, gitEnv } of roots) {
+    if (layout === 'members' && isAdoptedMember(issueId, repoKey)) continue; // Overdeck never pushes it.
+    const refusal = await ticketTextRefusal(issueId, dir, gitEnv);
+    if (refusal) refusals.push(roots.length > 1 ? `[${repoKey}] ${refusal}` : refusal);
+  }
+  return refusals;
+}
+
 // ─── The verb ────────────────────────────────────────────────────────────────
 
 export async function doneCommand(id: string, options: DoneOptions = {}): Promise<void> {
   const issueId = resolveIssueId(id);
+  const questions = await openQuestionNotice(issueId); // PAN-8361: it only tells.
+  if (questions) console.log(`\n${questions}\n`);
 
   if (options.strike) {
     const resolved = resolveProjectFromIssueSync(issueId);
@@ -447,8 +447,8 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return;
   }
 
-  // PAN-8020: before anything is asked, committed or pushed. --force does not skip this.
-  const held = separateTicketsHold(issueId);
+  // PAN-8090: an old workspace belongs to another issue. Before anything is asked, committed or pushed; --force does not skip this.
+  const held = issuesRepoStop(issueId);
   if (held) {
     console.error(chalk.red(`\n✖ ${held}\n`));
     return exitCli(1);
@@ -546,6 +546,12 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     const [root] = gitRoots;
     if (staysLocal && root) return exitCli(await finishForStaysLocal(issueId, workspacePath, root, options.comment, { startReview: startReviewPipeline }));
     return exitCli(await finishForOperatorPush(issueId, workspacePath, gitRoots, options.comment, { startReview: startReviewPipeline }));
+  }
+
+  const ticketText = await checkBeforeUpdate(issueId, gitRoots);
+  if (ticketText.length > 0) {
+    for (const refusal of ticketText) console.error(chalk.red(`\n✖ ${refusal}\n`));
+    return exitCli(1);
   }
 
   const spinner = ora('Marking work as done...').start();

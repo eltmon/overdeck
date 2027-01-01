@@ -31,6 +31,7 @@ import {
   readBookSpanningLandings,
   readSpanningLandings,
 } from '../../../../src/lib/orders/resolver.js';
+import type { BlockerLanding } from '../../../../src/lib/orders/blocker-landing.js';
 import { evaluateOrderDispatchEligibility } from '../../../../src/lib/orders/eligibility.js';
 import { readReleaseEvidence, type ReleaseEvidenceDeps } from '../../../../src/lib/orders/release-prereqs.js';
 import { activeOrderBookIndex } from '../../../../src/lib/cloister/flywheel.js';
@@ -275,17 +276,18 @@ describe('computeBookProgress for an ordinary issue (ac3)', () => {
   });
 });
 
-describe('a merged prerequisite in book reads (PAN-7353)', () => {
+describe('a merged prerequisite in book reads (PAN-7353, PAN-8314)', () => {
   const chain = book([{ issue: 'PAN-1' }, { issue: 'PAN-2', prereqs: ['PAN-1'] }]);
   const open = lookup({ 'PAN-1': {}, 'PAN-2': {} });
   const merged = () => ({ state: 'merged' as const, number: 5 });
+  const landing = (value: BlockerLanding | null) => vi.fn(async (ids: readonly string[]) => new Map(value ? ids.map((id) => [id, value]) : []));
 
   beforeEach(() => {
     mockHasRegisteredMembers.mockReturnValue(false);
   });
 
   it('marks the open prerequisite merged and leaves landed and drained as they were', async () => {
-    const landings = await readBookSpanningLandings([chain], open, { peekMerge: merged });
+    const landings = await readBookSpanningLandings([chain], open, { blockerLandings: landing({ state: 'landed' }) });
     const progress = computeBookProgress(chain, open, landings);
 
     expect(progress.items[0]).toEqual({
@@ -295,14 +297,27 @@ describe('a merged prerequisite in book reads (PAN-7353)', () => {
     expect(progress.drained).toBe(false);
   });
 
-  it('adds no entry for a prerequisite that is not merged, or whose listing has no answer', async () => {
-    for (const answer of [null, { state: 'open-pr' as const, number: 9 }]) {
-      expect((await readBookSpanningLandings([chain], open, { peekMerge: () => answer })).size).toBe(0);
-    }
+  it.each<[BlockerLanding | null, boolean]>([
+    [{ state: 'landed' }, true], [null, false], [{ state: 'main-checking' }, false], [{ state: 'main-red' }, false],
+    [{ state: 'main-unknown' }, false], [{ state: 'more-to-land', why: 'w' }, false], [{ state: 'taken-back' }, false],
+  ])('a prerequisite with the landing %j makes its dependent startable: %s', async (value, startable) => {
+    const peekMerge = vi.fn(merged);
+    const landings = await readBookSpanningLandings([chain], open, { peekMerge, blockerLandings: landing(value) });
+    const progress = computeBookProgress(chain, open, landings);
+    expect(evaluateOrderDispatchEligibility({ book: chain, progress, issueId: 'PAN-2', inFlightIssues: new Set() }).eligible).toBe(startable);
+    expect(peekMerge).not.toHaveBeenCalled();
   });
 
-  it('peeks no epic, parked, reopened or closed issue, no item nobody depends on, and no complete book', async () => {
-    const peekMerge = vi.fn(merged);
+  it('releases on the merge alone on GitLab', async () => {
+    const blockerLandings = landing(null);
+    for (const [answer, size] of [[merged(), 1], [null, 0], [{ state: 'open-pr' as const, number: 9 }, 0]] as const) {
+      expect((await readBookSpanningLandings([chain], open, { peekMerge: () => answer, releasesOnMerge: () => true, blockerLandings })).size).toBe(size);
+    }
+    expect(blockerLandings.mock.calls.flat(2)).toEqual([]);
+  });
+
+  it('asks about no epic, parked, reopened or closed issue, no item nobody depends on, and no complete book', async () => {
+    const blockerLandings = landing({ state: 'landed' });
     const guarded = book([
       { issue: 'PAN-1' }, { issue: 'PAN-2' }, { issue: 'PAN-3' }, { issue: 'PAN-4' }, { issue: 'PAN-5' },
       { issue: 'PAN-9', prereqs: ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4'] },
@@ -312,15 +327,14 @@ describe('a merged prerequisite in book reads (PAN-7353)', () => {
       'PAN-4': { open: false }, 'PAN-5': {}, 'PAN-9': {},
     });
 
-    const landings = await readBookSpanningLandings([guarded, { ...chain, status: 'complete' }], states, { peekMerge });
+    const landings = await readBookSpanningLandings([guarded, { ...chain, status: 'complete' }], states, { blockerLandings });
 
-    expect(peekMerge).not.toHaveBeenCalled();
+    expect(blockerLandings.mock.calls.flat(2)).toEqual([]);
     expect(landings.size).toBe(0);
   });
 
   it('adds nothing when the issue lookup throws', async () => {
-    const peekMerge = vi.fn(merged);
-    const landings = await readBookSpanningLandings([chain], () => { throw new Error('no store'); }, { peekMerge });
+    const landings = await readBookSpanningLandings([chain], () => { throw new Error('no store'); }, { blockerLandings: landing({ state: 'landed' }) });
     expect(landings.size).toBe(0);
   });
 });

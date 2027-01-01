@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { alertFor, raiseAlert, readDeletions } from '../../../scripts/ci/account-deletion-watch.mjs';
+import { alertFor, billingAlertFor, raiseAlert, readBilling, readDeletions } from '../../../scripts/ci/account-deletion-watch.mjs';
 
 const answer = (status: number, body: unknown) => () => Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
 
@@ -67,5 +67,39 @@ describe('account-deletion-watch (PAN-7698)', () => {
       ['issue', 'create', '--repo', 'eltmon/overdeck', '--title', alert.title, '--body', alert.body, '--assignee', 'eltmon'],
     ]);
     expect(run([{ number: 2, title: alert.title }])).toEqual([]);
+  });
+});
+
+describe('the payment webhook check of the same watch (PAN-8156)', () => {
+  const readState = (respond: () => Promise<Response>) => {
+    const fetchImpl = vi.fn(respond);
+    return readBilling(fetchImpl, async () => {}).then((state) => ({ state, urls: fetchImpl.mock.calls.map((c) => String((c as unknown[])[0])) }));
+  };
+
+  it('reads its own address and its own boolean', async () => {
+    expect(await readState(answer(200, { ok: true, failing: true }))).toEqual({ state: 'failing', urls: ['https://account.overdeck.ai/healthz/billing'] });
+    expect((await readState(answer(200, { ok: true, failing: false }))).state).toBe('ok');
+    expect((await readState(answer(200, { ok: true, overdue: false }))).state).toBe('unreadable');
+    expect((await readState(answer(404, {}))).state).toBe('not-deployed');
+    expect(billingAlertFor('ok')).toBeNull();
+    expect(billingAlertFor('not-deployed')).toBeNull();
+  });
+
+  it('opens one issue without an id, and no second one while it is open', async () => {
+    const ids = { user: 'u-secret', subscription: 'sub_secret', checkout: 'ch_secret' };
+    const { state } = await readState(answer(200, { ok: true, failing: true, ...ids }));
+    const alert = billingAlertFor(state)!;
+    expect(alert.title).toBe('overdeck.ai: payment webhooks from Creem are failing');
+    for (const id of Object.values(ids)) expect(JSON.stringify(alert)).not.toContain(id);
+    expect(alert.title).not.toBe(alertFor('overdue')?.title);
+    expect(billingAlertFor('unreadable')?.title).not.toBe(alertFor('unreadable')?.title);
+
+    const creates = (open: Array<{ number: number; title: string }>) => {
+      const gh = vi.fn((..._args: string[]) => JSON.stringify(open));
+      raiseAlert(alert, 'eltmon/overdeck', gh);
+      return gh.mock.calls.filter((args) => args[1] === 'create').length;
+    };
+    expect(creates([])).toBe(1);
+    expect(creates([{ number: 3, title: alert.title }])).toBe(0);
   });
 });

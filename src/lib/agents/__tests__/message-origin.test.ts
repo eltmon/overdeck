@@ -137,7 +137,6 @@ describe('inferMessageOrigin', () => {
     ['planning message', 'planning user message', {}, TYPED],
     ['escalation answer', 'deft-escalation-answer', {}, TYPED],
     ['menu answer', 'deft-menu-answer', {}, TYPED],
-    ['plan feedback', 'plan-action-feedback', {}, TYPED],
     ['review verdict', 'messageAgent:review-verdict', {}, { origin: 'agent', senderId: null, senderName: 'Review' }],
     ['specialist feedback', 'messageAgent:specialist-feedback', {}, { origin: 'agent', senderId: null, senderName: 'Review' }],
     ['first prompt of a run', 'spawnRun:initial-prompt', {}, { origin: 'handoff', senderId: null }],

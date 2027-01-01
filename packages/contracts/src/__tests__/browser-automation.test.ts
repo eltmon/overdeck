@@ -186,7 +186,9 @@ describe("other inputs", () => {
   })
 
   it("lists every error code with its status", () => {
-    expect(BROWSER_AGENT_ERROR_CODES).toHaveLength(37)
+    expect(BROWSER_AGENT_ERROR_CODES).toHaveLength(38)
+    // PAN-8213: a tab on a site of a vendor that one agent alone writes at.
+    expect(BROWSER_AGENT_ERROR_STATUS.browser_vendor_owned).toBe(409)
     // PAN-7797: agents stay off a tab while a person signs in on it.
     expect(BROWSER_AGENT_ERROR_STATUS.browser_sign_in_pending).toBe(409)
     expect(BROWSER_AGENT_ERROR_STATUS.browser_native_unsupported).toBe(409)

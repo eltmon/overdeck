@@ -79,6 +79,8 @@ export const DerivedPrState = Schema.Struct({
   checksLeft: Schema.optional(Schema.Number),
   /** When the last check of the head passed (epoch ms); absent while they are not green. */
   checksPassedAt: Schema.optional(Schema.Number),
+  /** PAN-8036: the addresses of the open pull requests of the issue, only when there are two or more. For display only. */
+  openPrUrls: Schema.optional(Schema.Array(Schema.String)),
 })
 export type DerivedPrState = typeof DerivedPrState.Type
 
@@ -122,6 +124,8 @@ export const DerivedWorkStart = Schema.Struct({
   nextRetryAt: Schema.optional(Schema.String),
   /** The retry is journaled but not actually running because the Deacon is frozen (PAN-4210). Present only when true. */
   held: Schema.optional(Schema.Literal(true)),
+  /** PAN-8174: what the start waits for, when it is known: a free network in Docker's address pool. */
+  waitsFor: Schema.optional(Schema.Literal("docker-network")),
 })
 export type DerivedWorkStart = typeof DerivedWorkStart.Type
 
