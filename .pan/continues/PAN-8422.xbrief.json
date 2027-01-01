@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8422",
   "created": "2027-01-01T20:25:08.332Z",
-  "updated": "2027-01-01T20:50:41.619Z",
+  "updated": "2027-01-01T20:58:17.442Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,30 @@
       "doneAt": "2027-01-01T20:50:40.460Z"
     },
     "words-approval": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8422",
-      "claimedAt": "2027-01-01T20:50:41.619Z"
+      "claimedAt": "2027-01-01T20:50:41.619Z",
+      "doneAt": "2027-01-01T20:58:17.441Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Answer od-3b7c8502 on 2027-01-01: Yes, these words (Recommended). Old and new words with proof: https://github.com/eltmon/overdeck/issues/8422#issuecomment-8290650788"
+      }
+    },
+    "words-approval.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:58:17.441Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Answer od-3b7c8502 on 2027-01-01: Yes, these words (Recommended). Old and new words with proof: https://github.com/eltmon/overdeck/issues/8422#issuecomment-8290650788"
+      }
+    },
+    "words-approval.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:58:17.441Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Answer od-3b7c8502 on 2027-01-01: Yes, these words (Recommended). Old and new words with proof: https://github.com/eltmon/overdeck/issues/8422#issuecomment-8290650788"
+      }
     }
   }
 }
