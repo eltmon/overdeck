@@ -34,7 +34,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { getAgentState } from '../agents/agent-state-read.js';
-import { type AIProvider, getPricing } from '../cost.js';
+import { type AIProvider, getPricing, type ModelPricing } from '../cost.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { getProviderForModel } from '../providers.js';
@@ -153,18 +153,21 @@ export function newId(prefix: string): string {
   return `${prefix}${randomBytes(6).toString('hex')}`;
 }
 
-export function isModelPriced(model: string): boolean {
+/** What the model costs; null when nobody knows. */
+export function pricingOfModel(model: string): ModelPricing | null {
   try {
     // The price table keys anthropic, openai and google; every other provider's models sit under 'custom'.
     const name = getProviderForModel(model).name;
     const pricingProvider: AIProvider = name === 'anthropic' || name === 'openai' || name === 'google' ? name : 'custom';
     // A harness-namespaced id (`kimi-code/k3`, `grok/grok-4.7`) is priced under its bare model id.
     const ids = model.includes('/') ? [model, model.slice(model.indexOf('/') + 1)] : [model];
-    return ids.some((id) => getPricing(pricingProvider, id) !== null);
+    return ids.map((id) => getPricing(pricingProvider, id)).find((pricing) => pricing !== null) ?? null;
   } catch {
-    return false; // an unknown model id has no provider, so no price
+    return null; // an unknown model id has no provider, so no price
   }
 }
+
+export const isModelPriced = (model: string): boolean => pricingOfModel(model) !== null;
 
 export function defaultAgentStatus(agentId: string): string | undefined {
   return getAgentState(agentId)?.status;
