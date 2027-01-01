@@ -75,7 +75,7 @@ function useOpen() {
   const button = useRef<HTMLButtonElement>(null);
   const [returned, setReturned] = useState(0);
   useEffect(() => { if (returned > 0) button.current?.focus(); }, [returned]);
-  return { open, button, show: () => setOpen(true), close: () => { setOpen(false); setReturned((count) => count + 1); } };
+  return [{ open, show: () => setOpen(true), close: () => { setOpen(false); setReturned((count) => count + 1); } }, button] as const;
 }
 
 /** `now` is up to half a minute old, so a fresh limit of 24 hours must not read as 25. */
@@ -88,7 +88,7 @@ function WaitingChange({ request, bots, onDone }: { request: VendorWriteRequest;
   const { id, revision, owner, ownerRevision, label, account, requester, issueId, intent, blocked, waiting, begun, until } = request;
   const now = useNow(30_000);
   const confirm = useConfirm();
-  const choosing = useOpen();
+  const [choosing, choosingButton] = useOpen();
   const decide = useVendorChange(onDone);
   const others = bots.filter((bot) => bot.id !== owner.id);
   const send = (choice: string, said: string, more: object = {}) => decide.mutate({ path: `/requests/${id}/decide`, body: { revision, choice, ...more }, said }, { onSuccess: choosing.close });
@@ -115,7 +115,7 @@ function WaitingChange({ request, bots, onDone }: { request: VendorWriteRequest;
       ) : (
         <div className="flex flex-wrap gap-2">
           {!waiting && <Button variant="ghost" className={TALL} disabled={decide.isPending} onClick={() => send('wait', `The change waits for ${owner.name}.`)}>Wait for {owner.name}</Button>}
-          {!begun && others.length > 0 && <Button ref={choosing.button} variant="ghost" className={TALL} disabled={decide.isPending} onClick={choosing.show}>Choose another owner</Button>}
+          {!begun && others.length > 0 && <Button ref={choosingButton} variant="ghost" className={TALL} disabled={decide.isPending} onClick={choosing.show}>Choose another owner</Button>}
           <Button variant="ghost" className={TALL} disabled={decide.isPending} onClick={() => void askToCancel()}>Cancel the change</Button>
         </div>
       )}
@@ -129,7 +129,7 @@ const keys = (count: number): string => (count === 0 ? 'without a key yet' : cou
 function OwnedAccount({ ownership, bots, onDone }: { ownership: VendorOwnership; bots: readonly VendorOwnerParty[]; onDone: (text: string) => void }) {
   const { vendor, label, account, revision, state, owner, next, writeKeys, readKeys } = ownership;
   const confirm = useConfirm();
-  const moving = useOpen();
+  const [moving, movingButton] = useOpen();
   const update = useVendorChange(onDone);
   const others = bots.filter((bot) => bot.id !== owner?.id);
   const body = { vendor, account, revision };
@@ -154,7 +154,7 @@ function OwnedAccount({ ownership, bots, onDone }: { ownership: VendorOwnership;
         />
       ) : state !== 'draining' && (
         <div className="flex flex-wrap gap-2">
-          {others.length > 0 && <Button ref={moving.button} variant="ghost" className={TALL} aria-label={`Transfer ${label}, account ${account}`} disabled={update.isPending} onClick={moving.show}>Transfer</Button>}
+          {others.length > 0 && <Button ref={movingButton} variant="ghost" className={TALL} aria-label={`Transfer ${label}, account ${account}`} disabled={update.isPending} onClick={moving.show}>Transfer</Button>}
           <Button variant="ghost" className={TALL} aria-label={`End the rule for ${label}, account ${account}`} disabled={update.isPending} onClick={() => void askToEnd()}>End the rule</Button>
         </div>
       )}
@@ -242,7 +242,7 @@ function Shell({ children }: { children: ReactNode }) {
 
 export function RouteOwner() {
   const owners = useQuery({ ...POLITE, queryKey: [VENDORS], queryFn: () => call<VendorOwnersResponse>(VENDORS), refetchInterval: 15_000 });
-  const assigning = useOpen();
+  const [assigning, assigningButton] = useOpen();
   const [said, setSaid] = useState('');
   const say = (text: string) => {
     setSaid(text);
@@ -275,7 +275,7 @@ export function RouteOwner() {
         ? <AssignOwner bots={bots} connections={connections} onClose={assigning.close} onDone={(text) => { assigning.close(); say(text); }} />
         : bots.length === 0 ? <p>Only a managed bot of this computer can own an account. Create one on the <AppLink href="/bots" className={LINK}>Bots page</AppLink>.</p>
           : connections.length === 0 ? <p>No project has a connected server with a key, so there is nothing to give to one bot.</p>
-            : <div><Button ref={assigning.button} variant="ghost" className={TALL} onClick={assigning.show}>Choose an owner</Button></div>}
+            : <div><Button ref={assigningButton} variant="ghost" className={TALL} onClick={assigning.show}>Choose an owner</Button></div>}
     </Shell>
   );
 }
