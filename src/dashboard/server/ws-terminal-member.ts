@@ -9,16 +9,30 @@
  * first awaits a `pending` intent line and rejects the upgrade with 503 when it
  * cannot be written; then it opens the socket (which the caller tracks, so a
  * revoke closes it with 4401) and appends the `allowed` outcome line.
+ *
+ * A teammate watches and does not type (PAN-7885): what they write waits for the
+ * owner, and a keystroke cannot wait. `serveMemberTerminal` therefore shows the
+ * terminal through the read-only bridge of Shared Sessions and drops every frame
+ * of the client. Never join the PTY hub or open a Herdr terminal process here:
+ * both take the input right from the operator's tab.
  */
 import { randomUUID } from 'node:crypto';
 import type http from 'node:http';
 import type { Socket } from 'node:net';
+import { Effect } from 'effect';
+import { WebSocket } from 'ws';
 
+import { sessionExists } from '../../lib/tmux.js';
 import { appendTeamAudit, type TeamAuditEntry } from '../../lib/teams/team-audit.js';
 import type { ChannelMarker } from './channel-peer.js';
+import { PTY_WS_HIGH_WATER_BYTES } from './pty-hub.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
+import { resolveHerdrTerminalId } from './services/terminal-service.js';
+import { productionTerminalBridgeDeps, TerminalBridge, type TerminalBridgeDeps } from './sharing/terminal-bridge.js';
 import type { TeamAccessDeps } from './team-access.js';
 import { authorizeMemberTerminalUpgrade, rejectUpgrade } from './ws-auth.js';
+import { closeTerminal } from './ws-terminal-close.js';
+import { startTerminalHeartbeat, wantsTerminalHeartbeat } from './ws-terminal-heartbeat.js';
 
 let accessDepsOverride: TeamAccessDeps | null = null;
 
@@ -70,4 +84,50 @@ export async function handleMemberTerminalUpgrade(opts: {
   }
   opts.open(result.credential);
   void appendTeamAudit({ ...intent, outcome: 'allowed', status: 101 }).catch(logAuditFailure);
+}
+
+/** A member names the session itself, not a conversation. */
+function memberBridgeDeps(): TerminalBridgeDeps {
+  return {
+    ...productionTerminalBridgeDeps(),
+    async resolveTarget(sessionName) {
+      const terminalId = await resolveHerdrTerminalId(sessionName);
+      if (terminalId) return { kind: 'herdr', terminalId };
+      const exists = await Effect.runPromise(sessionExists(sessionName)).catch(() => false);
+      return exists ? { kind: 'tmux', sessionName } : { kind: 'missing' };
+    },
+  };
+}
+
+/** Shows a terminal in the protocol of `/ws/terminal`: control frames for the snapshot and the size, output raw. */
+export function serveMemberTerminal(ws: WebSocket, sessionName: string, url: URL, deps: TerminalBridgeDeps = memberBridgeDeps()): void {
+  const bridge = new TerminalBridge(sessionName, deps);
+  const send = (frame: string): void => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const backlog = ws.bufferedAmount + Buffer.byteLength(frame, 'utf8');
+    if (backlog <= PTY_WS_HIGH_WATER_BYTES) return ws.send(frame);
+    // A dropped chunk would corrupt the client's screen; a new connection starts with a fresh snapshot.
+    console.warn(`[ws-terminal] Closing terminal for ${sessionName}: 1006 client is ${backlog} bytes behind (limit ${PTY_WS_HIGH_WATER_BYTES})`);
+    bridge.close();
+    ws.terminate();
+  };
+  const control = (payload: object): void => send(`\u0000${JSON.stringify(payload)}`);
+
+  ws.once('close', () => bridge.close());
+  if (wantsTerminalHeartbeat(url)) startTerminalHeartbeat(ws, () => control({ type: 'ping' }), sessionName);
+  bridge.attach({
+    send(payload) {
+      switch (payload.kind) {
+        case 'snapshot':
+          return control({ type: 'snapshot', cols: payload.cols, rows: payload.rows, data: payload.data });
+        case 'size':
+          return control({ type: 'size', cols: payload.cols, rows: payload.rows });
+        case 'output':
+          return send(payload.data);
+        case 'unavailable':
+          if (payload.reason === 'terminal_ended') closeTerminal(ws, sessionName, 1000, 'Session ended');
+          else closeTerminal(ws, sessionName, 4404, 'session-not-found');
+      }
+    },
+  }).catch((error: unknown) => closeTerminal(ws, sessionName, 1011, 'terminal-failed', error));
 }
