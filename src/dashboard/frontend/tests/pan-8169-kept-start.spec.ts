@@ -33,6 +33,11 @@ if (args[0] === 'auth') {
   console.log(JSON.stringify({ loggedIn }));
   process.exit(loggedIn ? 0 : 1);
 }
+if (fs.existsSync(${JSON.stringify(path('too-old'))})) {
+  console.error('Error: model claude-opus-5-6 requires Claude Code 9.9.9 or newer');
+  console.error('    at ' + 'a-very-long-path-without-a-space/'.repeat(8));
+  process.exit(1);
+}
 const id = args[args.indexOf('--session-id') + 1];
 const file = join(${JSON.stringify(claudeProjectsRoot(path('home')))}, process.cwd().replace(/[^a-zA-Z0-9]/g, '-'), id + '.jsonl');
 fs.mkdirSync(dirname(file), { recursive: true });
@@ -182,4 +187,35 @@ test('two pages share the kept messages, and the sign-in sends each one once', a
   }
   await shoot(first, 'started');
   expect(pastes()).toEqual(['Fix the login page\n\nThen the sign-up form']);
+});
+
+test('a start that fails says why, shows what the program wrote, and starts with Try again (PAN-8476)', async ({ browser }) => {
+  writeFileSync(path('signed-in'), '');
+  writeFileSync(path('too-old'), '');
+  const page = await openPage(browser, '/');
+  const name = await page.evaluate(async () => {
+    const response = await fetch('/api/conversations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Tidy the header', model: 'claude-opus-5-6', harness: 'claude-code' }),
+    });
+    return (await response.json() as { name: string }).name;
+  });
+  await page.goto(`${dashboard!.baseUrl}/conv/${encodeURIComponent(name)}`, { waitUntil: 'domcontentloaded' });
+  const notice = page.getByTestId('start-wait-notice');
+  await expect(notice).toContainText('Claude Code did not start, because it is too old. Update it, then try again.', { timeout: 90_000 });
+  const details = page.getByLabel('Details of the failed start');
+  for (const [size, width, height] of [['1440', 1440, 900], ['390', 390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await shoot(page, `failed-closed-${size}`);
+    await page.getByRole('button', { name: 'Show details' }).click();
+    await expect(details).toContainText('requires Claude Code 9.9.9 or newer');
+    await shoot(page, `failed-open-${size}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Hide details' }).click();
+  }
+  rmSync(path('too-old'));
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(notice).toHaveCount(0, { timeout: 90_000 });
+  expect(pastes()).toContain('Tidy the header');
 });

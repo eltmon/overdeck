@@ -3101,7 +3101,8 @@ are empty. Only for `browser` may the program open a page on the screen of the s
 (`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited
 5 minutes for a person. The first delivery joins the kept messages in order with a blank line into one paste of at
 most 50 000 characters. A message that starts with `/` is never joined. The rest become ordinary queued messages. A
-launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A message
+launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A cause that
+another try cannot change, such as a missing part of Overdeck, makes it `failed` at once (PAN-8476). A message
 that arrives in the pause, or while the failing launch still runs, does not shorten the pause; **Try again** does. A peer
 dashboard starts only the conversations it created.
 
@@ -3130,7 +3131,19 @@ resumed a stopped start. A message that is left resumes the session by its own d
 
 **What the pages get.** Each waiting row of `GET /api/conversations` has `startWait`
 (`packages/contracts/src/start-wait.ts`): a state, one line, and at most one action for a person (`account`,
-`tool`, `sign-in`, `settings`, `retry`). `StartWaitNotice.tsx` renders it. The raw reason of a failed launch stays in `spawn_error`.
+`tool`, `sign-in`, `settings`, `retry`). `StartWaitNotice.tsx` renders it.
+
+**Why a start failed (PAN-8476).** `spawn_error` has what Overdeck saw and, after an empty line, what the tool wrote last
+in this launch: the last 20 lines, at most 2,000 characters, without secrets and without the path of the home folder.
+`explainStartFailure` (`src/lib/overdeck/start-failure.ts`) makes the line of `startWait` of it: one sentence that says why
+and what to do. It is computed from the row, so a restart of Overdeck changes nothing. **Show details** on the card shows
+the whole text. To add a known cause, add a row to `CAUSES` there.
+
+- Codex, the ACP agents and Prime Agent run behind a Node program of Overdeck, whose pane can close with it. Their
+  launcher sends stderr to `agents/<session>/launch-stderr.log`. Codex's own errors are in `appserver-events.jsonl`.
+- Every other tool draws its screen in the pane, so the last lines of the pane count. On Windows the pane of Pi and Kimi
+  Code closes with them, so there the details can have only what Overdeck saw.
+
 **Try again** is `POST /api/conversations/:name/resume`. To add a message, `POST` it to
 `/api/conversations/:name/scheduled-messages` with `forStart: true`. It answers 409 `already-started` when the start has begun
 to send, and the composer then uses the ordinary send. An agent's message to a waiting conversation gets a retryable 409.
