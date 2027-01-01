@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8193",
   "created": "2027-01-01T02:29:21.909Z",
-  "updated": "2027-01-01T03:03:42.128Z",
+  "updated": "2027-01-01T03:03:45.623Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "suggest.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T03:03:42.128Z"
+    },
+    "tidy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8193",
+      "claimedAt": "2027-01-01T03:03:45.623Z"
     }
   }
 }
