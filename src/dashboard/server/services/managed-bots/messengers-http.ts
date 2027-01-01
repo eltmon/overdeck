@@ -6,7 +6,7 @@
  * error has a fixed sentence and a code, and nothing of the request or of the answer.
  */
 import { hostOf } from '../../../../lib/network/outbound.js';
-import { networkCall, NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { networkCall, type NetworkLane, NetworkPausedError } from '../../../../lib/network/network-call.js';
 import { withRequestLimit } from '../../../../lib/time-limit.js';
 import { MessengerError } from './messengers-door.js';
 
@@ -25,6 +25,8 @@ export interface MessengerRequest {
   /** It waits for messages for up to a minute, and holds up no other request. */
   readonly isPatient?: boolean;
   readonly signal?: AbortSignal;
+  /** `foreground` when a person or a bot waits for it, which is the usual case. */
+  readonly lane?: NetworkLane;
   /** The most bytes that are read. */
   readonly maxBytes?: number;
 }
@@ -48,11 +50,11 @@ async function readBody(response: Response, maxBytes: number): Promise<Buffer> {
 
 /** Rejects only with a `MessengerError`: `offline` when nothing was sent, `unsure` when a write got no answer. */
 export async function messengerRequest(fetchFn: typeof fetch, url: string, request: MessengerRequest): Promise<MessengerResponse> {
-  const { label, method, headers, body, limitMs, isWrite, isPatient, signal: outer, maxBytes = 8 * 1024 * 1024 } = request;
+  const { label, method, headers, body, limitMs, isWrite, isPatient, signal: outer, lane = 'foreground', maxBytes = 8 * 1024 * 1024 } = request;
   try {
     return await withRequestLimit(label, limitMs, (limit) => {
       const signal = outer === undefined ? limit : AbortSignal.any([limit, outer]);
-      return networkCall({ host: hostOf(url), lane: 'foreground', signal, ...(isPatient ? { slots: 'patient', maxWaitMs: Infinity } : {}) }, async () => {
+      return networkCall({ host: hostOf(url), lane, signal, ...(isPatient ? { slots: 'patient', maxWaitMs: Infinity } : {}) }, async () => {
         // No redirect: the token goes to the service and to nobody it names.
         const response = await fetchFn(url, { method, headers, body, signal, redirect: 'error' });
         return { status: response.status, headers: response.headers, bytes: await readBody(response, maxBytes) };

@@ -843,6 +843,7 @@ if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
 addScheduleBeat(managedBotSuggestions.pass);
 addScheduleBeat(managedBotTidying.pass);
 addScheduleBeat(managedBotRoutes.recover); // PAN-8194
+addScheduleBeat(managedBotApps.beat); // PAN-8197: new mail and coming meetings
 if (!isPeerDashboard) managedBotDelivery.start();
 if (!isPeerDashboard) managedBotReply.start(); // PAN-8194
 if (!isPeerDashboard) managedBotHandoffs.start(); // PAN-8198

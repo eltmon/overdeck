@@ -10,10 +10,10 @@ import type { NamedServer } from '../../../../lib/fleet/owner-restrict.js';
 import type { RemoteToolList, RemoteToolResult } from '../../../../lib/mcp/remote-tools.js';
 import type { ManagedBotJobRecord } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 
-/** What the operator decides about: the arguments as they are shown and run, and the state of the target they were written for. */
+/** What the operator decides about: the arguments as they are shown and run, and the state of the target they were written for; null when there is none yet. */
 export interface PreparedToolCall {
   readonly args: Record<string, unknown>;
-  readonly revision: string;
+  readonly revision: string | null;
 }
 
 export interface ManagedBotToolSource {

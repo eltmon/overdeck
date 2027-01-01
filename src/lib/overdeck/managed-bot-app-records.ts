@@ -82,7 +82,7 @@ export function getManagedBotApp(id: string): ManagedBotAppRecord | null {
 
 /** Oldest first; every connection of this computer without a bot. */
 export function listManagedBotApps(botId?: string): ManagedBotAppRecord[] {
-  return database().prepare('SELECT * FROM managed_bot_apps WHERE ended_at IS NULL AND (? IS NULL OR bot_id = ?) ORDER BY created_at, id').all<Row>(botId ?? null, botId ?? null).map(fromRow);
+  return database().prepare('SELECT * FROM managed_bot_apps WHERE ended_at IS NULL AND (? IS NULL OR bot_id = ?) ORDER BY created_at, rowid').all<Row>(botId ?? null, botId ?? null).map(fromRow);
 }
 
 /** What an earlier try with this operation id did. */

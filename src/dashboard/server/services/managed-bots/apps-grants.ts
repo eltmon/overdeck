@@ -34,6 +34,7 @@ import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { getTrustedOrigins } from '../../routes/origin-validation.js';
 import { ComposioClient, ComposioError } from './apps-composio.js';
 import type { AppPatch, ManagedBotAppProvider } from './apps-provider.js';
+import { googleManagedBotApps } from './apps-google.js';
 import { composioAppProvider, hostAppProvider } from './apps-providers.js';
 import type { ManagedBotToolSource } from './apps-source.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
@@ -54,6 +55,8 @@ export interface ManagedBotAppsDeps {
   receive: (event: ManagedBotIncomingEvent) => Promise<{ readonly runs: number } | null>;
   /** Tells the operator that the accounts of a bot have changed. */
   notify: (message: string) => void;
+  /** Looks for what starts rules, at the services that send nothing themselves. */
+  beat: () => Promise<void>;
 }
 
 export interface ManagedBotApps {
@@ -69,6 +72,8 @@ export interface ManagedBotApps {
   sources(botId: string, projectKey: string): Promise<readonly ManagedBotToolSource[]>;
   /** An event of Composio, after its signature was right. */
   receiveEvent: ManagedBotAppEventDoor;
+  /** One look for new mail and coming meetings, on the beat of the schedules. */
+  beat(): Promise<void>;
   /** `app.connect`: a bot asks for an account. */
   readonly askExecutor: ManagedBotEffectExecutor;
 }
@@ -134,9 +139,13 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
   const textOf = (app: ManagedBotAppRecord, provider: ManagedBotAppProvider): string => `${provider.title(app.access)} for ${getManagedBot(app.botId)?.name ?? 'a bot'} in ${app.projectKey}`;
 
   /** Stores a finished sign-in. */
-  function connected(app: ManagedBotAppRecord, provider: ManagedBotAppProvider, patch: AppPatch, operationId: string, caller: ManagedBotCaller): ManagedBotAnswer {
+  async function connected(app: ManagedBotAppRecord, provider: ManagedBotAppProvider, patch: AppPatch, operationId: string, caller: ManagedBotCaller): Promise<ManagedBotAnswer> {
     const outcome = changeManagedBotApp(app.id, app.version, 'app-connected', { ...patch, state: 'connected', connectedAtMs: deps.now() }, { id: `${operationId}:in`.slice(-100), fingerprint: sha256([app.id, 'connected']) }, caller.principal, deps.now());
-    if (outcome.kind !== 'saved') return refusalOf(outcome);
+    if (outcome.kind !== 'saved') {
+      // It was disconnected while the person was at the service, and so its sign-in goes too.
+      if (outcome.kind === 'unknown') await provider.forget(app);
+      return refusalOf(outcome);
+    }
     if (!outcome.replayed) deps.notify(`Connected ${textOf(outcome.app, provider)}. The bot can use nothing of it until you allow a tool.`);
     return done(200, outcome.app, provider);
   }
@@ -364,6 +373,8 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
       return outcome.runs > 0 ? { status: 202, body: { outcome: 'accepted' } } : IGNORED;
     },
 
+    beat: () => deps.beat(),
+
     askExecutor: {
       refuse: (effect, args) => {
         const [kind, ...rest] = effect.resource.split(':');
@@ -380,11 +391,13 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
 }
 
 export function defaultManagedBotAppsDeps(): ManagedBotAppsDeps {
+  const google = googleManagedBotApps();
   return {
     now: () => Date.now(),
     selfId: async () => (await ensureEnvironmentIdentity()).environmentId,
     fetch,
-    providers: [hostAppProvider({ servers: hostServers, listTools: listRemoteTools, callTool: callRemoteTool }), composioAppProvider(fetch)],
+    beat: google.beat,
+    providers: [google.provider, hostAppProvider({ servers: hostServers, listTools: listRemoteTools, callTool: callRemoteTool }), composioAppProvider(fetch)],
     hostServers,
     publicBase: () => triggerFunnelBaseUrl(getTrustedOrigins()),
     receive: async (event) => await currentManagedBotEvents()?.receive(event) ?? null,
