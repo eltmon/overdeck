@@ -54,11 +54,12 @@ you start yourself.
 
 ## Version
 
-The plugin pins `@overdeck/core@0.104.0`. The release flow moves the pin and
-the plugin version together, and the install command above always takes the
-version on `main`. To install a fixed release, replace `main` with its tag,
-for example `…/tree/v<version>/integrations/antigravity`. The pinned version
-must be on npm before the connector can run:
+The plugin pins `@overdeck/core@0.104.0`. The pin and the plugin
+version move together, after npm has a new version (about two hours after a
+release). The install command above always takes the version on `main`. To
+install a fixed release, replace `main` with its tag, for example
+`…/tree/v<version>/integrations/antigravity`. The pinned version must be on
+npm before the connector can run:
 
 ```bash
 npm view @overdeck/core@0.104.0 version
