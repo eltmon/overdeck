@@ -4,17 +4,17 @@
     "created": "2027-01-01T18:40:59Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8317: First hour 3/6: signing in happens in the browser, without a terminal window",
-    "updated": "2027-01-01T18:41:01.652Z"
+    "updated": "2027-01-01T18:41:41.321Z"
   },
   "plan": {
     "id": "pan-8317",
     "title": "First hour 3/6: signing in happens in the browser, without a terminal window",
-    "status": "proposed",
+    "status": "running",
     "uid": "c7ffb09c-d6f6-4453-b22b-88ae78e42e91",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T18:40:59Z",
-    "updated": "2027-01-01T18:41:01.652Z",
+    "updated": "2027-01-01T18:41:41.321Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8317",
@@ -976,5 +976,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
