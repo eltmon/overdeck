@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8318",
+  "created": "2027-01-01T21:18:07.445Z",
+  "updated": "2027-01-01T21:18:07.445Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "folder-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T21:18:07.445Z"
+    }
+  }
+}
