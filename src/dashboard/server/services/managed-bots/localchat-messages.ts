@@ -59,6 +59,7 @@ const LOOK_MS = 250;
 const JOIN_MS = 10_000;
 const TRIES_MAX = 5;
 const STAGED_KEPT_MS = 86_400_000;
+const SWEEP_STAGED_MS = 3_600_000;
 const NOT_PERMITTED = -1743;
 
 export interface MessagesLocalchatDeps {
@@ -185,7 +186,7 @@ export function messagesManagedBotLocalchat(given: Partial<MessagesLocalchatDeps
     }
     for (let waited = 0; waited < SETTLE_MS; waited += LOOK_MS) {
       look((db) => {
-        for (const { row, guid } of db.ownAfter(chat, afterRow)) claimManagedBotLocalchatSend(ref, { chat, row, guid, words: wordsToKnow(db.content(row)) });
+        for (const { row, guid, sentAtMs } of db.ownAfter(chat, afterRow)) claimManagedBotLocalchatSend(ref, { chat, row, guid, sentAtMs, words: wordsToKnow(db.content(row)) });
       });
       const guid = managedBotLocalchatSendGuid(id);
       if (guid !== null) return guid;
@@ -195,12 +196,28 @@ export function messagesManagedBotLocalchat(given: Partial<MessagesLocalchatDeps
     throw new MessengerError('unsure', 'Messages did not show what it sent');
   }
 
+  /** Deletes the files that went out more than a day ago. One that cannot be deleted does not keep the others. */
+  async function sweepStaged(): Promise<void> {
+    const note = (error: unknown): void => {
+      // What is gone already counts as deleted. The name of a file is in no log line.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') deps.log(`[${PROVIDER}-bot] staged_not_deleted`);
+    };
+    const entries = await readdir(staged).catch((error: unknown): string[] => {
+      note(error);
+      return [];
+    });
+    for (const entry of entries) {
+      const path = join(staged, entry);
+      try {
+        if (now() - (await stat(path)).mtimeMs > STAGED_KEPT_MS) await rm(path, { recursive: true, force: true });
+      } catch (error) {
+        note(error);
+      }
+    }
+  }
+
   /** Messages may read only from its own folders, so the file goes there first. */
   async function stage(name: string, bytes: Buffer): Promise<string> {
-    for (const old of await readdir(staged).catch(() => [])) {
-      const path = join(staged, old);
-      if (now() - (await stat(path)).mtimeMs > STAGED_KEPT_MS) await rm(path, { recursive: true, force: true });
-    }
     const at = join(staged, randomUUID());
     await mkdir(at, { recursive: true, mode: 0o700 });
     const path = join(at, basename(name));
@@ -359,6 +376,7 @@ export function messagesManagedBotLocalchat(given: Partial<MessagesLocalchatDeps
 
   const receivers = messengerReceivers(PROVIDER, receive, deps);
   let close: (() => void) | null = null;
+  let sweeps: ReturnType<typeof setInterval> | undefined;
 
   return {
     provider: PROVIDER,
@@ -367,9 +385,13 @@ export function messagesManagedBotLocalchat(given: Partial<MessagesLocalchatDeps
       if (close !== null) return;
       const closings = [door.register(), registerChatRooms(PROVIDER, door.rooms)];
       close = () => { for (const end of closings) end(); };
+      void sweepStaged();
+      sweeps = setInterval(() => void sweepStaged(), SWEEP_STAGED_MS);
+      sweeps.unref?.();
       receivers.start();
     },
     async stop() {
+      clearInterval(sweeps);
       close?.();
       close = null;
       await receivers.stop();

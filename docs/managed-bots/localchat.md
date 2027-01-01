@@ -15,7 +15,7 @@ Mac whose owner agreed, or a company that is there for tests, showed a message, 
 ## One computer
 
 A connection belongs to the computer on which the operator made it (`host_id`). A receiver on another one, for example with a copied `overdeck.db`, receives nothing and sets the health `host-missing`. The setup sends no test from there
-either (409 `host-missing`). Nothing moves by itself. **Reconnect on this computer** asks for the app secret or the yes again, and only that changes the host. If the old computer still runs, the operator disconnects it there first:
+either (409 `host-missing`). Nothing moves by itself. **Reconnect on this computer** asks for the app secret or the yes again, and only that changes the host. In Messages a new Mac starts at its newest message, because the numbers of the rows are those of one Mac. What was sent without a receipt is still known by its words. If the old computer still runs, the operator disconnects it there first:
 Feishu and Lark give each event to only one of the open connections of an app.
 
 **A limit:** the computer is known by `<home>/environment-id.json`. Whoever copies the whole home copies that too, so both count as the same computer, and both receive. Run only one of them. Messages notices it in part, because it
@@ -45,12 +45,12 @@ Overdeck reads `~/Library/Messages/chat.db` and sends with `osascript`, as the u
 | What is a request | A message of the own account that Overdeck did not send | A message of somebody else |
 
 - **Consent.** The place of a token takes `consent:self` or `consent:separate`, the yes of the operator in Overdeck. macOS asks for Full Disk Access and Automation by itself. Without one of them the health is `permission-missing`.
-- **No echo.** Each send is stored before it goes out, with a hash of its words, and is matched with the message that Messages stores for it. A message of the own account that could be an open send waits until that is clear. What nobody can tell apart is skipped and counted, and starts nothing.
+- **No echo.** Each send is stored before it goes out, with a hash of its words, and is matched with the message that Messages stores for it within 10 minutes, the newest send first. The price: when a send got no receipt, the same words that the operator writes by hand in the chat with themselves within these 10 minutes start nothing. A message of the own account that could be an open send waits until that is clear. What nobody can tell apart is skipped and counted, and starts nothing.
 - **Only linked chats.** Overdeck reads ids and chats of new messages, and words only in a chat in which somebody sent a code. While a code is open, it also looks for that code in other chats, and keeps nothing else of them. What came before the connection is never read.
 - **Only iMessage.** The sender of an SMS can be made up.
 - **The recipients are checked before each send.** The people of the chat must be those of the day of the code. Else the chat is unlinked and nothing goes there.
 - **The account and both permissions are checked** every 30 seconds and before each send. Another account is `account-changed`.
-- **Files** come in only from the `Attachments` folder of Messages, as plain files of 5 MB at most, and not through a link. A file that goes out is copied to `Attachments/overdeck/`, because Messages may read there, and deleted after a day.
+- **Files** come in only from the `Attachments` folder of Messages, as plain files of 5 MB at most, and not through a link. A file that goes out is copied to `Attachments/overdeck/`, because Messages may read there, and deleted after a day. Overdeck looks for old ones when it starts and every hour; one that cannot be deleted is `staged_not_deleted` in the log, and stops neither the others nor a send.
 - **Another computer** answers 409 `unsupported-host` with the linked Macs (`macs`). They are asked for their platform at that moment, so a Mac that is off is not named.
 
 ## State ownership
@@ -126,7 +126,7 @@ All of them use temporary homes, made-up people, and fakes for the services, mac
 | Item | Test | Proves |
 | --- | --- | --- |
 | lark | `src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts` | Feishu and Lark share no thread; an event of another service, company or app is refused; an event counts once over a reconnect and is answered only after it is stored; a stranger who quotes somebody starts nothing; a disconnect ends the socket and deletes the secret; an old request does not pass through a new connection; another computer receives nothing. |
-| messages | `src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts` | A file and the next message reach the same chat; no echo starts a turn, also after a restart; a lost permission or another account stops everything; another computer names the linked Macs; words of other chats are read into nothing; the recipients; the purge: after a disconnect the words of a waiting message are in no table. |
+| messages | `src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts` | A file and the next message reach the same chat; no echo starts a turn, also after a restart; a lost permission or another account stops everything; another computer names the linked Macs; words of other chats are read into nothing; the recipients; a file that went out is deleted after a day without another send; the same words can be sent again after one without a receipt; another Mac starts at its newest message; the purge: after a disconnect the words of a waiting message are in no table. |
 | disconnect | `src/dashboard/server/services/managed-bots/__tests__/messengers-disconnect.test.ts` | For all five services: words and files go without a registered door; what is being sent does not come back; a message that arrives in the same moment is not stored; a secret that cannot be deleted stops nothing else, and a repeat succeeds. |
 | health | `src/dashboard/frontend/src/components/bots/__tests__/localchat-health.test.tsx` (from `src/dashboard/frontend`) | Another computer shows a reconnect and nothing moves before the yes; the test names who got it and from which computer; a new connection of the same account starts with nobody; the consent; the linked Macs. |
 | health | `src/dashboard/frontend/tests/pan-8196-localchat.spec.ts` (Playwright, after `npm run build`) | The page in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. The answers of Lark and macOS are made up. |

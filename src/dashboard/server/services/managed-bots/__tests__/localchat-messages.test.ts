@@ -3,9 +3,9 @@
  * `osascript` that stores what it is told to send, as Messages does. The rest is real: the database of Overdeck, the approval gate and
  * the routes. No message leaves the machine, and nothing here was ever in somebody's Messages.
  */
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
@@ -34,8 +34,8 @@ const { managedBotRouteDatabase } = await import('../../../../../lib/overdeck/ma
 const { addManagedBotRouteDeliveries } = await import('../../../../../lib/overdeck/managed-bot-route-deliveries.js');
 const { putForeignMessagePerson } = await import('../../../../../lib/overdeck/foreign-message-records.js');
 const { inManagedBotChatTransaction } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
-const { getManagedBotMessenger } = await import('../../../../../lib/overdeck/managed-bot-messenger-records.js');
-const { listManagedBotLocalchats } = await import('../../../../../lib/overdeck/managed-bot-localchat-records.js');
+const { getManagedBotMessenger, saveManagedBotMessenger } = await import('../../../../../lib/overdeck/managed-bot-messenger-records.js');
+const { beginManagedBotLocalchatSend, listManagedBotLocalchats } = await import('../../../../../lib/overdeck/managed-bot-localchat-records.js');
 const { makeManagedBotMessengersRouteLayer, makeManagedBotRoutesRouteLayer } = await import('../../../routes/managed-bots.js');
 const { listLinkedMacs } = await import('../../../routes/fleet-awareness.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
@@ -302,6 +302,123 @@ describe('messages.ac1', () => {
     store(WITH_ADA, '@ops from the keyboard of the Mac', { own: true });
     await settled();
     expect(turns()).toEqual([]);
+  });
+});
+
+describe('files that went out', () => {
+  const STAGED = join(ATTACHMENTS, 'overdeck');
+  const file = { id: 'mbrd_2', mark: 'm', title: 'A file', name: 'report.pdf', bytes: Buffer.from('the report') };
+  const DAY = 86_400_000;
+  /** An entry that went out more than a day ago. */
+  function old(name: string): string {
+    const path = join(STAGED, name);
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, 'old.pdf'), 'old');
+    utimesSync(path, (T0 - DAY - 1_000) / 1_000, (T0 - DAY - 1_000) / 1_000);
+    return path;
+  }
+
+  it('deletes files after a day without another send', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await ready('separate');
+      store(WITH_ADA, '@ops a job', { from: ADA });
+      await settled();
+      expect(await room().sendFile(roomOf(WITH_ADA), file)).toBe('posted');
+      const folder = dirname(sent.at(-1)!.what);
+      utimesSync(folder, T0 / 1_000, T0 / 1_000);
+      const young = old('young');
+      utimesSync(young, (T0 + DAY) / 1_000, (T0 + DAY) / 1_000);
+      now = T0 + DAY + 1_000;
+      vi.advanceTimersByTime(3_600_000);
+      await eventually(() => expect(existsSync(folder)).toBe(false), { pauseMs: 5, advanceFakeTimers: false });
+      expect([existsSync(young), sent.filter(({ what }) => what.endsWith('.pdf')).length]).toEqual([true, 1]);
+      await messages.stop();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('goes on when a file is gone already, or cannot be deleted', async () => {
+    const others = ['a', 'z'].map(old);
+    // Both are in the list of the folder. Of the first one nothing is left, and the second one leads to itself.
+    symlinkSync(join(STAGED, 'nowhere'), join(STAGED, 'gone'));
+    symlinkSync(join(STAGED, 'private-name'), join(STAGED, 'private-name'));
+    await ready('separate');
+    await until(() => expect(others.map((path) => existsSync(path))).toEqual([false, false]));
+    await until(() => expect(logs.filter((line) => line.includes('staged'))).toEqual(['[imessage-bot] staged_not_deleted']));
+    store(WITH_ADA, '@ops a job', { from: ADA });
+    await settled();
+    expect(await room().sendFile(roomOf(WITH_ADA), file)).toBe('posted');
+  });
+});
+
+describe('a send without a receipt', () => {
+  /** Nobody can say whether it went out, and Messages shows nothing. */
+  async function lost(mode: 'self' | 'separate'): Promise<string> {
+    await ready(mode);
+    store(...(mode === 'self' ? [SELF, '@ops a job', { own: true }] as const : [WITH_ADA, '@ops a job', { from: ADA }] as const));
+    await settled();
+    sendAnswers = [() => ({ code: null, stdout: '' })];
+    expect(await room().send(roomOf(mode === 'self' ? SELF : WITH_ADA), answer)).toBe('unsure');
+    return sent.at(-1)!.what;
+  }
+
+  it('a later send with the same words is posted', async () => {
+    const words = await lost('separate');
+    now += 60_000;
+    expect(await room().send(roomOf(WITH_ADA), { ...answer, id: 'mbrd_2' })).toBe('posted');
+    expect(sent.slice(-2).map(({ what }) => what)).toEqual([words, words]);
+  });
+
+  it.each([[9, 1], [11, 2]])("the operator's own words count again after 10 minutes: %i minutes, %i turns", async (minutes, count) => {
+    const words = await lost('self');
+    now += minutes * 60_000;
+    store(SELF, words, { own: true });
+    await settled();
+    expect(turns()).toHaveLength(count);
+  });
+});
+
+describe('a new yes', () => {
+  const sql = (statement: string): void => { managedBotRouteDatabase().prepare(statement).run(); };
+
+  it('another Mac starts at its newest message, and still knows its open sends', async () => {
+    await ready('self');
+    await messages.stop();
+    // Made on a Mac with fewer messages, and a send on it that got no receipt.
+    sql("UPDATE managed_bot_messengers SET host_id = 'another', cursor = '{\"row\":1}'");
+    beginManagedBotLocalchatSend(REF, SELF, 9_999, 'from the old Mac', now);
+    store(SELF, '@ops from before', { own: true });
+    expect((await connect('self', { version: messenger().version })).status).toBe(200);
+    expect(messenger()).toMatchObject({ cursor: null, hostId: HERE });
+    messages.start();
+    await settled();
+    store(SELF, 'from the old Mac', { own: true });
+    await settled();
+    expect(turns()).toEqual([]);
+    store(SELF, '@ops from now on', { own: true });
+    await settled();
+    expect(turns()).toHaveLength(1);
+  });
+
+  it('the same Mac goes on where it was, and so does another service on another computer', async () => {
+    await ready('separate');
+    await messages.stop();
+    store(WITH_ADA, '@ops while nobody looked', { from: ADA });
+    const { cursor, version } = messenger();
+    expect((await connect('separate', { version })).status).toBe(200);
+    expect(messenger().cursor).toBe(cursor);
+    messages.start();
+    await settled();
+    expect(turns()).toHaveLength(1);
+
+    const telegram = { provider: 'telegram', installationId: '777000111', username: '@helper_bot', name: 'Helper', link: '', checks: [], binding: null } as const;
+    saveManagedBotMessenger(telegram, { id: 'another', label: 'Old' }, null, { id: op(), fingerprint: 'a' }, now);
+    sql("UPDATE managed_bot_messengers SET cursor = '{\"offset\":7}' WHERE provider = 'telegram'");
+    saveManagedBotMessenger(telegram, { id: HERE, label: 'New' }, 1, { id: op(), fingerprint: 'b' }, now);
+    expect(getManagedBotMessenger(telegram)).toMatchObject({ hostId: HERE, cursor: '{"offset":7}' });
   });
 });
 

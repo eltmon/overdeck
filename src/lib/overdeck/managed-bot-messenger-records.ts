@@ -142,6 +142,8 @@ export function managedBotMessengerConflict(ref: ManagedBotMessengerRef, version
 /**
  * Connects a bot, or gives a connected one its new token (`version`); `host` receives for it from then on. A bot that is connected
  * again after it was disconnected begins with nobody on its list and without a cursor, so that nothing from before belongs to it.
+ *
+ * The cursor of Messages is the number of a row on one Mac. So on another Mac there is none, and the open sends can be any row there.
  */
 export function saveManagedBotMessenger(
   identity: ManagedBotMessengerIdentity, host: { readonly id: string; readonly label: string }, version: number | null, operation: ManagedBotOperation, nowMs: number,
@@ -151,7 +153,8 @@ export function saveManagedBotMessenger(
     const conflict = managedBotMessengerConflict(identity, version, operation);
     if (conflict) return conflict;
     const { provider, installationId, username, name, link, checks, binding } = identity;
-    const next = (getManagedBotMessenger(identity)?.version ?? 0) + 1;
+    const before = getManagedBotMessenger(identity);
+    const next = (before?.version ?? 0) + 1;
     if (version === null) {
       forget(db, identity);
       db.prepare('DELETE FROM managed_bot_messengers WHERE provider = ? AND installation = ?').run(provider, installationId);
@@ -160,6 +163,10 @@ export function saveManagedBotMessenger(
     } else {
       db.prepare("UPDATE managed_bot_messengers SET username = ?, name = ?, link = ?, checks = ?, version = ?, health = 'starting', host_id = ?, host_label = ? WHERE provider = ? AND installation = ?")
         .run(username, name, link, JSON.stringify(checks), next, host.id, host.label, provider, installationId);
+      if (provider === 'imessage' && before?.hostId !== host.id) {
+        db.prepare('UPDATE managed_bot_messengers SET cursor = NULL, cursor_at = NULL WHERE provider = ? AND installation = ?').run(provider, installationId);
+        db.prepare('UPDATE managed_bot_messenger_sends SET after_row = 0 WHERE provider = ? AND installation = ? AND guid IS NULL').run(provider, installationId);
+      }
     }
     if (binding !== null) db.prepare('INSERT INTO managed_bot_messenger_bindings (provider, installation, binding) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET binding = excluded.binding').run(provider, installationId, JSON.stringify(binding));
     addHistory(db, identity, next, version === null ? 'connected' : 'token-replaced', operation, nowMs);
