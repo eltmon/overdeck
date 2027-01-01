@@ -399,6 +399,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/managed-bots/rooms/:id/posts': 'refused',
   'POST /api/managed-bots/rooms/:id/files': 'refused',
   'POST /api/managed-bots/rooms/:id/stop': 'refused',
+  'POST /api/managed-bots/rooms/:id/delete': 'refused',
   'POST /api/managed-bots/:id/memory': 'refused',
   'POST /api/managed-bots/memory/:id/change': 'refused',
   'POST /api/managed-bots/tools/:id/revoke': 'refused',

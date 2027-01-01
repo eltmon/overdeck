@@ -1,5 +1,5 @@
 /**
- * PAN-8198: rooms of bots and people, and "People and other bots" of a bot, at desktop and phone width, from the keyboard.
+ * PAN-8198, PAN-8422: rooms of bots and people, what is deleted in them, and "People and other bots" of a bot, at desktop and phone width, from the keyboard.
  *
  * `npm run build` first: the fixture serves the *built* frontend and runs the *built* server on a throwaway `OVERDECK_HOME`. No model
  * is asked: the bots of this computer are paused, and the linked computer of the room does not exist. All data is made up.
@@ -132,6 +132,27 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(room.getByTestId('room-outstanding')).toContainText('1 still open: Ops on laptop.');
     await expect(room.getByRole('heading', { name: `Launch ${name}` })).toBeFocused();
     await shot('outstanding');
+
+    // A deleted post is a line without its words. The answer under it stays, and the computer that is away still has a copy.
+    const posts = room.getByTestId('room-post');
+    await posts.first().getByRole('button', { name: /^Delete the post of You/ }).press('Enter');
+    const card = page.getByRole('alertdialog');
+    await expect(card).toContainText('Delete this post?');
+    await expect(card).toContainText('Write the summary');
+    await expect(card.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await shot('delete-post');
+    await card.getByRole('button', { name: 'Delete the post' }).press('Enter');
+    await expect(room.getByRole('status')).toHaveText('The post is deleted.');
+    await expect(room.getByRole('heading', { name: `Launch ${name}` })).toBeFocused();
+    await expect(posts.first()).toHaveText(/^A post by .+ was deleted\.$/, { timeout: 15_000 });
+    await expect(posts.first().getByRole('button')).toHaveCount(0);
+    await expect(room).not.toContainText('Write the summary');
+    await expect(room.getByRole('list', { name: 'Answers to you' })).toContainText('It was not posted.');
+    await posts.last().getByRole('button', { name: /^Delete the post of You/ }).press('Enter');
+    await card.getByRole('button', { name: 'Delete the post' }).press('Enter');
+    await expect(posts.last()).toContainText('laptop was asked to delete its copy and has not confirmed it yet.');
+    await shot('deleted-posts');
+    await fits();
 
     await room.getByRole('button', { name: 'Members' }).press('Enter');
     await expect(room.getByRole('region', { name: 'Members' })).toContainText(`@ops${width}/laptop`);

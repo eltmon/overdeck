@@ -513,6 +513,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/managed-bots/rooms/:id/posts': 'handler',
   'POST /api/managed-bots/rooms/:id/files': 'handler',
   'POST /api/managed-bots/rooms/:id/stop': 'handler',
+  'POST /api/managed-bots/rooms/:id/delete': 'handler',
   'POST /api/managed-bots/:id/memory': 'handler',
   'POST /api/managed-bots/memory/:id/change': 'handler',
   'POST /api/managed-bots/suggestions': 'handler',

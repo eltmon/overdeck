@@ -16,7 +16,7 @@ const member = (id: string, over: Partial<ManagedBotRoomMember> = {}): ManagedBo
 const OWNER = member('me', { kind: 'person', name: 'Operator', handle: 'operator', address: 'operator/desk', computer: 'desk', isRemote: false, role: 'owner', mine: true });
 const ADA = member('ada', { kind: 'person', name: 'ada', handle: 'ada', address: 'ada/team', computer: 'team', role: 'member' });
 const run = (over: Partial<ManagedBotRoomRun> = {}): ManagedBotRoomRun => ({ id: 'run1', member: 'laptop', name: 'Ops', computer: 'laptop', isRemote: true, status: 'running', code: null, cancel: null, reply: null, correlationId: 'c1', updatedAt: AT, ...over });
-const post = (id: string, over: Partial<ManagedBotRoomPost> = {}): ManagedBotRoomPost => ({ id, seq: Number(id.slice(1)), thread: null, author: 'ada', mine: false, text: `Text ${id}`, files: [], kind: 'question', direct: false, to: [], state: 'posted', code: null, at: AT, runs: [], ...over });
+const post = (id: string, over: Partial<ManagedBotRoomPost> = {}): ManagedBotRoomPost => ({ id, seq: Number(id.slice(1)), thread: null, author: 'ada', mine: false, text: `Text ${id}`, files: [], kind: 'question', direct: false, to: [], state: 'posted', code: null, at: AT, runs: [], mayDelete: false, copies: [], ...over });
 const ROOM: ManagedBotRoomView = {
   id: 'room1', hostId: 'desk', hostLabel: 'desk', name: 'Launch', projectKey: null, isClosed: false, role: 'owner', lastPostAt: AT, revision: 3, members: [OWNER, member('desk'), member('laptop'), ADA], posts: [], hasMore: false, open: [],
 };
@@ -50,6 +50,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   posts.push({ path: pathname, body });
   if (pathname.endsWith('/posts')) return json({ post: post('p9', { mine: true, text: body.text, state: body.at === null ? 'posted' : 'scheduled' }), unknown: [] }, 201);
   if (pathname.endsWith('/stop')) room = { ...room, open: room.open.map((open) => (open.state === body.what ? { ...open, isStopping: true } : open)) };
+  if (pathname.endsWith('/delete')) room = { ...room, posts: room.posts.map((old) => (old.id === body.post ? { ...old, text: '', runs: [], state: 'deleted', mayDelete: false, copies: [{ computer: 'laptop', state: 'asked', code: null }, { computer: 'attic', state: 'gone', code: null }] } : old)) };
   if (pathname.endsWith('/invites')) return json({ invite: { id: 'mbi_1' }, code: 'the-code' }, 201);
   if (pathname.endsWith('/peers')) return json({ peer: body });
   return json({ room, member: {}, stopped: 1 });
@@ -135,6 +136,36 @@ describe('room.ac2: what becomes of it', () => {
     await waitFor(() => expect(posts).toMatchObject([{ body: { parent: 'p4' } }]));
     expect(runText(run({ code: null }))).toBe('Ops on laptop works on it.');
   });
+});
+
+const LIMITS = "Linked computers that got it are asked to delete it too. A computer that is off or unlinked may keep it. What an AI model already read stays read, and the record of the agent's session stays. You cannot undo this.";
+
+it('delete-post.ac3: asks once before a post is deleted, and then shows a line without its words, with the answers under it', async () => {
+  const long = `Where is\nthe ${'heron '.repeat(30)}`;
+  room = { ...ROOM, posts: [post('p1', { text: long, mayDelete: true, runs: [run({ status: 'answered', reply: 'In the docs.' })] }), post('p2', { thread: 'p1', text: 'Thank you' })] };
+  showRoom('laptop');
+  const [button, ...others] = await screen.findAllByRole('button', { name: /^Delete the post of ada/ });
+  expect(others).toEqual([]);
+  fireEvent.click(button!);
+  const card = await screen.findByRole('alertdialog');
+  expect(within(card).getByText('Delete this post?')).toBeTruthy();
+  const quote = long.replace(/\s+/g, ' ').slice(0, 80);
+  expect(card.textContent).toContain(`1 post by ada is deleted from desk, with its files and the answers of bots to it: "${quote}…". ${LIMITS}`);
+  expect(document.activeElement).toBe(within(card).getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
+  expect(posts).toEqual([]);
+
+  fireEvent.click(button!);
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete the post' }));
+  const line = await screen.findByText('A post by ada was deleted.');
+  expect(posts).toEqual([{ path: '/api/managed-bots/rooms/room1/delete', body: { what: 'post', post: 'p1', host: 'laptop' } }]);
+  const deleted = line.closest<HTMLElement>('[data-testid="room-post"]')!;
+  expect(deleted.textContent).toBe('A post by ada was deleted.laptop was asked to delete its copy and has not confirmed it yet. Work on it may go on until then.attic is not linked any more and may keep its copy.');
+  expect(within(deleted).queryByRole('button')).toBeNull();
+  expect(screen.queryByText(/heron/)).toBeNull();
+  expect(within(screen.getByRole('list', { name: 'Answers to ada' })).getByText('Thank you')).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe('The post is deleted.');
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Launch' }));
 });
 
 it('a person who only reads gets no way to write or to change who is in, and a room that is away says so', async () => {

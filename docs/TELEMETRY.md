@@ -661,6 +661,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/memory/:id/change`
 - `/api/managed-bots/rooms`
 - `/api/managed-bots/rooms/:id`
+- `/api/managed-bots/rooms/:id/delete`
 - `/api/managed-bots/rooms/:id/files`
 - `/api/managed-bots/rooms/:id/posts`
 - `/api/managed-bots/rooms/:id/stop`

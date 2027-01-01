@@ -579,6 +579,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/managed-bots/rooms/:id/files",
   "/api/managed-bots/rooms/:id/posts",
   "/api/managed-bots/rooms/:id/stop",
+  "/api/managed-bots/rooms/:id/delete",
   "/api/managed-bots/rooms/candidates",
   "/api/managed-bots/rooms/files/:id",
   "/api/managed-bots/rules",

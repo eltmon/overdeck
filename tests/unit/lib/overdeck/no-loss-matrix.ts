@@ -859,6 +859,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/managed-bots/rooms/:id/files', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/rooms-posts.addFile, who may write in it (PAN-8198)' },
   { surface: 'GET /api/managed-bots/rooms/files/:id', kind: 'http', disposition: 'READ', door: 'services/managed-bots/rooms-posts.file, who reads its post (PAN-8198)' },
   { surface: 'POST /api/managed-bots/rooms/:id/stop', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/rooms-posts.stopWork, who posted or the operator (PAN-8198)' },
+  { surface: 'POST /api/managed-bots/rooms/:id/delete', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/rooms-posts.remove, who posted or the operator in person (PAN-8422)' },
   { surface: 'GET /api/managed-bots/:id/memory',          kind: 'http', disposition: 'READ', door: 'services/managed-bots/memory-storage.list, only the notes the caller may read (PAN-8189)' },
   { surface: 'POST /api/managed-bots/:id/memory',         kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/memory-storage.add, own private notes, or the operator in person (PAN-8189)' },
   { surface: 'GET /api/managed-bots/memory/:id',          kind: 'http', disposition: 'READ', door: 'services/managed-bots/memory-storage.history, who may change the note (PAN-8189)' },
