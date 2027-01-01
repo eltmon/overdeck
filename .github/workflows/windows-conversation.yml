@@ -47,6 +47,10 @@ on:
       - src/lib/executable-search.ts
       # 2 (Herdr runs) and 8 (it lives on).
       - src/lib/herdr-setup/**
+      # 2 (the folder of a thing and its files) and "Show the files" (PAN-8318).
+      - src/lib/overdeck/thing-folder.ts
+      - src/lib/overdeck/start-folder.ts
+      - src/dashboard/server/routes/conversation-files.ts
       # 2 and 5: the hooks and the Node.js that runs them.
       - src/lib/hook-node.ts
       - sync-sources/hooks/**
