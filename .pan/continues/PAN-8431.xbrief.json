@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8431",
+  "created": "2027-01-01T20:14:50.342Z",
+  "updated": "2027-01-01T20:14:50.342Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "terminal-exit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8431",
+      "claimedAt": "2027-01-01T20:14:50.342Z"
+    }
+  }
+}
