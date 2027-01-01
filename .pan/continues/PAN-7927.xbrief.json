@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7927",
   "created": "2027-01-01T17:39:05.545Z",
-  "updated": "2027-01-01T18:03:48.246Z",
+  "updated": "2027-01-01T18:03:48.925Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "screen-readers.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T18:03:48.246Z"
+    },
+    "axe-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7927",
+      "claimedAt": "2027-01-01T18:03:48.924Z"
     }
   }
 }
