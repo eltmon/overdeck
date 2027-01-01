@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8192",
   "created": "2026-12-31T23:55:35.208Z",
-  "updated": "2027-01-01T00:40:16.520Z",
+  "updated": "2027-01-01T00:40:17.039Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "history.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T00:40:16.520Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8192",
+      "claimedAt": "2027-01-01T00:40:17.038Z"
     }
   }
 }
