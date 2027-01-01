@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8390",
+  "created": "2027-01-01T01:42:42.371Z",
+  "updated": "2027-01-01T01:42:42.371Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "mac-app-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8390",
+      "claimedAt": "2027-01-01T01:42:42.371Z"
+    }
+  }
+}
