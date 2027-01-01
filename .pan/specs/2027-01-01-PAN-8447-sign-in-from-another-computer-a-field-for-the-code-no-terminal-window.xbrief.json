@@ -1,0 +1,651 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:09:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8447: Sign in from another computer: a field for the code, no terminal window",
+    "updated": "2027-01-01T21:15:31.398Z"
+  },
+  "plan": {
+    "id": "pan-8447",
+    "title": "Sign in from another computer: a field for the code, no terminal window",
+    "status": "proposed",
+    "uid": "74c94a5f-8b55-474d-b084-3289a12736f6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T21:09:55Z",
+    "updated": "2027-01-01T21:15:31.398Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8447",
+        "label": "PAN-8447",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8317",
+        "label": "PAN-8317",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "sign-in",
+      "dashboard",
+      "security",
+      "first-hour"
+    ],
+    "narratives": {
+      "Problem": "Without a screen or from another computer, Claude and Google want a code typed into their own program, so a terminal window still opens.",
+      "Proposal": "A new way `paste` shows the link and one field, and the server types the code of a person through standard input into the hidden program that runs already.",
+      "NonGoals": "- No field for a linked conversation: its machine cannot tell a person from an agent, so it keeps the line of today and signs in on its own computer.\n- No sign-in in the phone app (`apps/mobile`); a phone that opens the dashboard in its browser has the field.\n- No change to the sign-in of ChatGPT, or to the sign-in on a computer whose screen the person sits at.\n- No change to the other sign-in buttons (the Get set up card, the settings, Plan usage), which open their window as before.\n- No `pan` command and no MCP tool that sends a code.\n- The code, its length or a hash of it must not be kept anywhere, also not in the memory of the run.\n- No setting and no flag for the field.\n- No agent signs in with a real account; a good end with a real code stays \"not proved\" until the operator does it."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A linked conversation gets no field",
+        "rationale": "PRD D-4: the strict reading of \"an agent token is refused\"."
+      },
+      {
+        "summary": "The internal token may not send a code either",
+        "rationale": "PRD D-3: it is not a person, and agents that are not isolated hold it."
+      },
+      {
+        "summary": "A second prompt after a code counts as a wrong code and ends the program",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "The link shows its host and not the whole address",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "The heading on Home says \"This code did not work\" without a period; the other places say it with one",
+        "rationale": "No heading of the first screen ends with a period."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The hand-over, the field and the journeys only work together. Of the files, a third are tests and a third are the pages and tables that the issue asks for.",
+      "expectedBehaviors": [
+        {
+          "id": "link-and-field",
+          "expected": "Without a screen or from another computer, Claude and Google show a link and one field for the code",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The screen \"Finish signing in in your browser\" shows the link and one field: \"Type in the code from the page\", with the button \"Go on\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "link-and-field",
+            "criterion": "link-and-field.ac1"
+          }
+        },
+        {
+          "id": "help-and-conversation",
+          "expected": "Help and a waiting conversation have the same link and field",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same in Help and in a waiting conversation."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "journeys",
+            "criterion": "journeys.ac2"
+          }
+        },
+        {
+          "id": "code-stays-private",
+          "expected": "The code reaches only the program that runs already, and nothing keeps it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It never stores the code, never logs it, and never sends it anywhere else. It is not in an error text, a journal or a transcript."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "code-hand-over",
+            "criterion": "code-hand-over.ac3"
+          }
+        },
+        {
+          "id": "wrong-code",
+          "expected": "A wrong or old code says so and offers a new one",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A wrong or old code: \"This code did not work.\" with \"Get a new code\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "link-and-field",
+            "criterion": "link-and-field.ac2"
+          }
+        },
+        {
+          "id": "window-only-for-unknown",
+          "expected": "A terminal window opens only for a question that Overdeck does not know",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The terminal window stays only for a question that Overdeck does not know."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "link-and-field",
+            "criterion": "link-and-field.ac3"
+          }
+        },
+        {
+          "id": "only-a-person",
+          "expected": "Only a person at the dashboard or on a paired device can send the code",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Only the person in front of the dashboard, or a paired device of the operator, may send the code; an agent token is refused."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "code-hand-over",
+            "criterion": "code-hand-over.ac4"
+          }
+        },
+        {
+          "id": "journeys",
+          "expected": "Journeys in a browser prove it at both widths for Claude and Google",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "journeys in a browser with the stand-in programs of #8317 at 1440 and 390 px, for Claude and Google"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "journeys",
+            "criterion": "journeys.ac1"
+          }
+        },
+        {
+          "id": "docs-say-it",
+          "expected": "The table of the programs, the page for users and the changelog say it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs: `docs/SIGN-IN-PROGRAMS.md` and the page for users. Changelog entry: yes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "link-and-field",
+            "criterion": "link-and-field.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "paste sign-in",
+          "owner": "journeys",
+          "check": "In a browser a wrong code, a new one and the right one sign in to Claude and to Google, and the program that ran already received the code"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8447-sign-in-from-another-computer-a-field-for-the-code-no-terminal-window.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "code-hand-over",
+        "title": "The server hands the typed code to the hidden program and keeps nothing of it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T21:09:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8447",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/sign-in.ts",
+            "src/dashboard/server/services/setup-sign-in.ts",
+            "src/dashboard/server/services/__tests__/setup-sign-in.test.ts",
+            "src/dashboard/server/routes/sign-in.ts",
+            "src/dashboard/server/routes/__tests__/sign-in-route.test.ts",
+            "src/dashboard/server/routes/codex-auth.ts",
+            "src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts",
+            "src/lib/tmux.ts",
+            "src/lib/terminal-backends/dashboard-terminal.ts",
+            "src/lib/terminal-backends/__tests__/dashboard-terminal.test.ts",
+            "src/lib/antigravity-auth.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/setup-sign-in.test.ts src/dashboard/server/routes/__tests__/sign-in-route.test.ts src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts src/lib/terminal-backends/__tests__/dashboard-terminal.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "build:contracts exits 0",
+            "the four test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "link-and-field",
+            "journeys",
+            "real-programs",
+            "agy-trial"
+          ],
+          "owns": [
+            "type the code into the hidden program",
+            "decide who may send a code"
+          ],
+          "interfaces": [
+            {
+              "name": "paste sign-in",
+              "expects": "way 'paste' with run.page { address, code: null } while a code is wanted and null after it; run.codeSent is true once a code was sent; POST { do: 'code', code } answers SignInState, 400 not-a-code, 403 person-only or 409 no-code-wanted"
+            }
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It is the only item without a blocker, so nothing runs beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8447.md: add the way paste, the typing through standard input, the person check at both addresses, and their docs."
+        },
+        "items": [
+          {
+            "id": "code-hand-over.ac1",
+            "title": "Given no screen, or a person at another computer, when Claude or Google is opened, then the state returns the way paste with the address of the provider's own host and no code, and no terminal window or page on the server's screen opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-hand-over.ac2",
+            "title": "Given a run that wants a code, when the right code is sent, then the state returns ended; when the program exits with an error or prompts a second time, then it returns failed with codeSent true and no process of the program survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-hand-over.ac3",
+            "title": "Given a code in a real tmux, when it is typed or the typing fails, then no argument of a tmux call, no console output, no file of the home, no error answer and no tmux buffer contains it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-hand-over.ac4",
+            "title": "Given isolation is off, when an agent token with operate, a plain token with admin, the internal token or a linked machine sends a code, then the route returns 403 person-only and nothing is typed; a browser session and a paired device return 200 at both addresses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-hand-over.ac5",
+            "title": "Given a code with a space, a new line, an escape or control character, or more than 2048 characters, when it is sent, then the route returns 400 and the program receives nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-and-field",
+        "title": "Home, Help and a waiting conversation show the link and the field",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:09:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/signIn.ts",
+            "src/dashboard/frontend/src/components/home/simple/SignInCodeForm.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SignInScreen.tsx",
+            "src/dashboard/frontend/src/components/home/simple/signInWords.ts",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SignInScreen.test.tsx",
+            "src/dashboard/frontend/src/components/chat/StartWaitSignIn.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/StartWaitNotice.test.tsx",
+            "features/dashboard-views.mdx",
+            "quickstart.mdx",
+            "changelog.d/pan-8447.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/simple/__tests__/SignInScreen.test.tsx src/components/home/simple/__tests__/WaitingMessage.test.tsx src/components/home/simple/__tests__/HelpAnswer.test.tsx src/components/chat/__tests__/StartWaitNotice.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "owns": [
+            "show the link, the field and the answer to a code"
+          ],
+          "excludes": [
+            "decide who may send a code"
+          ],
+          "interfaces": [
+            {
+              "name": "paste sign-in",
+              "expects": "way 'paste' with run.page { address, code: null } while a code is wanted and null after it; run.codeSent is true once a code was sent; POST { do: 'code', code } answers SignInState, 400 not-a-code, 403 person-only or 409 no-code-wanted"
+            }
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8447.md: add the field and its words to the three places, and say it in the pages for users."
+        },
+        "items": [
+          {
+            "id": "link-and-field.ac1",
+            "title": "Given the way paste with a page, when Home, Help or a waiting conversation renders, then it shows the link in a new tab, the field \"Type in the code from the page\" and the button \"Go on\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-and-field.ac2",
+            "title": "Given a code that did not work or has a wrong form, when the answer arrives, then the screen shows \"This code did not work\" and the button \"Get a new code\" starts the sign-in again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-and-field.ac3",
+            "title": "Given the way paste, when the state is asks, then \"Open the window\" shows as before, and in no other state; after a sent code the field is empty and neither the query cache, the mutation cache nor the page contains the code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-and-field.ac4",
+            "title": "features/dashboard-views.mdx, quickstart.mdx and changelog.d/pan-8447.md say that the page gives a link and a field for the code in place of a window, and that a linked conversation signs in on its own computer, so the changelog entry shows in the release notes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-and-field.ac5",
+            "title": "Given a linked conversation that waits for Claude or Google, when it renders, then it shows the line of today without a link or a field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "journeys",
+        "title": "Browser journeys for Claude and Google at 1440 and 390 px, and the pictures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:09:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/stand-in-accounts.ts",
+            "src/dashboard/frontend/tests/pan-8447-sign-in-code.spec.ts",
+            "src/dashboard/frontend/tests/pan-8317-pictures.spec.ts",
+            "docs/design/pan-8158/step-3/README.md",
+            "docs/design/pan-8158/step-3/*-2*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8447-sign-in-code.spec.ts tests/pan-8317-sign-in.spec.ts"
+          ],
+          "expected_outputs": [
+            "the build exits 0",
+            "both specs pass"
+          ],
+          "readiness": "sequential",
+          "reviews": [
+            "type the code into the hidden program",
+            "show the link, the field and the answer to a code"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8447.md: let the stand-ins read a code, walk the journeys, search the homes for the code, and take four more pictures."
+        },
+        "items": [
+          {
+            "id": "journeys.ac1",
+            "title": "Given Claude or Google without a screen at 1440 and at 390 px, when a person types a wrong code, gets a new one and types the right one, then the message arrives once and no window opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac2",
+            "title": "Given Help and a waiting conversation without a screen, when a person types the right code there, then the sign-in ends and the same program that ran before received the code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac3",
+            "title": "Given a program that asks something after the code, when \"Open the window\" is pressed, then the window shows that same terminal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac4",
+            "title": "Given any journey, when it is over, then no file of the home of Overdeck, its server.log or the home of the stand-ins contains a typed code, and no sign-in program survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac5",
+            "title": "docs/design/pan-8158/step-3 contains the four new states at both widths, and its README.md shows them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-programs",
+        "title": "The table says what the real programs do with a code on each system",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:09:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/sign-in-probe/probe.mjs",
+            "tests/unit/scripts/sign-in-probe.test.ts",
+            "docs/SIGN-IN-PROGRAMS.md",
+            "src/dashboard/server/services/setup-sign-in.ts",
+            "src/dashboard/server/services/__tests__/setup-sign-in.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/sign-in-probe.test.ts",
+            "node scripts/sign-in-probe/probe.mjs",
+            "pan ci wait feature/pan-8447 --timeout 90m"
+          ],
+          "expected_outputs": [
+            "sign-in-probe.test.ts passes",
+            "the probe prints the cases with a code for claude and agy",
+            "the workflow sign-in-programs is green on the three systems"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8447.md: add the cases with a made-up code to the probe and record the answers of its workflow."
+        },
+        "items": [
+          {
+            "id": "real-programs.ac1",
+            "title": "Given the probe, when it runs, then it prints for Claude Code and agy what a wrong code and a code without its # part lead to, without an account and with the made-up code cut out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-programs.ac2",
+            "title": "docs/SIGN-IN-PROGRAMS.md contains a table \"With a code\" whose Linux, macOS and Windows cells name the run of sign-in-programs that proved them; only the row \"Good end\" says \"not proved\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-programs.ac3",
+            "title": "docs/SIGN-IN-PROGRAMS.md shows the lines after a code and says that Overdeck hands the code to Claude Code and agy, and that their window stays only for an unknown question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-programs.ac4",
+            "title": "Given a pair that a typed code does not reach, when it is in WINDOW_WITHOUT_SCREEN, then the server returns the way window for it without a screen and browser with one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agy-trial",
+        "title": "The trial with the real agy expects the link in place of the window on Linux",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:09:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/google-trial/trial.mjs",
+            "docs/WINDOWS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/google-trial/trial.mjs",
+            "npm run lint:docs",
+            "pan ci wait feature/pan-8447 --timeout 90m"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "lint:docs exits 0",
+            "the workflow google-conversation is green on the pull request"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8447.md: change the step without a screen in the trial and the text about it."
+        },
+        "items": [
+          {
+            "id": "agy-trial.ac1",
+            "title": "Given the run of google-conversation on the pull request, when the trial opens the sign-in of Google on Linux, then the state returns the way paste with an address at accounts.google.com and no code, and after the stop no agy survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agy-trial.ac2",
+            "title": "docs/WINDOWS.md shows in step 3 of that trial that the sign-in on Linux gives a link and a field and opens no window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "code-hand-over",
+        "to": "link-and-field",
+        "type": "blocks"
+      },
+      {
+        "from": "code-hand-over",
+        "to": "journeys",
+        "type": "blocks"
+      },
+      {
+        "from": "link-and-field",
+        "to": "journeys",
+        "type": "blocks"
+      },
+      {
+        "from": "code-hand-over",
+        "to": "agy-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "code-hand-over",
+        "to": "real-programs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
