@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8467",
   "created": "2027-01-01T22:32:40.689Z",
-  "updated": "2027-01-01T23:06:11.070Z",
+  "updated": "2027-01-01T23:06:11.708Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "desktop-window.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T23:06:11.069Z"
+    },
+    "proof": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8467",
+      "claimedAt": "2027-01-01T23:06:11.708Z"
     }
   }
 }
