@@ -4,17 +4,17 @@
     "created": "2027-01-01T19:46:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8440: pan memory sync can stay open after it is done",
-    "updated": "2027-01-01T19:45:44.396Z"
+    "updated": "2027-01-01T19:46:07.739Z"
   },
   "plan": {
     "id": "pan-8440",
     "title": "pan memory sync can stay open after it is done",
-    "status": "proposed",
+    "status": "running",
     "uid": "db4719b3-56a9-406f-bb77-da52f004f41b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T19:46:00Z",
-    "updated": "2027-01-01T19:45:44.396Z",
+    "updated": "2027-01-01T19:46:07.739Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8440",
@@ -181,5 +181,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
