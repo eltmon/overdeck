@@ -1,0 +1,1015 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T23:04:33.085Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7924: Review the comments that act as rules",
+    "updated": "2027-01-01T23:04:35.452Z"
+  },
+  "plan": {
+    "id": "pan-7924",
+    "title": "Review the comments that act as rules",
+    "status": "proposed",
+    "uid": "fbb7bd53-87c9-438a-8dd2-e2fcb41a2d89",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T23:04:33.085Z",
+    "updated": "2027-01-01T23:04:35.452Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7924",
+        "label": "PAN-7924",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "comments",
+      "docs",
+      "lint"
+    ],
+    "narratives": {
+      "Problem": "Comments in the code read as bans that nobody decided, and agents follow them. The operator approved a recommendation for each of 130 such rules; 119 need a change.",
+      "Proposal": "Strike 27 sentences, reword 82 with their real reason, hold three rules with one automatic check each and state the facts for seven more. One pull request shows the old and the new words of every rule.",
+      "NonGoals": "- No behavior of #8471, #8472, #8473 or #8474 is built here.\n- No idea from the advice (\"could\", \"consider\") is built; the pull request lists them.\n- The 11 rules to keep are not touched.\n- Other sentences with \"never\" that the list does not name stay as they are.\n- No check that refuses new comments of this kind.\n- The closing-record texts of rule 7090 (STRIKE_BYPASS_NOTE) do not change.\n- POST /api/projects/:projectKey/issues is not closed to conversation agents here; the pull request names it, and also the two feedback GET routes.\n- No file-size cap is raised.\n- rules.json, check.mjs and the report are not committed.\n- Records (docs/design, docs/reviews, changelog.mdx) are not rewritten."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The six POST routes for customer feedback refuse everybody who is not a person, although the issue says \"No behaviour changes here\".",
+        "rationale": "Agents of a conversation hold `approve` since 2026-11-03, so the check that the operator asked for would fail on today's code. The operator approved the rule by name, no follow-up ticket has it, and the guard is a few lines in its own commit that can be taken out alone."
+      },
+      {
+        "summary": "The checks for 1330 and 8124 are lints with a list of today's cases that only gets shorter.",
+        "rationale": "Code breaks both rules today and #8471 repairs part of it; a test that reads source files is refused by an existing lint."
+      },
+      {
+        "summary": "Rule 8198 (keep) wins over rule 6966 (check) for the sentence they share.",
+        "rationale": "The operator kept that sentence; for 6966 the header of issue-pr-reference.ts is corrected."
+      },
+      {
+        "summary": "One visible sentence in the Linked machines panel goes.",
+        "rationale": "Rule 1522 names it, and it is out of date since machine links exist."
+      },
+      {
+        "summary": "All 119 rules go into one pull request.",
+        "rationale": "The operator scoped them to this ticket, and the edits are to comments."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 200 files, but nearly all edits change only a comment, and a script compares the compiled code of every changed TypeScript file with the base. The operator put all 119 rules into this one ticket and asked for one table in one pull request. Splitting it would repeat the list, the proof and the document pass, and would conflict with the four follow-up tickets on the same files.",
+      "expectedBehaviors": [
+        {
+          "id": "struck-rules-gone",
+          "expected": "The 27 struck sentences stand nowhere in the code any more",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "remove the sentence at `at` and at each place in `more`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "server-comments",
+            "criterion": "server-comments.ac1"
+          }
+        },
+        {
+          "id": "origin-and-constraints-stay",
+          "expected": "A note about where code came from, or about a real constraint, is still there",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Where the note says where code came from, or explains a real constraint, that part stays."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "frontend-comments",
+            "criterion": "frontend-comments.ac3"
+          }
+        },
+        {
+          "id": "rewords-give-the-reason",
+          "expected": "The 82 reworded comments say why, and read as a default or as not built yet",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "write the idea with its real reason, as a default or as \"not built yet\", so that nobody reads it as a ban"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lib-comments",
+            "criterion": "lib-comments.ac1"
+          }
+        },
+        {
+          "id": "three-rules-are-checks",
+          "expected": "The rules 1330, 8124 and 2965 are each held by one automatic check, and the repeated sentences are gone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "become one automatic check or test each, and the repeated sentences go"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "dashboard-checks",
+            "criterion": "dashboard-checks.ac1"
+          }
+        },
+        {
+          "id": "conversation-agent-refused",
+          "expected": "An agent in a conversation cannot make an issue from customer feedback",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "2965 (no agent opens issues from customer feedback)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "feedback-person-only",
+            "criterion": "feedback-person-only.ac1"
+          }
+        },
+        {
+          "id": "seven-comments-are-true",
+          "expected": "The comments of the seven other check rules say what is true today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "here their comments only say what is true today"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lib-comments",
+            "criterion": "lib-comments.ac2"
+          }
+        },
+        {
+          "id": "keep-untouched",
+          "expected": "The 11 comments to keep are as they were",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "**keep (11):** nothing."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lib-comments",
+            "criterion": "lib-comments.ac3"
+          }
+        },
+        {
+          "id": "behaviour-unchanged",
+          "expected": "Overdeck does the same as before, except for the feedback guard and one outdated sentence",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No behaviour changes here."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pull-request-text",
+            "criterion": "pull-request-text.ac3"
+          }
+        },
+        {
+          "id": "documents-say-the-same",
+          "expected": "A document that states one of the rules says it in the new words",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A rule also stands in documents sometimes"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "documents",
+            "criterion": "documents.ac1"
+          }
+        },
+        {
+          "id": "pull-request-shows-all",
+          "expected": "The pull request shows the old and the new words, or \"removed\", for each of the 119 rules",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "shows for each of the 119 rules the old and the new words, or \"removed\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pull-request-text",
+            "criterion": "pull-request-text.ac1"
+          }
+        },
+        {
+          "id": "ideas-listed",
+          "expected": "Ideas in the advice are listed in the pull request and not built",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "list them in the pull request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pull-request-text",
+            "criterion": "pull-request-text.ac2"
+          }
+        },
+        {
+          "id": "new-rules-kept-out",
+          "expected": "How new comments of this kind are kept out is decided later",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Afterwards, to decide"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The issue leaves this open for a later decision of the operator."
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-7924-review-the-comments-that-act-as-rules.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "proof-script",
+        "title": "Write the script that checks each rule and proves that only comments changed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:04:33.085Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "research",
+          "issueLabel": "pan-7924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+          ],
+          "expected_outputs": [
+            "check.mjs exits with an error that names the missing rules while there is no outcomes file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7924.md: write check.mjs next to the list, with the three modes, and try each mode on a small example before you close the item."
+        },
+        "items": [
+          {
+            "id": "proof-script.ac1",
+            "title": "Given an outcomes file without a row for one place of a rule, `check.mjs --item` exits with an error that names the rule and the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-script.ac2",
+            "title": "Given a changed TypeScript file whose code differs from the base, `check.mjs --comments-only` exits with an error that names the file, and passes when only a comment differs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-script.ac3",
+            "title": "Given outcomes for all 119 rules, `check.mjs --report` creates a report.md of at most 60,000 characters with one row for each rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-checks",
+        "title": "Hold \"running is blue\" and \"no commands on the Anywhere page\" with one lint check each",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:04:33.085Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "scripts/anywhere-commands-baseline.txt",
+            "scripts/lint-anywhere-commands.mjs",
+            "scripts/lint-ratchet-audit.sh",
+            "scripts/lint-running-color.mjs",
+            "scripts/running-color-baseline.txt",
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryStateBadge.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationProviderTag.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectDeployChip.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/StatusDot.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/RestartRecoveryDialog.module.css",
+            "src/dashboard/frontend/src/components/Settings/anywhere/DirectoryPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/MachinesPanel.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.module.css",
+            "src/dashboard/frontend/src/components/bots/botTaskModel.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/backgroundTaskOutput.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelLaneBoard.tsx",
+            "src/dashboard/frontend/src/components/sessionFeed/GauntletRunFeedCard.tsx",
+            "src/dashboard/frontend/src/index.css",
+            "src/lib/remote-access/anywhere-status.ts",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "tests/unit/scripts/lint-anywhere-commands.test.ts",
+            "tests/unit/scripts/lint-running-color.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/lint-running-color.test.ts tests/unit/scripts/lint-anywhere-commands.test.ts",
+            "npm run lint:running-color",
+            "npm run lint:anywhere-commands",
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --item dashboard-checks"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "both lints print ok with the number of known cases",
+            "every place of 1291, 1330 and 8124 has a row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7924.md: add the two lint scripts with their lists and tests, and remove the sentences that repeated rules 1330, 8124 and 1291."
+        },
+        "items": [
+          {
+            "id": "dashboard-checks.ac1",
+            "title": "When a dashboard file gives a running state a green color that is not in the list, `npm run lint:running-color` fails and prints the file and line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-checks.ac2",
+            "title": "When a text of the Anywhere page or of anywhere-status.ts contains a command that is not in the list, `npm run lint:anywhere-commands` fails and prints the file and line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-checks.ac3",
+            "title": "Given a list row with a higher count than the code has today, each of the two lints fails, and `--update` only lowers the count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-checks.ac4",
+            "title": "The style guide contains the rule that running is blue and names the check, and the comments that repeated it are gone from the code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feedback-person-only",
+        "title": "Let only a person import customer feedback or make an issue from it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:04:33.085Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7924",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-7924.md",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/routes/__tests__/factory-signals-person-only.test.ts",
+            "src/dashboard/server/routes/factory-signals.ts",
+            "src/dashboard/server/routes/project-issues.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/factory-signals-person-only.test.ts src/dashboard/server/__tests__/factory-signals-route.test.ts src/dashboard/server/__tests__/link-fence.test.ts",
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --item feedback-person-only"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "every place of 2965 has a row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "documents"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7924.md: add the person check to the POST routes of factory-signals.ts as a commit of its own, with the test and the corrected comments."
+        },
+        "items": [
+          {
+            "id": "feedback-person-only.ac1",
+            "title": "When an agent token of any role, also of a conversation, or the internal token sends one of the six feedback POSTs, the route returns 403 with `person-only` and calls no service",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-person-only.ac2",
+            "title": "When a root session, a paired device or a paired phone sends one of the six feedback POSTs, the route passes the request to the service as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-person-only.ac3",
+            "title": "No comment in factory-signals.ts, project-issues.ts or route-scopes.ts contains the claim that agents never hold `approve`; each names the conversation role that holds it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-comments",
+        "title": "Strike or reword the 30 rules of the frontend, the phone, the desktop app and the contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:04:33.085Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/scripts/afterPack.cjs",
+            "apps/desktop/src/browser/browser-sessions.ts",
+            "packages/contracts/src/backend-restart-recovery.ts",
+            "packages/contracts/src/browser-automation.ts",
+            "packages/contracts/src/connect.ts",
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/plan-usage.ts",
+            "services/connect/src/client-state.ts",
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.tsx",
+            "src/dashboard/frontend/src/components/AgentRequestCard.tsx",
+            "src/dashboard/frontend/src/components/BackendRestartCard.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ForkModal.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/BacklogRollup.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/PlanDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/TailscalePeersPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/TailscalePeersPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/AgentPane.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicPage.tsx",
+            "src/dashboard/frontend/src/components/explorer/actions/useOsFileDrop.ts",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelStatsPanel.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/MemberChanges.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileUsage.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/ResetCreditsBlock.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/planUsageActions.ts",
+            "src/dashboard/frontend/src/components/terminal/terminalStateStore.ts",
+            "src/dashboard/frontend/src/components/xbrief/IssuePlanDocument.tsx",
+            "src/dashboard/frontend/src/hooks/useAutoPresoWebSocket.ts",
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/lib/pipeline-state.ts",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.ts",
+            "src/dashboard/server/routes/plan-usage-credits.ts",
+            "src/lib/cloister/stall-sweeper.ts",
+            "src/lib/conversations/transcript-adapter.ts",
+            "src/lib/mcp/public-mcp.ts",
+            "src/lib/plan-usage/claude.ts",
+            "src/lib/triggers/setup.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --item frontend-comments",
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --comments-only",
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/TailscalePeersPanel.test.tsx",
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "the 30 rules have a row for every place",
+            "only TailscalePeersPanel.tsx and its test differ in code",
+            "the test file passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-7924.md: do the rules that WI-1 lists for frontend-comments, place by place."
+        },
+        "items": [
+          {
+            "id": "frontend-comments.ac1",
+            "title": "For each of the 30 rules, the file contains the new words with their reason, or the struck sentence is gone from every listed place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-comments.ac2",
+            "title": "The Linked machines panel renders without the sentence \"Linking machines arrives with machine links (#4645).\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-comments.ac3",
+            "title": "The change preserves the notes about where browser-automation.ts and terminalStateStore.ts came from",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-comments",
+        "title": "Strike or reword the 32 rules of the dashboard server, the commands and the work prompt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:04:33.085Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/lint-prompts.sh",
+            "src/cli/commands/install-ollama.ts",
+            "src/cli/commands/install.ts",
+            "src/cli/commands/planning-mode.ts",
+            "src/cli/commands/restart.ts",
+            "src/cli/commands/rollout-deployments.ts",
+            "src/cli/commands/sharing/share.ts",
+            "src/cli/commands/start.ts",
+            "src/dashboard/frontend/src/components/InotifyPressureBanner.tsx",
+            "src/dashboard/frontend/src/components/resources/PaidResourcesSection.tsx",
+            "src/dashboard/server/routes/account.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/chat-ties.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/server/routes/directory-approval.ts",
+            "src/dashboard/server/routes/directory.ts",
+            "src/dashboard/server/routes/parked.ts",
+            "src/dashboard/server/routes/project-team.ts",
+            "src/dashboard/server/routes/resources/paid-resources.ts",
+            "src/dashboard/server/routes/specialists/legacy-routes.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/backend-restart-recovery.ts",
+            "src/dashboard/server/services/chat-ask-message.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/chat-tie-answer.ts",
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/dashboard/server/services/explorer/folder-archive.ts",
+            "src/dashboard/server/services/factory-release.ts",
+            "src/dashboard/server/services/file-at-path.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/merge-set-gate.ts",
+            "src/dashboard/server/services/project-issues.ts",
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/dashboard/server/services/restart-gate.ts",
+            "src/dashboard/server/services/shutdown/reboot-guard.ts",
+            "src/dashboard/server/services/strike-merge.ts",
+            "src/lib/cloister/prompts/work.md",
+            "src/lib/deft/__tests__/kickoff.test.ts",
+            "src/lib/orders/release-prereqs.ts",
+            "src/supervisor/restart-spawn.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --item server-comments",
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --comments-only",
+            "npx vitest run src/lib/deft/__tests__/kickoff.test.ts",
+            "bash scripts/lint-prompts.sh"
+          ],
+          "expected_outputs": [
+            "the 32 rules have a row for every place",
+            "only kickoff.test.ts differs in code",
+            "kickoff.test.ts and the prompt lint pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-7924.md: do the rules that WI-1 lists for server-comments, place by place."
+        },
+        "items": [
+          {
+            "id": "server-comments.ac1",
+            "title": "For each of the 32 rules, the file contains the new words with their reason, or the struck sentence is gone from every listed place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-comments.ac2",
+            "title": "The work prompt shows the heading \"One Item At A Time\" with the reason that one commit for each item keeps its `Item:` line clear, and the prompt lint passes with the new heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lib-comments",
+        "title": "Strike, reword or correct the 53 rules of src/lib",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:04:33.085Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/lib/access-tokens.ts",
+            "src/lib/agents/delivery.ts",
+            "src/lib/agents/external-registry.ts",
+            "src/lib/agents/messaging.ts",
+            "src/lib/agents/resume.ts",
+            "src/lib/agents/spawn-admission.ts",
+            "src/lib/antigravity-link-guard.ts",
+            "src/lib/boot-gates.ts",
+            "src/lib/browser/agent-clipboard.ts",
+            "src/lib/browser/agent-environment.ts",
+            "src/lib/browser/agent-host-seams.ts",
+            "src/lib/browser/agent-intercept.ts",
+            "src/lib/browser/agent-profile.ts",
+            "src/lib/browser/agent-web-storage.ts",
+            "src/lib/browser/desktop/desktop-tabs.ts",
+            "src/lib/browser/external-app.ts",
+            "src/lib/browser/passwords/reauth.ts",
+            "src/lib/browser/profile-store.ts",
+            "src/lib/cloister/author-replies.ts",
+            "src/lib/cloister/concurrency.ts",
+            "src/lib/cloister/config.ts",
+            "src/lib/cloister/cost-monitor.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/lib/cloister/disk-pressure-patrol.ts",
+            "src/lib/cloister/feedback-target.ts",
+            "src/lib/cloister/github-discussion.ts",
+            "src/lib/cloister/memory-governor.ts",
+            "src/lib/cloister/merge-train.ts",
+            "src/lib/cloister/pr-workspace-adoption.ts",
+            "src/lib/cloister/runaway-process-patrol.ts",
+            "src/lib/cloister/stub-ui-patterns.ts",
+            "src/lib/cloister/test-skip-gate.ts",
+            "src/lib/cloister/test-skip-waiver.ts",
+            "src/lib/cloister/uat-stack.ts",
+            "src/lib/config-yaml/load.ts",
+            "src/lib/config-yaml/merge-cpu.ts",
+            "src/lib/config-yaml/merge-disk.ts",
+            "src/lib/config-yaml/schema-cpu.ts",
+            "src/lib/config-yaml/schema-dashboard.ts",
+            "src/lib/config-yaml/schema-disk.ts",
+            "src/lib/config-yaml/schema-harnesses.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/harness-resolve.ts",
+            "src/lib/issue-pr-reference.ts",
+            "src/lib/launcher-codex-command.ts",
+            "src/lib/lifecycle/dod-gate.ts",
+            "src/lib/lifecycle/dod-later-green.ts",
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/mcp/agent-token.ts",
+            "src/lib/memory/query-expansion.ts",
+            "src/lib/openai-auth.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/lib/overdeck/conversation-scheduled-messages.ts",
+            "src/lib/overdeck/conversation-schedules.ts",
+            "src/lib/overdeck/merge-sync.ts",
+            "src/lib/overdeck/ready-set.ts",
+            "src/lib/plan-usage/source-url.ts",
+            "src/lib/prime-agent/policy.ts",
+            "src/lib/projects-lookup-cache.ts",
+            "src/lib/projects/former-keys.ts",
+            "src/lib/push/ntfy-provider.ts",
+            "src/lib/restart-gate-client.ts",
+            "src/lib/review-artifacts.ts",
+            "src/lib/safety/dangerous-git-ops.ts",
+            "src/lib/sageox/merge-guard.ts",
+            "src/lib/semgrep/project-override.ts",
+            "src/lib/session-rotation.ts",
+            "src/lib/skill-overrides/role-profile.ts",
+            "src/lib/skill-packs/deft.ts",
+            "src/lib/skill-packs/gstack.ts",
+            "src/lib/state-plane.ts",
+            "src/lib/sync-source-freshness.ts",
+            "src/lib/systemd.ts",
+            "src/lib/tracker/ticket-status-owner.ts",
+            "src/lib/work-agent-lifecycle.ts",
+            "src/lib/workspaces/ignored-work.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --item lib-comments",
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --comments-only",
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "the 53 rules have a row for every place",
+            "no TypeScript file differs in code"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/pan-7924.md: do the rules that WI-1 lists for lib-comments, place by place."
+        },
+        "items": [
+          {
+            "id": "lib-comments.ac1",
+            "title": "For each of the 53 rules, the file contains the new words with their reason, or the struck sentence is gone from every listed place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lib-comments.ac2",
+            "title": "Each comment of the rules 4995, 5121, 5602, 5734, 6376, 6966 and 7341 contains what the code does today, and no ban",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lib-comments.ac3",
+            "title": "The change preserves the comments of the 11 rules to keep, also 8198 in pull-request-text.ts, and the strike texts in dod-gate.ts word for word",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "documents",
+        "title": "Say the same in the documents and the strike role text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:04:33.085Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            "configuration/harnesses.mdx",
+            "configuration/local-models.mdx",
+            "configuration/mcp.mdx",
+            "configuration/memory-governor.mdx",
+            "configuration/model-presets.mdx",
+            "configuration/order-books.mdx",
+            "configuration/polyrepo.mdx",
+            "configuration/projects.mdx",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "docs/CONFIGURATION.md",
+            "docs/CONNECT-SERVICE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/FLYWHEEL.md",
+            "docs/FORKS.md",
+            "docs/KANBAN-MODEL.md",
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "docs/MERGE-TRAIN.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/REVIEW-AGENT-ARCHITECTURE.md",
+            "docs/SHARED-SESSIONS.md",
+            "docs/TERMINAL-BACKENDS.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "features/browser.mdx",
+            "features/merge-batches.mdx",
+            "features/safe-shutdown.mdx",
+            "features/skill-packs.mdx",
+            "features/usage.mdx",
+            "features/workspaces.mdx",
+            "reference/agents-directory.mdx",
+            "reference/troubleshooting.mdx",
+            "roles/strike.md",
+            "sync-sources/skills/pan-share/SKILL.md",
+            "sync-sources/skills/pan-sync/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --item documents",
+            "npm run lint:docs",
+            "npm run lint:prompt-trailer"
+          ],
+          "expected_outputs": [
+            "every passage of the table has a row",
+            "both lints pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/pan-7924.md: go through the table, take the words of the earlier items, and correct what is no longer true."
+        },
+        "items": [
+          {
+            "id": "documents.ac1",
+            "title": "Every passage in the table of WI-7 contains the words of its comment, or its row states why it stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "documents.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md shows that only a person sends the six feedback POSTs, and names the two new lint checks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "documents.ac3",
+            "title": "roles/strike.md and configuration/model-presets.mdx each contains that a strike gets one quick review before the operator merges it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pull-request-text",
+        "title": "Write the 119 rows into the text of the pull request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:04:33.085Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --comments-only",
+            "node /home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs --report",
+            "gh pr view --json body --jq .body"
+          ],
+          "expected_outputs": [
+            "the comparison passes with the known list",
+            "report.md has 119 rows",
+            "the text of the pull request holds the table"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/pan-7924.md: run the three modes on the final code, write pr.md, and open the pull request with it before `pan done`."
+        },
+        "items": [
+          {
+            "id": "pull-request-text.ac1",
+            "title": "The text of the pull request shows a row for each of the 119 rules with the old and the new words, or \"removed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-request-text.ac2",
+            "title": "The text of the pull request shows the guard of D-2, the removed sentence of D-7 and the ideas that were not built",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-request-text.ac3",
+            "title": "When `check.mjs --comments-only` runs on the final code, it reports no changed code outside the list of files that WI-1 names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "proof-script",
+        "to": "dashboard-checks",
+        "type": "blocks"
+      },
+      {
+        "from": "dashboard-checks",
+        "to": "documents",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-script",
+        "to": "feedback-person-only",
+        "type": "blocks"
+      },
+      {
+        "from": "feedback-person-only",
+        "to": "documents",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-script",
+        "to": "frontend-comments",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-comments",
+        "to": "documents",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-script",
+        "to": "server-comments",
+        "type": "blocks"
+      },
+      {
+        "from": "server-comments",
+        "to": "documents",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-script",
+        "to": "lib-comments",
+        "type": "blocks"
+      },
+      {
+        "from": "lib-comments",
+        "to": "documents",
+        "type": "blocks"
+      },
+      {
+        "from": "documents",
+        "to": "pull-request-text",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
