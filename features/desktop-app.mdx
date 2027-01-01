@@ -14,7 +14,7 @@ Download the installer for your system from [GitHub Releases](https://github.com
 | OS | File | Architecture |
 | --- | --- | --- |
 | Linux | `.AppImage` | x64 |
-| macOS | `.dmg` | Apple silicon (arm64) |
+| macOS 13 or newer | `.dmg` | Apple silicon (arm64) |
 | Windows | `Setup` `.exe` | x64 |
 
 There is no build for Intel Macs, Linux on ARM or Windows on ARM. On an Intel Mac or Linux on ARM, install `@overdeck/core` and use the dashboard in a browser with `pan up`. On Windows on ARM, agents can't start: open the dashboard of another computer that runs Overdeck, as described in [Remote access](/configuration/remote-access).
@@ -35,6 +35,8 @@ mv Overdeck-*.AppImage ~/Applications/
 ```
 
 ### macOS
+
+The app needs macOS 13 or newer. On macOS 12 the installed app keeps its last version: it is not offered newer ones. Don't update the npm package there either, because a newer app does not start. The dashboard in a browser (`pan up`) still works.
 
 Open the `.dmg` and drag **Overdeck** into **Applications**.
 
