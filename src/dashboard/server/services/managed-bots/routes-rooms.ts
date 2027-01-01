@@ -3,24 +3,26 @@
  * goes out and when. See docs/managed-bots/routes.md.
  *
  * Every post has an id and a mark that come from its row in the delivery list, so an unsure one can be looked for. Slack has
- * neither ids nor hidden text, so the mark stands in the post. Google Chat makes no second post with the same id. GitHub keeps the
- * mark in a hidden comment. Linear takes an id for an activity. Whichever bot answers, the service shows Overdeck's own account
+ * neither ids nor hidden text, so the mark stands in the post. Google Chat makes no second post with the same id. Overdeck itself
+ * makes none in Telegram and Discord (`messengers-door.ts`). GitHub keeps the mark in a hidden comment. Linear takes an id for an activity. Whichever bot answers, the service shows Overdeck's own account
  * there; the first line of an answer names the bot.
  *
  * Here the words are cleaned: no secret goes out, and nobody is notified by a name in an answer.
  */
 import { createHash } from 'node:crypto';
 
-import type { ManagedBotRouteProvider } from '@overdeck/contracts';
+import type { ManagedBotItemThreadDoor, ManagedBotRouteProvider } from '@overdeck/contracts';
 
 import { createIssueComment, createReviewNotes, GitHubIssueApiError, type GitHubReviewNote, hasBotPost, replyToReviewComment } from '../../../../lib/github-issue-comments.js';
 import { redactSensitiveText } from '../../../../lib/secret-redaction.js';
-import { chatRoomsOf, type ChatRoomSent } from '../chat-rooms.js';
+import { chatRoomsOf, type ChatRoomFileSent, type ChatRoomSent } from '../chat-rooms.js';
 import { safeGoogleChatText } from '../google-chat-text.js';
 import { isTextName } from '../google-chat-file-text.js';
 import type { IntegrationTokens } from '../integration-tokens.js';
 import { createLinearAgentApi, LinearApiError, type LinearAgentApi } from '../linear-agent-api.js';
 import { safeAnswer } from '../slack-request.js';
+import { safeDiscordText } from './messengers-discord-text.js';
+import { safeTelegramText } from './messengers-telegram-text.js';
 
 /** Where an answer goes on GitHub: under the issue or pull request, or into one discussion of its review. */
 export interface GitHubRoom {
@@ -64,7 +66,7 @@ export interface RouteFile {
 
 export interface RouteRoomPort {
   send(at: RoutePlaceRef, post: RoutePost): Promise<ChatRoomSent>;
-  sendFile(at: RoutePlaceRef, file: RouteFile): Promise<ChatRoomSent>;
+  sendFile(at: RoutePlaceRef, file: RouteFile): Promise<ChatRoomFileSent>;
   /** Notes on the lines of a commit. Null: there are none in this service. */
   readonly sendNotes: ((at: RoutePlaceRef, commit: string, post: RoutePost, notes: readonly GitHubReviewNote[]) => Promise<ChatRoomSent>) | null;
   /** Whether the post stands there. Rejects when nobody can tell. Null: a post with the same id is never made twice. */
@@ -102,7 +104,11 @@ function fileAsText({ name, bytes, title }: RouteFile): string | null {
   return `${title}\n\n${fence}\n${content}${content.endsWith('\n') ? '' : '\n'}${fence}`;
 }
 
-function chatRoom(door: 'slack' | 'google-chat'): RouteRoomPort | null {
+const SAFE_OF: Readonly<Record<ManagedBotItemThreadDoor, (text: string) => string>> = {
+  slack: safeAnswer, 'google-chat': safeGoogleChatText, telegram: safeTelegramText, discord: safeDiscordText,
+};
+
+function chatRoom(door: ManagedBotItemThreadDoor): RouteRoomPort | null {
   const rooms = chatRoomsOf(door);
   if (rooms === null) return null;
   const isMarked = rooms.holds !== null;
@@ -111,10 +117,10 @@ function chatRoom(door: 'slack' | 'google-chat'): RouteRoomPort | null {
       const markdown = !isMarked ? withTitle({ title, body }) : title === null ? `${body} (${mark})` : `${title} (${mark})\n\n${body}`;
       return rooms.send(roomKey, { id, markdown });
     },
-    sendFile: ({ roomKey }, { id, mark, title, name, bytes }) => rooms.sendFile(roomKey, { id, name, bytes, words: `${title.replace(/[*`]/g, '')} (${mark})` }),
+    sendFile: ({ roomKey }, { id, mark, title, name, bytes }) => rooms.sendFile(roomKey, { id, name, bytes, words: `${title.replace(/[*`]/g, '')}${isMarked ? ` (${mark})` : ''}` }),
     sendNotes: null,
     holds: rooms.holds && (({ roomKey }, { mark }, _kind, sinceMs) => rooms.holds!(roomKey, mark, sinceMs)),
-    safe: door === 'slack' ? safeAnswer : safeGoogleChatText,
+    safe: SAFE_OF[door],
   };
 }
 

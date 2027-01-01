@@ -21,6 +21,7 @@ import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { Boxes, Field, sentence } from './automation-form';
 import { touchable } from './chats-thread';
+import { isMessenger } from './managedBotMessengersApi';
 import { changeManagedBotRoute, connectManagedBotRoute, previewManagedBotRoute, useManagedBotRoutePlaces } from './managedBotRoutesApi';
 import type { ManagedBotAnswer } from './managedBotsApi';
 
@@ -28,9 +29,20 @@ const BUTTON = `${formStyles.button} ${touchable}`;
 const PRIMARY = `${formStyles.primaryButton} ${touchable}`;
 const INPUT = `${formStyles.input} ${touchable}`;
 const SELECT = `${formStyles.select} ${touchable}`;
-const DIRECT: ManagedBotRoutePlace = { id: MANAGED_BOT_ROUTE_DIRECT, label: 'Direct messages with Overdeck' };
+const directOf = ({ provider, postsAs }: ManagedBotRouteConnection): ManagedBotRoutePlace => ({ id: MANAGED_BOT_ROUTE_DIRECT, label: `Direct messages with ${isMessenger(provider) ? postsAs : 'Overdeck'}` });
+const PLACES_WORD = { slack: 'channels', 'google-chat': 'spaces', telegram: 'groups', discord: 'servers and channels' } as const;
 
-const keyOf = ({ provider, installationId }: Pick<ManagedBotRouteConnection, 'provider' | 'installationId'>): string => `${provider}/${installationId}`;
+export const accountOf = ({ connection, provider }: Pick<ManagedBotRouteView, 'connection' | 'provider'>): string => plain(connection?.label ?? { slack: 'Slack', 'google-chat': 'Google Chat', github: 'GitHub', linear: 'Linear', telegram: 'Telegram', discord: 'Discord' }[provider]);
+
+/** Where a bot takes messages, in words. */
+export function takesText({ provider, places, anywhere }: Pick<ManagedBotRouteView, 'provider' | 'places' | 'anywhere'>): string {
+  const names = places.map(({ id, label }) => (id === MANAGED_BOT_ROUTE_DIRECT ? 'direct messages' : plain(label))).join(', ');
+  if (!isManagedBotChatRoute(provider)) return `Messages with its name, in ${names}`;
+  const named = anywhere ? `messages with its name everywhere${names === '' ? '' : ' else'}` : 'nothing else';
+  return names === '' ? `M${named.slice(1)}` : `Messages without a bot name in ${names}, and ${named}`;
+}
+
+export const keyOf = ({ provider, installationId }: Pick<ManagedBotRouteConnection, 'provider' | 'installationId'>): string => `${provider}/${installationId}`;
 const namesIn = (text: string): string[] => [...new Set(text.split(/[\s,]+/).map((name) => name.replace(/^@/, '')).filter(Boolean))];
 
 interface Form {
@@ -80,14 +92,16 @@ const withAll = <T extends { readonly id: string }>(listed: readonly T[], chosen
 
 function ChatPlaces({ form, set, connection }: PartProps) {
   const listed = useManagedBotRoutePlaces(connection);
-  const places = withAll([DIRECT, ...(listed.data?.places ?? []).map(({ place, placeLabel }) => ({ id: place, label: placeLabel }))], form.places);
+  const word = PLACES_WORD[connection.provider as keyof typeof PLACES_WORD];
+  const places = withAll([directOf(connection), ...(listed.data?.places ?? []).map(({ place, placeLabel }) => ({ id: place, label: placeLabel }))], form.places);
   return (
     <>
       <div className="max-h-64 overflow-y-auto">
         <Boxes legend="Takes messages that name no bot in" options={places.map(({ id, label }) => [id, plain(label)] as const)} chosen={form.places.map(({ id }) => id)} onChange={(ids) => set({ places: places.filter(({ id }) => ids.includes(id)) })} />
       </div>
-      {listed.isPending && <p className={formStyles.hint}>Loading the {connection.provider === 'slack' ? 'channels' : 'spaces'}…</p>}
-      {listed.isError && <p role="status" className={formStyles.hint}>Could not load the {connection.provider === 'slack' ? 'channels' : 'spaces'}. {listed.error.message}</p>}
+      {listed.isPending && <p className={formStyles.hint}>Loading the {word}…</p>}
+      {listed.isError && <p role="status" className={formStyles.hint}>Could not load the {word}. {listed.error.message}</p>}
+      {isMessenger(connection.provider) && listed.data?.places.length === 0 && <p className={formStyles.hint}>It is in no {connection.provider === 'telegram' ? 'group' : 'server'} yet. Add it there first.</p>}
       {listed.data?.truncated && <p className={formStyles.hint}>Showing only some of them.</p>}
       <label className={`flex items-center gap-2 text-sm text-foreground ${touchable}`}>
         <input type="checkbox" checked={form.anywhere} onChange={(event) => set({ anywhere: event.target.checked })} />
@@ -121,6 +135,8 @@ function AccountFields({ form, set, connection }: PartProps) {
             chosen={form.requesters.map(({ id }) => id)} onChange={(ids) => set({ requesters: withAll(people, form.requesters).filter(({ id }) => ids.includes(id)).map(({ id, label }) => ({ id, label })) })}
           />
         )}
+      {isMessenger(provider) && people?.length === 0 && <p className={formStyles.hint}>Nobody has linked their account yet. Do that in the setup of {plain(connection.postsAs)} first.</p>}
+      {provider === 'discord' && <p className={formStyles.hint}>A role stands for everybody who has it. Who loses the role cannot ask any more.</p>}
       <p className={formStyles.hint}>They can ask and read its answers. What it wants to change waits for you, here in Overdeck.</p>
       {provider === 'slack' && (
         <Field label="User id of its own Slack app (optional)" hint="Only when this bot has a Slack app of its own. A mention of that app then means this bot. The answers still come from @Overdeck.">
@@ -146,16 +162,18 @@ interface RouteFormProps {
   route: ManagedBotRouteView | null;
   bots: readonly ManagedBotEntry[];
   connections: readonly ManagedBotRouteConnection[];
+  /** `keyOf` the account that a new connection begins with. */
+  account: string | null;
   onSaved: (route: ManagedBotRouteView) => void;
   onClose: () => void;
 }
 
-export function RouteForm({ route, bots, connections, onSaved, onClose }: RouteFormProps) {
+export function RouteForm({ route, bots, connections, account: wanted, onSaved, onClose }: RouteFormProps) {
   const makers = bots.filter(({ status }) => status !== 'archived');
   const [form, setForm] = useState<Form>(() => {
     if (route) return formOf(route);
     const [only] = makers.length === 1 ? makers : [];
-    const [account] = connections;
+    const account = connections.find((candidate) => keyOf(candidate) === wanted) ?? connections[0];
     return { bot: only?.id ?? '', account: account ? keyOf(account) : '', project: only?.projects.length === 1 ? only.projects[0]! : '', ...startOf(account) };
   });
   const [version] = useState(route?.version ?? 0);

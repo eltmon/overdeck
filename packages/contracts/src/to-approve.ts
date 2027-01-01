@@ -2,7 +2,7 @@
  * "To approve" (PAN-7881): messages of other people that wait for the owner before any model reads
  * them. It is a list of its own beside "Needs you" and never part of it, because agents can read that.
  */
-import type { DelegationProvider } from "./factory-bridge"
+import type { MessageService } from "./managed-bot-messengers"
 
 /** The most characters of a text the owner may send with an approval. */
 export const TO_APPROVE_TEXT_MAX = 40_000
@@ -80,7 +80,7 @@ export interface ToApproveAutomatic {
 /** One person whose messages go on by themselves: one account of one writer in one service, in all its places. */
 export interface ToApprovePerson {
   readonly id: string
-  readonly service: DelegationProvider
+  readonly service: MessageService
   readonly writerId: string
   readonly writerName: string | null
   readonly seconds: number
@@ -98,7 +98,7 @@ export interface ToApprovePrepared {
 export interface ToApproveEntry {
   readonly id: string
   readonly kind: ToApproveKind
-  readonly service: DelegationProvider
+  readonly service: MessageService
   readonly status: ToApproveStatus
   /** Goes up when the text changes. A decision carries the one the owner saw. */
   readonly revision: number

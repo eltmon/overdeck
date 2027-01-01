@@ -3,14 +3,14 @@
  * See docs/managed-bots/routes.md.
  *
  * A route joins one bot and one connection (a Slack workspace, a person's Google Chat, a GitHub App installation,
- * a Linear workspace). It gives nobody a right: who may ask is a grant at the bot (`managed-bot-authority.ts`).
+ * a Linear workspace, a bot of the operator in Telegram or Discord). It gives nobody a right: who may ask is a grant at the bot (`managed-bot-authority.ts`).
  */
 import type { ManagedBotStatus } from "./managed-bots"
 
-export const MANAGED_BOT_ROUTE_PROVIDERS = ["slack", "google-chat", "github", "linear"] as const
+export const MANAGED_BOT_ROUTE_PROVIDERS = ["slack", "google-chat", "github", "linear", "telegram", "discord"] as const
 export type ManagedBotRouteProvider = (typeof MANAGED_BOT_ROUTE_PROVIDERS)[number]
 /** In a chat a place can have a default bot. In a tracker a place is a repository or a team that the bot may work for. */
-export const isManagedBotChatRoute = (provider: ManagedBotRouteProvider): provider is "slack" | "google-chat" => provider === "slack" || provider === "google-chat"
+export const isManagedBotChatRoute = (provider: ManagedBotRouteProvider): provider is "slack" | "google-chat" | "telegram" | "discord" => provider !== "github" && provider !== "linear"
 
 /** Stands for the direct messages of a chat in the list of places. */
 export const MANAGED_BOT_ROUTE_DIRECT = "direct"
@@ -110,7 +110,7 @@ export interface ManagedBotRouteDeliveryView {
   readonly chat: string | null
 }
 
-/** `GET /api/managed-bots/routes/:id/deliveries`, newest first. */
+/** `GET /api/managed-bots/routes/:id/deliveries`, and `GET /api/managed-bots/chats/:id/deliveries` for one chat. Newest first. */
 export interface ManagedBotRouteDeliveries {
   readonly deliveries: readonly ManagedBotRouteDeliveryView[]
 }

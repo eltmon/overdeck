@@ -1,6 +1,7 @@
 # Managed bot routes
 
-How a thread in Slack, Google Chat, GitHub or Linear reaches one named bot, and how its answer comes back (PAN-8194). The profile of a bot is in
+How a thread in Slack, Google Chat, GitHub or Linear reaches one named bot, and how its answer comes back (PAN-8194). Telegram and Discord use the same routes; how their
+messages come in and go out is in [Telegram and Discord for managed bots](messengers.md) (PAN-8195). The profile of a bot is in
 [Managed bot identity](identity.md), its chats are in [Managed bot chats](chats.md), and who may ask and who may approve is in
 [Managed bot authority](authority.md). User pages: [Slack](../../configuration/slack.mdx#ask-a-named-bot),
 [Google Chat](../../configuration/google-chat.mdx#ask-a-named-bot), [Linear](../../configuration/linear-agent.mdx#ask-a-named-bot) and
@@ -58,6 +59,7 @@ Rules the stores and the drivers keep:
 - **A place that is taken away ends.** An edit without a channel, space, repository or team ends the threads there in the same transaction, unless the bot works everywhere in the account. Nothing more is taken or posted there, and the work stops. When the place comes back, new chats begin.
 - **A stop wins.** What is stopped while the chat takes the message is stopped in the chat as well.
 - **A file stays until it is over.** The copy that the operator allowed is kept until its post is over, also for more than a day. A step that was not filed leaves no copy.
+- **A file that is too large goes nowhere.** Telegram and Discord say so (`too-large`). The thread gets a line with the name of the file, the delivery is `failed`, and the file stays in the chat.
 - **Access from elsewhere stays.** An edit changes only the grants of its route. Somebody who is not named any more loses their access to the bot.
 
 ## Authorization
@@ -111,6 +113,7 @@ To stop it all, disconnect the route, or pause or archive the bot.
 | `reply`: the four services | `src/dashboard/server/services/managed-bots/routes-rooms.ts` |
 | Connect, preview, edit, switch, disconnect | `src/dashboard/server/services/managed-bots/routes-setup.ts`, `routes-setup-deps.ts` |
 | `connections`: the page | `src/dashboard/frontend/src/components/bots/routes-connections.tsx`, `routes-form.tsx`, `managedBotRoutesApi.ts` |
+| What did not reach the thread, in the chat of the bot | `src/dashboard/frontend/src/components/bots/chats-thread.tsx`, from `GET /api/managed-bots/chats/:id/deliveries` |
 | MCP tool `send_bot_file` | `src/lib/mcp/tools-bot-tasks.ts` |
 | Routes | `src/dashboard/server/routes/managed-bots.ts` |
 
@@ -124,7 +127,7 @@ Run from the repository root, except where noted. All of them use temporary home
 | --- | --- | --- |
 | thread | `src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts` | Two bots in one Slack thread get only the turns that name them; the default of a Google Chat space goes to the computer of its bot; a second person has a chat of their own; one event counts once, also over a restart; somebody without access starts nothing and is quoted with their name; connecting is for the operator in person; a switch tells the other bot nothing; a yes does not count for another project; a stop during the handover; access from elsewhere; accounts that could not be read. |
 | tracker | `src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts` | One chat for a repeated assignment and a mention; a check of another commit changes nothing; an unknown bot and a repository that is not approved get the same words; nobody without write access and no other installation; no command from a quotation or code; the labels, mentions and replies of Linear; the reviewed commit, and the one of the time when a request waited. |
-| reply | `src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` | One file and one answer when the host stops right after the file went out; the end after a day; no blind second post; nothing in a thread settles a permission; the bytes that were allowed; nothing after the access or the route ended; nothing old after a disconnect and a new connection; review notes on the right commit; the access is asked again after the look for an unsure post; one copy of a file, kept until its post is over. |
+| reply | `src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` | One file and one answer when the host stops right after the file went out; the end after a day; no blind second post; nothing in a thread settles a permission; the bytes that were allowed; nothing after the access or the route ended; nothing old after a disconnect and a new connection; a file that is too large is told in the thread and in the chat, and goes nowhere else; review notes on the right commit; the access is asked again after the look for an unsure post; one copy of a file, kept until its post is over. |
 | tracker | `tests/unit/dashboard/routes/webhooks.test.ts` | GitHub gets 200 only when the request is stored. |
 | connections | `src/dashboard/frontend/src/components/bots/__tests__/routes-connections.test.tsx` (from `src/dashboard/frontend`) | The handle, the people, the worker, the poster and the approver of an account; a preview that saves and sends nothing; disconnect, switch and a change that somebody else made; empty, error and old states. |
 | connections | `src/dashboard/frontend/tests/pan-8194-bot-accounts.spec.ts` (Playwright, after `npm run build`) | The page in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. The Slack account, its channels and the answer of the preview are made up. |

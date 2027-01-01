@@ -18,7 +18,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
-import { CHAT_FILE_LIMITS, type ChatFileFacts, type ChatFileRef, type ChatFileWhy, type DelegationProvider, UNNAMED_FILE } from '@overdeck/contracts';
+import { CHAT_FILE_LIMITS, type ChatFileFacts, type ChatFileRef, type ChatFileWhy, type MessageService, UNNAMED_FILE } from '@overdeck/contracts';
 
 import { getOverdeckHome } from '../../../lib/paths.js';
 
@@ -66,7 +66,7 @@ export class ChatFileTryLater extends Error {
 }
 
 /** One event, one set. */
-export function chatFileKey(provider: DelegationProvider, installationId: string, eventId: string): string {
+export function chatFileKey(provider: MessageService, installationId: string, eventId: string): string {
   return createHash('sha256').update(JSON.stringify([provider, installationId, eventId])).digest('hex');
 }
 

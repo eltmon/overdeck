@@ -510,6 +510,23 @@ describe('a connection that ends', () => {
     expect((await shown(asked.routeId, MEMBER)).status).toBe(403);
   });
 
+  it('says in the thread and beside the chat that a file is too large, and sends it nowhere else', async () => {
+    const asked = await ask();
+    await sendFile(asked, 'report.md');
+    await decide('approve');
+    await eventually(() => expect(ledger(asked)).toEqual([['file:step', 'pending', null]]));
+    rooms = () => ({ ...routeRoomOf('slack')!, sendFile: async () => 'too-large' });
+    await server().pass();
+    await server().pass();
+    expect(texts()).toEqual(['The file `report.md` of Ops is too large for this chat, so it was not sent.']);
+    expect(posted.flatMap(({ file }) => file ?? [])).toEqual([]);
+    const { body } = await setup.deliveriesOfChat(OWNER, asked.chatId!);
+    expect(body).toMatchObject({ deliveries: [{ what: 'line', state: 'delivered' }, { what: 'file', state: 'failed', reason: 'The service takes no file of this size. It went nowhere else. You find it in the chat.', nextAt: null }] });
+    expect(JSON.stringify([body, posted])).not.toContain(FOLDER);
+    expect((await setup.deliveriesOfChat(OWNER, 'mbc_other')).body).toEqual({ deliveries: [] });
+    expect((await setup.deliveriesOfChat(MEMBER, asked.chatId!)).status).toBe(403);
+  });
+
   it('sends nothing that was waiting, also after the same bot is connected again', async () => {
     const asked = await ask();
     await answer(asked, 'Done.');

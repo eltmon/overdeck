@@ -110,6 +110,12 @@ export function listManagedBotRouteDeliveries(routeId: string, limit: number): M
   return database().prepare('SELECT * FROM managed_bot_route_deliveries WHERE route_id = ? ORDER BY seq DESC LIMIT ?').all<DeliveryRow>(routeId, limit).map(fromRow);
 }
 
+export function listManagedBotRouteDeliveriesOfChat(chatId: string, limit: number): ManagedBotRouteDeliveryRecord[] {
+  return database().prepare(`
+    SELECT d.* FROM managed_bot_route_deliveries d JOIN managed_bot_route_turns t ON t.id = d.turn_id JOIN managed_bot_route_threads h ON h.id = t.thread_id WHERE h.chat_id = ? ORDER BY d.seq DESC LIMIT ?
+  `).all<DeliveryRow>(chatId, limit).map(fromRow);
+}
+
 /** Whether the thread heard already that this step waits. A later message in the chat does not make it news again. */
 export function isManagedBotRouteQuestionAsked(routeId: string, effectId: string): boolean {
   return database().prepare('SELECT 1 FROM managed_bot_route_deliveries WHERE route_id = ? AND artifact = ?').get(routeId, `waits:${effectId}`) !== undefined;

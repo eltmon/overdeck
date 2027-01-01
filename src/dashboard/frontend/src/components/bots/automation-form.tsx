@@ -145,8 +145,8 @@ function triggerOf({ when, time, day, cron, timeZone, at, hours, events, actors,
 function destinationOf(place: string): ManagedBotRuleDestination {
   const [, kind, rest] = /^(chat|room):(.+)$/.exec(place) ?? [];
   if (kind === 'chat' && rest) return { kind, chat: rest };
-  const [, door, key] = /^(slack|google-chat):(.+)$/.exec(rest ?? '') ?? [];
-  return door && key ? { kind: 'room', door: door as 'slack' | 'google-chat', key } : { kind: place === 'new' ? 'new' : 'home' };
+  const [, door, key] = /^(slack|google-chat|telegram|discord):(.+)$/.exec(rest ?? '') ?? [];
+  return door && key ? { kind: 'room', door: door as ManagedBotRuleRoom['door'], key } : { kind: place === 'new' ? 'new' : 'home' };
 }
 
 function precheckOf({ only, issue, issueStates, pullRequest, pullRequestStates, checks }: Form): ManagedBotRulePrecheck | null {
@@ -275,7 +275,7 @@ function WhenFields({ form, set }: PartProps) {
         <Field
           label={when === 'webhook' ? 'Who can start it (optional)' : 'Who can start it'}
           hint={when === 'github' ? 'GitHub logins, with commas between them. What others do starts nothing.'
-            : when === 'chat' ? 'Such as slack:U0123 or google-chat:users/123, with commas between them.'
+            : when === 'chat' ? 'Such as slack:U0123, google-chat:users/123 or telegram:42, with commas between them.'
               : 'GitHub logins. They need a webhook that GitHub signs. Empty is anybody who has its address. After you save it, `pan triggers add --bot-rule` gives the address.'}
         >
           <input required={when !== 'webhook'} className={INPUT} value={form.actors} onChange={(event) => set({ actors: event.target.value })} />

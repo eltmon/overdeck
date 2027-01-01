@@ -101,7 +101,7 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
             This lets {label} work with this machine. To let another agent only ask one of your bots, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); openInApp(SERVED_HREF); }}>publish that bot</button> instead.
           </p>
           <p className={`${formStyles.hint} mt-3`}>
-            To let people ask one of your bots from Slack, Google Chat, GitHub or Linear, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); goToBots({ view: 'accounts' }); }}>connect it to that account</button>. That needs no public address.
+            To let people ask one of your bots from Slack, Google Chat, GitHub, Linear, Telegram or Discord, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); goToBots({ view: 'accounts' }); }}>connect it to that account</button>. That needs no public address.
           </p>
         </div>
       </Modal>

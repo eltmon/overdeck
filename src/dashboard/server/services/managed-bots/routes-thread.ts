@@ -36,6 +36,7 @@ import {
   getManagedBotRouteTurn,
   isInManagedBotRoute,
   isPlaceOfManagedBotRoute,
+  isServerOfManagedBotRoute,
   listManagedBotRoutes,
   listManagedBotRouteTurnsInThread,
   listOpenManagedBotRouteTurns,
@@ -126,6 +127,10 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     return address.rest.trim() === '' && !message.hasFiles ? EMPTY : route;
   }
 
+  /** The bot of this place, or else the one of its whole server. */
+  const defaultOf = (routes: readonly ManagedBotRouteRecord[], place: string, isDirect: boolean): ManagedBotRouteRecord | null =>
+    routes.find((candidate) => isPlaceOfManagedBotRoute(candidate, place, isDirect)) ?? routes.find((candidate) => isServerOfManagedBotRoute(candidate, place, isDirect)) ?? null;
+
   async function resolve(message: ManagedBotRouteMessage): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null> {
     const { sender, place, isDirect, thread, isReply, otherwise } = message;
     const routes = listManagedBotRoutes(sender);
@@ -138,7 +143,7 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
       if (isManagedBotChatRoute(sender.provider)) {
         const talking = managedBotRoutesInThread({ ...sender, place, thread });
         if (talking.length > 1) return isReply ? null : AMBIGUOUS;
-        route = routes.find(({ id }) => id === talking[0]) ?? (isReply || otherwise !== null ? null : routes.find((candidate) => isPlaceOfManagedBotRoute(candidate, place, isDirect)) ?? null);
+        route = routes.find(({ id }) => id === talking[0]) ?? (isReply || otherwise !== null ? null : defaultOf(routes, place, isDirect));
       } else {
         route = routes.find(({ id }) => id === message.routeId) ?? null;
       }

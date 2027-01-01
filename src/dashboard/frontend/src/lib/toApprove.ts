@@ -8,7 +8,7 @@
  */
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
-import { AUTOMATIC_SECONDS, type DelegationProvider, type ToApproveDecided, type ToApproveEntry, type ToApproveFeed } from '@overdeck/contracts';
+import { AUTOMATIC_SECONDS, type MessageService, type ToApproveDecided, type ToApproveEntry, type ToApproveFeed } from '@overdeck/contracts';
 
 import { fetchWithTimeout } from './apiFetch';
 import { useNeedsYouPolling } from './needsYouPush';
@@ -19,8 +19,9 @@ export type { ToApproveDecided, ToApproveEntry, ToApproveFeed } from '@overdeck/
 
 export const EMPTY_TO_APPROVE: ToApproveFeed = { entries: [], decided: [], othersCanWrite: false, noticeSeen: true };
 
-export const SERVICE_LABELS: Record<DelegationProvider, string> = {
+export const SERVICE_LABELS: Record<MessageService, string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
+  telegram: 'Telegram', discord: 'Discord',
 };
 
 /** The one-time notice for people who already let others write (FR-12). */

@@ -52,6 +52,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if ((init?.method ?? 'GET') === 'GET') {
     if (pathname === '/api/managed-bots') return json({ bots: BOTS, mayManage: true });
     if (pathname === '/api/managed-bots/routes') return json({ routes, connections: isUnread ? [] : connections, connectionsUnread: isUnread });
+    if (pathname === '/api/managed-bots/messengers') return json({ messengers: [] });
     if (pathname.endsWith('/deliveries')) return json({ deliveries: sends[pathname.split('/')[4]!] ?? [] });
     if (pathname.endsWith('/channels')) return json({ channels: [{ id: 'C0DEV', name: 'dev', isPrivate: false }, { id: 'C0OPS', name: 'ops', isPrivate: false }], truncated: false, channelProjects: {}, projects: [] });
     return json({ error: 'Not found' }, 404);
