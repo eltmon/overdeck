@@ -53,7 +53,6 @@
 import { randomBytes } from 'node:crypto';
 
 import {
-  AUTOMATIC_SECONDS,
   type ChatFileRef,
   chatFileWhyText,
   type MessageService,
@@ -108,6 +107,7 @@ import { type AnswerFile, makeAnswerFileSender, type PostFilesHow } from './appr
 import { COUNTDOWN_TEXT, isAutomaticPaused, makeApprovalCountdown, setAutomaticPaused } from './approval-countdown.js';
 import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
 import { makeKeptAnswers } from './approval-kept-answers.js';
+import { BAD_PEOPLE, BAD_SECONDS, DECIDED, FILES_LOADING, filesNotShown, GOES_ON_ALREADY, isSeconds, NO_ANSWER_TO_HOLD, NO_FILE, NO_PERSON, NOT_OWNER, NOTHING_TO_SEND, OLD_REVISION, refuse, serviceOff, UNKNOWN, type GateResult } from './approval-refusals.js';
 import { allLeft, type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
@@ -122,11 +122,6 @@ export const TEXT_ONLY_YES_MS = 10 * 60_000;
 
 const NOTICE_SEEN = 'notice_seen';
 const answerFirstKey = (door: string, placeKey: string): string => `answer_first:${door}:${placeKey}`;
-
-const SERVICE_NAMES: Record<MessageService, string> = {
-  slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
-  telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages',
-};
 
 declare const passed: unique symbol;
 
@@ -242,10 +237,7 @@ export type Admission = Passed | { readonly waits: string } | { readonly refused
 
 export const isPassed = (admission: Admission): admission is Passed => 'by' in admission;
 
-export interface GateResult {
-  readonly status: number;
-  readonly body: Record<string, unknown> | ToApproveFeed;
-}
+export type { GateResult };
 
 export interface GateFile {
   readonly file: { readonly name: string; readonly type: string; readonly bytes: Buffer };
@@ -277,35 +269,6 @@ export const WRITER_TEXT = {
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const ownerNameOf = (name: string | null): string => name ?? 'the owner';
-
-const refuse = (status: number, code: string, error: string): GateResult => ({ status, body: { error, code } });
-const NOT_OWNER = refuse(403, 'owner-only', 'Only the owner can read or decide messages in To approve, from their own sign-in.');
-const UNKNOWN = refuse(404, 'unknown-message', 'There is no such message. It may have been deleted 30 days after it ended.');
-const DECIDED = refuse(409, 'already-decided', 'This message was already decided. Nothing was sent.');
-const OLD_REVISION = refuse(409, 'changed', 'The message changed after you read it. Read it again, then decide.');
-
-const FILES_LOADING = refuse(409, 'files-loading', 'Overdeck still loads the files of this message. Try again in a moment.');
-const GOES_ON_ALREADY = refuse(409, 'already-decided', 'This message was decided, or goes on already. It cannot be stopped any more.');
-const BAD_SECONDS = refuse(400, 'bad-seconds', `seconds must be a whole number from ${AUTOMATIC_SECONDS.min} to ${AUTOMATIC_SECONDS.max}`);
-const BAD_PEOPLE = refuse(400, 'bad-people', 'Send { id, seconds }, { id, remove: true } or { paused }.');
-const NO_PERSON = refuse(404, 'unknown-person', 'Automatic approval is not switched on for this person any more.');
-const NO_ANSWER_TO_HOLD = refuse(400, 'no-answer-first', 'No answer to this message can be shown to you first.');
-const NOTHING_TO_SEND = refuse(409, 'nothing-to-send', 'The message has no words, and none of its files can be passed on. Add a text, or decline it.');
-const NO_FILE = refuse(404, 'unknown-file', 'There is no such file. The files of a message are deleted when it was decided.');
-
-/** The yes of a page that cannot show the files. `count` is the number that its card names. */
-function filesNotShown(count: number, hasText: boolean): GateResult {
-  const [files, them] = count === 1 ? ['1 file', 'it'] : [`${count} files`, 'them'];
-  const what = hasText ? files : `${files} and no text`;
-  const error = `This message has ${what}, and this page is too old to pass ${them} on. Reload the page or update the app.`;
-  return refuse(409, 'files-not-shown', hasText ? `${error} To send only the text, approve again.` : error);
-}
-
-const isSeconds = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= AUTOMATIC_SECONDS.min && value <= AUTOMATIC_SECONDS.max;
-
-const serviceOff = ({ door }: ForeignMessageRecord): GateResult =>
-  refuse(409, 'service-off', `${SERVICE_NAMES[door as MessageService]} is not connected to this Overdeck now, so nothing was sent.`);
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
