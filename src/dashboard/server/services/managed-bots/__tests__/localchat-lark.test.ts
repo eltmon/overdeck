@@ -184,7 +184,7 @@ async function call(method: string, path: string, body: unknown = {}): Promise<{
   auth.credential = OWNER;
   const stopMessage = async (id: string): Promise<void> => { stopped.push(id); };
   const layer = path.includes('/messengers')
-    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: Object.values(messengers), now: () => now, host: async () => ({ id: self, label: 'Desk' }), stopMessage }))
+    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: Object.values(messengers), now: () => now, host: async () => ({ id: self, label: 'Desk' }), stopMessage, forgetWaiting: ({ provider, installationId }) => gate.forgetAccount(provider, installationId) }))
     : makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, {
       now: () => now, connections: async () => ({ known: messengerConnections(), isComplete: true }), personOf: async (_provider, who) => who, identityKind: async () => 'other', isTied: async () => false, stopMessage,
     }));

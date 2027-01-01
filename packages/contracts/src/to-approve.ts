@@ -21,7 +21,8 @@ export function countdownWords(seconds: number): string {
 /** `message`: somebody wrote to Overdeck. `answer`: Overdeck's answer that the owner wants to see first. */
 export type ToApproveKind = "message" | "answer"
 
-export type ToApproveStatus = "waiting" | "sending" | "sent" | "declined" | "withdrawn" | "expired"
+/** `disconnected`: the owner disconnected the account that it came through, and its words and files were deleted (PAN-8196). */
+export type ToApproveStatus = "waiting" | "sending" | "sent" | "declined" | "withdrawn" | "expired" | "disconnected"
 
 /** Where a message goes when it is approved. */
 export interface MessageTarget {

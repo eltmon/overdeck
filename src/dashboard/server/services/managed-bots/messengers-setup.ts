@@ -10,14 +10,15 @@
  * - Nobody can write to the bot after that. `code` makes a link that counts once, for the operator or for somebody else, and whoever
  *   opens it is that person. The link gives access to no named bot: that is a grant of its own (`routes-setup.ts`).
  * - `disconnect` ends the receiver, deletes the token, ends the connections of the named bots behind it with the access that came
- *   with them, and stops what they still do. What waits to be sent does not go out.
+ *   with them, and stops what they still do. What waits to be sent does not go out. What waits for the operator loses its words and
+ *   its files, and so does what waits to be sent: only who wrote, where and when is kept.
  *
  * A token is in no answer, no record and no log line.
  */
 import { createHash } from 'node:crypto';
 
 import {
-  type ManagedBotMessengerCheck, type ManagedBotMessengerCode, managedBotMessengerKey, type ManagedBotMessengerProvider, type ManagedBotMessengersOverview, type ManagedBotMessengerView,
+  type ManagedBotMessengerCheck, type ManagedBotMessengerCode, managedBotMessengerKey, type ManagedBotMessengerProvider, type ManagedBotMessengersOverview, type ManagedBotMessengerTest, type ManagedBotMessengerView,
 } from '@overdeck/contracts';
 
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
@@ -38,6 +39,7 @@ import {
   saveManagedBotMessenger,
 } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
 import { readMessengerToken, removeMessengerToken, writeMessengerToken } from '../../../../lib/overdeck/managed-bot-messenger-secrets.js';
+import { blockManagedBotRouteDeliveries } from '../../../../lib/overdeck/managed-bot-route-deliveries.js';
 import { endManagedBotRoute, listEndedManagedBotRouteMessages, listManagedBotRoutes } from '../../../../lib/overdeck/managed-bot-route-records.js';
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
@@ -53,6 +55,8 @@ export interface ManagedBotMessengerSetupDeps {
   host(): Promise<{ readonly id: string; readonly label: string }>;
   /** Takes back a message that waits, or ends the turn that works on it. */
   stopMessage(messageId: string): Promise<unknown>;
+  /** Deletes what came through this connection and waits for the operator (`ApprovalGate.forgetAccount`). */
+  forgetWaiting(ref: ManagedBotMessengerRef): void;
 }
 
 export interface ManagedBotMessengerSetup {
@@ -157,6 +161,7 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
     for (const route of listManagedBotRoutes(ref)) {
       const outcome = endManagedBotRoute(route.id, route.version, 'disconnected', operation, deps.now(), ({ grants }) => { for (const id of grants) revokeManagedBotGrant(id, deps.now()); });
       if (outcome.kind !== 'saved') throw new Error('a connection behind this bot could not be ended');
+      blockManagedBotRouteDeliveries(route.id, deps.now());
       ended.push(route.id);
     }
     revokeAt(managedBotRoutePersonId({ ...ref, id: '' }), true);
@@ -254,8 +259,11 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
       const outcome = endManagedBotMessenger(messenger, version as number, operation, deps.now(), () => endRoutes(messenger, operation, ended));
       if (outcome.kind !== 'saved') return refusalOf(outcome);
       adapter.end(messenger);
-      // A repeated request must not take the token of a connection that was made since.
-      if (outcome.messenger.state === 'off') await removeMessengerToken(messenger);
+      // A repeated request must not take anything from a connection that was made since.
+      if (outcome.messenger.state === 'off') {
+        await removeMessengerToken(messenger);
+        deps.forgetWaiting(messenger);
+      }
       for (const routeId of ended) for (const message of listEndedManagedBotRouteMessages(routeId)) await deps.stopMessage(message).catch(() => undefined);
       return saved(outcome, 200, { next: WHERE_TO_END[adapter.provider] });
     },
@@ -279,9 +287,11 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
       if (found?.messenger.state !== 'active') return UNKNOWN;
       const { adapter, messenger } = found;
       if (messenger.owner === null) return chatAnswer(409, 'no-owner', 'Link your own account first. The test goes only to you.');
+      const host = await deps.host();
+      if (messenger.hostId !== host.id) return chatAnswer(409, 'host-missing', `${messenger.hostLabel} receives for this bot, and this is ${host.label}. Reconnect it here first.`);
       try {
         await adapter.tellPerson(messenger, messenger.owner.id, `test:${operationId}`, TEST_TEXT);
-        return { status: 200, body: { sentTo: messenger.owner.label, as: managedBotMessengerKey(messenger) } };
+        return { status: 200, body: { test: { sentTo: messenger.owner.label, as: managedBotMessengerKey(messenger), from: host.label } satisfies ManagedBotMessengerTest } };
       } catch (error) {
         return failure(adapter.provider, error);
       }

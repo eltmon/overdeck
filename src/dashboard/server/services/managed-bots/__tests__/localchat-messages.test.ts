@@ -31,6 +31,8 @@ const { openDatabase } = await import('../../../../../lib/database/driver.js');
 const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { insertManagedBot } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const { managedBotRouteDatabase } = await import('../../../../../lib/overdeck/managed-bot-route-records.js');
+const { addManagedBotRouteDeliveries } = await import('../../../../../lib/overdeck/managed-bot-route-deliveries.js');
+const { putForeignMessagePerson } = await import('../../../../../lib/overdeck/foreign-message-records.js');
 const { inManagedBotChatTransaction } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { getManagedBotMessenger } = await import('../../../../../lib/overdeck/managed-bot-messenger-records.js');
 const { listManagedBotLocalchats } = await import('../../../../../lib/overdeck/managed-bot-localchat-records.js');
@@ -156,7 +158,7 @@ async function call(method: string, path: string, body: unknown = {}): Promise<{
   auth.credential = OWNER;
   const stopMessage = async (): Promise<void> => undefined;
   const layer = path.includes('/messengers')
-    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: [messages], now: () => now, host: async () => ({ id: HERE, label: 'Studio Mac' }), stopMessage }))
+    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: [messages], now: () => now, host: async () => ({ id: HERE, label: 'Studio Mac' }), stopMessage, forgetWaiting: ({ provider, installationId }) => gate.forgetAccount(provider, installationId) }))
     : makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, {
       now: () => now, connections: async () => ({ known: messengerConnections(), isComplete: true }), personOf: async (_provider, who) => who, identityKind: async () => 'other', isTied: async () => false, stopMessage,
     }));
@@ -465,8 +467,15 @@ describe('the setup', () => {
     expect(json).toMatchObject({ installationId: ID, username: ME, hostLabel: 'Studio Mac', binding: { mode: 'separate', account: { id: ID, label: ME } } });
     expect(getManagedBotMessenger(REF)).toBeNull();
     await ready('separate');
-    expect((await call('POST', `/api/managed-bots/messengers/imessage:${ID}/test`, { operationId: op() })).json['sentTo']).toBe(ADA);
+    expect((await call('POST', `/api/managed-bots/messengers/imessage:${ID}/test`, { operationId: op() })).json).toEqual({ test: { sentTo: ADA, as: `imessage:${ID}`, from: 'Studio Mac' } });
     expect(sent.map(({ chat }) => chat)).toEqual([WITH_ADA]);
+  });
+
+  it('sends no test from another computer than the one that receives', async () => {
+    await ready('separate');
+    managedBotRouteDatabase().prepare("UPDATE managed_bot_messengers SET host_id = 'another', host_label = 'Old Mac'").run();
+    expect(await call('POST', `/api/managed-bots/messengers/imessage:${ID}/test`, { operationId: op() })).toMatchObject({ status: 409, json: { code: 'host-missing', error: 'Old Mac receives for this bot, and this is Studio Mac. Reconnect it here first.' } });
+    expect(sent).toEqual([]);
   });
 
   it('says which permission is missing, and takes no other yes', async () => {
@@ -495,6 +504,40 @@ describe('the setup', () => {
     store(WITH_ADA, '@ops anybody there', { from: ADA });
     expect(await room().send(roomOf(WITH_ADA), answer)).not.toBe('posted');
     expect([sent, turns()]).toEqual([[], []]);
+  });
+
+  it('keeps who wrote and when, and no words and no way through, of what waited when the operator disconnected', async () => {
+    await ready('separate');
+    store(GROUP, `link ${await codeFor('person')}`, { from: BOB });
+    await settled();
+    await routeTo(DOCS, BOB);
+    store(WITH_ADA, '@ops a job', { from: ADA });
+    store(GROUP, '@docs the plum words', { from: BOB });
+    await settled();
+    const db = managedBotRouteDatabase();
+    const [turn] = db.prepare('SELECT id FROM managed_bot_route_turns').all<{ id: string }>();
+    addManagedBotRouteDeliveries(turn!, null, [{ artifact: 'late', kind: 'text', content: 'the plum answer' }], now + 3_600_000);
+    const [entry] = (await gate.feed()).entries;
+    expect(entry!.text).toBe('@docs the plum words');
+    putForeignMessagePerson({ id: 'rule', door: 'imessage', account: ID, writerId: BOB, writerName: BOB, seconds: 60, sinceMs: now });
+    putForeignMessagePerson({ id: 'other', door: 'telegram', account: ID, writerId: BOB, writerName: BOB, seconds: 60, sinceMs: now });
+
+    await call('POST', `/api/managed-bots/messengers/imessage:${ID}/change`, { action: 'disconnect', version: messenger().version, operationId: op() });
+    const { entries, decided, people } = await gate.feed();
+    expect([entries, people.map(({ id }) => id)]).toEqual([[], ['other']]);
+    expect(decided).toMatchObject([{ id: entry!.id, status: 'disconnected', text: '', writerId: BOB, placeLabel: 'Planning' }]);
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
+    for (const { name } of tables) expect(JSON.stringify(db.prepare(`SELECT * FROM "${name}"`).all()), name).not.toContain('plum');
+    expect(db.prepare("SELECT state, code FROM managed_bot_route_deliveries WHERE artifact = 'late'").get()).toEqual({ state: 'blocked', code: 'route-off' });
+
+    now += 1000;
+    await connect('separate', { version: null });
+    store(GROUP, `link ${await codeFor('person')}`, { from: BOB });
+    await settled();
+    await routeTo(DOCS, BOB);
+    expect((await gate.approve(OWNER, entry!.id, { revision: entry!.revision })).status).toBe(409);
+    await settled();
+    expect(turns().filter(({ bot }) => bot === DOCS)).toEqual([]);
   });
 });
 

@@ -27,7 +27,7 @@ test.afterAll(async () => {
 });
 
 const identity = (provider: 'telegram' | 'discord', id: string, name: string) => ({
-  provider, installationId: id, username: `@${name.toLowerCase()}_bot`, name, link: provider === 'telegram' ? `https://t.me/${name.toLowerCase()}_bot` : 'https://discord.com/oauth2/authorize?client_id=1',
+  provider, installationId: id, binding: null, username: `@${name.toLowerCase()}_bot`, name, link: provider === 'telegram' ? `https://t.me/${name.toLowerCase()}_bot` : 'https://discord.com/oauth2/authorize?client_id=1',
   checks: [{ label: 'Read direct messages and answer them', isOk: true, hint: null }, { label: 'Anybody can add it to their server', isOk: false, hint: 'Switch off Public Bot for it in the Discord Developer Portal.' }],
 });
 
@@ -48,7 +48,7 @@ async function seed(id: string, name: string): Promise<void> {
 async function withoutServices(page: Page, sent: string[]): Promise<void> {
   await page.route('**/api/managed-bots/messengers/check', (route) => route.fulfill({ json: { ...identity('telegram', '42', 'Helper'), webhook: { host: 'bots.example.com', pending: 2 }, isConnected: false, hostLabel: 'Desk' } }));
   await page.route('**/api/managed-bots/messengers', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 503, json: { error: 'Telegram could not be reached. Try again.', code: 'service-offline' } }) : route.fallback()));
-  await page.route('**/api/managed-bots/messengers/*/test', (route) => route.fulfill({ json: { sentTo: 'Ada', as: 'discord:1' } }));
+  await page.route('**/api/managed-bots/messengers/*/test', (route) => route.fulfill({ json: { test: { sentTo: 'Ada', as: 'discord:1', from: 'Desk' } } }));
   page.on('request', (request) => { if (request.method() !== 'GET' && request.url().includes('/api/managed-bots')) sent.push(decodeURIComponent(new URL(request.url()).pathname).replace('/api/managed-bots/messengers', '')); });
 }
 
@@ -70,12 +70,12 @@ for (const { name, width, id } of [{ name: 'Wide', width: 1280, id: '90000000000
     await withoutServices(page, sent);
 
     await page.goto(`${dashboard!.baseUrl}/bots?view=accounts`, { waitUntil: 'domcontentloaded' });
-    await expect(list.getByRole('button', { name: 'Connect a Telegram or Discord bot' })).toBeVisible({ timeout: 30_000 });
+    await expect(list.getByRole('button', { name: 'Connect a chat app' })).toBeVisible({ timeout: 30_000 });
     await shot('empty');
 
     // A token is checked before anything changes, only with the keyboard.
-    await list.getByRole('button', { name: 'Connect a Telegram or Discord bot' }).press('Enter');
-    const form = page.getByRole('form', { name: 'Connect a Telegram or Discord bot' });
+    await list.getByRole('button', { name: 'Connect a chat app' }).press('Enter');
+    const form = page.getByRole('form', { name: 'Connect a chat app' });
     await expect(form.getByRole('combobox', { name: 'Service' })).toBeFocused();
     await form.getByLabel('Token', { exact: true }).fill('a-made-up-token');
     await form.getByLabel('Token', { exact: true }).press('Enter');
@@ -100,7 +100,7 @@ for (const { name, width, id } of [{ name: 'Wide', width: 1280, id: '90000000000
     await expect(facts).toContainText('Linked as Ada');
     await expect(facts).toContainText('Only you, in Overdeck.');
     await board.getByRole('button', { name: 'Send me a test' }).press('Enter');
-    await expect(board.getByText('The test was sent to Ada, and to nobody else.')).toBeInViewport();
+    await expect(board.getByText('The test was sent to Ada from Desk, and to nobody else.')).toBeInViewport();
     await board.getByRole('button', { name: 'Invite somebody' }).press('Enter');
     const link = board.getByRole('group', { name: 'Link for somebody else' });
     await expect(link).toBeFocused();
@@ -129,7 +129,7 @@ for (const { name, width, id } of [{ name: 'Wide', width: 1280, id: '90000000000
     const question = page.getByRole('alertdialog');
     await expect(question).toContainText('what waits to be sent is not sent');
     await question.getByRole('button', { name: 'Disconnect' }).press('Enter');
-    await expect(board.getByText('its token was deleted here')).toBeVisible({ timeout: 15_000 });
+    await expect(board.getByText('Its token was deleted here')).toBeVisible({ timeout: 15_000 });
     await expect(facts).toHaveCount(0);
     await shot('disconnected');
     expect(errors).toEqual([]);

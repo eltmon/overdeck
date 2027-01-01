@@ -19,7 +19,7 @@ import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { chatFileFacts, chatQuote, type ManagedBotMessagesMode, type ManagedBotMessengerBinding, type ManagedBotMessengerIdentity } from '@overdeck/contracts';
+import { chatFileFacts, chatQuote, type ManagedBotMac, type ManagedBotMessagesMode, type ManagedBotMessengerBinding, type ManagedBotMessengerIdentity } from '@overdeck/contracts';
 
 import { runProcess, type RunProcess } from '../../../../lib/browser/passwords/run-process.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
@@ -72,7 +72,7 @@ export interface MessagesLocalchatDeps {
   /** This computer. */
   selfId(): Promise<string>;
   /** The linked machines that are a Mac. */
-  pairedMacs(): Promise<readonly { readonly environmentId: string; readonly label: string }[]>;
+  pairedMacs(): Promise<readonly ManagedBotMac[]>;
   noteEvent(event: ManagedBotIncomingEvent): Promise<void>;
   readonly pollMs: number;
   now(): number;

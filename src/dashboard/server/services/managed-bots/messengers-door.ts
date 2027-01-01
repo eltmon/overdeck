@@ -23,7 +23,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
-import { type ChatFileFacts, type ChatFileRef, type ChatQuoteFacts, MANAGED_BOT_CHAT_MAX_FILES, type ManagedBotMessengerProvider, type MessageTarget } from '@overdeck/contracts';
+import { type ChatFileFacts, type ChatFileRef, type ChatQuoteFacts, MANAGED_BOT_CHAT_MAX_FILES, type ManagedBotMac, type ManagedBotMessengerProvider, type MessageTarget } from '@overdeck/contracts';
 
 import {
   beginManagedBotMessengerPost,
@@ -96,7 +96,7 @@ export class MessengerError extends Error {
 
 /** It works only on a Mac. `macs`: the linked machines that are one. */
 export class MessengerHostError extends MessengerError {
-  constructor(message: string, readonly macs: readonly { readonly environmentId: string; readonly label: string }[]) {
+  constructor(message: string, readonly macs: readonly ManagedBotMac[]) {
     super('unsupported-host', message);
   }
 }

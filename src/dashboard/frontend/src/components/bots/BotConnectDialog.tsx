@@ -24,6 +24,7 @@ import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
 import { appName, BOT_ROW_KIND, type MachineFacts } from './botModel';
 import { useBotsFlowStore } from './botsFlowStore';
+import { LocalchatConnectHint } from './localchat-health';
 import { goToBots } from './managedBotChatsApi';
 
 function labelOf(platform: BotPlatform): string {
@@ -103,6 +104,7 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
           <p className={`${formStyles.hint} mt-3`}>
             To let people ask one of your bots from Slack, Google Chat, GitHub, Linear, Telegram or Discord, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); goToBots({ view: 'accounts' }); }}>connect it to that account</button>. That needs no public address.
           </p>
+          <LocalchatConnectHint onOpen={() => { closeDialog(); goToBots({ view: 'accounts', messenger: 'new' }); }} />
         </div>
       </Modal>
     );

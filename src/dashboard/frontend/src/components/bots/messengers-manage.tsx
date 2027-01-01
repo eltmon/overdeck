@@ -1,17 +1,17 @@
 /**
- * PAN-8195 WI-3: the bots of Telegram and Discord that the operator connected, on `/bots?view=accounts`, and the setup of one of them at
- * `&messenger=<provider>:<id>`. See docs/managed-bots/messengers.md.
+ * PAN-8195 WI-3: the chat apps that the operator connected on this computer, on `/bots?view=accounts`, and the setup of one of them at
+ * `&messenger=<provider>:<id>`. See docs/managed-bots/messengers.md. Where Feishu, Lark and Messages run is in `localchat-health.tsx` (PAN-8196).
  *
  * - Who can write to it is a list that people join with a link that counts once. Being on it gives access to no bot, and no right here is a
  *   right to approve: the page says so beside the people.
  * - The test goes to the operator alone.
- * - Disconnect ends the receiver, and what waits to be sent is not sent.
+ * - Disconnect ends the receiver. What waits for the operator or waits to be sent is deleted.
  *
  * Names come from the services and are shown as text (`plain`).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ManagedBotMessengerCode, type ManagedBotMessengerHealth, managedBotMessengerKey, type ManagedBotMessengerProvider, type ManagedBotMessengerView } from '@overdeck/contracts';
+import { type ManagedBotMessengerCode, managedBotMessengerKey, type ManagedBotMessengerProvider, type ManagedBotMessengerView } from '@overdeck/contracts';
 
 import { copyPath } from '../../lib/copyPath';
 import { useConfirm } from '../DialogProvider';
@@ -19,11 +19,12 @@ import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { Fact, sentence } from './automation-form';
 import { touchable } from './chats-thread';
+import { HealthManagedBotLocalchat, isLocalchat, messengerProblem } from './localchat-health';
 import { goToBots, useBotsAddress } from './managedBotChatsApi';
 import { changeMessenger, MANAGED_BOT_MESSENGERS_QUERY_KEY, makeMessengerCode, SERVICE_NAMES, testMessenger, useManagedBotMessengers } from './managedBotMessengersApi';
 import { MANAGED_BOT_ROUTES_QUERY_KEY, useManagedBotRoutes } from './managedBotRoutesApi';
 import type { ManagedBotAnswer } from './managedBotsApi';
-import { MessengerChecks, MessengerTokenForm } from './messengers-form';
+import { CREDENTIAL, MessengerChecks, MessengerTokenForm } from './messengers-form';
 import { takesText } from './routes-form';
 
 const BUTTON = `${formStyles.button} ${touchable}`;
@@ -33,24 +34,37 @@ const HINT = 'text-xs text-muted-foreground';
 const LIST = 'mt-2 divide-y divide-border rounded-lg border border-border';
 
 const when = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const titleOf = ({ name, provider }: ManagedBotMessengerView): string => `${plain(name)} in ${SERVICE_NAMES[provider]}`;
+/** In Messages there is only the account of the Mac. */
+const titleOf = ({ name, username, provider }: ManagedBotMessengerView): string => `${plain(provider === 'imessage' ? username : name)} in ${SERVICE_NAMES[provider]}`;
 
-/** What keeps it from receiving, in a word and with what to do. Null: nothing. */
-function problemOf(health: ManagedBotMessengerHealth, service: string): readonly [word: string, what: string] | null {
-  switch (health) {
-    case 'offline': return ['Not reached', `${service} is not reached now. Overdeck tries again by itself.`];
-    case 'token-refused': return ['Needs a new token', `${service} does not accept the token any more, so nothing is received or sent. Give it a new one below.`];
-    case 'other-receiver': return ['Received elsewhere', 'Another program receives the messages of this bot, so they do not arrive here. Stop that program, or give this bot a new token.'];
-    case 'webhook-set': return ['Sent elsewhere', `${service} sends the messages of this bot to an address, so they do not arrive here. Enter its token again below to end that.`];
-    default: return null;
+const WHERE_TO_END: Record<ManagedBotMessengerProvider, string> = {
+  telegram: 'Its token was deleted here. To make it useless everywhere, send /revoke to @BotFather.', discord: 'Its token was deleted here. To make it useless everywhere, reset it in the Discord Developer Portal.',
+  feishu: 'Its app secret was deleted here. To make it useless everywhere, reset it in the Feishu developer console.', lark: 'Its app secret was deleted here. To make it useless everywhere, reset it in the Lark developer console.',
+  imessage: 'Overdeck reads nothing in Messages any more. To take the permissions back, open System Settings on that Mac, then Privacy & Security, and look under Full Disk Access and Automation.',
+};
+
+/** What happens to the thing that connects it, in the question before the disconnect. */
+const LETS_GO: Record<ManagedBotMessengerProvider, string> = {
+  telegram: 'The token is deleted here.', discord: 'The token is deleted here.', feishu: 'The app secret is deleted here.', lark: 'The app secret is deleted here.', imessage: 'Your yes ends with it, so you have to allow it again after that.',
+};
+
+/** Where the bot works besides direct messages, and how it comes there. Null: nowhere. */
+function groupStep({ provider, binding, username }: ManagedBotMessengerView): readonly [title: string, hint: string, button: string | null] | null {
+  switch (provider) {
+    case 'telegram': return ['Add it to a group, if it should work there', 'Open it in Telegram and choose the group. It works in direct messages without that.', 'Open it in Telegram'];
+    case 'discord': return ['Add it to a server, if it should work there', 'It asks only for what it needs to read and answer messages that mention it.', 'Add it to a server'];
+    case 'feishu': case 'lark': return ['Add it to a group, if it should work there', 'Open the settings of the group, choose Bots and add it. It hears there only messages that mention it.', `Open it in ${SERVICE_NAMES[provider]}`];
+    case 'imessage': return binding?.mode === 'self' ? null : ['Use it in a group, if it should work there', `Somebody adds ${plain(username)} to the group, and a person whom you invited sends their code there. If somebody joins later, the group has to be linked again.`, null];
   }
 }
 
-const WHERE_TO_END: Record<ManagedBotMessengerProvider, string> = {
-  telegram: 'To make it useless everywhere, send /revoke to @BotFather.', discord: 'To make it useless everywhere, reset it in the Discord Developer Portal.',
-  feishu: 'To make it useless everywhere, reset the app secret in the Feishu developer console.', lark: 'To make it useless everywhere, reset the app secret in the Lark developer console.',
-  imessage: 'To take the permissions back, open System Settings on that Mac, then Privacy & Security, and look under Full Disk Access and Automation.',
-};
+/** How a code gets to the bot, for the operator and for somebody else. */
+function codeWords({ provider, binding, username }: ManagedBotMessengerView, isOwn: boolean): string {
+  if (provider === 'telegram') return isOwn ? 'Open this link and press Start.' : 'Send this link to one person. They open it and press Start.';
+  if (provider !== 'imessage') return isOwn ? 'Send this to the bot as a direct message.' : 'Give this to one person. They send it to the bot as a direct message.';
+  if (binding?.mode === 'self') return `In Messages, send this to your own address, ${plain(username)}.`;
+  return isOwn ? `Send this from your own phone to ${plain(username)}, with iMessage.` : `Give this to one person. They send it to ${plain(username)}, with iMessage. An SMS does not count.`;
+}
 
 /** Sends a change, unless another one is still on its way. `done` gives the words for the answer. */
 type Run = <T>(change: () => Promise<ManagedBotAnswer<T>>, done: (value: T) => string | null) => Promise<boolean>;
@@ -63,7 +77,7 @@ function CodeBox({ messenger, code, isOwn }: { messenger: ManagedBotMessengerVie
   useEffect(() => boxRef.current?.focus(), []);
   return (
     <div ref={boxRef} tabIndex={-1} role="group" aria-label={isOwn ? 'Link for you' : 'Link for somebody else'} data-testid="bot-messenger-code" className="mt-2 space-y-2 rounded-lg border border-border p-3 text-sm text-foreground">
-      <p>{messenger.provider === 'telegram' ? (isOwn ? 'Open this link and press Start.' : 'Send this link to one person. They open it and press Start.') : (isOwn ? 'Send this to the bot as a direct message.' : 'Give this to one person. They send it to the bot as a direct message.')} Whoever uses it first is that person. It works once, until {when(code.expiresAt)}.</p>
+      <p>{codeWords(messenger, isOwn)} Whoever uses it first is that person. It works once, until {when(code.expiresAt)}.</p>
       <p><code className="break-all font-mono text-xs">{text}</code></p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={BUTTON} onClick={() => void copyPath(text, 'link')}>Copy</button>
@@ -82,7 +96,12 @@ function Setup({ messenger, onRun }: { messenger: ManagedBotMessengerView; onRun
   const { provider, owner, people, roles, username, skipped, version } = messenger;
   const service = SERVICE_NAMES[provider];
   const key = managedBotMessengerKey(messenger);
-  const problem = problemOf(messenger.health, service);
+  const isLocal = isLocalchat(provider);
+  const problem = isLocal ? null : messengerProblem(messenger);
+  const isElsewhere = messenger.health === 'host-missing';
+  const groups = groupStep(messenger);
+  const mayInvite = !(provider === 'imessage' && messenger.binding?.mode === 'self');
+  const words = CREDENTIAL[provider];
   const behind = (routes.data?.routes ?? []).filter((route) => route.provider === provider && route.installationId === messenger.installationId);
   // Somebody used it, so it is worth nothing any more.
   const linked = JSON.stringify([owner?.id, people.map(({ id }) => id)]);
@@ -103,27 +122,36 @@ function Setup({ messenger, onRun }: { messenger: ManagedBotMessengerView; onRun
 
   async function disconnect() {
     const yes = await confirm({
-      title: `Disconnect ${titleOf(messenger)}?`, message: 'Overdeck receives nothing from it any more, and what waits to be sent is not sent. The bots behind it stop what they do for its people. The token is deleted here. The chats stay.',
+      title: `Disconnect ${titleOf(messenger)}?`, message: `Overdeck receives nothing from it any more, and what waits to be sent is not sent. Messages that wait for you in To approve are deleted, and only who wrote them and when is kept. The bots behind it stop what they do for its people. ${LETS_GO[provider]} The chats stay.`,
       confirmLabel: 'Disconnect', cancelLabel: 'Keep it', variant: 'destructive',
     });
-    if (yes) await onRun(() => changeMessenger(messenger, { action: 'disconnect', version }), () => `${titleOf(messenger)} is disconnected, and its token was deleted here. ${WHERE_TO_END[provider]}`);
+    if (yes) await onRun(() => changeMessenger(messenger, { action: 'disconnect', version }), () => `${titleOf(messenger)} is disconnected. ${WHERE_TO_END[provider]}`);
   }
 
   const step = (title: string, hint: string | null, children: ReactNode) => (
     <li className="px-4 py-3">
       <p className="text-sm font-medium text-foreground">{title}</p>
       {hint && <p className={`mt-1 ${HINT}`}>{hint}</p>}
-      <div className="mt-2">{children}</div>
+      {children && <div className="mt-2">{children}</div>}
     </li>
+  );
+
+  /** On another computer it stands under the button that opened it. */
+  const renewal = (
+    <div className="mt-2">
+      <MessengerTokenForm messenger={messenger} onClose={() => setIsRenewing(false)} onSaved={({ hostLabel }) => { setIsRenewing(false); void onRun(async () => ({ ok: true, value: null }), () => (isElsewhere ? `${plain(hostLabel)} receives for it now.` : words.renewed)); }} />
+    </div>
   );
 
   return (
     <>
       {problem && <p role="alert" className="mt-2 text-sm text-foreground"><span className={BADGE}>{problem[0]}</span> {problem[1]}</p>}
-      {skipped > 0 && <p className="mt-2 text-sm text-foreground">{skipped === 1 ? 'One message was' : `${skipped} messages were`} not read, because Overdeck was off for more than half an hour. {skipped === 1 ? 'Its writer has' : 'Their writers have'} to send {skipped === 1 ? 'it' : 'them'} again.</p>}
+      {skipped > 0 && <p className="mt-2 text-sm text-foreground">{skipped === 1 ? 'One message was' : `${skipped} messages were`} not read, because {provider === 'imessage' ? 'Overdeck was off for more than half an hour, or could not tell who wrote' : 'Overdeck was off for more than half an hour'}. {skipped === 1 ? 'Its writer has' : 'Their writers have'} to send {skipped === 1 ? 'it' : 'them'} again.</p>}
+      <HealthManagedBotLocalchat messenger={messenger} when={when} onReconnect={isRenewing ? null : () => setIsRenewing(true)} />
+      {isRenewing && isElsewhere && renewal}
       <dl data-testid="bot-messenger-facts" className="mt-3 grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-        <Fact name="There">{plain(messenger.name)} ({plain(username)})</Fact>
-        <Fact name="Receives">{plain(messenger.hostLabel)}{messenger.lastReceivedAt && `, last ${when(messenger.lastReceivedAt)}`}</Fact>
+        <Fact name="There">{provider === 'imessage' ? plain(username) : `${plain(messenger.name)} (${plain(username)})`}</Fact>
+        {!isLocal && <Fact name="Receives">{plain(messenger.hostLabel)}{messenger.lastReceivedAt && `, last ${when(messenger.lastReceivedAt)}`}</Fact>}
         <Fact name="You">{owner ? `Linked as ${plain(owner.label)}` : 'Not linked yet'}</Fact>
         <Fact name="Can write">{people.length === 0 ? (owner ? 'Nobody but you' : 'Nobody yet') : people.map(({ label }) => plain(label)).join(', ')}</Fact>
         <Fact name="Bots">{behind.length === 0 ? 'None answers there yet' : behind.map((route) => `${plain(route.botName)}: ${takesText(route)}. Can be asked by ${route.requesters.map(({ label }) => plain(label)).join(', ') || 'nobody yet'}.`).join('\n')}</Fact>
@@ -139,19 +167,17 @@ function Setup({ messenger, onRun }: { messenger: ManagedBotMessengerView; onRun
             {shown?.for === 'owner' && <CodeBox key={shown.value.code} messenger={messenger} code={shown.value} isOwn />}
           </>
         ))}
-        {step('2. Send a test to yourself', owner ? `One sentence in your direct chat with ${plain(username)}. Nobody else gets it.` : 'Link your account first.', (
-          <button type="button" className={BUTTON} disabled={owner === null} onClick={() => void onRun(() => testMessenger(messenger), (sentTo) => `The test was sent to ${plain(sentTo)}, and to nobody else.`)}>Send me a test</button>
+        {step('2. Send a test to yourself', isElsewhere ? 'Reconnect it on this computer first.' : owner ? `One sentence in your direct chat with ${plain(username)}. Nobody else gets it.` : 'Link your account first.', (
+          <button type="button" className={BUTTON} disabled={owner === null || isElsewhere} onClick={() => void onRun(() => testMessenger(messenger), ({ sentTo, from }) => `The test was sent to ${plain(sentTo)} from ${plain(from)}, and to nobody else.`)}>Send me a test</button>
         ))}
-        {step(`3. Add it to a ${provider === 'telegram' ? 'group' : 'server'}, if it should work there`, provider === 'telegram' ? 'Open it in Telegram and choose the group. It works in direct messages without that.' : 'It asks only for what it needs to read and answer messages that mention it.', (
-          <a className={BUTTON} href={messenger.link} target="_blank" rel="noreferrer">{provider === 'telegram' ? 'Open it in Telegram' : 'Add it to a server'}</a>
-        ))}
-        {step('4. Say which bot answers', 'You choose the people, the places and the project, and can look at what would happen first.', (
+        {groups && step(`3. ${groups[0]}`, groups[1], groups[2] && <a className={BUTTON} href={messenger.link} target="_blank" rel="noreferrer">{groups[2]}</a>)}
+        {step(`${groups ? 4 : 3}. Say which bot answers`, 'You choose the people, the places and the project, and can look at what would happen first.', (
           <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'accounts', route: 'new', account: `${provider}/${messenger.installationId}` })}>Connect a bot to it</button>
         ))}
       </ol>
 
       <h2 className="mt-6 text-base font-medium text-foreground">People</h2>
-      <p className={`mt-1 ${HINT}`}>What they write waits for you in To approve. They can ask only the bots that you gave them.</p>
+      <p className={`mt-1 ${HINT}`}>{mayInvite ? 'What they write waits for you in To approve. They can ask only the bots that you gave them.' : 'Nobody but you can write in your chat with yourself. For other people, use an Apple account for the bot alone.'}</p>
       {people.length > 0 && (
         <ul aria-label="People who can write to it" className={LIST}>
           {people.map(({ id, label }) => (
@@ -162,16 +188,16 @@ function Setup({ messenger, onRun }: { messenger: ManagedBotMessengerView; onRun
           ))}
         </ul>
       )}
-      <button type="button" className={`${BUTTON} mt-2`} onClick={() => invite('person')}>Invite somebody</button>
+      {mayInvite && <button type="button" className={`${BUTTON} mt-2`} onClick={() => invite('person')}>Invite somebody</button>}
       {shown?.for === 'person' && <CodeBox key={shown.value.code} messenger={messenger} code={shown.value} isOwn={false} />}
       {provider === 'discord' && <p className={`mt-2 break-words ${HINT}`}>{roles.length === 0 ? 'Once it is in a server, you can also give a bot to a role of that server.' : `You can also give a bot to a role: ${roles.map(({ label }) => plain(label)).join(', ')}. Discord is asked about the role before every request, so somebody who loses it cannot ask any more.`}</p>}
 
       <h2 className="mt-6 text-base font-medium text-foreground">Connection</h2>
-      {isRenewing
-        ? <div className="mt-2"><MessengerTokenForm messenger={messenger} onClose={() => setIsRenewing(false)} onSaved={() => { setIsRenewing(false); void onRun(async () => ({ ok: true, value: null }), () => 'The new token is in use.'); }} /></div>
+      {isRenewing && !isElsewhere
+        ? renewal
         : (
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" className={BUTTON} aria-label={`New token for ${plain(username)}`} onClick={() => setIsRenewing(true)}>New token</button>
+            {!isElsewhere && <button type="button" className={BUTTON} aria-label={`${words.renew} for ${plain(username)}`} onClick={() => setIsRenewing(true)}>{words.renew}</button>}
             <button type="button" className={BUTTON} aria-label={`Disconnect ${titleOf(messenger)}`} onClick={() => void disconnect()}>Disconnect</button>
           </div>
         )}
@@ -219,7 +245,7 @@ function MessengerPage({ address }: { address: string }) {
   return (
     <main data-testid="bot-messenger" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'accounts' })}>Back to Connected accounts</button>
-      <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground">{isNew ? 'Connect a Telegram or Discord bot' : messenger ? titleOf(messenger) : 'Telegram or Discord bot'}</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground">{isNew ? 'Connect a chat app' : messenger ? titleOf(messenger) : 'Chat app'}</h1>
       <div className="sticky top-0 z-10 bg-background">
         <p role="status" className="py-2 text-sm text-foreground empty:hidden">{notice}</p>
         {error && <p role="alert" className="py-2 text-sm text-destructive">{error}</p>}
@@ -243,20 +269,20 @@ function MessengerList() {
   const { data, isPending, error, refetch } = useManagedBotMessengers();
   return (
     <section aria-labelledby="bot-messengers-heading" data-testid="bot-messengers" className="mt-8">
-      <h2 id="bot-messengers-heading" className="text-base font-medium text-foreground">Telegram and Discord bots</h2>
-      <p className="mt-1 text-sm text-muted-foreground">A bot of your own there brings the messages to Overdeck. Then you say above which of your bots answers.</p>
+      <h2 id="bot-messengers-heading" className="text-base font-medium text-foreground">Chat apps on this computer</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Telegram, Discord, Feishu, Lark and Messages. A bot or an account of your own there brings the messages to Overdeck. Then you say above which of your bots answers.</p>
       {/* The page above says already that Overdeck does not answer. */}
       {error && <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">{data ? 'This list may be old.' : 'Could not load these bots.'} {error.message} <button type="button" className={BUTTON} aria-label="Load these bots again" onClick={() => void refetch()}>Try again</button></p>}
       {isPending && <p className="mt-2 text-sm text-muted-foreground">Loading these bots…</p>}
       {data && data.length > 0 && (
-        <ul aria-label="Telegram and Discord bots" className={LIST}>
+        <ul aria-label="Chat apps on this computer" className={LIST}>
           {data.map((messenger) => {
-            const badge = problemOf(messenger.health, SERVICE_NAMES[messenger.provider])?.[0] ?? (messenger.owner ? null : 'Link your account');
+            const badge = messengerProblem(messenger)?.[0] ?? (messenger.owner ? null : 'Link your account');
             return (
               <li key={managedBotMessengerKey(messenger)} data-testid="bot-messenger-row" className="flex flex-wrap items-center gap-2 px-4 py-3">
                 <div className="min-w-0 flex-1 basis-48">
                   <h3 className="break-words text-sm font-medium text-foreground">{titleOf(messenger)}</h3>
-                  <p className={`break-words ${HINT}`}>{plain(messenger.username)} · received on {plain(messenger.hostLabel)}</p>
+                  <p className={`break-words ${HINT}`}>{messenger.provider !== 'imessage' && `${plain(messenger.username)} · `}received on {plain(messenger.hostLabel)}</p>
                 </div>
                 {badge && <span className={BADGE}>{badge}</span>}
                 <button type="button" className={BUTTON} aria-label={`Set up ${titleOf(messenger)}`} onClick={() => goToBots({ view: 'accounts', messenger: managedBotMessengerKey(messenger) })}>Set up</button>
@@ -265,7 +291,7 @@ function MessengerList() {
           })}
         </ul>
       )}
-      <button type="button" className={`${BUTTON} mt-3`} onClick={() => goToBots({ view: 'accounts', messenger: 'new' })}>Connect a Telegram or Discord bot</button>
+      <button type="button" className={`${BUTTON} mt-3`} onClick={() => goToBots({ view: 'accounts', messenger: 'new' })}>Connect a chat app</button>
     </section>
   );
 }

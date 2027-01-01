@@ -113,6 +113,12 @@ export interface ManagedBotMessengerInput {
   readonly operationId: string
 }
 
+/** Messages runs on a Mac only. With the refusal `unsupported-host` come the linked computers that are one. */
+export interface ManagedBotMac {
+  readonly environmentId: string
+  readonly label: string
+}
+
 /** `POST /api/managed-bots/messengers/:id/change`, where the id is `<provider>:<installation id>`. */
 export type ManagedBotMessengerChange = { readonly version: number; readonly operationId: string } & (
   /** Ends the receiver, and what waits to be sent. The token is deleted here. */
@@ -137,6 +143,16 @@ export interface ManagedBotMessengerCode {
 /** `POST /api/managed-bots/messengers/:id/test`: one fixed sentence to the operator's own direct chat with the bot, and to nobody else. */
 export interface ManagedBotMessengerTestInput {
   readonly operationId: string
+}
+
+/** The answer, under `test`. */
+export interface ManagedBotMessengerTest {
+  /** The operator, as the service names them. */
+  readonly sentTo: string
+  /** The bot, as `managedBotMessengerKey` writes it. */
+  readonly as: string
+  /** The computer that sent it. */
+  readonly from: string
 }
 
 export const managedBotMessengerKey = ({ provider, installationId }: Pick<ManagedBotMessengerIdentity, "provider" | "installationId">): string => `${provider}:${installationId}`
