@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8439",
   "created": "2027-01-01T19:52:12.400Z",
-  "updated": "2027-01-01T19:55:05.656Z",
+  "updated": "2027-01-01T19:55:06.180Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "member-terminal-restart.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T19:55:05.656Z"
+    },
+    "restore-shares": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8439",
+      "claimedAt": "2027-01-01T19:55:06.180Z"
     }
   }
 }
