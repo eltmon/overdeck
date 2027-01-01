@@ -1,0 +1,214 @@
+{
+  "version": "1",
+  "issueId": "PAN-8316",
+  "created": "2027-01-01T15:51:44.593Z",
+  "updated": "2027-01-01T17:24:39.775Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T17:24Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-01T17:24:39.774Z"
+    }
+  ],
+  "items": {
+    "account-answer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T15:51:44.593Z",
+      "doneAt": "2027-01-01T15:54:14.592Z"
+    },
+    "account-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:54:14.592Z"
+    },
+    "account-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:54:14.592Z"
+    },
+    "account-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:54:14.592Z"
+    },
+    "account-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:54:14.592Z"
+    },
+    "kept-question": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "kept-question.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:57:20.006Z"
+    },
+    "account-door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T15:57:21.158Z",
+      "doneAt": "2027-01-01T16:01:56.568Z"
+    },
+    "account-door.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:01:56.568Z"
+    },
+    "account-door.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:01:56.568Z"
+    },
+    "account-door.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:01:56.568Z"
+    },
+    "account-door.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:01:56.568Z"
+    },
+    "account-door.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:01:56.568Z"
+    },
+    "ask-on-home": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T16:02:01.902Z",
+      "doneAt": "2027-01-01T16:07:20.566Z"
+    },
+    "ask-on-home.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:07:20.566Z"
+    },
+    "ask-on-home.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:07:20.566Z"
+    },
+    "ask-on-home.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:07:20.566Z"
+    },
+    "ask-on-home.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:07:20.566Z"
+    },
+    "ask-on-home.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:07:20.566Z"
+    },
+    "waiting-screens": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T16:07:21.211Z",
+      "doneAt": "2027-01-01T16:10:01.920Z"
+    },
+    "waiting-screens.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:10:01.920Z"
+    },
+    "waiting-screens.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:10:01.920Z"
+    },
+    "waiting-screens.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:10:01.920Z"
+    },
+    "waiting-screens.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:10:01.920Z"
+    },
+    "waiting-screens.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:10:01.920Z"
+    },
+    "help-and-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T16:10:02.523Z",
+      "doneAt": "2027-01-01T16:12:30.128Z"
+    },
+    "help-and-line.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:12:30.128Z"
+    },
+    "help-and-line.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:12:30.128Z"
+    },
+    "help-and-line.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:12:30.128Z"
+    },
+    "browser-journeys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T16:12:30.685Z",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "browser-journeys.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "docs-and-pr": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T16:53:42.343Z",
+      "doneAt": "2027-01-01T17:12:31.051Z"
+    },
+    "docs-and-pr.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:12:31.051Z"
+    },
+    "docs-and-pr.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:12:31.051Z"
+    },
+    "docs-and-pr.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:12:31.051Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-01T17:24:39Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8316\n\n# Review — PAN-8316\n## Verdict: CHANGES REQUESTED — a person who is signed in to Claude is asked anyway, or the message goes to ChatGPT unasked, once Claude's short-lived access token has lapsed\n## Context\n- Run ID: agent-pan-8316-review-1b3ed0aa\n- Manifest: `.pan/review/agent-pan-8316-review-1b3ed0aa/context.json`\n- Branch / workspace: `feature/pan-8316`, `workspaces/feature-pan-8316`; PR https://github.com/eltmon/overdeck/pull/8423 (draft)\n- HEAD reviewed: 1b3ed0aa24c787eae604baa8c6dcfa38158a833d\n- Base / prior cycle SHA: 8aa501a87861f53643233d2533f44f6eca7d3b8d (origin/main) / none\n\n## Blocking Findings\n### [correctness] A lapsed Claude access token counts as \"signed out\", so a signed-in person is asked or moved to another account — `src/lib/overdeck/start-account.ts:69`\n- Severity: !\n- Classification / requirement scope: implementation defect with a part in the plan (WI-1 takes the facts from `CodingAgentStatus`); in_pr_scope. Breaks \"Somebody who is signed in already does not see the question\" (issue, PRD `signed-in-not-asked`), AC 1 (\"a signed-in row account never returns ask\") and AC 31 (\"the question never renders\").\n- Trigger and changed-code connection: somebody has used Claude Code on this computer, but not in the last hours, and sends a first message from the simple view.\n  1. `createKeptConversation` now stores `ask-account`, so `askForAccount` calls `answerStartAccount` (`src/dashboard/server/services/kept-start-service.ts:64`).\n  2. That reads `checkCodingAgents`, whose Claude probe is `checkClaudeLogin`. `src/lib/first-run-checks.ts:60` needs `!status.expired`, and `expired` is only the access token's `expiresAt`.\n  3. `accountFacts` turns the resulting `missing` into `signed-out`, and `decideStartAccount` (lines 88-89) asks, or takes another signed-in account.\n- Expected / observed / impact: the message should go out as before this PR. Before it, the row was `waiting`, and the launch check asked `claude auth status`, which says signed in.\n  - Only Claude signed in: the person gets \"Which account do you have?\", and the line under the box says \"You need a Claude, ChatGPT or Google account\".\n  - ChatGPT or Google also signed in: rule 4 sends the message to that account without asking, although the default is Claude and Claude works. This is the worse case.\n  - Access tokens live for hours and Claude Code renews them by itself (`src/lib/claude-auth.ts` says so in `parseOAuthPayload`). \"Used Claude Code yesterday, installs Overdeck today\" is a normal first hour.\n- Evidence: runtime reproduction in an isolated HOME with a fabricated credential (access token one hour past `expiresAt`, refresh token present), network blocked.\n  - Installed `claude auth status`: `\"loggedIn\": true`, exit 0.\n  - PR code, `checkCodingAgents({ force: true, only: ACCOUNT_HARNESSES })`: `claude-code` installed, `missing`, \"Sign-in expired\".\n  - `decideStartAccount` with those facts: `{ kind: 'ask' }`. With ChatGPT set to `signed-in`: `{ kind: 'use', account: 'chatgpt' }`.\n  - `hostStartReadinessDeps().signInGap('claude-code', …)` in the same home: `null` (no gap).\n  - Limits: the decision functions and the host's probes were run directly, not through a browser. The ChatGPT case overrides one fact. No real account was used.\n  - Why the tests miss it: the stand-in credential (`stand-in-accounts.ts`, `CLAUDE_SIGN_IN`) has no `expiresAt`.\n- Fix: the question and the launch check must agree on who is signed in.\n  - Either use the launch check's answer for Claude (`claude auth status`, `start-readiness.ts:99`), or count a lapsed token that Claude Code can renew as signed in. Codex already does this: `classifyNativeCodexAuth` accepts an expired token with a refresh token.\n  - The report (`startAccountReport`) needs the same answer, or the line under the box stays wrong.\n  - Correct PRD WI-1 / D-3 to say what \"signed in\" means for Claude.\n  - Add a test with `expiresAt` in the past for the decision, and for \"another account is signed in too\".\n\n## Non-blocking Findings\n- ~ [correctness] `src/lib/overdeck/start-account-choice.ts:67-69`: the last refusal check runs before the awaited config write, and the move after it. A start that begins in between gives 409 `being-sent`, while the default model and `start.account` are already changed. The message itself is safe, because `changeStartAccount` checks again. Narrow window; the ordinary 409 path writes nothing (tested).\n- ~ [correctness] `src/lib/overdeck/kept-start-driver.ts:436`: `entry.failures` is kept when the account changes. After two failed launches with one account, the first failure with the new one is final. \"Try again\" still works. Resetting it on a change is enough.\n- ~ [correctness] The same kind of disagreement exists for Codex. `classifyNativeCodexAuth` = `unknown` is `missing` for the question, and no gap for the launch check (`codexSignInGap`). Worth covering with the same fix. Static trace only.\n- ? [performance] While the question stands, the driver looks for three programs every 5 s for 5 minutes, then every 30 s. A probe with two programs present and one missing took about 100 ms. The fully missing case was not measured. Bounded, so advisory.\n- Manifest stub finding (`AccountQuestion.tsx:34`, `none`): not a stub. `sayNone` writes it from two buttons, and both ways are tested.\n- CodeRabbit: no findings in the manifest. Semgrep: absent.\n\n## Coverage\nAll 118 changed files are accounted for.\n\n| Files | Result |\n| --- | --- |\n| `src/lib/overdeck/{kept-start,kept-start-driver,start-account,start-account-choice,start-readiness,start-wait-registry,waiting-start}.ts` | reviewed; blocker in `start-account.ts` |\n| `src/lib/{antigravity-auth,coding-agent-readiness,conversation-default-write,first-run-checks}.ts` | reviewed |\n| Server: `route-scopes`, `isolated-agent-fence`, `server`, `routes/start-account`, `routes/misc/{meta,prerequisites-report}`, `services/{kept-start-service,page-status,page-status-wake}`, `managed-bots/chats-resume` | reviewed |\n| `packages/contracts/src/*` (4) | reviewed |\n| Frontend source (18: `home/**`, `chat/**`, `lib/**`, `index.css`) | reviewed |\n| Unit tests and browser specs/fixtures | library and route tests, fixtures and the journey spec read; the component tests by title and by running them; the picture spec in part |\n| Docs: `DASHBOARD-ARCHITECTURE`, `TELEMETRY`, `TESTING`, `step-2/README`, `dashboard-views.mdx`, `quickstart.mdx`, changelog | reviewed |\n| 34 pictures in `docs/design/pan-8158/step-2` | 4 opened (1440-02, 1440-17, 390-12, 390-16), no fault seen; 30 not opened |\n| `.pan/` draft, spec, continue | draft read; spec through the manifest's criteria; continue not applicable (state) |\n\nDimensions:\n- Correctness: one blocker. Checked also: a restart or a stop at both question values, a change during a check, a claimed or unchecked delivery, a late old answer on Home, a reload, a second window.\n- Security: no finding. The POST has the dashboard mutation guard, scope `operate`, and is fenced for isolated and linked agents. The GET needs `read:conversations` and is fenced for isolated agents. The 500 names no path, and attachment paths are replaced by the title.\n- Performance: no blocker. The page status is pushed, and its read is one small query plus one row.\n- Requirements and UX: every other journey is wired from the entry point; no stub UI.\n\n| AC (order of the manifest) | Result and evidence |\n| --- | --- |\n| 1 | **unmet** for a lapsed Claude token (blocker); the pure rule is met (`start-account.test.ts`) |\n| 2, 3, 4 | met: `start-account.test.ts`, `prerequisites-report.test.ts` |\n| 5, 6, 7, 8 | met: `kept-start-driver.test.ts`, `kept-start.test.ts` |\n| 9 | met: `kept-start.test.ts`, each state |\n| 10, 11, 12 | met: `start-account-route.test.ts`; for 11 see the narrow race above |\n| 13 | met: `waiting-start.test.ts` |\n| 14 | met: both fence tests; the page-status scope by reading its test |\n| 15 to 27 | met: component tests (143 pass) and the code |\n| 28, 29, 30, 32 | code and spec read; browser result unverified here (CI pending) |\n| 31 | **unmet** for a lapsed Claude token; the spec covers ChatGPT signed in with a valid token |\n| 33, 34 | met: docs read |\n| 35 | met: PR is a draft, with the picture tables, \"Not for 0.104.0\" and \"No real account was used\" |\n\n## Verification\n- Root Vitest, 10 named files (driver, kept start, account, waiting start, config write, agy cache, route, both fences, prerequisites report): 217 passed.\n- Frontend Vitest, 9 named files (`home/simple` and the two `chat` tests): 143 passed.\n- `npm run lint:effect-diagnostics`: passed, 207 known, none new.\n- `overdeck/test` on this HEAD (install and type-check): pass.\n- CI test, lint, browser and e2e jobs: pending at the one look, so unverified. No failed job.\n- Not run: Playwright specs, `start-readiness.test.ts`, both `page-status.test.ts`, `coding-agent-readiness.test.ts`; left to CI.\n- To judge token lifetime I read only field names, `expiresAt` and the plan type of this computer's Claude credential file. No token was printed.\n- Probe files are in the session scratchpad; no tracked file was changed.\n\n## Scope Note\nOne blocker, one root cause. The rest of the change is ready from this review's point of view. The PR also waits for the operator's look at the pictures.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8316/.pan/review/agent-pan-8316-review-1b3ed0aa/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8316 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -25,6 +25,14 @@ vi.mock('../../../src/lib/claude-auth.js', () => ({
   getClaudeAuthStatus: () => mockGetClaudeAuthStatus(),
 }));
 
+const mockReadClaudeStatus = vi.fn();
+vi.mock('../../../src/lib/claude-code/sign-in-status.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/claude-code/sign-in-status.js')>()),
+  readClaudeStatus: (...args: unknown[]) => mockReadClaudeStatus(...args),
+}));
+const mockClaudeProgram = vi.fn();
+vi.mock('../../../src/lib/harness-binary.js', () => ({ resolveHarnessBinary: () => mockClaudeProgram() }));
+
 const mockHostTerminalBackendName = vi.fn();
 const mockProbeHerdrAvailability = vi.fn();
 
@@ -72,6 +80,8 @@ describe('first-run-checks', () => {
     mockRunGh.mockReset();
     mockIsGhTokenGood.mockReset().mockResolvedValue(false);
     mockGetClaudeAuthStatus.mockReset();
+    mockClaudeProgram.mockReset().mockResolvedValue('/bin/claude');
+    mockReadClaudeStatus.mockReset().mockResolvedValue('{"loggedIn":false}');
     mockHostTerminalBackendName.mockReset();
     mockProbeHerdrAvailability.mockReset();
     mockConnectHerdrSocket.mockReset().mockResolvedValue('accepts');
@@ -139,6 +149,26 @@ describe('first-run-checks', () => {
       );
       const result = await checkClaudeLogin();
       expect(result).toEqual({ ok: true, detail: 'Signed in (max)' });
+      expect(mockReadClaudeStatus).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a lapsed token that Claude Code renews', { loggedIn: true, expired: true, subscriptionType: 'pro' }, 'Signed in (pro)'],
+      ['a sign-in that is not in the file', {}, 'Signed in'],
+    ])('is ok with %s, because Claude Code says so (PAN-8316)', async (_case, file, detail) => {
+      mockGetClaudeAuthStatus.mockReturnValue(Effect.succeed(claudeStatus(file)));
+      mockReadClaudeStatus.mockResolvedValue('{"loggedIn":true}');
+      expect(await checkClaudeLogin()).toEqual({ ok: true, detail });
+    });
+
+    it('is not ok when Claude Code is missing, fails or does not say (PAN-8316)', async () => {
+      mockGetClaudeAuthStatus.mockReturnValue(Effect.succeed(claudeStatus()));
+      const no = { ok: false, detail: 'Not signed in' };
+      mockReadClaudeStatus.mockResolvedValueOnce('usage: claude').mockRejectedValueOnce(new Error('timed out')).mockResolvedValue('{"loggedIn":true}');
+      expect(await checkClaudeLogin({ force: true })).toEqual(no);
+      expect(await checkClaudeLogin({ force: true })).toEqual(no);
+      mockClaudeProgram.mockResolvedValue(null);
+      expect(await checkClaudeLogin({ force: true })).toEqual(no);
     });
 
     it('is not ok when expired without an API key', async () => {

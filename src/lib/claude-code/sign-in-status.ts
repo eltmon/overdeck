@@ -39,6 +39,16 @@ async function projectSettingsEnv(cwd: string): Promise<Record<string, string>> 
   return Object.assign({}, ...await Promise.all(files.map(settingsEnv))) as Record<string, string>;
 }
 
+/** The `loggedIn` of a complete JSON answer. Null: the answer does not say. */
+export function isClaudeSignedIn(stdout: string): boolean | null {
+  try {
+    const loggedIn = (JSON.parse(stdout) as { loggedIn?: unknown } | null)?.loggedIn;
+    return typeof loggedIn === 'boolean' ? loggedIn : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What the command prints; `base` is the environment for the model. Rejects when it does not end in time. */
 export async function readClaudeStatus(program: string, { cwd, issueId }: SessionFolder, base: NodeJS.ProcessEnv = process.env): Promise<string> {
   const env = { ...base, ...await projectLaunchEnv({ cwd, issueId: issueId ?? undefined }), ...await projectSettingsEnv(cwd), ...await claudeProgramEnv() };

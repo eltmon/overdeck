@@ -17,13 +17,13 @@ import {
 } from '@overdeck/contracts';
 
 import { buildSpawnEnvForModel, ChatGptSignInMissingError, getProviderEnvForModel, ProviderKeyMissingError } from '../agents/provider-env.js';
-import { readClaudeStatus, type SessionFolder } from '../claude-code/sign-in-status.js';
+import { isClaudeSignedIn, readClaudeStatus, type SessionFolder } from '../claude-code/sign-in-status.js';
 import { CODING_AGENT_SETUP, readCodingAgentSignIn } from '../coding-agent-readiness.js';
 import { classifyNativeCodexAuth } from '../codex-auth.js';
 import { installedHarnessProgram } from '../coding-agent-install.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { readCodexAuthFile } from '../diagnostics/harness.js';
-import { checkHostBackend } from '../first-run-checks.js';
+import { checkHostBackend, forgetClaudeLogin } from '../first-run-checks.js';
 import { configuredHarnessBinaryPath, harnessBinaryName, resolveHarnessBinary } from '../harness-binary.js';
 import { isLowData } from '../network/data-mode.js';
 import { getOhmypiCodexAuthStatus } from '../ohmypi-codex-auth.js';
@@ -37,6 +37,7 @@ import {
   type SetupInstaller,
   type SetupInstallTarget,
 } from '../setup-installer.js';
+import { UNCHECKED_DELIVERY } from './kept-start.js';
 import { herdrSessionName } from '../terminal-backends/select.js';
 
 /** What the check needs to know about a conversation. */
@@ -95,16 +96,10 @@ async function claudeSignInGap(model: string | null, folder: SessionFolder): Pro
   const binary = await resolveHarnessBinary('claude-code');
   if (!binary) return null;
   const env = model ? await buildSpawnEnvForModel(model) : process.env;
-  return isClaudeSignedOut(await readClaudeStatus(binary, folder, env)) ? SIGN_IN : null;
-}
-
-/** Only a complete JSON answer with `loggedIn: false` counts. */
-export function isClaudeSignedOut(stdout: string): boolean {
-  try {
-    return (JSON.parse(stdout) as { loggedIn?: unknown } | null)?.loggedIn === false;
-  } catch {
-    return false;
-  }
+  // Only a certain no counts.
+  if (isClaudeSignedIn(await readClaudeStatus(binary, folder, env)) === false) return SIGN_IN;
+  forgetClaudeLogin();
+  return null;
 }
 
 async function codexSignInGap(): Promise<CredentialGap | null> {
@@ -212,8 +207,10 @@ export function startFailedWait(harness: RuntimeName | null): ConversationStartW
   return wait('failed', `${programOf(harness ?? 'claude-code').label} did not start`, RETRY);
 }
 
-/** The raw reason, stored in `spawn_error`, of a start whose message may or may not have arrived. */
-export const UNCHECKED_DELIVERY = 'Overdeck could not check whether your message arrived';
+/** Nobody knows yet which account the message goes to (PAN-8316). Nothing was checked or installed. */
+export function accountWait(): ConversationStartWait {
+  return wait('needs-you', 'Which account do you have?', { kind: 'account' });
+}
 
 export function uncheckedDeliveryWait(): ConversationStartWait {
   return wait('failed', UNCHECKED_DELIVERY, RETRY);
@@ -306,7 +303,7 @@ function setupWait(targets: readonly ('tools' | 'herdr')[], deps: StartReadiness
 }
 
 /** The probe's answer, or `unclear` when it fails or takes too long. */
-async function askWithin<T>(probe: () => Promise<T>, unclear: T): Promise<T> {
+export async function askWithin<T>(probe: () => Promise<T>, unclear: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<T>((resolve) => {
     timer = setTimeout(() => resolve(unclear), PROBE_LIMIT_MS);

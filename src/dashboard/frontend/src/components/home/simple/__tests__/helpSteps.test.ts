@@ -1,5 +1,6 @@
 /** PAN-8315 WI-4: what each step says, from the checks and the install jobs. */
 import { describe, expect, it } from 'vitest';
+import type { StartAccountReport } from '@overdeck/contracts';
 import type { CodingAgentStatus, GetSetUpReport } from '../../setUpReport';
 import type { SetupInstallJob, SetupInstallTargets } from '../../useSetupInstalls';
 import { helpSteps, partsToGet, type HelpFacts } from '../helpSteps';
@@ -19,7 +20,8 @@ type Job = keyof typeof JOBS;
 
 const targets = (jobs: Partial<Record<string, Job>>) =>
   Object.fromEntries(Object.entries(jobs).map(([target, job]) => [target, { block: null, job: JOBS[job!] }])) as unknown as SetupInstallTargets;
-const report = ({ found = true, backend = true, program = {} as Partial<CodingAgentStatus> | null } = {}) => ({
+const report = ({ found = true, backend = true, program = {} as Partial<CodingAgentStatus> | null, startAccount = undefined as Partial<StartAccountReport> | undefined } = {}) => ({
+  startAccount,
   checks: [{ id: 'git', required: true, found }, { id: 'gh', required: false, found: false }],
   backend: { available: backend },
   codingAgents: { defaultHarness: null, agents: program ? [{ harness: 'claude-code', prerequisiteId: 'claude', installed: true, signIn: 'missing', ...program }] : [] },
@@ -70,6 +72,13 @@ describe('helpSteps', () => {
     expect(words({ report: report({ program: { signIn: 'unchecked' } }) }).slice(2)).toEqual(['Could not be checked', 'Next']);
     expect(words({ report: report({ program: null }) }).slice(2)).toEqual(['Could not be checked', 'Next']);
     expect(words({ report: report({ program: { signIn: 'unchecked', installed: false } }) }).slice(2)).toEqual(['Next', 'After that']);
+  });
+
+  it('takes the account from the server: one that is signed in, one that was chosen, or a question', () => {
+    const last = (change: Parameters<typeof report>[0]) => [...words({ report: report(change) }).slice(2), helpSteps(facts({ report: report(change) })).next];
+    expect(last({ startAccount: { account: 'chatgpt', signedIn: true } })).toEqual(['Done', 'Next', 'make']);
+    expect(last({ program: { prerequisiteId: 'agy' }, startAccount: { account: 'google', signedIn: false } })).toEqual(['Next', 'After that', 'account']);
+    expect(last({ program: null, startAccount: { account: null, signedIn: false, asks: true } })).toEqual(['Next', 'After that', 'account']);
   });
 
   it('starts only the jobs again that need it', () => {

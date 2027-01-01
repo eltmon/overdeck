@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StartAccountReport } from '@overdeck/contracts';
 import { useConnectionState } from '../../../../lib/connectionState';
 import { useDashboardStore } from '../../../../lib/store';
 import { HelpAnswer } from '../HelpAnswer';
@@ -22,6 +23,7 @@ let program: Record<string, unknown>;
 let targets: Record<string, unknown>;
 let answers: Record<string, () => Response>;
 let defaultHarness: string | null;
+let startAccount: Partial<StartAccountReport> | undefined;
 const onBack = vi.fn();
 
 const sent = (method: string) => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === method).map(([url]) => String(url));
@@ -43,8 +45,9 @@ beforeEach(() => {
   targets = { tools: idle, herdr: idle, tmux: idle, claude: idle };
   answers = {};
   defaultHarness = null;
+  startAccount = undefined;
   const prerequisites = () => Response.json({
-    platform: 'linux', allRequiredFound: true, checks: [], backend: { available: true },
+    platform: 'linux', allRequiredFound: true, checks: [], backend: { available: true }, startAccount,
     codingAgents: { state: 'needs-sign-in', defaultModel: null, defaultHarness, signInHarness: null, agents: [program] },
   });
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -149,6 +152,37 @@ describe('HelpAnswer', () => {
       await button(label);
     },
   );
+
+  it('opens the question without a saved sentence, and comes back with the chosen account', async () => {
+    const offered = ['claude', 'chatgpt', 'google'] as const;
+    startAccount = { account: null, signedIn: false, asks: true, offered };
+    answers['POST /api/start-account'] = () => {
+      startAccount = { account: 'google', signedIn: false, asks: false, offered };
+      program = { harness: 'antigravity', prerequisiteId: 'agy', installed: false, signIn: 'unchecked', signInCommands: [] };
+      return Response.json({ model: 'gemini-4-carbon', waiting: null });
+    };
+    answers['POST /api/prereqs/installs/agy'] = () => Response.json(running);
+    targets = { ...targets, agy: idle };
+    show();
+    fireEvent.click(await button('Choose your account'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Which account do you have?');
+    expect(document.body.textContent).not.toMatch(/Your message is saved|Can you help me/);
+    fireEvent.click(await button('Go back'));
+    fireEvent.click(await button('Choose your account'));
+    fireEvent.click(await screen.findByText('Continue with Google'));
+    await button('Sign in to Google');
+    const post = vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/start-account')!;
+    expect(post[1]!.body).toBe('{"account":"google"}');
+
+    fireEvent.click(await button('Use another account'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Which account do you have?');
+    fireEvent.click(await button('Go back'));
+    targets = { ...targets, agy: running };
+    fireEvent.click(await button('Sign in to Google'));
+    await waitFor(() => expect(sent('POST')).toEqual(['/api/start-account', '/api/prereqs/installs/agy']));
+    expect(await screen.findByText('Overdeck gets what your account needs. This takes a minute.')).toBeVisible();
+    expect(popout).not.toHaveBeenCalled();
+  });
 
   it('goes back to the box when the account is there', async () => {
     program = { ...program, signIn: 'ok', signInCommands: [] };
