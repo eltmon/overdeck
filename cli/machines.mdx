@@ -78,8 +78,8 @@ Failures print the server's message and exit 1:
 | `unreachable` | SSH could not connect (refused, timed out, no route). |
 | `host-key` | The host key is unknown or changed. Run `ssh <host>` once in a terminal on this machine and check it. |
 | `auth-failed` | SSH refused the login. The dashboard needs a key or agent it can use without a prompt. `add-ssh` currently reports this error as "The dashboard rejected this machine's internal token"; run `pan machines test-ssh <host>` to see the SSH message. |
-| `pan-missing` | `pan` is not on the host. Install it there: `npm install -g @overdeck/core@<version>`, or pass `--pan-path`. |
-| `version-mismatch` | The host has another `pan` version; the message names both. Install this machine's version there: `npm install -g @overdeck/core@<version>`. |
+| `pan-missing` | `pan` is not on the host. Install it there: `npm install -g @overdeck/core@<version>`, or pass `--pan-path`. While npm does not have this machine's version yet, the message says so instead: `Overdeck <version> is not on npm yet; try again after the release.` |
+| `version-mismatch` | The host has another `pan` version; the message names both. Install this machine's version there: `npm install -g @overdeck/core@<version>`. The host needs the same version, so the message never names another one: while npm does not have it yet, it says `Overdeck <version> is not on npm yet; try again after the release.` |
 | `helper-failed` | The helper on the host failed. The message carries the last lines it printed. |
 | `start-failed` | `pan up` on the host did not bring a dashboard up. The message carries its last output lines. |
 | `forward-failed` | The port forward did not come up within 15 s, or this server is not the primary dashboard started by `pan up` (only the primary keeps SSH forwards). |

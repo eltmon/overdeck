@@ -411,6 +411,11 @@ route that answers. States: `connecting`, `online`, `offline`, `unsupported`, `r
   newer link protocol, this machine's version on the peer otherwise. The state detail ends
   with `npm install -g @overdeck/core@<version>` (`overdeckInstallCommand`), and
   `status().unsupported` carries the structured value for the fleet table (PAN-4654).
+  What is shown names `versionOnNpm(<version>)` (`src/lib/npm-versions.ts`, PAN-8413), so it
+  can be older than the structured value. When npm's answer is not known, the text ends with
+  `ETARGET_LINE` and the fleet row carries `install.mayBeMissing`. npm is never asked about a
+  peer's version. An SSH host needs this machine's exact version, so `installSentence` names
+  no other one and says when it is not on npm yet.
 
 ### Connections that stay open (PAN-7440)
 

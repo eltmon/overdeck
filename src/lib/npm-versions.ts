@@ -14,7 +14,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { isVersionNewer } from '@overdeck/contracts';
+import { isVersionNewer, overdeckInstallCommand } from '@overdeck/contracts';
 
 import { NetworkPausedError, type NetworkLane } from './network/network-call.js';
 import { networkFetch } from './network/outbound.js';
@@ -106,6 +106,25 @@ export function versionOnNpm(version: string): string | null {
   const answer = npmAnswer(version);
   if (answer.state === 'published') return version;
   return answer.state === 'missing' ? answer.newest : null;
+}
+
+/**
+ * The version a text for a linked machine names, which may be older than asked for. `mayBeMissing`:
+ * nothing is known, so the name is `version` and the text says what to do on `ETARGET`. Memory only.
+ */
+export function namedVersion(version: string): { version: string; mayBeMissing: boolean } {
+  const published = versionOnNpm(version);
+  return published ? { version: published, mayBeMissing: false } : { version, mayBeMissing: true };
+}
+
+/** What to do on a host that needs exactly `version`: never names another one. Memory only. */
+export function installSentence(version: string): string {
+  const answer = npmAnswer(version);
+  if (answer.state === 'missing') return `Overdeck ${version} is not on npm yet; try again after the release.`;
+  const sentence = `Install it there with: ${overdeckInstallCommand(version)}`;
+  return answer.state === 'published'
+    ? sentence
+    : `${sentence} If npm stops with ETARGET, npm does not have this version yet: try again after the release.`;
 }
 
 /** The newest listed version that is not newer. A stable version falls back to stable ones only. */

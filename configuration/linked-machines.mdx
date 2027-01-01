@@ -87,7 +87,10 @@ logout and reboot), use [Link a fresh server](#link-a-fresh-server).
   for you: run `ssh <host>` once in a terminal on this machine and check the key.
 - The same `pan` version on the host. A different version fails with `version-mismatch`,
   which names both versions and the command to run there,
-  `npm install -g @overdeck/core@<this version>`. Nothing is installed for you. When `pan` is
+  `npm install -g @overdeck/core@<this version>`. Nothing is installed for you. For about two
+  hours after a release npm may not have this version yet. The error then says
+  `Overdeck <version> is not on npm yet; try again after the release.` and names no command,
+  because the host needs the same version. When `pan` is
   not on the host's login `PATH`, give its absolute path under **Advanced** (`--pan-path`).
 
 ### Started by Overdeck, or already running
@@ -433,7 +436,7 @@ never saved with the link. See
 | **Online** | Heartbeats arrive every 15 s over the channel. |
 | **Connecting** | A heartbeat is late (17.5 s); every route is being tried while the old channel stays open. |
 | **Offline** | No heartbeat for 20 s and no route answered. Retries back off from 1 s to 45 s; the link comes back within a minute of the other machine returning. |
-| **Unsupported** | The other machine runs an Overdeck without machine links, or another link protocol. The state names the exact version, where to install it, and the `npm install -g @overdeck/core@<version>` command. It is not retried until **Reconnect** or a restart. |
+| **Unsupported** | The other machine runs an Overdeck without machine links, or another link protocol. The state names a version, where to install it, and the `npm install -g @overdeck/core@<version>` command. A linked machine works with an older version, so while npm does not have the newest one, the command names the newest published one. When nothing is known about the version on npm, the state also says what to do on `ETARGET`. It is not retried until **Reconnect** or a restart. |
 | **Revoked** | The other machine removed this machine's access. Link again with a new pairing link. |
 
 **On a Mac**, a route stuck in **Offline** can say "macOS is blocking local network access for

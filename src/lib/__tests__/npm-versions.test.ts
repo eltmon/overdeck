@@ -12,6 +12,8 @@ import { setDataModeState } from '../network/data-mode.js';
 import { resetNetworkCallsForTests } from '../network/network-call.js';
 import {
   askNpm,
+  installSentence,
+  namedVersion,
   npmAnswer,
   NPM_PACKAGE_URL,
   resetNpmVersionsForTests,
@@ -143,6 +145,23 @@ describe('askNpm', () => {
     await writeFile(cachePath, '{not json', 'utf8');
     await expect(askNpm('0.104.0', 'foreground', deps(registry()))).resolves.toEqual({ state: 'published' });
     expect(JSON.parse(await readFile(cachePath, 'utf8'))['0.104.0']).toMatchObject({ found: '0.104.0' });
+  });
+});
+
+describe('the texts for other machines', () => {
+  it('names the command when npm has the version, and no other version when it does not', async () => {
+    await askNpm('0.104.0', 'foreground', deps(registry()));
+    await askNpm('0.104.1', 'foreground', deps(registry()));
+    expect(installSentence('0.104.0')).toBe('Install it there with: npm install -g @overdeck/core@0.104.0');
+    expect(installSentence('0.104.1')).toBe('Overdeck 0.104.1 is not on npm yet; try again after the release.');
+    expect(namedVersion('0.104.1')).toEqual({ version: '0.104.0', mayBeMissing: false });
+  });
+
+  it('keeps today\'s version and says what to do on ETARGET when npm has not answered', () => {
+    expect(installSentence('0.104.1')).toBe(
+      'Install it there with: npm install -g @overdeck/core@0.104.1 If npm stops with ETARGET, npm does not have this version yet: try again after the release.',
+    );
+    expect(namedVersion('0.104.1')).toEqual({ version: '0.104.1', mayBeMissing: true });
   });
 });
 

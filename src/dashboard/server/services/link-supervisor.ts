@@ -41,6 +41,7 @@ import {
   type MachineLinkView,
   NO_DIRECT_PATH_MESSAGE,
   overdeckInstallCommand,
+  ETARGET_LINE,
   ROUTE_KINDS,
   type RouteKind,
 } from '@overdeck/contracts';
@@ -56,6 +57,7 @@ import { type PeerMachineFacts, peerMachineFacts, UNKNOWN_PEER_MACHINE_FACTS } f
 import { type LinkRoute, mergeAdvertised, rankRoutes } from '../../../lib/anywhere/routes.js';
 import { captureChannelOpen } from '../../../lib/telemetry/anywhere.js';
 import { channelRequest, type LinkStatusSource, type UnsupportedInstall } from './machine-link-service.js';
+import { namedVersion } from '../../../lib/npm-versions.js';
 import { type HeartbeatHandle, type HeartbeatHandlers, type HeartbeatPayload, openHeartbeatOverChannel } from './link-heartbeat.js';
 
 export const HEARTBEAT_INTERVAL_MS = 15_000;
@@ -162,7 +164,9 @@ export function unsupportedInstall(peerLinkProtocol: number | undefined, peerVer
 }
 
 export function unsupportedDetail(install: UnsupportedInstall, peerLabel: string): string {
-  return `Install Overdeck ${install.version} on ${install.on === 'this-machine' ? 'this machine' : peerLabel}: ${overdeckInstallCommand(install.version)}`;
+  const { version, mayBeMissing } = namedVersion(install.version); // PAN-8413: `install` keeps the real one
+  const sentence = `Install Overdeck ${version} on ${install.on === 'this-machine' ? 'this machine' : peerLabel}: ${overdeckInstallCommand(version)}`;
+  return mayBeMissing ? `${sentence}. ${ETARGET_LINE}` : sentence;
 }
 
 type ProbeOutcome =

@@ -38,6 +38,7 @@ import {
   formatMachineProfile,
   type MachineLinkView,
   type MachinesResponse,
+  ETARGET_LINE,
 } from '@overdeck/contracts';
 
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
@@ -376,7 +377,10 @@ export async function runMachinesVersions(options: { json?: boolean }): Promise<
   const { header, rows } = fleetVersionsTable(fleet.rows);
   table(header, rows);
   const notes = fleet.rows.flatMap((row) => {
-    if (row.install) return [`${row.label}: install Overdeck ${row.install.version} on ${row.install.on === 'this-machine' ? 'this machine' : row.label}: ${row.install.command}`];
+    if (row.install) {
+      const note = `${row.label}: install Overdeck ${row.install.version} on ${row.install.on === 'this-machine' ? 'this machine' : row.label}: ${row.install.command}`;
+      return row.install.mayBeMissing ? [note, `  ${ETARGET_LINE}`] : [note];
+    }
     return row.error ? [`${row.label}: ${row.error}`] : [];
   });
   if (notes.length > 0) {
