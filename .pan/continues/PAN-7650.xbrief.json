@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7650",
   "created": "2027-01-01T16:20:29.227Z",
-  "updated": "2027-01-01T16:42:14.826Z",
+  "updated": "2027-01-01T16:42:15.337Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "install-with-nuget-blocked.ac3": {
       "status": "completed",
       "doneAt": "2027-01-01T16:42:14.826Z"
+    },
+    "npx-replace-network-failure": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7650",
+      "claimedAt": "2027-01-01T16:42:15.337Z"
     }
   }
 }
