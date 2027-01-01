@@ -46,7 +46,7 @@ const op = (): string => `operation-${++operations}`;
 const b64 = (text: string): string => Buffer.from(text).toString('base64url');
 const sha = (text: string): string => createHash('sha256').update(text, 'ascii').digest('base64url');
 
-interface Message { id: string; labelIds: string[]; from: string; subject: string; text: string; html?: string; proven?: boolean }
+interface Message { id: string; labelIds: string[]; from: string; subject: string; text: string; html?: string; proven?: boolean; results?: string }
 /** Google, for one person. `sent` and `writes` are what left Overdeck for good. */
 let g: {
   account: string; scopeGiven: string | null; challenge: string; refresh: Map<string, string>; revoked: Set<string>; live: Map<string, string>; requests: string[]; isOffline: boolean; offHosts: string[];
@@ -77,11 +77,11 @@ function payloadOf(raw: string): any {
   if (!boundary) return { mimeType: /^Content-Type: text\/html/m.test(head!) ? 'text/html' : 'text/plain', headers, body: { data: Buffer.from(rest.join('\r\n\r\n'), 'base64').toString('base64url') } };
   return { mimeType: 'multipart/mixed', headers, parts: rest.join('\r\n\r\n').split(`--${boundary}`).slice(1, -1).map((part) => partOf(part.trim())) };
 }
-const messageNow = ({ id, labelIds, from, subject, text, html, proven = true }: Message): any => ({
+const messageNow = ({ id, labelIds, from, subject, text, html, proven = true, results = `dkim=pass header.i=@example.com; dmarc=${proven ? 'pass' : 'fail'} (p=NONE sp=NONE dis=NONE) header.from=example.com` }: Message): any => ({
   id, threadId: `thread-${id}`, labelIds, snippet: text.slice(0, 20),
   payload: {
     mimeType: html === undefined ? 'text/plain' : 'text/html', body: { data: b64(html ?? text) },
-    headers: [{ name: 'Authentication-Results', value: `mx.google.com; dmarc=${proven ? 'pass' : 'fail'}` }, { name: 'From', value: from }, { name: 'To', value: ME }, { name: 'Subject', value: subject }, { name: 'Date', value: new Date(now).toUTCString() }, { name: 'Message-ID', value: `<${id}@mail.example.com>` }],
+    headers: [{ name: 'Authentication-Results', value: `mx.google.com; ${results}` }, { name: 'From', value: from }, { name: 'To', value: ME }, { name: 'Subject', value: subject }, { name: 'Date', value: new Date(now).toUTCString() }, { name: 'Message-ID', value: `<${id}@mail.example.com>` }],
   },
 });
 
@@ -371,6 +371,29 @@ describe('google.ac1', () => {
     now += 86_400_000;
     await beat();
     expect(getManagedBotApp(app.id)?.note).toBeNull();
+  });
+
+  it.each([
+    ['an envelope address', 'spf=pass (google.com: domain of dmarc=pass@evil.example designates 192.0.2.1 as permitted sender) smtp.mailfrom="dmarc=pass@evil.example"; dmarc=fail (p=NONE sp=NONE dis=NONE) header.from=example.com'],
+    ['an envelope address, at a domain without DMARC', 'spf=pass (google.com: domain of dmarc=pass@evil.example designates 192.0.2.1 as permitted sender) smtp.mailfrom="dmarc=pass@evil.example"'],
+    ['a quoted envelope address', 'spf=pass smtp.mailfrom="x; dmarc=pass header.from=example.com; y"@evil.example'],
+    ['a quoted address that ends the remark', 'spf=pass (google.com: domain of "x) ; dmarc=pass header.from=example.com ; ("@evil.example designates 192.0.2.1)'],
+    ['a signature', 'dkim=pass header.i=dmarc=pass@evil.example header.s=dmarc=pass; dmarc=fail header.from=example.com'],
+    ['the word of a forwarder', 'arc=pass (i=1 spf=pass dmarc=pass fromdomain=example.com); dmarc=fail (p=NONE) header.from=example.com'],
+    ['a pass for another domain', 'dmarc=pass (p=NONE) header.from=evil.example'],
+    ['two findings', 'dmarc=fail header.from=example.com; dmarc=pass header.from=example.com'],
+    ['a longer word', 'dmarc=pass-not header.from=example.com'],
+  ])('takes %s for no proof of the sender', async (_what, results) => {
+    await connected('mail.read', { limits: { labels: ['INBOX'] } });
+    const id = await rule('mail', { actors: ['ada@example.com'] });
+    await beat();
+    arrive({ id: 'forged', labelIds: ['INBOX'], from: 'Ada <ada@example.com>', subject: 'Hi', text: 'Hi', results });
+    await beat();
+    expect(runsOf(id)).toEqual([]);
+    // A forwarded mail that Gmail itself has proved still counts, and so does an address in quotes.
+    arrive({ id: 'real', labelIds: ['INBOX'], from: 'Ada <ada@example.com>', subject: 'Hi', text: 'Hi', results: 'arc=pass (i=1 dmarc=pass fromdomain=example.com);\r\n spf=pass (google.com: domain of b+1=ed@example.com designates 192.0.2.1 as permitted sender) smtp.mailfrom="b+1=ed@example.com";\r\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=Example.com' });
+    await beat();
+    expect(runsOf(id)).toMatchObject([{ subject: { ref: 'real' } }]);
   });
 
   it('reads a large mail that was written to be slow, and goes on with the next one', async () => {

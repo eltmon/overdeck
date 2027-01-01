@@ -86,13 +86,28 @@ const facts = (message: GmailMessage) => ({ message: message.id, from: header(me
 
 // ---- what starts a rule ----
 
+/**
+ * Whether Gmail's finding says that DMARC passed for this domain. A sender chooses parts of that text, such as the envelope address and the
+ * name of a signature, so only the one entry of DMARC counts. What could be read in two ways proves nothing.
+ */
+function provesDomain(results: string, domain: string): boolean {
+  const quoted = results.match(/"[^"]*"/g) ?? [];
+  if (results.includes('\\') || results.replace(/"[^"]*"/g, '').includes('"') || quoted.some((text) => /[;()\s]/.test(text))) return false;
+  // Remarks go first. One of them can hold what a forwarder says about DMARC.
+  const plain = results.replace(/\([^()]*\)/g, ' ');
+  if (/[()]/.test(plain) || plain.match(/dmarc/gi)?.length !== 1) return false;
+  const [by, ...findings] = plain.split(';').map((entry) => entry.trim().toLowerCase().split(/\s+/));
+  const [result, ...about] = findings.find(([first]) => first?.startsWith('dmarc=')) ?? [];
+  return by?.join(' ') === 'mx.google.com' && result === 'dmarc=pass' && about.includes(`header.from=${domain.toLowerCase()}`);
+}
+
 /** The address in `From`, when Gmail found that its domain stands behind it. Anybody can write any name there. */
 function provenSender(message: GmailMessage): string | null {
   const from = header(message, 'from');
   const address = (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim();
   // Gmail puts its own finding first, above what a sender wrote into the mail.
   const first = (message.payload?.headers ?? []).find(({ name }) => name?.toLowerCase() === 'authentication-results')?.value ?? '';
-  return ADDRESS.test(address) && /^\s*mx\.google\.com\s*;/i.test(first) && /\bdmarc=pass\b/i.test(first) ? address : null;
+  return ADDRESS.test(address) && provesDomain(first, address.slice(address.lastIndexOf('@') + 1)) ? address : null;
 }
 
 export interface ArrivedMail {

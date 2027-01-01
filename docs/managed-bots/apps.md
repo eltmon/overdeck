@@ -39,6 +39,7 @@ another case, so look at them first with a real account:
 | Google | Whether the file picker for desktop apps gives back `state`, and takes PKCE. Without `state` the sign-in for **Chosen files** is refused as foreign. |
 | Google | The class of the two `calendar.events.owned` scopes. Google shows it beside the scope on the page of the consent screen. |
 | Composio | The names of the marks on tools (`readOnlyHint`, `destructiveHint`). Without them every tool asks each time. |
+| Google | How Gmail writes an unusual envelope address into `Authentication-Results`. A sender counts as proved only with one DMARC entry of `mx.google.com` that passed for the domain in `From`; a result that can be read in two ways proves nothing. |
 | Composio | Whether a 403 at the call of a tool is about that tool. Overdeck takes it so, and the connection goes on. |
 | Composio | The list and the deletion of webhook subscriptions, and the form of `GET /webhook_subscriptions`. |
 
