@@ -13,7 +13,7 @@ import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/pas
 import { readAnswerTo, tieTurnEnds, type TieAnswer } from '../chat-tie-answer.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
-import type { AnswerSource } from '../approval-answer-files.js';
+import type { AnswerSource, KeptAnswer } from '../approval-answer-files.js';
 import { AnswerFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatStatusLines } from '../chat-status-line.js';
@@ -75,6 +75,8 @@ let holds: boolean;
 /** What the gate was offered of a turn in which something else spoke, and whether it keeps it. */
 let mixed: Array<{ from: AnswerSource; answer: string; text: string }>;
 let keepsMixed: boolean;
+/** What the gate was told of each answer that it was offered. */
+let facts: KeptAnswer[];
 let enabled: boolean;
 /** Its harness has the tool that names files, and the provider refused files in the place. */
 let canAttach: boolean;
@@ -171,7 +173,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, keepPrepared: () => 'waits', refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -238,6 +240,7 @@ beforeEach(async () => {
   offered = [];
   holds = false;
   mixed = [];
+  facts = [];
   keepsMixed = true;
   enabled = true;
   canAttach = true;
@@ -341,6 +344,42 @@ describe('files with the answer (PAN-8250)', () => {
     const { message } = delivered[0]!;
     expect(message).toContain(`${why} If somebody needs one, ${INSTEAD} You may put a short patch into the answer as a code block. ${NO_CLAIM}`);
     expect(message).not.toContain('attach_chat_files');
+  });
+});
+
+describe('what is noted of an answer with files (PAN-8410)', () => {
+  const token = ['ghp', 'a1B2'.repeat(9)].join('_');
+  /** The turn names these files and ends like this. */
+  const answered = async (end: TieAnswer, names: readonly string[]): Promise<void> => {
+    await tie();
+    await say('may I have the patch?');
+    await passes(1);
+    for (const name of names) await writeFile(join(dir, name), 'A=1');
+    await runner.answerFiles.attach('otter', (await only()).id, names);
+    conversations['otter']!.activity = idle('m1');
+    answer = end;
+    await passes(2);
+  };
+
+  beforeEach(() => {
+    runner.register('slack', { ...port('slack'), safeAnswer: (text) => text.replace(token, '[hidden]') });
+  });
+
+  it.each(['answer', 'mixed'] as const)('a secret in the answer is noted before it is hidden (%s)', async (kind) => {
+    await answered({ kind, text: `Here it is: ${token}` }, ['fix.txt']);
+    expect(mixed.map(({ text }) => text)).toEqual(['Here it is: [hidden]']);
+    expect(facts).toEqual([expect.objectContaining({ secret: true, files: expect.objectContaining({ kept: ['fix.txt'], sources: [expect.objectContaining({ name: 'fix.txt' })] }) })]);
+  });
+
+  it('a file left out for a secret is noted', async () => {
+    await answered({ kind: 'answer', text: 'Here it is.' }, ['fix.txt', '.env']);
+    expect(facts).toEqual([expect.objectContaining({ secret: true, files: expect.objectContaining({ kept: ['fix.txt'] }) })]);
+  });
+
+  it('an answer without a secret has no such note', async () => {
+    await answered({ kind: 'answer', text: 'Here it is.' }, ['fix.txt']);
+    expect(facts).toHaveLength(1);
+    expect(facts[0]).not.toHaveProperty('secret');
   });
 });
 

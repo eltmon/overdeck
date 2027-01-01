@@ -7,6 +7,9 @@
  * transaction, and is an entry of its own, because the owner may have read or edited the old text. While the old one is
  * being sent, the newer one is refused.
  *
+ * An answer with files and a prepared message keep whom they are for, when that is certain, and whether a secret was found
+ * in them (PAN-8410). The answer to a question of the owner is for nobody else.
+ *
  * The log carries ids and outcomes only, never a text or a name.
  */
 import type { MessageService, ToApprovePrepared } from '@overdeck/contracts';
@@ -51,8 +54,16 @@ export interface PreparedMessage {
   readonly conversation: string;
   readonly text: string;
   readonly to: ToApprovePrepared['to'];
+  /** The writer of the message that it answers; null when nobody can be sure whom it is for (PAN-8410). */
+  readonly person: { readonly id: string; readonly name: string | null } | null;
+  /** As in `KeptAnswer`. */
+  readonly secret?: true;
   readonly files?: KeptAnswer['files'];
 }
+
+type Outgoing = NonNullable<ForeignMessageRecord['context']['outgoing']>;
+
+const outgoingOf = (person: Outgoing['person'], secret: true | undefined): Outgoing => ({ person, ...(secret === undefined ? {} : { secret }) });
 
 export function makeKeptAnswers(port: KeptAnswersPort) {
   /**
@@ -90,7 +101,7 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
    * owner can send it. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
    * could never be posted.
    */
-  function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files }: KeptAnswer): boolean {
+  function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files, secret }: KeptAnswer): boolean {
     const eventKey = files === undefined ? `answer:mixed:${answer}` : answerWithFilesKey(answer);
     if (getForeignMessageByEvent(eventKey) !== null) return true;
     const parent = 'entryId' in from ? getForeignMessage(from.entryId) : null;
@@ -105,7 +116,7 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     insertForeignMessage({
       id, eventKey, kind: 'answer', parentId: parent?.id ?? null, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
       target: { ...target, projects: [] },
-      context: { ownerName: context.ownerName, quoted: null, thread: null, files: files?.names.length ?? 0, ...(mixed ? { mixed } : {}), ...(files === undefined ? {} : { answerFiles: files }) },
+      context: { ownerName: context.ownerName, quoted: null, thread: null, files: files?.names.length ?? 0, ...(mixed ? { mixed } : {}), ...(files === undefined ? {} : { answerFiles: files, outgoing: outgoingOf(parent === null ? null : { id: parent.writerId, name: parent.writerName }, secret) }) },
       answerFirst: false,
       arrivedAtMs: port.now(),
     });
@@ -122,7 +133,7 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
    * is not connected now. After anything but `waits` and `replaced` nothing is kept, and the caller deletes the files.
    */
   function keepPrepared(message: PreparedMessage): 'waits' | 'replaced' | 'being-sent' | 'off' | 'empty' {
-    const { tieId, door, payload, owner, place, threadKey, conversation, text, to, files } = message;
+    const { tieId, door, payload, owner, place, threadKey, conversation, text, to, person, secret, files } = message;
     if (text.trim() === '') return 'empty';
     if (!port.takesAnswers(door)) return 'off';
     // Else an entry that a restart left half sent would stand in the way for ever.
@@ -134,7 +145,7 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     const isKept = insertPreparedMessage({
       id, eventKey: `prepared:${message.id}`, kind: 'answer', parentId: null, door, payload, writerId: owner.id, writerName: owner.name, placeKey: place.key, placeLabel: place.label, threadKey, text,
       target: { issueId: null, conversation, projectKey: null, projects: [] },
-      context: { ownerName: owner.name, quoted: null, thread: null, files: files?.names.length ?? 0, prepared: { tieId, to, ...replaced }, ...(files === undefined ? {} : { answerFiles: files }) },
+      context: { ownerName: owner.name, quoted: null, thread: null, files: files?.names.length ?? 0, prepared: { tieId, to, ...replaced }, outgoing: outgoingOf(person, secret), ...(files === undefined ? {} : { answerFiles: files }) },
       answerFirst: false,
       arrivedAtMs: port.now(),
     }, before, port.now());

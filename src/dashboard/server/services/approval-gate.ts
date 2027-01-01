@@ -521,7 +521,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     if (set === null) return { state: 'loading' };
     // What an earlier Send already brought does not go again.
     const arrived = record.kind === 'answer' ? record.passedOn?.kept ?? [] : [];
-    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
+    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)).map(({ n, name, type, size }) => ({ n, name, type, size })), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
   }
 
   /** An issue's agent posts no answer. */

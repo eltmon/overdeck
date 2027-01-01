@@ -12,9 +12,12 @@
  *   the answer, and a call after that gets 409.
  * - `copy` loads the files of a message that a conversation prepares by itself too (`chat-prepared-messages.ts`,
  *   PAN-8348), so there is one check of what may go out.
+ * - Each kept file remembers where it was and the checksum of its bytes, so that a message that goes out by itself can
+ *   find out whether the file changed (PAN-8410).
  *
  * Nothing here logs. A path or a name appears only in the answer to the conversation.
  */
+import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
@@ -28,9 +31,9 @@ import { answerWithFilesKey, getForeignMessageByEvent } from '../../../lib/overd
 import { listProjectsAsync, resolveProjectKeyForCwdAsync } from '../../../lib/projects.js';
 import { readFileInside } from '../../../lib/read-inside.js';
 import { encodeClaudeProjectDir } from '../../../lib/runtimes/storage/claude-code.js';
-import { findSecretMatches } from '../../../lib/secret-redaction.js';
+import { findSecretMatches, redactSensitiveText } from '../../../lib/secret-redaction.js';
 import type { KeptAnswer } from './approval-answer-files.js';
-import { NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
+import { NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
 import { lookCommand } from './chat-tie-look.js';
 import { answerFileKey, type ChatTie, type ChatTieProvider, type ChatTies, type TiedMessage } from './chat-ties.js';
 import { isInsidePath } from './file-roots.js';
@@ -152,7 +155,13 @@ const refusedBy = ({ provider }: ChatTie): string => `${provider === 'slack' ? '
 /** What the approval gate keeps of a set. */
 export function keptFiles(key: string, { kept, left }: ChatFileSet): NonNullable<KeptAnswer['files']> {
   const names = kept.map(({ name }) => name);
-  return { key, names: [...names, ...left.map(({ name }) => name)], kept: names };
+  const sources = kept.flatMap(({ name, source }) => (source === undefined ? [] : [{ name, ...source }]));
+  return { key, names: [...names, ...left.map(({ name }) => name)], kept: names, sources };
+}
+
+/** `text` is the one before its secrets were hidden. A file that was left out because it may hold one counts too. */
+export function hidesSecret(text: string, left: readonly LeftChatFile[]): boolean {
+  return redactSensitiveText(text) !== text || left.some(({ why }) => why === 'secret');
 }
 
 function isOpen({ state }: Pick<TiedMessage, 'state'>): boolean {
@@ -189,7 +198,7 @@ export function loaderFor(provider: ChatTieProvider, folders: readonly string[])
     if (bytes.length === 0) return { why: 'empty' };
     if (isTextName(name!) && holdsSecret(bytes.toString('utf8'), extension, await homes)) return { why: 'secret' };
     const asText = provider === 'google-chat' ? googleChatFileText(name!, bytes) : null;
-    return asText !== null && 'why' in asText ? { why: asText.why } : { bytes };
+    return asText !== null && 'why' in asText ? { why: asText.why } : { bytes, source: { path: location, sha256: createHash('sha256').update(bytes).digest('hex') } };
   };
 }
 

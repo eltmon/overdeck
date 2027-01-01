@@ -845,6 +845,23 @@ describe('an answer with files of its own (PAN-8250)', () => {
     expect(place).toEqual([]);
   });
 
+  it('keeps whom it is for, the secret and where its files were, and the page gets no path (PAN-8410)', async () => {
+    const source = { path: '/home/ed/project/fix.patch', sha256: 'abc' };
+    await new ChatFiles().load(KEY, [{ name: 'fix.patch', type: null, size: null, ref: 'fix.patch' }], async () => ({ bytes: Buffer.from('the patch'), source }));
+    const files = { key: KEY, names: ['fix.patch'], kept: ['fix.patch'], sources: [{ name: 'fix.patch', ...source }] };
+    const parent = await waits({ target: TALK });
+    await gate.approve(OWNER, parent, { revision: 1 });
+    gate.keepAnswer({ entryId: parent }, 'id-1', 'Here it is.', { files, secret: true });
+    gate.keepAnswer(OWN, 'id-2', 'Here it is.', { files });
+    gate.keepAnswer(OWN, 'id-3', 'Here it is.', { mixed: true, secret: true });
+    await gate.idle();
+    const { entries } = await feed();
+    expect(entries.map((entry) => getForeignMessage(entry.id)?.context.outgoing)).toEqual([{ person: { id: 'U2', name: 'Mia' }, secret: true }, { person: null }, undefined]);
+    expect(getForeignMessage(entries[0]!.id)?.context.answerFiles?.sources).toEqual(files.sources);
+    expect(entries[0]!.attachments).toMatchObject({ state: 'ready', kept: [{ n: 1, name: 'fix.patch' }] });
+    expect(JSON.stringify(entries)).not.toMatch(/home\/ed|sha256/);
+  });
+
   it('of a mixed turn leaves the line in the thread to the caller', async () => {
     await hold(TWO, {}, { mixed: true });
     expect((await feed()).entries[0]).toMatchObject({ mixed: true, files: 2 });
@@ -1024,13 +1041,13 @@ describe('a message that a conversation prepared (PAN-8348)', () => {
       },
     });
   };
-  const prepare = async (text: string, { files, ...more }: { tieId?: string; files?: Record<string, string>; to?: PreparedMessage['to'] } = {}) => {
+  const prepare = async (text: string, { files, ...more }: { tieId?: string; files?: Record<string, string>; to?: PreparedMessage['to']; person?: PreparedMessage['person']; secret?: true } = {}) => {
     const id = `p${++ids}`;
     const key = chatFileKey('slack', 'T1', `prepared:${id}`);
     const names = Object.keys(files ?? {});
     if (files !== undefined) await new ChatFiles().load(key, names.map((name) => ({ name, type: null, size: null, ref: name })), async ({ ref }) => ({ bytes: Buffer.from(files[ref!]!) }));
     const result = gate.keepPrepared({
-      id, tieId: 'tie-1', door: 'slack', payload: { prepared: id }, owner: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#launch' }, threadKey: 'T1|C1|', conversation: 'otter', text, to: null,
+      id, tieId: 'tie-1', door: 'slack', payload: { prepared: id }, owner: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#launch' }, threadKey: 'T1|C1|', conversation: 'otter', text, to: null, person: null,
       ...(files === undefined ? {} : { files: { key, names, kept: names } }), ...more,
     });
     await gate.idle();
@@ -1066,6 +1083,12 @@ describe('a message that a conversation prepared (PAN-8348)', () => {
     expect((await send({ withFiles: true })).status).toBe(200);
     expect(place).toEqual(['budget.csv: a,b', 'The budget.']);
     expect((await feed()).decided[0]).toMatchObject({ status: 'sent', prepared: true });
+  });
+
+  it('keeps whom it is for, and whether a secret was found (PAN-8410)', async () => {
+    await prepare('The budget.', { person: { id: 'U2', name: 'Mia' }, secret: true });
+    await prepare('The plan.', { tieId: 'tie-2' });
+    expect((await feed()).entries.map(({ id }) => getForeignMessage(id)?.context.outgoing)).toEqual([{ person: { id: 'U2', name: 'Mia' }, secret: true }, { person: null }]);
   });
 
   it('keeps nothing without words, and nothing while the service is off', async () => {

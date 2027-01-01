@@ -18,7 +18,8 @@ import { chatFileWhyText } from '@overdeck/contracts';
 
 import type { TiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import type { ApprovalGate } from './approval-gate.js';
-import { type AnswerFiles, keptFiles } from './chat-answer-files.js';
+import type { PreparedMessage } from './approval-kept-answers.js';
+import { type AnswerFiles, hidesSecret, keptFiles } from './chat-answer-files.js';
 import { ONLY_FILES, withNotAttached } from './chat-file-lines.js';
 import { chatFileKey, type ChatFiles, type LeftChatFile } from './chat-files.js';
 import type { ChatName } from './chat-request.js';
@@ -79,6 +80,13 @@ const OFF = refuse('chat-off', 'The chat service of this place is not connected 
 const BEING_SENT = refuse('being-sent', 'Your operator sends the message that you prepared before right now, so this one was not kept. Try again in a few minutes.');
 const NOTHING = refuse('nothing-to-send', 'There is neither a text nor a file to send.');
 
+/** Whom a reply is certainly for (PAN-8410): nobody for a new message, for one that answers the owner, and when no id was kept. */
+function personOf(earlier: EarlierMessage | null): PreparedMessage['person'] {
+  if (earlier?.writerId === undefined) return null;
+  const { writerId: id, writer } = earlier;
+  return { id, name: writer === id ? null : writer };
+}
+
 /** A name as people type it: with or without the `#` of a channel, in any case. */
 const plainName = (name: string): string => name.trim().replace(/^#/, '').toLowerCase();
 
@@ -136,6 +144,7 @@ export class PreparedMessages {
       const hint = await deps.hintFor(tie);
       const at = deps.now();
       const thread = earlier?.thread ?? null;
+      const raw = withNotAttached(said ?? ONLY_FILES, left);
       const outcome = deps.keepPrepared({
         id,
         tieId: tie.id,
@@ -145,8 +154,10 @@ export class PreparedMessages {
         place: { key: tie.place, label: tie.placeLabel },
         threadKey: `${tie.installationId}|${tie.place}|${thread ?? ''}`,
         conversation,
-        text: port.safeAnswer(withNotAttached(said ?? ONLY_FILES, left)) + hint,
+        text: port.safeAnswer(raw) + hint,
         to: earlier === null ? null : { writer: earlier.writer, at: new Date(earlier.at).toISOString() },
+        person: personOf(earlier),
+        ...(hidesSecret(raw, left) ? { secret: true } : {}),
         ...(copied === null ? {} : { files: keptFiles(key, copied.set) }),
       });
       if (outcome === 'being-sent') return BEING_SENT;

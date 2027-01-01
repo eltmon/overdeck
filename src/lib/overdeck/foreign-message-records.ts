@@ -53,11 +53,22 @@ export interface ForeignMessageContext {
   readonly files: number;
   /**
    * For an answer that has files of its own (PAN-8250): the key of their set in `chat-files.ts`, every name of it, and
-   * the names of the files that were kept for the answer.
+   * the names of the files that were kept for the answer. `sources` says where each kept one was on this computer, and
+   * what was in it when it was copied (PAN-8410).
    */
-  readonly answerFiles?: { readonly key: string; readonly names: readonly string[]; readonly kept: readonly string[] };
+  readonly answerFiles?: {
+    readonly key: string;
+    readonly names: readonly string[];
+    readonly kept: readonly string[];
+    readonly sources?: readonly { readonly name: string; readonly path: string; readonly sha256: string }[];
+  };
   /** For a message that a conversation prepared by itself (PAN-8348). One waits for each tie. */
   readonly prepared?: ToApprovePrepared & { readonly tieId: string };
+  /**
+   * An answer with files, or a prepared message (PAN-8410): whom it is for, null when that is not certain, and whether a
+   * secret was found in it. Absent on one from before that, which always waits.
+   */
+  readonly outgoing?: { readonly person: { readonly id: string; readonly name: string | null } | null; readonly secret?: true };
 }
 
 /** The event of an answer that waits with its files; `messageId` is the chat message it answers. */

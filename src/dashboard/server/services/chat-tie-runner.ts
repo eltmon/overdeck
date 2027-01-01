@@ -57,7 +57,7 @@ import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { knownNotTyped } from '../../../lib/overdeck/door-answer.js';
 import type { KeptAnswer } from './approval-answer-files.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
-import { AnswerFiles, foldersOfConversation, keptFiles } from './chat-answer-files.js';
+import { AnswerFiles, foldersOfConversation, hidesSecret, keptFiles } from './chat-answer-files.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { ONLY_FILES, withNotAttached, withNotSent } from './chat-file-lines.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
@@ -154,9 +154,12 @@ function leftLineOf({ files, left, fileRefs }: TiedMessage): string | null {
   return left === undefined && fileRefs === undefined ? tieText('files', '') : leftOutLine(left ?? []);
 }
 
-/** What the gate keeps with an answer whose conversation named files. */
-function filesToKeep(tie: ChatTie, { id }: TiedMessage, files: ChatFileSet | null): KeptAnswer {
-  return files === null ? {} : { files: keptFiles(answerFileKey(tie, id), files) };
+/** What the gate keeps with an answer: the files that its conversation named, and whether `raw`, its text before secrets were hidden, had one. */
+function factsToKeep(tie: ChatTie, { id }: TiedMessage, files: ChatFileSet | null, raw: string): KeptAnswer {
+  return {
+    ...(files === null ? {} : { files: keptFiles(answerFileKey(tie, id), files) }),
+    ...(hidesSecret(raw, files?.left ?? []) ? { secret: true } : {}),
+  };
 }
 
 function lineText(message: TiedMessage, line: TieLine, place: string): string {
@@ -551,7 +554,8 @@ export class ChatTieRunner {
     const answer = said ?? (files === null ? undefined : ONLY_FILES);
     if (answer === undefined) return false;
     const hint = await this.hintFor(port, tie.id);
-    const isHeld = this.keep({ message, tie }, this.endText(port, message, withNotAttached(answer, files?.left ?? [])) + hint, { mixed: true, ...filesToKeep(tie, message, files) });
+    const raw = this.endText(port, message, withNotAttached(answer, files?.left ?? []));
+    const isHeld = this.keep({ message, tie }, port.safeAnswer(raw) + hint, { mixed: true, ...factsToKeep(tie, message, files, raw) });
     if (isHeld && hint !== '') await this.deps.ties.hinted(tie.id);
     return isHeld;
   }
@@ -592,10 +596,11 @@ export class ChatTieRunner {
     const { answer, asked } = message;
     const files = answer === null ? null : await this.deps.answerFiles.take(tie, message);
     const hint = answer === null ? '' : await this.hintFor(port, tie.id);
-    const markdown = (end: string): string => this.endText(port, message, withNotAttached(end, files?.left ?? [])) + hint;
-    const isKept = answer !== null && files !== null && this.keep(job, markdown(answer), filesToKeep(tie, message, files));
+    const raw = (end: string): string => this.endText(port, message, withNotAttached(end, files?.left ?? []));
+    const markdown = (end: string): string => port.safeAnswer(raw(end)) + hint;
+    const isKept = answer !== null && files !== null && this.keep(job, markdown(answer), factsToKeep(tie, message, files, raw(answer)));
     const post: ChatRelayPost =
-      answer !== null ? { what: 'answer', markdown: markdown(withNotSent(answer, isKept ? [] : (files?.kept ?? []).map(({ name }) => name))) } : { what: message.closing!, text: this.endText(port, message, lineText(message, message.closing!, port.name.place)) };
+      answer !== null ? { what: 'answer', markdown: markdown(withNotSent(answer, isKept ? [] : (files?.kept ?? []).map(({ name }) => name))) } : { what: message.closing!, text: port.safeAnswer(this.endText(port, message, lineText(message, message.closing!, port.name.place))) };
     // The gate knows the answer by the message's id, so a second look keeps it once.
     const isHeld = isKept || ('markdown' in post && message.entryId !== undefined && this.deps.holdAnswer([message.entryId], message.id, post.markdown));
     const over = isHeld || (await this.post(job, post, asked === undefined ? message.thread : null));
@@ -607,14 +612,14 @@ export class ChatTieRunner {
   }
 
   /**
-   * The whole end of a message, safe to post: the line that names the question, that its quote was not passed on, then
+   * The whole end of a message, which `safeAnswer` has to clean before it is posted: the line that names the question, that its quote was not passed on, then
    * the answer or closing line. The notice stands above, because Slack cuts a long text at its end. A message that
    * never arrived, or perhaps did not, needs none, and neither does one whose thread heard it before PAN-8023.
    */
   private endText(port: ChatTiePort, { asked, writer, quote, quoted, sentAt, told, closing }: TiedMessage, end: string): string {
     const question = asked === undefined ? null : questionLine(writer, asked, quoted);
     const missing = quote && sentAt !== null && closing !== 'lost' && closing !== 'unconfirmed' && !told.includes('quote') ? tieText('quote', port.name.place) : null;
-    return port.safeAnswer([question, missing, end].filter((part) => part !== null).join('\n\n'));
+    return [question, missing, end].filter((part) => part !== null).join('\n\n');
   }
 
   /** What ends an answer of the tie so that people know how to answer; empty when no such line is needed. */
