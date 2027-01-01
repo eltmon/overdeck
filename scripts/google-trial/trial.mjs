@@ -6,6 +6,8 @@
  * Usage: node trial.mjs <folder with @overdeck/core installed> <output folder> [<folder with cert.pem and key.pem>]
  * The third one is for the container on Linux: see `startStandInTokens`.
  *
+ * PAN-8317: the sign-in also runs without a window, and ends when the page says so.
+ *
  * The workflow google-conversation.yml bundles this file with `bun build` and runs it on Linux (in a
  * container without a keyring), macOS and Windows. It starts the dashboard of the package as the desktop
  * app does, with a new home folder, and then talks to it through the routes that the page uses. A step
@@ -131,6 +133,13 @@ function agyProcesses() {
   }
   return spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' }).stdout.split('\n')
     .map((line) => line.trim().split(/\s+/)).filter(([, command]) => command && basename(command) === 'agy').map(([pid]) => pid);
+}
+
+/** The programs that show a terminal on the screen now. */
+function terminalWindows() {
+  if (!WINDOWS) return spawnSync('ps', ['-axo', 'comm='], { encoding: 'utf8' }).stdout.split('\n').filter((command) => /\/(Terminal|iTerm2?)$/.test(command.trim()));
+  const { stdout } = spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.ProcessName }'], { encoding: 'utf8', windowsHide: true });
+  return stdout.split(/\r?\n/).filter((name) => /^(conhost|OpenConsole|WindowsTerminal|cmd|bash|mintty|herdr|agy)$/i.test(name.trim()));
 }
 
 /** What an installer could change for the whole computer. */
@@ -279,6 +288,27 @@ try {
     for (const pid of waiting) process.kill(Number(pid));
     await until('the end of the login', 20_000, () => agyProcesses().length === 0);
     return `${address}${waiting.length > 0 ? '; the login still waited for the browser' : ''}`;
+  });
+
+  await step(LINUX ? 'without a screen the sign-in keeps its window' : 'the same login runs without a window, and ends when the page stops it', async () => {
+    const signIn = (body) => ask(body ? 'POST' : 'GET', '/api/sign-in/agy', body);
+    const first = await signIn({ do: 'open' });
+    if (first.way !== (LINUX ? 'window' : 'browser')) throw new Error(JSON.stringify(first));
+    if (LINUX) {
+      if (first.run || agyProcesses().length > 0) throw new Error(`something started: ${JSON.stringify(first)}`);
+      return;
+    }
+    await until('the login of agy', 60_000, () => agyProcesses().length > 0);
+    // The page is told "asks" after two reads of a line that Overdeck does not know, or 15 s without an address.
+    for (const end = Date.now() + 20_000; Date.now() < end; await sleep(1_000)) {
+      const { run } = await signIn();
+      if (run?.state !== 'open' || run.page !== null) throw new Error(`the sign-in is ${JSON.stringify(run)}`);
+    }
+    const windows = terminalWindows();
+    if (windows.length > 0) throw new Error(`a window is there: ${windows.join(', ')}`);
+    const { run } = await signIn({ do: 'stop' });
+    if (run) throw new Error(`after the stop it is ${JSON.stringify(run)}`);
+    await until('the end of agy', 20_000, () => agyProcesses().length === 0);
   });
 
   await step('with a key instead of an account, the kept message goes out once and is answered', async () => {
