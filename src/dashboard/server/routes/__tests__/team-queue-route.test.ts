@@ -12,14 +12,19 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../../lib/access-tokens.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { AgentState } from '../../../../lib/agents/agent-state-read.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
+import { listLiveForeignMessages } from '../../../../lib/overdeck/foreign-message-records.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import type { TeamAuditEntry } from '../../../../lib/teams/team-audit.js';
 import type { TeamLink } from '../../../../lib/teams/team-links.js';
 import type { WorkOwner, WorkOwnershipRecord } from '../../../../lib/teams/work-ownership.js';
-import { _resetFactoryQueueForTests, transferOwnership, type FactoryQueueDeps } from '../../services/factory-queue.js';
+import { approvalGate } from '../../services/approval-gate.js';
+import { _resetFactoryQueueForTests, submitDecisionAnswer, transferOwnership, type FactoryQueueDeps } from '../../services/factory-queue.js';
+import { teamDoor } from '../../services/team-door.js';
 import type { AccessRole, TeamAccessDeps } from '../../team-access.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
 import { _setTeamMemberRouteDepsForTests } from '../team-member.js';
@@ -40,6 +45,7 @@ let peer: boolean;
 let audit: TeamAuditEntry[];
 let store: Map<string, WorkOwnershipRecord>;
 let memberRecords: Array<{ id: string; memberUserId: string; orgId: string }>;
+let unregister: () => void;
 let answerDoor: ReturnType<typeof vi.fn>;
 
 const effectiveRole = (orgId: string, userId: string, projectKey: string) => ({
@@ -67,6 +73,7 @@ function queueDeps(): FactoryQueueDeps {
     issueProject: (issueId) => accessDeps().issueProject(issueId),
     listAgents: () => AGENTS,
     agentState: (agentId) => AGENTS.find((a) => a.id === agentId) ?? null,
+    messagesOf: () => [],
     pendingQuestions: async () => PENDING,
     readOwnership: async (_p, issueId) => store.get(issueId.toUpperCase()) ?? null,
     readProjectOwnership: async () => Object.fromEntries(store),
@@ -112,6 +119,8 @@ const OWNER = '/api/team/projects/alpha/issues/ALP-1/owner';
 const QUEUE = '/api/team/projects/alpha/queue';
 
 beforeEach(async () => {
+  closeOverdeckDatabase();
+  vi.spyOn(console, 'info').mockImplementation(() => undefined);
   home = await mkdtemp(join(tmpdir(), 'pan-6520-team-queue-route-'));
   process.env.OVERDECK_HOME = home;
   process.env.OVERDECK_INTERNAL_TOKEN = INTERNAL_TOKEN;
@@ -126,9 +135,23 @@ beforeEach(async () => {
   answerDoor = vi.fn(async () => ({ body: { success: true } }));
   _setTeamMemberRouteDepsForTests({ accessDeps, appendTeamAudit: async (entry) => { audit.push(entry); } });
   _setTeamQueueRouteDepsForTests({ queueDeps, answerDoor: answerDoor as never });
+  // As `team-door-layer.ts` registers it, with the queue of this file behind it.
+  unregister = approvalGate.register(teamDoor({
+    accessDeps, liveMemberRecords: () => memberRecords, appendTeamAudit: async (entry) => { audit.push(entry); },
+    start: async () => { throw new Error('no start here'); }, message: async () => { throw new Error('no message here'); },
+    answer: ({ member, projectKey, issueId, agentId, decisionId, requestPath }, answers, answeredBy) => submitDecisionAnswer(
+      { kind: 'member', ...member }, { projectKey, issueId, agentId, decisionId },
+      { ownerRevision: null, requestPath, answerCount: answers.length, deliver: () => answerDoor(agentId, { answers, toolUseId: decisionId }, { exactToolUseId: true, answeredBy }) as never },
+      queueDeps(),
+    ),
+  }));
 });
 
 afterEach(async () => {
+  await approvalGate.idle();
+  unregister();
+  closeOverdeckDatabase();
+  vi.restoreAllMocks();
   _setTeamMemberRouteDepsForTests();
   _setTeamQueueRouteDepsForTests();
   await _settleAccessTokenWritesForTests();
@@ -153,13 +176,13 @@ describe('shared-queue routes (PAN-6520)', () => {
     const refused = await request('POST', ANSWER, viewer, { agentId: 'agent-alp-1', decisionId: 'toolu_1', ownerRevision: 0, answers: ['Yes'] });
     expect(refused.status).toBe(403);
     expect(refused.json).toEqual({ error: 'team-forbidden', reason: 'role-too-low' });
-    await vi.waitFor(() => expect(audit).toHaveLength(1));
+    await eventually(() => expect(audit).toHaveLength(1));
     expect(audit[0]).toMatchObject({ outcome: 'denied', reason: 'role-too-low', agentId: 'agent-alp-1', issueId: 'ALP-1' });
     expect(answerDoor).not.toHaveBeenCalled();
   });
 
   // AC member-routes.ac3
-  it("refuses an editor's slash answer, rejects malformed bodies without a line, and delivers a valid answer exactly", async () => {
+  it("refuses an editor's slash answer, rejects malformed bodies without a line, and keeps a valid answer for the owner (PAN-7885)", async () => {
     const editor = await memberBearer(EDITOR, 'mate');
     const slash = await request('POST', ANSWER, editor, { agentId: 'agent-alp-1', decisionId: 'toolu_1', ownerRevision: 0, answers: ['/clear'] });
     expect(slash.status).toBe(403);
@@ -173,12 +196,53 @@ describe('shared-queue routes (PAN-6520)', () => {
     expect(audit).toEqual([]);
 
     const ok = await request('POST', ANSWER, editor, { agentId: 'agent-alp-1', decisionId: 'toolu_1', ownerRevision: 0, answers: ['Yes'] });
-    expect(ok.status).toBe(200);
+    expect(ok.status).toBe(202);
     expect(ok.headers['cache-control']).toBe('no-store');
-    expect(ok.json).toMatchObject({ success: true, ownership: { owner: { kind: 'member', userId: EDITOR, login: 'mate' }, ownerRevision: 1 } });
-    expect(answerDoor).toHaveBeenCalledTimes(1);
-    expect(answerDoor).toHaveBeenCalledWith('agent-alp-1', { answers: ['Yes'], toolUseId: 'toolu_1' }, { exactToolUseId: true });
+    const [entry] = listLiveForeignMessages();
+    expect(ok.json).toEqual({ waiting: true, id: entry?.id, message: "Your message waits for octo-host's approval. No model has read it." });
+    expect(entry).toMatchObject({ text: 'Yes', writerName: 'mate', context: { quoted: expect.stringContaining(PENDING[0]!.questions[0]!.question), quotedWriter: 'agent-alp-1' } });
+    expect(audit).toEqual([expect.objectContaining({ action: 'queue.answer', outcome: 'allowed', status: 202, decisionId: 'toolu_1' })]);
+    // Nothing is delivered and nobody owns the task: the operator can still answer.
+    expect(answerDoor).not.toHaveBeenCalled();
+    expect(store.size).toBe(0);
+
+    audit = [];
+    expect((await approvalGate.approve({ kind: 'root-session' } as never, entry!.id, { revision: entry!.revision })).status).toBe(200);
+    expect(answerDoor).toHaveBeenCalledExactlyOnceWith('agent-alp-1', { answers: ['Yes'], toolUseId: 'toolu_1' }, { exactToolUseId: true, answeredBy: 'Teammate mate, approved by the owner of this Overdeck,' });
     expect(store.get('ALP-1')).toMatchObject({ owner: { kind: 'member', userId: EDITOR }, revision: 1 });
+    await eventually(() => expect(audit).toHaveLength(3));
+    expect(audit.map(({ action, outcome, actor }) => [action, outcome, actor.kind]).sort()).toEqual([['queue.answer', 'allowed', 'member'], ['queue.answer', 'pending', 'member'], ['queue.owner', 'allowed', 'member']]);
+  });
+
+  it("refuses an editor's answer at once when it cannot be given, and delivers the operator's at once (PAN-7885)", async () => {
+    const editor = await memberBearer(EDITOR, 'mate');
+    const say = (over: Record<string, unknown> = {}) => request('POST', ANSWER, editor, { agentId: 'agent-alp-1', decisionId: 'toolu_1', ownerRevision: 0, answers: ['Yes'], ...over });
+    expect(await say({ decisionId: 'toolu_gone' })).toMatchObject({ status: 409, json: { code: 'decision-closed' } });
+    expect(await say({ ownerRevision: 4 })).toMatchObject({ status: 409, json: { code: 'stale-revision' } });
+    expect(await say({ answers: ['Yes', 'No'] })).toMatchObject({ status: 400, json: { code: 'answer-count' } });
+    store.set('ALP-1', { owner: { kind: 'operator' }, revision: 1, updatedAt: 'now' });
+    expect(await say({ ownerRevision: 1 })).toMatchObject({ status: 409, json: { code: 'owned-by-other' } });
+    expect(audit.map(({ outcome, reason }) => [outcome, reason])).toEqual([['denied', 'decision-closed'], ['denied', 'stale-revision'], ['denied', 'answer-count'], ['denied', 'owned-by-other']]);
+    expect(listLiveForeignMessages()).toEqual([]);
+
+    const ok = await request('POST', ANSWER, OPERATOR, { agentId: 'agent-alp-1', decisionId: 'toolu_1', ownerRevision: 1, answers: ['Yes'] });
+    expect(ok.status).toBe(200);
+    expect(answerDoor).toHaveBeenCalledExactlyOnceWith('agent-alp-1', { answers: ['Yes'], toolUseId: 'toolu_1' }, { exactToolUseId: true });
+    // Answered now, although the agent still lists it.
+    expect(await say({ ownerRevision: 1 })).toMatchObject({ status: 409, json: { code: 'decision-closed' } });
+    expect(listLiveForeignMessages()).toEqual([]);
+  });
+
+  it('a late yes delivers nothing when the operator answered while it waited (PAN-7885)', async () => {
+    const editor = await memberBearer(EDITOR, 'mate');
+    const body = { agentId: 'agent-alp-1', decisionId: 'toolu_1', ownerRevision: 0, answers: ['Yes'] };
+    expect((await request('POST', ANSWER, editor, body)).status).toBe(202);
+    expect((await request('POST', ANSWER, OPERATOR, body)).status).toBe(200);
+    const [entry] = listLiveForeignMessages();
+    expect(await approvalGate.approve({ kind: 'root-session' } as never, entry!.id, { revision: entry!.revision })).toMatchObject({
+      status: 200, body: { nothingStarted: 'The question was already answered or withdrawn, so this answer was not used.' },
+    });
+    expect(answerDoor).toHaveBeenCalledTimes(1);
   });
 
   // AC member-routes.ac4

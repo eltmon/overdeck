@@ -238,6 +238,7 @@ export function managedBotChatView({ caller, chat, seen }: ManagedBotChatAccess)
     closedAt: chat.closedAtMs === null ? null : new Date(chat.closedAtMs).toISOString(),
     unread, lastMessageAt: lastAtMs === null ? null : new Date(lastAtMs).toISOString(),
     adoptedConversation: mine ? chat.adoptedConversation : null, revision: chat.revision,
+    session: caller.own === null || chat.conversation === null || isManagedBotSessionAway(chat.conversation) ? null : chat.conversation,
   };
 }
 

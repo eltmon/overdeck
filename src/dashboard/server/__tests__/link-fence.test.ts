@@ -418,6 +418,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/managed-bots/items/:id/change': 'refused',
   'POST /api/managed-bots/items/:id/state': 'refused',
   'POST /api/managed-bots/:id/work': 'refused',
+  'POST /api/managed-bots/layout': 'refused',
   'POST /api/managed-bots/:id/specialist': 'refused', // PAN-8199: the same
   'POST /api/managed-bots/work/:id/stop': 'refused',
   'POST /api/managed-bots/:id/rules/preview': 'refused',

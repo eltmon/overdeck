@@ -156,6 +156,10 @@ function harness(overrides: Partial<ShareManagerDeps> = {}): Harness {
     },
     now: () => new Date('2026-11-02T00:00:00.000Z'),
     isBotConversation: () => false,
+    prompts: {
+      end: (code) => void events.push(`end-prompts:${code}`),
+      endExcept: (codes) => void events.push(`end-prompts-except:${[...codes].join()}`),
+    },
     ...overrides,
   };
   return { manager: new ShareManager(deps), deps, store, sockets, events, createRoom, deleteRoom };
@@ -552,6 +556,71 @@ describe('ShareManager', () => {
     socket.open();
     socket.deliver({ type: 'room', snapshot: snapshot('VWXZ2345') });
     expect(await h.manager.list()).toMatchObject([{ shortCode: 'VWXZ2345', connection: 'connected', snapshot: snapshot('VWXZ2345') }]);
+  });
+
+  describe('the waiting prompts of guests (PAN-7885)', () => {
+    const ended = (h: Harness): string[] => h.events.filter((event) => /^(remove|end-prompts):/.test(event));
+
+    it('end when the owner ends the share, after its record is gone', async () => {
+      const h = harness();
+      await createConnected(h);
+      await h.manager.end('BCDFGHJK');
+      expect(ended(h)).toEqual(['remove:BCDFGHJK', 'end-prompts:BCDFGHJK']);
+    });
+
+    it.each([
+      ['the share service closes the room', (socket: FakeSocket) => socket.drop(4004)],
+      ['the share service does not know the room', (socket: FakeSocket) => socket.emit('unexpected-response', {}, { statusCode: 404 })],
+    ])('end when %s', async (_case, close) => {
+      const h = harness();
+      close(await createConnected(h));
+      await h.manager.list();
+      expect(ended(h)).toEqual(['remove:BCDFGHJK', 'end-prompts:BCDFGHJK']);
+    });
+
+    it('end when a new share replaces a stale record', async () => {
+      const h = harness();
+      h.store['VWXZ2345'] = storedRecord('VWXZ2345', 3, 'conv-a');
+      await h.manager.create(SCOPE);
+      expect(ended(h)).toEqual(['remove:VWXZ2345', 'end-prompts:VWXZ2345']);
+    });
+
+    it('end also when the record cannot be removed', async () => {
+      const h = harness();
+      const socket = await createConnected(h);
+      h.deps.records.remove = async () => { throw new Error('read-only file system'); };
+      socket.drop(4004);
+      await h.manager.list();
+      expect(ended(h)).toEqual(['end-prompts:BCDFGHJK']);
+    });
+
+    it('stay after a lost socket, a replaced host and a stop', async () => {
+      vi.useFakeTimers();
+      try {
+        for (const code of [1006, 4008]) {
+          const h = harness();
+          (await createConnected(h)).drop(code);
+          h.manager.stop();
+          expect(ended(h)).toEqual([]);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('end at the start for every share without a record, and for none when the records cannot be read', async () => {
+      const h = harness();
+      h.store['VWXZ2345'] = storedRecord('VWXZ2345', 3, 'conv-a');
+      await h.manager.resume();
+      expect(h.events).toContain('end-prompts-except:VWXZ2345');
+      const unreadable = harness();
+      unreadable.deps.records.read = async () => { throw new Error('invalid JSON'); };
+      await unreadable.manager.resume();
+      expect(unreadable.events).toEqual([]);
+      const none = harness();
+      await none.manager.resume();
+      expect(none.events).toEqual(['end-prompts-except:']);
+    });
   });
 
   it('list never contains a host token (ac5)', async () => {

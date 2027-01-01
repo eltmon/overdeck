@@ -134,6 +134,14 @@ export function RuleSwitch({ rule, before, fieldLabel, disabled, onSwitchOn, onR
   );
 }
 
+/** For whom the rule is, and how far it goes. */
+function whereItHolds(entry: ToApproveEntry): string {
+  const writer = writerOf(entry);
+  if (entry.service === 'shared-session') return `Only ${writer}, and only until this shared session ends.`;
+  if (entry.service === 'team') return `Only ${writer}, in every project that this team shares with you.`;
+  return `Only this account of ${writer} in ${SERVICE_LABELS[entry.service]}, in every place there. Not somebody else with the same name.`;
+}
+
 /** Nothing for a message of Overdeck, and nothing from a machine that has no countdown. */
 export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemove }: AutomaticApprovalProps) {
   const { automatic } = entry;
@@ -153,7 +161,7 @@ export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemov
         onSwitchOn={onSwitchOn}
         onRemove={onRemove}
       />
-      <p className="break-words">{`Only this account of ${writer} in ${SERVICE_LABELS[entry.service]}, in every place there. Not somebody else with the same name.`}</p>
+      <p className="break-words">{whereItHolds(entry)}</p>
     </div>
   );
 }

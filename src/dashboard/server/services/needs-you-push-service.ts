@@ -16,6 +16,8 @@
  *
  * The scan also reads the open questions that Codex asked with its own tool (PAN-8359), each a subject of its own.
  *
+ * So are the steps, questions and items of managed bots that wait for the operator (PAN-8200).
+ *
  * A fifth is the list "To approve" (PAN-7881): `approval-gate-boot.ts` hands it over whenever it changes.
  *
  * Providers: Web Push, optional ntfy, and the Overdeck app (`native`, PAN-4843).
@@ -40,10 +42,13 @@ import type { PushEventKind } from '../../../lib/config-yaml/push-config.js';
 import { isNotificationsPaused } from '../../../lib/notifications/pause.js';
 import { listLiveAgentQuestions } from '../../../lib/overdeck/agent-question-records.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
+import { listWaitingManagedBotEffects } from '../../../lib/overdeck/managed-bot-effect-records.js';
+import { listManagedBotItemsOfOperator, listStandingManagedBotItems } from '../../../lib/overdeck/managed-bot-item-records.js';
 import { readRecordedAgentStopAt } from '../../../lib/overdeck/event-reads.js';
 import {
   edgeNotificationFromEvent,
   pendingItemFromAgentQuestion,
+  pendingItemFromManagedBot,
   pendingItemFromToApprove,
   pendingItemsFromConversationRow,
   pendingItemsFromEnrichment,
@@ -128,15 +133,33 @@ export function defaultProviders(): PushProvider[] {
 
 const EMPTY_STATS: DispatcherStats = { sent: 0, dropped: 0, rateLimited: 0, lastError: null, byProvider: {} };
 
+/** PAN-8200: what bots need from the operator. Returns the questions among them, which lead to their item and notify nowhere else. */
+function scanManagedBots(current: ServiceState, notify: boolean): ReadonlySet<string> {
+  const questions = new Set<string>();
+  try {
+    const steps = listWaitingManagedBotEffects(current.now()).map(({ id, createdAt }) => pendingItemFromManagedBot({ id, what: 'step', sinceMs: Date.parse(createdAt) }));
+    const asked = listStandingManagedBotItems().flatMap(({ id, state: is, decision, updatedAtMs }) => {
+      if (is !== 'needs-you' || decision?.kind !== 'question') return [];
+      questions.add(decision.id);
+      return [pendingItemFromManagedBot({ id: decision.id, what: 'question', sinceMs: updatedAtMs }, id)];
+    });
+    const handed = listManagedBotItemsOfOperator().map(({ id, updatedAtMs }) => pendingItemFromManagedBot({ id, what: 'item', sinceMs: updatedAtMs }));
+    current.dispatcher.observeSubject('managed-bots', [...steps, ...asked, ...handed], { notify });
+  } catch (error) {
+    console.warn('[push] scan of the bots failed:', error instanceof Error ? error.message : error);
+  }
+  return questions;
+}
+
 /**
  * PAN-8359: a question from Codex's own tool. One whose answer is on its way still counts, because the answer may
  * first start the conversation again: the note of the answer comes after that. An archived conversation shows no card.
  */
-function scanCodexQuestions(current: ServiceState, notify: boolean): void {
+function scanCodexQuestions(current: ServiceState, notify: boolean, ofBots: ReadonlySet<string>): void {
   try {
     const seen = new Set<string>();
     for (const question of listLiveAgentQuestions()) {
-      if (question.source !== 'codex' || question.status === 'sent') continue;
+      if (question.source !== 'codex' || question.status === 'sent' || ofBots.has(question.id)) continue;
       const conversation = question.askerKind === 'conversation' ? getConversationByName(question.askerId) : null;
       if (conversation?.archivedAt) continue;
       const item = pendingItemFromAgentQuestion(question, conversation?.title || question.askerId);
@@ -162,7 +185,7 @@ async function scanConversations(): Promise<void> {
     // D-8a: keep observing departures of tracked items even without a target.
     const notify = await current.dispatcher.hasTargets();
     if (!notify && !current.dispatcher.tracksConversations()) return;
-    scanCodexQuestions(current, notify);
+    scanCodexQuestions(current, notify, scanManagedBots(current, notify));
     const result = await current.readConversationFeed();
     if (result.status !== undefined || !Array.isArray(result.body)) return;
     const seen = new Set<string>();

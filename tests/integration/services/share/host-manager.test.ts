@@ -194,6 +194,7 @@ describe('ShareManager against the share service on real workerd (PAN-4473)', ()
       },
       now: () => new Date(),
       isBotConversation: () => false,
+      prompts: { end: () => undefined, endExcept: () => undefined },
     });
 
     try {

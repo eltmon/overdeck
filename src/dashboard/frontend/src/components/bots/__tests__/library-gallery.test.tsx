@@ -7,7 +7,7 @@ import type { ManagedBotEntry, ManagedBotImportPart, ManagedBotImportPreview, Ma
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
 
 import { DialogProvider } from '../../DialogProvider';
-import { useChatDrafts } from '../chats-inbox';
+import { useChatDrafts } from '../surfaces-drafts';
 import { GalleryManagedBotLibrary } from '../library-gallery';
 import { FIRST_ASK } from '../library-job';
 

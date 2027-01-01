@@ -229,7 +229,7 @@ export interface PushStateContext {
 
 /** D-8: the derived state of one entry. Nothing stores `open`; it is read-time only. */
 export function pushEntryState(entry: PushHistoryEntry, ctx: PushStateContext): PushEntryState {
-  if (!entry.key.startsWith('auq:') && !entry.key.startsWith('plan:') && !entry.key.startsWith('perm:') && !entry.key.startsWith('msg:')) return null;
+  if (!entry.key.startsWith('auq:') && !entry.key.startsWith('plan:') && !entry.key.startsWith('perm:') && !entry.key.startsWith('msg:') && !entry.key.startsWith('bot:')) return null;
   if (entry.resolution) return entry.resolution.outcome;
   if (ctx.trackedIds.has(entry.id)) return 'open';
   if (entry.subject !== null && ctx.isPending(entry.subject, entry.key)) return 'open';

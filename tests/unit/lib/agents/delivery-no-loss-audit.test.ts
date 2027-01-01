@@ -218,9 +218,12 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/routes/trigger-hooks.ts|startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),', 'not-held'],
   ['dashboard/server/services/managed-bots/chats-resume.ts|const [{ resolveSessionFile, decodeDoorResponse }, { handleConversationMessage }] = await Promise.all([doors(), import(\'../../../../lib/overdeck/conversation-message.js\')]);', 'not-held'],
   ['dashboard/server/services/managed-bots/chats-resume.ts|return decodeDoorResponse(await handleConversationMessage(name, { message, ...(steer ? { deliverAs: \'steer\' } : {}) }, { resolveSessionFile, generateAiTitle: async () => {} }));', 'not-held'],
-  ['dashboard/server/routes/team-member.ts|spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;', 'open: PAN-7885'],
-  ['dashboard/server/routes/team-member.ts|spawn: (input) => spawnIssueAgentForRoute(input),', 'open: PAN-7885'],
-  ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'open: PAN-7885'],
+  ['dashboard/server/routes/team-member.ts|spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;', 'owner'],
+  // PAN-7885: only the operator comes here; these routes need `admin`, which no machine token and no app has.
+  ['dashboard/server/routes/team-member.ts|spawn: (input) => spawnIssueAgentForRoute(input),', 'owner'],
+  ['dashboard/server/routes/team-door-layer.ts|type StartServices = Effect.Services<ReturnType<typeof spawnIssueAgentForRoute>>;', 'gated'],
+  ['dashboard/server/routes/team-door-layer.ts|start: async (issueId, startedBy) => decodeDoorResponse(await run(spawnIssueAgentForRoute({ body: { issueId }, internalRequest: false, startedBy }))),', 'gated'],
+  ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'gated'],
   ['dashboard/server/routes/conversations.ts|return yield* Effect.promise(async () => handleConversationCreate(body, {', 'open: PAN-7886'],
   ['dashboard/server/routes/fleet-work.ts|const [{ handleConversationCreate }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([', 'open: PAN-7886'],
   ['dashboard/server/routes/fleet-work.ts|return readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
@@ -241,13 +244,13 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/services/conversation-schedule-service.ts|message: (name, body) => handleConversationMessage(name, body, { resolveSessionFile, generateAiTitle: async () => {} }),', 'open: PAN-7886'],
   ['lib/mcp/tools-write.ts|export const WRITE_TOOLS: readonly OverdeckTool[] = [sendMessage, startConversation, startWorker, startIssue, stopConversation, resumeConversation, interruptConversation, archiveConversation, unarchiveConversation, addSkills];', 'open: PAN-7886'],
   ['lib/overdeck/scheduled-message-delivery.ts|return decodeDoorResponse(await handleConversationMessage(name, { message: text }, {', 'open: PAN-7886'],
-  ['dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });', 'open: PAN-7885, PAN-7886'],
-  ['dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));', 'open: PAN-7885, PAN-7886'],
-  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'open: PAN-7885, PAN-7886'],
-  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'open: PAN-7885, PAN-7886'],
+  ['dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });', 'open: PAN-7886'],
+  ['dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));', 'open: PAN-7886'],
+  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'open: PAN-7886'],
+  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'open: PAN-7886'],
 ]);
 
-const DOOR_WORD = /^(owner|system|gated|not-held|open: PAN-788[56](, PAN-788[56])?)$/;
+const DOOR_WORD = /^(owner|system|gated|not-held|open: PAN-7886)$/;
 const DOOR_ROOTS = ['lib', 'cli', 'dashboard/server'];
 const DOOR_NAMES = new Set([
   'handleConversationMessage', 'handleConversationCreate', 'spawnIssueAgentForRoute', 'startWorker', 'launchIssueCommand', 'launchOwnedLane',

@@ -9,7 +9,7 @@ import { MANAGED_BOT_ROOM_NAME_MAX } from '@overdeck/contracts';
 import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { touchable } from './chats-thread';
-import { goToBots } from './managedBotChatsApi';
+import { goToBots, useAskedAgain } from './managedBotChatsApi';
 import { acceptInvite, createRoom, loadRooms, loadSharedBots, MANAGED_BOT_ROOMS_QUERY_KEY, ROOM_CANDIDATES_QUERY_KEY } from './managedBotRoomsApi';
 import { choicesOf, REMOTE_WARNING, useRoomCandidates } from './rooms-members';
 
@@ -18,7 +18,7 @@ const PRIMARY = `${formStyles.primaryButton} ${touchable}`;
 const SHARED_KEY = ['managed-bots-shared'] as const;
 const when = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const live = { retry: false, networkMode: 'always' } as const;
-const useRooms = () => useQuery({ queryKey: MANAGED_BOT_ROOMS_QUERY_KEY, queryFn: loadRooms, refetchInterval: 15_000, ...live });
+export const useRooms = () => useQuery({ queryKey: MANAGED_BOT_ROOMS_QUERY_KEY, queryFn: loadRooms, refetchInterval: 15_000, ...live });
 
 function NewRoom({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -111,12 +111,19 @@ function SharedWithYou({ onNotice }: { onNotice: (text: string) => void }) {
   );
 }
 
-export function ListManagedBotRooms() {
+export function ListManagedBotRooms({ isNew = false }: { isNew?: boolean }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rooms = useRooms();
-  const [isMaking, setIsMaking] = useState(false);
+  const [isMaking, setIsMaking] = useState(isNew);
+  const askedAgain = useAskedAgain(({ times }) => times);
+  const [seen, setSeen] = useState(askedAgain);
+  if (seen !== askedAgain) {
+    setSeen(askedAgain);
+    if (isNew) setIsMaking(true);
+  }
   const [notice, setNotice] = useState('');
-  useEffect(() => { headingRef.current?.focus(); }, []);
+  // The form of a new room takes the keyboard itself.
+  useEffect(() => { if (!isNew) headingRef.current?.focus(); }, [isNew]);
   const { data } = rooms;
   return (
     <main data-testid="bot-rooms" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">

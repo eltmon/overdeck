@@ -7,24 +7,28 @@
  * stays in the list. Where there is no room for both, one is shown: the list, or the chat that `chat=` names.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type InfiniteData, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
-import { create } from 'zustand';
 
 import { UnreadMark } from '../CommandDeck/UnreadMark';
 import formStyles from '../shared/ModalForm.module.css';
-import { type ChatDraft, ManagedBotChatThread, touchable } from './chats-thread';
+import { ManagedBotChatThread, touchable } from './chats-thread';
 import {
+  actOnManagedBotChat,
   addManagedBotChatFile,
   computerOf,
   goToBots,
   loadManagedBotChats,
+  type ManagedBotChatPage,
   MANAGED_BOT_CHATS_QUERY_KEY,
   openManagedBotChat,
   sendManagedBotChatMessage,
   useBotsAddress,
 } from './managedBotChatsApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY } from './managedBotsApi';
+import { useHabitsOf } from './managedBotSurfacesApi';
+import { useKept } from './surfaces-back';
+import { BLANK_DRAFT, type ChatDraft, useChatDrafts } from './surfaces-drafts';
 
 const LIST_POLL_MS = 5000;
 /** The list and a readable chat. The side columns of the page take their part of the window, so the window says nothing. */
@@ -48,14 +52,9 @@ function storeLastChats(last: Record<string, string>): void {
   }
 }
 
-/** The first change of a draft gives it an id of its own, so two new chats never share one. */
-const BLANK_DRAFT: ChatDraft = { text: '', files: [], project: '', operationId: '' };
+export const setDrafts = (change: (drafts: Record<string, ChatDraft>) => Record<string, ChatDraft>): void => useChatDrafts.setState(({ drafts }) => ({ drafts: change(drafts) }));
 
-/** What is written and not sent yet, by bot and chat. It outlives the page: a person looks something up under "Manage bots" and comes back. */
-export const useChatDrafts = create<{ drafts: Record<string, ChatDraft> }>(() => ({ drafts: {} }));
-const setDrafts = (change: (drafts: Record<string, ChatDraft>) => Record<string, ChatDraft>): void => useChatDrafts.setState(({ drafts }) => ({ drafts: change(drafts) }));
-
-const without = (drafts: Record<string, ChatDraft>, key: string): Record<string, ChatDraft> => Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
+export const without = (drafts: Record<string, ChatDraft>, key: string): Record<string, ChatDraft> => Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
 const byNewest = (a: ManagedBotChatView, b: ManagedBotChatView): number => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '');
 
 /** The arrow keys go through the rows of the list; Enter opens one, as every button. */
@@ -68,14 +67,19 @@ function moveFocus(event: KeyboardEvent<HTMLElement>): void {
   rows[at + step]?.focus();
 }
 
+/** Whether the bot works on a message of this chat, as the page last saw it. */
+const isAtWork = (queryClient: QueryClient, chatId: string): boolean =>
+  (queryClient.getQueryData<InfiniteData<ManagedBotChatPage>>([...MANAGED_BOT_CHATS_QUERY_KEY, chatId])?.pages ?? []).some(({ messages }) => messages.some(({ status }) => status === 'running'));
+
 export function InboxManagedBotChats() {
   const queryClient = useQueryClient();
   const address = useBotsAddress();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useKept('chats/search', '');
   const drafts = useChatDrafts((state) => state.drafts);
   const [sending, setSending] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ key: string; error: string } | null>(null);
-  const [isWide, setIsWide] = useState(true);
+  // Null until the page is measured. Before that a chat would take the keyboard and then be hidden.
+  const [isWide, setIsWide] = useState<boolean | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
   const wentBack = useRef(false);
@@ -85,13 +89,15 @@ export function InboxManagedBotChats() {
   const list = useQuery({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY, queryFn: loadManagedBotChats, refetchInterval: LIST_POLL_MS, retry: false, networkMode: 'always' });
 
   const all = list.data ?? [];
-  const bots = (directory.data?.bots ?? []).filter((entry): entry is ManagedBotEntry => entry.kind === 'managed' && (entry.status !== 'archived' || all.some((chat) => chat.botId === entry.id)));
-  const bot = bots.find(({ id }) => id === address.bot) ?? bots[0] ?? null;
+  const bots = (directory.data?.bots ?? []).filter((entry): entry is ManagedBotEntry => entry.kind === 'managed' && (entry.status !== 'archived' || entry.id === address.bot || all.some((chat) => chat.botId === entry.id)));
+  // A link to a bot never opens another one.
+  const bot = (address.bot === null ? bots[0] : bots.find(({ id }) => id === address.bot)) ?? null;
   const chats = all.filter((chat) => chat.botId === bot?.id);
   const home = chats.find(({ kind }) => kind === 'home');
   const sides = chats.filter(({ kind }) => kind === 'side').sort(byNewest);
   const remembered = sides.find(({ id }) => id === last[bot?.id ?? '']);
   const wanted = address.chat ?? remembered?.id ?? 'home';
+  const { steering } = useHabitsOf(bot?.id);
   const isHome = wanted === 'home' || wanted === home?.id;
   const chatId = isHome ? home?.id ?? null : wanted === 'new' ? null : wanted;
   const draftKey = `${bot?.id}/${isHome ? 'home' : wanted}`;
@@ -119,7 +125,7 @@ export function InboxManagedBotChats() {
   }, [address.chat]);
 
   // Whoever comes from another page has lost the button they used. The chat takes the keyboard, or, without room for it, the list.
-  const isReady = bot !== null && list.data !== undefined;
+  const isReady = bot !== null && list.data !== undefined && isWide !== null;
   useEffect(() => {
     if (isReady && document.activeElement === document.body) listRef.current?.querySelector<HTMLElement>('[aria-current]')?.focus();
   }, [isReady]);
@@ -158,6 +164,8 @@ export function InboxManagedBotChats() {
     }
     const sent = await sendManagedBotChatMessage(target, draft.text, files);
     if (!sent.ok) return fail(sent.failure.error);
+    // When it cannot go into the turn that runs, it waits for its own, as without this habit.
+    if (steering === 'now' && isAtWork(queryClient, target)) await actOnManagedBotChat(target, { action: 'steer', message: sent.value.id });
     setDrafts((current) => without(current, draftKey));
     await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY });
     // Not when the person has gone somewhere else meanwhile.
@@ -233,7 +241,7 @@ export function InboxManagedBotChats() {
           </>
         )}
       </nav>
-      {bot && list.data && (
+      {bot && list.data && isWide !== null && (
         <div className={`min-h-0 min-w-0 flex-1 ${isWide || address.chat !== null ? 'flex' : 'hidden'}`}>
           <ManagedBotChatThread
             key={draftKey}

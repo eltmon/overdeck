@@ -20,6 +20,9 @@
  * Control (PAN-4478): the host's `identity` (this viewer's own id) and `command-ack` come in on
  * `control`; a viewer-controller's `command` and `controller-send` go out on it.
  *
+ * Prompts (PAN-7885): `prompt-status` says what became of a prompt of this viewer, and the host sends the
+ * list again after every `identity`.
+ *
  * Timelapse (PAN-6708): `timelapse` payloads are rebuilt field by field (`readTimelapsePayload`) and
  * reach `onTimelapse`; `onScope` reports the negotiated scope. `deps.scopeKinds` limits the scope
  * kinds this viewer accepts (the hosted web viewer accepts only conversations).
@@ -84,6 +87,15 @@ export interface CommandAck {
   readonly reason?: SharedCommandRefusal;
 }
 
+/** What became of a prompt of this viewer, rebuilt from known keys (PAN-7885). */
+export interface PromptStatus {
+  readonly clientId: string;
+  readonly state: 'waits' | 'approved' | 'ended';
+  readonly text: string;
+  /** The beginning of the prompt. */
+  readonly excerpt: string;
+}
+
 export interface WebRtcViewerCallbacks {
   /** The full list after every change. */
   onMessages(messages: readonly SharedMessage[]): void;
@@ -101,6 +113,7 @@ export interface WebRtcViewerCallbacks {
   /** The host told this viewer its own GitHub id (PAN-4478). */
   onIdentity?(githubId: number): void;
   onCommandAck?(ack: CommandAck): void;
+  onPromptStatus?(status: PromptStatus): void;
   /** Once per negotiation, right after the hello reply: the share's scope (PAN-6708). */
   onScope?(scope: ShareScope): void;
   /** A `timelapse` payload, rebuilt from known keys (PAN-6708). */
@@ -114,6 +127,7 @@ const ACK_STATUSES: ReadonlySet<string> = new Set(['queued', 'sent', 'rejected']
 const SUBMIT_REASONS: ReadonlySet<string> = new Set([
   'not_contributor', 'invalid_prompt', 'too_long', 'queue_full', 'grant_revoked', 'delivery_refused', 'delivery_unknown',
 ]);
+const PROMPT_STATES: ReadonlySet<string> = new Set(['waits', 'approved', 'ended']);
 const COMMAND_ACK_STATUSES: ReadonlySet<string> = new Set(['accepted', 'rejected']);
 const COMMAND_REFUSALS: ReadonlySet<string> = new Set([
   'not_controller', 'unknown_participant', 'invalid_target', 'invalid_command', 'not_connected',
@@ -188,6 +202,12 @@ function readCommandAck(raw: Record<string, unknown>): CommandAck | null {
   if (typeof raw.position === 'number' && Number.isSafeInteger(raw.position) && raw.position > 0) ack.position = raw.position;
   if (typeof raw.reason === 'string' && COMMAND_REFUSALS.has(raw.reason)) ack.reason = raw.reason as SharedCommandRefusal;
   return ack;
+}
+
+function readPromptStatus({ clientId, state, text, excerpt }: Record<string, unknown>): PromptStatus | null {
+  if (typeof clientId !== 'string' || typeof text !== 'string' || typeof excerpt !== 'string') return null;
+  if (typeof state !== 'string' || !PROMPT_STATES.has(state)) return null;
+  return { clientId, state: state as PromptStatus['state'], text, excerpt };
 }
 
 function readParticipant(value: unknown): PresenceParticipant | null {
@@ -471,6 +491,11 @@ export class WebRtcViewer {
     if (payload.kind === 'submit-ack') {
       const ack = readSubmitAck(payload as Record<string, unknown>);
       if (ack) this.callbacks.onSubmitAck?.(ack);
+      return;
+    }
+    if (payload.kind === 'prompt-status') {
+      const status = readPromptStatus(payload as Record<string, unknown>);
+      if (status) this.callbacks.onPromptStatus?.(status);
       return;
     }
     if (payload.kind === 'draft-sent') {

@@ -6,13 +6,16 @@
  * host operator, or nobody. This module is the one door for everything that reads or changes that:
  *
  * - `buildQueue` projects a shared project's tasks, their effective ownership and their open decisions (the shared
- *   queue, FR-1). It carries question text and options only, never transcripts, tool output, plans or diffs.
+ *   queue, FR-1). It carries question text and options only, never transcripts, tool output, plans or diffs. For a
+ *   member it also lists their own requests that wait for the owner and the last decided ones (PAN-7885).
  * - `submitDecisionAnswer` accepts exactly one answer per decision (FR-4) in the seven steps of D-5: (1, sync)
  *   authorize; (2, sync) refuse an answered (`decision-closed`) or in-flight (`decision-busy`) decision, else mark
  *   it in flight; (3) the decision must still be pending; (4) check the ownership revision and owner; (5) await the
  *   intent audit line; (6) `claimDecision`, a compare-and-set that makes the answerer the owner of an unowned task
  *   (or one whose teammate owner is `inactive`); (7) deliver through the answer door and append the outcome line.
  *   Steps 1-2 run before the first `await`, so two answers started together always resolve to one `decision-busy`.
+ * - `checkDecisionAnswer` (PAN-7885) runs steps 1, 3 and 4 and marks, claims and delivers nothing: a teammate's answer
+ *   passes it before it waits for the owner. After the yes, `submitDecisionAnswer` runs all seven steps.
  * - `transferOwnership` is the explicit release, hand-off, claim and reassignment door (D-8, D-9).
  * - `teamDecisionRef` and `isQuestionRoutedToTeammate` let the host operator's answer route and the Needs-you push
  *   service tell a shared project's decision from any other (NFR-1: elsewhere they keep the `main` path).
@@ -58,6 +61,7 @@ import {
 import { authorizeWorkspace, type AccessRole, type Principal, type TeamAccessDeps, type TeamDenyReason } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { teamMessagesOf, type TeamMember, type TeamMessage } from './team-door.js';
 import { teamMembership, type TeamMembership } from './team-membership.js';
 
 export type QueueActor = Principal;
@@ -90,6 +94,8 @@ export interface FactoryQueueDeps {
   listAgents(): AgentState[];
   agentState(agentId: string): AgentState | null;
   pendingQuestions(agentId: string): Promise<PendingQuestion[]>;
+  /** The member's own requests at the approval gate. */
+  messagesOf(member: TeamMember, projectKey: string): TeamMessage[];
   readOwnership: typeof readWorkOwnership;
   /** One read of every record of a project (the queue projection). */
   readProjectOwnership: typeof readProjectWorkOwnership;
@@ -129,6 +135,8 @@ export interface QueueBody {
   generatedAt: string;
   assignees: Array<{ userId: string; login: string }>;
   tasks: QueueTask[];
+  /** The caller's own requests that wait for the owner, and the last decided ones; empty for the operator (PAN-7885). */
+  messages: TeamMessage[];
 }
 
 type Reply = { status: number; body: Record<string, unknown> };
@@ -160,6 +168,7 @@ export function liveFactoryQueueDeps(): FactoryQueueDeps {
       }
     },
     pendingQuestions: getAgentPendingQuestions,
+    messagesOf: teamMessagesOf,
     readOwnership: readWorkOwnership,
     readProjectOwnership: readProjectWorkOwnership,
     peekOwnership: peekWorkOwnership,
@@ -422,6 +431,90 @@ export async function claimDecision(actor: QueueActor, ref: DecisionRef, ownerRe
   return { kind: 'accepted', ownership, claimed: decided.kind === 'claimed' };
 }
 
+interface Refusal { readonly reply: Reply; readonly reason: string }
+
+function answerLine(actor: QueueActor, ref: DecisionRef, input: { ownerRevision: number | null; requestPath: string }, extra: Partial<TeamAuditEntry> & Pick<TeamAuditEntry, 'outcome'>): TeamAuditEntry {
+  return auditEntry(actor, 'queue.answer', ref, { method: 'POST', path: input.requestPath, ...(input.ownerRevision !== null ? { ownerRevision: input.ownerRevision } : {}), ...extra });
+}
+
+/** Synchronous: step 1, and an id that is closed already. */
+function refusalAtOnce(actor: QueueActor, ref: DecisionRef, deps: FactoryQueueDeps): Refusal | null {
+  if (actor.kind === 'member') {
+    const decision = authorizeWorkspace(actor, { kind: 'agent', projectKey: ref.projectKey, agentId: ref.agentId }, 'act', deps.accessDeps());
+    if (!decision.ok) return { reply: forbiddenReply(decision.status, decision.reason), reason: decision.reason };
+    if ((deps.agentState(ref.agentId)?.issueId ?? '').toUpperCase() !== ref.issueId.toUpperCase()) {
+      return { reply: forbiddenReply(403, 'no-project-context'), reason: 'no-project-context' };
+    }
+  }
+  // D-1, D-4: a Deft escalation or menu is host-operator-only; it is never claimed, gated or delivered here.
+  if (isDeftToolId(ref.decisionId) || answered.has(ref.decisionId)) return { reply: conflictReply('decision-closed', actor, null), reason: 'decision-closed' };
+  return null;
+}
+
+/** Steps 3 and 4: the decision is still pending, exactly as named, and nobody else owns the task. */
+async function openDecision(
+  actor: QueueActor,
+  ref: DecisionRef,
+  input: { ownerRevision: number | null; answerCount?: number },
+  deps: FactoryQueueDeps,
+): Promise<Refusal | { readonly questions: PendingQuestion['questions']; readonly hostLogin: string | null }> {
+  const pending = await deps.pendingQuestions(ref.agentId).catch((error: unknown) => {
+    logError('cannot read pending questions', error);
+    return [] as PendingQuestion[];
+  });
+  const matched = pending.find((question) => question.toolId === ref.decisionId);
+  if (!matched) return { reply: conflictReply('decision-closed', actor, null), reason: 'decision-closed' };
+  // The operator too: the agent must work on the path's task, so a claim and its audit line name the right task.
+  if (actor.kind === 'operator' && (deps.agentState(ref.agentId)?.issueId ?? '').toUpperCase() !== ref.issueId.toUpperCase()) {
+    return { reply: forbiddenReply(403, 'no-project-context'), reason: 'no-project-context' };
+  }
+  if (input.answerCount !== undefined && input.answerCount !== matched.questions.length) {
+    return { reply: { status: 400, body: { error: `This question set needs ${matched.questions.length} answers, one per question.`, code: 'answer-count' } }, reason: 'answer-count' };
+  }
+
+  let ctx: Context;
+  let record: WorkOwnershipRecord | null;
+  try {
+    ctx = await loadContext(ref.projectKey, deps);
+  } catch (error) {
+    logError('cannot read the team links', error);
+    return { reply: forbiddenReply(503, 'team-unavailable'), reason: 'team-unavailable' };
+  }
+  try {
+    record = await deps.readOwnership(ref.projectKey, ref.issueId);
+  } catch (error) {
+    logError('cannot read task ownership', error);
+    return { reply: forbiddenReply(503, 'ownership-unavailable'), reason: 'ownership-unavailable' };
+  }
+  const effective = effectiveOf(record, ref.issueId, deps);
+  const ownership = queueOwnership(effective, ref.projectKey, ctx, deps, actor);
+  if (input.ownerRevision !== null && input.ownerRevision !== effective.revision) {
+    return { reply: conflictReply('stale-revision', actor, ownership), reason: 'stale-revision' };
+  }
+  if (effective.owner !== null && !isActor(actor, effective.owner) && ownership.ownerStatus !== 'inactive') {
+    return { reply: conflictReply('owned-by-other', actor, ownership), reason: 'owned-by-other' };
+  }
+  return { questions: matched.questions, hostLogin: ctx.hostLogin };
+}
+
+/**
+ * May this answer be given now (PAN-7885)? Gives the questions, or the refusal that `submitDecisionAnswer` would give,
+ * with the same denied audit line. It marks and claims nothing.
+ */
+export async function checkDecisionAnswer(
+  actor: QueueActor,
+  ref: DecisionRef,
+  input: { ownerRevision: number | null; requestPath: string; answerCount: number },
+  deps: FactoryQueueDeps,
+): Promise<{ readonly refused: Reply } | { readonly questions: PendingQuestion['questions'] }> {
+  if (deps.isPeer()) return { refused: forbiddenReply(503, 'team-primary-only') };
+  pruneAnswered(deps.now(), deps);
+  const checked = refusalAtOnce(actor, ref, deps) ?? await openDecision(actor, ref, input, deps);
+  if ('questions' in checked) return { questions: checked.questions };
+  await appendLogged(answerLine(actor, ref, input, { outcome: 'denied', status: checked.reply.status, reason: checked.reason }), deps);
+  return { refused: checked.reply };
+}
+
 /** D-5: accept exactly one answer per decision of a shared project. See the module header for the seven steps. */
 export async function submitDecisionAnswer(
   actor: QueueActor,
@@ -430,7 +523,7 @@ export async function submitDecisionAnswer(
     ownerRevision: number | null;
     requestPath: string;
     deliver: () => Promise<{ status?: number; body: Record<string, unknown> }>;
-    /** When given, the answer must carry one entry per question of the set (the member route). */
+    /** When given, the answer must carry one entry per question of the set (the team paths). */
     answerCount?: number;
   },
   deps: FactoryQueueDeps,
@@ -438,73 +531,26 @@ export async function submitDecisionAnswer(
   // Everything up to the in-flight mark is synchronous: two answers started together cannot both pass step 2.
   if (deps.isPeer()) return forbiddenReply(503, 'team-primary-only');
   pruneAnswered(deps.now(), deps);
-  const line = (extra: Partial<TeamAuditEntry> & Pick<TeamAuditEntry, 'outcome'>) =>
-    auditEntry(actor, 'queue.answer', ref, { method: 'POST', path: input.requestPath, ...(input.ownerRevision !== null ? { ownerRevision: input.ownerRevision } : {}), ...extra });
-  const refuse = async (reply: Reply, reason: string): Promise<Reply> => {
+  const line = (extra: Partial<TeamAuditEntry> & Pick<TeamAuditEntry, 'outcome'>) => answerLine(actor, ref, input, extra);
+  const refuse = async ({ reply, reason }: Refusal): Promise<Reply> => {
     await appendLogged(line({ outcome: 'denied', status: reply.status, reason }), deps);
     return reply;
   };
 
-  // Step 1: authorize.
-  if (actor.kind === 'member') {
-    const decision = authorizeWorkspace(actor, { kind: 'agent', projectKey: ref.projectKey, agentId: ref.agentId }, 'act', deps.accessDeps());
-    if (!decision.ok) return refuse(forbiddenReply(decision.status, decision.reason), decision.reason);
-    if ((deps.agentState(ref.agentId)?.issueId ?? '').toUpperCase() !== ref.issueId.toUpperCase()) {
-      return refuse(forbiddenReply(403, 'no-project-context'), 'no-project-context');
-    }
-  }
-
-  // D-1, D-4: a Deft escalation or menu is host-operator-only; it is never claimed, gated or delivered here.
-  if (isDeftToolId(ref.decisionId)) return refuse(conflictReply('decision-closed', actor, null), 'decision-closed');
-
-  // Step 2: one answer per decision.
-  if (answered.has(ref.decisionId)) return refuse(conflictReply('decision-closed', actor, null), 'decision-closed');
+  // Step 1: authorize. Step 2: one answer per decision.
+  const refusal = refusalAtOnce(actor, ref, deps);
+  if (refusal !== null) return refuse(refusal);
   const busy = inFlight.get(ref.decisionId);
   if (busy) {
     const answeringBy = busy.kind === 'operator' && busy.login === null ? { kind: 'operator' as const, login: await deps.hostLogin().catch(() => null) } : busy;
-    return refuse(conflictReply('decision-busy', actor, null, answeringBy), 'decision-busy');
+    return refuse({ reply: conflictReply('decision-busy', actor, null, answeringBy), reason: 'decision-busy' });
   }
   inFlight.set(ref.decisionId, actorAsOwner(actor, null));
   try {
-    // Step 3: the decision is still pending, exactly as named.
-    const pending = await deps.pendingQuestions(ref.agentId).catch((error: unknown) => {
-      logError('cannot read pending questions', error);
-      return [] as PendingQuestion[];
-    });
-    const matched = pending.find((question) => question.toolId === ref.decisionId);
-    if (!matched) return await refuse(conflictReply('decision-closed', actor, null), 'decision-closed');
-    // The operator too: the agent must work on the path's task, so a claim and its audit line name the right task.
-    if (actor.kind === 'operator' && (deps.agentState(ref.agentId)?.issueId ?? '').toUpperCase() !== ref.issueId.toUpperCase()) {
-      return await refuse(forbiddenReply(403, 'no-project-context'), 'no-project-context');
-    }
-    if (input.answerCount !== undefined && input.answerCount !== matched.questions.length) {
-      return await refuse({ status: 400, body: { error: `This question set needs ${matched.questions.length} answers, one per question.`, code: 'answer-count' } }, 'answer-count');
-    }
-
-    // Step 4: ownership pre-check.
-    let ctx: Context;
-    let record: WorkOwnershipRecord | null;
-    try {
-      ctx = await loadContext(ref.projectKey, deps);
-    } catch (error) {
-      logError('cannot read the team links', error);
-      return await refuse(forbiddenReply(503, 'team-unavailable'), 'team-unavailable');
-    }
-    try {
-      record = await deps.readOwnership(ref.projectKey, ref.issueId);
-    } catch (error) {
-      logError('cannot read task ownership', error);
-      return await refuse(forbiddenReply(503, 'ownership-unavailable'), 'ownership-unavailable');
-    }
-    inFlight.set(ref.decisionId, actorAsOwner(actor, ctx.hostLogin));
-    const effective = effectiveOf(record, ref.issueId, deps);
-    const ownership = queueOwnership(effective, ref.projectKey, ctx, deps, actor);
-    if (input.ownerRevision !== null && input.ownerRevision !== effective.revision) {
-      return await refuse(conflictReply('stale-revision', actor, ownership), 'stale-revision');
-    }
-    if (effective.owner !== null && !isActor(actor, effective.owner) && ownership.ownerStatus !== 'inactive') {
-      return await refuse(conflictReply('owned-by-other', actor, ownership), 'owned-by-other');
-    }
+    // Steps 3 and 4: the decision is still pending, and nobody else owns the task.
+    const open = await openDecision(actor, ref, input, deps);
+    if ('reply' in open) return await refuse(open);
+    inFlight.set(ref.decisionId, actorAsOwner(actor, open.hostLogin));
 
     // Step 5: the intent line is on disk before anything acts.
     const requestId = randomUUID();
@@ -755,6 +801,7 @@ export async function buildQueue(actor: QueueActor, projectKey: string, deps: Fa
     generatedAt: new Date(deps.now()).toISOString(),
     assignees: [...assignees.values()].sort((a, b) => a.login.localeCompare(b.login)),
     tasks: listed,
+    messages: actor.kind === 'member' ? deps.messagesOf(actor, projectKey) : [],
   };
   return { status: 200, body };
 }

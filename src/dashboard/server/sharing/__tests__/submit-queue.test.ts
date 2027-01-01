@@ -3,9 +3,9 @@ import type { ShareIdentity } from '@overdeck/contracts';
 
 import {
   QUEUE_MAX_ITEMS,
-  QUEUE_MAX_PER_AUTHOR,
   QUEUE_TICK_MS,
   SubmitQueue,
+  deliveredText,
   TURN_START_TIMEOUT_MS,
   type DoorAnswer,
   type QueuedPrompt,
@@ -62,11 +62,11 @@ function setup(): Harness {
 }
 
 function contributor(text: string, author: ShareIdentity = alice) {
-  return { clientId: `c-${text}`, source: 'contributor' as const, author, text };
+  return { clientId: `c-${text}`, source: 'contributor' as const, author, text, note: null };
 }
 
 function controller(text: string) {
-  return { clientId: null, source: 'controller' as const, author: null, text };
+  return { clientId: null, source: 'controller' as const, author: null, text, note: null };
 }
 
 beforeEach(() => {
@@ -175,13 +175,23 @@ describe('SubmitQueue', () => {
     expect(h.undos).toEqual(['A', 'B']);
   });
 
-  it('refuses the 21st item and a 4th queued item from one contributor', () => {
+  it('refuses the 21st item, whoever wrote the others', () => {
     const h = setup();
-    for (let i = 0; i < QUEUE_MAX_PER_AUTHOR; i++) expect(h.queue.enqueue(contributor(`a${i}`)).ok).toBe(true);
-    expect(h.queue.enqueue(contributor('a-extra'))).toEqual({ ok: false, reason: 'queue_full' });
-    expect(h.queue.enqueue(controller('host')).ok).toBe(true);
+    for (let i = 0; i < 5; i++) expect(h.queue.enqueue(contributor(`a${i}`)).ok).toBe(true);
     while (h.queue.view().items.length < QUEUE_MAX_ITEMS) expect(h.queue.enqueue(controller('more')).ok).toBe(true);
     expect(h.queue.enqueue(controller('one too many'))).toEqual({ ok: false, reason: 'queue_full' });
+  });
+
+  it('delivers the note in front of the text, and shows and checks the text alone (PAN-7885)', async () => {
+    const h = setup();
+    const noted = { ...contributor('A'), note: 'From alice, unread.' };
+    expect(deliveredText(noted)).toBe('From alice, unread.\n\nA');
+    expect(deliveredText(contributor('A'))).toBe('A');
+    expect(h.queue.enqueue({ ...noted, text: '/clear' })).toEqual({ ok: false, reason: 'invalid_prompt' });
+    h.queue.enqueue(noted);
+    expect(h.queue.view().items.map((item) => item.text)).toEqual(['A']);
+    await vi.advanceTimersByTimeAsync(QUEUE_TICK_MS);
+    expect(h.delivered).toEqual(['From alice, unread.\n\nA']);
   });
 
   it('refuses a command prefix as invalid_prompt and never queues it', () => {

@@ -6,6 +6,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { NeedsYouNotification } from '../../../../../lib/push/types.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 import type { KnownPullRequest, ManagedBotItemSources } from '../items-commitments.js';
 
@@ -30,6 +31,8 @@ const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/man
 const { makeManagedBotItemsRouteLayer } = await import('../../../routes/managed-bots.js');
 const { makeAgentQuestionService } = await import('../../agent-questions.js');
 const { managedBotNeedsYouRows } = await import('../../needs-you-feed.js');
+const { startNeedsYouPushService, stopNeedsYouPushService } = await import('../../needs-you-push-service.js');
+const { createPushHistory } = await import('../../../../../lib/push/push-history.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
 const { defaultManagedBotEffectsDeps, effectsManagedBotAuthority } = await import('../authority-effects.js');
 const { commitmentsManagedBotItems, defaultManagedBotItemsDeps } = await import('../items-commitments.js');
@@ -383,7 +386,7 @@ it('hands an item to the operator, and shows it as one thing that needs them', a
   expect((await move(bot, id, 'assign', { reason: 'I cannot sign in' })).status).toBe(400);
   expect((await move(bot, id, 'assign', { to: { kind: 'operator' }, reason: 'I cannot sign in' })).json['item']).toBeNull();
   const rows = managedBotNeedsYouRows(now);
-  expect(rows).toMatchObject([{ message: 'One item of Ops needs you. See the Bots page.', link: '/bots?view=items' }]);
+  expect(rows).toMatchObject([{ message: 'One item of Ops needs you. See the Bots page.', link: `/bots?view=items&item=${id}` }]);
   expect(JSON.stringify(rows)).not.toContain('private plan');
   expect(told()).toEqual([]);
   await move(OWNER, id, 'assign', { to: { kind: 'bot', id: OPS }, reason: 'Signed in' });
@@ -453,4 +456,37 @@ it('stops only new items when the operator switches them off: steps, chats and i
   expect(switchTo('items-on')).toMatchObject({ kind: 'saved' });
   expect(getManagedBot(OPS)!.itemsOff).toBeUndefined();
   expect((await call(bot, 'POST', '/me/items', { title: 'Another one', operationId: op() })).status).toBe(201);
+});
+
+it('notifies the phone once for a step, a question and a handed item, each at its exact place, and names nothing of them (PAN-8200)', async () => {
+  const sent: NeedsYouNotification[] = [];
+  const { bot } = await session(ADA);
+  const step = await proposeMerge(bot);
+  const asked = await file(bot, { title: 'A private plan' });
+  await move(bot, asked, 'ask', { ask: ASK });
+  const question = (await itemOf(OWNER, asked)).decision.id as string;
+  const handed = await file(bot, { title: 'Another private plan' });
+  await move(bot, handed, 'assign', { to: { kind: 'operator' }, reason: 'I cannot sign in' });
+  const history = createPushHistory({ dir: join(TEST_HOME, 'push') });
+  await history.ready();
+  vi.useFakeTimers();
+  try {
+    startNeedsYouPushService({
+      readConversationFeed: async () => ({ body: [] }), store: { subscribe: () => () => undefined }, history, now: () => now, isPaused: () => false,
+      providers: [{ name: 'fake', hasTargets: async () => true, send: async (n) => { sent.push(n); return [{ target: 'fake:1', ok: true }]; } }],
+    });
+    await vi.advanceTimersByTimeAsync(15_000);
+  } finally {
+    stopNeedsYouPushService();
+    vi.useRealTimers();
+  }
+  expect(Object.fromEntries(sent.map(({ tag, url }) => [tag, url]))).toEqual({
+    [`bot:${step}`]: `/m/bots?view=approvals&step=${step}`,
+    [`bot:${question}`]: `/m/bots?view=items&item=${asked}`,
+    [`bot:${handed}`]: `/m/bots?view=items&item=${handed}`,
+  });
+  expect(sent).toHaveLength(3);
+  expect(sent.map(({ category }) => category).sort()).toEqual(['permission', 'question', 'question']);
+  // Somebody else may see the locked phone. It offers no button either.
+  expect(JSON.stringify(sent)).not.toMatch(/Ops|private|Which day|pull-request|acme|approve"/);
 });

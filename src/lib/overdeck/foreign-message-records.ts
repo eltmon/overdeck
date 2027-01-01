@@ -388,6 +388,11 @@ export function listEndedForeignMessages(limit: number): ForeignMessageRecord[] 
   return rows(`SELECT * FROM foreign_messages WHERE status NOT IN ${LIVE} ORDER BY ended_at DESC, id LIMIT ?`, limit);
 }
 
+/** Everything of one writer at one door, as it arrived (PAN-7885). */
+export function listForeignMessagesOfWriter(door: string, writerId: string): ForeignMessageRecord[] {
+  return rows('SELECT * FROM foreign_messages WHERE door = ? AND writer_id = ? ORDER BY arrived_at, id', door, writerId);
+}
+
 export function listForeignMessagesWaitingSince(beforeMs: number): ForeignMessageRecord[] {
   return rows("SELECT * FROM foreign_messages WHERE status = 'waiting' AND arrived_at <= ? ORDER BY arrived_at, id", beforeMs);
 }

@@ -47,7 +47,6 @@
 2 src/dashboard/server/routes/__tests__/palette.test.ts
 1 src/dashboard/server/routes/__tests__/parked-derived-batch.test.ts
 4 src/dashboard/server/routes/__tests__/spawn-container-claim.test.ts
-1 src/dashboard/server/routes/__tests__/team-queue-route.test.ts
 1 src/dashboard/server/routes/__tests__/team-social-route.test.ts
 4 src/dashboard/server/routes/__tests__/uat-stack-actions-auth.test.ts
 1 src/dashboard/server/routes/workspaces/__tests__/merge-strike-rebase-wait.test.ts
