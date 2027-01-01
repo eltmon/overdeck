@@ -249,6 +249,28 @@ describe('BookIssueList', () => {
       await waitFor(() => expect(rows()).toEqual(['PAN-2', 'PAN-1', 'PAN-3']));
       expect(button('Elsewhere')).toHaveFocus();
     });
+
+    it('forgets the move when the answer shows another order, so a later change takes no focus', async () => {
+      const withFirstAt = (order: number): OrderBookView => ({
+        ...book(),
+        items: book().items.map((entry) => (entry.issue === 'PAN-1' ? { ...entry, order } : entry)),
+      });
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(withFirstAt(9))));
+      let show: (next: OrderBookView) => void = () => undefined;
+      const answered = vi.fn();
+      function Page() {
+        const [shown, setShown] = useState(book);
+        show = setShown;
+        return <BookIssueList book={shown} onBookChange={(next) => { setShown(next); answered(); }} />;
+      }
+      render(<Page />);
+      fireEvent.click(button('Move down: PAN-1'));
+      button('Move down: PAN-1').blur();
+      await waitFor(() => expect(answered).toHaveBeenCalled());
+      await act(async () => undefined);
+      await act(async () => show(withFirstAt(2)));
+      expect(document.body).toHaveFocus();
+    });
   });
 
   it('saves options for an issue', async () => {

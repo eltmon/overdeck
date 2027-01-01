@@ -80,15 +80,16 @@ export function BookIssueList({
   const concurrencyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const list = useRef<HTMLDivElement>(null);
-  /** The move that the book does not show yet. */
-  const moved = useRef<{ issue: string; order: number; by: 'up' | 'down' } | null>(null);
+  /** The move that the book does not show yet. With the answer it ends, also when somebody else moved the row elsewhere. */
+  const moved = useRef<{ issue: string; order: number; by: 'up' | 'down'; answered: boolean } | null>(null);
 
   // React moves the row in the page, and the browser then drops the focus of its button.
   useEffect(() => {
     const move = moved.current;
-    if (!move || book.items.find((item) => item.issue === move.issue)?.order !== move.order) return;
-    moved.current = null;
-    if (document.activeElement !== document.body) return;
+    if (!move) return;
+    const arrived = book.items.find((item) => item.issue === move.issue)?.order === move.order;
+    if (arrived || move.answered) moved.current = null;
+    if (!arrived || document.activeElement !== document.body) return;
     const row = Array.from(list.current?.querySelectorAll<HTMLElement>('[data-issue]') ?? []).find((element) => element.dataset.issue === move.issue);
     // Where a finger can touch, the button of the row does not show and the button More has its actions.
     for (const button of row?.querySelectorAll<HTMLElement>(`[data-move="${move.by}"], [data-more]`) ?? []) {
@@ -131,11 +132,12 @@ export function BookIssueList({
 
   /** To the place of `target`. That is right both ways: the server takes the issue out before it puts it in. */
   const moveTo = (item: OrderBookItem, target: OrderBookItem | undefined, by: 'up' | 'down') => target && (() => {
-    const move = { issue: item.issue, order: target.order, by };
+    const move = { issue: item.issue, order: target.order, by, answered: false };
     moved.current = move;
-    void mutate(itemPath(item.issue), 'PATCH', { lane: target.lane, order: target.order }).catch(() => {
-      if (moved.current === move) moved.current = null;
-    });
+    void mutate(itemPath(item.issue), 'PATCH', { lane: target.lane, order: target.order }).then(
+      () => { move.answered = true; },
+      () => { if (moved.current === move) moved.current = null; },
+    );
   });
 
   const swapLane = (item: OrderBookItem) => {
