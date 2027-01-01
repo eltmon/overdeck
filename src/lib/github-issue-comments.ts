@@ -73,6 +73,27 @@ export async function replyToReviewComment(owner: string, repo: string, number: 
   return created.id;
 }
 
+/** A note on one line of the new side of a change. */
+export interface GitHubReviewNote {
+  readonly path: string;
+  readonly line: number;
+  readonly body: string;
+}
+
+/** Puts notes on the lines of one commit, all or none. It is a comment: it neither approves nor asks for changes. */
+export async function createReviewNotes(owner: string, repo: string, number: number, commit: string, body: string, notes: readonly GitHubReviewNote[]): Promise<void> {
+  const review = { commit_id: commit, event: 'COMMENT', body, comments: notes.map((note) => ({ ...note, side: 'RIGHT' })) };
+  await call('review notes', 'mirror', () => githubApi(`${repoPath(owner, repo)}/pulls/${number}/reviews`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(review) }));
+}
+
+/** Whether a bot wrote something that has `mark` since then, under the issue, in a discussion of a review or as a review. */
+export async function hasBotPost(owner: string, repo: string, number: number, where: 'issue' | 'discussion' | 'review', mark: string, sinceMs: number): Promise<boolean> {
+  const since = `?since=${encodeURIComponent(new Date(sinceMs).toISOString())}`;
+  const path = { issue: `issues/${number}/comments${since}`, discussion: `pulls/${number}/comments${since}`, review: `pulls/${number}/reviews` }[where];
+  const posts = await call('post search', 'mirror', () => githubApiAllPages<{ body?: string | null; user?: { type?: string } | null }>(`${repoPath(owner, repo)}/${path}`));
+  return posts.some(({ body, user }) => user?.type === 'Bot' && body?.includes(mark) === true);
+}
+
 export async function updateIssueComment(owner: string, repo: string, commentId: number, body: string): Promise<void> {
   await call('comment edit', 'mirror', () =>
     githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody('PATCH', body)),

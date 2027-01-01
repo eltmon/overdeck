@@ -355,7 +355,7 @@ export function managedBotRouteOfRoom({ provider, installationId }: Pick<Managed
 
 /** The messages about a pull request that were written when it had this commit. */
 export function listManagedBotRouteTurnsAt(subjectPrefix: string, head: string): ManagedBotRouteTurnRecord[] {
-  return managedBotRouteDatabase().prepare("SELECT * FROM managed_bot_route_turns WHERE provider = 'github' AND head = ? AND state <> 'over' ORDER BY created_at, id")
+  return managedBotRouteDatabase().prepare("SELECT * FROM managed_bot_route_turns WHERE provider = 'github' AND head = ? ORDER BY created_at, id")
     .all<TurnRow>(head).map(turnFromRow).filter(({ subject }) => subject?.startsWith(subjectPrefix));
 }
 

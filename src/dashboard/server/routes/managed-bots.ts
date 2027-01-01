@@ -142,7 +142,9 @@ import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../service
 import { type ManagedBotRouteSetup, setupManagedBotRoutes } from '../services/managed-bots/routes-setup.js';
 import { defaultManagedBotRouteSetupDeps } from '../services/managed-bots/routes-setup-deps.js';
 import { threadManagedBotRoutes } from '../services/managed-bots/routes-thread.js';
-import { defaultTrackerManagedBotRoutesDeps, sayOnGitHub, trackerManagedBotRoutes } from '../services/managed-bots/routes-tracker.js';
+import { defaultManagedBotReplyDeps, MANAGED_BOT_THREAD_FILE, replyManagedBotRoutes } from '../services/managed-bots/routes-reply.js';
+import { sayOnGitHub } from '../services/managed-bots/routes-rooms.js';
+import { defaultTrackerManagedBotRoutesDeps, trackerManagedBotRoutes } from '../services/managed-bots/routes-tracker.js';
 import { type ManagedBotSuggestions, suggestManagedBotUpkeep } from '../services/managed-bots/upkeep-suggest.js';
 import { type ManagedBotTidying, tidyManagedBotUpkeep } from '../services/managed-bots/upkeep-tidy.js';
 import { servedManagedBotDoor } from '../services/managed-bots/served-door.js';
@@ -333,9 +335,11 @@ const admission = admissionManagedBotAuthority();
 const effectsDeps = defaultManagedBotEffectsDeps();
 /** Started in the same place as the two below. The chats come after the broker, so the wake is looked up when it is used. */
 export const managedBotWorkSupervision = superviseManagedBotWork(admission, defaultManagedBotWorkSuperviseDeps((chatId) => managedBotChatResume.wake(chatId)));
+/** Takes the answers back to the threads they were asked in. Started in the same place. */
+export const managedBotReply = replyManagedBotRoutes(admission, defaultManagedBotReplyDeps());
 const effects = effectsManagedBotAuthority(admission, {
   ...effectsDeps,
-  executors: { ...withOpenWork(effectsDeps.executors, managedBotWorkSupervision), [MANAGED_BOT_TOOL_CALL]: managedBotToolExecutor(), ...managedBotWorkSupervision.executors },
+  executors: { [MANAGED_BOT_THREAD_FILE]: managedBotReply.fileExecutor, ...withOpenWork(effectsDeps.executors, managedBotWorkSupervision), [MANAGED_BOT_TOOL_CALL]: managedBotToolExecutor(), ...managedBotWorkSupervision.executors },
 });
 /** `main.ts` starts it on the one server that may talk to agents. */
 export const managedBotChatResume = resumeManagedBotChats(admission, effects);
@@ -347,7 +351,7 @@ const chats = bindingManagedBotChats(admission, chatsDeps);
 /** The messages of connected chats and trackers that are for a named bot; `main.ts` puts it behind the port. */
 export const managedBotRoutes = threadManagedBotRoutes(admission, chatsDeps, managedBotChatResume.stopMessage);
 /** The same for GitHub and Linear. */
-export const managedBotTracker = trackerManagedBotRoutes(defaultTrackerManagedBotRoutesDeps(sayOnGitHub, () => undefined));
+export const managedBotTracker = trackerManagedBotRoutes(defaultTrackerManagedBotRoutesDeps(sayOnGitHub, () => managedBotReply.wake()));
 const items = commitmentsManagedBotItems(admission);
 /** Started in the same place. */
 export const managedBotItemResume = resumeManagedBotItems(admission, items, defaultManagedBotItemResumeDeps(managedBotChatResume.wake));

@@ -86,6 +86,10 @@ function failureOf({ status, body }: ManagedBotAnswer): keyof typeof NOT_PASSED 
 export const isPlaceOfRoute = (route: Pick<ManagedBotRouteRecord, 'places'>, { place, isDirect }: Pick<ManagedBotRouteMessage, 'place' | 'isDirect'>): boolean =>
   route.places.some(({ id }) => id === (isDirect ? MANAGED_BOT_ROUTE_DIRECT : place));
 
+/** The person of a thread, as the provider's events name them. */
+export const senderOfThread = ({ provider, installationId, person }: Pick<ManagedBotRouteThreadRecord, 'provider' | 'installationId' | 'person'>): ManagedBotRouteSender =>
+  ({ provider, installationId, id: person.id.slice(managedBotRoutePersonId({ provider, installationId, id: '' }).length), label: person.label });
+
 export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'identify' | 'rightsAt'>, deps: ManagedBotChatsDeps, stopMessage: (messageId: string) => Promise<unknown>): ThreadManagedBotRoutes {
   /** Messages this process is handing over right now. */
   const inFlight = new Set<string>();
@@ -152,8 +156,7 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     };
     const thread = getManagedBotRouteThread(turn.threadId);
     if (!thread || thread.endedAtMs !== null) return end('no-access');
-    const { provider, installationId, person } = thread;
-    const sender: ManagedBotRouteSender = { provider, installationId, id: person.id.slice(managedBotRoutePersonId({ provider, installationId, id: '' }).length), label: person.label };
+    const sender = senderOfThread(thread);
     const chats = bindingManagedBotChats({ identify: () => admission.identify({ via: 'route', sender }), rightsAt: admission.rightsAt }, deps);
     const chatId = await chatOf(chats, thread, turn.title);
     if (typeof chatId !== 'string') return end(failureOf(chatId));

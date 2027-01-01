@@ -83,7 +83,7 @@ import { setCurrentManagedBotEvents } from './services/managed-bots/automation-e
 import { setCurrentManagedBotRoutes } from './services/managed-bots/routes-port.js';
 import { setCurrentTrackerManagedBotRoutes } from './services/managed-bots/routes-tracker.js';
 import { addScheduleBeat } from './services/conversation-schedule-service.js';
-import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
+import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotReply, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -650,6 +650,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   managedBotSuggestions.stop();
   managedBotTidying.stop();
   managedBotDelivery.stop();
+  managedBotReply.stop();
   capabilityRegistryRefresh.stop();
   ownerWrites.close();
   stopEventLoopMonitor();
@@ -833,6 +834,7 @@ addScheduleBeat(managedBotSuggestions.pass);
 addScheduleBeat(managedBotTidying.pass);
 addScheduleBeat(managedBotRoutes.recover); // PAN-8194
 if (!isPeerDashboard) managedBotDelivery.start();
+if (!isPeerDashboard) managedBotReply.start(); // PAN-8194
 if (!isPeerDashboard) setCurrentManagedBotEvents(managedBotEvents);
 if (!isPeerDashboard) {
   setCurrentManagedBotRoutes(managedBotRoutes); // PAN-8194

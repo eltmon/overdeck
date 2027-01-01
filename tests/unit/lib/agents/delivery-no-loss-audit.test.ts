@@ -355,6 +355,8 @@ const COMMENT_READERS = new Map<string, string>([
   ['lib/tracker/jira.ts|const page = yield* self.api.api<{ comments?: JiraRawComment[] }>(\'GET\', `/issue/${key}/comment?orderBy=-created&maxResults=100`);', 'no-text'],
   ['dashboard/server/routes/specialists/legacy-routes.ts|[\'api\', `repos/${owner}/${repo}/issues/${prNumber}/comments`, \'--field\', `body=${commentBody}`],', 'no-text'],
   ['dashboard/server/services/github-client.ts|`https://api.github.com/repos/${owner}/${repo}/issues/${number}/comments`,', 'no-text'],
+  // PAN-8194: looks for a mark in what a bot posted, and answers yes or no.
+  ['lib/github-issue-comments.ts|const path = { issue: `issues/${number}/comments${since}`, discussion: `pulls/${number}/comments${since}`, review: `pulls/${number}/reviews` }[where];', 'no-text'],
 ]);
 
 const READER_WORD = /^(held-back|adapter|pull-request|person|no-text)$/;

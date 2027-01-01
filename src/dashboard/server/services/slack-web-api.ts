@@ -30,7 +30,7 @@
  *   refused unless the file is one.
  * - `postFiles` (PAN-8250) asks for an address for each file, sends the bytes there without the token, and then shares
  *   all of them in the thread with one call. That call is never repeated: when it has no answer, the files may stand
- *   in the channel, and Slack would show them twice.
+ *   in the channel, and Slack would show them twice. `comment` stands above them, and `hasPosted` finds it (PAN-8194).
  * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
  *   `listSlackChannelMembers` (PAN-7895) keeps those that `conversations.members` names for one channel.
  *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
@@ -150,7 +150,7 @@ export type SlackFile =
 export interface SlackWebApi {
   post(teamId: string, message: SlackPost): Promise<void>;
   /** Resolves when all files stand in the thread, or in the channel. */
-  postFiles(teamId: string, to: InPlace, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal): Promise<void>;
+  postFiles(teamId: string, to: InPlace, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal, comment?: string): Promise<void>;
   /** Returns the message's `ts`; null when Slack names none, so that nobody posts it again. */
   postLine(teamId: string, message: InThread & { readonly text: string }): Promise<string | null>;
   /** Replaces the text of a message that `postLine` made. */
@@ -364,7 +364,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json }));
     },
 
-    async postFiles(teamId, { channel, threadTs }, files, signal) {
+    async postFiles(teamId, { channel, threadTs }, files, signal, comment) {
       const uploaded: { readonly id: string; readonly title: string }[] = [];
       for (const { name, bytes } of files) {
         const form = { filename: name, length: String(bytes.length) };
@@ -375,7 +375,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       }
       signal.throwIfAborted();
       // From here on the signal stops nothing: only Slack can say whether the files stand in the channel.
-      const json = { files: uploaded, channel_id: channel, ...threadField(threadTs) };
+      const json = { files: uploaded, channel_id: channel, ...threadField(threadTs), ...(comment === undefined ? {} : { initial_comment: escapeText(comment) }) };
       await deps.tokens.withToken('slack', teamId, async ({ accessToken }) => {
         await callSlack(fetchFn, accessToken, 'files.completeUploadExternal', { write: true, json }).catch((error: unknown) => {
           throw error instanceof SlackApiError && error.code === 'unavailable' ? new SlackApiError('unconfirmed', 'Slack did not confirm the files', { cause: error }) : error;

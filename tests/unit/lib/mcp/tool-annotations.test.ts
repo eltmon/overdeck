@@ -115,6 +115,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_bot_abilities: { method: 'GET', path: '/api/managed-bots/abilities' },
   read_bot_skill: { method: 'GET', path: '/api/managed-bots/abilities/skill' },
   use_connected_tool: { method: 'POST', path: '/api/managed-bots/effects' },
+  send_bot_file: { method: 'POST', path: '/api/managed-bots/effects' },
   suggest_bot_note: { method: 'POST', path: '/api/managed-bots/suggestions' },
   list_bot_items: { method: 'GET', path: '/api/managed-bots/items' },
   add_bot_item: { method: 'POST', path: '/api/managed-bots/me/items' },
@@ -145,7 +146,7 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     expect(Object.fromEntries(BOT_TASK_TOOLS.map((tool) => [tool.name, tool.audience]))).toEqual({
       send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
       // PAN-8189: for the session of a managed bot.
-      list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', suggest_bot_note: 'managed-bot',
+      list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', send_bot_file: 'managed-bot', suggest_bot_note: 'managed-bot',
       list_bot_items: 'managed-bot', add_bot_item: 'managed-bot', update_bot_item: 'managed-bot',
       start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot',
     });
@@ -315,6 +316,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_bot_abilities: 'List what I can use',
   read_bot_skill: 'Read one of my skills',
   use_connected_tool: 'Use a connected tool',
+  send_bot_file: 'Ask to post a file',
   suggest_bot_note: 'Suggest a note',
   list_bot_items: 'List my items',
   add_bot_item: 'Add an item',

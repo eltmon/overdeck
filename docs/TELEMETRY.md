@@ -1109,6 +1109,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `schedule_recurring`
 - `search_conversations`
 - `secret_wait`
+- `send_bot_file`
 - `send_bot_task`
 - `send_message`
 - `set_skill_pack`

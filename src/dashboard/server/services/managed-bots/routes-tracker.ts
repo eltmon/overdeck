@@ -24,7 +24,7 @@ import { githubOwnWords, githubRequest, type MessageTarget, readManagedBotAddres
 import { loadConfigNoMigration } from '../../../../lib/config-yaml.js';
 import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../../lib/github-app-installations.js';
-import { createIssueComment, type GitHubTextSource, type GitHubRepoPermission, readGitHubPullRequest, readGitHubText, readIssueRequest, replyToReviewComment, repoPermission } from '../../../../lib/github-issue-comments.js';
+import { type GitHubTextSource, type GitHubRepoPermission, readGitHubPullRequest, readGitHubText, readIssueRequest, repoPermission } from '../../../../lib/github-issue-comments.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { listManagedBotRoutes, listManagedBotRouteTurnsAt, managedBotRouteOfRoom, type ManagedBotRouteTurnRecord } from '../../../../lib/overdeck/managed-bot-route-records.js';
 import { isIssueOurs } from '../../../../lib/projects/responsible.js';
@@ -32,35 +32,18 @@ import { trackerCommentRef } from '../../../../lib/tracker/foreign-comments.js';
 import { buildTrackerTextEnvelope } from '../../../../lib/tracker/untrusted-text.js';
 import type { WebhookPayload } from '../../../../lib/webhook-handlers.js';
 import { type ApprovalGate, approvalGate, type GateDoor, isPassed, NO_MODEL, type RunResult, type WrittenMessage } from '../approval-gate.js';
-import { BOT_REQUEST_DATA } from '../chat-request.js';
+import { BOT_ANSWER_RULE, BOT_REQUEST_DATA } from '../chat-request.js';
 import { githubProjectLookups, type GitHubProjectLookups, type GitHubWaiting, mapGitHubIssue } from '../factory-github.js';
 import { githubOwner } from '../gate-owners.js';
 import { currentGitHubDelegations, githubDelegationKey } from '../github-delegations.js';
 import { asOutsideRequest } from '../outside-request.js';
+import { type GitHubRoom, gitHubRoomKey, gitHubRoomOf } from './routes-rooms.js';
 import { currentManagedBotRoutes, type LinearBotRequest, type ManagedBotRouteMatch, type ManagedBotRouteMessage, type ManagedBotRoutePort, type ManagedBotRouteRefusal, type ManagedBotRouteRevision, type ManagedBotTrackerPort, setCurrentManagedBotTracker } from './routes-port.js';
 
 /** The most of a comment that reaches the bot, as for the agent of an issue. */
 const REQUEST_MAX_CHARS = 8_000;
 const HUNK_MAX_CHARS = 4_000;
 const TITLE_MAX_CHARS = 300;
-
-/** Where an answer goes: under the issue or pull request, or into one discussion of its review. */
-export interface GitHubRoom {
-  readonly installationId: string;
-  /** `owner/name`, lower case. */
-  readonly repository: string;
-  readonly number: number;
-  /** The comment that opened the discussion of a line. */
-  readonly discussion: number | null;
-}
-
-/** `42`, or `42/r<comment>`. */
-export const gitHubRoomKey = ({ repository, number, discussion }: GitHubRoom): string => `${repository}#${number}${discussion === null ? '' : `/r${discussion}`}`;
-
-export function gitHubRoomOf(installationId: string, key: string): GitHubRoom | null {
-  const match = /^([^#\s]+\/[^#\s]+)#(\d+)(?:\/r(\d+))?$/.exec(key);
-  return match && { installationId, repository: match[1]!, number: Number(match[2]), discussion: match[3] === undefined ? null : Number(match[3]) };
-}
 
 interface Asked {
   readonly room: GitHubRoom;
@@ -213,7 +196,7 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
     const envelope = (kind: string, text: string): string => buildTrackerTextEnvelope({ source: 'github', kind, text });
     return [
       `A person ${source.kind === 'assigned' ? 'gave you' : 'wrote to you on'} ${where} (${url}). The last message of your turn is posted there as your answer, where everybody who can read the repository sees it. Write it for them in Markdown, in no more than about 400 words.`,
-      '', BOT_REQUEST_DATA,
+      '', BOT_ANSWER_RULE, BOT_REQUEST_DATA,
       ...(head === null ? [] : [
         '', `The pull request was at commit ${head} when this was written.${checksLine(revisionOf({ subject: ref, head }))} A result for another commit says nothing about this one.`,
         'To put a note on a line of this change, end your answer with a block that starts with ```review-notes and holds a JSON list of { "path", "line", "body" }, at most 10. Overdeck posts them on this commit.',
@@ -367,7 +350,7 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
       const envelope = (kind: string, words: string): string => buildTrackerTextEnvelope({ source: 'linear', kind, text: words });
       const request = [
         `A person ${text === '' ? 'gave you' : 'wrote to you on'} the issue ${issueId} in Linear${url === null ? '' : ` (${url})`}. The last message of your turn is posted there as your answer, where everybody in the workspace can read it. Write it for them in Markdown, in no more than about 400 words.`,
-        '', BOT_REQUEST_DATA, '',
+        '', BOT_ANSWER_RULE, BOT_REQUEST_DATA, '',
         ...(context === null ? [] : [envelope('issue', context.slice(0, 12_000))]),
         envelope('request', text.slice(0, REQUEST_MAX_CHARS) || `Take on ${issueId}.`),
       ].join('\n');
@@ -375,16 +358,6 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
       return await bots.deliver(turnId, request, []) ?? `${match.botName} works on it. The answer comes here.`;
     },
   };
-}
-
-/** Marks what Overdeck wrote, so that none of it is read as a request again. */
-export const GITHUB_BOT_MARK = '<!-- overdeck-bot -->';
-
-/** Writes as the user's own GitHub App, whichever bot has something to say. */
-export async function sayOnGitHub({ repository, number, discussion }: GitHubRoom, text: string): Promise<void> {
-  const [owner, repo] = repository.split('/') as [string, string];
-  const body = `${GITHUB_BOT_MARK}\n${text}`;
-  await (discussion === null ? createIssueComment(owner, repo, number, body) : replyToReviewComment(owner, repo, number, discussion, body));
 }
 
 async function hasAgent(installationId: string, repository: string, number: number): Promise<boolean> {

@@ -31,7 +31,7 @@ import { MANAGED_BOT_REQUEST_MAX } from '@overdeck/contracts';
 
 import { addManagedBotNote, approveManagedBotEffect, denyManagedBotEffect, finishManagedBotEffect, getManagedBotEffect, insertManagedBotEffect, type ManagedBotDecision, type ManagedBotVerdict, managedBotEffectNonce, reconcileManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { isManagedBotRuleEffectStale, managedBotAutomationLimit, noteManagedBotRuleEffect } from '../../../../lib/overdeck/managed-bot-automation-records.js';
-import { endManagedBotJob, getManagedBotJob } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import { endManagedBotJob, getManagedBotJob, type ManagedBotJobRecord } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import { getProjectSync } from '../../../../lib/projects.js';
 import { parsePushPolicy } from '../../../../lib/projects/push-policy.js';
 import { findSecretMatches } from '../../../../lib/secret-redaction.js';
@@ -41,6 +41,11 @@ import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission, O
 import type { ManagedBotAnswer } from './identity-directory.js';
 
 export interface ManagedBotEffectExecutor {
+  /**
+   * Looks the step up before it is filed, so that the operator decides about exactly what will be done: a file as it is now (PAN-8194).
+   * What it answers takes the place of what the bot gave. A `code` refuses the step.
+   */
+  readonly prepare?: (job: ManagedBotJobRecord, args: Record<string, unknown>) => Promise<{ readonly resource: string; readonly args: Record<string, unknown>; readonly revision: string } | { readonly code: string }>;
   /** Why this step may not run at all, as a fixed word. Asked when it is filed and again before it runs. */
   readonly refuse?: (effect: ManagedBotEffect, args: Record<string, unknown>) => string | null | Promise<string | null>;
   /** Whether the rights of the job already cover it. Without this, the operator decides each time. */
@@ -125,6 +130,10 @@ const REASONS: Readonly<Record<string, string>> = {
   'unknown-dependency': '`after` names a task that does not exist, or tasks wait for each other in a circle.',
   'not-in-rule': 'You work on a rule now, and its person did not allow this step in it. Finish what you can without it, and say what is left.',
   'rule-changed': 'The rule behind this step was changed, paused or removed, so the step is not done any more.',
+  'no-thread': 'This chat has no thread outside Overdeck, so there is no place for a file. Put what matters into your answer.',
+  'other-computer': 'You run on another computer than the connected chat, so no file can go there. Put what matters into your answer.',
+  'file-missing': 'There is no such file in your folders.',
+  'file-not-allowed': 'This file cannot go out: it is empty, too large, outside your folders, of a kind that is not sent, or it can hold a sign-in.',
   'job-full': 'You have used all your steps for now. Answer with what you have; you can go on at the next message.',
 };
 
@@ -244,8 +253,11 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
       if (args === null || typeof args !== 'object' || Array.isArray(args)) return refusals.badRequest('args must be an object');
       if (revision !== null && (typeof revision !== 'string' || revision === '' || revision.length > REVISION_MAX)) return refusals.badRequest('revision must be a short text');
       if (typeof operationId !== 'string' || !OPERATION_ID.test(operationId)) return refusals.badRequest('operationId must be 8 to 100 letters, digits, hyphens or underscores');
-      const canonical = JSON.stringify(sortKeys(args));
-      if (canonical.length > ARGS_MAX) return refusals.badRequest('args are too long');
+      const given = JSON.stringify(sortKeys(args));
+      if (given.length > ARGS_MAX) return refusals.badRequest('args are too long');
+      const prepared = await executorOf(action)?.prepare?.(job, args as Record<string, unknown>) ?? null;
+      const ready = prepared !== null && !('code' in prepared) ? prepared : { resource, args, revision };
+      const canonical = JSON.stringify(sortKeys(ready.args));
 
       const nonce = randomBytes(16).toString('hex');
       const expiresAtMs = now() + MANAGED_BOT_DECISION_MS;
@@ -253,15 +265,16 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
       const draft: ManagedBotEffect = {
         id: `mbe_${randomBytes(16).toString('hex')}`, jobId: job.jobId, botId: job.botId, hostId: job.hostId,
         // A made-up name could carry a text into the receipts.
-        action: known ? action : 'other', resource, args: canonical, revision,
+        action: known ? action : 'other', resource: ready.resource, args: canonical, revision: ready.revision,
         status: 'waiting', code: null, digest: '', createdAt: new Date(now()).toISOString(), expiresAt: new Date(expiresAtMs).toISOString(),
       };
-      const blocked = findSecretMatches([action, resource, canonical, revision ?? ''].join('\n')).length > 0
+      const blocked = findSecretMatches([action, resource, given, canonical, revision ?? ''].join('\n')).length > 0
         ? { status: 'refused' as const, code: 'holds-a-secret' }
+        : prepared !== null && 'code' in prepared ? { status: 'refused' as const, code: prepared.code }
         : await obstacle(draft);
       const outcome = insertManagedBotEffect(
         { ...draft, digest: digestOf(draft, nonce), nonce, expiresAtMs },
-        { id: operationId, fingerprint: sha256([job.jobId, action, resource, canonical, revision]) },
+        { id: operationId, fingerprint: sha256([job.jobId, action, resource, given, revision]) },
         serverRun,
         ({ job: live, rights }) => {
           if (live.mode !== 'brokered') return { status: 'refused', code: 'no-boundary' };

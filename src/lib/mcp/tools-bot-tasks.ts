@@ -261,6 +261,32 @@ const useConnectedTool: OverdeckTool = {
   },
 };
 
+const sendBotFile: OverdeckTool = {
+  name: 'send_bot_file',
+  title: 'Ask to post a file',
+  description:
+    'Ask to post one of your files where the person wrote to you: a Slack, Google Chat, GitHub or Linear thread. '
+    + 'The file is copied now, and the person who runs you decides about that copy. effect.status "waiting": say in your answer that a file waits, and end your turn. '
+    + 'It is posted by itself once it is allowed. Google Chat, GitHub and Linear take text files only.',
+  scope: 'tell',
+  audience: 'managed-bot',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: { type: 'string', description: 'The path of the file, in your folder or in the project.' },
+      operationId: OPERATION_ID_FIELD,
+    },
+    required: ['path', 'operationId'],
+  },
+  async run(args, ctx) {
+    const path = requiredString(args, 'path');
+    if (!path.ok) return path.error;
+    const operationId = requiredString(args, 'operationId');
+    if (!operationId.ok) return operationId.error;
+    return stepResult(await ctx.api.request('POST', '/api/managed-bots/effects', { action: 'thread.file', resource: 'thread', args: { path: path.value }, operationId: operationId.value }));
+  },
+};
+
 const suggestBotNote: OverdeckTool = {
   name: 'suggest_bot_note',
   title: 'Suggest a note',
@@ -475,6 +501,6 @@ const readBotWork: OverdeckTool = {
 };
 
 export const BOT_TASK_TOOLS: readonly OverdeckTool[] = [
-  sendBotTask, listBots, listBotTasks, claimBotTask, reportBotTask, listBotAbilities, readBotSkill, useConnectedTool, suggestBotNote,
+  sendBotTask, listBots, listBotTasks, claimBotTask, reportBotTask, listBotAbilities, readBotSkill, useConnectedTool, sendBotFile, suggestBotNote,
   listBotItems, addBotItem, updateBotItem, startBotIssue, startBotWorkers, readBotWork,
 ];

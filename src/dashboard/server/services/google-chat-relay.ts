@@ -74,9 +74,9 @@ export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' |
   };
 }
 
-/** How a rule of a managed bot answers in a thread (PAN-8192). Google makes no second post with the same id. */
+/** How a managed bot answers in a thread, for a rule (PAN-8192) or for a person who asked it there (PAN-8194). Google makes no second post with the same id. */
 export function googleChatRooms({ api, store, installs, now }: {
-  readonly api: Pick<GoogleChatApi, 'isOnline' | 'post'>;
+  readonly api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'postFile'>;
   readonly store: GoogleChatThreadStore;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
   readonly now?: () => number;
@@ -89,6 +89,8 @@ export function googleChatRooms({ api, store, installs, now }: {
     now,
     post: ({ key, installationId, space, threads }, post) =>
       api.post(installationId, { space, thread: threads.at(-1) ?? null, viewer: null }, { key, what: post.what, markdown: 'markdown' in post ? post.markdown : post.text }),
+    postFile: ({ key, installationId, space, threads }, { id, name, bytes }, signal) =>
+      api.postFile(installationId, { space, thread: threads.at(-1) ?? null, viewer: null }, { key, what: id, name, bytes }, { signal }),
     isUnsure: (error) => error instanceof GoogleChatPostError && (error.reason === 'timeout' || error.reason === 'upstream_unavailable'),
     labelOf: async ({ direct }) => (direct ? 'a direct message in Google Chat' : 'a Google Chat space'),
   });

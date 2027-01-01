@@ -41,6 +41,14 @@ export interface ChatRoomPost {
   readonly markdown: string;
 }
 
+/** A file for a thread. `words` stand beside it where the provider has room for them, and `holds` finds them. */
+export interface ChatRoomFile {
+  readonly id: string;
+  readonly name: string;
+  readonly bytes: Buffer;
+  readonly words: string;
+}
+
 export interface ChatRoomPort {
   /** Looks the thread up, and keeps one that is in use from being forgotten. */
   find(key: string): Promise<ChatRoomFound>;
@@ -49,6 +57,7 @@ export interface ChatRoomPort {
   /** Where the thread is, in words. */
   label(key: string): Promise<string>;
   send(key: string, post: ChatRoomPost): Promise<ChatRoomSent>;
+  sendFile(key: string, file: ChatRoomFile): Promise<ChatRoomSent>;
   /** Whether an answer that names `mark` stands in the thread. Rejects when nobody can tell. Null: a post with the same id is never made twice. */
   readonly holds: ((key: string, mark: string, sinceMs: number) => Promise<boolean>) | null;
 }
@@ -58,6 +67,8 @@ export interface ChatRoomOptions<R extends ChatThreadRecord> extends Pick<ChatTh
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'find' | 'update'>;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
   labelOf(record: R): Promise<string>;
+  /** Stops at `signal`. */
+  postFile(record: R, file: ChatRoomFile, signal: AbortSignal): Promise<void>;
   /** The request may have arrived. */
   isUnsure(error: unknown): boolean;
   /** Absent: a post with the same id is never made twice. */
@@ -66,6 +77,8 @@ export interface ChatRoomOptions<R extends ChatThreadRecord> extends Pick<ChatTh
 }
 
 const DAY_MS = 86_400_000;
+/** How long one file may take. */
+const FILE_MS = 120_000;
 
 export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptions<R>): ChatRoomPort {
   const { door, store, installs, now = Date.now } = options;
@@ -85,6 +98,19 @@ export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptio
       return install?.status === 'active' ? { record, room: roomOf(record, install) } : 'gone';
     } catch {
       return 'later';
+    }
+  }
+
+  async function sendBy(key: string, post: (record: R) => Promise<void>): Promise<ChatRoomSent> {
+    if (options.resting()) return 'offline';
+    const found = await look(key);
+    if (typeof found === 'string') return found === 'later' ? 'offline' : found;
+    try {
+      await post(found.record);
+      return 'posted';
+    } catch (error) {
+      if (options.isUnsure(error)) return 'unsure';
+      return options.notReached(error) ? 'offline' : options.isTransient(error) ? 'later' : 'refused';
     }
   }
 
@@ -111,18 +137,18 @@ export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptio
       return record === null ? 'a thread' : options.labelOf(record);
     },
 
-    async send(key, { id, markdown }) {
-      if (options.resting()) return 'offline';
-      const found = await look(key);
-      if (typeof found === 'string') return found === 'later' ? 'offline' : found;
+    send: (key, { id, markdown }) => sendBy(key, (record) => options.post(record, { what: id, markdown: options.safeAnswer(markdown) })),
+
+    sendFile: (key, file) => sendBy(key, async (record) => {
+      // Not `AbortSignal.timeout`, which the fake timers of a test do not move.
+      const late = new AbortController();
+      const timer = setTimeout(() => late.abort(new Error('the file took longer than 2 minutes')), FILE_MS);
       try {
-        await options.post(found.record, { what: id, markdown: options.safeAnswer(markdown) });
-        return 'posted';
-      } catch (error) {
-        if (options.isUnsure(error)) return 'unsure';
-        return options.notReached(error) ? 'offline' : options.isTransient(error) ? 'later' : 'refused';
+        await options.postFile(record, file, late.signal);
+      } finally {
+        clearTimeout(timer);
       }
-    },
+    }),
 
     holds: options.holds ? async (key, mark, sinceMs) => {
       const record = await store.get(key);
