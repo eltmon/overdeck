@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8316",
   "created": "2027-01-01T15:51:44.593Z",
-  "updated": "2027-01-01T16:12:30.128Z",
+  "updated": "2027-01-01T16:12:30.685Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "help-and-line.ac3": {
       "status": "completed",
       "doneAt": "2027-01-01T16:12:30.128Z"
+    },
+    "browser-journeys": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T16:12:30.685Z"
     }
   }
 }
