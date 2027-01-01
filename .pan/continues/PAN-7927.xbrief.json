@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7927",
   "created": "2027-01-01T17:39:05.545Z",
-  "updated": "2027-01-01T18:52:27.625Z",
+  "updated": "2027-01-01T19:40:25.538Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,10 @@
       "doneAt": "2027-01-01T18:03:48.246Z"
     },
     "axe-check": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7927",
-      "claimedAt": "2027-01-01T18:03:48.924Z"
+      "claimedAt": "2027-01-01T18:03:48.924Z",
+      "doneAt": "2027-01-01T19:40:25.538Z"
     },
     "audit-spec": {
       "status": "completed",
@@ -163,6 +164,26 @@
     "user-page.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T18:52:27.624Z"
+    },
+    "axe-check.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "axe-check.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "axe-check.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "axe-check.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
+    },
+    "axe-check.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:40:25.538Z"
     }
   }
 }
