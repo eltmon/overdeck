@@ -220,7 +220,12 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
   const postFile = (installationId: string, room: MessengerRoom, id: string, file: Parameters<MessengerApi['sendFile']>[2], signal: AbortSignal, isByHand = false): Promise<void> =>
     part(refOf(installationId), room, id, [0, 1], () => api.sendFile(refOf(installationId), room.to, file, signal), isByHand);
 
-  const tell: MessengerDoor['tell'] = (message, text) => post(message.installationId, message, `${message.eventId}:tell:${hashOf(text)}`, text);
+  /** `idle` waits for it also when the caller does not. */
+  const tell: MessengerDoor['tell'] = (message, text) => {
+    const told = post(message.installationId, message, `${message.eventId}:tell:${hashOf(text)}`, text);
+    follow(told);
+    return told;
+  };
   const tellLater = (message: MessengerMessage, text: string, outcome: string): void => {
     log(message.eventId, outcome);
     follow(tell(message, text).catch(() => log(message.eventId, 'not_told')));
