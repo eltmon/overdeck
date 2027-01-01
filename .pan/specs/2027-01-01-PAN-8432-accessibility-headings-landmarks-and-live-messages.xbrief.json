@@ -1,0 +1,803 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:06:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8432: Accessibility: headings, landmarks and live messages",
+    "updated": "2027-01-01T21:06:28.569Z"
+  },
+  "plan": {
+    "id": "pan-8432",
+    "title": "Accessibility: headings, landmarks and live messages",
+    "status": "proposed",
+    "uid": "8fa1ba57-2541-4ebc-9176-4d1b40af7f6c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T21:06:26Z",
+    "updated": "2027-01-01T21:06:28.569Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8432",
+        "label": "PAN-8432",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "accessibility",
+      "dashboard",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "A person who uses a screen reader does not hear new answers, sent messages or the command of a permission prompt, cannot read the terminal, and finds pages without a main heading or with two main areas.",
+      "Proposal": "One announcer speaks each event once, the terminal keeps a hidden copy of its rows, and every desktop page gets one main area and one main heading, which a browser test checks.",
+      "NonGoals": "- No other change to the phone view and the phone app (#8435) than these four, which come with shared components: the announcer with its three messages, the description of the permission buttons, the heading levels of a conversation, and one main element on the Bots pages.\n- No change to names of controls, roles, contrast, keyboard and focus, text size, forced colors or motion (#8428 to #8431, #8433, #8434).\n- No VoiceOver, NVDA or JAWS test (#8436).\n- No setting, flag or configuration key for any of this.\n- No live reading of terminal output and no scrollback of the terminal in the hidden text.\n- No reading aloud of whole long answers, and no announcement of text between tool calls.\n- No main heading for the address /workspace without an id; nothing links to it and it shows no content.\n- No repair of region and landmark-unique hits that come from toasts, menus and equal section names."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The terminal gets its own hidden copy of its rows instead of xterm's screenReaderMode, which the issue mentions.",
+        "rationale": "PRD D-2. Measured: with the mode on, Shift+Tab also moves the focus, emoji and dictation are lost, and redraws are spoken again and again."
+      },
+      {
+        "summary": "One plain announcer module instead of a component in App.tsx.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "An answer is spoken up to 300 characters.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The toast speaks the permission prompt; the card speaks only where no toast shows.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The desktop notification leaves the command out.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "The main heading of the deck is hidden and names the project.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "All nested main elements of the Bots pages are replaced, not only the one that axe measured.",
+        "rationale": "PRD WI-6: each stands inside another main element."
+      },
+      {
+        "summary": "The rules region and landmark-unique stay out of the new test.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "One issue with seven items instead of sibling issues.",
+        "rationale": "The issue is one group of the review with one ticket; most of its files change one tag each."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "answer-spoken",
+          "expected": "A screen reader speaks a new answer once, and only when it is new.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A new answer, a sent message and the command of a permission prompt are spoken once each, and only when they are new."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "spoken-answer",
+            "criterion": "spoken-answer.ac1"
+          }
+        },
+        {
+          "id": "sent-spoken",
+          "expected": "After Enter, a screen reader says once that the message was sent.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A new answer, a sent message and the command of a permission prompt are spoken once each, and only when they are new."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "spoken-answer",
+            "criterion": "spoken-answer.ac4"
+          }
+        },
+        {
+          "id": "permission-command-spoken",
+          "expected": "A permission prompt is spoken once with its command, and its buttons say what they answer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A new answer, a sent message and the command of a permission prompt are spoken once each, and only when they are new."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "spoken-permission",
+            "criterion": "spoken-permission.ac2"
+          }
+        },
+        {
+          "id": "terminal-text-readable",
+          "expected": "A screen reader can read the text that the terminal shows.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The terminal offers its text to a screen reader (xterm.js has a mode for it)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "terminal-text",
+            "criterion": "terminal-text.ac1"
+          }
+        },
+        {
+          "id": "one-main-area-and-heading",
+          "expected": "Every page has exactly one main area and one main heading, no heading level is skipped, and the top bar is an area.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Each page has one main area and one main heading; a conversation has headings to jump to."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "structure-check",
+            "criterion": "structure-check.ac1"
+          }
+        },
+        {
+          "id": "conversation-headings",
+          "expected": "A person can jump by heading to the conversation and to each message in it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Each page has one main area and one main heading; a conversation has headings to jump to."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "conversation-headings",
+            "criterion": "conversation-headings.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The change is about 1100 lines in about 100 files, because more than 40 of the files change only one tag (18 Bots files replace main with div, others raise one heading level). The one-main and one-heading rule is proved by a single browser test over all pages, so splitting the issue would leave that test red between the parts.",
+      "integrationChecks": [
+        {
+          "interface": "announcer",
+          "owner": "spoken-answer",
+          "check": "The Orca journey or the two unit test files show that a sent message, its answer and a permission prompt on one page are each put into the same live node once."
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8432-accessibility-headings-landmarks-and-live-messages.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "spoken-permission",
+        "title": "Announcer, and the permission prompt spoken with its command",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:06:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8432",
+          "requiresInspection": true,
+          "foundationFor": [
+            "spoken-answer"
+          ],
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/announcer.ts",
+            "src/dashboard/frontend/src/lib/announcer.test.ts",
+            "src/dashboard/frontend/src/lib/permissionSpeech.ts",
+            "src/dashboard/frontend/src/lib/permissionSpeech.test.ts",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/App/hooks/usePermissionNotifications.ts",
+            "src/dashboard/frontend/src/App/hooks/usePermissionNotifications.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPermissionCard.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPermissionCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/announcer.test.ts src/lib/permissionSpeech.test.ts src/App/hooks/usePermissionNotifications.test.tsx src/components/chat/__tests__/ConversationPermissionCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "The four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ],
+          "owns": [
+            "speak each event once through one live region"
+          ],
+          "interfaces": [
+            {
+              "name": "announcer",
+              "expects": "announce(text, key) speaks a text once per key through the page's one aria-live=\"polite\" node; without a key it always speaks"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8432.md: add the announcer module and put the command and reason into the first permission notice and onto the answer buttons."
+        },
+        "items": [
+          {
+            "id": "spoken-permission.ac1",
+            "title": "Given a page is open, when the same key is announced twice, then the live node (aria-live=\"polite\", no role) receives its text once; when two events have equal texts, the second text differs by a trailing no-break space.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spoken-permission.ac2",
+            "title": "Given a permission prompt with the command \"rm old-list.txt\" and a reason appears, when its toast shows, then the toast text contains the command and the reason, the announcer stays silent for it, and the two later reminders and the desktop notification do not contain the command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spoken-permission.ac3",
+            "title": "Given no toast is shown (phone, separate window or paused notifications), when the permission card renders, then the announcer receives the command and the reason once, also after further polls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spoken-permission.ac4",
+            "title": "Given a command longer than 200 characters, when the prompt is announced, then the spoken text is cut and says that the whole command must be read before the answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spoken-permission.ac5",
+            "title": "Given the permission card is open, then each of \"Allow once\", \"Allow always\" and \"Deny\" keeps its visible name and has an accessible description that contains the whole command and the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spoken-answer",
+        "title": "A new answer and a sent message are spoken once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:06:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8432",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/useAnswerAnnouncement.ts",
+            "src/dashboard/frontend/src/components/chat/useAnswerAnnouncement.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/lib/composerStore.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerStore.announce.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/useAnswerAnnouncement.test.tsx src/lib/__tests__/composerStore.announce.test.ts src/lib/__tests__/composerStore.test.ts"
+          ],
+          "expected_outputs": [
+            "The three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ],
+          "excludes": [
+            "speak each event once through one live region"
+          ],
+          "interfaces": [
+            {
+              "name": "announcer",
+              "expects": "announce(text, key) speaks a text once per key through the page's one aria-live=\"polite\" node; without a key it always speaks"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8432.md: announce the last message of a finished turn and the success of a send."
+        },
+        "items": [
+          {
+            "id": "spoken-answer.ac1",
+            "title": "Given an open conversation, when a turn ends with a new completed assistant message, then the announcer receives \"Answer: \" and its text once, cut at a word after 300 characters, also when two panels show the conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spoken-answer.ac2",
+            "title": "Given a conversation with messages is opened, switched to, or loads older pages, then no message of that history is announced.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spoken-answer.ac3",
+            "title": "Given the agent writes text and starts a tool call within 1 second, then that text is not announced; the final answer of an agent session in the issue view is announced like that of a conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spoken-answer.ac4",
+            "title": "Given a message is sent, when the session receives it and the request is acknowledged afterwards, then \"Message sent.\" is announced once; when the send fails, it is not announced.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spoken-answer.ac5",
+            "title": "Given a permission prompt holds a message back, then the announcer says that the message waits, and \"Message sent.\" follows only after its release.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "terminal-text",
+        "title": "The terminal offers its text to a screen reader",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:06:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8432",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/terminal/TerminalTextAddon.ts",
+            "src/dashboard/frontend/src/components/terminal/TerminalTextAddon.test.ts",
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/XTerminal.test.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/SharedTerminalView.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedTerminalView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/terminal/TerminalTextAddon.test.ts src/components/XTerminal.test.tsx src/components/chat/sharing/__tests__/SharedTerminalView.test.tsx"
+          ],
+          "expected_outputs": [
+            "The three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8432.md: add an xterm addon that keeps a hidden, silent copy of the visible rows, and load it in both terminals."
+        },
+        "items": [
+          {
+            "id": "terminal-text.ac1",
+            "title": "Given a terminal shows \"All tests passed.\", then a group named \"Terminal text\" contains that row in the accessibility tree and the group is not a live region.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-text.ac2",
+            "title": "Given the program writes many times within 500 ms, then the hidden rows update at most once in that time and only rows with changed text are written.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-text.ac3",
+            "title": "Given the terminal is resized or disposed, then the number of hidden rows follows the terminal, and after disposal the group and its timer are gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-text.ac4",
+            "title": "Given XTerminal or SharedTerminalView mounts, then the options passed to the xterm Terminal contain no screenReaderMode and loadAddon receives exactly one TerminalTextAddon.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-headings",
+        "title": "Headings of the deck, a conversation and its messages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:06:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8432",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/headingLevels.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.headings.test.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/ScheduledMessageRow.tsx",
+            "src/dashboard/frontend/src/components/chat/MarkdownDocHeading.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownDocHeading.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.header.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/CommandDeck.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceRoute.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceView.test.tsx",
+            "src/dashboard/frontend/src/App/StandaloneRoutes.tsx",
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/messageRows.headings.test.tsx src/components/chat/__tests__/MarkdownDocHeading.test.tsx src/components/chat/__tests__/ConversationPanel.header.test.tsx src/components/CommandDeck/CommandDeck.test.tsx src/components/Stage/cockpit/IssueMissionControl.test.tsx src/components/workspace/__tests__/WorkspaceView.test.tsx src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx src/App/__tests__/StandalonePaneRoute.test.tsx"
+          ],
+          "expected_outputs": [
+            "The nine named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its only file that another item changes, ConversationPanel.tsx, is ordered by the edge from spoken-answer."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8432.md: make conversation titles and messages headings and give the deck, the workspace view and the separate windows one main heading each."
+        },
+        "items": [
+          {
+            "id": "conversation-headings.ac1",
+            "title": "Given a conversation in the deck, then its title is a level 2 heading and each user and agent message starts with a level 3 heading \"You\" or \"Agent\"; on the phone, where the title is level 1, the messages are level 2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-headings.ac2",
+            "title": "Given an answer contains \"# Title\", then that heading is exposed as level 4 below its message and looks as before; a Markdown document outside a conversation keeps its own levels.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-headings.ac3",
+            "title": "Given any state of the deck (project, all projects, no project, loading, error, issue tab), then exactly one level 1 heading renders and it names the project or \"Projects\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-headings.ac4",
+            "title": "Given /workspace/<id> or a separate window of a conversation, terminal, diff, Flywheel or tab, then it renders one level 1 heading, and each separate window renders one main element.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-headings",
+        "title": "One main heading and no skipped level on the other pages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:06:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8432",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Agents/FleetAgentsView.tsx",
+            "src/dashboard/frontend/src/components/Agents/FleetAgentsView.test.tsx",
+            "src/dashboard/frontend/src/components/HealthDashboard.tsx",
+            "src/dashboard/frontend/src/components/HealthDashboard.test.tsx",
+            "src/dashboard/frontend/src/components/autopreso/AutoPresoView.tsx",
+            "src/dashboard/frontend/src/pages/NewWorkspacePage.tsx",
+            "src/dashboard/frontend/src/components/GodView/index.tsx",
+            "src/dashboard/frontend/src/components/GodView/Sidebar.tsx",
+            "src/dashboard/frontend/src/components/GodView/ActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/GodView/InfraGauges.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/HookBus.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/confluence.css",
+            "src/dashboard/frontend/src/components/GodView/__tests__/GodView.test.tsx",
+            "src/dashboard/frontend/src/components/MetricsPage.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/BacklogPanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/issueTable.module.css",
+            "src/dashboard/frontend/src/components/backlog/BacklogForecast.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/backlogPage.module.css",
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx",
+            "src/dashboard/frontend/src/components/skills/AvailablePacksSection.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Agents/FleetAgentsView.test.tsx src/components/HealthDashboard.test.tsx src/components/GodView/__tests__/GodView.test.tsx"
+          ],
+          "expected_outputs": [
+            "The three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8432.md: add the missing main headings and raise the headings that skip a level."
+        },
+        "items": [
+          {
+            "id": "page-headings.ac1",
+            "title": "Given /agents, /health, /autopreso, /workspaces/new or /god-view, then the page renders exactly one level 1 heading with the name of the page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-headings.ac2",
+            "title": "Given /work/analytics, then \"Work\" is the only level 1 heading and \"Analytics\" is a level 2 heading.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-headings.ac3",
+            "title": "Given the board, the backlog with its forecast, Skills and God View, then their first headings below the main heading are level 2 and keep their size, weight and color.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-main-area",
+        "title": "One main area, and the top bar as an area",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:06:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8432",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/primitives/SettingsLayout.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.tsx",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/components/orders/BookList.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookList.test.tsx",
+            "src/dashboard/frontend/tests/pan-7606-settings-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-7687-order-books.spec.ts",
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "src/dashboard/frontend/src/components/bots/apps-cards.tsx",
+            "src/dashboard/frontend/src/components/bots/automation-history.tsx",
+            "src/dashboard/frontend/src/components/bots/chats-save.tsx",
+            "src/dashboard/frontend/src/components/bots/items-board.tsx",
+            "src/dashboard/frontend/src/components/bots/library-parts.tsx",
+            "src/dashboard/frontend/src/components/bots/memory-editor.tsx",
+            "src/dashboard/frontend/src/components/bots/messengers-manage.tsx",
+            "src/dashboard/frontend/src/components/bots/rooms-list.tsx",
+            "src/dashboard/frontend/src/components/bots/rooms-people.tsx",
+            "src/dashboard/frontend/src/components/bots/rooms-room.tsx",
+            "src/dashboard/frontend/src/components/bots/routes-connections.tsx",
+            "src/dashboard/frontend/src/components/bots/surfaces-activity.tsx",
+            "src/dashboard/frontend/src/components/bots/surfaces-home.tsx",
+            "src/dashboard/frontend/src/components/bots/surfaces-navigation.tsx",
+            "src/dashboard/frontend/src/components/bots/surfaces-work.tsx",
+            "src/dashboard/frontend/src/components/bots/upkeep-page.tsx",
+            "src/dashboard/frontend/src/components/bots/work-send.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/AppChrome.test.tsx src/components/orders/__tests__/BookList.test.tsx",
+            "! grep -rn \"<main\" src/dashboard/frontend/src/components/bots"
+          ],
+          "expected_outputs": [
+            "The two named test files pass",
+            "The grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8432.md: turn every nested main element into a plain element and put the top bar into a header."
+        },
+        "items": [
+          {
+            "id": "one-main-area.ac1",
+            "title": "Given Settings, Knowledge, Order books or any page under /bots, on the desktop or on the phone, then the document contains exactly one main element.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-main-area.ac2",
+            "title": "Given any dashboard page with the top bar, then the notices, the breadcrumb, the version and the text-to-speech controls stand inside one banner landmark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-main-area.ac3",
+            "title": "Given Order books, then its groups \"Active\", \"Queued\", \"Drafts\" and \"Finished\" render as level 2 headings below \"Backlog\", and the region named \"Order books page\" remains.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "structure-check",
+        "title": "A browser test for the structure, Orca journeys and the documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:06:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8432",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/tab-pages.ts",
+            "src/dashboard/frontend/tests/pan-7927-audit.spec.ts",
+            "src/dashboard/frontend/tests/pan-8432-structure.spec.ts",
+            "src/dashboard/frontend/tests/pan-7927-orca.spec.ts",
+            "docs/ACCESSIBILITY.md",
+            "docs/audits/pan-7927-accessibility.md",
+            "docs/audits/pan-7927/screen-readers.md",
+            "features/accessibility.mdx",
+            "changelog.d/pan-8432.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8432-structure.spec.ts --workers=1",
+            "bash scripts/a11y-orca.sh",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8432-structure.spec.ts passes in under 90 s",
+            "journeys.json contains \"Message sent.\", the answer, \"rm old-list.txt\" and \"All tests passed.\" (or, when Orca cannot reach the terminal row, the spec finds it in the group \"Terminal text\")",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8432.md: check the structure of every desktop page in a browser, repeat the Orca journeys and correct the documents."
+        },
+        "items": [
+          {
+            "id": "structure-check.ac1",
+            "title": "Given a built dashboard with example data, when the structure test opens the listed desktop pages in an isolated browser, then each has exactly one main element and one visible level 1 heading and axe returns no hit of the five named rules.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "structure-check.ac2",
+            "title": "Given a page with a second main element or an h3 directly below its h1, when the structure test runs on it, then it fails and names the page and the rule.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "structure-check.ac3",
+            "title": "Given the Orca journeys run, then the log contains \"Message sent.\", the new answer, the command of the permission prompt and a row of the terminal, and the focus stays in the terminal after Shift+Tab; when Orca cannot reach the row, the spec instead finds \"All tests passed.\" in the group \"Terminal text\" and the report says so; docs/audits/pan-7927/screen-readers.md shows these quotes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "structure-check.ac4",
+            "title": "docs/ACCESSIBILITY.md shows the new test, names announce() as the way to speak a message, and explains why screenReaderMode stays off; the six findings in docs/audits/pan-7927-accessibility.md name PAN-8432 as their repair.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "structure-check.ac5",
+            "title": "features/accessibility.mdx says what is spoken and how to read the terminal and no longer lists #8432 under \"What does not work yet\"; changelog.d/pan-8432.md renders one entry under \"Improved\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "spoken-permission",
+        "to": "spoken-answer",
+        "type": "blocks"
+      },
+      {
+        "from": "spoken-answer",
+        "to": "conversation-headings",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-headings",
+        "to": "structure-check",
+        "type": "blocks"
+      },
+      {
+        "from": "terminal-text",
+        "to": "structure-check",
+        "type": "blocks"
+      },
+      {
+        "from": "page-headings",
+        "to": "structure-check",
+        "type": "blocks"
+      },
+      {
+        "from": "one-main-area",
+        "to": "structure-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
