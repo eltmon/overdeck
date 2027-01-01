@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   closeDashboardTerminal, interruptDashboardTerminal, openDashboardTerminal, readDashboardTerminal,
 } from '../../../../lib/terminal-backends/dashboard-terminal.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { ownTestHome, removeTestHome } from '../../../../../tests/helpers/test-tmux-servers.js';
 import { createSignIns, type SignInDeps } from '../setup-sign-in.js';
 import { signInCommandOf } from '../setup-terminals.js';
@@ -362,12 +363,12 @@ describe('in a real tmux', () => {
       readTerminal: readDashboardTerminal, interruptTerminal: interruptDashboardTerminal, closeTerminal: closeDashboardTerminal,
     });
     await signIns.open('agy', HERE, null);
-    await vi.waitFor(async () => expect(await readDashboardTerminal('reauth-hidden-real')).toContain('a'.repeat(400)), { timeout: 10_000 });
+    await eventually(async () => expect(await readDashboardTerminal('reauth-hidden-real')).toContain('a'.repeat(400)));
     expect(processes()).toHaveLength(1);
     if (end === 'stop') await signIns.stop('agy');
     else if (end === 'the end of the server') await signIns.stopAll();
     else vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10 * 60_000 });
-    await vi.waitFor(() => expect(processes()).toEqual([]), { timeout: 8_000 });
+    await eventually(() => expect(processes()).toEqual([]), { advanceFakeTimers: false });
     expect(await readDashboardTerminal('reauth-hidden-real')).toBeNull();
   });
 });
