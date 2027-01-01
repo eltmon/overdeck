@@ -4,17 +4,17 @@
     "created": "2027-01-01T21:27:18Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7697: overdeck.ai keeps the names of a Linear install in status reconnect after the app was removed in Linear",
-    "updated": "2027-01-01T21:27:21.166Z"
+    "updated": "2027-01-01T21:28:09.368Z"
   },
   "plan": {
     "id": "pan-7697",
     "title": "overdeck.ai keeps the names of a Linear install in status reconnect after the app was removed in Linear",
-    "status": "proposed",
+    "status": "running",
     "uid": "3d3eeb0a-a346-416a-8085-3497677ab19a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T21:27:18Z",
-    "updated": "2027-01-01T21:27:21.166Z",
+    "updated": "2027-01-01T21:28:09.368Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7697",
@@ -437,5 +437,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
