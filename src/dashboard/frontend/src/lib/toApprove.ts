@@ -30,6 +30,15 @@ export const TO_APPROVE_NOTICE =
   'New: messages of other people in Slack, Google Chat, Linear, GitHub, Jira and Rally wait for you. Until now, people you allowed '
   + 'could start work directly. Now nothing starts before you approve it.';
 
+/** The setting under Settings → Anywhere → Automatic approval (PAN-8465). */
+export const SHOW_FIRST_LABEL = 'Show me Overdeck’s messages before they go out';
+
+/** The line over the list. A machine from before PAN-8465 says nothing about the setting, and holds them all. */
+export function toApproveIntro({ showFirst }: ToApproveFeed): string {
+  const what = showFirst === false ? 'answers that you asked to see first' : 'what Overdeck wants to send';
+  return `Messages of other people, and ${what}. No model reads a message before you approve it or its countdown ends.`;
+}
+
 export async function fetchToApprove(signal?: AbortSignal): Promise<ToApproveFeed> {
   const res = await fetchWithTimeout('/api/to-approve', { signal });
   // Only the owner may read it, and an older machine does not have it: both have nothing to show.
@@ -172,9 +181,11 @@ export function storeAnswerFirst({ id, revision }: ToApproveEntry, answerFirst: 
   return post(`${encodeURIComponent(id)}/answer-first`, { revision, answerFirst });
 }
 
-export type PeopleChange = { readonly id: string; readonly seconds: number } | { readonly id: string; readonly remove: true } | { readonly paused: boolean };
+export type PeopleChange =
+  | { readonly id: string; readonly seconds: number } | { readonly id: string; readonly remove: true } | { readonly paused: boolean }
+  | { readonly showFirst: boolean };
 
-/** Changes or removes the rule for one person of either direction, or pauses all of them. */
+/** Changes or removes the rule for one person of either direction, pauses all of them, or saves the setting. */
 export function changePeople(change: PeopleChange): Promise<Decision> {
   return post('people', { ...change });
 }
