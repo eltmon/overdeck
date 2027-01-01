@@ -155,6 +155,7 @@ import { accountRouteLayer } from './routes/account.js'
 import { projectTeamRouteLayer } from './routes/project-team.js'
 import { teamMemberRouteLayer } from './routes/team-member.js'
 import { teamQueueRouteLayer } from './routes/team-queue.js'
+import { teamDoorLayer } from './routes/team-door-layer.js'
 import { teamSocialRouteLayer } from './routes/team-social.js'
 import { directoryApprovalRouteLayer } from './routes/directory-approval.js'
 import { pushRouteLayer } from './routes/push.js'
@@ -751,6 +752,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   projectTeamRouteLayer,
   teamMemberRouteLayer,
   teamQueueRouteLayer,
+  teamDoorLayer, // PAN-7885
   teamSocialRouteLayer,
   directoryApprovalRouteLayer,
   pushRouteLayer,

@@ -66,6 +66,7 @@ function memberQueue(tasks: unknown[]) {
     role: 'editor',
     canAnswer: true,
     generatedAt: '2026-12-14T09:00:00.000Z',
+    messages: [],
     assignees: [],
     tasks,
   };
@@ -78,6 +79,7 @@ function operatorQueue(tasks: unknown[]) {
     role: 'operator',
     canAnswer: true,
     generatedAt: '2026-12-14T09:00:00.000Z',
+    messages: [],
     assignees: [{ userId: MATE, login: 'octo-teammate' }, { userId: SECOND, login: 'octo-second' }],
     tasks,
   };

@@ -54,6 +54,11 @@ function named(id: string): MessageCallerResult {
   return { ok: true, caller: { sender: { id }, closesDecision: false } };
 }
 
+/** A teammate, also when the owner approved the message later (PAN-7885). */
+export function memberMessageCaller(login: string): MessageCaller {
+  return { sender: { id: `member:${login}` }, closesDecision: false };
+}
+
 export function messageCallerFromCredential(
   credential: DashboardCredential | null,
   deps: SelfCallerDeps = defaultDeps,
@@ -72,7 +77,7 @@ export function messageCallerFromCredential(
     case 'connector':
       return named(`connector:${credential.clientId}`);
     case 'member':
-      return named(`member:${credential.login}`);
+      return { ok: true, caller: memberMessageCaller(credential.login) };
     case 'token':
       break;
   }

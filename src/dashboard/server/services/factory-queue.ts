@@ -6,7 +6,8 @@
  * host operator, or nobody. This module is the one door for everything that reads or changes that:
  *
  * - `buildQueue` projects a shared project's tasks, their effective ownership and their open decisions (the shared
- *   queue, FR-1). It carries question text and options only, never transcripts, tool output, plans or diffs.
+ *   queue, FR-1). It carries question text and options only, never transcripts, tool output, plans or diffs. For a
+ *   member it also lists their own requests that wait for the owner and the last decided ones (PAN-7885).
  * - `submitDecisionAnswer` accepts exactly one answer per decision (FR-4) in the seven steps of D-5: (1, sync)
  *   authorize; (2, sync) refuse an answered (`decision-closed`) or in-flight (`decision-busy`) decision, else mark
  *   it in flight; (3) the decision must still be pending; (4) check the ownership revision and owner; (5) await the
@@ -58,6 +59,7 @@ import {
 import { authorizeWorkspace, type AccessRole, type Principal, type TeamAccessDeps, type TeamDenyReason } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { teamMessagesOf, type TeamMember, type TeamMessage } from './team-door.js';
 import { teamMembership, type TeamMembership } from './team-membership.js';
 
 export type QueueActor = Principal;
@@ -90,6 +92,8 @@ export interface FactoryQueueDeps {
   listAgents(): AgentState[];
   agentState(agentId: string): AgentState | null;
   pendingQuestions(agentId: string): Promise<PendingQuestion[]>;
+  /** The member's own requests at the approval gate. */
+  messagesOf(member: TeamMember, projectKey: string): TeamMessage[];
   readOwnership: typeof readWorkOwnership;
   /** One read of every record of a project (the queue projection). */
   readProjectOwnership: typeof readProjectWorkOwnership;
@@ -129,6 +133,8 @@ export interface QueueBody {
   generatedAt: string;
   assignees: Array<{ userId: string; login: string }>;
   tasks: QueueTask[];
+  /** The caller's own requests that wait for the owner, and the last decided ones; empty for the operator (PAN-7885). */
+  messages: TeamMessage[];
 }
 
 type Reply = { status: number; body: Record<string, unknown> };
@@ -160,6 +166,7 @@ export function liveFactoryQueueDeps(): FactoryQueueDeps {
       }
     },
     pendingQuestions: getAgentPendingQuestions,
+    messagesOf: teamMessagesOf,
     readOwnership: readWorkOwnership,
     readProjectOwnership: readProjectWorkOwnership,
     peekOwnership: peekWorkOwnership,
@@ -755,6 +762,7 @@ export async function buildQueue(actor: QueueActor, projectKey: string, deps: Fa
     generatedAt: new Date(deps.now()).toISOString(),
     assignees: [...assignees.values()].sort((a, b) => a.login.localeCompare(b.login)),
     tasks: listed,
+    messages: actor.kind === 'member' ? deps.messagesOf(actor, projectKey) : [],
   };
   return { status: 200, body };
 }

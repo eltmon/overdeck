@@ -67,6 +67,7 @@ function queueDeps(): FactoryQueueDeps {
     issueProject: (issueId) => accessDeps().issueProject(issueId),
     listAgents: () => AGENTS,
     agentState: (agentId) => AGENTS.find((a) => a.id === agentId) ?? null,
+    messagesOf: () => [],
     pendingQuestions: async () => PENDING,
     readOwnership: async (_p, issueId) => store.get(issueId.toUpperCase()) ?? null,
     readProjectOwnership: async () => Object.fromEntries(store),
