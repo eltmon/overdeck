@@ -108,6 +108,28 @@ describe('MCP delegation tools (PAN-4938 W-DEL1)', () => {
     expect(api.calls.at(-1)).toEqual({ method: 'POST', path: '/api/fleet/workers/agent-pan-1-worker-2/stop', body: {} });
   });
 
+  it('task_cancel stops a task at an external agent through the self route, and says when it had ended (PAN-8205)', async () => {
+    const path = '/api/self/workers/agent-pan-1-worker-3';
+    const api = fakeApi({
+      [`GET ${path}`]: { status: 200, json: { id: 'agent-pan-1-worker-3', remote: null, a2a: { agent: 'agents.example.com/a' } } },
+      [`POST ${path}/stop`]: { status: 200, json: { stopped: false } },
+    });
+    const client = await connectClient(api, SCOPES, true);
+    expect(resultJson(await callTool(client, 'task_cancel', { workerId: 'agent-pan-1-worker-3' }))).toMatchObject({ stopped: false, note: expect.stringContaining('ended before') });
+    expect(api.calls.at(-1)).toEqual({ method: 'POST', path: `${path}/stop`, body: {} });
+  });
+
+  it('task_cancel takes a worker that waits for a place out of the line through the self route (PAN-8212)', async () => {
+    const path = '/api/self/workers/agent-pan-1-worker-4';
+    const api = fakeApi({
+      [`GET ${path}`]: { status: 200, json: { id: 'agent-pan-1-worker-4', remote: null, state: 'waiting', queue: { target: 'agents.example.com/a', limit: 1, active: 1, position: 2 } } },
+      [`POST ${path}/stop`]: { status: 200, json: { stopped: true } },
+    });
+    const client = await connectClient(api, SCOPES, true);
+    expect(resultJson(await callTool(client, 'task_cancel', { workerId: 'agent-pan-1-worker-4' }))).toEqual({ stopped: true, workerId: 'agent-pan-1-worker-4' });
+    expect(api.calls.at(-1)).toEqual({ method: 'POST', path: `${path}/stop`, body: {} });
+  });
+
   it('task_cancel returns a 404 status answer as an error and makes no stop call', async () => {
     const api = fakeApi({ 'GET /api/self/workers/agent-pan-7-worker-1': { status: 404, json: { code: 'unknown-worker', error: 'no such worker' } } });
     const client = await connectClient(api, SCOPES, true);
@@ -117,9 +139,10 @@ describe('MCP delegation tools (PAN-4938 W-DEL1)', () => {
     expect(api.calls).toHaveLength(1);
   });
 
-  it('task_cancel needs the scope of both stop routes', () => {
+  it('task_cancel needs the scope of every stop route', () => {
     const tool = DELEGATE_TOOLS.find((candidate) => candidate.name === 'task_cancel')!;
     expect(tool.scope).toBe(requiredScopeFor('POST', '/api/workers/x/stop'));
     expect(tool.scope).toBe(requiredScopeFor('POST', '/api/fleet/workers/x/stop'));
+    expect(tool.scope).toBe(requiredScopeFor('POST', '/api/self/workers/x/stop'));
   });
 });

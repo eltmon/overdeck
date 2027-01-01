@@ -1,5 +1,7 @@
 import { createReadStream, promises as fs } from 'node:fs';
 
+import { isAttachmentLine } from '@overdeck/contracts';
+
 /**
  * Who put a user-role payload into the transcript (PAN-5850).
  * - `prompt`: Claude Code recorded it as a human turn (typed or queued). This
@@ -213,7 +215,6 @@ export function chunkJsonlLine(line: JsonlLine, ctx: ChunkJsonlLineContext): Con
 
 const PASTED_CONTENT_OPENER = /^<pasted_content id="[^"]*">\s*/;
 const KICKOFF_POINTER = /^Please read \S*\/\.overdeck\/agents\//;
-const ATTACHMENT_REFERENCE_LINE = /^@\/\S+[ \t]*$/;
 
 /**
  * Decide whether a user-role payload is a human-turn prompt or injected text.
@@ -261,7 +262,7 @@ function skipLeadingAttachmentLines(text: string): number {
   for (;;) {
     const newline = text.indexOf('\n', skip);
     const lineEnd = newline === -1 ? text.length : newline;
-    if (lineEnd === skip || !ATTACHMENT_REFERENCE_LINE.test(text.slice(skip, lineEnd))) return skip;
+    if (lineEnd === skip || !isAttachmentLine(text.slice(skip, lineEnd))) return skip;
     const rest = text.slice(lineEnd);
     skip = lineEnd + (rest.length - rest.trimStart().length);
   }

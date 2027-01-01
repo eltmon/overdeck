@@ -1,0 +1,930 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T07:10:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8034: One Home; \"Show agents and cost\" replaces Simple and Advanced",
+    "updated": "2026-12-31T07:10:45.345Z"
+  },
+  "plan": {
+    "id": "pan-8034",
+    "title": "One Home; \"Show agents and cost\" replaces Simple and Advanced",
+    "status": "running",
+    "uid": "6f560299-051b-45ab-bb63-3f9910ee3590",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T07:10:08Z",
+    "updated": "2026-12-31T07:10:45.345Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8034",
+        "label": "PAN-8034",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "home",
+      "dashboard",
+      "removal"
+    ],
+    "narratives": {
+      "Problem": "The dashboard has two Homes and a switch between them, so the same work has two lists, two sets of words and two counts that must be kept in step.",
+      "Proposal": "Keep the plain Home for everybody, add a button that shows the agent and the cost in the same rows and a project choice with the shared search, then delete the second Home, the switch and the stored mode.",
+      "NonGoals": "- Phone screens (PAN-7941).\n- The Loop, its questions and pull requests (PAN-8037); \"Open the loop\" stays on Home.\n- The search window (PAN-8039) and the order books (PAN-8038), except that the project button moves to a shared place.\n- The project fields of Work and Backlog keep their present form.\n- No flag, setting or address brings the old view back.\n- No change of what the drawer does, of the start or of the merge.\n- No list of projects and no list of working conversations on Home.\n- No edit of browser specs that only store the dead key `overdeck:ui-mode`.\n- No raised ratchet baseline or allowlist row.\n- No change to records: `docs/design/`, `docs/prds/`, `changelog.mdx`, `changelog.d/pan-8033.md`."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Everybody starts with the plain form; the stored mode is not carried over.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "Where the mode hid a function, everybody gets it; where it chose the wording, the plain wording stays.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The button adds cells to the same rows and never rows; working conversations stay in the agents menu.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The cost is the whole cost of the issue, from the source of the left column.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Home, the Board strip and the drawer use the same words for the same step.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "\"See the changes\" goes from the row to merge; the title and the tab Changes lead there.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "The chosen project stands in the address, and a plain address shows all projects.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "The projects grid leaves Home; the page Projects and the project switcher have it.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "Memory activity moves to the page Knowledge.",
+        "rationale": "PRD D-10."
+      },
+      {
+        "summary": "Browser specs that only store the dead key stay.",
+        "rationale": "PRD D-13."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "plain-home",
+          "expected": "A new user sees Home in the plain form.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given a new user, then Home shows the plain form."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-page",
+            "criterion": "one-page.ac1"
+          }
+        },
+        {
+          "id": "home-parts",
+          "expected": "One Home has the message box, Needs you, Ready when you are, Working now and Finished this week.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One Home with the parts of today's Simple Home: message box, Needs you, Ready when you are, Working now, Finished this week."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-page",
+            "criterion": "one-page.ac1"
+          }
+        },
+        {
+          "id": "columns-button",
+          "expected": "A button adds the columns for agent and cost, and Home remembers it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A button \"Show agents and cost\" adds these columns. It is remembered."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "columns",
+            "criterion": "columns.ac2"
+          }
+        },
+        {
+          "id": "one-button",
+          "expected": "Each row has one button for the next step.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Each row has one button for the next step."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-button",
+            "criterion": "one-button.ac1"
+          }
+        },
+        {
+          "id": "steps-kept",
+          "expected": "Merge, start, plan, resume, recover and fix are the one button of the row and of the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Merge, start, plan, resume, recover, fix the findings | The one button of the row and of the drawer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-button",
+            "criterion": "one-button.ac2"
+          }
+        },
+        {
+          "id": "tabs-kept",
+          "expected": "Changes, terminal and conversation open as tabs in the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Open changes, terminal, conversation | Tabs in the drawer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-check",
+            "criterion": "browser-check.ac2"
+          }
+        },
+        {
+          "id": "after-reload",
+          "expected": "With the columns on, each function of the table works, also after a reload.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given \"Show agents and cost\", then each function in the table works, also after a reload."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-check",
+            "criterion": "browser-check.ac2"
+          }
+        },
+        {
+          "id": "project-search",
+          "expected": "Home has the same project search as the other lists.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The project search is the same as in the other lists."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "project-choice",
+            "criterion": "project-choice.ac1"
+          }
+        },
+        {
+          "id": "many-projects",
+          "expected": "With 200 projects Home shows what needs the person and no long list of projects.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given 200 projects, then Home shows what needs the person without a long list of projects."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-check",
+            "criterion": "browser-check.ac3"
+          }
+        },
+        {
+          "id": "switch-gone",
+          "expected": "The switch is gone everywhere, also the stored mode.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The switch Simple/Advanced goes everywhere, also from settings and from the stored mode."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-page",
+            "criterion": "one-page.ac1"
+          }
+        },
+        {
+          "id": "wide-and-narrow",
+          "expected": "The result is checked in a real browser, wide and narrow, with pictures.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-check",
+            "criterion": "browser-check.ac5"
+          }
+        },
+        {
+          "id": "docs",
+          "expected": "The documents, the user pages and a changelog entry describe one Home.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the user pages about these views, and a changelog entry are updated in the same pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "documents",
+            "criterion": "documents.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The issue lets the old view go only when each of its functions works at its new place, and it wants the documents in the same pull request. The epic #8024 is already split into tickets. More than half of the files are deleted, moved or change by one import or one selector. Split further, two Homes would stay on main with a switch between them.",
+      "canonicalFilename": "2026-12-31-PAN-8034-one-home-show-agents-and-cost-replaces-simple-and-advanced.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "one-button",
+        "title": "Each row of Home has one button with the words of the drawer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:10:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/lib/simple/userFacingState.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/dashboard/frontend/src/components/home/sheet/HomeRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/NeedsYouRow.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/NeedsYouRowActions.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleWorkingSection.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-flywheel-asks.test.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedNeedsYouSection.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/simple/SimpleReadySection.test.tsx src/components/simple/SimpleWorkingSection.test.tsx src/lib/__tests__/simple-derive.test.ts src/components/issue-view/IssueTopBand.test.tsx src/components/simple/simple-pages.test.tsx src/components/simple/simple-flywheel-asks.test.tsx src/components/home/advanced/__tests__/AdvancedNeedsYouSection.test.tsx src/pages/HomePage.test.tsx src/App/__tests__/needsYouServerList.test.tsx"
+          ],
+          "expected_outputs": [
+            "the ten named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8034.md: give each row at most one button, with the label that the top of the drawer has, and put answers below the row."
+        },
+        "items": [
+          {
+            "id": "one-button.ac1",
+            "title": "Given a row for each step (allow once, start, plan, recover, fix the findings, retry the start, open the conversation, start an agent, a decision to look at), then the row renders exactly one button, and a press sends the one request or opens the one place of that step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-button.ac2",
+            "title": "Given a stuck, a paused and a changes-requested issue, then Home names the buttons \"Recover agent\", \"Let agent continue\" and \"Tell the agent to fix them\", the same words that `IssueTopBand` renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-button.ac3",
+            "title": "Given a question, a sign-in or a Flywheel request in a row, then the answer field renders below the row across its width, and the row has no button \"Open\"; a click on the title opens the subject.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-button.ac4",
+            "title": "Given an issue that is ready to merge, then its row renders only \"Merge to main\", which asks before it sends `POST /api/issues/:id/merge` once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-button.ac5",
+            "title": "Given a row that needs an agent and has a link, then the menu \"Needs you\" of the top bar still renders both \"Open conversation\" and \"Start agent\", while Home renders only \"Open conversation\"; the Home row shows how long the item waits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "columns",
+        "title": "\"Show agents and cost\" adds the agent and the cost to the rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:10:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/homeColumns.ts",
+            "src/dashboard/frontend/src/lib/homeColumns.test.ts",
+            "src/dashboard/frontend/src/components/home/useHomeRowFacts.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/useHomeRowFacts.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/HomeRow.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeSheetHeader.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleHomePage.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleFinishedSection.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/homeColumns.test.ts src/components/home/__tests__/useHomeRowFacts.test.tsx src/components/home/sheet/__tests__/HomeRow.test.tsx src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx src/components/simple/simple-pages.test.tsx src/pages/HomePage.test.tsx"
+          ],
+          "expected_outputs": [
+            "the six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8034.md: add the button, its stored choice and the two cells of a row."
+        },
+        "items": [
+          {
+            "id": "columns.ac1",
+            "title": "Given the page Home rendered alone in a browser without a stored choice, then it renders no agent and no cost, and sends no request to `/api/costs/by-issue` or `/api/metrics/summary`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "columns.ac2",
+            "title": "Given a press on \"Show agents and cost\", then the button reads \"Hide agents and cost\" with `aria-pressed=\"true\"`, each issue row renders its agent and the whole cost of the issue, and the status line renders the cost of today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "columns.ac3",
+            "title": "Given the columns on, when the page is loaded again, then they still show; given a storage that throws, then the page renders without them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "columns.ac4",
+            "title": "Given the same issues with the columns off and on, then the rows, their order, the counts and the buttons are identical.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "columns.ac5",
+            "title": "Given an issue without a known agent or cost, then the cell renders \"—\", and each cell has a hidden label \"Agent\" or \"Cost\" for screen readers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-choice",
+        "title": "Home shows one project, chosen with the shared search",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:10:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/OrderBookProjectPicker.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/OrderBookProjectPicker.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectChoiceButton.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectChoiceButton.test.tsx",
+            "src/dashboard/frontend/src/components/orders/BookList.tsx",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/lib/simple/homeRows.ts",
+            "src/dashboard/frontend/src/lib/simple/homeRows.test.ts",
+            "src/dashboard/frontend/src/components/home/sheet/HomeSheetHeader.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleHomePage.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/simple/homeRows.test.ts src/components/frame/__tests__/ProjectChoiceButton.test.tsx src/components/simple/simple-pages.test.tsx src/pages/HomePage.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8034.md: move the shared project button out of the order books and filter the rows of Home by the project in the address."
+        },
+        "items": [
+          {
+            "id": "project-choice.ac1",
+            "title": "Given two or more projects, when a project is chosen on Home, then the address becomes `/?project=<key>`, and every section and every count of the status line shows only that project; a reload renders the same.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-choice.ac2",
+            "title": "Given items that wait in and outside the chosen project, then \"Needs you\" renders the number inside, the line \"<n> more wait outside <name>.\", and both together equal the number of the top bar; \"Show all projects\" removes the choice from the address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-choice.ac3",
+            "title": "Given a chosen project without a waiting item, then Home renders \"Nothing in <name> needs you.\" and never \"Nothing needs you right now\" or the welcome for a new user.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-choice.ac4",
+            "title": "Given six issues filed today in two projects, then a chosen project renders all of its filed issues up to five, also when newer ones of the other project exist.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-choice.ac5",
+            "title": "Given the page Order books, then its project button and the one in the form for a new book open the same list with search, stars and owner groups as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-page",
+        "title": "One Home for everybody; the switch and the stored mode end",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:10:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8034",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.flywheelAsks.test.tsx",
+            "src/dashboard/frontend/src/components/home/sections/Home*.tsx",
+            "src/dashboard/frontend/src/components/simple/Simple*.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-*.test.tsx",
+            "src/dashboard/frontend/src/components/simple/TalkItThrough.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/useHomeDerivations.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeProjectNews.test.tsx",
+            "src/dashboard/frontend/src/components/simple/HomeSwitch*.tsx",
+            "src/dashboard/frontend/src/components/simple/parts.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/*.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/sheetLimits.ts",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/*.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/HomeProjectNews.tsx",
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/components/home/SetupStrip.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/*.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/uiMode.ts",
+            "src/dashboard/frontend/src/lib/simple/uiMode.test.ts",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/lib/homeColumns.ts",
+            "src/dashboard/frontend/src/lib/homeColumns.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-foundations.test.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/App/__tests__/countAgreement.test.tsx",
+            "src/dashboard/frontend/src/App/__tests__/needsYouServerList.test.tsx",
+            "src/dashboard/frontend/src/__tests__/fr7-conversation-pending-input.test.tsx",
+            "src/dashboard/frontend/src/test-setup.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/HomePage.test.tsx src/pages/HomePage.flywheelAsks.test.tsx src/App.test.tsx src/App/__tests__/countAgreement.test.tsx src/App/__tests__/needsYouServerList.test.tsx src/__tests__/fr7-conversation-pending-input.test.tsx src/lib/__tests__/simple-foundations.test.ts src/lib/homeColumns.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/GetSetUpCard.test.tsx src/components/home/__tests__/SetupStrip.test.tsx src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/HomeComposer.sendMode.test.tsx src/components/home/__tests__/HomeComposer.uploads.test.tsx src/components/home/__tests__/homeComposerSeed.test.tsx src/components/home/sections/HomeNeedsYouSection.test.tsx src/components/home/sections/HomeReadySection.test.tsx src/components/home/sections/HomeWorkingSection.test.tsx src/components/home/sections/HomeFinishedSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "the eighteen named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "old-view",
+            "browser-check"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8034.md: make `pages/HomePage.tsx` the one page, move its sections, and remove the switch, the mode and all that reads it."
+        },
+        "items": [
+          {
+            "id": "one-page.ac1",
+            "title": "Given a browser that stored `simple`, `advanced` or nothing under `overdeck:ui-mode`, then `/` renders the same plain page with message box, Needs you, Ready when you are, Working now and Finished this week, no button \"Simple\" or \"Advanced\" exists on Home or in Settings, and the stored key is gone after the load.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-page.ac2",
+            "title": "Given 40 waiting items, 12 issues in work, one of them stuck, and 9 ready to merge, then all 40 render, the stuck row stands first, five rows in work and three to merge render, and \"Show 6 more\" shows the rest of those to merge.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-page.ac3",
+            "title": "Given an empty Home and a project that could not be read, then the name of the project renders and the welcome for a new user does not; given a failure of the memory extraction, then its alert renders for everybody.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-page.ac4",
+            "title": "Given the counts of the top bar, the status line, the section and the strip of the Board, then `countAgreement.test.tsx` finds the same number with the same marks `2+` and `–` on the one page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-page.ac5",
+            "title": "Given an issue without a project and a browser without a last page, when `/issues/<ID>` is loaded, then the drawer opens over Home.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "old-view",
+        "title": "The Advanced view is deleted, and what is left of it has a new place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:10:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-8034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/*",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/*",
+            "src/dashboard/frontend/src/components/home/homeLinks.ts",
+            "src/dashboard/frontend/src/components/home/MemoryFailureAlert.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/MemoryFailureAlert.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/MemoryActivitySection.tsx",
+            "src/dashboard/frontend/src/components/knowledge/MemoryActivitySection.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/FeatureRegistrySection.tsx",
+            "src/dashboard/frontend/src/components/knowledge/MemoryFactsSection.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/TableRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/sheetLimits.ts",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/RetrospectiveButton.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ExploreSection.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/KnowledgeHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/*.tsx",
+            "src/dashboard/frontend/src/components/needsYou/NeedsYouRowActions.tsx",
+            "src/dashboard/frontend/src/components/wiki/WikiPane.tsx",
+            "src/dashboard/frontend/src/lib/selectors/needsYou.ts",
+            "src/dashboard/frontend/src/lib/__tests__/openIssue.test.ts",
+            "src/dashboard/frontend/src/lib/simple/*.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/knowledge/MemoryActivitySection.test.tsx src/components/knowledge/KnowledgePage.test.tsx src/components/home/__tests__/MemoryFailureAlert.test.tsx src/components/Stage/HomePane/ExploreSection.test.tsx src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx src/lib/__tests__/openIssue.test.ts src/pages/HomePage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the seven named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8034.md: move the link helpers, the memory alert and the memory activity, then delete the folder `components/home/advanced/`."
+        },
+        "items": [
+          {
+            "id": "old-view.ac1",
+            "title": "Given the page Knowledge, then the section \"Memory activity\" renders the observations with an action, newest first, each with its text, files and tags to unfold, above the Feature registry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-view.ac2",
+            "title": "Given the repository, then `components/home/advanced/`, `sheet/TableRow.tsx`, `ProjectsGrid` and `workspaceRollups` do not exist, and no source file below `src/dashboard/frontend/src/` imports from `home/advanced`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-view.ac3",
+            "title": "Given a link to a page, an issue and a pull request, then `openPath` of `components/home/homeLinks.ts` opens the page, the drawer and a new tab, as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "A real browser shows the one Home, wide and narrow",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:10:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8034-one-home.spec.ts",
+            "src/dashboard/frontend/tests/pan-6033-home-sheet.spec.ts",
+            "src/dashboard/frontend/tests/pan-7607-home-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-7685-project-news.spec.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "src/dashboard/frontend/tests/pan-6202-setup-coding-agent.spec.ts",
+            "src/dashboard/frontend/tests/home-type-and-go.spec.ts",
+            "src/dashboard/frontend/tests/talk-it-through.spec.ts",
+            "src/dashboard/frontend/tests/usability-core-loop.spec.ts",
+            "src/dashboard/frontend/tests/theme-conformance.spec.ts",
+            "src/dashboard/frontend/tests/pan-4266-model-picker.spec.ts",
+            "src/dashboard/frontend/tests/pan-8025-start-and-merge.spec.ts",
+            "src/dashboard/frontend/tests/pan-8033-issue-address.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/theme-pages.ts",
+            "src/dashboard/frontend/tests/home-composer-menus.spec.ts",
+            "src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts",
+            "src/dashboard/frontend/tests/pan-6557-setup-installs.spec.ts",
+            "src/dashboard/frontend/tests/pan-6648-feed-drawer-default.spec.ts",
+            "src/dashboard/frontend/tests/pan-7797-sign-in.spec.ts",
+            "src/dashboard/frontend/tests/pan-7838-own-browser.spec.ts",
+            "docs/screenshots/pan-8034/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8034-one-home.spec.ts tests/pan-6033-home-sheet.spec.ts tests/pan-7607-home-width.spec.ts tests/pan-5976-home-phone-width.spec.ts tests/pan-7685-project-news.spec.ts tests/pan-8027-issue-drawer.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/home-type-and-go.spec.ts tests/talk-it-through.spec.ts tests/usability-core-loop.spec.ts tests/theme-conformance.spec.ts tests/pan-4266-model-picker.spec.ts tests/pan-8025-start-and-merge.spec.ts tests/pan-8033-issue-address.spec.ts tests/pan-6202-setup-coding-agent.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/home-composer-menus.spec.ts tests/pan-6168-home-composer-row.spec.ts tests/pan-6557-setup-installs.spec.ts tests/pan-6648-feed-drawer-default.spec.ts tests/pan-7797-sign-in.spec.ts tests/pan-7838-own-browser.spec.ts"
+          ],
+          "expected_outputs": [
+            "all named browser specs pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8034.md: write the new browser spec, correct the specs that open Home, and look at each picture."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Given an isolated dashboard and a new browser profile at 1440 and 390 px, then `/` shows the plain form; the same holds for a profile that stored `advanced`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given \"Show agents and cost\" pressed and the page loaded again, when merge, start, plan, let continue, recover and fix are pressed on their rows, then each sends its request once; and from the title the tabs Changes, Terminal and Conversation open in the drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "Given 200 projects and 12 waiting items in three of them, then Home shows the 12 items and no list of projects; the search of the project button finds one project by name, Home then shows its items and how many wait outside, and a drawer opened and closed with Back keeps the choice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac4",
+            "title": "Given the widths 390, 760, 1024 and 1440 px with the columns off and on, then the page does not scroll sideways, a title is at least 150 px wide, and the agent and cost cells of all sections stand in one line from 760 px.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac5",
+            "title": "Given `docs/screenshots/pan-8034/`, then it shows the plain form, the columns and one chosen project, wide and narrow, light and dark, and no text in them is cut off or covered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "documents",
+        "title": "The documents describe one Home",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T07:10:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "features/conversations.mdx",
+            "features/mission-control.mdx",
+            "configuration/projects.mdx",
+            "configuration/push-notifications.mdx",
+            "quickstart.mdx",
+            "changelog.d/pan-8034.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8034.md: rewrite the sections on Home and remove the two modes from every page that names them."
+        },
+        "items": [
+          {
+            "id": "documents.ac1",
+            "title": "Given `features/dashboard-views.mdx`, then the section \"Home\" describes one page, the button \"Show agents and cost\", the choice of a project and the line about items outside it, and the section \"Knowledge\" describes Memory activity.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "documents.ac2",
+            "title": "Given `docs/ISSUE-VIEW.md`, then \"What Home says about an issue\" names one Home and the buttons \"Recover agent\" and \"Tell the agent to fix them\"; given `docs/DASHBOARD-ARCHITECTURE.md`, then \"Home sheet\" names `pages/HomePage.tsx`, `components/home/sections/`, `homeRows` and `useHomeColumns`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "documents.ac3",
+            "title": "Given a search for \"Simple Home\", \"Advanced Home\", \"Simple mode\" and \"Advanced mode\" in the pages of this item other than `changelog.d/pan-8034.md`, then it finds nothing; `CLAUDE.md`, `docs/WORKSPACES-AND-PROJECTS.md` and `configuration/projects.mdx` name no \"New project\" button on Home.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "documents.ac4",
+            "title": "Given `changelog.d/pan-8034.md`, then it names the one Home, the button and where the projects and Memory activity are now, under \"#### Improved\", with a link to issue 8034.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-button",
+        "to": "columns",
+        "type": "blocks"
+      },
+      {
+        "from": "columns",
+        "to": "project-choice",
+        "type": "blocks"
+      },
+      {
+        "from": "project-choice",
+        "to": "one-page",
+        "type": "blocks"
+      },
+      {
+        "from": "one-page",
+        "to": "old-view",
+        "type": "blocks"
+      },
+      {
+        "from": "old-view",
+        "to": "browser-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

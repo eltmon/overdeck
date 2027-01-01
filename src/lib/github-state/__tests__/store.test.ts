@@ -72,6 +72,16 @@ describe('GitHubStateStore (PAN-6698 WI-13)', () => {
     expect(store.checksFreshness(REPO, 'sha-1')?.complete).toBe(true);
   });
 
+  it('gives each check row its check suite, so a cancelled optional run does not count (PAN-8242)', () => {
+    const store = new GitHubStateStore();
+    store.applyPr(REPO, open());
+    store.applyCheckRun(REPO, 'sha-1', run({ name: 'test' }));
+    store.applyCheckRun(REPO, 'sha-1', run({ id: 2, suiteId: 11, name: 'installer', conclusion: 'cancelled' }));
+    const record = store.getPrByNumber(REPO, 7)!;
+    expect(store.checkRows(record).map((row) => [row.name, row.suiteId])).toEqual([['test', 10], ['installer', 11]]);
+    expect(record.checks).toBe('green');
+  });
+
   it('maps the review state the way the listing does', () => {
     const store = new GitHubStateStore();
     const review = (facts: Partial<PrFacts>) => store.toSnapshot(store.applyPr(REPO, open(facts))!).reviewState;

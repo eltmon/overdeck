@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../tests/helpers/eventually.js';
+
 const mocks = vi.hoisted(() => ({
   ensureHerdr: vi.fn(),
   ensureSocatInstalled: vi.fn(),
@@ -216,9 +218,11 @@ describe('createSetupInstaller blocks (PAN-6557)', () => {
     expect(harness().blocks()).toEqual({ ...none, socat: 'unsupported-platform' });
   });
 
-  it('Windows supports none of them, and starting a blocked target runs nothing', async () => {
+  it('Windows gets its tools, Herdr, gh and Claude Code (PAN-8132), and starting a blocked target runs nothing', async () => {
     const h = harness({ platform: 'win32' });
-    expect(new Set(Object.values(h.blocks()))).toEqual(new Set(['unsupported-platform']));
+    const free = Object.entries(h.blocks()).filter(([, block]) => block === null).map(([target]) => target);
+    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude']);
+    expect(h.installer.start('gh', 'button').job.state).toBe('running');
     expect(h.installer.start('tmux', 'button')).toEqual({ block: 'unsupported-platform', job: { state: 'idle' } });
     await flush();
     expect(h.run.tmux).not.toHaveBeenCalled();
@@ -297,6 +301,46 @@ describe('the tools of the first start (PAN-8103)', () => {
     installer.start('tools', 'boot');
     await settled;
     expect(installer.report().targets.tools.job).toMatchObject({ state: 'waiting', reason: 'offline', missing: { names: ['Node.js', 'Git'] } });
+  });
+});
+
+describe('the first start on Windows (PAN-8131)', () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-8131-first-start-'));
+    vi.stubEnv('PATH', home);
+    vi.stubEnv('HOME', home);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const windows = (more: ManagedToolDeps = {}): ManagedToolDeps =>
+    ({ home, pathEnv: '', platform: 'win32', arch: 'x64', findOwn: async () => null, ...more });
+
+  it('names Node.js, Git and Herdr, 117 MB together', async () => {
+    const jobs = await Promise.all((['tools', 'herdr'] as const).map((target) => setupInstallMissing(target, windows())));
+    expect(jobs.map((job) => job?.names)).toEqual([['Node.js', 'Git'], ['Herdr']]);
+    expect(Math.round(jobs.reduce((sum, job) => sum + job!.bytes, 0) / 1e6)).toBe(117);
+  });
+
+  it('starts Herdr only after Git is there', async () => {
+    mocks.ensureHerdr.mockResolvedValue({ server: { running: true }, warnings: [] });
+    let gitFound!: (path: string) => void;
+    const findOwn = vi.fn(() => new Promise<string>((resolve) => { gitFound = resolve; }));
+    const done = defaultSetupInstallRunners(windows({ findOwn, run: async () => 'git version 2.56.1.windows.2' })).herdr(() => undefined);
+    await eventually(() => expect(findOwn).toHaveBeenCalledWith('git', ''));
+    expect(mocks.ensureHerdr).not.toHaveBeenCalled();
+    gitFound(join(home, 'Git', 'cmd', 'git.exe'));
+    await done;
+    expect(mocks.ensureHerdr).toHaveBeenCalledTimes(1);
+  });
+
+  it('a lost connection while Git loads stops the Herdr job too, so it tries again', async () => {
+    const offline = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+    const run = defaultSetupInstallRunners(windows({ fetchImpl: async () => { throw offline; } }));
+    await expect(run.herdr(() => undefined)).rejects.toBe(offline);
+    expect(mocks.ensureHerdr).not.toHaveBeenCalled();
   });
 });
 

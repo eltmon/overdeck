@@ -1,18 +1,17 @@
 /**
  * Read operations for conversations. Registered rows resolve through
- * `resolveSessionFile`; a bare Claude session UUID with no row (a palette hit on
- * an indexed transcript) falls back to an exact `<uuid>.jsonl` lookup under
- * `~/.claude/projects/` and is served read-only. Agent-backed issue sessions use
+ * `resolveSessionFile`; the session id of an indexed transcript with no row (a
+ * palette hit) falls back to `resolveUnregisteredSessionFile` and is served
+ * read-only. Agent-backed issue sessions use
  * `/api/agents/:id/conversation`; `agent-*` names never trigger a transcript scan
  * here.
  */
-import { isMuseSessionPath, resolveMuseSessionPath } from '../runtimes/storage/muse.js';
+import { resolveMuseSessionPath } from '../runtimes/storage/muse.js';
 import { parseMuseConversationMessages } from '../../dashboard/server/services/muse-conversation-parser.js';
-import { isPrimeAgentSessionPath, readPrimeAgentSessionFile } from '../runtimes/storage/prime-agent.js';
+import { readPrimeAgentSessionFile } from '../runtimes/storage/prime-agent.js';
 import { parsePrimeAgentConversationMessages } from '../../dashboard/server/services/prime-agent-conversation-parser.js';
 import { existsSync } from 'node:fs';
-import { access, stat } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { access, realpath, stat } from 'node:fs/promises';
 
 import { Effect } from 'effect';
 
@@ -59,8 +58,8 @@ import {
 } from '../../dashboard/server/services/conversation-service.js';
 import { resolveConversationGitInfo } from '../../dashboard/server/services/git-info.js';
 import { resolveConversationMessageLocator } from '../../dashboard/server/services/conversation-message-resolver.js';
-import { isPiSessionFile, parsePiConversationMessages } from '../../dashboard/server/services/pi-conversation-parser.js';
-import { isOhmypiSessionFile, parseOhmypiConversationMessages } from '../../dashboard/server/services/ohmypi-conversation-parser.js';
+import { resolveHarnessMessageLocator } from '../../dashboard/server/services/harness-message-locator.js';
+import { parseOhmypiConversationMessages } from '../../dashboard/server/services/ohmypi-conversation-parser.js';
 import { parseCodexConversationMessages } from '../../dashboard/server/services/codex-conversation-parser.js';
 import { parseAcpConversationMessages } from '../../dashboard/server/services/acp-conversation-parser.js';
 import { readClaudeTranscript, withOpenToolCalls, type ClaudeTranscriptRead } from '../../dashboard/server/services/conversation/claude-transcript-reader.js';
@@ -87,8 +86,8 @@ import { resolveConversationClaudeSessionId } from './conversation-claude-sessio
 import { claudeConversationPaneChoice, type PendingPaneChoice } from './conversation-pane-choice.js';
 import { readConversationPermission, type PendingPermission } from './conversation-permission.js';
 import { findClaudeSessionFileById } from './claude-session-file-search.js';
-import { ACP_TRANSCRIPT_FILE } from '../runtimes/storage/acp.js';
-import { isKimiWirePath } from '../runtimes/storage/kimi-code.js';
+import { indexedTranscript, resolveUnregisteredSessionFile } from './conversation-transcript-lookup.js';
+import { isClaudeSessionId, transcriptKindOfPath } from '../conversation-search/transcript-paths.js';
 import { isBrowsableVaultId, vaultBrowseFilePath } from '../vault/browse.js';
 import { vaultIdFromBrowseName } from './conversation-vault-rows.js';
 import { resolveToolBodyEntry, selectHistoryPageBefore } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
@@ -113,24 +112,6 @@ export type ConversationMessagesParseResult = ParseResult;
 
 function result(body: unknown, status?: number): ConversationReadResult {
   return status === undefined ? { body } : { body, status };
-}
-
-/**
- * A bare Claude Code session UUID, as used to name `<session-id>.jsonl`.
- * Conversation search indexes every transcript under ~/.claude/projects/, but
- * only a minority are dashboard conversations. A palette hit on one of the
- * rest arrives here as a raw session id, so the read paths fall back to an
- * exact by-id lookup and serve it read-only instead of 404ing a session the
- * operator can see in search results. Only this exact shape may trigger the
- * sweep: `agent-*` names (work agents, subagents) never do (PAN-3950 W3;
- * subagent hits route through their parent, PAN-3982).
- */
-const CLAUDE_SESSION_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** The transcript of an indexed-but-unregistered Claude session, or null. */
-async function resolveUnregisteredClaudeSessionFile(name: string): Promise<string | null> {
-  if (!CLAUDE_SESSION_UUID_PATTERN.test(name)) return null;
-  return findClaudeSessionFileById(name);
 }
 
 interface HarnessSessionFileLookup {
@@ -201,14 +182,15 @@ export async function resolveSessionFile(conv: Conversation): Promise<string | n
  * This is the operator-facing "history was lost" signal — e.g. the 2026-07-05
  * incident where a boot-time cleanup deleted conv-* dirs holding ohmypi/codex
  * transcripts. Live sessions are excluded: a claude-code session writes its
- * JSONL only on the first message, so a missing file is normal while alive.
+ * JSONL only on the first message, so a missing file is normal while alive. A
+ * conversation that waits for its first start never had one (PAN-8169).
  */
 export function conversationTranscriptMissing(
   conv: Conversation,
   sessionAlive: boolean,
   sessionFile: string | null,
 ): boolean {
-  if (sessionAlive) return false;
+  if (sessionAlive || conv.awaitingStart) return false;
   const hadActivity =
     (conv.totalTokens ?? 0) > 0 || conv.titleSource === 'ai' || conv.titleSource === 'auto';
   if (!hadActivity) return false;
@@ -264,22 +246,24 @@ function isCodexSessionFile(sessionFile: string): boolean {
   return sessionFile.includes('/codex-home/sessions/') || /\/rollout-[^/]+\.jsonl$/.test(sessionFile);
 }
 
-function isAcpSessionFile(sessionFile: string): boolean {
-  return basename(sessionFile) === ACP_TRANSCRIPT_FILE;
-}
-
-/** Native Kimi Code CLI's own wire.jsonl, under .../agents/main/wire.jsonl. */
-function isKimiWireSessionFile(sessionFile: string): boolean {
-  return isKimiWirePath(sessionFile);
+function transcriptKindOf(sessionFile: string): HarnessTranscriptKind {
+  return isCodexSessionFile(sessionFile) ? 'codex-rollout-jsonl' : transcriptKindOfPath(sessionFile);
 }
 
 /** True for a transcript in Claude Code's format: every other harness has its own path. */
 export function isClaudeSessionFile(sessionFile: string): boolean {
-  return ![
-    isCodexSessionFile, isAcpSessionFile, isPrimeAgentSessionPath, isOhmypiSessionFile,
-    isMuseSessionPath, isKimiWireSessionFile, isPiSessionFile,
-  ].some((isOther) => isOther(sessionFile));
+  return transcriptKindOf(sessionFile) === 'claude-jsonl';
 }
+
+/** The whole-file parsers. Claude transcripts are read in parts, below. */
+const TRANSCRIPT_PARSER: Record<Exclude<HarnessTranscriptKind, 'claude-jsonl'>, (sessionFile: string) => Promise<ConversationMessagesParseResult>> = {
+  'codex-rollout-jsonl': parseCodexConversationMessages,
+  'acp-jsonl': parseAcpConversationMessages,
+  'prime-agent-jsonl': parsePrimeAgentConversationMessages,
+  'ohmypi-jsonl': parseOhmypiConversationMessages,
+  'muse-jsonl': parseMuseConversationMessages,
+  'kimi-wire-jsonl': parseKimiConversationMessages,
+};
 
 const claudeReads = new Map<string, Promise<ClaudeTranscriptRead>>();
 
@@ -311,20 +295,9 @@ export async function getCachedMessages(
   let parsed: ConversationMessagesParseResult;
   let claudeRead: ClaudeTranscriptRead | undefined;
 
-  if (isCodexSessionFile(sessionFile)) {
-    parsed = await parseCodexConversationMessages(sessionFile);
-  } else if (isAcpSessionFile(sessionFile)) {
-    parsed = await parseAcpConversationMessages(sessionFile);
-  } else if (isPrimeAgentSessionPath(sessionFile)) {
-    parsed = await parsePrimeAgentConversationMessages(sessionFile);
-  } else if (isOhmypiSessionFile(sessionFile)) {
-    parsed = await parseOhmypiConversationMessages(sessionFile);
-  } else if (isMuseSessionPath(sessionFile)) {
-    parsed = await parseMuseConversationMessages(sessionFile);
-  } else if (isKimiWireSessionFile(sessionFile)) {
-    parsed = await parseKimiConversationMessages(sessionFile);
-  } else if (isPiSessionFile(sessionFile)) {
-    parsed = await parsePiConversationMessages(sessionFile);
+  const kind = transcriptKindOf(sessionFile);
+  if (kind !== 'claude-jsonl') {
+    parsed = await TRANSCRIPT_PARSER[kind](sessionFile);
   } else if (isSpecialist) {
     parsed = await parseFromLastCompactBoundary(sessionFile);
   } else {
@@ -579,7 +552,7 @@ export async function resolveConversationTranscript(
   const conv = getConversationByName(name) ?? (/^\d+$/.test(name) ? getConversationById(Number(name)) : null);
   const parentSessionFile = conv
     ? await deps.resolveSessionFile(conv)
-    : await resolveUnregisteredClaudeSessionFile(name);
+    : await resolveUnregisteredSessionFile(name);
   if (!parentSessionFile) {
     return conv
       ? { kind: 'unresolved', conv }
@@ -638,7 +611,13 @@ export async function getConversationMessagesRead(
       agentId === undefined ? { ...rows, messages: withMessageKinds(conv?.tmuxSession ?? name, rows.messages) } : rows;
 
     try {
-      const parsed = await getCachedMessages(sessionFile, false);
+      // PAN-6128: list Claude subagents while the transcript is read. A page read lists none, and Codex needs the parsed work log.
+      const [parsed, claudeSubagents] = await Promise.all([
+        getCachedMessages(sessionFile, false),
+        agentId === undefined && options.mode !== 'page' && !isCodexSessionFile(parentSessionFile)
+          ? listSubagentMetas(parentSessionFile)
+          : undefined,
+      ]);
       if (options.mode === 'page') {
         const transcript = transcriptIdOf(await stat(sessionFile));
         return result(withKinds(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript, { pageMaxBytes: options.maxBytes })));
@@ -651,9 +630,8 @@ export async function getConversationMessagesRead(
 
       const contextUsage = conv ? contextUsageFromParseResult(parsed, conv.model) : null;
       const subagents = agentId === undefined
-        ? isCodexSessionFile(parentSessionFile)
-          ? await listCodexSubagents(parentSessionFile, parsed.workLog)
-          : (await listSubagentMetas(parentSessionFile)).map((meta) => ({ ...meta, status: 'done' as const }))
+        ? claudeSubagents?.map((meta) => ({ ...meta, status: 'done' as const }))
+          ?? await listCodexSubagents(parentSessionFile, parsed.workLog)
         : undefined;
 
       const rows = options.mode === 'all'
@@ -716,17 +694,23 @@ export async function getConversationToolBodyRead(
   }
 }
 
+/**
+ * The message of a search hit. `sessionId` is the hit's own session: a conversation can have several
+ * transcripts, and the hit may lie in one it no longer shows (PAN-2649). Without it, or for a Claude
+ * transcript, `byteOffset` is read in the shown transcript.
+ */
 export async function getConversationMessageLocator(
   name: string,
   byteOffset: number,
   deps: Pick<ConversationReadDependencies, 'resolveSessionFile'>,
   agentId?: string,
+  sessionId?: string,
 ): Promise<ConversationReadResult> {
   try {
     const conv = getConversationByName(name) ?? getConversationByClaudeSessionId(name);
     const sessionFile = conv
       ? await deps.resolveSessionFile(conv)
-      : await resolveUnregisteredClaudeSessionFile(name);
+      : await resolveUnregisteredSessionFile(name);
     if (!conv && !sessionFile) return result({ error: 'Conversation not found', lookedUp: name }, 404);
     if (!sessionFile) return result({ error: 'Conversation transcript not found', lookedUp: name }, 404);
 
@@ -740,6 +724,12 @@ export async function getConversationMessageLocator(
       targetFile = subagentFile;
     }
 
+    const claudeHit = agentId !== undefined || !sessionId || (isClaudeSessionId(sessionId) && isClaudeSessionFile(targetFile));
+    if (!claudeHit) {
+      const hitFile = await indexedTranscript(sessionId);
+      return result(hitFile ? await locateHarnessMessage(hitFile, targetFile, byteOffset) : { messageId: null, reason: 'not-shown' });
+    }
+
     const locator = await resolveConversationMessageLocator(targetFile, byteOffset);
     if (!locator) return result({ error: 'Message not found for byteOffset' }, 404);
     return result(locator);
@@ -748,6 +738,17 @@ export async function getConversationMessageLocator(
     console.error('[conversations] resolve message locator failed:', msg);
     return result({ error: 'Internal server error' }, 500);
   }
+}
+
+async function locateHarnessMessage(hitFile: string, shownFile: string, byteOffset: number) {
+  // Codex folders can be links, so one transcript has several paths.
+  const [hit, shown] = await Promise.all([hitFile, shownFile].map((path) => realpath(path).catch(() => path)));
+  if (hit !== shown) return { messageId: null, reason: 'other-transcript' as const };
+  const kind = transcriptKindOf(hitFile);
+  const locator = kind === 'claude-jsonl' ? null : await resolveHarnessMessageLocator({
+    kind, filePath: hitFile, byteOffset, readShownMessages: async () => (await getCachedMessages(shownFile, false)).messages,
+  });
+  return locator ?? { messageId: null, reason: 'not-shown' as const };
 }
 
 // ─── Title generation / retitle / about summary ──────────────────────────────

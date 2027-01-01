@@ -4,6 +4,10 @@
  * next gets past the gate re-emits the id as timeline success. An ordinary
  * start, and a rebuild that will be retried, write no feed row.
  */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActivityFeedFold, type FeedSourceEvent } from '@overdeck/contracts';
@@ -47,6 +51,7 @@ vi.mock('../../cloister/deacon-event-client.js', () => ({
   createDeaconEventClient: () => ({ appendOnce: mocks.appendOnce }),
 }));
 
+import { appendPipelineEntry } from '../../cloister/pipeline-journal.js';
 import { assertWorkspaceStackHealthyForSpawn } from '../workspace-stack-spawn-gate.js';
 
 const MINUTE = 60_000;
@@ -108,6 +113,18 @@ describe('final failure of a work start with a broken stack (PAN-6732)', () => {
 
     await assertWorkspaceStackHealthyForSpawn('PAN-67321', 'work'); // an ordinary start writes nothing
     expect(rows()).toHaveLength(2);
+  });
+
+  it('writes no second row for a hand-off that has one already (PAN-8174)', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-8174-gate-'));
+    try {
+      appendPipelineEntry(workspace, { type: 'handoff.retried', issueId: 'PAN-67327', data: { attempt: 2, announced: true } });
+      await spendRebuilds('PAN-67327');
+      await expect(assertWorkspaceStackHealthyForSpawn('PAN-67327', 'work', false, workspace)).rejects.toThrow('Automatic rebuilds failed 3 times');
+      expect(rows()).toEqual([]);
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it('clears the pinned row of an issue that was already past its first start', async () => {

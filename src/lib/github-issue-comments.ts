@@ -65,6 +65,35 @@ export async function createIssueComment(owner: string, repo: string, number: nu
   return created.id;
 }
 
+/** Answers in the discussion of a line of a pull request and returns the comment's id. `discussion` is the comment that opened it. */
+export async function replyToReviewComment(owner: string, repo: string, number: number, discussion: number, body: string): Promise<number> {
+  const created = await call('review reply', 'mirror', () =>
+    githubApi<{ id: number }>(`${repoPath(owner, repo)}/pulls/${number}/comments/${discussion}/replies`, withBody('POST', body)),
+  );
+  return created.id;
+}
+
+/** A note on one line of the new side of a change. */
+export interface GitHubReviewNote {
+  readonly path: string;
+  readonly line: number;
+  readonly body: string;
+}
+
+/** Puts notes on the lines of one commit, all or none. It is a comment: it neither approves nor asks for changes. */
+export async function createReviewNotes(owner: string, repo: string, number: number, commit: string, body: string, notes: readonly GitHubReviewNote[]): Promise<void> {
+  const review = { commit_id: commit, event: 'COMMENT', body, comments: notes.map((note) => ({ ...note, side: 'RIGHT' })) };
+  await call('review notes', 'mirror', () => githubApi(`${repoPath(owner, repo)}/pulls/${number}/reviews`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(review) }));
+}
+
+/** Whether a bot wrote something that has `mark` since then, under the issue, in a discussion of a review or as a review. */
+export async function hasBotPost(owner: string, repo: string, number: number, where: 'issue' | 'discussion' | 'review', mark: string, sinceMs: number): Promise<boolean> {
+  const since = `?since=${encodeURIComponent(new Date(sinceMs).toISOString())}`;
+  const path = { issue: `issues/${number}/comments${since}`, discussion: `pulls/${number}/comments${since}`, review: `pulls/${number}/reviews` }[where];
+  const posts = await call('post search', 'mirror', () => githubApiAllPages<{ body?: string | null; user?: { type?: string } | null }>(`${repoPath(owner, repo)}/${path}`));
+  return posts.some(({ body, user }) => user?.type === 'Bot' && body?.includes(mark) === true);
+}
+
 export async function updateIssueComment(owner: string, repo: string, commentId: number, body: string): Promise<void> {
   await call('comment edit', 'mirror', () =>
     githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody('PATCH', body)),
@@ -104,6 +133,32 @@ export async function readIssueRequest(owner: string, repo: string, number: numb
     state: issue.state ?? '',
     assignees: (issue.assignees ?? []).flatMap(({ login }) => (login === undefined ? [] : [login])),
   };
+}
+
+/** Where words on GitHub are: the body of an issue or pull request, or what somebody wrote under one. `number` is that of the issue. */
+export interface GitHubTextSource {
+  readonly kind: 'body' | 'comment' | 'review' | 'review-comment';
+  readonly id: number;
+  readonly number: number;
+}
+
+/** The words as they are now, or null when they were deleted. */
+export async function readGitHubText(owner: string, repo: string, { kind, id, number }: GitHubTextSource): Promise<string | null> {
+  const path = { body: `issues/${number}`, comment: `issues/comments/${id}`, review: `pulls/${number}/reviews/${id}`, 'review-comment': `pulls/comments/${id}` }[kind];
+  const found = await readNow<{ body?: string | null }>('text read', `${repoPath(owner, repo)}/${path}`);
+  return found && (found.body ?? '');
+}
+
+/** A pull request with its newest commit as GitHub has it now, or null when there is none. */
+export async function readGitHubPullRequest(owner: string, repo: string, number: number): Promise<{ readonly head: string | null; readonly title: string } | null> {
+  const found = await readNow<{ title?: string; head?: { sha?: string } }>('pull request read', `${repoPath(owner, repo)}/pulls/${number}`);
+  return found && { head: found.head?.sha ?? null, title: found.title ?? '' };
+}
+
+/** Who has this login now, or null when nobody has. The id stays with the person, and a login can go to somebody else. */
+export async function readGitHubUser(login: string): Promise<{ readonly id: number; readonly login: string } | null> {
+  const user = await readNow<{ id: number; login: string; type?: string }>('user read', `/users/${encodeURIComponent(login)}`);
+  return user?.type === 'User' ? { id: user.id, login: user.login } : null;
 }
 
 /** The id of the issue's first comment that starts with `marker` and was written by `botLogin`, or null. */

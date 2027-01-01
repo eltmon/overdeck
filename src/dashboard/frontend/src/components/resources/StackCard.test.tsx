@@ -31,7 +31,7 @@ describe('StacksSection', () => {
     const unregister = registerDrawerHost();
     render(<StacksSection stacks={[stack('PAN-1'), stack('gone', { issueId: undefined, issueTitle: 'No issue', composeProject: 'feature-gone', state: null })]} filter="" groupBy="workspace" />);
     for (const name of ['PAN-1', 'PAN-1 stack']) {
-      fireEvent.click(screen.getByRole('button', { name }));
+      fireEvent.click(screen.getByRole('link', { name }));
       expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
       act(() => useDashboardStore.getState().closeIssue());
     }
@@ -44,7 +44,7 @@ describe('StacksSection', () => {
     expect(useDashboardStore.getState().drawer.issueId).toBeNull();
 
     // A stack without an issue has nothing to open: its name stays text.
-    expect(screen.getByText('unassigned').closest('button')).toBeNull();
+    expect(screen.getByText('unassigned').closest('a, button')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show the services of feature-gone' }));
     expect(screen.getByText('gone-api')).toBeTruthy();
     unregister();

@@ -88,9 +88,13 @@ export interface IntegrationInstallView {
   /** PAN-6924: the Jira Cloud site of a `jira` install; `workspaceId` there is an opaque key. A Jira view without it is unusable. */
   readonly jira?: { readonly site: string; readonly cloudId: string }
 }
-/** PAN-7717: the limits of a Google Chat message a machine asks the Worker to post. `messageBytes` counts Google's whole request body. */
+/**
+ * PAN-7717: the limits of a Google Chat message a machine asks the Worker to post. `messageBytes` counts Google's whole
+ * request body. `uploadPieceBytes` is what one `upload` call brings (PAN-8250); Google takes multiples of 256 KiB.
+ */
 export const INTEGRATION_CHAT_LIMITS = {
   textChars: 32_000, titleChars: 200, buttons: 50, labelChars: 100, valueChars: 256, messageBytes: 32_000,
+  uploadPieceBytes: 262_144,
 } as const
 export interface IntegrationChatCard {
   readonly title: string
@@ -104,6 +108,8 @@ export interface IntegrationChatCard {
 export type IntegrationChatMessage =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "card"; readonly card: IntegrationChatCard }
+/** PAN-8250: one uploaded file, without text. `ticket` is the one that the last `upload` answer brought. */
+export interface IntegrationChatFile { readonly kind: "file"; readonly ticket: string }
 /**
  * PAN-7717: what a machine may ask the Worker to do in Google Chat. Ids are bare, as in
  * `GoogleChatInbound`: `AAAA`, not `spaces/AAAA`. `postId` names one message of this connection: keep it
@@ -116,7 +122,7 @@ export type IntegrationChatCall =
     readonly space: string
     readonly thread: string | null
     readonly viewer: string | null
-    readonly message: IntegrationChatMessage
+    readonly message: IntegrationChatMessage | IntegrationChatFile
   }
   | { readonly op: "update"; readonly postId: string; readonly space: string; readonly message: IntegrationChatMessage }
   | { readonly op: "people"; readonly space: string; readonly page: string | null }
@@ -124,6 +130,21 @@ export type IntegrationChatCall =
   | { readonly op: "direct"; readonly person: string }
   /** PAN-7891: one piece of a message's file. `ticket` is its `ChatFileRef.ref`; `offset` a multiple of CHAT_FILE_LIMITS.pieceBytes. */
   | { readonly op: "file"; readonly space: string; readonly ticket: string; readonly offset: number }
+  /**
+   * PAN-8250: one piece of a file for `space`. `offset` is a multiple of `uploadPieceBytes`, and every piece but the last
+   * is that long. `ticket` is null at offset 0, and otherwise the one of the answer before.
+   */
+  | {
+    readonly op: "upload"
+    readonly space: string
+    readonly name: string
+    /** The whole file's. */
+    readonly size: number
+    readonly offset: number
+    readonly ticket: string | null
+    /** The piece in base64. */
+    readonly data: string
+  }
 export interface IntegrationChatSpace { readonly space: string; readonly name: string | null; readonly direct: boolean }
 export type IntegrationChatAnswer =
   | { readonly op: "post"; readonly thread: string | null }
@@ -134,7 +155,10 @@ export type IntegrationChatAnswer =
   | { readonly op: "direct"; readonly space: string | null }
   /** `size` is the whole file's; `data` is the piece in base64, empty when the file is above CHAT_FILE_LIMITS.fileBytes. */
   | { readonly op: "file"; readonly size: number; readonly data: string }
-export type IntegrationChatError = "try_later" | "unknown_space" | "not_allowed" | "unknown_message" | "refused"
+  /** With `done` the ticket is for a post with an `IntegrationChatFile`, and otherwise for the next piece. */
+  | { readonly op: "upload"; readonly ticket: string; readonly done: boolean }
+/** `files_refused`: Google does not take this file, or no file of the app, in this space (PAN-8250). */
+export type IntegrationChatError = "try_later" | "unknown_space" | "not_allowed" | "unknown_message" | "refused" | "files_refused"
 /** The outcome of one call. `retryAfterSeconds` is a number for `try_later` and null for every other error. */
 export type IntegrationChatResult =
   | { readonly ok: true; readonly answer: IntegrationChatAnswer }
@@ -165,8 +189,12 @@ export interface IntegrationTokenPayload {
 /** The whole content of the Live Activity (OD-1): two counts and nothing else. */
 export interface LiveActivityCounts { readonly needsYou: number; readonly running: number }
 
-export const FREE_MACHINE_LIMIT_MESSAGE = "The free account includes 3 machines"
-export const NO_DIRECT_PATH_MESSAGE = "No direct path; install Tailscale or use the relay plan"
+/** Where the plans are: the Billing heading of the account page (PAN-8156 FR-8). Not for a text the phone app shows (D-10). */
+export const PLANS_PAGE = "account.overdeck.ai/account#plans"
+export const FREE_MACHINE_LIMIT_MESSAGE = `The free account includes 3 machines. Remove one, or see the plans: ${PLANS_PAGE}`
+export const NO_DIRECT_PATH_MESSAGE = `No direct path; install Tailscale or use the relay plan: ${PLANS_PAGE}`
+export const RELAY_PLAN_MESSAGE = `The relay needs the relay plan: ${PLANS_PAGE}`
+export const INBOX_PLAN_MESSAGE = `the inbox needs the Anywhere plan: ${PLANS_PAGE}`
 export const RELAY_CAP_MESSAGE = "Relay allowance used; install Tailscale or add 50 GB"
 export const CLIENT_LIMIT_MESSAGE = "This account already has 5 phones. Sign out in the app on one of them, or revoke one on your account page: account.overdeck.ai/account"
 export const CONNECTOR_LIMIT_MESSAGE = "This account already has 10 Overdeck connectors. Revoke one on your account page: account.overdeck.ai/account"

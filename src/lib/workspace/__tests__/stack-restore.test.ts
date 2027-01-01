@@ -87,6 +87,12 @@ function world(listed: ComposeContainer[] | null, overrides: Partial<StackRestor
     assertInLock('startUiProfile');
     return { ok: true };
   });
+  // PAN-8174: the creation of a stack that has no containers left.
+  const recreateStack = vi.fn(async (_composeFile: string, _projectName: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+    assertInLock('recreateStack');
+    return { ok: true };
+  });
+  const connectProxy = vi.fn(async () => {});
   const deps: Partial<StackRestoreDeps> = {
     composeProjectFor: () => PROJECT,
     readJournal,
@@ -99,9 +105,11 @@ function world(listed: ComposeContainer[] | null, overrides: Partial<StackRestor
     findComposeFile,
     readUiServices,
     startUiProfile,
+    recreateStack,
+    connectProxy,
     ...overrides,
   };
-  return { deps, listContainers, startContainer, appendEntry, emitActivity, withLock, journalReadsInLock, collect, findComposeFile, readUiServices, startUiProfile };
+  return { deps, listContainers, startContainer, appendEntry, emitActivity, withLock, journalReadsInLock, collect, findComposeFile, readUiServices, startUiProfile, recreateStack, connectProxy };
 }
 
 function restored() {
@@ -232,6 +240,88 @@ describe('restoreReclaimedStack (PAN-5623)', () => {
     await expect(restoreReclaimedStack({ issueId: ISSUE, workspacePath: workspace, trigger: 'turn' }, w.deps))
       .resolves.toEqual({ kind: 'none' });
     expect(w.startContainer).toHaveBeenCalledOnce();
+  });
+});
+
+describe('restore of a stack whose containers were removed (PAN-8174)', () => {
+  const COMPOSE = '/ws/.devcontainer/docker-compose.devcontainer.yml';
+  const input = () => ({ issueId: ISSUE, workspacePath: workspace, trigger: 'spawn' as const });
+
+  it.each(['stack.reclaimed', 'stack.evicted'] as const)('creates the stack again after %s, connects the proxy and closes the entry', async (type) => {
+    appendPipelineEntry(workspace, { type, issueId: ISSUE, data: { containers: [API, FE], composeProject: PROJECT } });
+    const w = world([container('other-dev-1', 'running', { composeProject: 'other' })], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockImplementation(async () => {
+      w.listContainers.mockResolvedValue([container(API, 'running'), container(FE, 'running'), container('myn-feature-min-1144-init-1', 'exited')]);
+      return { ok: true };
+    });
+
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [API, FE] });
+
+    expect(w.recreateStack).toHaveBeenCalledExactlyOnceWith(COMPOSE, PROJECT);
+    expect(w.connectProxy).toHaveBeenCalledOnce();
+    expect(w.startContainer).not.toHaveBeenCalled();
+    expect(restored()).toMatchObject([{ data: { started: [API, FE], recreated: true, trigger: 'spawn' } }]);
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toEqual({ kind: 'none' });
+  });
+
+  it('stays open when the creation fails', async () => {
+    reclaim([API]);
+    const w = world([], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockResolvedValue({ ok: false, error: 'pull access denied' });
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'failed', error: 'pull access denied' });
+    expect(w.connectProxy).not.toHaveBeenCalled();
+    expect(restored()).toHaveLength(0);
+  });
+
+  it('creates the missing ones again when one container of the project is left, and starts that one', async () => {
+    reclaim([API, FE]);
+    const w = world([container(API, 'exited')], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockImplementation(async () => {
+      w.listContainers.mockResolvedValue([container(API, 'exited'), container(FE, 'running')]);
+      return { ok: true };
+    });
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [FE, API], missing: [] });
+    expect(w.startContainer).toHaveBeenCalledExactlyOnceWith(API);
+  });
+
+  it('closes the entry when a container of the ui profile is still missing afterwards', async () => {
+    reclaim([API, FE]);
+    const w = world([container(API, 'running')], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockResolvedValue({ ok: true });
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [], alreadyRunning: [API], missing: [FE] });
+    expect(restored()).toHaveLength(1);
+  });
+
+  // PAN-8269: an idle-stop entry names the stopped services, never the database.
+  it('creates the stack again when an unnamed database was only created, and closes the entry', async () => {
+    appendPipelineEntry(workspace, { type: 'stack.evicted', issueId: ISSUE, data: { containers: [API], composeProject: PROJECT } });
+    const postgres = 'myn-feature-min-1144-postgres-1';
+    const w = world([container(API, 'exited'), container(postgres, 'created')], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockImplementation(async () => {
+      w.listContainers.mockResolvedValue([container(API, 'running'), container(postgres, 'running')]);
+      return { ok: true };
+    });
+
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [API, postgres] });
+    expect(w.recreateStack).toHaveBeenCalledExactlyOnceWith(COMPOSE, PROJECT);
+    expect(restored()).toMatchObject([{ data: { recreated: true } }]);
+  });
+
+  it('leaves the reclaim open when the creation over a created database fails', async () => {
+    reclaim([API]);
+    const w = world([container(API, 'exited'), container('myn-feature-min-1144-postgres-1', 'created')], { findComposeFile: () => COMPOSE });
+    w.recreateStack.mockResolvedValue({ ok: false, error: 'port is already allocated' });
+
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'failed', error: 'port is already allocated' });
+    expect(w.startContainer).not.toHaveBeenCalled();
+    expect(restored()).toHaveLength(0);
+  });
+
+  it('does not create a stack again whose containers are all there', async () => {
+    reclaim([API, FE]);
+    const w = world([container(API, 'exited'), container(FE, 'exited')], { findComposeFile: () => COMPOSE });
+    await expect(restoreReclaimedStack(input(), w.deps)).resolves.toMatchObject({ kind: 'restored', started: [API, FE] });
+    expect(w.recreateStack).not.toHaveBeenCalled();
   });
 });
 

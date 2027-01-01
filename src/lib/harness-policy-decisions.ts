@@ -36,7 +36,7 @@ export type HarnessPolicyAuthModeResolver = (model: string) => Promise<AuthMode 
  * into one request, so rejecting a single bracketed id 400s the whole batch
  * and leaves every model without a policy decision.
  */
-const SAFE_MODEL_PATTERN = /^[a-zA-Z0-9_.:\/[\]-]+$/;
+const SAFE_MODEL_PATTERN = /^[a-zA-Z0-9_.:@\/[\]-]+$/;
 const MAX_HARNESS_POLICY_MODELS = 250;
 const MAX_HARNESS_POLICY_MODEL_LENGTH = 200;
 

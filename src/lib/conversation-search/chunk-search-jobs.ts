@@ -139,8 +139,14 @@ export function upgradeConversationSearchIndexJob(
   }
 }
 
+/** A session of the index and the absolute path of its transcript. */
+export interface LiveConversationSession {
+  sessionId: string;
+  filePath: string;
+}
+
 /**
- * Keep the session ids whose transcript still exists on disk, in input order,
+ * The sessions whose transcript still exists on disk, in input order,
  * de-duplicated. Index pruning lags behind file deletion (and only runs on full
  * passes), so without this the palette can surface a session whose JSONL is
  * already gone — opening it 404s. Cursor paths are the absolute paths the
@@ -148,7 +154,7 @@ export function upgradeConversationSearchIndexJob(
  */
 export async function filterLiveConversationSessionsJob(
   input: ChunkSearchDbRef & { sessionIds: string[] },
-): Promise<ChunkSearchJobResult<string[]>> {
+): Promise<ChunkSearchJobResult<LiveConversationSession[]>> {
   const db = openCached(input);
   if (unavailable(db)) return { available: false, reason: db.reason };
 
@@ -170,7 +176,10 @@ export async function filterLiveConversationSessionsJob(
       return pending;
     }),
   );
-  return { available: true, value: uniqueIds.filter((_, index) => live[index]) };
+  return {
+    available: true,
+    value: uniqueIds.filter((_, index) => live[index]).map((sessionId) => ({ sessionId, filePath: pathBySessionId.get(sessionId)! })),
+  };
 }
 
 /** The cached embedding provider for `config` and watcher generation; a disabled provider is never cached. */
@@ -207,13 +216,22 @@ export async function indexConversationFileJob(input: ConversationIndexFileJobIn
   });
 }
 
-/** Drop index rows whose transcript is gone; the value is the pruned session count. */
+/**
+ * Drop index rows whose transcript is gone. Also returns the given files that have
+ * no cursor, which no run has indexed yet (PAN-2649); an empty file has nothing to index.
+ */
 export async function pruneConversationSearchSessionsJob(
   input: ChunkSearchDbRef & { files: string[] },
-): Promise<ChunkSearchJobResult<number>> {
+): Promise<ChunkSearchJobResult<{ pruned: number; withoutCursor: string[] }>> {
   const db = openCached(input);
   if (unavailable(db)) return { available: false, reason: db.reason };
-  return { available: true, value: await pruneStaleIndexedSessions(db, input.files) };
+  const pruned = await pruneStaleIndexedSessions(db, input.files);
+  const cursors = new Set(db.listFileCursors());
+  const withoutCursor: string[] = [];
+  for (const file of input.files) {
+    if (!cursors.has(file) && await stat(file).then(({ size }) => size > 0, () => false)) withoutCursor.push(file);
+  }
+  return { available: true, value: { pruned, withoutCursor } };
 }
 
 /** Forget one deleted transcript: its cursor and its session's chunks, in one transaction. */

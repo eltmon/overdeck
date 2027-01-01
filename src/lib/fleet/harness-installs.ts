@@ -9,7 +9,7 @@
 import { realpath } from 'node:fs/promises';
 import { basename } from 'node:path';
 
-import { compareSemver } from '../herdr-setup/binary.js';
+import { compareSemver } from '../semver-text.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { harnessUpdatePlan, type HarnessUpdatePlan } from './harness-update-plan.js';

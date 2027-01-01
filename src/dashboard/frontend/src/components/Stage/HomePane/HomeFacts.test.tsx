@@ -363,6 +363,11 @@ describe('a project that was not checked lately (PAN-7680)', () => {
 })
 
 describe('landedSummary', () => {
+  it('counts a merge-button merge as via PRs (PAN-7629)', () => {
+    renderFacts({ changes: landed([commit('Merge pull request #12 from owner/feature/pan-7', 1), commit('fix: direct', 2)]) })
+    expect(fact('Landed this week').sub).toHaveTextContent('this week · 1 via PRs')
+  })
+
   it('counts subjects that end in a PR number', () => {
     expect(landedSummary([commit('fix (#12)', 1), commit('fix #12', 2), commit('(#3) first', 3)])).toEqual({
       count: 3,

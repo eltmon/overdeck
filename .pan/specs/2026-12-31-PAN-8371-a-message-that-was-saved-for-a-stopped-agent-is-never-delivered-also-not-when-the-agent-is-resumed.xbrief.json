@@ -1,0 +1,688 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T22:05:59.591Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8371: A message that was saved for a stopped agent is never delivered, also not when the agent is resumed",
+    "updated": "2026-12-31T22:11:49.571Z"
+  },
+  "plan": {
+    "id": "pan-8371",
+    "title": "A message that was saved for a stopped agent is never delivered, also not when the agent is resumed",
+    "status": "running",
+    "uid": "c2f63806-9b9b-4657-8d88-0d2a09fa6dbd",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T22:05:59.591Z",
+    "updated": "2026-12-31T22:11:49.571Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8371",
+        "label": "PAN-8371",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agents",
+      "messaging",
+      "resume"
+    ],
+    "narratives": {
+      "Problem": "A message for a stopped or paused agent is saved to its mail folder, and no resume reads that folder.",
+      "Proposal": "resumeAgent adds the saved messages to the first prompt and marks the files as delivered when the session file shows the answer; mail files and pan tell say what really happened.",
+      "NonGoals": "- Do not remove pan monitor; only its filter changes.\n- Do not deliver saved mail in restartAgent, recoverAgent (pan recover without --compact) or a fresh pan start; the files stay for the next resume.\n- Do not deliver saved mail to conversations: pan tell still refuses a stopped one, and a text saved after a refused send to a live one is not sent again.\n- Do not deliver local mail to remote (Fly) agents.\n- Do not touch .pending.md and .forwarded.md files or the Codex notify hook.\n- Do not add a setting or a flag for the limits.\n- Do not delete a mail file or migrate old ones on start.\n- Do not change the dashboard response or the message tools for a saved message.\n- Do not add a new delivery probe for a live agent, and do not rename the copy of a message that was typed without a confirmed turn."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Full delivery only for messages of the last 7 days, at most 10; older ones are held and named in one line.",
+        "rationale": "PRD D-4 and D-5."
+      },
+      {
+        "summary": "Files without a source and date header are held, not pasted.",
+        "rationale": "PRD D-3: more than half of them were delivered already."
+      },
+      {
+        "summary": "pan tell keeps exit code 1 for a saved message.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "pan monitor has no use any more and stays.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "Saved signals of an earlier review round are held and not mentioned.",
+        "rationale": "PRD D-11."
+      },
+      {
+        "summary": "Restart, recover and fresh start do not deliver saved mail.",
+        "rationale": "PRD D-10."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The four items share messaging.ts and one mail file format, so none ships alone. About 13 of the files are tests and 9 are docs that state the old behavior.",
+      "expectedBehaviors": [
+        {
+          "id": "saved-in-first-turn",
+          "expected": "An agent that is resumed gets its saved messages in its first turn, oldest first.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "its saved messages go in with the first turn, oldest first"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deliver-on-resume",
+            "criterion": "deliver-on-resume.ac1"
+          }
+        },
+        {
+          "id": "marked-after-turn",
+          "expected": "A saved message counts as delivered only after the turn is confirmed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "are marked as delivered only after a confirmed turn"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "saved-mail-store",
+            "criterion": "saved-mail-store.ac1"
+          }
+        },
+        {
+          "id": "every-resume",
+          "expected": "It works for every way to resume and every harness.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "This holds for `pan resume`, the dashboard, the Deacon and automatic resumes, and for every harness"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deliver-on-resume",
+            "criterion": "deliver-on-resume.ac1"
+          }
+        },
+        {
+          "id": "shows-written-time",
+          "expected": "The agent sees when each message was written.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the agent sees when it was written"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deliver-on-resume",
+            "criterion": "deliver-on-resume.ac1"
+          }
+        },
+        {
+          "id": "no-second-copy",
+          "expected": "A message that reached the agent in another way does not come again.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A message that was delivered in another way does not come a second time"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-second-copy",
+            "criterion": "no-second-copy.ac3"
+          }
+        },
+        {
+          "id": "tell-is-exact",
+          "expected": "pan tell says that the message is saved and when the agent gets it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan tell` says exactly what happens"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "honest-mail-files",
+            "criterion": "honest-mail-files.ac4"
+          }
+        },
+        {
+          "id": "no-flood",
+          "expected": "Messages saved long before do not flood an agent, and the plan says what happens to them.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "messages that were saved long before it do not flood an agent"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "saved-mail-store",
+            "criterion": "saved-mail-store.ac2"
+          }
+        },
+        {
+          "id": "nothing-deleted",
+          "expected": "No message is deleted.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No message is deleted."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deliver-on-resume",
+            "criterion": "deliver-on-resume.ac2"
+          }
+        },
+        {
+          "id": "monitor-verdict",
+          "expected": "The plan says whether pan monitor still has a use; the command stays.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If `pan monitor` has no use any more, say so in the plan. Do not remove it here."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "saved-mail-store",
+            "criterion": "saved-mail-store.ac4"
+          }
+        },
+        {
+          "id": "show-message-age",
+          "expected": "The agent sees when each saved message was written.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An old message can be out of date: the agent sees when it was written."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "deliver-on-resume",
+            "criterion": "deliver-on-resume.ac1"
+          }
+        },
+        {
+          "id": "accurate-tell-response",
+          "expected": "When `pan tell` saves a message for a stopped agent, it says: ‘saved, the agent gets it when it is resumed’.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan tell` says exactly what happens: \"saved, the agent gets it when it is resumed\"."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "honest-mail-files",
+            "criterion": "honest-mail-files.ac4"
+          }
+        },
+        {
+          "id": "bound-old-mail",
+          "expected": "Long accumulated mail does not flood the agent after the change; older messages remain stored.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After the change, messages that were saved long before it do not flood an agent. Decide a limit in the plan and say what happens to older ones. No message is deleted."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "deliver-on-resume",
+            "criterion": "deliver-on-resume.ac3"
+          }
+        },
+        {
+          "id": "retain-monitor-command",
+          "expected": "The plan says whether `pan monitor` remains useful, and this change does not remove the command.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If `pan monitor` has no use any more, say so in the plan. Do not remove it here."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "saved-mail-store",
+            "criterion": "saved-mail-store.ac4"
+          }
+        },
+        {
+          "id": "regression-tests",
+          "expected": "Tests demonstrate the saved-message failure on main and pass with the change.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests that fail on main, the docs that describe the mail folder, and a changelog entry."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "deliver-on-resume",
+            "criterion": "deliver-on-resume.ac1"
+          }
+        },
+        {
+          "id": "mail-docs-and-changelog",
+          "expected": "Documentation of the mail folder reflects the new behavior, and a changelog entry records it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests that fail on main, the docs that describe the mail folder, and a changelog entry."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "deliver-on-resume"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "saved mail file",
+          "owner": "no-second-copy",
+          "check": "messageAgent saves a keyed message for a paused agent; the agent is unpaused and resumed; the first prompt contains the text with its date; a second send of the same key types nothing."
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8371-a-message-that-was-saved-for-a-stopped-agent-is-never-delivered-also-not-when-the-agent-is-resumed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "honest-mail-files",
+        "title": "Mail files and pan tell say whether a message was delivered",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T22:05:59.591Z",
+        "metadata": {
+          "kind": "backend",
+          "issueLabel": "pan-8371",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "foundationFor": [
+            "saved-mail-store"
+          ],
+          "files_scope": [
+            "src/lib/agents/messaging.ts",
+            "src/lib/runtimes/claude-code.ts",
+            "src/cli/commands/tell.ts",
+            "tests/unit/lib/agents/message-agent.test.ts",
+            "tests/unit/cli/tell.test.ts",
+            "src/cli/commands/__tests__/tell.test.ts",
+            "src/lib/agents/__tests__/messaging-busy-agent-mail.test.ts",
+            "src/lib/__tests__/message-agent-interventions.test.ts",
+            "tests/unit/lib/agents/messaging-ollama-preflight.test.ts",
+            "cli/agent-commands.mdx",
+            "sync-sources/skills/pan-tell/SKILL.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/message-agent.test.ts tests/unit/cli/tell.test.ts src/cli/commands/__tests__/tell.test.ts src/lib/agents/__tests__/messaging-busy-agent-mail.test.ts src/lib/__tests__/message-agent-interventions.test.ts tests/unit/lib/agents/messaging-ollama-preflight.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all six test files pass",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "write mail files whose name and header match the delivery result",
+            "tell the sender what happens to an undelivered text"
+          ],
+          "interfaces": [
+            {
+              "name": "saved mail file",
+              "expects": "mail/<name without a dot>.md with a source and a date header is a message that did not reach the agent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8371.md: write each mail file by the result of the delivery, with source and date, and make pan tell say what happens to the text."
+        },
+        "items": [
+          {
+            "id": "honest-mail-files.ac1",
+            "title": "Given a paused, suspended-and-gated or stopped-and-gated agent, when messageAgent saves a message, then the file in mail/ contains a source line with the caller and a date line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-mail-files.ac2",
+            "title": "Given a stopped agent, when messageAgent resumes it with the message, then mail/ contains only a .delivered.md file if the resume delivered the text, and a plain .md file if it did not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-mail-files.ac3",
+            "title": "Given a Claude Code agent, when the runtime adapter sendMessage sends a text (for example the Cloister stuck poke), then it saves the copy as .delivered.md.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-mail-files.ac4",
+            "title": "Given a stopped or paused agent, when pan tell saves the message, then it prints \"Message saved, not delivered now: <agent> gets it when it is resumed.\", the reason and the 7-day sentence, and exits 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-mail-files.ac5",
+            "title": "Given a message that was typed but showed no turn, or that was saved for a conversation, when pan tell reports it, then it prints that Overdeck does not send the copy again, and it prints no promise about a resume.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "saved-mail-store",
+        "title": "Saved messages are claimed in batches and settled by a proof of the turn",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T22:05:59.591Z",
+        "metadata": {
+          "kind": "backend",
+          "issueLabel": "pan-8371",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "foundationFor": [
+            "deliver-on-resume",
+            "no-second-copy"
+          ],
+          "readinessReason": "Runs alone in its wave; the later items need its functions.",
+          "files_scope": [
+            "src/lib/agents/saved-mail.ts",
+            "src/lib/agents/transcript-turn.ts",
+            "src/lib/transcript-landing.ts",
+            "src/lib/agents/monitor-transport.ts",
+            "src/cli/commands/monitor.ts",
+            "src/cli/commands/inbox.ts",
+            "src/lib/agents/messaging.ts",
+            "src/lib/agents/__tests__/saved-mail.test.ts",
+            "src/lib/agents/__tests__/transcript-answered-marker.test.ts",
+            "src/lib/agents/__tests__/monitor-transport.test.ts",
+            "src/lib/agents/__tests__/messaging-busy-agent-mail.test.ts",
+            "src/lib/__tests__/message-agent-interventions.test.ts",
+            "tests/unit/lib/agents/messaging-ollama-preflight.test.ts",
+            "docs/MONITOR-TRANSPORT.md",
+            "cli/overview.mdx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/saved-mail.test.ts src/lib/agents/__tests__/transcript-answered-marker.test.ts src/lib/agents/__tests__/monitor-transport.test.ts src/lib/agents/__tests__/messaging-busy-agent-mail.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck exits 0",
+            "lint:circular reports no new cycle",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "claim, settle and hold saved messages",
+            "prove from the session file that the agent answered"
+          ],
+          "excludes": [
+            "deliver saved messages with a resume"
+          ],
+          "interfaces": [
+            {
+              "name": "saved mail file",
+              "expects": "mail/<name without a dot>.md with a source and a date header is a message that did not reach the agent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8371.md: add saved-mail.ts and the session-file proof, keep pan monitor away from claimed mail, and add pan inbox --unsent."
+        },
+        "items": [
+          {
+            "id": "saved-mail-store.ac1",
+            "title": "Given a batch in mail/sending/ whose id is in the agent session file with a later record of the agent, when the batch is settled, then its files move to mail/read/<stem>.delivered.md; with only the prompt in the session file they return to mail/ at the next claim. This holds for each session file kind of the table in WI-2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "saved-mail-store.ac2",
+            "title": "Given saved files older than 7 days, beyond the 10 newest, or without a source and date header, when the mail is claimed, then the text contains one line with their number and the pan inbox --unsent command, and after the proof the files are named .held.md and no later claim names them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "saved-mail-store.ac3",
+            "title": "Given a saved REVIEWER_READY or REVIEWER_FAILED signal, when the mail is claimed, then the file is named .held.md and the text does not mention it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "saved-mail-store.ac4",
+            "title": "Given an agent that is not running, when pan monitor drains its mail, then every file stays where it is; for a running agent a .delivered.md or .held.md file stays too. docs/MONITOR-TRANSPORT.md says that nothing starts pan monitor and no delivery needs it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "saved-mail-store.ac5",
+            "title": "Given saved, sent, held and delivered files, when pan inbox <agent> --unsent runs, then it prints the full text of all but the delivered ones, and every file stays where it is.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deliver-on-resume",
+        "title": "A resume delivers the saved messages in the first turn",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T22:05:59.591Z",
+        "metadata": {
+          "kind": "backend",
+          "issueLabel": "pan-8371",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "files_scope": [
+            "src/lib/agents/resume.ts",
+            "src/lib/agents/messaging.ts",
+            "src/lib/agents/issue-pause.ts",
+            "src/dashboard/server/routes/workspaces/merge-strike.ts",
+            "src/lib/agents/__tests__/resume-saved-mail.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "cli/conversation-commands.mdx",
+            "reference/architecture.mdx",
+            "changelog.d/pan-8371.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/resume-saved-mail.test.ts src/lib/agents/__tests__/resume-kimi-code.test.ts",
+            "npm run lint:circular",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:circular reports no new cycle",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "deliver saved messages with a resume"
+          ],
+          "excludes": [
+            "stop a second copy of a message that was sent live"
+          ],
+          "interfaces": [
+            {
+              "name": "saved mail file",
+              "expects": "mail/<name without a dot>.md with a source and a date header is a message that did not reach the agent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8371.md: append the claimed messages to the resume prompt in resume.ts and wait for the proof before the function returns."
+        },
+        "items": [
+          {
+            "id": "deliver-on-resume.ac1",
+            "title": "Given saved messages under time names and dedup- names, when resumeAgent resumes a Claude Code, Codex, Kimi Code, ohmypi or host-harness agent, then the first prompt contains them after the continue text, oldest first, each with its written time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deliver-on-resume.ac2",
+            "title": "Given that prompt, when the transport accepts it but the session file shows no answer of the agent, then no file is marked as delivered and the next resume sends the messages again; no file is removed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deliver-on-resume.ac3",
+            "title": "Given a resume that ended after the answer of the agent and before the files were settled, when the agent is resumed again, then the prompt does not contain those messages and the files move to mail/read/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deliver-on-resume.ac4",
+            "title": "Given a live Claude Code agent that is moved to another account by resumeAgent, when the move resumes it, then the agent receives the saved messages once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-second-copy",
+        "title": "A message that reached the agent another way does not come again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T22:05:59.591Z",
+        "metadata": {
+          "kind": "backend",
+          "issueLabel": "pan-8371",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "files_scope": [
+            "src/lib/agents/saved-mail.ts",
+            "src/lib/agents/messaging.ts",
+            "src/lib/agents/__tests__/messaging-saved-mail.test.ts",
+            "docs/LINEAR-MCP-AUTH.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/messaging-saved-mail.test.ts tests/unit/lib/agents/message-agent.test.ts src/lib/agents/__tests__/messaging-busy-agent-mail.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "lint:circular reports no new cycle"
+          ],
+          "owns": [
+            "stop a second copy of a message that was sent live"
+          ],
+          "excludes": [
+            "deliver saved messages with a resume"
+          ],
+          "interfaces": [
+            {
+              "name": "saved mail file",
+              "expects": "mail/<name without a dot>.md with a source and a date header is a message that did not reach the agent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8371.md: answer a key that a resume took along, and retire the saved copy of a message that was sent live."
+        },
+        "items": [
+          {
+            "id": "no-second-copy.ac1",
+            "title": "Given a keyed message that a resume delivered from mail, when messageAgent sends the same key to the agent, then it returns delivered true and deduplicated true and types nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-second-copy.ac2",
+            "title": "Given a keyed message that went in with a resume and has no answer yet, when messageAgent sends the same key to the running agent, then it returns delivered false with the reason and types nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-second-copy.ac3",
+            "title": "Given a saved keyed message, when the same key, or the same text without a key, is delivered live, then the saved file moves to mail/read/<stem>.delivered.md and the next resume prompt does not contain the text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-second-copy.ac4",
+            "title": "Given two equal messages without a key, when both are sent to a live agent, then the agent receives both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "honest-mail-files",
+        "to": "saved-mail-store",
+        "type": "blocks"
+      },
+      {
+        "from": "saved-mail-store",
+        "to": "deliver-on-resume",
+        "type": "blocks"
+      },
+      {
+        "from": "deliver-on-resume",
+        "to": "no-second-copy",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -16,6 +16,7 @@ import {
 } from './conversation-runtime.js';
 import { listConversations, markConversationActive, setConversationHarness, type LegacyConversation as Conversation } from './conversations.js';
 import { clearConversationStop } from './conversation-stop-marks.js';
+import { conversationStarts } from './keyed-turns.js';
 import { deliverMandatoryKimiResumeContext } from './resume-contract-delivery.js';
 
 /**
@@ -26,6 +27,15 @@ import { deliverMandatoryKimiResumeContext } from './resume-contract-delivery.js
  * conversations an account switch left on the old account.
  */
 export async function restartConversationSession(
+  conv: Conversation,
+  deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null> },
+): Promise<'restarted' | 'failed'> {
+  if (conv.awaitingStart) return 'failed'; // PAN-8169: its first start is still running; a second session would race it
+  // PAN-8376: a resume of this session starts it too, so only one of the two runs at a time.
+  return conversationStarts.run(conv.tmuxSession, () => restartSession(conv, deps));
+}
+
+async function restartSession(
   conv: Conversation,
   deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null> },
 ): Promise<'restarted' | 'failed'> {
@@ -78,7 +88,7 @@ export async function handleConversationRestartAll(
     const liveSessionNames = await listLiveConversationSessions();
     if (!liveSessionNames) return jsonResponse({ error: 'Terminal backend did not answer; no conversation restarted' }, { status: 503 });
     // PAN-4485: one restart per live session, through its owner
-    const convs = sessionOwners(allConvs.filter((c) => liveSessionNames.has(c.tmuxSession)));
+    const convs = sessionOwners(allConvs.filter((c) => !c.awaitingStart && liveSessionNames.has(c.tmuxSession)));
     const results: { name: string; model: string | null; status: string }[] = [];
     for (const conv of convs) {
       const status = await restartConversationSession(conv, deps);

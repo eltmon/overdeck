@@ -62,7 +62,8 @@ function deps(overrides: FlywheelHealthDeps = {}): FlywheelHealthDeps {
   };
 }
 
-const logLine = (sha: string, when: string, subject: string) => [sha, when, subject].join(SEP);
+/** One row of `landedLogArgs`: the parent is the row below, which is what a linear log has. */
+const logLine = (sha: string, when: string, subject: string, parents = '') => [sha, parents, when, subject].join(SEP);
 
 beforeEach(() => resetFlywheelHealthMemo());
 
@@ -118,8 +119,8 @@ describe('deriveFlywheelHealth (PAN-5283 WI-8)', () => {
   it('merges keep only PR-merge subjects and split deploy from done', async () => {
     const git = fakeGit({
       log: [
-        logLine('m2', at(11), 'fix(dashboard): PAN-5250 later (#5280)'),
-        logLine('s1', at(10, 30), 'chore: flywheel state'),
+        logLine('m2', at(11), 'fix(dashboard): PAN-5250 later (#5280)', 's1'),
+        logLine('s1', at(10, 30), 'chore: flywheel state', 'm1'),
         logLine('m1', at(9), 'feat(dashboard): PAN-5246 board (#5273)'),
       ].join('\n'),
       undeployed: ['m2'],
@@ -132,7 +133,34 @@ describe('deriveFlywheelHealth (PAN-5283 WI-8)', () => {
       { sha: 'm2', at: at(11), subject: 'fix(dashboard): PAN-5250 later (#5280)', prNumber: 5280, prUrl: 'https://github.com/o/r/pull/5280', issueId: 'PAN-5250', title: null, deployed: false },
       { sha: 'm1', at: at(9), subject: 'feat(dashboard): PAN-5246 board (#5273)', prNumber: 5273, prUrl: 'https://github.com/o/r/pull/5273', issueId: 'PAN-5246', title: 'Board', deployed: true },
     ]);
-    expect(git).toHaveBeenCalledWith(['log', 'origin/main', '--first-parent', `--since=${localMidnightIso(NOW)}`, `--format=%H${SEP}%cI${SEP}%s`]);
+    expect(git).toHaveBeenCalledWith(['log', 'origin/main', `--since=${localMidnightIso(NOW)}`, '--format=%H%x1f%P%x1f%cI%x1f%s', '--']);
+  });
+
+  it('gives a merge-train batch one merge for each issue, without a number (PAN-7629)', async () => {
+    const git = fakeGit({ log: logLine('b1', at(9), 'Merge UAT batch uat/pan-train-9 (PAN-1, PAN-2)') });
+    const { shipped } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ git }) });
+    expect(shipped.merges.map(({ sha, prNumber, prUrl, issueId }) => ({ sha, prNumber, prUrl, issueId }))).toEqual([
+      { sha: 'b1', prNumber: null, prUrl: null, issueId: 'PAN-1' },
+      { sha: 'b1', prNumber: null, prUrl: null, issueId: 'PAN-2' },
+    ]);
+  });
+
+  it('counts a merge-button merge, with the issue of its branch (PAN-7629)', async () => {
+    const git = fakeGit({ log: logLine('p1', at(9), 'Merge pull request #12 from o/feature/pan-7') });
+    const { shipped } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ git }) });
+    expect(shipped.merges.map(({ prNumber, issueId }) => ({ prNumber, issueId }))).toEqual([{ prNumber: 12, issueId: 'PAN-7' }]);
+  });
+
+  it('reads the local branch when there is no origin branch, and asks GitHub nothing (PAN-7629)', async () => {
+    const inner = fakeGit({ log: logLine('m1', at(9), 'feat: PAN-5246 (#5273)') });
+    const git = vi.fn(async (args: readonly string[]) => {
+      if (args[0] === 'log' && args[1] === 'origin/main') throw new Error("fatal: bad revision 'origin/main'");
+      return inner(args);
+    });
+    const { shipped } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ git }) });
+    expect(shipped.merges.map((merge) => merge.sha)).toEqual(['m1']);
+    expect(git).toHaveBeenCalledWith(expect.arrayContaining(['log', 'main']));
+    expect(runGh).not.toHaveBeenCalled();
   });
 
   it('events sort newest first and include today\'s release tag', async () => {

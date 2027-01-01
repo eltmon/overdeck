@@ -15,6 +15,7 @@ import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-own
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
 import { codeRepositoryOf, hasOwnTicketsRepository, ticketsRepositoryOf } from '../projects/issues-repo.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { relaunchGitGuardMode } from './worker/git-guard-mode.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
@@ -809,7 +810,7 @@ export async function buildAgentLaunchConfig(opts: {
     const launcherContent = generateLauncherScript({
       role: launchRole,
       spawnMode: 'resume',
-      workingDir: opts.workspace,
+      workingDir: opts.workspace, workspaceEnv: await launchWorkspaceEnv(opts.workspace),
       changeDir: false,
       setTerminalEnv: true,
       providerExports,
@@ -864,7 +865,7 @@ export async function buildAgentLaunchConfig(opts: {
   const agentDefinition = roleAgentDefinitionPath(launchRole);
   const launcherContent = generateLauncherScript({
     role: launchRole,
-    workingDir: opts.workspace,
+    workingDir: opts.workspace, workspaceEnv: await launchWorkspaceEnv(opts.workspace),
     changeDir: false,
     setTerminalEnv: true,
     providerExports,

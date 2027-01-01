@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Effect } from 'effect';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 
 // PAN-3917 W6: W3 deletes the record plane; config-yaml still reaches it
 // transitively (config-yaml/defaults → agents/tier-table → pan-dir/record).
@@ -126,6 +127,9 @@ vi.mock('../../../../../src/dashboard/server/services/conversation/background-ta
 
 import { extractReviewerRole, fetchActivityDataWithContext, fetchPlanningData } from '../../../../../src/dashboard/server/routes/command-deck.ts';
 import { resolveJsonlPath } from '../../../../../src/dashboard/server/routes/jsonl-resolver.js';
+import { listRunningAgents } from '../../../../../src/lib/agents.js';
+import { insertCostEvent } from '../../../../../src/lib/overdeck/cost-sync.js';
+import { closeOverdeckDatabase } from '../../../../../src/lib/overdeck/infra.js';
 
 const mockAgentStates = vi.hoisted(() => new Map<string, any>());
 const mockRuntimeStates = vi.hoisted(() => new Map<string, any>());
@@ -485,6 +489,40 @@ describe('fetchActivityDataWithContext', () => {
       .find((s) => s.sessionId === agentId);
 
     expect(section?.endedAt).toBeUndefined();
+  });
+
+  it("returns the database's total and stages while by-issue.json holds other numbers (PAN-4544)", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'pan-4544-command-deck-'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('OVERDECK_HOME', join(home, '.overdeck'));
+    try {
+      mkdirSync(join(home, '.overdeck', 'costs'), { recursive: true });
+      writeFileSync(join(home, '.overdeck', 'costs', 'by-issue.json'), JSON.stringify({
+        version: 4, status: 'live', lastEventTs: null, lastEventLine: 0, lastEventOffset: 0,
+        issues: { 'PAN-4544': { totalCost: 999, stages: { work: { cost: 999, tokens: 9 } }, models: {}, providers: {} } },
+      }));
+      const event = {
+        ts: '2026-12-01T00:00:00.000Z', input: 100, output: 50, cacheRead: 0, cacheWrite: 0,
+        provider: 'anthropic', model: 'claude-test', issueId: 'PAN-4544',
+      };
+      insertCostEvent({ ...event, cost: 1.5, sessionType: 'work', requestId: 'c1' });
+      insertCostEvent({ ...event, cost: 2, sessionType: 'review', requestId: 'c2' });
+
+      // The headline cost adds what running agents spend now: none here.
+      vi.mocked(listRunningAgents).mockReturnValueOnce(Effect.succeed([]));
+
+      const result = await fetchActivityDataWithContext('PAN-4544', { tmuxSessionNames: new Set() });
+
+      expect(result).toMatchObject({
+        totalCost: 3.5,
+        aggregateCost: 3.5,
+        costByStage: { work: { cost: 1.5, tokens: 150 }, review: { cost: 2, tokens: 150 } },
+      });
+    } finally {
+      closeOverdeckDatabase();
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 

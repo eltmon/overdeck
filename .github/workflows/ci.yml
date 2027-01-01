@@ -207,6 +207,9 @@ jobs:
           path: |
             ${{ runner.temp }}/bare-host/result.json
             ${{ runner.temp }}/bare-host/*.log
+            ${{ runner.temp }}/bare-host/home/.overdeck/logs/*.log
+          # .overdeck is a hidden folder, which the action leaves out without this.
+          include-hidden-files: true
           if-no-files-found: warn
 
   # PAN-8103: the first conversation of a new user, in a container without git,
@@ -399,6 +402,9 @@ jobs:
           path: |
             ${{ runner.temp }}/bare-host/result.json
             ${{ runner.temp }}/bare-host/*.log
+            ${{ runner.temp }}/bare-host/home/.overdeck/logs/*.log
+          # .overdeck is a hidden folder, which the action leaves out without this.
+          include-hidden-files: true
           if-no-files-found: warn
 
   # PAN-5176: the known-bad canary. Smoke @overdeck/core@0.81.0, the last
@@ -619,18 +625,18 @@ jobs:
         if: matrix.shard == 1
         run: VITEST_INCLUDE_BENCH=1 npx vitest run src/dashboard/server/services/resource-discovery.bench.ts
 
-  # PAN-7199: the frontend Playwright specs in four shards, each with its own
+  # PAN-7199: the frontend Playwright specs in shards, each with its own
   # dashboard server and data. run-playwright-ci.mjs balances the shards by the
   # measured durations in playwright-ci-durations.json.
   test-e2e-shard:
-    name: test-e2e-shard (${{ matrix.shard }}/4)
+    name: test-e2e-shard (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     needs: dist
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
 
     steps:
       - *checkout
@@ -681,7 +687,7 @@ jobs:
       - name: Run Command Deck Playwright spec
         env:
           DASHBOARD_URL: http://localhost:3011
-        run: cd src/dashboard/frontend && npm run test:playwright -- --shard ${{ matrix.shard }}/4
+        run: cd src/dashboard/frontend && npm run test:playwright -- --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Keep the page descriptions of failed specs
         if: failure()
@@ -872,6 +878,7 @@ jobs:
               - 'src/lib/backlog/types.ts'
               - 'src/lib/model-deprecations.ts'
               - 'src/lib/model-ids.ts'
+              - 'src/lib/fleet/gateway-model-id.ts'
               - 'src/lib/model-retirements.ts'
               - 'src/lib/orders/**'
               - 'packages/**'
@@ -956,6 +963,7 @@ jobs:
     timeout-minutes: 5
     needs: [test-shard, test-frontend, test-e2e-shard, test-browser, mobile-android, integrations]
     if: always()
+    permissions: { contents: read, actions: read, checks: read }
     steps:
       - name: The jobs it needs passed
         env:
@@ -967,6 +975,20 @@ jobs:
             (.integrations.result == "success" and .integrations.outputs.mobile == "false" and $event == "pull_request") as $untouched
             | length > 0 and (to_entries | all(.value.result == "success" or (.key == "mobile-android" and .value.result == "skipped" and $untouched)))
           ' <<< "$RESULTS" > /dev/null || { echo "::error::not every test job passed"; exit 1; }
+
+      # PAN-8304: a job at its time limit ends `cancelled`, which reads like a
+      # failed test here. This job has no checkout, so the step reads its one
+      # script through the API. The result stays the one of the step above.
+      - name: Say which job was cut off by its time limit
+        if: failure()
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          script="$RUNNER_TEMP/cut-off-jobs.mjs"
+          source="repos/$GITHUB_REPOSITORY/contents/scripts/ci/cut-off-jobs.mjs?ref=$GITHUB_SHA"
+          { gh api -H 'Accept: application/vnd.github.raw+json' "$source" > "$script" && node "$script"; } \
+            || echo "::warning::Could not read which job was cut off."
 
 
   flake-lane:

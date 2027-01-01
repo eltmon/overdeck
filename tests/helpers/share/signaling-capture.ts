@@ -192,7 +192,7 @@ const KEEPALIVE: Readonly<Record<SocketRole, Readonly<Record<Direction, string |
 const SIGNAL_DATA_KEYS = ['sdp', 'candidate'];
 const SDP_KEYS = ['type', 'sdp'];
 const CANDIDATE_KEYS = ['candidate', 'sdpMid', 'sdpMLineIndex'];
-const SNAPSHOT_KEYS = ['shortCode', 'scope', 'dataOwner', 'controllerGithubId', 'hostConnected', 'participants', 'blocked'];
+const SNAPSHOT_KEYS = ['shortCode', 'scope', 'dataOwner', 'controllerGithubId', 'hostConnected', 'participants', 'blocked', 'relay'];
 const SCOPE_KEYS = ['kind', 'conversationId'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {

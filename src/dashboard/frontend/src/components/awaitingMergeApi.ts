@@ -1,10 +1,5 @@
 /**
- * Merge-gate API helpers, moved verbatim out of AwaitingMergePage.tsx.
- *
- * PAN-1696: the page is a baselined god file that the file-size guard requires
- * to shrink, not grow. Hosting the merge-train section there needed three
- * lines, so these self-contained fetch wrappers moved here unchanged to pay
- * for them. No behavior change — pure relocation.
+ * The requests of Work, Merge (`components/work/merge`) and of the forced merge (`lib/issueForce.ts`).
  */
 import type { WorkspaceContainerStatus, WorkspacePendingOperation, WorkspaceStackHealth } from './CommandDeck/ZoneCOverviewTabs/queries';
 
@@ -61,7 +56,12 @@ export async function forgeMerge(issueId: string): Promise<unknown> {
   return res.json();
 }
 
-export async function forgeApprove(issueId: string): Promise<unknown> {
+/** What an approval did in each repository. The server answers 207, which `fetch` calls ok, when one of them failed. */
+export interface ForgeApproval {
+  results?: ReadonlyArray<{ repoKey: string; approved: boolean; noPullRequest?: true; error?: string }>;
+}
+
+export async function forgeApprove(issueId: string): Promise<ForgeApproval> {
   const res = await fetch(`/api/issues/${issueId}/forge-approve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

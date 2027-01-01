@@ -23,6 +23,7 @@ import { messageAgent, type MessageDeliveryOutcome } from '../agents/messaging.j
 import { runGh } from '../github-quota/run-gh.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { advisoryCandidates, advisoryDeliveryData } from './advisory-followup-settlement.js';
 import { COMMENTS_MAX_BUFFER, fetchCodeRabbitReviewThreads, type CodeRabbitThread, type GhRunner } from './coderabbit-ingestion.js';
 import { feedbackAlreadyDelivered, recordFeedbackDelivered, recordFeedbackUndelivered } from './feedback-delivery-record.js';
@@ -126,7 +127,12 @@ export function buildCodeRabbitFeedbackBody(event: CodeRabbitReviewEvent, thread
     '## What to do',
     '',
   ];
-  const reply = `   \`gh api repos/${event.repo}/pulls/${event.prNumber}/comments/<thread id>/replies -f body="<reason>"\``;
+  // PAN-8090: the agent of a private ticket writes nothing on the pull request.
+  const isPrivate = splitProjectOf(id) !== null;
+  const reject = isPrivate ? 'tell the operator your reason:' : 'reply on its thread with your reason:';
+  const reply = isPrivate
+    ? `   \`pan ask ${id} "CodeRabbit thread <thread id>: <reason>"\``
+    : `   \`gh api repos/${event.repo}/pulls/${event.prNumber}/comments/<thread id>/replies -f body="<reason>"\``;
   const request = `\`pan review request ${id} -m "CodeRabbit <thread ids>: <what you changed>"\``;
   if (stage === 'approved') {
     return [
@@ -134,7 +140,7 @@ export function buildCodeRabbitFeedbackBody(event: CodeRabbitReviewEvent, thread
       `PR #${event.prNumber} is approved. Do not push: a push discards the approval and starts verification, CI and review again.`,
       '',
       '1. Read each thread.',
-      '2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:',
+      `2. If you reject a finding, or it is right but too small to matter, ${reject}`,
       reply,
       '3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue',
       '   for every unanswered thread.',
@@ -146,7 +152,7 @@ export function buildCodeRabbitFeedbackBody(event: CodeRabbitReviewEvent, thread
     ...header,
     '1. Read each thread (open its link, or the code at the path and line).',
     '2. If you agree with a finding, fix it.',
-    '3. If you reject a finding, reply on its thread with your reason:',
+    `3. If you reject a finding, ${reject}`,
     reply,
     `4. If you changed code: run the quality gates on what you touched, commit, push, then run ${request}.`,
     '   If you only replied, you are done.',
@@ -339,9 +345,9 @@ export async function deliverCodeRabbitThreads(
   const fileNotice = `\n\nMUST READ: ${file.filePath}\n\n`;
   const message = stage === 'approved'
     ? `${header}, which is already approved.${fileNotice}`
-      + 'Do not push. Reply on the threads you reject. Leave a thread unanswered if it deserves a follow-up issue.'
+      + `Do not push. ${splitProjectOf(issueId) ? 'Tell the operator with pan ask why you reject a thread' : 'Reply on the threads you reject'}. ` + 'Leave a thread unanswered if it deserves a follow-up issue.'
     : `${header}.${fileNotice}`
-      + 'Fix each finding you agree with. For each one you reject, reply on its PR thread with your reason (the file has the command). '
+      + `Fix each finding you agree with. For each one you reject, ${splitProjectOf(issueId) ? 'tell the operator' : 'reply on its PR thread with'} your reason (the file has the command). `
       + `If you changed code, commit, push, and run pan review request ${issueId} -m "CodeRabbit <thread ids>: <what you changed>". `
       + 'Do not push while verification or review is running.';
   let outcome: MessageDeliveryOutcome;

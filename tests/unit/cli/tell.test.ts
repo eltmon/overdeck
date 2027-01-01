@@ -49,6 +49,8 @@ vi.mock('../../../src/lib/cloister/operator-decision.js', () => ({
 
 import { tellCommand } from '../../../src/cli/commands/tell.js';
 
+const printedErrors = () => vi.mocked(console.error).mock.calls.map((call) => String(call[0])).join('\n');
+
 const HARNESS_VARIABLES = ['CLAUDECODE', 'OVERDECK_LAUNCH_ID', 'OVERDECK_SESSION_TYPE'];
 
 describe('pan tell', () => {
@@ -106,7 +108,45 @@ describe('pan tell', () => {
     expect(mocks.exitCli).toHaveBeenCalledWith(1);
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('Message NOT delivered to agent-pan-3846'));
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('no turn appeared in transcript session-1'));
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('~/.overdeck/agents/agent-pan-3846/mail/'));
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(
+      'A copy is in ~/.overdeck/agents/agent-pan-3846/mail/. Overdeck does not send it again.',
+    ));
+    expect(printedErrors()).not.toContain('when it is resumed');
+  });
+
+  it('PAN-8371: says when a stopped agent gets the saved message, and exits 1', async () => {
+    mocks.messageAgent.mockResolvedValue({
+      delivered: false, queuedToMail: true, savedForResume: true, reason: 'agent is paused',
+    });
+
+    await tellCommand('PAN-3846', 'fix the test');
+
+    expect(mocks.exitCli).toHaveBeenCalledWith(1);
+    const printed = printedErrors();
+    expect(printed).toContain('Message saved, not delivered now: agent-pan-3846 gets it when it is resumed.');
+    expect(printed).toContain('"fix the test"');
+    expect(printed).toContain('agent is paused');
+    expect(printed).toContain('If that takes more than 7 days, agent-pan-3846 only sees that a message is waiting.');
+    expect(printed).not.toContain('NOT delivered');
+  });
+
+  const refusal = { inputTargetRefusal: { reason: 'no focus', inputTarget: { subagent: 'Counter run' } } };
+  const landing = { landedInSubagent: { agentId: 'agent-1', description: 'Counter run' } };
+  it.each([
+    ['refused input target of an agent', { ...refusal, savedForResume: true }, true],
+    ['refused input target of a conversation', refusal, false],
+    ['subagent landing of an agent', { ...landing, savedForResume: true }, true],
+    ['subagent landing of a conversation', landing, false],
+  ])('PAN-8371: %s keeps its headline and says what happens to the copy', async (_name, extra, resumed) => {
+    mocks.messageAgent.mockResolvedValue({ delivered: false, queuedToMail: true, reason: 'why', ...extra });
+
+    await tellCommand('PAN-3846', 'fix the test');
+
+    const printed = printedErrors();
+    expect(mocks.exitCli).toHaveBeenCalledWith(1);
+    expect(printed).toContain('Message NOT delivered to agent-pan-3846');
+    expect(printed.includes('The message is saved: agent-pan-3846 gets it when it is resumed.')).toBe(resumed);
+    expect(printed.includes('Overdeck does not send it again.')).toBe(!resumed);
   });
 
   it('exits 0 and prints turn confirmed on a confirmed delivery (PAN-3846 W4)', async () => {

@@ -11,12 +11,12 @@ import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { targetHostLabel } from '../../lib/needsYouTarget';
 import { describePendingInput } from '../../lib/pendingInput';
-import type { NeedsYouItem } from '../../lib/selectors/needsYou';
+import { issueOpenedBy, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { openIssueFromClick } from '../../lib/openIssue';
 import type { Decision } from '../../lib/useDecisions';
 import { DecisionCard, DeftExternalNotes } from '../DecisionCard';
 import { describeDecision } from '../describeDecision';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
 import { IssueRowActions } from '../needsYou/NeedsYouRowActions';
 import { FeedBadge, FeedButton, FeedRow, StageBadge } from './FeedRow';
@@ -141,6 +141,7 @@ function PlainFeedRow({ item, now }: { item: NeedsYouItem; now: Date }) {
       summary={title === item.ask ? undefined : item.ask}
       note={flywheel && issueTitle && <span>Flywheel request</span>}
       onOpen={item.open}
+      opensIssue={issueOpenedBy(item) !== undefined}
       actions={
         <>
           <FeedButton onClick={item.open}>{flywheel ? 'Open Flywheel' : item.issueId ? 'Open issue' : 'Open'}</FeedButton>
@@ -181,8 +182,8 @@ function NeedsYouEntryRow({ row, now }: { row: FeedEntryRow; now: Date }) {
   );
 }
 
-/** A decision card brings its own frame from decisions.module.css; here the list is the frame. */
-const FRAMELESS = '[&>*]:!rounded-none [&>*]:!border-0 [&>*]:!bg-transparent';
+/** A decision card brings its own frame from decisions.module.css; here the list, or the dialog, is the frame. */
+export const FRAMELESS = '[&>*]:!rounded-none [&>*]:!border-0 [&>*]:!bg-transparent';
 
 function NeedsYouEntry({ item, now }: { item: NeedsYouItem; now: Date }) {
   if (item.subjects) {

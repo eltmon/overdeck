@@ -33,7 +33,7 @@ const INTEGRATIONS = {
   delegation: { linear: false }, jiraSignIn: 'available', jiraBindings: { defaultSite: null, sites: [] },
 };
 const ACCOUNT = {
-  signedIn: true, githubLogin: 'octocat', manageUrl: null, plan: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null,
+  signedIn: true, githubLogin: 'octocat', manageUrl: null, plan: null, relayIncluded: null, lapsedAt: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null,
   signIn: { state: 'idle', authorizeUrl: null, message: null },
 };
 

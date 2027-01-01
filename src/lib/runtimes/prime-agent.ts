@@ -21,6 +21,7 @@ import { getProviderAuthMode, waitForHostReady } from '../agents/runtime-command
 import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { getOverdeckHome } from '../paths.js';
 import { reapPrimeAgentDaemon } from '../prime-agent/daemon.js';
 import { postPrimeAgentHostOp } from '../prime-agent/host-client.js';
@@ -184,7 +185,7 @@ export class PrimeAgentRuntimeSync implements AgentRuntimeSync {
     await writeLauncherScriptAtomic(launcher, generateLauncherScript({
       ...(await runtimeLaunchIsolation(config, 'prime-agent')), // PAN-5754 WI-29
       role: 'work',
-      workingDir: config.workspace,
+      workingDir: config.workspace, workspaceEnv: await launchWorkspaceEnv(config.workspace),
       overdeckEnv: { agentId: config.agentId },
       gitGuardMode: relaunchGitGuardMode(config.agentId),
       extraEnvExports: [launch.pathExport],

@@ -27,6 +27,8 @@ export interface ConversationEmbeddingProvider {
   model: string;
   enabled: boolean;
   unavailableReason?: string;
+  /** Search is on and only the OpenAI key is missing: an offer, not a fault (PAN-8159). */
+  unavailableKind?: 'no-key';
   /** Where the resolved OpenAI key came from; set only on the enabled provider (PAN-6733). */
   apiKeySource?: EmbeddingKeySource;
   embed(texts: string[], options?: { signal?: AbortSignal }): Promise<ConversationEmbeddingResult>;
@@ -80,7 +82,7 @@ export function createConversationEmbeddingProvider(
   const env = options.env ?? process.env;
   const apiKey = resolveOpenAiApiKey(config, env, options.env !== undefined);
   const apiKeyValue = apiKey.value;
-  if (!apiKeyValue) return unavailableProvider(provider, config.model, apiKey.reason);
+  if (!apiKeyValue) return unavailableProvider(provider, config.model, apiKey.reason, 'no-key');
 
   const embedMany = options.embedMany ?? (aiEmbedMany as AiEmbedMany);
   const createProvider = options.createOpenAI ?? (createOpenAI as OpenAIFactory);
@@ -124,7 +126,7 @@ function resolveOpenAiApiKey(
   const configValue = envWasExplicit ? undefined : resolveConfiguredOpenAiApiKey();
   if (configValue) return { value: configValue, reason: '', source: { kind: 'settings' } };
 
-  return { reason: 'OpenAI API key not found. Add it under Settings → Providers → OpenAI, or set the OPENAI_API_KEY environment variable.' };
+  return { reason: 'OpenAI API key not found. Add it under Settings → Providers → OpenAI.' };
 }
 
 function resolveConfiguredOpenAiApiKey(): string | undefined {
@@ -169,12 +171,14 @@ function unavailableProvider(
   provider: ConversationEmbeddingProviderName,
   model: string,
   reason: string,
+  kind?: 'no-key',
 ): ConversationEmbeddingProvider {
   return {
     provider,
     model,
     enabled: false,
     unavailableReason: reason,
+    ...(kind ? { unavailableKind: kind } : {}),
     estimateCost: (texts) => estimateConversationEmbeddingCost(texts, { provider, model }),
     embed: async () => {
       throw new ConversationEmbeddingUnavailableError(reason);

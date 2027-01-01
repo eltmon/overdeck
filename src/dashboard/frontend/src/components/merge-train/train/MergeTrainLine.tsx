@@ -26,44 +26,40 @@ import {
   TRAIN_SWITCH_TITLE_ON_MANUAL,
   trainLineWaiting,
 } from './trainCopy';
-import { boardHasMerging, useMergeBackendUnavailable, useMergeRuns, useMergeTrainBoard, type LiveMergeRun } from './useMergeTrainBoard';
+import { TRAIN_PLACE, boardHasMerging, useMergeBackendUnavailable, useMergeRuns, useMergeTrainBoard, whatToMerge, type LiveMergeRun } from './useMergeTrainBoard';
 import { useProjectTrainSwitch } from './useProjectTrainSwitch';
-
-const IN_PLAY = new Set(['assembling', 'ready', 'superseded']);
-
-/** Cars, strikes, a batch in play, an error or a notice: anything worth a line. */
-export function hasSomethingToMerge(project: BoardProject): boolean {
-  return project.cars.length > 0
-    || project.strikes.length > 0
-    || project.batches.some((b) => IN_PLAY.has(b.status))
-    || !!project.error
-    || (project.notices ?? []).length > 0;
-}
 
 export interface MergeTrainLineProps {
   projectKey: string;
   /** Poll while on screen. */
   active: boolean;
   onNavigateIssue?: (issueId: string) => void;
+  /**
+   * PAN-8285: the place of the line while the page holds its rows, with the remembered height of its first row. Null: it
+   * has none, so the line waits. Undefined: nothing is held.
+   */
+  place?: { height?: number } | null;
 }
 
-export function MergeTrainLine({ projectKey, active, onNavigateIssue }: MergeTrainLineProps) {
+export function MergeTrainLine({ projectKey, active, onNavigateIssue, place }: MergeTrainLineProps) {
   const { data: board, isError } = useMergeTrainBoard({ projectKey, active });
   const backendUnavailable = useMergeBackendUnavailable(active);
   const runs = useMergeRuns(active && boardHasMerging(board));
+  if (place === null) return null;
+  const { failed, project } = whatToMerge(board, isError, projectKey);
+  const style = { minHeight: place?.height };
   // A failed read is not an idle train: say so in one line rather than hide it.
-  if (isError && !board) {
+  if (failed) {
     return (
       <div id="merge-train" data-testid="merge-train-line" className="scroll-mt-4 border-b border-border">
-        <div className="flex min-h-[37px] items-center gap-[8px] px-[14px] py-[6px] text-[12px] text-muted-foreground">
+        <div data-place={TRAIN_PLACE} style={style} className="flex min-h-[37px] items-center gap-[8px] px-[14px] py-[6px] text-[12px] text-muted-foreground">
           <GitBranch aria-hidden className="h-[13px] w-[13px] shrink-0" />
           <span data-testid="merge-train-line-error">{LOAD_FAILED_LINE}</span>
         </div>
       </div>
     );
   }
-  const project = board?.projects.find((p) => p.projectKey === projectKey);
-  if (!project || !hasSomethingToMerge(project)) return null;
+  if (!project) return place ? <div aria-hidden className="border-b border-border"><div style={style} className="min-h-[37px]" /></div> : null;
   return (
     <MergeTrainLineBody
       project={project}
@@ -71,6 +67,7 @@ export function MergeTrainLine({ projectKey, active, onNavigateIssue }: MergeTra
       runs={runs}
       backendUnavailable={backendUnavailable}
       onNavigateIssue={onNavigateIssue}
+      minHeight={place?.height}
     />
   );
 }
@@ -81,16 +78,17 @@ interface MergeTrainLineBodyProps {
   runs: ReadonlyMap<string, LiveMergeRun>;
   backendUnavailable: boolean;
   onNavigateIssue?: (issueId: string) => void;
+  minHeight?: number;
 }
 
-function MergeTrainLineBody({ project, masterEnabled, runs, backendUnavailable, onNavigateIssue }: MergeTrainLineBodyProps) {
+function MergeTrainLineBody({ project, masterEnabled, runs, backendUnavailable, onNavigateIssue, minHeight }: MergeTrainLineBodyProps) {
   const [expanded, setExpanded] = useState(false);
   const trainSwitch = useProjectTrainSwitch(project);
   const on = masterEnabled && project.enabled;
   const waiting = project.cars.length;
   return (
     <div id="merge-train" data-testid="merge-train-line" className="scroll-mt-4 border-b border-border">
-      <div className="flex min-h-[37px] items-center gap-[8px] px-[14px] py-[6px] text-[12px]">
+      <div data-place={TRAIN_PLACE} style={{ minHeight }} className="flex min-h-[37px] items-center gap-[8px] px-[14px] py-[6px] text-[12px]">
         <GitBranch aria-hidden className="h-[13px] w-[13px] shrink-0 text-muted-foreground" />
         <span className="font-medium text-foreground">{on ? TRAIN_LINE_ON : TRAIN_LINE_OFF}</span>
         {waiting > 0 && <span className="text-muted-foreground" data-testid="merge-train-line-waiting">{trainLineWaiting(waiting)}</span>}

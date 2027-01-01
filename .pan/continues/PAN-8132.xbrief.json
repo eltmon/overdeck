@@ -1,0 +1,326 @@
+{
+  "version": "1",
+  "issueId": "PAN-8132",
+  "created": "2026-12-30T19:30:28.789Z",
+  "updated": "2026-12-31T03:07:41.885Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T21:43:55.664Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:09Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T23:09:56.100Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:11Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-30T23:11:26.835Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:11Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-30T23:11:57.503Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:12Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-30T23:12:04.380Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:18Z] verification-gate → FAILED — seq 5",
+      "timestamp": "2026-12-30T23:18:43.186Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:41Z] review-agent → CHANGES-REQUESTED — seq 6",
+      "timestamp": "2026-12-30T23:41:43.571Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T00:17Z] ci-monitor → FAILED — seq 7",
+      "timestamp": "2026-12-31T00:17:32.712Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:14Z] ci-monitor → FAILED — seq 8",
+      "timestamp": "2026-12-31T02:14:53.917Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T03:07Z] ci-monitor → FAILED — seq 9",
+      "timestamp": "2026-12-31T03:07:41.885Z"
+    }
+  ],
+  "items": {
+    "claude-launch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:30:28.789Z",
+      "doneAt": "2026-12-30T19:40:54.979Z"
+    },
+    "cliproxy-need": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:37:00.486Z",
+      "doneAt": "2026-12-30T19:39:27.956Z"
+    },
+    "cliproxy-need.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:39:27.956Z"
+    },
+    "cliproxy-need.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:39:27.956Z"
+    },
+    "cliproxy-need.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:39:27.956Z"
+    },
+    "cliproxy-need.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:39:27.956Z"
+    },
+    "find-claude": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:40:26.874Z",
+      "doneAt": "2026-12-30T20:09:34.041Z"
+    },
+    "claude-launch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:40:54.979Z"
+    },
+    "claude-launch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:40:54.979Z"
+    },
+    "claude-launch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:40:54.979Z"
+    },
+    "claude-launch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:40:54.979Z"
+    },
+    "claude-launch.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:40:54.979Z"
+    },
+    "install-claude": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:40:55.645Z",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "install-claude.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "install-claude.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "install-claude.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "install-claude.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "herdr-terminals": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:43:06.223Z",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "kept-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:46:53.663Z",
+      "doneAt": "2026-12-30T19:54:10.311Z"
+    },
+    "kept-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:54:10.311Z"
+    },
+    "kept-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:54:10.311Z"
+    },
+    "kept-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:54:10.311Z"
+    },
+    "kept-message.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:54:10.311Z"
+    },
+    "kept-message.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:54:10.311Z"
+    },
+    "windows-ci-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:54:18.588Z",
+      "doneAt": "2026-12-30T23:03:30.541Z"
+    },
+    "find-claude.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:09:34.041Z"
+    },
+    "find-claude.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:09:34.041Z"
+    },
+    "find-claude.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:09:34.041Z"
+    },
+    "find-claude.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:09:34.041Z"
+    },
+    "find-claude.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:09:34.041Z"
+    },
+    "windows-ci-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:30.541Z"
+    },
+    "windows-ci-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:30.541Z"
+    },
+    "windows-ci-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:30.541Z"
+    },
+    "windows-ci-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:30.541Z"
+    },
+    "windows-ci-proof.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:30.541Z"
+    },
+    "windows-texts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T23:03:31.813Z",
+      "doneAt": "2026-12-30T23:03:33.767Z"
+    },
+    "windows-texts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:33.767Z"
+    },
+    "windows-texts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:33.767Z"
+    },
+    "windows-texts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:33.767Z"
+    },
+    "windows-texts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:03:33.767Z"
+    }
+  },
+  "agentModel": "claude-opus-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T23:09:56Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8132\n\nPull request: https://github.com/eltmon/overdeck/pull/8232 (head `c05ac4b6`)\n\nSource: check_run:desktop (win)\n\n## Failing checks (1)\n\n### desktop (win)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163633929112/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52858554125/job/163633929112  \n```\n\" exited with code 1\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" version\ngit version 2.56.1.windows.2\nTemporarily overriding HOME='D:\\a\\_temp\\765616e0-c7c1-4b99-a609-5a0a03bb0ec3' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --global --add safe.directory D:\\a\\overdeck\\overdeck\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp core\\.sshCommand\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"sh -c \\\"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\\\"\"\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --unset-all http.https://github.com/.extraheader\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"sh -c \\\"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\\\"\"\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"git config --local --show-origin --name-only --get-regexp remote.origin.url\"\nCleaning up orphan processes\nTerminate orphan process: pid (6688) (node)\nTerminate orphan process: pid (5884) (cmd)\nTerminate orphan process: pid (2012) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T23:11:26Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8132\n\nPull request: https://github.com/eltmon/overdeck/pull/8232 (head `c05ac4b6`)\n\nSource: check_run:installer\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: desktop (win).\n\n## Failing checks (1)\n\n### installer\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163633934070/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52858554102/job/163633934070  \n```\n\" exited with code 1\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" version\ngit version 2.56.1.windows.2\nTemporarily overriding HOME='D:\\a\\_temp\\3074868d-bf8a-4aee-99bb-9f2e3fadc403' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --global --add safe.directory D:\\a\\overdeck\\overdeck\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp core\\.sshCommand\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"sh -c \\\"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\\\"\"\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --unset-all http.https://github.com/.extraheader\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"sh -c \\\"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\\\"\"\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"git config --local --show-origin --name-only --get-regexp remote.origin.url\"\nCleaning up orphan processes\nTerminate orphan process: pid (5128) (node)\nTerminate orphan process: pid (8032) (cmd)\nTerminate orphan process: pid (4948) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T23:11:57Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8132\n\nPull request: https://github.com/eltmon/overdeck/pull/8232 (head `c05ac4b6`)\n\nSource: check_run:desktop (linux)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: desktop (win), installer.\n\n## Failing checks (1)\n\n### desktop (linux)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163633929587/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52858554125/job/163633929587  \n```\njs                                 1,210.37 kB │ gzip: 375.73 kB\n\n\u001b[32m✓ built in 24.02s\u001b[39m\n##[error]src/App/AppHealthHosts.tsx(20,15): error TS6133: 'CliproxyStatus' is declared but its value is never read.\nbuild:dashboard:frontend failed with exit code 2\nerror: script \"build\" exited with code 1\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/2db53d63-94a2-4995-8179-af115c671c99' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2832) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T23:12:04Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8132\n\nPull request: https://github.com/eltmon/overdeck/pull/8232 (head `c05ac4b6`)\n\nSource: check_suite\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: desktop (win), installer, desktop (linux).\n\n## Failing checks (1)\n\n### desktop (mac)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163633929597/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52858554125/job/163633929597  \n```\n'CliproxyStatus' is declared but its value is never read.\nbuild:dashboard:frontend failed with exit code 2\nerror: script \"build\" exited with code 1\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/opt/homebrew/bin/git version\ngit version 2.56.1\nCopying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/5255832b-4e3f-4ce3-a843-34e336bf9f42/.gitconfig'\nTemporarily overriding HOME='/Users/runner/work/_temp/5255832b-4e3f-4ce3-a843-34e336bf9f42' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/overdeck/overdeck\n[command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T23:18:43Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8132 (attempt 1/3):\n\nFailed check: typecheck\n\nVerification FAILED at typecheck (166575ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8132/.overdeck/verification/2026-12-30T23-15-21-730Z-e3a95ee0.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8132/.overdeck/verification/2026-12-30T23-15-21-730Z-e3a95ee0.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-8132 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-8132 -m \"Fixed typecheck\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 6,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T23:41:43Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8132\n\n# Review — PAN-8132\n## Verdict: CHANGES REQUESTED — a project that signs Claude Code in through its own settings (Bedrock or a gateway token) now waits for a sign-in without end, on every system\n## Context\n- Run ID: agent-pan-8132-review-b158d1e3\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8132/.pan/review/agent-pan-8132-review-b158d1e3/context.json\n- Branch / workspace: feature/pan-8132, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8132, PR https://github.com/eltmon/overdeck/pull/8232\n- HEAD reviewed: b158d1e354f3cbebf43eefadcc8d657c8b9bd3b1\n- Base / prior cycle SHA: 0923b453f02da1762a694bf8c14705554c0a9e29 / none with a verdict. Runs on `c05ac4b6c8d` and `e3a95ee0abe` were cut off before a verdict. Since `c05ac4b6c8d` only one unused type import in `AppHealthHosts.tsx` was removed and `.pan/continues/PAN-8132.xbrief.json` was updated, so the review of the source carries over.\n- The branch holds PR #8226 (PAN-8131), which is approved and still open.\n\n## Blocking Findings\n### [correctness, requirements] The sign-in check does not look at the conversation's project, so a signed-in project waits for ever — `src/lib/overdeck/conversation-setup-blocker.ts:45`\n- Severity: !\n- Classification / requirement scope: implementation defect, in_pr_scope. It fails this acceptance criterion: \"Given a Claude Code that is signed in through a gateway token or Bedrock, or a `claude auth status` that times out, the conversation starts at once\". For the gateway token the specification has a gap too: D-7 trusts `claude auth status`, and that command does not see a gateway token in project settings.\n- Trigger and changed-code connection: an operator starts a conversation in a project whose `.claude/settings.json` holds `{\"env\":{\"CLAUDE_CODE_USE_BEDROCK\":\"1\",...}}` or `ANTHROPIC_BASE_URL` with `ANTHROPIC_AUTH_TOKEN`, and has no claude.ai login on the computer. `handleConversationCreate` calls the new `startWhenReady`, then `lookForBlocker` (`conversation-setup-wait.ts:49`). That passes harness, model and `signIn` to `findSetupBlocker`, but not `conv.cwd`. `readClaudeStatus` (lines 45 to 48) then runs `claude auth status` in the dashboard's folder with the dashboard's environment.\n- Expected: the conversation starts at once, as it does on main.\n- Observed: `findSetupBlocker` returns `{\"blocker\":\"sign-in\",\"agent\":\"claude\"}`. The loop asks again every 3 seconds and gets the same answer each time.\n- Impact: every operator-started conversation in such a project stays on \"Sign in to Claude Code to go on\". The notice has only the button Sign in, which opens a claude.ai login that these users may not have. There is no button to start anyway. By reading, the only way round is stop and then resume, because `setupRefusal` leaves the sign-in out, and the stop drops the kept message. This is not limited to Windows.\n- Evidence, all with the real Claude Code 2.1.358 and an empty scratch home:\n\n| Folder of the process | `findSetupBlocker` of this head | A real session there |\n| --- | --- | --- |\n| a folder without settings, as for the dashboard | `sign-in` | \"Not logged in · Please run /login\" |\n| project with Bedrock settings | `null` | not run, no AWS account |\n| project with a gateway token | `sign-in` | answers: `mock-reply:hello probe` |\n\n  The first row is what the dashboard gets for every project. The third row used the PR's own `stand-in-api.mjs`, with the token only in the project settings; `claude auth status` in that same folder printed `\"loggedIn\": false`. That session ran with `claude -p`, not through the dashboard. The path from the route to the check is traced by reading.\n- Fix:\n  1. Pass `conv.cwd` through `lookForBlocker` and `findSetupBlocker` to `readClaudeStatus`, and run the status with that `cwd` and the environment that the launch gives (`projectLaunchEnv`, `src/lib/projects/launch-env.ts:84`). This repairs Bedrock.\n  2. That is not enough for a gateway token. Treat `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY` or `apiKeyHelper` in the project's Claude settings as a sign-in, or give the notice a way to start anyway. Correct D-7 in the plan to match.\n  3. Add tests for a project-level setting. `conversation-setup-blocker.test.ts` replaces `claudeStatus` with a stub in every sign-in test, so none of them can see the folder.\n- Same root cause, traced by reading and not reproduced: credentials from a project's `secrets_file`, or `CLAUDE_CODE_OAUTH_TOKEN` and `CLAUDE_CODE_USE_BEDROCK` exported in the user's shell file while a desktop app or a service started the dashboard. The pane's shell gets them, the check does not.\n\n## Non-blocking Findings\n1. **~ The changelog contradicts itself** — `changelog.d/pan-8131.md:3`. It ends \"Agents still can't start on Windows.\", and `changelog.d/pan-8132.md` says that Claude Code runs there. Both entries are folded into the same release from this branch. Remove the sentence.\n2. **~ The sign-in wait starts a process every 3 seconds** — `conversation-setup-wait.ts` (`LOOK_AGAIN_MS`). Each waiting conversation runs its own `claude auth status`, for hours if the user does not sign in. Share one answer or look less often. I did not measure the load.\n3. **? The CLIProxy status can hide a failed check** — `src/dashboard/server/routes/cliproxy.ts`. `needed` is also false without an account in the pool, so a check that throws gives `true` only when the other conditions of PAN-8159 hold. The PR text says so. Decide whether criterion 23 should follow.\n4. **Seen by the author, not repaired here:** attachment upload on Windows compares folders with `/`, and npm's placeholder counts as an installed Claude Code if the app ends during the install. I did not reproduce either.\n5. **Pre-existing:** two native legs of `windows-smoke` stop at step 3c. The leg `windows (pwsh)` did the same for v0.103.0 (run 52787613237), so this branch did not cause it there.\n6. CodeRabbit, Semgrep, stub-UI and policy findings: none in the manifest. There are no author replies.\n\n## Coverage\n### Dimensions\n- **Correctness:** start, wait, restart, stop, archive, resume, second message, restart-all and model switch traced. Restart-all touches live sessions only and a model switch spawns nothing, so neither starts a waiting conversation twice.\n- **Security:** the sign-in pane keeps its one-time cookie on Herdr; the terminal routes keep their origin and auth checks; downloads are pinned by SHA-256; the list row leaves out the kept text. No finding.\n- **Performance:** the list build has one more query. See non-blocking finding 2.\n- **Requirements:** 35 of 37 criteria met, one partly met, one unmet.\n\n### Acceptance criteria\n| # | Criterion | Result | Evidence |\n| --- | --- | --- | --- |\n| 1 | Given a Windows folder with `claude.cmd` next to `node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe`, the search returns the path of that `.exe`, … | met | `harness-binary.test.ts` (3 folders), passed |\n| 2 | Given a `claude.cmd` whose program is missing, the search returns no result for that folder and goes on with the next one | met | `harness-binary.test.ts` \"goes on after a claude.cmd whose program is missing\" |\n| 3 | When the search runs on Windows, it covers `%USERPROFILE%\\.local\\bin`, `%USERPROFILE%\\.local` and `%APPDATA%\\npm`, and it spawns no `npm` | met | `harness-binary.test.ts`: `runCommand` is never called; folder list read in `harness-binary.ts` |\n| 4 | When `pan vault resume` runs on Windows, it spawns the resolved `claude.exe`; step 3g of the windows-smoke workflow passes in every native leg that re… | met | `resume.test.ts`; windows-smoke run 52825674666 on `f22ad50dd08`: 3g passes in `pwsh-autocrlf-false`, the only native leg that reaches it. `resume.ts` and `harness-binary.ts` are unchanged since |\n| 5 | Given the agent is not installed, `pan vault resume` prints one line that names it and exits 1, without a stack trace | met | `resume.test.ts` \"names a program that is not installed in one line and exits 1\" |\n| 6 | Given Windows, the install of `claude` spawns `node.exe` with `npm-cli.js` as its first argument, and no `.cmd` file and no PowerShell script | met | `coding-agent-install.test.ts` \"runs the script of npm with node.exe\" |\n| 7 | When npm ends with exit code 0 but the `.exe` of Claude Code is not there, the job fails with a message that names the missing path | met | `coding-agent-install.test.ts` \"names the missing program\" |\n| 8 | Given Windows, the setup report returns no block for `claude`, and still returns `unsupported-platform` for `codex`, `pi`, `opencode`, `tmux` and `soc… | met | `setup-installer.test.ts`: free targets are `tools, herdr, gh, claude` |\n| 9 | Given Linux or macOS, the install command and the setup report return the same as before | met | static read of `coding-agent-install.ts` and `setup-installer.ts`; existing tests pass |\n| 10 | Given Windows, the job `terminal` shows that the prompt argument `/review` arrives at the agent as `/review`, and that no argument of the launch start… | met | Windows run 52852914287, job `terminal`, question 8 |\n| 11 | Given the setting that Overdeck passes, the job `terminal` shows that a Git Bash below the agent still rewrites `/review` into a Windows path | met | Windows run 52852914287, job `terminal`, question 9 |\n| 12 | When `pan skills launch-settings` fails on Windows, the launcher passes settings with an empty `MSYS2_ARG_CONV_EXCL`; a launch whose command has no se… | met | `launch.test.ts` \"never leaves the settings empty on Windows\"; `launcher-job-control.test.ts` |\n| 13 | Given Windows, the launch environment of Claude Code and that of the sign-in contain `CLAUDE_CODE_GIT_BASH_PATH` with the path that `findGitBash()` re… | met | `git-bash.test.ts`, `claude-launch-env.test.ts` |\n| 14 | Given a `~/.claude.json` without `hasCompletedOnboarding`, a launch saves `true` together with the folder trust; an existing value, `false` included, … | met | `pretrust-directory.test.ts` |\n| 15 | Given Windows, `POST /api/prereqs/terminals/claude` opens a Herdr pane that runs the login of the resolved `claude.exe`, and spawns no `tmux` | met | `windows-terminals.test.ts` (every tmux call throws) |\n| 16 | When a browser connects to `/ws/terminal` with the name of such a pane, the server resolves it to the Herdr terminal; for a `reauth-` name it still re… | met | `windows-terminals.test.ts`, one-time cookie check included |\n| 17 | Given Windows, `POST /api/terminals` accepts an absolute Windows folder and opens a shell there, and `DELETE /api/terminals/:name` closes the pane and… | met | `windows-terminals.test.ts` |\n| 18 | Given Windows, a second Run of a workspace returns 409 while its first pane is open | met | `windows-terminals.test.ts` |\n| 19 | Given Linux or macOS, the same routes call the same tmux functions with the same arguments as before | met | `dashboard-terminal.test.ts`, linux and darwin |\n| 20 | Given nobody is signed in to ChatGPT and the pool holds no account of the user, `GET /api/cliproxy/status` returns `needed: false`, and the page shows… | met | `cliproxy-need.test.ts`, `cliproxy-watchdog.test.ts` |\n| 21 | Given a ChatGPT sign-in and a configured model or an unarchived conversation that goes through CLIProxy, the status returns `needed: true`, and the pa… | met | same tests; the status also asks for an account in the pool (PAN-8159) |\n| 22 | When CLIProxy is missing and not needed, the watchdog spawns no install; on Windows a CLIProxy that is not installed yet returns `needed: false`; an i… | met | `cliproxy-watchdog.test.ts`, `cliproxy-on-demand.test.ts` |\n| 23 | When the check itself throws, the status returns `needed: true` | partly met | `cliproxyNeeded()` returns true when it throws (tested). The status route also needs an account and an ended first download, a rule that came with PAN-8159. See non-blocking finding 3 |\n| 24 | Given the operator starts a conversation while Claude Code is not installed, is not signed in, or the tools are still on their way, `POST /api/convers… | met | `conversation-setup-wait.test.ts`, `conversation-setup-blocker.test.ts`, static read of `SetupWaitNotice.tsx`; Windows run 52852914287 |\n| 25 | When the reason is gone, the kept message is sent exactly once; a second message that was sent during the wait returns 202 and is sent after the first… | met | `conversation-setup-wait.test.ts`; Windows run 52852914287 |\n| 26 | Given a waiting conversation, the message survives a restart of the dashboard and is sent when setup is done; the row is not marked ended after 10 min… | met | `conversation-setup-wait.test.ts` (restart, hours of waiting) |\n| 27 | When the user stops or archives a waiting conversation, the message is dropped and no agent starts; a start by an agent, a trigger or a lane, and a st… | met | `conversation-setup-wait.test.ts`; static read of the `setup_wait = NULL` writes |\n| 28 | Given a Claude Code that is signed in through a gateway token or Bedrock, or a `claude auth status` that times out, the conversation starts at once; a… | **UNMET** | Blocking finding. A user-level token, a timeout and the 60 s resume work. Bedrock or a gateway token in the project settings does not start |\n| 29 | When the job `packed-app` runs in the mode `auto` with the real Claude Code, a message sent right after the first start shows as waiting for the tools… | met | Windows run 52852914287 |\n| 30 | When the agent asks a question, the job shows it as pending in the dashboard, answers it through `POST /api/agents/:id/answer-question`, and receives … | met | Windows run 52852914287; `agent-answer-question-conversation.test.ts` |\n| 31 | When the job stops and resumes the conversation, the same transcript contains the messages from before and after | met | Windows run 52852914287 |\n| 32 | The job fails when the prerequisites, the CLIProxy status or a log contains \"missing required tools\", a needed CLIProxy or \"auto-approve hook is not r… | met | Windows run 52852914287, step \"no page and no log\"; read in `first-conversation.mjs` |\n| 33 | Given the job of PAN-8131, which installs `Setup.exe` and hides the Git, Node and Herdr of the runner, all steps pass for the user of the runner and f… | met | Windows run 52852914287: both `packed-app` jobs green on `0c1433696ab`, one merge of main behind this head. The run for this head was pending |\n| 34 | When the app starts on Windows for the first time, the dialog shows that conversations with Claude Code work, names other coding agents, the sandbox, … | met | `windows-notice.test.ts` read; not run by me |\n| 35 | Given a user who has seen the old dialog, the next start shows the new one once and records it; the start after that shows none | met | `windows-notice.test.ts`, `settings.test.ts`, `main-windows-notice.test.ts` read; not run by me |\n| 36 | Given a dashboard on Windows, Home and the banner show the normal setup steps with their buttons, no missing tmux, and no text that agents cannot star… | met | `GetSetUpCard.test.tsx`, `HomePage.test.tsx`, `SetupChecklistBanner.test.tsx`, passed |\n| 37 | When a reader opens README, quickstart, the desktop app page or `docs/WINDOWS.md`, each shows that conversations with Claude Code run on Windows and w… | met | static read of all four pages. The unreleased changelog entry of PAN-8131 contradicts them, see non-blocking finding 1 |\n\n### Changed files\n\"base #8226\" marks files that differ from main only through the approved base branch.\n\n| | File | Part | Coverage |\n| --- | --- | --- | --- |\n| M | `.gitattributes` | base #8226 | reviewed |\n| M | `.github/workflows/windows-conversation.yml` | PAN-8132 | reviewed |\n| A | `.pan/continues/PAN-8131.xbrief.json` | base #8226 | n/a: plan artifact, no runtime effect |\n| A | `.pan/continues/PAN-8132.xbrief.json` | PAN-8132 | n/a: plan artifact, no runtime effect |\n| A | `.pan/drafts/PAN-8131.md` | base #8226 | n/a: plan artifact, no runtime effect |\n| A | `.pan/drafts/PAN-8132.md` | PAN-8132 | draft PRD read |\n| A | `.pan/specs/2026-12-30-PAN-8131-windows-the-app-brings-herdr-git-node-gh-and-cliproxy-itself.xbrief.json` | base #8226 | n/a: plan artifact, no runtime effect |\n| A | `.pan/specs/2026-12-30-PAN-8132-windows-a-first-real-claude-code-conversation-starts-answers-asks-and-resumes.xbrief.json` | PAN-8132 | n/a: plan artifact, no runtime effect |\n| M | `CLAUDE.md` | base #8226 | reviewed |\n| M | `README.md` | PAN-8132 | reviewed |\n| M | `apps/desktop/package.json` | base #8226 | reviewed |\n| A | `apps/desktop/scripts/check-shell-line-endings.mjs` | base #8226 | reviewed |\n| M | `apps/desktop/src/main.ts` | PAN-8132 | reviewed |\n| M | `apps/desktop/src/settings.ts` | PAN-8132 | reviewed |\n| M | `apps/desktop/src/windows-notice.ts` | PAN-8132 | reviewed |\n| M | `apps/desktop/tests/main-code-link.test.ts` | PAN-8132 | reviewed (test) |\n| M | `apps/desktop/tests/main-restart.test.ts` | PAN-8132 | reviewed (test) |\n| M | `apps/desktop/tests/main-windows-notice.test.ts` | PAN-8132 | reviewed (test) |\n| M | `apps/desktop/tests/settings.test.ts` | PAN-8132 | reviewed (test) |\n| M | `apps/desktop/tests/windows-notice.test.ts` | PAN-8132 | reviewed (test) |\n| D | `changelog.d/pan-8129.md` | PAN-8132 | reviewed |\n| A | `changelog.d/pan-8131.md` | base #8226 | reviewed |\n| A | `changelog.d/pan-8132.md` | PAN-8132 | reviewed |\n| M | `configuration/harnesses.mdx` | base #8226 | reviewed |\n| M | `configuration/tailscale.mdx` | base #8226 | reviewed |\n| M | `configuration/terminal-backend.mdx` | PAN-8132 | reviewed |\n| M | `docs/BUILD.md` | base #8226 | reviewed |\n| M | `docs/DASHBOARD-ARCHITECTURE.md` | PAN-8132 | reviewed |\n| M | `docs/DESKTOP-APP.md` | PAN-8132 | reviewed |\n| M | `docs/MANAGED-TOOLS.md` | base #8226 | reviewed |\n| M | `docs/WINDOWS.md` | PAN-8132 | reviewed |\n| M | `features/desktop-app.mdx` | PAN-8132 | reviewed |\n| M | `quickstart.mdx` | PAN-8132 | reviewed |\n| M | `scripts/tmux-session-exists-baseline.txt` | PAN-8132 | reviewed |\n| M | `scripts/windows-smoke/probe.ps1` | PAN-8132 | reviewed |\n| M | `scripts/windows/first-conversation.mjs` | PAN-8132 | reviewed |\n| A | `scripts/windows/installed-app.ps1` | PAN-8132 | reviewed |\n| A | `scripts/windows/stand-in-api.mjs` | PAN-8132 | reviewed |\n| M | `scripts/windows/terminal-probe.mjs` | PAN-8132 | reviewed |\n| A | `scripts/windows/visible-windows.ps1` | PAN-8132 | reviewed |\n| M | `src/cli/commands/__tests__/restart-copy-supervisor.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `src/cli/commands/__tests__/restart-full.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `src/cli/commands/__tests__/restart-spawn-env.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/cli/commands/dev.ts` | base #8226 | reviewed |\n| M | `src/cli/commands/doctor-first-run.ts` | base #8226 | reviewed |\n| M | `src/cli/commands/doctor-harness-installs.ts` | base #8226 | reviewed |\n| M | `src/cli/commands/install-prereqs.ts` | base #8226 | reviewed |\n| M | `src/cli/commands/install.ts` | base #8226 | reviewed |\n| M | `src/cli/commands/restart.ts` | PAN-8132 | reviewed |\n| M | `src/cli/commands/spawn.ts` | PAN-8132 | reviewed |\n| M | `src/cli/commands/vault/resume.ts` | PAN-8132 | reviewed |\n| M | `src/cli/up-sidecars.ts` | base #8226 | reviewed |\n| M | `src/dashboard/frontend/src/App/AppHealthHosts.tsx` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/App/api.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/CommandDeck/ConversationStatusSlot.tsx` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/frontend/src/components/CommandDeck/conversation-tree.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/CommandDeck/conversationStatus.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/Settings/sections/ComputerUseSection.tsx` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/SetupChecklistBanner.test.tsx` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/frontend/src/components/SetupChecklistBanner.tsx` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/TerminalPanel.tsx` | PAN-8132 | reviewed |\n| D | `src/dashboard/frontend/src/components/WindowsNotice.test.tsx` | PAN-8132 | reviewed (test) |\n| D | `src/dashboard/frontend/src/components/WindowsNotice.tsx` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/XTerminalStatusBanner.tsx` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/chat/ConversationPanel.tsx` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/chat/FirstMessageNotice.tsx` | PAN-8132 | reviewed |\n| A | `src/dashboard/frontend/src/components/chat/SetupWaitNotice.tsx` | PAN-8132 | reviewed |\n| A | `src/dashboard/frontend/src/components/chat/StartingView.tsx` | PAN-8132 | reviewed |\n| A | `src/dashboard/frontend/src/components/chat/__tests__/SetupWaitNotice.test.tsx` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/frontend/src/components/chat/conversationMachineState.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/chat/sessionStartSignal.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/frontend/src/components/chat/sessionStartSignal.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/chat/useFirstMessage.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/home/GetSetUpCard.tsx` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/frontend/src/components/home/useSetupTerminals.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/components/issue-view/IssueMessageDock.tsx` | PAN-8132 | reviewed |\n| A | `src/dashboard/frontend/src/lib/popoutTerminal.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/frontend/src/pages/HomePage.test.tsx` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/server/main.ts` | PAN-8132 | reviewed |\n| A | `src/dashboard/server/routes/__tests__/agent-answer-question-conversation.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/server/routes/__tests__/cliproxy-watchdog.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts` | PAN-8132 | reviewed (test) |\n| A | `src/dashboard/server/routes/__tests__/windows-terminals.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/server/routes/agents/permissions.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/server/routes/cliproxy.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/server/routes/codex-auth.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/server/routes/terminals.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/server/routes/workspace-registry.ts` | PAN-8132 | reviewed |\n| A | `src/dashboard/server/services/__tests__/cliproxy-need.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/dashboard/server/services/__tests__/terminal-herdr-companion.test.ts` | PAN-8132 | reviewed (test) |\n| A | `src/dashboard/server/services/cliproxy-need.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/server/services/harness-auto-update-service.ts` | base #8226 | reviewed |\n| M | `src/dashboard/server/services/setup-terminals.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/server/services/terminal-backend-boot.ts` | base #8226 | reviewed |\n| M | `src/dashboard/server/services/terminal-service.ts` | PAN-8132 | reviewed |\n| M | `src/dashboard/server/ws-terminal.ts` | PAN-8132 | reviewed |\n| M | `src/lib/__tests__/coding-agent-install.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/lib/__tests__/harness-binary.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/lib/__tests__/launcher-job-control.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/lib/__tests__/setup-installer.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/lib/__tests__/system-prerequisites.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `src/lib/acp/opencode-probe.ts` | base #8226 | reviewed |\n| M | `src/lib/agent-enrichment.ts` | PAN-8132 | reviewed |\n| M | `src/lib/agents/__tests__/hook-readiness.test.ts` | PAN-8132 | reviewed (test) |\n| A | `src/lib/agents/cliproxy-readiness.ts` | base #8226 | reviewed |\n| M | `src/lib/agents/hook-readiness.ts` | PAN-8132 | reviewed |\n| M | `src/lib/agents/spawn.ts` | base #8226 | reviewed |\n| M | `src/lib/claude-code/requirements.ts` | base #8226 | reviewed |\n| M | `src/lib/claude-code/version.ts` | base #8226 | reviewed |\n| M | `src/lib/cliproxy.ts` | base #8226 | reviewed |\n| M | `src/lib/cloister/uat-conflict-agent.ts` | PAN-8132 | reviewed |\n| M | `src/lib/codex/launch-floor.ts` | base #8226 | reviewed |\n| M | `src/lib/coding-agent-install.ts` | PAN-8132 | reviewed |\n| A | `src/lib/config-yaml/__tests__/load-windows-folder.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `src/lib/config-yaml/load.ts` | base #8226 | reviewed |\n| M | `src/lib/fleet/harness-floors.ts` | base #8226 | reviewed |\n| M | `src/lib/fleet/harness-installs.ts` | base #8226 | reviewed |\n| M | `src/lib/harness-binary.ts` | PAN-8132 | reviewed |\n| M | `src/lib/herdr-setup/binary.ts` | base #8226 | reviewed |\n| M | `src/lib/herdr-setup/ensure.ts` | base #8226 | reviewed |\n| M | `src/lib/herdr-setup/integrations.ts` | base #8226 | reviewed |\n| M | `src/lib/launcher-job-control.ts` | PAN-8132 | reviewed |\n| M | `src/lib/managed-tools/download.ts` | base #8226 | reviewed |\n| M | `src/lib/managed-tools/install.ts` | base #8226 | reviewed |\n| M | `src/lib/managed-tools/path.ts` | base #8226 | reviewed |\n| M | `src/lib/managed-tools/pins.ts` | base #8226 | reviewed |\n| A | `src/lib/overdeck/__tests__/conversation-setup-blocker.test.ts` | PAN-8132 | reviewed (test) |\n| A | `src/lib/overdeck/__tests__/conversation-setup-wait.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/lib/overdeck/conversation-lifecycle-rows.ts` | PAN-8132 | reviewed |\n| M | `src/lib/overdeck/conversation-list.ts` | PAN-8132 | reviewed |\n| M | `src/lib/overdeck/conversation-message.ts` | PAN-8132 | reviewed |\n| M | `src/lib/overdeck/conversation-runtime.ts` | PAN-8132 | reviewed |\n| A | `src/lib/overdeck/conversation-setup-blocker.ts` | PAN-8132 | reviewed |\n| A | `src/lib/overdeck/conversation-setup-store.ts` | PAN-8132 | reviewed |\n| A | `src/lib/overdeck/conversation-setup-wait.ts` | PAN-8132 | reviewed |\n| A | `src/lib/overdeck/conversation-start-types.ts` | PAN-8132 | reviewed |\n| M | `src/lib/overdeck/conversations.ts` | PAN-8132 | reviewed |\n| M | `src/lib/overdeck/infra.ts` | PAN-8132 | reviewed |\n| M | `src/lib/pan-cli-shim.ts` | PAN-8132 | reviewed |\n| M | `src/lib/pan-shell-path.ts` | PAN-8132 | reviewed |\n| M | `src/lib/prereqs/registry.ts` | base #8226 | reviewed |\n| M | `src/lib/remote/remote-agents.ts` | PAN-8132 | reviewed |\n| A | `src/lib/semver-text.ts` | base #8226 | reviewed |\n| M | `src/lib/setup-installer.ts` | PAN-8132 | reviewed |\n| M | `src/lib/skill-overrides/__tests__/launch.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/lib/skill-overrides/launch.ts` | PAN-8132 | reviewed |\n| M | `src/lib/skill-overrides/launcher-lines.ts` | PAN-8132 | reviewed |\n| M | `src/lib/system-prerequisites.ts` | base #8226 | reviewed |\n| M | `src/lib/tailscale/installer.ts` | base #8226 | reviewed |\n| M | `src/lib/terminal-backends/__tests__/claude-launch-env.test.ts` | PAN-8132 | reviewed (test) |\n| A | `src/lib/terminal-backends/__tests__/dashboard-terminal.test.ts` | PAN-8132 | reviewed (test) |\n| A | `src/lib/terminal-backends/dashboard-terminal.ts` | PAN-8132 | reviewed |\n| M | `src/lib/terminal-backends/launch.ts` | PAN-8132 | reviewed |\n| M | `src/lib/update-manager.ts` | PAN-8132 | reviewed |\n| M | `src/lib/windows/__tests__/git-bash.test.ts` | PAN-8132 | reviewed (test) |\n| M | `src/lib/windows/git-bash.ts` | PAN-8132 | reviewed |\n| M | `src/lib/workspace-manager/worktree-ops.ts` | PAN-8132 | reviewed |\n| M | `tests/lib/cliproxy-install.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| A | `tests/lib/cliproxy-on-demand.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| D | `tests/lib/cliproxy-platform-asset.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/lib/remote/remote-agents.test.ts` | PAN-8132 | reviewed (test) |\n| M | `tests/unit/cli/doctor-first-run.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/cli/install-prereqs.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/cli/tailscale.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/cli/up-sidecars.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/cli/vault/resume.test.ts` | PAN-8132 | reviewed (test) |\n| M | `tests/unit/dashboard/terminal-backend-boot.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/lib/herdr-setup/binary.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/lib/herdr-setup/ensure.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| A | `tests/unit/lib/managed-tools/download.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/lib/managed-tools/install.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/lib/managed-tools/path.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/lib/managed-tools/pins.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/lib/pan-cli-shim.test.ts` | PAN-8132 | reviewed (test) |\n| M | `tests/unit/lib/pan-shell-path.test.ts` | PAN-8132 | reviewed (test) |\n| M | `tests/unit/lib/prereqs/registry.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/lib/tailscale/installer.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/lib/terminal-backends/launch-claude-account.test.ts` | PAN-8132 | reviewed (test) |\n| M | `tests/unit/lib/update-manager.test.ts` | PAN-8132 | reviewed (test) |\n| M | `tests/unit/lib/workspace-manager/pretrust-directory.test.ts` | PAN-8132 | reviewed (test) |\n| A | `tests/unit/scripts/check-shell-line-endings.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n| M | `tests/unit/scripts/workflow-downloads.test.ts` | base #8226 | test of the approved base #8226: listed; not read line by line |\n\n## Verification\n- Vitest, 10 named root files (setup wait, blocker, dashboard terminal, Windows terminals, CLIProxy, question route, launcher, harness search, vault resume): 133 tests passed. Run on `c05ac4b6c8d`; no file they cover has changed since.\n- Vitest, 10 more root files (installer, coding-agent install, Git Bash, skill settings, launch environment, CLIProxy on demand, trust, managed tools, Herdr setup, sign-in terminal): 203 tests passed. Run on `e3a95ee0abe`, whose source is identical to this head.\n- Vitest, 7 frontend files (setup notice, start signal, conversation status, setup card, setup banner, Home, health hosts): 117 tests passed, also on `e3a95ee0abe`.\n- Verification of this head: install and type-check passed (`.overdeck/verification/2026-12-30T23-24-40-176Z-b158d1e3.json`). The type-check had failed on `e3a95ee0abe` with missing exports of `@overdeck/contracts` that its source does have. The source is the same on both heads, so that failure did not come from this diff. I did not find its exact cause.\n- Probe of `findSetupBlocker` with the real `claude`, on this head: see the blocking finding.\n- Windows run 52852914287: `terminal`, `installer` and both `packed-app` jobs succeeded on `0c1433696ab`. The parts of this branch that they prove (`src/lib/overdeck`, `windows`, `terminal-backends`, `managed-tools`, launcher, installers) are unchanged since. Later changes came with main and the CLIProxy rule.\n- `gh pr checks 8232`, one look at this head: desktop (all three), `hooks-windows`, `installer` and `terminal` were pending. Unverified, and not a blocker.\n- `npm run lint:effect-diagnostics`: no result. I started it on this head and stopped it after about 4 minutes of running on a busy machine. Unverified; CI runs it.\n- Not run by me: the full lint and the desktop tests. CI runs them.\n- No tracked file was edited. The probes used a scratch folder.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8132/.pan/review/agent-pan-8132-review-b158d1e3/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8132 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 7,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T00:17:32Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8132\n\nPull request: https://github.com/eltmon/overdeck/pull/8232 (head `90f3cfa7`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163662594276/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52865540053/job/163662594276  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/vault/import-graph.test.ts\u001b[2m > \u001b[22mpan vault import graph (P-14)\u001b[2m > \u001b[22mac1: nothing reachable from the vault modules imports a banned layer\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: src/cli/commands/vault/resume.ts -> src/lib/harness-binary.ts -> src/lib/config-yaml.ts -> src/lib/config-yaml/load.ts -> effect\nsrc/cli/commands/vault/resume.ts -> src/lib/harness-binary.ts -> src/lib/config-yaml.ts -> src/lib/config-yaml/load.ts -> src/lib/errors.ts -> effect\nsrc/cli/commands/vault/resume.ts -> src/lib/harness-binary.ts -> src/lib/codex/launch-floor.ts -> src/lib/openai-auth.ts -> src/lib/cliproxy.ts -> effect\nsrc/cli/commands/vault/resume.ts -> src/lib/harness-binary.ts -> src/lib/codex/launch-floor.ts -> src/lib/openai-auth.ts -> src/lib/cliproxy.ts -> src/lib/cliproxy-config-files.ts -> effect: expected [ { chain: [ …(5) ], …(1) }, …(3) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   {\u001b[39m\n\u001b[31m+     \"chain\": [\u001b[39m\n\u001b[31m+       \"src/cli/commands/vault/resume.ts\",\u001b[39m\n\u001b[31m+       \"src/lib/harness-binary.ts\",\u001b[39m\n\u001b[31m+       \"src/lib/config-yaml.ts\",\u001b[39m\n\u001b[31m+       \"src/lib/config-yaml/load.ts\",\u001b[39m\n\u001b[31m+       \"effect\",\u001b[39m\n\u001b[31m+     ],\u001b[39m\n\u001b[31m+     \"specifier\": \"effect\",\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   {\u001b[39m\n\u001b[31m+     \"chain\": [\u001b[39m\n\u001b[31m+       \"src/cli/commands/vault/resume.ts\",\u001b[39m\n\u001b[31m+       \"src/lib/harness-binary.ts\",\u001b[39m\n\u001b[31m+       \"src/lib/config-yaml.ts\",\u001b[39m\n\u001b[31m+       \"src/lib/config-yaml/load.ts\",\u001b[39m\n\u001b[31m+       \"src/lib/errors.ts\",\u001b[39m\n\u001b[31m+       \"effect\",\u001b[39m\n\u001b[31m+     ],\u001b[39m\n\u001b[31m+     \"specifier\": \"effect\",\u001b[39m\n\u001b[31m+   },\u001b[39m\n\u001b[31m+   {\u001b[39m\n\u001b[31m+     \"chain\": [\u001b[39m\n\u001b[31m+       \"src/cli/commands/vault/resume.ts\"\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1287 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1289)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 8,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T02:14:53Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8132\n\nPull request: https://github.com/eltmon/overdeck/pull/8232 (head `44b48191`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163708747222/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52879583044/job/163708747222  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/routes/__tests__/codex-auth.test.ts\u001b[2m [ src/dashboard/server/routes/__tests__/codex-auth.test.ts ]\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: [vitest] No \"CLIPROXY_BASE_URL\" export is defined on the \"../../../../lib/cliproxy.js\" mock. Did you forget to return it from \"vi.mock\"?\nIf you need to partially mock a module, you can use \"importOriginal\" helper inside:\n\u001b[39m\nvi.mock(import(\"../../../../lib/cliproxy.js\"), async (importOriginal) => {\n  const actual = await importOriginal()\n  return {\n    ...actual,\n    // your mocked methods\n  }\n})\n\n\u001b[36m \u001b[2m❯\u001b[22m new CliproxyExtractionProvider src/lib/memory/providers/cliproxy.ts:\u001b[2m35:32\u001b[22m\u001b[39m\n    \u001b[90m 33|\u001b[39m\n    \u001b[90m 34|\u001b[39m   \u001b[34mconstructor\u001b[39m(\n    \u001b[90m 35|\u001b[39m     \u001b[35mprivate\u001b[39m readonly baseUrl \u001b[33m=\u001b[39m \u001b[33mCLIPROXY_BASE_URL\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m   |\u001b[39m                                \u001b[31m^\u001b[39m\n    \u001b[90m 36|\u001b[39m     \u001b[35mprivate\u001b[39m readonly fetchFn\u001b[33m:\u001b[39m \u001b[33mFetchFn\u001b[39m \u001b[33m=\u001b[39m fetch\u001b[33m,\u001b[39m\n    \u001b[90m 37|\u001b[39m     // Lazy: the registry builds this provider at import time, so the …\n\u001b[90m \u001b[2m❯\u001b[22m src/lib/memory/providers/registry.ts:\u001b[2m18:28\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/lib/memory/providers/index.ts:\u001b[2m1:1\u001b[22m\u001b[39m\n\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1292 passed\u001b[39m\u001b[22m\u001b[90m (1293)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 9,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T03:07:41Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8132\n\nPull request: https://github.com/eltmon/overdeck/pull/8232 (head `6000f91b`)\n\nSource: check_run:test-e2e-shard (1/4)\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4) [INHERITED FROM MAIN — also failing on main]\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163728384309/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52885739987/job/163728384309  \n```\n8-4fdc-9167-8357de08fad8.__actions_cache]\n##[end-action id=__2e7817b0-22f8-4fdc-9167-8357de08fad8.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/cf77f6ad-38ab-4c97-a765-cfbb3a2e3a93' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2671) (node)\nTerminate orphan process: pid (2684) (overdeck-spawn-helper)\nTerminate orphan process: pid (2802) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

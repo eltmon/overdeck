@@ -16,13 +16,15 @@ import { refusalText, sendBotTask, type BotTaskRow } from './botTasksApi';
 export interface BotTaskDialogProps {
   signIn: McpSignIn;
   facts: MachineFacts;
+  /** What the field holds at first (PAN-8191). */
+  startText?: string;
   onClose: () => void;
   onSent: (task: BotTaskRow) => void;
 }
 
-export function BotTaskDialog({ signIn, facts, onClose, onSent }: BotTaskDialogProps) {
+export function BotTaskDialog({ signIn, facts, startText = '', onClose, onSent }: BotTaskDialogProps) {
   const name = botDisplayName(signIn.clientName);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(startText);
   const [files, setFiles] = useState('');
   const [expiresInHours, setExpiresInHours] = useState(DEFAULT_EXPIRY_HOURS);
   const [sending, setSending] = useState(false);

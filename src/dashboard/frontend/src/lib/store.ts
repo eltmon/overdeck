@@ -705,8 +705,8 @@ export const selectBlockedFromMerge = memoizeArraySelector<DashboardState, 'deri
 )
 
 /**
- * Open pull requests that are not yet ready to merge — shown on the Awaiting
- * Merge page so the operator can review early.
+ * Open pull requests that are not yet ready to merge — shown in Work,
+ * Merge under "Not ready, merge anyway".
  */
 export const selectOpenMergeRequests = memoizeArraySelector<DashboardState, 'derivedIssueStateByIssueId', DerivedIssueState[]>(
   'derivedIssueStateByIssueId',
@@ -763,23 +763,6 @@ export const selectPlanUsage = (s: DashboardState): PlanUsageSnapshot | null => 
 export const selectResources = (s: DashboardState): ResourceStats | null => s.resources
 
 export const selectIssues = (s: DashboardState): unknown[] => s.issuesRaw
-
-const selectIssuesIncludingCompleted = (s: DashboardState): unknown[] => s.issuesRaw
-
-// Only filter out canceled issues here. Done issues flow through to
-// groupByStatus() which handles closed-out label filtering separately.
-// "Include closed-out" controls the closed-out label, not the Done column.
-const selectIssuesExcludingCanceled = memoizeArraySelector<DashboardState, 'issuesRaw', unknown[]>(
-  'issuesRaw',
-  (issues) =>
-    (issues as Array<Record<string, unknown>>).filter(
-      (i) => i['state'] !== 'canceled' && i['canonicalStatus'] !== 'canceled',
-    ),
-)
-
-/** PAN-6446: returns module-level selectors, so the derived array survives re-renders. */
-export const selectIssuesByCycle = (_cycle: string, includeCompleted: boolean) =>
-  includeCompleted ? selectIssuesIncludingCompleted : selectIssuesExcludingCanceled
 
 // ─── Debug / test hook ────────────────────────────────────────────────────────
 

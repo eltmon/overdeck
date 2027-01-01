@@ -336,6 +336,17 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
     expect(t.linear.revoked).toEqual(expect.arrayContaining(['app-access-token', 'app-refresh-token']));
   });
 
+  it.each([[false, ['app-refresh-token', 'app-access-token']], [true, []]] as const)(
+    'a failed install that answers kept %s revokes the app tokens %j (PAN-7695 D-5)',
+    async (kept, revoked) => {
+      const t = setup({ installAnswer: () => jsonAnswer({ error: 'publish_failed', kept }, 502) });
+      const { callback } = await runFlow(t, (await t.newState()).state);
+      expect(callback.status).toBe(502);
+      expect(callback.text).toContain('Linear did not answer.');
+      expect(t.linear.revoked.filter((token) => token.startsWith('app-'))).toEqual(revoked);
+    },
+  );
+
   it.each(['identify', 'callback'])('/%s without the owner cookie answers 403, exchanges no Linear code and spends the state (PAN-6957)', async (step) => {
     const t = setup();
     const { state, nonce } = await t.newState();

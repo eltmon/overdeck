@@ -1,0 +1,338 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:07:46.000Z",
+    "updated": "2027-01-01T02:29:14.862Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8193: Managed bots: suggest next steps, maintain memory and enforce spending limits"
+  },
+  "plan": {
+    "id": "pan-8193",
+    "title": "Managed bots: suggest next steps, maintain memory and enforce spending limits",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:07:46.000Z",
+    "updated": "2027-01-01T02:29:14.862Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8193",
+        "label": "PAN-8193",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8189",
+        "label": "Prerequisite PAN-8189",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8192",
+        "label": "Prerequisite PAN-8192",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8191",
+        "label": "Prerequisite PAN-8191",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Offer read-only suggestions and tool-free memory housekeeping with diffs and undo. Meter delegated and background work against budgets and quotas. Show who or what spent the allowance.",
+      "Proposal": "After PAN-8189 (memory), PAN-8192 (automation), PAN-8191 (work), follow .pan/drafts/pan-8193.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "limits",
+          "expected": "Concurrent launches cannot spend the same remaining allowance. Replayed receipts do not increase the displayed total.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "limits",
+            "criterion": "limits.ac1"
+          }
+        },
+        {
+          "id": "suggest",
+          "expected": "A repeated failure produces one suggestion with a source link. Dismissal persists until the source changes. A scan never posts or modifies files.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "suggest",
+            "criterion": "suggest.ac1"
+          }
+        },
+        {
+          "id": "tidy",
+          "expected": "A no-change day records no model call. A saved cleanup shows a redacted diff and undo restores the prior facts without crossing audiences.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tidy",
+            "criterion": "tidy.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8193-managed-bots-suggest-next-steps-maintain-memory-and-enforce-spending-limits.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "limits",
+        "title": "Set and enforce a bot budget",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8193",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost.ts",
+            "src/dashboard/server/routes/costs.ts",
+            "src/dashboard/server/services/managed-bots/upkeep-limits.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts"
+          ],
+          "expected_outputs": [
+            "The limits test shows that concurrent launches cannot spend the same remaining allowance. Replayed receipts do not increase the displayed total.",
+            "The limits test shows that at the hard limit new work pauses. A reset resumes only still-authorized jobs and the operator sees the reason, estimate and actual amount."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Attribute costs by bot, job, requester, host and source. Include worker, retry, suggestion and memory usage once per provider receipt. Reserve a bounded amount atomically before each admitted turn. Support daily and monthly ceilings, quota reset and concurrency limits. If a hard ceiling cannot be enforced, refuse unattended admission. Surface unknown estimates separately from settled cost. Never silently change account, model or host. Follow FR-1. In `src/dashboard/server/services/managed-bots/upkeep-limits.ts` add `limitsManagedBotUpkeep`. Integrate with `src/lib/overdeck/cost.ts`, `src/dashboard/server/routes/costs.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts`. See WI-1 of .pan/drafts/pan-8193.md."
+        },
+        "items": [
+          {
+            "id": "limits.ac1",
+            "title": "The limits test shows that concurrent launches cannot spend the same remaining allowance. Replayed receipts do not increase the displayed total.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits.ac2",
+            "title": "The limits test shows that at the hard limit new work pauses. A reset resumes only still-authorized jobs and the operator sees the reason, estimate and actual amount.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "suggest",
+        "title": "Offer read-only suggestions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8193",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/lib/overdeck/conversation-schedule-recurrence.ts",
+            "src/dashboard/server/services/managed-bots/upkeep-suggest.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/upkeep-suggest.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/upkeep-suggest.test.ts"
+          ],
+          "expected_outputs": [
+            "A repeated failure produces one suggestion with a source link. Dismissal persists until the source changes. A scan never posts or modifies files.",
+            "The suggest test shows that paused, offline or over-budget bots and unsupported read-only runtimes show a skipped reason and consume no model budget."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Provide Look around presets, quiet hours, timezone and source selection. Preview four weekday scans at 08, 12, 16 and 20 local time. Require explicit enablement for recurring spend. On enforceable read-only runtimes collect allowed unresolved requests, review work, CI failures and stale tasks. Rank and deduplicate suggestions by source and revision, explain the evidence, and offer dismiss, snooze or start. Follow FR-2. In `src/dashboard/server/services/managed-bots/upkeep-suggest.ts` add `suggestManagedBotUpkeep`. Integrate with `src/dashboard/server/services/conversation-schedule-service.ts`, `src/lib/overdeck/conversation-schedule-recurrence.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/upkeep-suggest.test.ts`. See WI-2 of .pan/drafts/pan-8193.md."
+        },
+        "items": [
+          {
+            "id": "suggest.ac1",
+            "title": "A repeated failure produces one suggestion with a source link. Dismissal persists until the source changes. A scan never posts or modifies files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "suggest.ac2",
+            "title": "The suggest test shows that paused, offline or over-budget bots and unsupported read-only runtimes show a skipped reason and consume no model budget.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tidy",
+        "title": "Review and undo housekeeping",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8193",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/memory-facts.ts",
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/upkeep-tidy.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/upkeep-tidy.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/upkeep-tidy.test.tsx"
+          ],
+          "expected_outputs": [
+            "A no-change day records no model call. A saved cleanup shows a redacted diff and undo restores the prior facts without crossing audiences.",
+            "If the owner edits during a run, the proposed revision fails safely. No suggestion, cleanup or budget increase can authorize its own work."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Offer daily after 03 local time following new activity, weekly or off. Run only while idle with no tools, using permitted memory partitions separately. Propose edits with sources, reject secrets and unsigned instructions, require review for new durable facts, and restrict any preauthorized cleanup to deduplication. Show the diff, usage and per-revision undo. Catch up once and never overwrite concurrent edits. Follow FR-3. In `src/dashboard/frontend/src/components/bots/upkeep-tidy.tsx` add `TidyManagedBotUpkeep`. Integrate with `src/dashboard/server/routes/memory-facts.ts`, `src/dashboard/frontend/src/components/bots/BotRow.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/upkeep-tidy.test.tsx`. See WI-3 of .pan/drafts/pan-8193.md."
+        },
+        "items": [
+          {
+            "id": "tidy.ac1",
+            "title": "A no-change day records no model call. A saved cleanup shows a redacted diff and undo restores the prior facts without crossing audiences.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tidy.ac2",
+            "title": "If the owner edits during a run, the proposed revision fails safely. No suggestion, cleanup or budget increase can authorize its own work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8193",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/costs.mdx",
+            "configuration/memory.mdx",
+            "docs/managed-bots/upkeep.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "features/costs.mdx shows how to set and enforce a bot budget with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/upkeep.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to set and enforce a bot budget in features/costs.mdx and configuration/memory.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/upkeep.md record state ownership, authorization checks and the test evidence for limits, suggest, tidy. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "features/costs.mdx shows how to set and enforce a bot budget with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/upkeep.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "limits",
+        "to": "suggest",
+        "type": "blocks"
+      },
+      {
+        "from": "suggest",
+        "to": "tidy",
+        "type": "blocks"
+      },
+      {
+        "from": "tidy",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

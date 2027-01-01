@@ -1,36 +1,44 @@
 /**
- * PAN-6033 — the Home sheet heading: one h1, the Simple | Advanced toggle at
- * the right, a slot under the heading for the status line, and the quiet
- * "Open the loop" link to /loop (PAN-6143).
+ * PAN-6033 — the Home sheet heading: one h1 with `tools` at its right, and a slot under them for the status line.
  */
 import type { ReactNode } from 'react';
-import { ModeToggle } from '../../simple/parts';
+import { useHomeColumns } from '../../../lib/homeColumns';
+import { cn } from '../../../lib/utils';
 import { NotificationPauseButton } from '../NotificationPauseButton';
+import { RowButton } from './RowButton';
 
-export function HomeSheetHeader({ title = 'How can I help you?', children }: { title?: string; children?: ReactNode }) {
+/**
+ * PAN-8034: adds the agent and the cost to the rows, and remembers it. Both words lie in one cell, so the button is as
+ * wide with "Hide" as with "Show", and a second click at the same place undoes the first.
+ */
+export function HomeColumnsButton() {
+  const shown = useHomeColumns((state) => state.shown);
+  const setShown = useHomeColumns((state) => state.setShown);
   return (
-    <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0">
+    <RowButton variant="quiet" pressed={shown} onClick={() => setShown(!shown)}>
+      <span className="grid justify-items-center">
+        {[false, true].map((hide) => (
+          <span key={String(hide)} aria-hidden={hide !== shown || undefined} className={cn('col-start-1 row-start-1', hide !== shown && 'invisible')}>
+            {hide ? 'Hide' : 'Show'} agents and cost
+          </span>
+        ))}
+      </span>
+    </RowButton>
+  );
+}
+
+export function HomeSheetHeader({ title = 'How can I help you?', tools, children }: { title?: string; tools?: ReactNode; children?: ReactNode }) {
+  return (
+    <header>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="text-[21px] font-semibold leading-tight tracking-[-0.015em] text-foreground @[640px]/home:text-2xl">{title}</h1>
-        {children}
-        {/* PAN-6143 (FR-20): a quiet door to the Loop page (URL door). */}
-        <button
-          type="button"
-          className="mt-1 text-[12px] font-medium text-primary-ink underline-offset-4 hover:underline"
-          data-testid="home-open-loop"
-          onClick={() => {
-            window.history.pushState({}, '', '/loop');
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }}
-        >
-          Open the loop
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {tools}
+          {/* PAN-6264: one-click pause of every notification on this machine. */}
+          <NotificationPauseButton />
+        </div>
       </div>
-      <div className="flex items-center gap-2">
-        {/* PAN-6264: one-click pause of every notification on this machine. */}
-        <NotificationPauseButton />
-        <ModeToggle />
-      </div>
+      {children}
     </header>
   );
 }

@@ -7,12 +7,14 @@
 // `pickupStageFor` (D-14); the server's `inPipeline` field only says that a
 // workspace folder exists, so it is never read here.
 
+import { blockerWord, type BlockerLanding } from '../../../../../lib/orders/blocker-landing.js';
+
 export type PickupStage = 'open' | 'picked-up' | 'finished';
 export type PickupStatusKey = 'vetoed' | 'parked' | 'objection' | 'notready' | 'needsplan' | 'needsrelease' | 'pickable';
 
 /** PAN-6395: why pickup holds a pickable issue back, as the issue-state route reports it. */
 export type PickupConstraint =
-  | { kind: 'blocked-by'; blockers: string[]; stalled?: Array<{ issue: string; state: 'parked' | 'vetoed' }> }
+  | { kind: 'blocked-by'; blockers: string[]; stalled?: Array<{ issue: string; state: 'parked' | 'vetoed' }>; landings?: Record<string, BlockerLanding> }
   | { kind: 'zone-busy'; zone: string; zoneTitle: string; holder: string };
 
 export interface PickupFacts {
@@ -49,7 +51,7 @@ export function waitSentence(
     return `It waits for ${named(constraint.holder, wordFor(constraint.holder))}, which comes first in ${constraint.zoneTitle}.`;
   }
   const stalled = new Map((constraint.stalled ?? []).map((entry) => [entry.issue, entry.state === 'vetoed' ? 'ruled out' : 'parked']));
-  return `It waits for ${listIssues(constraint.blockers.map((issueId) => named(issueId, stalled.get(issueId) ?? wordFor(issueId))))}.`;
+  return `It waits for ${listIssues(constraint.blockers.map((issueId) => named(issueId, stalled.get(issueId) ?? blockerWord(constraint.landings?.[issueId]) ?? wordFor(issueId))))}.`;
 }
 
 /** The pickup status of an open issue. First match wins (PAN-6327 D-2). */

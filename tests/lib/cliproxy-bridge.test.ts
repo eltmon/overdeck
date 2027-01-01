@@ -114,3 +114,13 @@ describe('bridgeCodexAuthToCliproxy', () => {
     expect(await readFile(credPath(), 'utf8')).toBe(withPriority);
   });
 });
+
+it('has accounts with a sign-in of any provider, not without the folder or with another file (PAN-8159)', async () => {
+  expect(await cliproxy.hasCliproxyAccounts()).toBe(false);
+  await writeFile(join(cliproxy.getCliproxyAuthDir(), 'notes.txt'), '');
+  expect(await cliproxy.hasCliproxyAccounts()).toBe(false);
+  await writeFile(join(cliproxy.getCliproxyAuthDir(), 'claude-me@example.test.json'), '{}');
+  expect(await cliproxy.hasCliproxyAccounts()).toBe(true);
+  rmSync(cliproxy.getCliproxyAuthDir(), { recursive: true });
+  expect(await cliproxy.hasCliproxyAccounts()).toBe(false);
+});

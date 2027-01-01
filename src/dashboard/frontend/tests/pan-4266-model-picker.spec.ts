@@ -231,7 +231,7 @@ test.describe('PAN-4266 simple home page picker clipping', () => {
     });
 
     await page.goto(BASE_URL);
-    const home = page.locator('[data-component="simple-home-page"]');
+    const home = page.locator('[data-component="home-page"]');
 
     try {
       await expect(home).toBeVisible({ timeout: 15_000 });

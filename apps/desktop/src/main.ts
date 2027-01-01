@@ -21,12 +21,12 @@ import { createTray, destroyTray, refreshTrayMode } from "./tray.js";
 import { loadDesktopSettings, getDesktopSettings, updateDesktopSetting } from "./settings.js";
 import { setDesktopBrowserHost, startServer, stopServer } from "./server.js";
 import { configureApplicationMenu, refreshApplicationMenu } from "./menu.js";
-import { initializeNotifications, registerNotificationHandlers } from "./notifications.js";
+import { initializeNotifications, registerNotificationHandlers, showStartingNotice } from "./notifications.js";
 import { handleAutoStartNag } from "./autostart.js";
 import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
-import { showWindowsNotice, windowsNoticeDue } from "./windows-notice.js";
+import { showWindowsNotice, WINDOWS_NOTICE_REVISION, windowsNoticeDue } from "./windows-notice.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
 import { createChildWindowRegistry, repointWindow } from "./child-windows.js";
 import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
@@ -453,7 +453,7 @@ function registerIpcHandlers(): void {
     startServer((port, wsUrl) => {
       onLocalServerReady(port, wsUrl);
       console.log(`[main] dashboard restarted on ${serverUrl}`);
-    });
+    }, () => showStartingNotice());
   });
 
   registerConnectIpc({
@@ -642,7 +642,7 @@ function refreshModeUi(): void {
 
 function startLocalServer(): void {
   localServerStarted = true;
-  startServer(onLocalServerReady);
+  startServer(onLocalServerReady, () => showStartingNotice());
 }
 
 function stopLocalServer(): void {
@@ -660,7 +660,7 @@ function handleAutoStartNagOnce(): void {
 function showWindowsNoticeWhenShown(win: BrowserWindow): void {
   win.once("show", () => {
     showWindowsNotice({
-      markSeen: () => updateDesktopSetting("windowsNotice.seen", true),
+      markSeen: () => updateDesktopSetting("windowsNotice.revision", WINDOWS_NOTICE_REVISION),
       showMessageBox: (options) => dialog.showMessageBox(win, options),
       openConnect: () => openConnectWindow(),
     }).catch((err: unknown) => {
@@ -946,7 +946,7 @@ app.on("ready", () => {
   const plan = planBoot(loadMachineRecord(), isDevelopment);
   if (plan.kind === "remote") void openRemoteDashboard(plan.record);
   else {
-    windowsNoticePending = windowsNoticeDue(process.platform, () => getDesktopSettings().windowsNotice.seen);
+    windowsNoticePending = windowsNoticeDue(process.platform, () => getDesktopSettings().windowsNotice.revision);
     startLocalServer();
   }
 });

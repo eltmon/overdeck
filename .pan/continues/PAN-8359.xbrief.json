@@ -1,0 +1,175 @@
+{
+  "version": "1",
+  "issueId": "PAN-8359",
+  "created": "2026-12-31T21:06:01.685Z",
+  "updated": "2026-12-31T21:26:12.201Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "capture-question": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:06:01.685Z",
+      "doneAt": "2026-12-31T21:08:44.368Z"
+    },
+    "capture-question.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:08:44.368Z"
+    },
+    "capture-question.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:08:44.368Z"
+    },
+    "capture-question.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:08:44.368Z"
+    },
+    "capture-question.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:08:44.368Z"
+    },
+    "capture-question.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:08:44.368Z"
+    },
+    "answer-question": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:08:46.286Z",
+      "doneAt": "2026-12-31T21:10:53.307Z"
+    },
+    "answer-question.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:10:53.307Z"
+    },
+    "answer-question.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:10:53.307Z"
+    },
+    "answer-question.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:10:53.307Z"
+    },
+    "answer-question.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:10:53.307Z"
+    },
+    "answer-question.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:10:53.307Z"
+    },
+    "tell-phone": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:10:54.104Z",
+      "doneAt": "2026-12-31T21:11:45.246Z"
+    },
+    "tell-phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:11:45.246Z"
+    },
+    "tell-phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:11:45.246Z"
+    },
+    "tell-phone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:11:45.246Z"
+    },
+    "tell-phone.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:11:45.246Z"
+    },
+    "record-protocol": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:11:45.849Z",
+      "doneAt": "2026-12-31T21:13:04.047Z"
+    },
+    "record-protocol.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:13:04.047Z"
+    },
+    "record-protocol.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:13:04.047Z"
+    },
+    "question-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:13:06.076Z",
+      "doneAt": "2026-12-31T21:14:33.369Z"
+    },
+    "question-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:14:33.369Z"
+    },
+    "question-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:14:33.369Z"
+    },
+    "question-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:14:33.369Z"
+    },
+    "question-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:14:33.369Z"
+    },
+    "question-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:14:33.369Z"
+    },
+    "check-harnesses": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:14:34.168Z",
+      "doneAt": "2026-12-31T21:18:26.860Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8359/.overdeck/notes/pan-8359-question-tools.md"
+      }
+    },
+    "check-harnesses.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:18:26.860Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8359/.overdeck/notes/pan-8359-question-tools.md"
+      }
+    },
+    "check-harnesses.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:18:26.860Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8359/.overdeck/notes/pan-8359-question-tools.md"
+      }
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:18:27.745Z",
+      "doneAt": "2026-12-31T21:19:09.309Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:19:09.309Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:19:09.309Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:26:12.200Z"
+    },
+    "docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:26:12.200Z"
+    }
+  }
+}

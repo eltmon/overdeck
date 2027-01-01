@@ -11,6 +11,10 @@ export interface GitLabMrView {
   web_url?: string;
   sha?: string;
   source_branch?: string;
+  title?: string;
+  /** Another project than the target's, or null, for a merge request from a fork. */
+  source_project_id?: number | null;
+  target_project_id?: number | null;
   detailed_merge_status?: string;
   merge_status?: string;
   has_conflicts?: boolean;

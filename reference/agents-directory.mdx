@@ -1,7 +1,7 @@
 ---
 title: "Agents Page and Agents Directory"
 sidebarTitle: "Agents page"
-description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History
+description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History, who asked whom for work in Delegations, who is good for what in Capabilities, and who gets which work in Policy
 ---
 
 # Agents page
@@ -9,7 +9,7 @@ description: See what is running, what needs you and what is waiting at /agents;
 Open `/agents` (experimental: turn on Settings → Experimental → **Experimental features** to show it) to see what your agents are doing right now. The **Live** view
 lists only work that is running or waiting: what is running and making
 progress, what needs you, and what is waiting in the pipeline. Finished work is
-in **History**, one link away in the top bar. **Start agent** in the top bar opens the Board.
+in **History**. The top bar names the five views, **Live**, **History**, [**Delegations**](#delegations), [**Capabilities**](#capabilities) and [**Policy**](/configuration/fleet-policy), and marks the open one. **Start agent** in the top bar opens the Board.
 
 With the setting off, the navigation hides the Agents page and `/agents` opens Home.
 
@@ -121,7 +121,7 @@ left pane closed to hide it. **Live** in the top bar goes back.
 | --- | --- |
 | **Locations** (left) | **Local** and, when an agent runs on Fly, **Remote (Fly)**. Under each: your projects, then each issue (newest number first) and one **Conversations** group for work that has no issue. The numbers on the right are live agents of all shown (hover for the words). |
 | **Agents** (middle) | Every entry under the selected place. A subagent or worker sits indented under the agent or conversation that spawned it. When its parent lives somewhere else, the row says **spawned by** that parent instead. Each row shows the id, role, harness, model and (for Overdeck agents) reasoning effort with its source (for example `xhigh (role)`), last activity and age. |
-| **Detail** (right) | The entry's header (id, harness, model, effort, state, when it started and was last active, and cost when known), one line with the issue, its state and a **Spawned by** link to the agent that started it, and the transcript. Click the issue to open its drawer. |
+| **Detail** (right) | The entry's header (id, harness, model, effort, state, when it started and was last active, and cost when known), one line with the issue, its state and a **Spawned by** link to the agent that started it, and the transcript. A run through a [custom gateway](/configuration/model-routing#run-a-role-on-your-own-gateway) shows its tokens too, and whether the cost was reported, is estimated from your prices, or is unknown. Click the issue to open its drawer. |
 
 Lanes nest under the conversation that launched them, and handoff and fork
 successors nest under their predecessor; a lane shows `<role letter> <lane key>
@@ -138,6 +138,9 @@ Conversations keep their composer in the detail pane. A subagent's transcript
 is read-only: it has no input channel of its own. So is an external agent's:
 its row says **external**, and the detail pane says which tool launched it.
 See [Workers: Externally spawned agents](/reference/workers#externally-spawned-agents).
+A task at a [registered external agent](/configuration/a2a-delegation) has no transcript either: its
+row shows the outcome and the elapsed time, and the detail pane shows the reply as plain text, with
+its files as downloads.
 
 Agents and issue nodes show the issue's title after its id (`work · PAN-3920 · Agents
 page as a directory`). Hover any truncated id, model, branch or title to see it in full.
@@ -160,3 +163,299 @@ listed so you can see where the child came from.
 
 The selection is kept in the address bar (`?node=…&entry=…&window=168`), so a
 link opens the same view.
+
+## Delegations
+
+**Delegations** (`/agents?view=log`), in the top bar of the page, is the log of work that one agent or
+person hands to another: to a [worker](/reference/workers) on this computer, to a
+[linked machine](/configuration/linked-machines), or to a
+[registered external agent](/configuration/a2a-delegation). Use it to see which pairs work well, what was
+refused and why, and what the work cost.
+
+### Before you start
+
+- Turn on Settings → Experimental → **Experimental features**, which shows the Agents page.
+- Nothing else is needed. Overdeck records every delegation from the first one after the update. Older ones are not added.
+
+### One row for one piece of work
+
+A row exists before Overdeck decides anything, so a refused request has a row too. Everything that follows
+goes into the same row: the start, the report, the end. The same request again within an hour after a refusal
+goes on with its row, and **Attempts** counts up and says
+how the earlier tries ended. After that hour it is a new delegation. A row counts once in the numbers, by how it ended last, so a
+refusal that a later try overcame is not in the refusal rate.
+
+For example, an agent on PAN-42 calls `delegate_task`, or you run this:
+
+```bash
+pan worker run --issue PAN-42 --model glm-5.4 --read-only --prompt "List every caller of parseDate."
+```
+
+1. The row appears with who asked, whom, the start of the task, and how the target was chosen. When the target is busy, the row
+   says **Waiting, number 2 in line** ([limits](#limit-how-much-an-agent-does-at-once)).
+2. When the worker starts, the row says **Running**.
+3. When the worker reports, the row says **Done**, **Failed** or **Needs an answer**. When it reports again after a failure
+   or an answer, the same row changes; none is added.
+
+Click a row for the rest: the issue, how the target was chosen and what was passed over, capabilities,
+time, tokens, cost, and **Open the worker**, which goes to its transcript or reply in History.
+
+### What the numbers mean
+
+| Column | Meaning |
+| --- | --- |
+| **Refused** | Refused by Overdeck or by the target, of all requests that got an answer. A refusal is not a failure. |
+| **Failed** | Errors, timeouts and lost workers, of all that started and came to an end by themselves. |
+| **Cost** | The sum where the cost is known, and for how many that is. Work on a linked machine or at an external agent has no known cost here. |
+| **On the asking model** | An **estimate**: the same number of tokens at the prices of the model that asked. Another model would have used other tokens. It reads **Unavailable** for a model of your own gateway without a price of yours, and when one call was so long that the model has other prices for it. |
+
+**Unavailable** means that nobody knows the value. It is never shown as 0. The columns count the time, project and person
+that you choose at the top, and a delegation counts once under each capability it asked for.
+
+### While you read
+
+The list shows when the numbers above it are read, or after 10 seconds without them. While your mouse moves over the log or the keyboard is on
+a button in it, new delegations wait: **3 changes · Show** brings them in at once, and they come by themselves when you leave. Another time, project or person always shows what is true now. On a narrow
+page the two tables are closed; press **Common pairings** or **Capabilities** to open one.
+
+### When a request is refused
+
+Say the budget of the issue is used up. The row then says **Refused by Overdeck**, and under **Reason** you read
+which budget it was. No worker started, and nothing was spent.
+
+1. Read the reason in the row.
+2. Remove the cause. For a budget, see [Hard budgets](/features/costs#hard-budgets).
+3. Ask again with the same words. Within the hour it is the second attempt in the same row.
+
+If a worker is **Lost**, it ended before it finished its work, either without a report or while it waited for an answer. Open it to
+read how far it came, then ask again.
+
+### Cancel or stop
+
+- **Cancel** ends a delegation that still waits for its start. It asks first. Nothing was started then, and nothing was sent.
+  The same button is in the conversation that asked, above the message box.
+- If the start was faster, the page says that the worker runs. Open the row and choose **Stop the worker**.
+  You can also stop a worker that **Needs an answer**.
+
+An agent can cancel only what it asked for itself.
+
+### Who sees it, and who approves
+
+You see every delegation, from your own sign-in or the CLI. An agent and a linked machine reach only what they asked for. Nobody else sees
+the log. A row grants nothing: who asks for work supplies the task, and only you approve what needs an
+approval, in the same places as before.
+
+### Export, and how long it is kept
+
+**Export as JSONL** downloads what the filter shows, one JSON object in each line, the newest 10,000 at
+most. Each object has the fields of the row: `id`, `caller`, `target`, `capabilities`, `selection`, `summary`, `state`,
+`queue`, `outcome`, `decisions`, `attempts`, the times, `durationMs` and `usage`.
+
+Overdeck keeps the first 200 characters of a task, with known kinds of keys and passwords removed, for 30 days. To change that,
+edit `~/.overdeck/config.yaml`:
+
+```yaml
+delegation_log:
+  retention_days: 90   # 1 to 365
+  full_text: true      # keep the whole task too, also without keys and passwords
+```
+
+Of a task longer than 65,536 characters, only the start and the end are kept. When you turn `full_text` off again, the stored texts are deleted when somebody next opens the log or delegates work. A row and its text go
+together when their time is over: they are hidden at once, and deleted at the same occasion. While `config.yaml` has an error, nothing is deleted. A project's own config file cannot set either value.
+
+## Capabilities
+
+**Capabilities** (`/agents?view=capabilities`), in the top bar of the page, shows who can be given work and what each one is good for: the
+roles of this computer, your [managed bots](/configuration/bots#managed-bots), and your
+[registered external agents](/configuration/a2a-delegation). Each has tags, such as `mobile-qa` or `gpu`.
+
+A tag helps to choose. It never gives anybody access, and it never makes an agent available.
+
+### Before you start
+
+- Turn on Settings → Experimental → **Experimental features**, which shows the Agents page.
+- To change tags, use the dashboard in your own sign-in on the computer that runs Overdeck.
+
+### Tag an agent and find it
+
+Say you have a bot "Phone QA" that tests an app on a phone.
+
+1. Click its row, then **Edit tags**.
+2. Write `mobile-qa, screenshots` and, if you want, a description. Choose **Save**.
+3. Choose `mobile-qa` under **Capability** at the top. The row stays, with its computer and **Can take work**.
+
+The command line and an agent's `list_agents` tool find the same agents:
+
+```bash
+pan agents list --capability mobile-qa
+```
+
+```text
+Phone QA (bot on laptop)
+  Id:           81aa…/mb_…
+  Description:  Tests the app on a phone.
+  Capabilities: mobile-qa, screenshots
+  Reachable:    yes
+  Grant:        yes
+  Takes work:   yes
+```
+
+A tag has small letters, digits and `.`, `+`, `#` or `-`, and at most one colon: `lang:c++`. Overdeck writes `Mobile QA` as `mobile-qa`. An agent has at most 32.
+Renaming an agent keeps its tags. So does removing an external agent and adding it again, so look at its tags when it now does something else. An external agent also describes itself, and the page says so, because nobody checked it. Its own claims never become tags.
+
+### Give work to whoever has the capabilities
+
+Say a task needs somebody who can test on a phone and take screenshots. You name what the work needs, and Overdeck chooses who gets it. One agent must have
+all the capabilities. Nobody gets the work when one is missing.
+
+**Before you start:** give the tags to an agent, as above. It must say **Can take work**, and be a worker on this computer or a
+[registered external agent](/configuration/a2a-delegation). A managed bot takes work in its chats, so it is never chosen here.
+
+```bash
+pan worker run --issue PAN-42 --capability mobile-qa,screenshots --prompt "Open the app and check the sign-in page."
+```
+
+```text
+worker agent-pan-42-worker-3: sent to qa.example.com/phone, waiting. phone got it: It has mobile-qa, screenshots, and no other agent that has this can take the work.
+```
+
+An agent does the same with `capabilities` on `delegate_task`. Its tool `match_capability` shows who would get the work now and starts nothing. Overdeck matches again just
+before the start, so an agent that lost its grant in the meantime gets nothing.
+
+If several agents have all the capabilities, your [fleet policy](/configuration/fleet-policy) decides who comes first. Without one, it is the agent whose id comes first in the alphabet. To choose yourself, add `--target <id>` with an id from `pan agents list`. It
+must have the capabilities too.
+
+**See why.** The conversation that asked shows one line, such as "Given to phone, matched on mobile-qa, screenshots." **Why** opens the decision under [Delegations](#delegations): the rule, and
+why each other agent was passed over. It stays as it was, also when you change the tags later. If the work was given to a named agent without any capability, the line says that it was chosen by its description.
+
+**If it is refused,** nothing was started or sent:
+
+```text
+worker lacks mobile-qa. Choose another agent. Or the operator allows this one job in the dashboard, on the Agents page under Delegations, and you send exactly the same request again within an hour.
+```
+
+| The message says | What to do |
+| --- | --- |
+| **No agent that you can see has …** | Check the spelling with `pan agents list`, or tag an agent that can do it. |
+| **No single agent has all of …** | Split the work, or ask for fewer capabilities. |
+| **No agent with … can take this work now** | Read the reason behind it, for example a computer that is off. Then see [Why an agent cannot take work](#why-an-agent-cannot-take-work). |
+| **… lacks …** (you named the agent) | Leave out `--target`, or allow the one job. |
+| **This changed before the start** | Ask again. The agent lost its tag, its grant or its connection while the request ran. |
+
+**Allow one job.** You can let a named agent do one job without the tag. Open the refused delegation in your own sign-in, write the reason under **Reason** and choose **Allow this job**. Then send exactly the same request
+again within an hour. It starts once. Another task, model or agent is another job and is refused again. No agent and no command can allow it, whatever a task says.
+You cannot allow work for an agent that is not granted or cannot be reached.
+
+**Stop it.** Stop the work with **Stop the worker** in the row, or `pan kill <worker-id>`. An exception that nobody uses ends by itself after the hour.
+
+### Limit how much an agent does at once
+
+An external agent gets one job at a time from this Overdeck. Every further job waits in line and starts by itself when its turn comes, first come, first served.
+Workers on this computer have no limit until you set one.
+
+**Before you start:** the agent is in the list, and you use the dashboard in your own sign-in on the computer that runs Overdeck.
+
+Say `qa.example.com/phone` has three phones, so it can do three jobs at once:
+
+1. Click its row in **Capabilities**, then **Change the limit**.
+2. Write `3` under **Jobs at once** and `30` under **Longest wait, in minutes**. Choose **Save**.
+3. Look at the row: **3 at most. 1 at work.** Jobs that waited start at once when there is room.
+
+To limit your own workers, do the same in the row **worker**. An empty field is the standard: one job for an external agent, no limit for workers.
+The limit can be 1 to 100, and the longest wait 1 to 1440 minutes. It is 15 minutes until you change it. A lower limit stops nothing that runs, and a new longest wait counts for jobs that join the line after it.
+
+Whoever asks sees the place in the line, here on the command line:
+
+```text
+worker agent-pan-42-worker-4 waits for qa.example.com/phone: 1 of 1 place is taken, position 2 in the line, until 2027-01-01T12:15:00.000Z. Nothing was started yet. To cancel it: pan kill agent-pan-42-worker-4
+```
+
+A conversation shows its waiting jobs above the message box, each with **Cancel**. They show how many are before them, and never whose work that is.
+
+A job that waits holds no money of a budget and runs no process. When its turn comes, Overdeck checks it again: whoever asked must still be there and still be allowed to, and the
+capabilities, the [fleet policy](/configuration/fleet-policy) and the budget must still fit.
+
+**Who keeps the limit:**
+
+| Target | Where the limit is kept |
+| --- | --- |
+| **worker** | On this computer, also for work that comes from a linked computer. Work that you send to a linked computer waits there, by the limit of that computer. |
+| External agent | In this Overdeck, before it sends anything. The jobs of other computers at the same agent are not counted. Two registrations of one address count as one agent. |
+| Bot | In the [settings of the bot](/configuration/bots#managed-bots), on the computer where it runs. |
+
+The members of a [council](/features/council) and the critics of a plan start also above the limit, because their step cannot wait. They count, so others wait for them.
+
+### When a job does not start
+
+The job ends as **Refused by Overdeck**, and its worker reports `failed` with the reason. Nothing was started or sent.
+
+| Reason | What to do |
+| --- | --- |
+| **It waited 15 minutes for … and no place became free** | Look in **Delegations** at what runs there, and stop what hangs. Or raise the limit or the longest wait. Then ask again. |
+| **Its parent ended while it waited** | Nobody would read the report. Ask again from a conversation that runs. |
+| **The access of whoever asked was taken away or has ended** | Ask again with an access that is valid now. |
+| A capability, the policy or the budget does not fit any more | The reason names it. Put that right, then ask again. |
+
+Only you can raise a limit. Whoever asks for work cannot, and a place in the line approves nothing. **History** in the row shows who set which limit, and when.
+
+If Overdeck restarts, the line stays as it was. A job whose start was interrupted starts again only when it is certain that nothing had started. Otherwise it ends and says so, and you decide.
+
+### Let outside agents ask a bot
+
+**Served to outside callers**, on the same page, shows which of your bots answer agents outside this Overdeck, who may ask them and when each caller last did. Nothing is there until you publish a bot.
+A tag gives no access here either: it only stands on the card of the bot. The conversation of a published bot says so in its details, and outside callers cannot read that conversation.
+See [Let an outside agent ask your bot](/configuration/serving-agents).
+
+### Why an agent cannot take work
+
+The row says why. You see an agent that you cannot use, so that you know whom to ask:
+
+| Reason | What to do |
+| --- | --- |
+| **You have no grant to give it work.** | Ask the operator of this Overdeck for a grant. A tag cannot replace it. |
+| **It cannot be reached now**, or its computer is not linked | Start or [link](/configuration/linked-machines) that computer. |
+| **The bot is paused** | Resume it: `pan bot resume <bot>`. |
+| **Overdeck starts this role itself** | Give the task to a [worker](/reference/workers). |
+
+### Who sees and who approves
+
+Whoever asks for work supplies the task, and nothing more. You alone, in your own sign-in, change tags, see the history and approve a registry. An agent cannot, and neither can the command line.
+A teammate sees only the bots that you gave them. Nobody is told that there are others.
+
+**History** in a row shows who changed what, and when. A change is never deleted.
+
+### When somebody was faster
+
+If the tags changed after you opened the editor, Overdeck does not save over them. It shows the tags of now and keeps what you typed. Choose **Save mine over it** or **Take the new one**.
+
+If a tag is refused, the message says why. `write:github`, for example, is reserved: who may write at a vendor is [assigned](/configuration/vendor-ownership), not tagged.
+
+### Import tags from a registry
+
+A registry is a JSON file that somebody you trust keeps at one address, for example for a whole company:
+
+```json
+{
+  "agents": [
+    { "name": "Phone QA", "description": "Tests the app on a phone.", "capabilities": ["mobile-qa"] }
+  ]
+}
+```
+
+1. Under **Registry**, write the address and choose **Show what it would change**. Nothing is changed yet.
+2. Read the changes, and what is not taken.
+3. Choose **Approve and import**. This approves the address too: Overdeck now looks at it each hour. **Look now** does it at once.
+
+The name must fit exactly one agent of yours: its name, the handle of a bot, or its id. An import adds its tags to yours, and later takes away only what it brought. It starts no agent and grants nothing.
+
+The address needs `https://`, except on your own network, and must not hold a password or a query. The file has at most 500 agents and 1 MB.
+
+### If an import fails
+
+- **The registry cannot be reached or is broken:** the tags of the last import stay, and the page says what is wrong. Overdeck tries again after 5 minutes, then less often.
+- **A row is not taken:** its agent keeps what it had. "Nothing here has this name or id" means that the name is wrong, or the agent is not registered here. Correct the file, then choose **Look now**.
+- **The registry or your tags changed since the preview:** choose **Cancel**, and look again.
+
+### Stop it
+
+**Stop using it** under **Registry** ends the import and takes away the tags that came from it. Your own tags stay. To take away your own, empty the field in **Edit tags** and save.

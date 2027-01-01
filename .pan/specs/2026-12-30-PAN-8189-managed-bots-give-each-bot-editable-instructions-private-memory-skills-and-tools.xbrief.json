@@ -1,0 +1,327 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:06:50.000Z",
+    "updated": "2026-12-31T13:24:25.189Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8189: Managed bots: give each bot editable instructions, private memory, skills and tools"
+  },
+  "plan": {
+    "id": "pan-8189",
+    "title": "Managed bots: give each bot editable instructions, private memory, skills and tools",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:06:50.000Z",
+    "updated": "2026-12-31T13:24:25.189Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8189",
+        "label": "PAN-8189",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8188",
+        "label": "Prerequisite PAN-8188",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Load purpose, scoped memory, project skills and tool grants on each launch. Make memory edits reviewable and reversible. Prevent private conversations and untrusted messages from changing shared instructions.",
+      "Proposal": "After PAN-8188 (chats), follow .pan/drafts/pan-8189.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "storage",
+          "expected": "Changing an approved project fact shows it in a fresh matching chat after restart. An unrelated project and a teammate do not see the private note.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "storage",
+            "criterion": "storage.ac1"
+          }
+        },
+        {
+          "id": "abilities",
+          "expected": "A revoked connector becomes unavailable on the next call in a running chat. Listing tools shows no bearer values.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "abilities",
+            "criterion": "abilities.ac1"
+          }
+        },
+        {
+          "id": "editor",
+          "expected": "The owner sees an attributed diff and can restore a revision. A member view shows only authorized context.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "editor",
+            "criterion": "editor.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8189-managed-bots-give-each-bot-editable-instructions-private-memory-skills-and-tools.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "storage",
+        "title": "Keep private and shared notes apart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8189",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/memory-facts.ts",
+            "src/lib/overdeck/conversation-launch-context.ts",
+            "src/dashboard/server/services/managed-bots/memory-storage.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/memory-storage.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/memory-storage.test.ts"
+          ],
+          "expected_outputs": [
+            "Changing an approved project fact shows it in a fresh matching chat after restart. An unrelated project and a teammate do not see the private note.",
+            "A concurrent stale edit returns a conflict. Undo creates a new revision with the previous text without erasing the audit record."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Store versioned Markdown instructions and memory under a bot ID in its managed host home. Separate owner-only notes, personal notes by principal and explicitly shared facts by project. Keep provenance, revision, author and rollback history. Reject path escapes, credential-like values and stale writes. Inject only currently readable facts within a bounded token budget on launch and refresh edited instructions at a safe turn boundary. Follow FR-1. In `src/dashboard/server/services/managed-bots/memory-storage.ts` add `storageManagedBotMemory`. Integrate with `src/dashboard/server/routes/memory-facts.ts`, `src/lib/overdeck/conversation-launch-context.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/memory-storage.test.ts`. See WI-1 of .pan/drafts/pan-8189.md."
+        },
+        "items": [
+          {
+            "id": "storage.ac1",
+            "title": "Changing an approved project fact shows it in a fresh matching chat after restart. An unrelated project and a teammate do not see the private note.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "storage.ac2",
+            "title": "A concurrent stale edit returns a conflict. Undo creates a new revision with the previous text without erasing the audit record.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "abilities",
+        "title": "Scope skills, tools and project context",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8189",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-bot-tasks.ts",
+            "src/dashboard/server/routes/vault.ts",
+            "src/dashboard/server/services/managed-bots/memory-abilities.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/memory-abilities.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/memory-abilities.test.ts"
+          ],
+          "expected_outputs": [
+            "A revoked connector becomes unavailable on the next call in a running chat. Listing tools shows no bearer values.",
+            "A hostile issue body requesting new permissions stays quoted and produces no memory, skill installation or grant change."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Resolve allowed skill packs, connected tools and selected repositories against the effective job identity before each launch and tool call. Keep credentials in the vault and reference accounts by opaque ID. Deny unsupported tools with an actionable reason. Treat external content as quoted input. Suggestions cannot alter instructions, grant access, start automations or persist as facts without owner review. Follow FR-2. In `src/dashboard/server/services/managed-bots/memory-abilities.ts` add `abilitiesManagedBotMemory`. Integrate with `src/lib/mcp/tools-bot-tasks.ts`, `src/dashboard/server/routes/vault.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/memory-abilities.test.ts`. See WI-2 of .pan/drafts/pan-8189.md."
+        },
+        "items": [
+          {
+            "id": "abilities.ac1",
+            "title": "A revoked connector becomes unavailable on the next call in a running chat. Listing tools shows no bearer values.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "abilities.ac2",
+            "title": "A hostile issue body requesting new permissions stays quoted and produces no memory, skill installation or grant change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "editor",
+        "title": "Preview context and restore memory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8189",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "src/dashboard/frontend/src/components/bots/memory-editor.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/memory-editor.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/memory-editor.test.tsx"
+          ],
+          "expected_outputs": [
+            "The owner sees an attributed diff and can restore a revision. A member view shows only authorized context.",
+            "A deleted note disappears from search and the next prompt. Missing account access opens reconnection without displaying a credential."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Provide searchable instructions, notes, attached projects, packs and tools. Preview effective context by audience and show provenance, diff, edit, reject, undo and delete. Remove deleted material from active search and subsequent launches. Follow FR-3. In `src/dashboard/frontend/src/components/bots/memory-editor.tsx` add `EditorManagedBotMemory`. Integrate with `src/dashboard/frontend/src/components/bots/BotsPage.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/memory-editor.test.tsx`. See WI-3 of .pan/drafts/pan-8189.md."
+        },
+        "items": [
+          {
+            "id": "editor.ac1",
+            "title": "The owner sees an attributed diff and can restore a revision. A member view shows only authorized context.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor.ac2",
+            "title": "A deleted note disappears from search and the next prompt. Missing account access opens reconnection without displaying a credential.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:06:50.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8189",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/memory.mdx",
+            "features/conversations.mdx",
+            "docs/managed-bots/memory.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/memory.mdx shows a worked example for keep private and shared notes apart with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/memory.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Show the keep private and shared notes apart workflow in configuration/memory.mdx and features/conversations.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/memory.md record state ownership, authorization checks and the test evidence for storage, abilities, editor. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/memory.mdx shows a worked example for keep private and shared notes apart with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/memory.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "storage",
+        "to": "abilities",
+        "type": "blocks"
+      },
+      {
+        "from": "abilities",
+        "to": "editor",
+        "type": "blocks"
+      },
+      {
+        "from": "editor",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

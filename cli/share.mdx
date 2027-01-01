@@ -53,8 +53,8 @@ pan join <link-or-code> [--no-open]
 `<link-or-code>` is a join link (`https://share.overdeck.ai/s/<code>`) or a join code
 (`BCDF-GHJK`). Dashes, spaces and case do not matter. `pan join`:
 
-1. Signs this machine in to overdeck.ai with the device flow when it is not signed in yet. You
-   must be on the overdeck.ai invite list.
+1. Signs this machine in to overdeck.ai with the device flow when it is not signed in yet. Any
+   GitHub account works; the first sign-in creates a free overdeck.ai account.
 2. Starts the dashboard when none answers on the configured API port. The auto-started dashboard
    runs in the background, logs to `~/.overdeck/logs/dashboard.log`, and does not resume stopped
    agents. A later `pan up` replaces it. Auto-start runs only for a local `http://` API URL with a

@@ -32,6 +32,7 @@ import { readPipelineJournal } from './pipeline-journal.js';
 import { getDiffBase } from './review-context.js';
 import { reviewProjectDir } from './review-settings.js';
 import {
+  describeReviewRoute,
   REVIEW_ROUTE_POLICY_VERSION,
   reviewRouteRoles,
   reviewRouteRule,
@@ -262,4 +263,16 @@ export function listReviewRoutes(issueId: string): ReviewRouteView[] {
       cost: reviewRouteCost(row.issue_id, chosenRoles, row.decided_at, next?.decided_at ?? Number.MAX_SAFE_INTEGER),
     };
   });
+}
+
+/** The newest routing decision of an issue, as other records name it; null when there is none. */
+export function reviewRouteRef(issueId: string): string | null {
+  const row = getOverdeckDatabase().prepare('SELECT MAX(id) AS id FROM review_route_decisions WHERE issue_id = ?').get<{ id: number | null }>(issueId.toUpperCase());
+  return row?.id == null ? null : `review-route:${row.id}`;
+}
+
+/** What a reference of `reviewRouteRef` stands for, in the words of the issue history. Null when it is gone. */
+export function describeReviewRouteRef(issueId: string, ref: string): string | null {
+  const view = listReviewRoutes(issueId).find(({ id }) => `review-route:${id}` === ref);
+  return view ? describeReviewRoute(view).decision : null;
 }
