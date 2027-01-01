@@ -4,7 +4,7 @@
  *
  * Its tables: `integration_installs` (which provider workspaces this account owns, for listing and
  * teardown), `integration_removals` (PAN-7695, below), `integration_states` (pending OAuth installs, single
- * use, 15 minutes) and `integration_events` (held sealed events; WI-8 fills it). The install record, tokens and allowlist
+ * use, deleted by the alarm after 15 minutes) and `integration_events` (held sealed events; WI-8 fills it). The install record, tokens and allowlist
  * live only in each workspace's IntegrationInstall DO (install.ts), so nothing is stored twice.
  *
  * Machines reach this through the `integration-*` request frames (`handleIntegrationRequest`); the
@@ -424,14 +424,11 @@ export class IntegrationAccountStore {
     return created;
   }
 
-  /** When the alarm should next fire: the oldest expiry, the earliest due retry or the next try of a removal; null when nothing waits. */
+  /** When the alarm should next fire: the next expiry of an event or state, retry or removal try; null when nothing waits. */
   nextAlarm(): number | null {
-    const row = this.sql
-      .exec<{ oldest: number | null; retry: number | null }>('SELECT MIN(received_at) AS oldest, MIN(next_attempt_at) AS retry FROM integration_events')
-      .toArray()[0];
-    const removal = this.sql.exec<{ next: number | null }>('SELECT MIN(next_attempt_at) AS next FROM integration_removals').toArray()[0];
-    const times = [row?.oldest == null ? null : row.oldest + INTEGRATION_HOLD_MS, row?.retry ?? null, removal?.next ?? null].filter((t): t is number => t !== null);
-    return times.length === 0 ? null : Math.min(...times);
+    const sql = `SELECT MIN(at) AS at FROM (SELECT received_at + ? AS at FROM integration_events UNION ALL SELECT next_attempt_at FROM integration_events
+      UNION ALL SELECT next_attempt_at FROM integration_removals UNION ALL SELECT expires_at FROM integration_states)`;
+    return this.sql.exec<{ at: number | null }>(sql, INTEGRATION_HOLD_MS).toArray()[0]?.at ?? null;
   }
 
   deleteForMachine(environmentId: string): void {
@@ -483,7 +480,8 @@ export class IntegrationAccountStore {
     this.sql.exec('DELETE FROM integration_state_owners WHERE nonce_hash = ?', nonceHash);
   }
 
-  private purgeStates(): void {
+  /** Deletes the expired states and their owner rows. */
+  purgeStates(): void {
     this.sql.exec('DELETE FROM integration_states WHERE expires_at <= ?', this.deps.now());
     this.sql.exec('DELETE FROM integration_state_owners WHERE nonce_hash NOT IN (SELECT nonce_hash FROM integration_states)');
   }
@@ -544,7 +542,7 @@ export interface IntegrationHost {
   machine(environmentId: string): { readonly label: string; readonly publicKeyHex: string } | null;
   /** Sends to every open socket of a machine; true when at least one socket got it. */
   sendToMachine(environmentId: string, frame: DirectoryToMachineFrame): boolean;
-  /** Re-arms the DO alarm for the inbox and the held integration events. */
+  /** Re-arms the DO alarm for the inbox, the held integration events, the install states and the removals. */
   rearm(): Promise<void>;
 }
 
@@ -605,6 +603,7 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
       const config = parseConfig(ctx.env);
       if (!config.ok) throw new IntegrationRequestError('integration_not_configured');
       const { nonce, expiresAt } = await ctx.store.createState(frame.provider, ctx.environmentId);
+      await ctx.rearm();
       const url = `${config.config.publicBaseUrl}/i/${frame.provider}/install?state=${ctx.accountDoId}.${nonce}`;
       return { type: 'integration-install-url', requestId: frame.requestId, url, expiresAt };
     }
@@ -825,11 +824,11 @@ export function deliverIntegrationEvents(ctx: IntegrationHost, environmentId: st
 }
 
 /**
- * The alarm's integration half: expire held events (posting D-6140-9's error for each expired
- * `created` event through its install DO), re-send due nacks and try the due removals again. Due
- * events for an offline machine wait for its welcome.
+ * The alarm's integration half: delete expired install states (first, so no install DO can stop that), expire held events
+ * (D-6140-9's error per expired `created` one), re-send due nacks and try due removals again. An offline machine waits.
  */
 export async function integrationAlarm(ctx: IntegrationHost, now: number): Promise<void> {
+  ctx.store.purgeStates();
   for (const expired of ctx.store.expire(now)) {
     const machine = ctx.machine(expired.environmentId);
     if (machine === null) continue;
@@ -928,6 +927,7 @@ async function stateOp(body: Record<string, unknown>, ctx: IntegrationHost): Pro
       // No state for a provider whose secrets are not set: nothing could complete it.
       if (!providerConfigured(ctx.env, provider)) throw new BadInternal();
       const { nonce, expiresAt } = await ctx.store.createState(provider, idOf(body['environmentId']));
+      await ctx.rearm();
       return json({ state: `${ctx.accountDoId}.${nonce}`, expiresAt });
     }
     case 'peek': {

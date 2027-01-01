@@ -128,6 +128,8 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(report.getByTestId('bot-rule-times')).toContainText('Next: ');
     await report.getByRole('button', { name: `Run now: ${name} report` }).press('Enter');
     await expect(report.getByTestId('bot-rule-run')).toHaveAttribute('data-state', 'due');
+    // The run can show before the change is done, and a button pressed then does nothing.
+    await expect(board.getByText('It runs now.')).toBeVisible();
     await report.getByRole('button', { name: `Pause: ${name} report` }).press('Enter');
     await expect(report).toHaveAttribute('data-state', 'paused');
 
