@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8445",
   "created": "2027-01-01T21:36:41.847Z",
-  "updated": "2027-01-01T22:57:36.449Z",
+  "updated": "2027-01-01T22:57:37.060Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "try-claude-code.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T22:57:36.449Z"
+    },
+    "try-forge": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8445",
+      "claimedAt": "2027-01-01T22:57:37.060Z"
     }
   }
 }
