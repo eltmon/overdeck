@@ -22,6 +22,10 @@
  * `POST /api/fleet/workers` call too. It takes one snapshot of the fleet policy (PAN-8209) for the match, the brief and the
  * log; an error in the policy that concerns the work answers 409 `policy-invalid`. Every other door refuses the three fields, so none ignores them.
  *
+ * A capability `write:<vendor>` (PAN-8213), with `account` when the vendor has several, is a change that only one agent can
+ * make. It is not matched: it goes to the owner (`managed-bots/write-route.ts`), to nobody else, and each step that writes
+ * waits for the operator.
+ *
  * PAN-4651 D-4651-4: two owner routes let a linked machine follow a worker it
  * delegated here. `GET /api/workers/:id/status?after=<seq>` (`read:state`)
  * answers liveness, idle age, the reports newer than `after` (at most 20) and,
@@ -40,13 +44,14 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { stopAgent } from '../../../lib/agents/termination.js';
 import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../../../lib/agents/liveness.js';
 import { readWorkerFacts, type WorkerFacts } from '../../../lib/agents/worker/facts.js';
-import { readRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
+import { isFollowedHere, readRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
 import { PARENT_ID_RE, startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
 import { budgetRefusalResponse, type BudgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
-import { isClientRun, stopClientRun } from '../../../lib/fleet/client-send.js';
-import { ledgerLog } from '../../../lib/fleet/log-ledger.js';
+import { stopClientRun } from '../../../lib/fleet/client-send.js';
+import { DelegationCanceledError, ledgerLog } from '../../../lib/fleet/log-ledger.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { canonicalVendor } from '../../../lib/fleet/owner-vendors.js';
 import { guardMatch, MatchRefusedError, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
 import { applyPolicy, FleetPolicyError, type PolicyJob, policyRefusalResponse, type PolicySnapshot } from '../../../lib/fleet/policy-apply.js';
@@ -56,6 +61,8 @@ import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
 import { type SelfCallerDeps, selfCallerFromCredential, workerParentOf } from '../self-caller.js';
 import { buildTargetDirectory } from '../services/agent-directory-targets.js';
+import { admissionManagedBotAuthority } from '../services/managed-bots/authority-admission.js';
+import { ownerWrites, type OwnerWrites } from '../services/managed-bots/write-route.js';
 import { clientFileResponse, handleA2aWorkerPost, handleA2aWorkerStart } from './a2a-workers.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -146,7 +153,7 @@ export function asksForMatch(body: unknown): boolean {
 }
 
 /** The inputs of a matched request that the delegation log has no field for. */
-export const matchInputs = ({ effort, name, freshContext, taskType, repo }: Record<string, unknown>): unknown[] => [effort, name, freshContext === true, taskType, repo].map((value) => value ?? null);
+export const matchInputs = ({ effort, name, freshContext, taskType, repo, account }: Record<string, unknown>): unknown[] => [effort, name, freshContext === true, taskType, repo, ...(account === undefined ? [] : [account])].map((value) => value ?? null);
 
 export interface MatchedWorkerDeps {
   caller?: SelfCallerDeps;
@@ -155,11 +162,22 @@ export interface MatchedWorkerDeps {
   policy?: (job: PolicyJob) => Promise<PolicySnapshot>;
   start?: (options: StartWorkerOptions) => Promise<{ id: string }>;
   startA2a?: typeof handleA2aWorkerStart;
+  /** PAN-8213: takes a change to the owner of a vendor. */
+  writes?: Pick<OwnerWrites, 'ask'>;
   /**
    * PAN-8191: for a door that starts work later, for a session that sees no agents itself. `credential` then only gives the view.
    * `actorId` is who asked, in the log. `job` tells its request apart from the same one of somebody else.
    */
   onBehalf?: { readonly actorId: string | null; readonly job: string };
+}
+
+/** The vendor of `write:<vendor>` in a list of tags. Null without one; two are two requests (PAN-8213). */
+function writeIn(capabilities: readonly unknown[]): { vendor: string; others: unknown[] } | { error: string } | null {
+  const isWrite = (tag: unknown): tag is string => typeof tag === 'string' && /^\s*write:/i.test(tag);
+  const named = capabilities.filter(isWrite).map((tag) => tag.slice(tag.indexOf(':') + 1).trim());
+  if (named.length === 0) return null;
+  const vendors = [...new Set(named.map((name) => canonicalVendor(name) ?? name))];
+  return vendors.length === 1 ? { vendor: vendors[0]!, others: capabilities.filter((tag) => !isWrite(tag)) } : { error: 'Ask for the change at each vendor by itself: every vendor has an owner of its own.' };
 }
 
 /** Placement chooses a computer by its own tags, and a Chrome helper is one certain worker. */
@@ -180,7 +198,7 @@ export async function startMatchedWorker(
   openedAs?: string | null,
 ): Promise<SelfRouteResult> {
   const bad = (error: string, code = 'bad-request'): SelfRouteResult => ({ status: 400, body: { code, error } });
-  const { capabilities = [], target, taskType, a2a, freshContext = false, issueId, prompt, name, model, harness, effort, readOnly, repo } = body;
+  const { capabilities = [], target, taskType, a2a, freshContext = false, issueId, prompt, name, model, harness, effort, readOnly, repo, account } = body;
   const blocked = NOT_MATCHED.filter((field) => given(body[field]));
   if (blocked.length > 0) return bad(`capabilities, target and taskType cannot be combined with ${blocked.join(', ')}`);
   if (!Array.isArray(capabilities)) return bad('capabilities must be a list of tags');
@@ -192,9 +210,15 @@ export async function startMatchedWorker(
   if (typeof a2a === 'string' && typeof target === 'string' && target.trim() !== named) return bad('a2a and target name two agents');
   const kind = taskType === undefined ? null : typeof taskType === 'string' ? normalizeTag(taskType) : undefined;
   if (kind === undefined || (taskType !== undefined && kind === null)) return bad('taskType is one or two words, for example review');
+  const write = writeIn(capabilities);
+  if (write !== null) {
+    if ('error' in write) return bad(write.error);
+    const useless = [...LOCAL_OPTIONS, 'a2a', 'freshContext'].filter((field) => given(body[field]));
+    if (useless.length > 0) return bad(`${useless.join(', ')} cannot be chosen for a change at a vendor: the one agent that writes there works as it is set up`);
+  } else if (account !== undefined) return bad('account goes with a capability such as write:github');
   let tags: string[];
   try {
-    tags = requiredTags(capabilities);
+    tags = requiredTags(write?.others ?? capabilities);
   } catch (error) {
     if (error instanceof TagError) return bad(error.message, error.code);
     throw error;
@@ -214,7 +238,7 @@ export async function startMatchedWorker(
   }
 
   const { onBehalf } = deps;
-  const request = { issueId: worker.issueId, parentId: parentId as string | null, actorId: onBehalf ? onBehalf.actorId : tokenActor(credential), task: worker.prompt, capabilities: tags, target: named, model: worker.model, harness: worker.harness, readOnly: worker.readOnly };
+  const request = { issueId: worker.issueId, parentId: parentId as string | null, actorId: onBehalf ? onBehalf.actorId : tokenActor(credential), task: worker.prompt, capabilities: write === null ? tags : [`write:${write.vendor}`, ...tags], target: named, model: worker.model, harness: worker.harness, readOnly: worker.readOnly };
   const delegationId = openedAs !== undefined ? openedAs : await openDelegation({ ...request, inputs: [...matchInputs(body), ...(onBehalf ? [onBehalf.job] : [])] });
   return recordAnswer(delegationId, async (): Promise<SelfRouteResult> => {
     if (!ownIssue) return { status: 403, body: { code: 'not-your-issue', error: 'An agent asks for work only for its own issue.' } };
@@ -226,6 +250,23 @@ export async function startMatchedWorker(
     } catch (error) {
       if (!(error instanceof FleetPolicyError)) throw error;
       return { status: 409, body: { code: error.code, error: error.message, delegationId } };
+    }
+    if (write !== null) {
+      const caller = await admissionManagedBotAuthority().identify({ via: 'credential', credential });
+      // A job of a bot asks through its broker, where its own operator decides.
+      if (caller === null || onBehalf) return { status: 403, body: { code: 'not-allowed', error: 'You may not ask for a change at a vendor.', delegationId } };
+      try {
+        const asked = await (deps.writes ?? ownerWrites).ask({
+          caller, vendor: write.vendor, account, target: named, tags, issueId: worker.issueId.toUpperCase(), parentId: parentId as string | null, name: worker.name, intent: worker.prompt, delegationId, policy,
+          directory: directory.policyTargets,
+        });
+        return { status: asked.status, body: { ...asked.body as Record<string, unknown>, delegationId } };
+      } catch (error) {
+        const refusal = policyRefusalResponse(error);
+        if (refusal) return { status: refusal.status, body: { ...refusal.body, delegationId } };
+        if (error instanceof DelegationCanceledError) return { status: 409, body: { code: error.code, error: error.message, delegationId } };
+        throw error;
+      }
     }
     const needed = [...new Set([...tags, ...policy.requires])].sort();
     const guarded = await guardMatch({
@@ -331,7 +372,7 @@ export async function handleWorkerStatus(
   if (!isWorkerId(id)) return unknownWorker(); // PAN-5687: the id names a directory; nothing else gets that far
   if (!(await deps.readFacts(id))) {
     const run = credential?.kind === 'machine' ? null : await readRemoteStandIn(id);
-    if (!run?.a2a) return unknownWorker();
+    if (!run || !isFollowedHere(run)) return unknownWorker();
     const reports = (await deps.listReports(id)).filter((report) => report.seq > after).slice(0, WORKER_STATUS_REPORT_LIMIT);
     const alive = run.state === 'running';
     return jsonResponse({ id, liveness: { alive, confirmedDead: !alive }, idleAgeMs: null, reports, lastAssistantMessage: run.lastAssistantMessage });
@@ -359,8 +400,9 @@ export async function handleWorkerStop(
   const facts = await deps.readFacts(id);
   if (!facts) {
     // Only this computer's operator and agents start such a run, so no linked computer stops one.
-    if (credential?.kind === 'machine' || !await isClientRun(id)) return unknownWorker();
-    return jsonResponse({ stopped: await stopClientRun(id) });
+    const run = credential?.kind === 'machine' ? null : await readRemoteStandIn(id);
+    if (!run || !isFollowedHere(run)) return unknownWorker();
+    return jsonResponse({ stopped: await (run.ownerWrite ? ownerWrites.stop(id) : stopClientRun(id)) });
   }
   if (credential?.kind === 'machine' && credential.actor !== 'operator' && facts.startedBy?.environmentId !== credential.environmentId) {
     return jsonResponse({ code: AGENT_FENCED, error: 'An agent on a linked machine can stop only workers its machine started' }, { status: 403 });

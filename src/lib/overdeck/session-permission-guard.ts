@@ -14,7 +14,9 @@
 import { latePermissionAnswerRefusal } from '@overdeck/contracts';
 
 import { getAgentJsonlPath } from '../agent-enrichment.js';
+import { noteOwnerDenial } from '../fleet/owner-log.js';
 import { ownedToolRefusal } from '../fleet/owner-restrict.js';
+import { vendorsNamedIn } from '../fleet/owner-vendors.js';
 import { noteGivenAnswer } from '../given-answers.js';
 import { parsePermissionPrompt, type PermissionChoice, type PermissionPrompt } from '../agents/permission-prompt.js';
 import { waitingToolCall } from '../agents/permission-prompt-start.js';
@@ -55,7 +57,10 @@ export async function guardSessionPermissionAnswer(
   const path = await (options.transcriptPath ?? getAgentJsonlPath)(sessionName).catch(() => null);
   const call = path ? await waitingToolCall(prompt, path) : null;
   const owned = choice === 'deny' ? null : await ownedToolRefusal(call?.toolName);
-  if (owned) return { refusal: { body: owned, status: 409 }, answered: nothing, failed: nothing };
+  if (owned) {
+    await noteOwnerDenial({ actorId: sessionName, issueId: options.issueId, vendors: vendorsNamedIn(call!.toolName), what: 'A tool', code: owned.code, reason: owned.error });
+    return { refusal: { body: owned, status: 409 }, answered: nothing, failed: nothing };
+  }
   const answeredAt = new Date(nowMs).toISOString();
   const since = call?.startedAt ?? answeredAt;
   const refusal = choice === 'deny' ? null : latePermissionAnswerRefusal({ since, nowMs, confirmedSince });

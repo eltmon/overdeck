@@ -30,12 +30,13 @@ import { ownSignInMessage, type OwnSignInOutcome } from '../../../lib/browser/si
 import { ServerBrowser } from '../../../lib/browser/server-browser.js';
 import { signInMessage } from '../../../lib/browser/sign-in/watch.js';
 import { ownedVendorRefusal } from '../../../lib/fleet/owner-assign.js';
+import { noteOwnerDenial } from '../../../lib/fleet/owner-log.js';
 import { canonicalVendor, vendorsNamedIn } from '../../../lib/fleet/owner-vendors.js';
 import { hasLocalLink, localLinkRefusal, publicAddress } from '../../../lib/local-links.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';
-import type { SelfCaller } from '../self-caller.js';
+import { type SelfCaller, workerParentOf } from '../self-caller.js';
 import { AGENT_REQUEST_PENDING_LIMIT, agentRequests, type AgentRequestView } from '../services/agent-requests.js';
 import { ownSignIns, watchedSignIn } from '../services/sign-ins.js';
 import { agentErrorAnswer, agentRoute, type AgentAnswer, type AgentRuntime, type BrowserAgentRouteDeps, browserAgentRouteDeps, json, type Operation, runtimeFor } from './browser-agent.js';
@@ -113,8 +114,13 @@ export function signInOwner(
 }
 
 /** The refusal for a site whose vendor belongs to one agent, by its name and by every address that is known. */
-function vendorRefusal(site: string, addresses: ReadonlyArray<string | null>): AgentAnswer | null {
-  const message = ownedVendorRefusal([...vendorsNamedIn(site), ...addresses.map(canonicalVendor).filter((vendor): vendor is string => vendor !== null)]);
+async function vendorRefusal(caller: AgentBrowserCaller, site: string, addresses: ReadonlyArray<string | null>): Promise<AgentAnswer | null> {
+  const vendors = [...new Set([...vendorsNamedIn(site), ...addresses.map(canonicalVendor).filter((vendor): vendor is string => vendor !== null)])];
+  const message = ownedVendorRefusal(vendors);
+  if (message !== null) {
+    const asker = signInOwner(caller);
+    await noteOwnerDenial({ actorId: workerParentOf(asker), issueId: asker.issueId, vendors, what: 'A sign-in', code: 'vendor-owned', reason: message });
+  }
   return message === null ? null : { status: 409, body: { error: 'vendor_owned', message } };
 }
 
@@ -155,7 +161,7 @@ const createOwn: BeforeBrowser = async ({ caller: anyCaller, body }) => {
   }
   const site = textField(input.site, 'site', SIGN_IN_SITE_MAX_LENGTH);
   const reason = textField(input.reason, 'reason', SIGN_IN_REASON_MAX_LENGTH);
-  const owned = vendorRefusal(site, [address.url]);
+  const owned = await vendorRefusal(caller, site, [address.url]);
   if (owned) return owned;
   const created = agentRequests.createOwnSignIn(signInOwner(caller), { site, reason, label: caller.label, url: address.url });
   if (!created.ok) return TOO_MANY;
@@ -186,7 +192,7 @@ const create: Operation = async ({ caller: anyCaller, runtime, body }) => {
   }
   const startOrigin = pageOrigin(snapshot);
   if (startOrigin === null) return NO_PAGE;
-  const owned = vendorRefusal(site, [startOrigin, doneUrl]);
+  const owned = await vendorRefusal(caller, site, [startOrigin, doneUrl]);
   if (owned) return owned;
 
   const created = agentRequests.createSignIn(owner, { site, reason, label: caller.label, tabId, startOrigin, doneUrl, why });

@@ -30,10 +30,11 @@ import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { ownedVendorRefusal } from '../../../lib/fleet/owner-assign.js';
+import { noteOwnerDenial } from '../../../lib/fleet/owner-log.js';
 import { canonicalVendor, vendorsNamedIn } from '../../../lib/fleet/owner-vendors.js';
 import { hasLocalLink, localLinkRefusal, publicAddress } from '../../../lib/local-links.js';
 import { jsonResponse } from '../http-helpers.js';
-import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
+import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential, workerParentOf } from '../self-caller.js';
 import {
   AGENT_REQUEST_PENDING_LIMIT,
   type AgentRequests,
@@ -169,7 +170,9 @@ export function handleSecretRequestCreate(
   }
 
   const keyOf = url === undefined ? null : canonicalVendor(url);
-  const owned = ownedVendorRefusal([...vendorsNamedIn(name), ...(keyOf === null ? [] : [keyOf])]);
+  const vendors = [...new Set([...vendorsNamedIn(name), ...(keyOf === null ? [] : [keyOf])])];
+  const owned = ownedVendorRefusal(vendors);
+  if (owned !== null) void noteOwnerDenial({ actorId: workerParentOf(caller), issueId: caller.issueId, vendors, what: 'A key', code: 'vendor-owned', reason: owned });
   if (owned !== null) return { status: 409, body: { error: owned, code: 'vendor-owned' } };
 
   const created = (deps.requests ?? agentRequests).createSecret(caller, { name, prompt, timeoutMs, label: requestLabel(caller), ...(url === undefined ? {} : { url }) });

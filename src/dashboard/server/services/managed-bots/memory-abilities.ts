@@ -34,7 +34,9 @@ import {
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { clearWrite, type WriteClearance } from '../../../../lib/fleet/owner-restrict.js';
-import { endWrite, OwnerError, startWrite, type WriteGrant } from '../../../../lib/fleet/owner-assign.js';
+import { accountOfServer, endWrite, listOwnerships, OwnerError, startWrite, type WriteGrant } from '../../../../lib/fleet/owner-assign.js';
+import { noteOwnerDenial, noteOwnerStep, type OwnerStep } from '../../../../lib/fleet/owner-log.js';
+import { vendorsOfServer } from '../../../../lib/fleet/owner-vendors.js';
 import { type ConnectedServer, connectedServers, projectRoot } from '../../../../lib/mcp/connected-servers.js';
 import { callRemoteTool, listRemoteTools, type RemoteMcpServer, type RemoteToolList, type RemoteToolResult } from '../../../../lib/mcp/remote-tools.js';
 import {
@@ -132,6 +134,17 @@ export function managedBotToolExecutor(deps: ManagedBotAbilitiesDeps = defaultMa
   const mustAsk = new WeakSet<ManagedBotEffect>();
   const clearanceOf = (effect: ManagedBotEffect, grant: ManagedBotToolGrantRecord, server: RemoteMcpServer): WriteClearance =>
     clearWrite(`${effect.hostId}/${effect.botId}`, { name: grant.vendor, ...server }, [grant.createdAtMs, Date.parse(effect.createdAt)], deps.now());
+  /** What the delegation log keeps about a step that can write at a vendor with an owner (PAN-8213). Null for every other step. */
+  const ownerStepOf = async (effect: ManagedBotEffect): Promise<OwnerStep | null> => {
+    const job = getManagedBotJob(effect.jobId);
+    const grant = job && grantFor(job, effect.resource);
+    const server = grant && await serverOf(grant, deps);
+    const account = server ? accountOfServer(server, deps.now()) : null;
+    const owned = account?.access === 'write' ? listOwnerships(deps.now()).find(({ vendor, account: name }) => vendor === account.vendor && name === account.account) : undefined;
+    return job && grant && owned?.owner ? {
+      id: effect.id, principal: job.principal, projectKey: job.projectKey, owner: owned.owner, operation: grant.operation, vendor: owned.vendor, account: owned.account, ownerRevision: owned.revision,
+    } : null;
+  };
   return {
     refuse: async (effect) => {
       const job = getManagedBotJob(effect.jobId);
@@ -141,12 +154,19 @@ export function managedBotToolExecutor(deps: ManagedBotAbilitiesDeps = defaultMa
       const server = await serverOf(grant, deps);
       if (!server) return 'account-missing';
       const clearance = clearanceOf(effect, grant, server);
-      if ('refused' in clearance) return clearance.refused;
+      if ('refused' in clearance) {
+        await noteOwnerDenial({ actorId: null, principal: job.principal, projectKey: job.projectKey, vendors: vendorsOfServer({ name: grant.vendor, url: server.url }), what: 'A step of a bot', code: clearance.refused, reason: clearance.message });
+        return clearance.refused;
+      }
       if (clearance.grants.length > 0) mustAsk.add(effect);
       return null;
     },
     standing: (_rights, effect) => getManagedBotToolGrant(effect.resource)?.asks === false && !mustAsk.has(effect),
     current: async () => null,
+    decided: async (effect, decision) => {
+      const step = await ownerStepOf(effect);
+      if (step) await noteOwnerStep(step, { kind: 'decided', code: decision, by: 'operator' });
+    },
     run: async (effect, args) => {
       const job = getManagedBotJob(effect.jobId);
       const server = async (): Promise<{ grant: ManagedBotToolGrantRecord; server: RemoteMcpServer } | null> => {
@@ -166,12 +186,23 @@ export function managedBotToolExecutor(deps: ManagedBotAbilitiesDeps = defaultMa
       // Without the operator a step that needs them has come here only when the vendor got its owner in between.
       const writes = 'refused' in clearance || (clearance.grants.length > 0 && managedBotEffectApprover(effect.id) === null) ? null : startWrites(clearance.grants, deps.now());
       if (!writes) {
+        await noteOwnerDenial({
+          actorId: null, principal: job!.principal, projectKey: grant.projectKey, vendors: vendorsOfServer({ name: grant.vendor, url: live.server.url }), what: 'A step of a bot', code: 'owner-changed',
+          reason: 'The owner was changed after this was asked for.',
+        });
         keep('Nothing was called: the agent that may write there was changed. Ask again if it is still needed.');
         return false;
       }
+      const step = writes.length > 0 ? await ownerStepOf(effect) : null;
+      if (step) await noteOwnerStep(step, { kind: 'granted', code: null });
+      const wrote = async (code: 'done' | 'failed' | 'unknown'): Promise<void> => { if (step) await noteOwnerStep(step, { kind: 'wrote', code }); };
       // When nobody knows whether the call counted, or it throws, the account stays taken for `WRITE_MAX_MS`, so that no next owner writes beside it.
-      const result = await deps.callTool(live.server, grant.operation, grant.definition, args);
+      const result = await deps.callTool(live.server, grant.operation, grant.definition, args).catch(async (error: unknown) => {
+        await wrote('unknown');
+        throw error;
+      });
       if (result.kind !== 'unknown') for (const id of writes) endWrite(id, deps.now());
+      await wrote(result.kind === 'unknown' ? 'unknown' : result.kind === 'done' && !result.isError ? 'done' : 'failed');
       switch (result.kind) {
         case 'done':
           keep(`${result.isError ? `${grant.vendor} answered with an error.` : `This is what ${grant.vendor} answered.`} ${FROM_OUTSIDE}\n\n${quoteForManagedBot(result.text)}`);

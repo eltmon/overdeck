@@ -63,7 +63,7 @@ import { type DelegationFilter, LIST_MAX } from '../../../lib/fleet/log-ledger.j
 import { allowException, ExceptionError, exceptionOf, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
 import { type AccountCredential, accountOfServer, assignOwner, listOwnerships, OwnerError, releaseOwner, transferOwner } from '../../../lib/fleet/owner-assign.js';
-import { canonicalVendor, vendorsOfServer } from '../../../lib/fleet/owner-vendors.js';
+import { canonicalVendor, credentialsOfServer, vendorsOfServer } from '../../../lib/fleet/owner-vendors.js';
 import { type ConnectedServer, connectedServers } from '../../../lib/mcp/connected-servers.js';
 import { applyPolicy, policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
 import { OPERATOR_SCOPE, type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
@@ -81,6 +81,7 @@ import {
   getLiveAgentDirectory,
 } from '../services/agent-directory.js';
 import { buildTargetDirectory, type TargetDirectory } from '../services/agent-directory-targets.js';
+import { ownerWrites, type OwnerWrites } from '../services/managed-bots/write-route.js';
 import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { selfCallerFromCredential } from '../self-caller.js';
 import { httpHandler } from './http-handler.js';
@@ -406,6 +407,8 @@ export function makeRegistryRouteLayer(directory: TargetDirectory, deps: ImportD
 export interface VendorRouteDeps {
   /** Every project with its connected servers, as they are now. The answer never holds a key or a header. */
   readonly connections: () => Promise<ReadonlyArray<{ readonly projectKey: string } & ConnectedServer>>;
+  /** The changes that wait for their owner. */
+  readonly writes?: Pick<OwnerWrites, 'blocked' | 'decide'>;
 }
 
 async function everyConnection(): ReturnType<VendorRouteDeps['connections']> {
@@ -415,14 +418,16 @@ async function everyConnection(): ReturnType<VendorRouteDeps['connections']> {
 
 export function makeVendorRouteLayer(directory: TargetDirectory, deps: VendorRouteDeps = { connections: everyConnection }) {
   const path = '/api/agent-directory/vendors';
+  const writes = deps.writes ?? ownerWrites;
   const view = async (operator: TagEditor): Promise<VendorOwnersResponse> => {
     const [candidates, connections] = await Promise.all([directory.candidates(), deps.connections()]);
     return {
       ownerships: listOwnerships(),
-      connections: connections.map(({ projectKey, vendor: name, server }): VendorConnection => ({
+      connections: connections.filter(({ server }) => credentialsOfServer(server).length > 0).map(({ projectKey, vendor: name, server }): VendorConnection => ({
         projectKey, name, host: new URL(server.url).host, vendors: vendorsOfServer({ name, url: server.url }), account: accountOfServer(server),
       })),
       bots: candidates.filter(({ kind, hostId, closed }) => kind === 'bot' && hostId === operator.id && closed === null).map(({ id, name }) => ({ id, name })),
+      requests: writes.blocked(),
     };
   };
   const ownerAt = async (id: unknown): Promise<TargetCandidate | null> => (await directory.candidates()).find((candidate) => candidate.id === id) ?? null;
@@ -466,6 +471,12 @@ export function makeVendorRouteLayer(directory: TargetDirectory, deps: VendorRou
       return owner && transferOwner(operator, requestOf(body), owner);
     }),
     change('release', async (operator, body) => releaseOwner(operator, requestOf(body))),
+    // Who decides about one step is the broker's. This only says what becomes of a request whose owner cannot do it.
+    curate(directory, 'POST', `${path}/requests/:id/decide`, async (operator, body, _query, id) => {
+      const decided = await writes.decide(operator, id, body, directory.candidates);
+      if (decided !== null && body['choice'] === 'reassign') await refreshPolicyText(directory);
+      return decided;
+    }, { code: 'unknown-request', error: 'There is no such request, or no such agent. Load the page again.' }),
   );
 }
 

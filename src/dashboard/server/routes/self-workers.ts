@@ -77,6 +77,7 @@ import { isolatedLaunchRefusal } from '../isolated-agent-fence.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
 import { parseWaitTimeoutMs, type SelfRouteResult } from './self-jobs.js';
+import { ownerWrites } from '../services/managed-bots/write-route.js';
 import { asksForMatch, type MatchedWorkerDeps, matchInputs, parseStartWorkerBody, startMatchedWorker } from './workers.js';
 
 export const NO_ISSUE = { code: 'no-issue', error: 'delegate_task needs an issue; use start_conversation' } as const;
@@ -180,8 +181,8 @@ async function startSelfWorker(
     if (input[field] !== undefined) body[field] = input[field];
   }
   if (asksForMatch(input)) {
-    const { capabilities, target, taskType, a2a, freshContext, chrome } = input;
-    const answer = await startMatchedWorker(credential, { ...body, capabilities, target, taskType, a2a, freshContext, chrome }, { ...deps.matched, caller: deps.caller }, delegationId);
+    const { capabilities, target, taskType, account, a2a, freshContext, chrome } = input;
+    const answer = await startMatchedWorker(credential, { ...body, capabilities, target, taskType, account, a2a, freshContext, chrome }, { ...deps.matched, caller: deps.caller }, delegationId);
     if (answer.status !== 200) return answer;
     const { id, ...started } = answer.body as { id: string };
     return { status: 200, body: { workerId: id, ...started, next: { tool: 'task_wait', arguments: { workerId: id } } } };
@@ -268,6 +269,8 @@ export interface SelfWorkerEntry {
   name: string | null;
   startedAt: string;
   remote: { environmentId: string; label: string } | null;
+  /** PAN-8213: a change that the one agent with write access makes; `outcome` is null until it is over. */
+  ownerWrite?: { outcome: A2aOutcome | null };
   /** PAN-8205: the external agent that has the task. `connection` tells a break in the line from work that goes on. */
   a2a?: { agent: string; connection: 'connected' | 'disconnected'; outcome: A2aOutcome | null };
   state: 'running' | 'exited' | 'stopped' | 'unknown';
@@ -306,6 +309,7 @@ async function entryOf(owned: OwnedWorker, deps: SelfWorkerReadDeps): Promise<Se
     const { a2a, state, unreachableSince } = owned.remote;
     return { ...base, approvalWait: null, remote: null, state, idleAgeMs: null, a2a: { agent: a2a.agentId, connection: unreachableSince === null ? 'connected' : 'disconnected', outcome: a2a.outcome } };
   }
+  if (owned.remote?.ownerWrite) return { ...base, approvalWait: null, remote: null, state: owned.remote.state, idleAgeMs: null, ownerWrite: { outcome: owned.remote.ownerWrite.outcome } };
   if (owned.remote) {
     return { ...base, approvalWait: null, remote: { environmentId: owned.remote.environmentId, label: owned.remote.label }, state: owned.remote.state, idleAgeMs: owned.remote.idleAgeMs };
   }
@@ -344,11 +348,12 @@ export async function handleSelfWorkerGet(credential: DashboardCredential | null
 export async function handleSelfWorkerStop(
   credential: DashboardCredential | null,
   id: string,
-  deps: OwnedWorkerDeps & { caller?: SelfCallerDeps; stop?: typeof stopClientRun } = {},
+  deps: OwnedWorkerDeps & { caller?: SelfCallerDeps; stop?: typeof stopClientRun; stopWrite?: (id: string) => Promise<boolean> } = {},
 ): Promise<SelfRouteResult> {
   const resolved = selfCallerFromCredential(credential, deps.caller);
   if (!resolved.ok) return { status: resolved.status, body: resolved.body };
   const owned = await ownedWorker(id, resolved.caller, deps);
+  if (owned?.remote?.ownerWrite) return { status: 200, body: { stopped: await (deps.stopWrite ?? ownerWrites.stop)(id) } };
   if (!owned?.remote?.a2a) return { status: 404, body: UNKNOWN_WORKER };
   return { status: 200, body: { stopped: await (deps.stop ?? stopClientRun)(id) } };
 }

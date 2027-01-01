@@ -107,6 +107,13 @@ afterEach(() => {
 });
 
 describe('assign.ac1: one account has one writer, and a transfer ends the old one first', () => {
+  it('only the operator in person decides about a request that waits for its owner', async () => {
+    expect((await door('GET', '/vendors')).body).toMatchObject({ requests: [] });
+    for (const who of [AGENT, ADA]) expect((await door('POST', '/vendors/requests/none/decide', { revision: 1, choice: 'cancel' }, who)).status).toBe(403);
+    expect(await door('POST', '/vendors/requests/none/decide', { revision: 1, choice: 'cancel' })).toMatchObject({ status: 404, body: { code: 'unknown-request' } });
+    expect(requiredScopeFor('POST', '/api/agent-directory/vendors/requests/none/decide')).toBe(requiredScopeFor('POST', '/api/agent-directory/vendors/assign'));
+  });
+
   it('accepts one of two assignments at the same time', async () => {
     const answers = await Promise.all([assign(RELEASES), assign(DOCS, { vendor: 'GH', account: '@Acme' })]);
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
@@ -164,7 +171,9 @@ describe('assign.ac1: one account has one writer, and a transfer ends the old on
     expect((await transfer(RELEASES, 1)).body).toMatchObject({ code: 'stale-revision', revision: 2 });
     expect(owned(await door('POST', '/vendors/release', { ...GITHUB, revision: 2 }))).toMatchObject({ state: 'free', owner: null });
     expect([listOwnerships(), writeTags().size]).toEqual([[], 0]);
-    expect((await assign(RELEASES)).body).toMatchObject({ code: 'stale-revision', revision: 3 });
+    // Nobody has it, as somebody who saw no owner believes. The revision goes on, so that nothing of before counts.
+    expect(owned(await assign(RELEASES))).toMatchObject({ state: 'active', revision: 4 });
+    expect((await assign(RELEASES)).body).toMatchObject({ code: 'stale-revision' });
   });
 });
 

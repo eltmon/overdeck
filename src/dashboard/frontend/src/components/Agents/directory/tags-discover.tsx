@@ -1,7 +1,7 @@
 /**
  * Capabilities on the Agents page (PAN-8207), `/agents?view=capabilities`: who is good for what, on which
  * computer, and whether the viewer can give them work now. The operator edits the tags, sees who changed
- * them, publishes a bot to outside callers (`serve-grants.tsx`), and approves a registry here.
+ * them, says which bot alone writes at a vendor (`owner-route.tsx`), publishes a bot to outside callers (`serve-grants.tsx`), and approves a registry here.
  *
  * The server sends only what the viewer may see, so the choices of the filter name nothing else either. A tag
  * never makes somebody available: that line comes from the reachability and the grant.
@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { matchesTarget, targetHosts } from '@overdeck/contracts';
 
 import { Choice } from './log-view';
+import { RouteOwner } from './owner-route';
 import { GrantsServe } from './serve-grants';
 import { TagsError, useTargets, useTargetView } from './tags-data';
 import { TagRegistry } from './tags-registry';
@@ -56,6 +57,7 @@ export function DiscoverTags() {
               {shown.map((target) => <TargetRow key={target.id} target={target} mayEdit={mayEdit} editing={editing === target.id} onEdit={(on) => setEditing(on ? target.id : null)} />)}
             </ul>
           ))}
+        {mayEdit && <RouteOwner />}
         {mayEdit && <GrantsServe />}
         {mayEdit && <TagRegistry />}
       </div>

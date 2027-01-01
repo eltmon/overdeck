@@ -48,6 +48,8 @@ export interface ManagedBotEffectExecutor {
   readonly current: (effect: ManagedBotEffect) => Promise<string | null>;
   /** True when it happened, false when it surely did not. A throw means nobody knows. */
   readonly run: (effect: ManagedBotEffect, args: Record<string, unknown>) => Promise<boolean>;
+  /** After the operator said yes or no, and before an approved step runs. */
+  readonly decided?: (effect: ManagedBotEffect, decision: 'approve' | 'deny') => Promise<void>;
   /** What the bot reads about a step that ran. */
   readonly result?: (effect: ManagedBotEffect) => string | null;
 }
@@ -293,6 +295,9 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         const blocked = !intact ? { status: 'changed' as const, code: 'changed' } : effect.status === 'waiting' ? await obstacle(effect) : null;
         outcome = approveManagedBotEffect(effectId, digest, approver, blocked, serverRun, now());
       }
+      // The log of the writes at a vendor keeps who decided (PAN-8213). Without it the decision counts all the same.
+      const counts = outcome?.kind === 'taken' ? 'approve' : outcome?.kind === 'closed' && effect.status === 'waiting' && outcome.effect.status === 'denied' ? 'deny' : null;
+      if (counts) await Promise.resolve(executorOf(effect.action)?.decided?.(effect, counts)).catch((error: unknown) => console.warn(`[managed-bots] a decision is not in the log: ${error instanceof Error ? error.message : String(error)}`));
       switch (outcome?.kind) {
         case 'taken': return { status: 200, body: { effect: seen(await run(outcome.effect)) } };
         case 'closed': {

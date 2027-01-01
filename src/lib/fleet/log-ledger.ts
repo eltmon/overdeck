@@ -7,6 +7,8 @@
  * request opens the row (`log-open.ts`) and hands the id on; whoever comes later writes to that row:
  * - `admit` moves it from `queued` to `running` just before the launch, in one statement. `cancel` can
  *   only win before that, so a canceled delegation never starts and a started one is never `canceled`.
+ * - A change at a vendor with one owner (PAN-8213) keeps its whole chain here: `write` says at which account and for which
+ *   owner, and `step` adds each question, decision, grant and result. `owner-route.ts` and the broker write them.
  * - A report or a receipt finds the row by the worker id. The same one twice changes nothing.
  * - The same request again within an hour after it was refused goes on with the same row (`attempts`).
  *
@@ -23,7 +25,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 import {
   DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationMatch, type DelegationParty, type DelegationPolicyReceipt,
-  type DelegationRoute, type DelegationSelection,
+  type DelegationRoute, type DelegationSelection, type DelegationWrite,
 } from '@overdeck/contracts';
 import yaml from 'js-yaml';
 
@@ -294,6 +296,23 @@ function admit(id: string | null, workerId: string): boolean {
     delegationDatabase().prepare('SELECT outcome FROM delegation_log WHERE id = ?').get<{ outcome: string | null }>(id)?.outcome !== 'canceled');
 }
 
+/** The account and the owner of a change at a vendor (PAN-8213), again after the account got another owner. */
+function write(id: string | null, change: DelegationWrite): void {
+  if (id === null) return;
+  quietly('record a change at a vendor', undefined, () => {
+    delegationDatabase().prepare("UPDATE delegation_log SET route = 'owner', target_kind = 'bot', target_id = ?, target_label = ?, selection = json_set(selection, '$.write', json(?)), revision = revision + 1 WHERE id = ?")
+      .run(change.owner?.id ?? 'owner', oneLine(change.owner?.label ?? 'the owner', LABEL_MAX), JSON.stringify(change), id);
+  });
+}
+
+/** One more link in the chain of the work of `workerId`, also when that work has ended. */
+function step(workerId: string, { kind, code = null, reason = null, by }: Partial<DelegationDecision> & Pick<DelegationDecision, 'kind'>): void {
+  quietly('record a step', undefined, () => {
+    const entry: DelegationDecision = { at: new Date().toISOString(), kind, code, reason: reason === null ? null : oneLine(reason, REASON_MAX), ...(by ? { by } : {}) };
+    delegationDatabase().prepare(`UPDATE delegation_log SET decisions = ${ADD_DECISION}, revision = revision + 1 WHERE ${OF_WORKER}`).run(JSON.stringify(entry), workerId);
+  });
+}
+
 /** The model a local worker got; before the launch only a named model is known. */
 function launched(id: string | null, model: string | undefined, harness: string | undefined): void {
   if (id === null || !model) return;
@@ -326,13 +345,13 @@ function refuse(id: string | null, code: string | null, reason: string, started:
 /** A process that only reports, such as a worker's own command, must not create the database. */
 const hasDatabase = (): boolean => existsSync(getOverdeckDatabasePath());
 
-/** A report of a worker, or a copy of it. An external agent's end comes from its receipt, which knows more. */
+/** A report of a worker, or a copy of it. The end at an external agent or at the owner of a vendor comes from its receipt, which knows more. */
 function reported(workerId: string, report: { seq: number; at: string; status: keyof typeof OUTCOME_OF_REPORT }): void {
   quietly('record a report', undefined, () => {
     if (!hasDatabase()) return;
     delegationDatabase().prepare(`
       UPDATE delegation_log SET state = 'ended', outcome = ?, ended_at = ?, receipt_seq = ?, revision = revision + 1
-      WHERE ${OF_WORKER} AND route <> 'a2a' AND state <> 'queued' AND receipt_seq < ? AND outcome IS NOT 'completed'
+      WHERE ${OF_WORKER} AND route NOT IN ('a2a', 'owner') AND state <> 'queued' AND receipt_seq < ? AND outcome IS NOT 'completed'
     `).run(OUTCOME_OF_REPORT[report.status], Date.parse(report.at) || Date.now(), report.seq, workerId, report.seq);
   });
 }
@@ -349,7 +368,7 @@ function ended(workerId: string, outcome: DelegationLogOutcome, at: string | nul
     const answered = outcome === 'rejected' ? decision(endedAt, 'refused', outcome) : outcome === 'not-delivered' ? decision(endedAt, 'failed', outcome) : null;
     delegationDatabase().prepare(`
       UPDATE delegation_log SET state = 'ended', outcome = ?, ended_at = ?, revision = revision + 1, decisions = CASE WHEN ? IS NULL THEN decisions ELSE ${ADD_DECISION} END
-      WHERE ${OF_WORKER} AND (state = 'running' OR (outcome = 'needs-input' AND route <> 'a2a'))
+      WHERE ${OF_WORKER} AND (state = 'running' OR (outcome = 'needs-input' AND route NOT IN ('a2a', 'owner')))
     `).run(outcome, endedAt, answered, answered, workerId);
   });
 }
@@ -482,7 +501,7 @@ function receivedOverA2a(): string[] {
     .all<{ worker_id: string }>().map(({ worker_id: id }) => id);
 }
 
-export const ledgerLog = { open, place, governed, admit, launched, refuse, reported, ended, cancel, get, list, pages, textOf, settle, receivedOverA2a };
+export const ledgerLog = { open, place, governed, admit, write, step, launched, refuse, reported, ended, cancel, get, list, pages, textOf, settle, receivedOverA2a };
 export type LedgerLog = typeof ledgerLog;
 
 /** Somebody canceled the delegation before it started. */

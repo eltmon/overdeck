@@ -35,6 +35,8 @@ const ACCOUNT = /^[a-z0-9][a-z0-9._/-]{0,99}$/;
 
 export type OwnerErrorCode =
   | 'not-allowed' | 'invalid-vendor' | 'invalid-account' | 'invalid-credential' | 'not-an-owner' | 'already-owned' | 'credential-taken' | 'stale-revision' | 'no-owner'
+  /** For a request: the vendor has several accounts here, or the owner had begun. */
+  | 'which-account' | 'begun'
   /** For a write: the grant is of before a change, or the account changes hands now. */
   | 'stale-grant' | 'draining';
 
@@ -212,7 +214,8 @@ export function assignOwner(editor: TagEditor | null, request: OwnerRequest, tar
         ? `${key.account} at ${vendorLabel(key.vendor)} changes hands now. Wait until the writes that run have ended.`
         : `${row.owner_name} writes at ${vendorLabel(key.vendor)} for ${key.account} already, for every project. Transfer it instead.`, row.revision);
     }
-    requireRevision(row, request.revision);
+    // Nobody sees an account without an owner, so a new one starts at 0 also when it had one before.
+    if (row?.state !== 'free' || request.revision !== 0) requireRevision(row, request.revision);
     const revision = (row?.revision ?? 0) + 1;
     // What the operator allowed the first owner before this stays. Later owners start without anything of before.
     db.prepare(`
@@ -259,6 +262,18 @@ export function releaseOwner(editor: TagEditor | null, request: OwnerRequest, no
 export function listOwnerships(nowMs: number = Date.now()): VendorOwnership[] {
   const db = settled(nowMs);
   return db.prepare("SELECT * FROM vendor_owners WHERE state <> 'free' ORDER BY vendor, account").all<OwnerRow>().map((row) => viewOf(db, row));
+}
+
+/** The account that a change is meant for. Without a name it is the only one that the vendor has here; of several none is chosen. */
+export function ownershipFor(rawVendor: unknown, rawAccount: unknown, nowMs: number = Date.now()): VendorOwnership {
+  const vendor = canonicalVendor(rawVendor);
+  if (vendor === null) throw new OwnerError('invalid-vendor', 'Name the vendor, for example write:github.');
+  const owned = listOwnerships(nowMs).filter((ownership) => ownership.vendor === vendor);
+  const named = rawAccount === undefined || rawAccount === null ? null : keyOf({ vendor, account: rawAccount }).account;
+  const found = named === null ? owned : owned.filter(({ account }) => account === named);
+  if (found.length === 1) return found[0]!;
+  if (found.length > 1) throw new OwnerError('which-account', `${vendorLabel(vendor)} has several accounts here: ${found.map(({ account }) => account).join(', ')}. Say in account which one the change is for.`);
+  throw new OwnerError('no-owner', `No agent is the one writer at ${vendorLabel(vendor)}${named === null ? '' : ` for ${named}`}, so there is nobody to ask. The operator can choose one on the Agents page under Capabilities.`);
 }
 
 /** `write:<vendor>` for each agent that owns an account there now. This is the only source of these tags. */

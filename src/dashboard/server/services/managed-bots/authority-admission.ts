@@ -60,6 +60,7 @@ import {
 import { MANAGED_BOT_TOOL_CALL, managedBotToolOfGrant } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import { listManagedBotNotes, listWaitingManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { managedBotChatOfJob } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { type WriteRequest, writePrincipal } from '../../../../lib/fleet/owner-route.js';
 import { getManagedBot, listManagedBots } from '../../../../lib/overdeck/managed-bot-records.js';
 import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-runner.js';
 import { isPersonCredential } from '../../person-credential.js';
@@ -73,7 +74,9 @@ export type ManagedBotIngress =
   /** An entry of To approve, by its id. */
   | { readonly via: 'message'; readonly messageId: string }
   /** A caller of a bot that is published over A2A, as its credential named it (PAN-8206). */
-  | { readonly via: 'a2a'; readonly caller: Pick<ServedCallerRecord, 'id' | 'label'> };
+  | { readonly via: 'a2a'; readonly caller: Pick<ServedCallerRecord, 'id' | 'label'> }
+  /** A request for a change at a vendor, for the bot that owns the account (PAN-8213). Who asked was read from their credential before. */
+  | { readonly via: 'write'; readonly request: Pick<WriteRequest, 'id' | 'requester'> };
 
 export interface ManagedBotCaller {
   readonly principal: ManagedBotPrincipal;
@@ -197,6 +200,7 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
   async function identify(ingress: ManagedBotIngress): Promise<ManagedBotCaller | null> {
     if (ingress.via === 'credential') return ingress.credential === null ? null : callerOfCredential(ingress.credential);
     if (ingress.via === 'a2a') return { principal: servedPrincipal(ingress.caller), installation: ingress.caller.id, source: 'a2a', own: null, parentJobId: null };
+    if (ingress.via === 'write') return { principal: writePrincipal(ingress.request), installation: await deps.selfId(), source: 'write', own: null, parentJobId: null };
     const origin = deps.messageOrigin(ingress.messageId);
     if (origin === null) return null;
     return {

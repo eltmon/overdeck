@@ -135,7 +135,7 @@ function ownedVendorError(url: string): BrowserAgentError | null {
   if (!/^https?:/i.test(url)) return null;
   const vendor = canonicalVendor(url);
   const message = vendor === null ? null : ownedVendorRefusal([vendor]);
-  return message === null ? null : new BrowserAgentError('browser_vendor_owned', message);
+  return message === null ? null : new BrowserAgentError('browser_vendor_owned', message, { vendor });
 }
 
 const extensionPageError = () => new BrowserAgentError('extension_page', 'Agents cannot drive extension pages.');

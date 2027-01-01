@@ -3,7 +3,7 @@ import { useId, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
-import type { DelegationLogOutcome, DelegationLogRecord } from '@overdeck/contracts';
+import type { DelegationDecision, DelegationLogOutcome, DelegationLogRecord } from '@overdeck/contracts';
 
 import { useNow } from '../../../hooks/useNow';
 import { formatRelativeTime } from '../../../lib/formatRelativeTime';
@@ -35,6 +35,23 @@ function earlier({ attempts, decisions }: DelegationLogRecord): string {
     .map(({ code, reason }) => reason ?? OUTCOME_TEXT[code as DelegationLogOutcome] ?? code).join('; ');
 }
 
+const STEP_TEXT: Partial<Record<string, string>> = {
+  'decided approve': 'The operator allowed it', 'decided deny': 'The operator said no', 'decided wait': 'The operator said to wait', 'decided cancel': 'The operator canceled it', 'decided reassign': 'The operator chose another owner',
+  'wrote done': 'Done', 'wrote failed': 'Failed', 'wrote unknown': 'Not known whether it counted',
+};
+const STEP_KIND: Partial<Record<DelegationDecision['kind'], string>> = { asked: 'The operator was asked', granted: 'The owner got the account', refused: 'Refused' };
+
+/** What happened to a change at a vendor with one owner (PAN-8213), oldest first. */
+function Chain({ record }: { record: DelegationLogRecord }) {
+  const now = useNow(30_000);
+  const steps = record.decisions.flatMap(({ at, kind, code, reason }) => {
+    const text = STEP_TEXT[`${kind} ${code}`] ?? STEP_KIND[kind];
+    return text === undefined ? [] : [{ at, text: reason === null ? text : `${text}: ${reason}` }];
+  });
+  if (steps.length === 0) return 'Nothing was asked for yet';
+  return <ol>{steps.map(({ at, text }, index) => <li key={index}>{text} <span className="text-muted-foreground">{formatRelativeTime(at, now)}</span></li>)}</ol>;
+}
+
 function Details({ record, onStop, stopping }: { record: DelegationLogRecord; onStop: () => void; stopping: boolean }) {
   const { usage, selection, workerId, state } = record;
   const now = useNow();
@@ -45,12 +62,16 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
   // A worker that asked something waits for the answer. An external agent does not.
   /** A message of an outside caller to a published bot (PAN-8206). No worker is behind it. */
   const isOutside = record.direction === 'received' && record.route === 'a2a';
-  const stoppable = workerId !== null && !isOutside && (state === 'running' || (record.outcome === 'needs-input' && record.route !== 'a2a'));
+  /** A step that the owner was asked for in its own chat. No worker is behind it either. */
+  const isStep = selection.rule === 'vendor-owner';
+  const stoppable = workerId !== null && !isOutside && !isStep && (state === 'running' || (record.outcome === 'needs-input' && record.route !== 'a2a'));
   const inHistory = state === 'running' || now.getTime() - Date.parse(record.endedAt ?? record.startedAt ?? '') < HISTORY_MS;
   const facts: Array<[string, React.ReactNode] | null> = [
     record.issueId === null ? null : ['Issue', <IssueAnchor issueId={record.issueId} className={LINK} />],
     ['Asked by', `${record.caller.label}${record.caller.id === record.caller.label ? '' : ` (${record.caller.id})`}${isOutside ? ', an outside caller' : record.direction === 'received' ? ', from a linked machine' : ''}`],
     ['Chosen by', chosenBy(selection)],
+    selection.write ? ['Writes at', `${selection.write.vendor}, account ${selection.write.account}${selection.write.owner ? `, owner ${selection.write.owner.label}` : ''}, revision ${selection.write.revision}`] : null,
+    record.route === 'owner' && record.outcome !== 'refused' ? ['Steps', <Chain record={record} />] : null,
     match?.rule && match.reason ? ['Why', match.reason] : null,
     match?.exception ? ['Exception', `${match.exception.by} allowed it: ${match.exception.reason}`] : null,
     ['Rule', ruleOf(selection)],
@@ -65,6 +86,7 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
     ['Cost', usage.costUsd === null ? 'Unavailable' : <><Money usd={usage.costUsd} className="text-signal-cost" /> {usage.basis}</>],
     usage.callerModelUsd === null ? null : ['Estimate', <><Money usd={usage.callerModelUsd} className="text-signal-cost" /> for the same tokens on {record.callerModel}</>],
     ['Evidence', isOutside ? <AppLink href={SERVED_HREF} className={LINK}>Who may ask this bot</AppLink>
+      : isStep ? <AppLink href="/bots" className={LINK}>Open the bots</AppLink>
       : workerId === null ? 'No worker started'
       : inHistory ? <AppLink href={`/agents?view=history&window=168&entry=${encodeURIComponent(workerId)}`} className={LINK}>Open the worker</AppLink>
         : `${workerId} is too old for History`],
@@ -126,7 +148,8 @@ export function LogRow({ record, opened = false }: { record: DelegationLogRecord
   };
   const askToStop = async () => {
     if (await confirm({
-      title: 'Stop this worker?', message: `${record.summary}\n\n${record.route === 'a2a' ? 'Overdeck asks the external agent to cancel, and stops following it. The agent may still work on it.' : 'The worker ends now, and its work so far stays.'}`,
+      title: 'Stop this worker?', message: `${record.summary}\n\n${record.route === 'a2a' ? 'Overdeck asks the external agent to cancel, and stops following it. The agent may still work on it.'
+        : record.route === 'owner' ? 'The owner ends its work on this, and no step that still waits can be allowed. What it changed so far stays.' : 'The worker ends now, and its work so far stays.'}`,
       confirmLabel: 'Stop the worker', cancelLabel: 'Keep it running', variant: 'destructive',
     })) stop.mutate();
   };

@@ -306,12 +306,45 @@ export const VendorConnection = Schema.Struct({
 })
 export type VendorConnection = typeof VendorConnection.Type
 
+/** Why the owner of an account cannot do a change now. */
+export const VendorWriteBlock = Schema.Literals(["paused", "archived", "gone", "other-project"])
+export type VendorWriteBlock = typeof VendorWriteBlock.Type
+
+/** A change that somebody asked for and that waits, because the owner cannot do it now (PAN-8213). For the operator only. */
+export const VendorWriteRequest = Schema.Struct({
+  id: Schema.String,
+  /** Goes up with each change; a decision names the one it saw. */
+  revision: Schema.Number,
+  vendor: Schema.String,
+  label: Schema.String,
+  account: Schema.String,
+  /** Who asked, as their credential named them. */
+  requester: Schema.String,
+  issueId: Schema.NullOr(Schema.String),
+  projectKey: Schema.NullOr(Schema.String),
+  /** What they want to have changed, in their words. */
+  intent: Schema.String,
+  owner: VendorOwnerParty,
+  ownerRevision: Schema.Number,
+  blocked: VendorWriteBlock,
+  /** The operator said to wait for the owner. */
+  waiting: Schema.Boolean,
+  /** The owner had begun, so nobody else gets it. */
+  begun: Schema.Boolean,
+  requestedAt: Schema.String,
+  /** When nobody has decided by then, it ends. */
+  until: Schema.String,
+})
+export type VendorWriteRequest = typeof VendorWriteRequest.Type
+
 /** `GET /api/agent-directory/vendors`, for the operator only. */
 export const VendorOwnersResponse = Schema.Struct({
   ownerships: Schema.Array(VendorOwnership),
   connections: Schema.Array(VendorConnection),
   /** The bots of this computer, which alone can own an account. */
   bots: Schema.Array(VendorOwnerParty),
+  /** Changes that wait for a decision, or for their owner. */
+  requests: Schema.Array(VendorWriteRequest),
 })
 export type VendorOwnersResponse = typeof VendorOwnersResponse.Type
 

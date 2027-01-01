@@ -23,7 +23,8 @@ const LINE_MS = 3_600_000;
 const FIELD = 'min-h-8 w-full rounded-[var(--radius-sm)] border border-border bg-card px-2 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-sm:min-h-11';
 
 /** How the target was found, in a few words. */
-export function chosenBy({ kind, override, match }: DelegationLogRecord['selection']): string {
+export function chosenBy({ kind, override, match, write }: DelegationLogRecord['selection']): string {
+  if (write) return 'The one that writes at this vendor. Nobody else can get it';
   if (match?.rule === 'by-description') return 'The caller, by its description';
   // The id says nothing to a person, and the target stands above.
   if (match && kind === 'override') return 'Named in the request';
@@ -34,7 +35,8 @@ export function chosenBy({ kind, override, match }: DelegationLogRecord['selecti
 }
 
 /** The rule and the versions that decided. */
-export function ruleOf({ rule, ruleVersion, match }: DelegationLogRecord['selection']): string {
+export function ruleOf({ rule, ruleVersion, match, write }: DelegationLogRecord['selection']): string {
+  if (write) return `vendor-owner, version ${ruleVersion}`;
   if (!match?.rule) return `${rule}, version ${ruleVersion}`;
   return `${match.rule}, version ${match.ruleVersion}${match.policyVersion > 0 ? `. Fleet policy version ${match.policyVersion}` : ''}`;
 }
@@ -50,8 +52,9 @@ export function policyOf({ policy }: DelegationLogRecord['selection']): string |
 export function explain({ outcome, reason, startedAt, target, selection }: DelegationLogRecord): string {
   if (outcome === 'refused') return `Not started: ${reason ?? OUTCOME_TEXT.refused}`;
   if (outcome === 'canceled' && startedAt === null) return 'Not started: it was canceled.';
-  const { kind, match } = selection;
+  const { kind, match, write } = selection;
   const given = `${startedAt === null ? 'Waiting for' : 'Given to'} ${match?.target?.label ?? target.label}`;
+  if (write) return `${given}, the one that writes at ${write.vendor} for ${write.account}.`;
   switch (match?.rule) {
     case 'by-description': return `${given}, chosen by its description. No capability was required.`;
     case 'named-target': return `${given}, named in the request. It has ${match.tags.join(', ')}.`;

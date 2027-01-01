@@ -10,8 +10,8 @@ export type DelegationLogState = "queued" | "running" | "ended"
 /** `sent`: asked for here. `received`: a linked machine asked this one. */
 export type DelegationDirection = "sent" | "received"
 
-/** Where the work runs: on this computer, on a linked machine, or at an external A2A agent. */
-export type DelegationRoute = "local" | "machine" | "a2a"
+/** Where the work runs: on this computer, on a linked machine, at an external A2A agent, or at the one bot that writes at a vendor (PAN-8213). */
+export type DelegationRoute = "local" | "machine" | "a2a" | "owner"
 
 export interface DelegationParty {
   readonly kind: string
@@ -65,6 +65,16 @@ export interface DelegationPolicyReceipt {
   readonly rules: readonly string[]
 }
 
+/** A change at a vendor that only its owner makes (PAN-8213). It holds no key and no argument of a step. */
+export interface DelegationWrite {
+  readonly vendor: string
+  readonly account: string
+  /** The bot that owned the account; null for a reader who may not see it. */
+  readonly owner: { readonly id: string; readonly label: string } | null
+  /** The revision of the ownership. Another one voids what was allowed under this one. */
+  readonly revision: number
+}
+
 export interface DelegationSelection {
   readonly kind: DelegationSelectionKind
   readonly rule: string
@@ -78,6 +88,8 @@ export interface DelegationSelection {
   readonly match?: DelegationMatch
   /** Absent when nothing was started or sent (PAN-8209). */
   readonly policy?: DelegationPolicyReceipt
+  /** Only for a change at a vendor that has one owner (PAN-8213). */
+  readonly write?: DelegationWrite
   /** The decisions of earlier tries, oldest first. */
   readonly earlier?: ReadonlyArray<{ readonly match: DelegationMatch; readonly candidates: readonly DelegationCandidate[] }>
 }
@@ -106,12 +118,18 @@ export interface DelegationLogDetail {
   readonly reviewRoute: string | null
 }
 
-/** One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker. */
+/**
+ * One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker.
+ * The others belong to a change at a vendor with one owner (PAN-8213): `asked`, the operator has to decide; `decided`, a
+ * person did; `granted`, the owner got the account for one step; `wrote`, how that step ended.
+ */
 export interface DelegationDecision {
   readonly at: string
-  readonly kind: "admitted" | "refused" | "failed" | "canceled"
+  readonly kind: "admitted" | "refused" | "failed" | "canceled" | "asked" | "decided" | "granted" | "wrote"
   readonly code: string | null
   readonly reason: string | null
+  /** Who decided, as a role and never as a sign-in. Absent when Overdeck did. */
+  readonly by?: "operator"
 }
 
 export interface DelegationUsage {
