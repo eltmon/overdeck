@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8185",
   "created": "2027-01-01T20:06:20.747Z",
-  "updated": "2027-01-01T20:25:37.225Z",
+  "updated": "2027-01-01T20:35:46.545Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,9 +52,18 @@
       "doneAt": "2027-01-01T20:25:36.480Z"
     },
     "journey": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8185",
-      "claimedAt": "2027-01-01T20:25:37.224Z"
+      "claimedAt": "2027-01-01T20:25:37.224Z",
+      "doneAt": "2027-01-01T20:35:46.545Z"
+    },
+    "journey.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:35:46.545Z"
+    },
+    "journey.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:35:46.545Z"
     }
   }
 }
