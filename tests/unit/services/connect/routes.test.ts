@@ -194,6 +194,13 @@ describe('connect routes (PAN-2356 WI-3)', () => {
       const here = await ask(FILES + path.replace('aaa', 'xyz'));
       expect([here.status, (await here.text()).includes('This link has ended')], path).toEqual([404, true]);
     }
+    // Plain http and another port are the files host too, and a key must not travel in the clear.
+    for (const base of ['http://files.test', 'https://files.test:8443']) {
+      for (const path of ['/healthz', '/i/google-chat/install', file, `${file}/file`]) {
+        const res = await ask(base + path);
+        expect([res.status, await res.json()], base + path).toEqual([404, { error: 'not_found' }]);
+      }
+    }
     expect((await ask(`${BASE}/healthz`)).status).toBe(200);
     // Without a usable FILES_BASE_URL nothing changes for the rest.
     for (const FILES_BASE_URL of [undefined, '', 'http://files.test', 'https://files.test/x']) {

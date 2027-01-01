@@ -382,7 +382,7 @@ A conversation that is tied to a place can send files with its answer: any kind 
 3. `post` with `{ kind: "file", ticket }` posts a card: the name, the size, "Everybody who has this link can download the file for 7 days." and the button **Download**, which opens `https://files.overdeck.ai/f/<id>/<key>`.
 4. That page shows name, size and end, and starts the download by itself. It holds no byte of the file, because link previews open links. `/file` below it gives the bytes, always as an attachment.
 
-- **A host of its own.** files.overdeck.ai serves these two paths and nothing else, and connect.overdeck.ai does not serve them. So no file of somebody else has the origin of a sign-in page.
+- **A host of its own.** files.overdeck.ai serves these two paths over https and nothing else, also not over plain http, and connect.overdeck.ai does not serve them. So no file of somebody else has the origin of a sign-in page.
 - **The address holds the key.** Nothing may log it. `wrangler.jsonc` has no `observability`, and must not get it with invocation logs on. The page sends no referrer.
 - **The end.** The object's alarm deletes the file after 7 days (`SHARED_FILE_KEPT_MS`). Disconnect and a takeover of the connection delete all its files at once: the end waits for running calls, refuses a new upload, and asks 50 objects at a time. An object that does not answer is one log line `google-chat-shared-file clear_failed`, and its alarm ends the file. A wrong key, an ended file and a made-up id all show the same page, "This link has ended", with status 404.
 - **At most 100 files** are online for one connection. The next upload gets `too_many_files`, and the card in To approve says it.

@@ -113,11 +113,19 @@ function methodNotAllowed(allow: string[]): Response {
   return json({ error: 'method_not_allowed' }, 405, { Allow: allow.join(', ') });
 }
 
+/** The files host has its two routes over https, and nothing over plain http or on another port. */
+function routesFor({ origin, hostname }: URL, env: Env): readonly Route[] {
+  const files = filesBaseUrl(env);
+  if (files === null || hostname !== new URL(files).hostname) return ROUTES;
+  return origin === files ? FILE_ROUTES : [];
+}
+
 export async function handle(req: Request, env: Env, deps: Deps): Promise<Response> {
-  const { origin, pathname } = new URL(req.url);
+  const url = new URL(req.url);
+  const { pathname } = url;
 
   const candidates: Array<{ route: Route; params: Record<string, string> }> = [];
-  for (const route of origin === filesBaseUrl(env) ? FILE_ROUTES : ROUTES) {
+  for (const route of routesFor(url, env)) {
     const params = matchPattern(route.pattern, pathname);
     if (params) candidates.push({ route, params });
   }
