@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7696",
   "created": "2027-01-01T17:32:55.687Z",
-  "updated": "2027-01-01T17:32:55.687Z",
+  "updated": "2027-01-01T17:34:02.547Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "account-alarm": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7696",
-      "claimedAt": "2027-01-01T17:32:55.687Z"
+      "claimedAt": "2027-01-01T17:32:55.687Z",
+      "doneAt": "2027-01-01T17:34:02.547Z"
+    },
+    "account-alarm.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:34:02.547Z"
+    },
+    "account-alarm.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:34:02.547Z"
+    },
+    "account-alarm.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:34:02.547Z"
+    },
+    "account-alarm.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T17:34:02.547Z"
     }
   }
 }
