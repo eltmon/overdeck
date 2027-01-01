@@ -18,6 +18,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { messageCallerFromCredential } from '../message-caller.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { withConversationMessageReceipt } from './conversation-message-receipts.js';
+import { noteMessageOfPerson } from './message-of-person.js';
 
 export const conversationReadDependencies = {
   resolveSessionFile,
@@ -44,7 +45,7 @@ export async function sendConversationMessageAs(
     const from = messageCallerFromCredential(credential);
     if (!from.ok) return jsonResponse(from.body, { status: from.status });
     const name = conversationNameFromKey(key);
-    return await withConversationMessageReceipt(name, body, (deliveryGate) =>
+    const response = await withConversationMessageReceipt(name, body, (deliveryGate) =>
       handleConversationMessage(name, body, {
         resolveSessionFile,
         generateAiTitle: (title: string, message: string) => generateAiTitle(title, message, conversationReadDependencies),
@@ -53,6 +54,8 @@ export async function sendConversationMessageAs(
         authorizeComposerCommand: composerCommandAuthorizer(credential),
         sender: from.caller.sender,
       }));
+    noteMessageOfPerson(credential, response.status);
+    return response;
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     // Include the stack so failures are diagnosable after the fact (PAN-1552).

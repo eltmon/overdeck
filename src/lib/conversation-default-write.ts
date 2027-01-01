@@ -5,6 +5,9 @@
  * It runs as one turn of the settings write queue and re-reads the file there, so a Settings save and
  * this write both land. Every other key and comment stays, also a harness that the user set for the
  * provider. A file that does not parse is left as it is, and the call throws.
+ *
+ * `onlyIfUnset` (PAN-8322) writes nothing when the file holds a default model at that moment. The answer says
+ * whether the model was written.
  */
 import { isMap, isScalar, parseDocument, type Document } from 'yaml';
 
@@ -31,17 +34,23 @@ function enableProvider(doc: Document, provider: ProviderName): void {
   doc.setIn(path, true);
 }
 
-export async function writeDefaultConversationModel(model: string, provider: ProviderName): Promise<void> {
-  await runSettingsWriteSerialized(async () => {
+export async function writeDefaultConversationModel(
+  model: string,
+  provider: ProviderName,
+  { onlyIfUnset = false }: { onlyIfUnset?: boolean } = {},
+): Promise<boolean> {
+  return runSettingsWriteSerialized(async () => {
     const path = getGlobalConfigPath();
     const doc = parseDocument(await readConfigText(path));
     const [broken] = doc.errors;
     if (broken) throw broken;
     if (!isMap(doc.contents)) doc.contents = parseDocument('{}\n').contents;
+    if (onlyIfUnset && doc.hasIn(['models', 'default_conversation_model'])) return false;
     ensureMapAt(doc, ['models']);
     doc.setIn(['models', 'default_conversation_model'], model);
     enableProvider(doc, provider);
     await writeConfigTextAtomic(path, doc.toString({ lineWidth: 120 }));
     clearConfigCache();
+    return true;
   });
 }

@@ -207,7 +207,7 @@ describe("the first start on Windows", () => {
 
     expect(electron.showMessageBox).toHaveBeenCalledTimes(1);
     expect(electron.showMessageBox.mock.calls[0]![0]).toBe(win);
-    expect(mocks.updateDesktopSetting).toHaveBeenCalledWith("windowsNotice.revision", 2);
+    expect(mocks.updateDesktopSetting).toHaveBeenCalledWith("windowsNotice.revision", 3);
     const marked = mocks.updateDesktopSetting.mock.invocationCallOrder[0]!;
     const asked = electron.showMessageBox.mock.invocationCallOrder[0]!;
     const served = mocks.startServer.mock.invocationCallOrder[0]!;
@@ -290,14 +290,14 @@ describe("while Home shows the first screen (PAN-8315)", () => {
   const homeShows = (state: HomeViewState) => mocks.dashboardFetch.mockImplementation(async () => Response.json(state));
 
   it("holds the dialog back without a mark, and shows it once at a later start in the full view", async () => {
-    homeShows({ view: "simple", choice: null, answered: false });
+    homeShows({ view: "simple", choice: null, answered: false, offerSimple: false });
     await start();
     (await serverReady()).emit("show");
     expect(electron.showMessageBox).not.toHaveBeenCalled();
     expect(mocks.updateDesktopSetting).not.toHaveBeenCalled();
     expect(mocks.handleAutoStartNag).not.toHaveBeenCalled();
 
-    homeShows({ view: "everything", choice: { view: "everything", at }, answered: false });
+    homeShows({ view: "everything", choice: { view: "everything", at }, answered: false, offerSimple: false });
     await start();
     (await serverReady()).emit("show");
     expect(electron.showMessageBox).toHaveBeenCalledTimes(1);
@@ -316,7 +316,7 @@ describe("while Home shows the first screen (PAN-8315)", () => {
     win.emit("show");
     expect(electron.showMessageBox).not.toHaveBeenCalled();
 
-    answer(Response.json({ view: "everything", choice: null, answered: true }));
+    answer(Response.json({ view: "everything", choice: null, answered: true, offerSimple: false }));
     await settled();
     expect(electron.showMessageBox).toHaveBeenCalledTimes(1);
   });
@@ -326,7 +326,7 @@ describe("while Home shows the first screen (PAN-8315)", () => {
     mocks.dashboardFetch.mockReturnValue(new Promise<Response>((resolve) => { answer = resolve; }));
     await start();
     (await serverReady()).destroyed = true;
-    answer(Response.json({ view: "everything", choice: null, answered: true }));
+    answer(Response.json({ view: "everything", choice: null, answered: true, offerSimple: false }));
     await settled();
     expect(electron.showMessageBox).not.toHaveBeenCalled();
     expect(mocks.handleAutoStartNag).not.toHaveBeenCalled();
@@ -335,9 +335,9 @@ describe("while Home shows the first screen (PAN-8315)", () => {
   it("asks about the auto-start only at a start after the first answer", async () => {
     setPlatform("linux");
     for (const [state, times] of [
-      [{ view: "simple", choice: null, answered: false }, 0],
-      [{ view: "everything", choice: { view: "everything", at }, answered: false }, 0],
-      [{ view: "everything", choice: { view: "everything", at }, answered: true }, 1],
+      [{ view: "simple", choice: null, answered: false, offerSimple: false }, 0],
+      [{ view: "everything", choice: { view: "everything", at }, answered: false, offerSimple: false }, 0],
+      [{ view: "everything", choice: { view: "everything", at }, answered: true, offerSimple: false }, 1],
     ] as const) {
       homeShows(state);
       await start();
@@ -348,7 +348,7 @@ describe("while Home shows the first screen (PAN-8315)", () => {
   });
 
   it("holds the question back for a chosen machine that is new, too", async () => {
-    homeShows({ view: "simple", choice: null, answered: false });
+    homeShows({ view: "simple", choice: null, answered: false, offerSimple: false });
     mocks.loadMachineRecord.mockReturnValue(RECORD);
     await start();
     await vi.waitFor(() => expect(mocks.dashboardFetch).toHaveBeenCalledTimes(1));

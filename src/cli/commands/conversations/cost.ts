@@ -25,7 +25,7 @@ export async function costAction(opts: Record<string, string | boolean | undefin
   if (opts['since']) filter.since = parseRelativeTime(opts['since'] as string);
   if (opts['workspace']) filter.workspacePath = opts['workspace'] as string;
 
-  const sessions = findDiscoveredSessions(filter);
+  const sessions = findDiscoveredSessions(filter, true);
 
   if (sessions.length === 0) {
     console.log(chalk.dim('No sessions found.'));

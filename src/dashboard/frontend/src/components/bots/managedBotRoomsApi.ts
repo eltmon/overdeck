@@ -65,6 +65,11 @@ export async function addRoomFile(room: RoomAddress, file: File): Promise<Manage
 export const stopRoomWork = (room: RoomAddress, what: 'waiting' | 'running' | 'scheduled', postId: string | null) =>
   post<ManagedBotRoomView>(at(room, '/stop'), 'room', { what, ...(postId === null ? {} : { post: postId }), ...from(room) });
 
+export const deleteRoomPost = (room: RoomAddress, postId: string) => post<ManagedBotRoomView>(at(room, '/delete'), 'room', { what: 'post', post: postId, ...from(room) });
+
+/** Answers the names of the linked computers that were asked to delete their copies. Only for a room of this computer. */
+export const deleteRoom = (roomId: string) => post<string[]>(at({ id: roomId, host: null }, '/delete'), 'asked', { what: 'room' });
+
 export const loadPeople = (botId: string): Promise<ManagedBotMembers> => read(`/api/managed-bots/${botId}/members`);
 
 /** Answers the code of the invitation, which the server tells once. */

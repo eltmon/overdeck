@@ -232,12 +232,15 @@ export interface ManagedBotRoomPost {
   readonly direct: boolean
   /** Names of everybody it is for. */
   readonly to: readonly string[]
-  /** `scheduled`: nobody was asked yet. */
-  readonly state: "posted" | "scheduled" | "cancelled"
+  /** `scheduled`: nobody was asked yet. `deleted`: without its words, files and answers. */
+  readonly state: "posted" | "scheduled" | "cancelled" | "deleted"
   readonly code: string | null
   /** When it was posted, or will be. */
   readonly at: string
   readonly runs: readonly ManagedBotRoomRun[]
+  readonly mayDelete: boolean
+  /** Only for the operator and the writer: computers that still have a copy of a deleted post. `gone`: not linked any more. */
+  readonly copies: readonly { readonly computer: string; readonly state: "asked" | "gone"; readonly code: string | null }[]
 }
 
 /** Work that is not over and that the reader can see or stop. */
@@ -262,6 +265,8 @@ export interface ManagedBotRoomSummary {
   readonly isClosed: boolean
   readonly role: ManagedBotRole
   readonly lastPostAt: string | null
+  /** The posts that are not deleted, also direct and planned ones. Only for the operator who runs the room, else null. */
+  readonly postCount: number | null
 }
 
 export interface ManagedBotRoomView extends ManagedBotRoomSummary {

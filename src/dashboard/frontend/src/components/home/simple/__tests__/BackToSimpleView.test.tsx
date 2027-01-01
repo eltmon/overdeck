@@ -11,7 +11,7 @@ vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
-const CHOSE_ALL: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false };
+const CHOSE_ALL: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false, offerSimple: false };
 
 function show(state: HomeViewState, answer: () => Response): QueryClient {
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => (init?.method === 'PUT' ? answer() : Response.json(state))));
@@ -40,7 +40,7 @@ describe('BackToSimpleView', () => {
   });
 
   it('is not there for somebody who never saw the first screen', () => {
-    show({ view: 'everything', choice: null, answered: true }, () => Response.json({}));
+    show({ view: 'everything', choice: null, answered: true, offerSimple: false }, () => Response.json({}));
     expect(screen.queryByRole('button')).toBeNull();
   });
 });

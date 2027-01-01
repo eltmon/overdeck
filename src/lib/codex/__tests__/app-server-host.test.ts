@@ -34,6 +34,21 @@ vi.mock('../../runtimes/codex.js', async (importOriginal) => {
   return { ...actual, waitForCodexRollout: vi.fn(async () => FAKE_ROLLOUT_PATH) };
 });
 
+const transportMock = vi.hoisted(() => ({ listened: [] as Array<[path: string, platform: NodeJS.Platform | undefined]> }));
+vi.mock('../../runtimes/host-transport.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../runtimes/host-transport.js')>();
+  return {
+    ...actual,
+    // Linux has no named pipes: a server told to use one gets a socket beside the marker file.
+    listenOnHostSocket: async (server: Parameters<typeof actual.listenOnHostSocket>[0], path: string, platform?: NodeJS.Platform) => {
+      transportMock.listened.push([path, platform]);
+      if (platform !== 'win32') return actual.listenOnHostSocket(server, path, platform);
+      await actual.listenOnHostSocket(server, `${path}.pipe`, 'linux');
+      writeFileSync(path, '');
+    },
+  };
+});
+
 class FakeManager extends EventEmitter {
   readonly startThreadCalls: ThreadOptions[] = [];
   readonly resumeThreadCalls: Array<{ threadId: string; options: ThreadOptions; strict?: boolean }> = [];
@@ -219,6 +234,40 @@ describe('CodexAppServerHost', () => {
     expect(await postHost('agent-host-test', undefined, { op: 'interrupt' })).toMatchObject({ status: 403 });
     expect(await postHost('agent-host-test', 'wrong-token', { op: 'interrupt' })).toMatchObject({ status: 403 });
     expect(manager.interruptCalls).toBe(0);
+  });
+
+  it('listens where hostEndpoint points, and takes its marker file away at the end (PAN-8322)', async () => {
+    const host = makeHost(new FakeManager(), { platform: 'win32' });
+    const marker = join(overdeckHome, 'sockets', 'appserver-agent-host-test.sock');
+    // A host that Windows ended hard leaves its marker behind.
+    mkdirSync(join(overdeckHome, 'sockets'), { recursive: true });
+    writeFileSync(marker, 'old');
+    await host.start();
+    expect(transportMock.listened.at(-1)).toEqual([marker, 'win32']);
+    expect(readFileSync(marker, 'utf8')).toBe('');
+    await host.stop();
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('keeps the copied sign-in in step until it stops, on Windows only (PAN-8322)', async () => {
+    const signIn = (day: number) => JSON.stringify({
+      tokens: { access_token: `a${day}`, id_token: `i${day}`, refresh_token: `r${day}`, account_id: 'one' },
+      last_refresh: new Date(Date.UTC(2027, 0, day)).toISOString(),
+    });
+    const native = join(tmpHome, '.codex', 'auth.json');
+    const codexHome = join(tmpHome, 'codex-home-v2');
+    const copy = join(codexHome, 'auth.json');
+    mkdirSync(join(tmpHome, '.codex'));
+    mkdirSync(codexHome);
+    writeFileSync(native, signIn(1));
+    for (const [platform, expected] of [['linux', 1], ['win32', 2]] as const) {
+      writeFileSync(copy, signIn(1));
+      const host = makeHost(new FakeManager(), { platform, codexHome });
+      await host.start();
+      writeFileSync(copy, signIn(2));
+      await host.stop();
+      expect(readFileSync(native, 'utf8')).toBe(signIn(expected));
+    }
   });
 
   it('status op reflects manager state and pending requests', async () => {

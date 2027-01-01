@@ -50,7 +50,7 @@ async function defaultReadPackageVersion(): Promise<string | null> {
 }
 
 async function defaultExecFile(command: string, args: string[], options: { timeout: number }): Promise<ExecFileResult> {
-  return execFileAsync(command, args, options);
+  return execFileAsync(command, args, { ...options, windowsHide: true });
 }
 
 const defaultDeps: CollectSystemDeps = {

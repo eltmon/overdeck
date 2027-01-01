@@ -21,7 +21,7 @@ import { materializeAcpContextFile } from '../acp/context.js';
 import { withPiMemory } from '../memory/pi-prompt-memory.js';
 import { overdeckMcpEnabledFor } from '../mcp/overdeck-mcp-gate.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
-import { hostLabel, hostLaunchErrorFile, hostSessionIdFile, hostSocketPath, hostTokenFile, type HostTransport } from '../runtimes/host-transport.js';
+import { hostEndpoint, hostLabel, hostLaunchErrorFile, hostSessionIdFile, hostSocketPath, hostTokenFile, type HostTransport } from '../runtimes/host-transport.js';
 import { initCodexHome, type CodexMcpServerDef } from '../runtimes/codex.js';
 import { createOhmypiFifo, ohmypiFifoPaths, OhmypiNotReady, writeOhmypiCommandSync } from '../runtimes/ohmypi-fifo.js';
 import { piFifoPaths, PiNotReady, writePiCommand } from '../runtimes/pi-fifo.js';
@@ -398,7 +398,7 @@ export async function getCodexAppServerStatus(agentId: string): Promise<CodexApp
     };
     const req = httpRequest(
       {
-        socketPath,
+        socketPath: hostEndpoint(socketPath),
         path: '/',
         method: 'POST',
         agent: false,

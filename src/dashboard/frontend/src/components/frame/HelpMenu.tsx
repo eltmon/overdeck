@@ -2,7 +2,7 @@
  * HelpMenu — the left menu's last entry (PAN-7480): Appearance and what the status
  * colors mean (PAN-7928), keyboard shortcuts, the version (opens the updater; its tooltip says whether this is a source
  * checkout, replacing the DEV/PROD badge), the changelog (PAN-7787), Rebuild in a source checkout only,
- * the way back to the simple Home for somebody who came from there (PAN-8315), and the age of the data. The rebuild belongs to the entry, not to the popup,
+ * the way back to the simple Home for everybody (PAN-8326), and the age of the data. The rebuild belongs to the entry, not to the popup,
  * so closing the popup loses neither the run nor its result: the entry has a
  * blue dot while it builds and a red one when it failed.
  */
@@ -13,7 +13,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ArrowUpCircle, CircleHelp, Hammer, House, Info, Keyboard, Loader2, Palette, ScrollText } from 'lucide-react';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { changelogUrl, useOverdeckVersion } from '../../lib/overdeckVersion';
-import { HOME_VIEW_FAILED, useHomeView, useSetHomeView } from '../../lib/homeView';
+import { HOME_VIEW_FAILED, useGoToSimpleView } from '../../lib/homeView';
 import { openExternalUrl } from '../mobile/phoneCapabilities';
 import { FreshnessIndicator } from '../FreshnessIndicator';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
@@ -53,14 +53,14 @@ export function HelpMenu({ open, onOpenAppearance, onOpenUpdater, onOpenShortcut
       : rebuild.isError
         ? `Build failed: ${rebuild.error.message || 'unknown error'} · try again`
         : 'Rebuild Overdeck';
-  const { choice } = useHomeView();
-  const setHomeView = useSetHomeView();
+  const simpleView = useGoToSimpleView(onOpenHome);
   const close = () => {
     setShown(false);
-    setHomeView.reset();
+    simpleView.reset();
   };
   const backToSimple = () => {
-    if (!setHomeView.isPending) setHomeView.mutate('simple', { onSuccess: () => { close(); onOpenHome(); } });
+    // The menu stays open after a failure and says it, from `isError`.
+    if (!simpleView.isPending) simpleView.go().then(close, () => {});
   };
   // The entry that opened the dialog is gone by now, so Modal has nothing to give the focus back to.
   const closeColors = () => {
@@ -107,15 +107,11 @@ export function HelpMenu({ open, onOpenAppearance, onOpenUpdater, onOpenShortcut
               Keyboard shortcuts
               <span aria-hidden className="keycap ml-auto text-[11px] text-muted-foreground">?</span>
             </MenuItemButton>
-            {choice !== null && (
-              <>
-                <MenuItemButton data-testid="left-menu-simple-view" aria-disabled={setHomeView.isPending || undefined} onClick={backToSimple}>
-                  <House aria-hidden className={ICON} />
-                  Back to the simple view
-                </MenuItemButton>
-                {setHomeView.isError && <p role="alert" className="px-3 pb-1.5 text-xs text-destructive">{HOME_VIEW_FAILED}</p>}
-              </>
-            )}
+            <MenuItemButton data-testid="left-menu-simple-view" aria-disabled={simpleView.isPending || undefined} onClick={backToSimple}>
+              <House aria-hidden className={ICON} />
+              Back to the simple view
+            </MenuItemButton>
+            {simpleView.isError && <p role="alert" className="px-3 pb-1.5 text-xs text-destructive">{HOME_VIEW_FAILED}</p>}
             {version && (
               <>
                 <MenuItemButton
