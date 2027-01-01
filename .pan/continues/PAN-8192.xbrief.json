@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8192",
   "created": "2026-12-31T23:55:35.208Z",
-  "updated": "2027-01-01T00:10:55.096Z",
+  "updated": "2027-01-01T00:11:01.064Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "rules.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T00:10:55.096Z"
+    },
+    "events": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8192",
+      "claimedAt": "2027-01-01T00:11:01.063Z"
     }
   }
 }
