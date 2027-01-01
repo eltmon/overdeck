@@ -52,7 +52,8 @@ export function useTrial(wanted: boolean): TrialState | undefined {
     enabled: wanted && isAtThisComputer() && !isInsideTrial(),
     staleTime: 0,
     retry: false,
-    refetchInterval: ({ state }) => (state.data?.kind === 'running' || state.data?.kind === 'starting' ? ASK_AGAIN_MS : false),
+    // Also after the end: the question can be answered on another page.
+    refetchInterval: ({ state }) => (['starting', 'running', 'ended'].includes(state.data?.kind ?? '') ? ASK_AGAIN_MS : false),
   });
   return data;
 }

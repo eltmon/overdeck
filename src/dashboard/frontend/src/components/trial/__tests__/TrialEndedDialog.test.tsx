@@ -56,6 +56,16 @@ describe('TrialEndedDialog', () => {
     expect(within(question).getByRole('button', { name: 'Keep it' })).toHaveFocus();
   });
 
+  it('goes away when another page has answered it', async () => {
+    vi.useFakeTimers();
+    show({ kind: 'ended', made: NOTHING });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    state = { kind: 'left', made: NOTHING };
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_100); });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('names the one thing that was made', async () => {
     show({ kind: 'ended', made: { ...NOTHING, conversations: { names: ['A small game'], total: 1 } } });
     const question = await dialog('Your trial has ended');
