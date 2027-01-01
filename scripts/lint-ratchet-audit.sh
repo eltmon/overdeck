@@ -46,6 +46,7 @@ const RATCHETS = [
   { file: 'scripts/test-wall-clock-baseline.txt', raised: raisedCounts('test wall-clock baseline', 2) },
   { file: 'scripts/fetch-limit-baseline.txt', raised: raisedCounts('fetch limit baseline', 2) },
   { file: 'scripts/state-words-baseline.txt', raised: raisedCounts('state words baseline', 2) },
+  { file: 'scripts/a11y-baseline.txt', raised: raisedCounts('a11y baseline', 2) },
   // Rows are "<count> <quiet|changed>/<caller>": what a start may ask GitHub (PAN-7438).
   { file: 'scripts/github-start-ceilings.txt', raised: raisedCounts('GitHub start ceiling', 2), locked: true },
   // Rows are "<count> <kind>": what one event of a kind may ask GitHub (PAN-7501).

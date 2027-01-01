@@ -93,6 +93,7 @@
     "@types/sql.js": "1.16.1",
     "@vitejs/plugin-react": "6.4.0",
     "autoprefixer": "^10.7.1",
+    "axe-core": "4.14.1",
     "bippy": "0.7.3",
     "happy-dom": "21.0.4",
     "jsdom": "^27.4.0",

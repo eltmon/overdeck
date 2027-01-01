@@ -1,0 +1,41 @@
+/**
+ * PAN-7927: axe on the seeded pages. Every WCAG A and AA rule in one look, and the contrast rule in
+ * all eight themes, light and dark, because a theme changes only colors. What the pages break today is
+ * in scripts/a11y-baseline.txt; more than that fails. See docs/ACCESSIBILITY.md.
+ */
+import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
+import { expect, test } from '@playwright/test';
+import { aboveBaseline, checkBaseline, runAxe, type AxeFinding } from './fixtures/axe.js';
+import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { setLook, SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage } from './fixtures/theme-pages.js';
+
+test.describe.configure({ timeout: 120_000 });
+
+let dashboard: IsolatedDashboard;
+test.beforeAll(async () => { dashboard = await startLookDashboard(); });
+test.afterAll(async () => { await dashboard?.stop(); });
+
+for (const themePage of [...THEME_PAGES, ...SIMPLE_PAGES]) {
+  test(`axe finds nothing new on ${themePage.id}`, async ({ browser }) => {
+    await withLookPage(browser, dashboard.baseUrl, themePage, 'light', async (page) => {
+      await setLook(page, 'ledger', false);
+      const found = (await runAxe(page)).filter(({ rule }) => rule !== 'color-contrast');
+      for (const theme of DESIGN_LANGUAGE_IDS) {
+        for (const mode of ['light', 'dark'] as const) {
+          await setLook(page, theme, mode === 'dark');
+          const contrast = await runAxe(page, { rules: ['color-contrast'] });
+          found.push(...contrast.map((finding): AxeFinding => ({ ...finding, rule: `color-contrast@${theme}-${mode}` })));
+        }
+      }
+      expect(checkBaseline(themePage.id, found).join('\n'), 'more problems than scripts/a11y-baseline.txt allows').toBe('');
+    });
+  });
+}
+
+test('a control without a name is reported with its rule, both counts and its selector', async ({ page }) => {
+  await page.setContent('<html lang="en"><title>x</title><main><button id="nameless"></button></main></html>');
+  const messages = aboveBaseline('probe', await runAxe(page), new Map());
+  expect(messages).toHaveLength(1);
+  expect(messages[0]).toContain('probe: 1 × button-name (WCAG 4.1.2), 0 allowed');
+  expect(messages[0]).toContain('#nameless');
+});

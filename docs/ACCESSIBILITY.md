@@ -38,3 +38,41 @@ A commit that adds a path must name an issue in its message, or `npm run lint:ra
 ### What it costs
 
 The rules add about 1 second to the ESLint step: 0.74 s in the rules and 0.2 s to load the plugin, measured on 2027-01-01 over all `.tsx` files of the page with `TIMING=all`.
+
+## axe
+
+Two browser tests run axe-core on the built page and compare what it finds with `scripts/a11y-baseline.txt`:
+
+| Test | Pages | Rules |
+| --- | --- | --- |
+| `src/dashboard/frontend/tests/pan-7927-axe.spec.ts` | the 13 pages with example data of `fixtures/theme-pages.ts`: Project home, conversations, an issue, the board, Settings, Simple mode and two phone pages | every WCAG 2.2 A and AA rule of axe in Ledger light, and contrast in all eight themes, light and dark |
+| "axe finds nothing new on the phone screens" in `tests/pan-7942-phone-themes.spec.ts` | the screens of the phone app and of the phone view | the same rules without contrast, which the other tests of that file measure |
+
+They leave out the theme specimens in Settings, which show other themes on purpose.
+
+What axe does not see: whether the keyboard gets everywhere, where the focus goes, whether a message is spoken, whether a name makes sense, and every page that is not in the table. The review in `docs/audits/` covers these.
+
+### When the test fails
+
+The message names the page, the rule with its WCAG number, both counts and up to three selectors:
+
+```text
+settings: 14 × label (WCAG 4.1.2), 13 allowed:
+    #new-field
+      <input id="new-field" type="text">
+```
+
+Repair your element. The rule's page on `dequeuniversity.com` shows how. If the count rose because the example data got more rows of a known problem, repair the row; do not raise the count.
+
+### When the test prints a row to lower
+
+Fewer problems than the list allows pass, and the output names the row, for example `scripts/a11y-baseline.txt, lower to: 12 settings|label`. Change or remove that row in the same pull request, so nobody can bring the problem back. To write all rows again:
+
+```bash
+npm run build
+cd src/dashboard/frontend
+PAN_A11Y_WRITE=1 npx playwright test tests/pan-7927-axe.spec.ts --workers=1
+PAN_A11Y_WRITE=1 npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-7927 --workers=1
+```
+
+A row is `<count> <page>|<rule>`, for contrast `<count> <page>|color-contrast@<theme>-<mode>`. A commit that raises a count must name an issue in its message, or `npm run lint:ratchet-audit` rejects it.
