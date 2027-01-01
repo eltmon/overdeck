@@ -16,13 +16,14 @@ import {
 } from '../index-builder.js';
 import { deterministicDocsTestEmbedding } from '../../../../tests/helpers/docs-test-embedding.js';
 
-// embedText's 'local' provider path loads @huggingface/transformers; mock the
-// extractor so these tests never download or run a real model.
+// embedText's 'local' provider path loads @huggingface/transformers through
+// createRequire, which vi.mock does not reach. Mock the loader and the extractor
+// so these tests never download or run a real model.
 const { extractorMock } = vi.hoisted(() => ({
   extractorMock: vi.fn(async () => ({ data: new Float32Array() })),
 }));
-vi.mock('@huggingface/transformers', () => ({
-  pipeline: vi.fn(async () => extractorMock),
+vi.mock('../transformers-package.js', () => ({
+  loadTransformers: async () => ({ pipeline: vi.fn(async () => extractorMock) }),
 }));
 
 let rootDir: string;

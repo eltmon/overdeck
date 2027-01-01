@@ -6,8 +6,8 @@
 import type { ConversationStartWait } from '@overdeck/contracts';
 
 import type { LegacyConversation } from './conversations.js';
-import { AWAITING_START_FAILED } from './kept-start.js';
-import { startFailedWait, uncheckedDeliveryWait, UNCHECKED_DELIVERY } from './start-readiness.js';
+import { AWAITING_START_CHANGE_ACCOUNT, AWAITING_START_FAILED, UNCHECKED_DELIVERY } from './kept-start.js';
+import { accountWait, startFailedWait, uncheckedDeliveryWait } from './start-readiness.js';
 
 const waits = new Map<string, ConversationStartWait>();
 
@@ -27,6 +27,8 @@ export function readStartWait(
   conv: Pick<LegacyConversation, 'name' | 'awaitingStart' | 'status' | 'archivedAt' | 'harness' | 'spawnError'>,
 ): ConversationStartWait | null {
   if (!conv.awaitingStart || conv.status !== 'active' || conv.archivedAt) return null;
+  // Only a person ends it, so no driver has anything to find out.
+  if (conv.awaitingStart === AWAITING_START_CHANGE_ACCOUNT) return accountWait();
   const known = waits.get(conv.name);
   if (conv.awaitingStart !== AWAITING_START_FAILED) return known ?? NOT_CHECKED_YET;
   if (known?.state === 'failed') return known;

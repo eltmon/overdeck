@@ -1,4 +1,5 @@
 /** What `GET /api/prerequisites` answers, as the setup views read it (PAN-774, PAN-4282). */
+import type { StartAccountReport } from '@overdeck/contracts';
 
 export interface PrerequisiteCheck {
   id: string;
@@ -75,4 +76,6 @@ export interface GetSetUpReport extends PrerequisitesReport {
   isolation?: IsolationCheck | null;
   /** PAN-6202: absent or null (older server, failed check) shows no coding-agent rows. */
   codingAgents?: CodingAgentsReport | null;
+  /** PAN-8316: absent or null (older server, failed check): nobody knows which account counts. */
+  startAccount?: StartAccountReport | null;
 }

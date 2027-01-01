@@ -12,6 +12,8 @@ import {
   type PrerequisitesReportDeps,
 } from '../../../src/dashboard/server/routes/misc/prerequisites-report.js';
 import type { PrerequisitesReport } from '../../../src/lib/system-prerequisites.js';
+import type { InstallTargets } from '../../../src/lib/overdeck/start-account.js';
+import { SETUP_INSTALL_TARGETS } from '../../../src/lib/setup-installer.js';
 import type { CodingAgentsReport } from '../../../src/lib/coding-agent-readiness.js';
 
 const GIB = 2 ** 30;
@@ -35,6 +37,8 @@ const CODING_AGENTS: CodingAgentsReport = {
   agents: [],
 };
 
+const INSTALL_TARGETS = Object.fromEntries(SETUP_INSTALL_TARGETS.map((target) => [target, { block: null }])) as InstallTargets;
+
 function makeDeps(overrides: Partial<PrerequisitesReportDeps> = {}): PrerequisitesReportDeps {
   return {
     checkPrerequisites: vi.fn().mockResolvedValue(catalogReport()),
@@ -49,6 +53,8 @@ function makeDeps(overrides: Partial<PrerequisitesReportDeps> = {}): Prerequisit
     } as any),
     checkIsolation: vi.fn().mockResolvedValue(null),
     checkCodingAgents: vi.fn().mockResolvedValue(CODING_AGENTS),
+    installTargets: vi.fn().mockReturnValue(INSTALL_TARGETS),
+    readChosenAccount: vi.fn().mockReturnValue(null),
     ...overrides,
   };
 }
@@ -174,6 +180,27 @@ describe('buildPrerequisitesReport', () => {
     expect(report.codingAgents).toBeNull();
     expect(report.auth.claude).toEqual({ ok: true, detail: 'Signed in (max)' });
     expect(report.backend.available).toBe(true);
+  });
+
+  it('names the account that a first message goes to (PAN-8316)', async () => {
+    const asks = await buildPrerequisitesReport({ refresh: false }, makeDeps());
+    expect(asks.startAccount).toEqual({ account: null, signedIn: false, asks: true, offered: ['claude', 'chatgpt', 'google'] });
+
+    const chosen = await buildPrerequisitesReport({ refresh: false }, makeDeps({ readChosenAccount: () => 'claude' }));
+    expect(chosen.startAccount).toEqual({ account: 'claude', signedIn: false, asks: false, offered: ['claude', 'chatgpt', 'google'] });
+  });
+
+  it('reports startAccount as null when its check fails, without failing the report (PAN-8316)', async () => {
+    for (const broken of [
+      { installTargets: vi.fn(() => { throw new Error('no installer'); }) },
+      { readChosenAccount: vi.fn(() => { throw new Error('database closed'); }) },
+      { checkCodingAgents: vi.fn().mockRejectedValue(new Error('config broken')) },
+    ]) {
+      const report = await buildPrerequisitesReport({ refresh: false }, makeDeps(broken));
+      expect(report.startAccount).toBeNull();
+      expect(report.backend.available).toBe(true);
+      expect(report.checks).toHaveLength(2);
+    }
   });
 });
 
