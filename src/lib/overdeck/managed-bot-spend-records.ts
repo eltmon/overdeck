@@ -111,6 +111,7 @@ const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `managed_bot_budgets` (`host_id` text NOT NULL, `bot_id` text NOT NULL, `revision` integer NOT NULL, `daily_usd` real, `monthly_usd` real, `turn_usd` real, `max_running` integer, `time_zone` text NOT NULL, `changed_at` integer NOT NULL, `changed_by` text NOT NULL, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, PRIMARY KEY (`bot_id`, `revision`), UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   'CREATE TABLE IF NOT EXISTS `managed_bot_spend` (`id` text PRIMARY KEY NOT NULL, `key` text NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `kind` text NOT NULL, `job_id` text, `requester_kind` text NOT NULL, `requester_id` text NOT NULL, `requester_label` text NOT NULL, `installation` text NOT NULL, `source` text NOT NULL, `model` text NOT NULL, `unattended` integer NOT NULL, `chat_id` text, `subject` text NOT NULL, `attempt` integer NOT NULL, `estimate` real, `reserved` real NOT NULL, `opened_at` integer NOT NULL, `closed_at` integer, `code` text, UNIQUE (`host_id`, `bot_id`, `key`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_spend_bot` ON `managed_bot_spend` (`bot_id`, `opened_at`)',
+  'CREATE INDEX IF NOT EXISTS `managed_bot_spend_chat` ON `managed_bot_spend` (`chat_id`) WHERE `chat_id` IS NOT NULL',
   'CREATE INDEX IF NOT EXISTS `managed_bot_spend_open` ON `managed_bot_spend` (`bot_id`) WHERE `closed_at` IS NULL',
   'CREATE TABLE IF NOT EXISTS `managed_bot_spend_agents` (`spend_id` text NOT NULL, `agent_id` text NOT NULL, `from_ms` integer NOT NULL, `until_ms` integer, PRIMARY KEY (`spend_id`, `agent_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_spend_agents_agent` ON `managed_bot_spend_agents` (`agent_id`) WHERE `until_ms` IS NULL',
@@ -201,6 +202,9 @@ export const listManagedBotSpendOfRun = ({ id, botId, hostId }: { readonly id: s
 /** What has not ended: of one chat, or of every worker. */
 export const listOpenManagedBotSpend = (of: { readonly chatId: string } | 'workers'): ManagedBotSpendRecord[] =>
   (of === 'workers' ? select("s.closed_at IS NULL AND s.kind = 'worker'", []) : select('s.closed_at IS NULL AND s.chat_id = ?', [of.chatId]));
+
+/** What all turns of this chat have cost until now, also those that are over. */
+export const managedBotChatSpentUsd = (chatId: string): number => select('s.chat_id = ?', [chatId]).reduce((sum, { actualUsd }) => sum + actualUsd, 0);
 
 export const listManagedBotChatsWithOpenSpend = (): string[] =>
   database().prepare('SELECT DISTINCT chat_id AS id FROM managed_bot_spend WHERE closed_at IS NULL AND chat_id IS NOT NULL').all<{ id: string }>().map(({ id }) => id);

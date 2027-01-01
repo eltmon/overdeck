@@ -19,6 +19,7 @@ import {
   type ManagedBotHandoffKind,
   type ManagedBotRoomMember,
   managedBotRoomMentions,
+  withManagedBotRoomAddress,
   type ManagedBotRoomOpenRun,
   type ManagedBotRoomPost,
   type ManagedBotRoomRun,
@@ -50,6 +51,7 @@ const WHY: Record<string, (computer: string) => string> = {
   'bot-unavailable': () => 'The bot is paused or archived.',
   'budget-not-enforceable': () => 'The request has a ceiling that cannot be kept for this bot.',
   'budget-reached': () => 'The budget of the bot is used up.',
+  'budget-stopped': () => 'It was stopped, because it reached its budget or the most that one request may cost.',
   'files-not-approved': (computer) => `Files from rooms are not allowed for this bot on ${computer}.`,
   'holds-a-secret': () => 'The text looks like it holds a password, token or key, so it was not passed on.',
   'host-not-linked': (computer) => `${computer} is not linked.`,
@@ -183,7 +185,7 @@ function Composer({ room, members, replyTo, onPosted, onCancelReply }: { room: R
   useEffect(() => { if (replyTo) fieldRef.current?.focus(); }, [replyTo]);
 
   const choose = (name: string, member: ManagedBotRoomMember) => {
-    change({ text: draft.text.replace(new RegExp(`(?<![\\p{L}\\p{N}_./@-])@${name}(?![\\p{L}\\p{N}_@/-])`, 'giu'), `@${member.address}`) });
+    change({ text: withManagedBotRoomAddress(draft.text, name, member.address) });
     fieldRef.current?.focus();
   };
 

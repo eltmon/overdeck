@@ -49,9 +49,13 @@ Rules the stores and drivers keep:
 - **Nothing leaves before a yes.** The other computer first hears who asks whom, with which limits and through which bots, and no word of the text. A circle, a fifth step, another
   `MANAGED_BOT_HANDOFF_VERSION` and a file that nobody allowed end there.
 - **The smaller limit counts.** Projects, skills, files and money of a request are what every computer on its way allows.
+- **The money of a request is for all its turns.** A bot that asked another one needs a second turn to read the answer, and both count (`managedBotHandoffLeftUsd`). At the limit the running turn stops, no new
+  one starts, and the request fails with `budget-stopped`. Another bot that it asks may cost what is left at that moment, each one for itself, so a request that goes on can cost more in all. Workers
+  count toward the budget of the bot and not toward this limit, because the operator allows each of them.
 - **`unknown` is not sent again blindly.** A request goes out again, with the same id and at most three times, only after the other computer said that it does not have it. One that never left is given up after 24 hours.
 - **The first asker stays.** The correlation id and the origin go through every step and every reply, for people to read. They give no right.
 - **A name never becomes a guess.** `managedBotRoomMentions` runs in the composer and on the server. A name of two members is refused with `ambiguous-name`, and nothing is kept. An unknown name asks nobody. A reply of a bot names nobody.
+- **A post has its place from when it is posted.** A later post gets a new `seq` when it goes out. Who came in meanwhile reads it, it is the newest in the room, and its bot gets what the thread said until then.
 - **A time does not freeze a right.** A later post keeps the ids of its members. When it is due, each of them must still be in the room, and the writer too. Somebody who was taken out and came back has a new id.
 - **A stop is open until it is confirmed.** `cancel` is `asked` and then `confirmed`. A stop that arrives before its request holds as well.
 - **Nothing that looks like a credential crosses.** Such a text or reply is not sent (`holds-a-secret`). Events, errors and telemetry hold no text of a post.
@@ -75,7 +79,7 @@ one out of a room, unlinking a computer and archiving a bot therefore hold at on
 
 Who sees what in a room:
 
-- People read what was posted after they came in.
+- People read what was posted after they came in, also when it was written before that.
 - A direct post is for its writer and the members it names, and so are its answers. The operator of the room can stop its work without reading it.
 - A bot gets the post and the posts before it in that thread that it could read, at most 8,000 characters.
 - Only the operator of the room sees a code such as `needs-you`. Others see that the bot works (`OPEN_CODES`). Nobody reads in a room which step waits or how it was decided.
@@ -95,7 +99,7 @@ Who sees what in a room:
 ## Recovery
 
 - **A computer was away.** Requests that had not left go out. For one that may have arrived, the driver asks for its state. Nobody has to do anything.
-- **The dashboard stopped.** Everything due is in the tables. The drivers look every 2 seconds and go on. A second dashboard on the same home (`isPeerDashboard`) runs none.
+- **The dashboard stopped.** Everything due is in the tables. The drivers look every 2 seconds and go on. A request of a room that was kept and not yet noted at its post is found again by the post and the bot. A second dashboard on the same home (`isPeerDashboard`) runs none.
 - **Unlinked by mistake.** Linking again brings nothing back, on purpose. Invite the person again and take the members in again.
 - **A code was lost.** Inviting the same person again gives a new code, and the old one stops to count.
 - **A stop is never confirmed.** The work may go on there. Its operator stops it on that computer.
@@ -125,10 +129,10 @@ Run from the repository root, except where noted. All of them use temporary home
 | Item | Test | Proves |
 | --- | --- | --- |
 | membership | `src/dashboard/server/services/managed-bots/__tests__/rooms-membership.test.ts` | Two people read one piece of shared work and no private chat; a code counts once, for its person, until it ends; a revoke ends the stream and refuses messages, steps and downloads; a pause, an unlink and a computer that was away during the revoke. |
-| handoff | `src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts` | A lost link delivers once and the answer comes back; three tries with one id; a third bot answers and the first asker stays; circles, other versions, files and the smaller limits; a credential does not cross; a lost grant stops the work and keeps the answer back; a stop is open until it is confirmed, also when it comes first. |
-| handoff | `src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts` | The ceiling of a request holds beside the budget of the bot. |
+| handoff | `src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts` | A lost link delivers once and the answer comes back; three tries with one id; a third bot answers, with what is left of the money, and the first asker stays; no answer when nothing was left to read that of the other bot; circles, other versions, files and the smaller limits; a credential does not cross; a lost grant stops the work and keeps the answer back; a stop is open until it is confirmed, also when it comes first. |
+| handoff | `src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts` | The ceiling of a request holds beside the budget of the bot, and over two turns; nothing starts once it is used up. |
 | handoff | `tests/unit/lib/mcp/visibility.test.ts`, `tool-annotations.test.ts` | Who sees the two tools. |
-| room | `src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts` | An unclear name keeps nothing; only named bots work; somebody who was taken out gets no later post, also after coming back; the grant of each person; remote work stays open until the stop is confirmed; waiting and running work stop separately; threads, direct posts and codes for each reader; a person of a linked computer; files, a repeated operation, a closed room. |
+| room | `src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts` | An unclear name keeps nothing; only named bots work; somebody who was taken out gets no later post, also after coming back; a later post is the newest when it goes out, also for who came in meanwhile, and its bot reads the thread until then; a request kept before the server went down is found again; the grant of each person; remote work stays open until the stop is confirmed; waiting and running work stop separately; threads, direct posts and codes for each reader; a person of a linked computer; files, a repeated operation, a closed room. |
 | room | `src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx` (from `src/dashboard/frontend`) | The page asks which bot is meant before it sends; a stop that is not confirmed stays in view; answers in their thread; viewers, a room that is away, members, invitations and connections. |
 | room | `src/dashboard/frontend/tests/pan-8198-bot-rooms.spec.ts` (Playwright, after `npm run build`) | The same in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. |
 | all | `src/dashboard/server/__tests__/team-member-fence.test.ts`, `link-fence.test.ts`, `isolated-agent-fence.test.ts` | Which routes a teammate, an agent of a linked computer and an isolated agent reach at all. |

@@ -451,6 +451,40 @@ describe('limits.ac2', () => {
     expect(statusOf(message)).toBe('failed budget-stopped');
   });
 
+  it('counts every turn of one request toward its ceiling, and starts no other one when nothing is left (PAN-8198)', async () => {
+    const chat = await openChat(ADA);
+    insertManagedBotHandoff({
+      id: `mbh_${'2'.repeat(32)}`, direction: 'in', correlationId: `mbh_${'2'.repeat(32)}`, peerHost: HERE, kind: 'question', from: null, to: `${HERE}/${OPS}`, chain: [], origin: { hostId: HERE, botId: null, label: 'ada' },
+      actor: ADA_PRINCIPAL, projectKey: null, skills: null, maxUsd: 1, text: 'Heron?', files: [], roomId: null, postId: null, jobId: null, chatId: chat, messageId: null, status: 'acknowledged', code: null, nextAtMs: null,
+    }, { id: 'operation-of-handoff', fingerprint: '1' }, now);
+    // What `tell` writes when another bot has answered.
+    const notice = (id: string): string => {
+      insertManagedBotChatMessage({ id, chat: getManagedBotChat(chat)!, author: null, text: 'Docs has answered.', files: [], title: 'Ops' }, { id: `handoff:${id}`, fingerprint: id }, now);
+      return id;
+    };
+    const first = await send(ADA, chat);
+    await look();
+    const agent = launch(chat);
+    await look();
+    receipt(agent, 0.9);
+    typed(sessionOf(chat), 'assistant', 'I asked Docs.');
+    await look(2);
+    expect(statusOf(first)).toBe('answered');
+
+    const second = notice('mbm_second');
+    await look(2);
+    receipt(agent, 0.05);
+    await look();
+    expect(statusOf(second)).toBe('running');
+    receipt(agent, 0.1);
+    await look();
+    expect(statusOf(second)).toBe('failed budget-stopped');
+    log = [];
+    const third = notice('mbm_third');
+    await look();
+    expect([statusOf(third), log]).toEqual(['failed budget-stopped', []]);
+  });
+
   it('stops a worker that has used up what there is, together with the helper it started', async () => {
     await setBudget({ dailyUsd: 1 });
     const work = await workFor(OWNER, [{ name: 'a', brief: 'Do a.' }]);

@@ -5,7 +5,8 @@
  * - The computer where the operator made a room keeps it. Nothing of it is stored on another one.
  * - A member has an id for the time it is in. Whoever is taken out and comes back has another one, so what was meant for the
  *   first time does not reach them.
- * - A post names the members it is for when it is written. One with a time waits as `scheduled`.
+ * - A post names the members it is for when it is written. One with a time waits as `scheduled`. `seq` is the order in which posts
+ *   were posted, so it gets a new one when it goes out.
  * - A run is one bot that one post asks. It only holds the id of the request (`managed-bot-handoff-records.ts`), which knows how it
  *   stands and has the answer, or the code why there is none.
  */
@@ -260,9 +261,9 @@ export const listManagedBotRoomPosts = (roomId: string): ManagedBotRoomPostRecor
 export const listDueManagedBotRoomPosts = (nowMs: number): ManagedBotRoomPostRecord[] =>
   database().prepare("SELECT * FROM managed_bot_room_posts WHERE state = 'scheduled' AND due_at <= ? ORDER BY due_at, seq").all<PostRow>(nowMs).map(postFromRow);
 
-/** Posts one whose time has come, or calls it off. Only a scheduled one changes. */
+/** Posts one whose time has come, as the newest of its room, or calls it off. Only a scheduled one changes. */
 export function moveManagedBotRoomPost(id: string, to: { readonly state: 'posted' | 'cancelled'; readonly code: string | null }, nowMs: number): boolean {
-  return database().prepare("UPDATE managed_bot_room_posts SET state = ?, code = ?, due_at = CASE WHEN ? = 'posted' THEN ? ELSE due_at END WHERE id = ? AND state = 'scheduled'").run(to.state, to.code, to.state, nowMs, id).changes === 1;
+  return database().prepare("UPDATE managed_bot_room_posts SET state = ?, code = ?, due_at = CASE WHEN ? = 'posted' THEN ? ELSE due_at END, seq = CASE WHEN ? = 'posted' THEN (SELECT MAX(seq) + 1 FROM managed_bot_room_posts) ELSE seq END WHERE id = ? AND state = 'scheduled'").run(to.state, to.code, to.state, nowMs, to.state, id).changes === 1;
 }
 
 /** The runs of one room. */

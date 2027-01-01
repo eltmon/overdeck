@@ -40,7 +40,7 @@ const isOpen = ({ status }: ManagedBotChatMessage): boolean => status === 'waiti
 
 const WHY: Record<string, string> = {
   'access-revoked': 'The access to this bot was taken away.',
-  'budget-stopped': 'The budget of this bot was used up while it worked on it. Send it again once there is budget.',
+  'budget-stopped': 'The budget of this bot, or the most that one request may cost, was used up. Send it again once there is budget.',
   'agent-not-supported': 'Overdeck cannot run a bot with this harness yet. Choose Claude Code for the bot.',
   'answer-refused': 'The bot answered, but you may not have the answer.',
   'author-left': 'The person who wrote it may not ask this bot any more, or is not in this chat any more.',

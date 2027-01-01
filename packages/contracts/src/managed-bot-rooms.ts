@@ -295,6 +295,10 @@ export interface ManagedBotRoomMentions<T> {
 
 const MENTION = /(?<![\p{L}\p{N}_./@-])@([a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?)(?![\p{L}\p{N}_@])/giu
 
+/** The text with the whole address wherever it names `name`, exactly as `managedBotRoomMentions` finds it. */
+export const withManagedBotRoomAddress = (text: string, name: string, address: string): string =>
+  text.replace(MENTION, (mention, written: string) => (written.toLowerCase() === name ? `@${address}` : mention))
+
 /** Letters, digits and hyphens of a name, as they stand after an `@`. */
 export const managedBotRoomHandle = (name: string): string =>
   name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "")

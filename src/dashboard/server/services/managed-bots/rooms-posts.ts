@@ -185,8 +185,8 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
     return answer.json !== null && typeof answer.json === 'object' ? { status: answer.status, body: answer.json } : chatAnswer(502, 'host-too-old', 'The Overdeck on that computer cannot do this. Update it first.');
   }
 
-  function handoffsOf(posts: readonly ManagedBotRoomPostRecord[]): Map<string, ManagedBotHandoffRecord> {
-    return new Map(listManagedBotHandoffs({ postIds: posts.map(({ id }) => id) }, posts.length * MANAGED_BOT_ROOM_ASKED_MAX + 1).filter(({ direction }) => direction === 'out').map((handoff) => [handoff.id, handoff]));
+  function handoffsOf(roomId: string): Map<string, ManagedBotHandoffRecord> {
+    return new Map(listManagedBotHandoffs({ roomId }).filter(({ direction }) => direction === 'out').map((handoff) => [handoff.id, handoff]));
   }
 
   async function summaryOf({ room, role, me }: Access, posts = listManagedBotRoomPosts(room.id)): Promise<ManagedBotRoomSummary> {
@@ -210,8 +210,10 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
     const seqOf = new Map(all.map((post) => [post.id, post.seq]));
     const rows = new Map(readable.map((post) => [post.seq, { id: post.seq, parentConversationId: post.parentId === null ? null : seqOf.get(post.parentId) ?? null, criticOfConversationId: null, post }]));
 
-    const requests = handoffsOf(all);
-    const runs = listManagedBotRoomRuns(room.id);
+    const requests = handoffsOf(room.id);
+    const runs = new Map<string, ManagedBotRoomRunRecord[]>();
+    for (const run of listManagedBotRoomRuns(room.id)) runs.set(run.postId, [...runs.get(run.postId) ?? [], run]);
+    const runsOf = (post: ManagedBotRoomPostRecord): readonly ManagedBotRoomRunRecord[] => runs.get(post.id) ?? [];
     const runView = (run: ManagedBotRoomRunRecord): ManagedBotRoomRun => {
       const handoff = run.handoffId === null ? undefined : requests.get(run.handoffId);
       const member = memberOf(run.memberId)!;
@@ -227,10 +229,10 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       const mine = isSamePrincipal(post.author, me.principal!);
       return {
         id: post.id, seq: post.seq, thread: root.id === post.id ? null : root.id, author: nameOf(post.author, members), mine, text: post.text, files, kind: post.kind, direct: post.isDirect,
-        to: post.to.flatMap((id) => memberOf(id)?.name ?? []), state: post.state, code: post.code, at: iso(post.dueAtMs), runs: runs.filter((run) => run.postId === post.id).map(runView),
+        to: post.to.flatMap((id) => memberOf(id)?.name ?? []), state: post.state, code: post.code, at: iso(post.dueAtMs), runs: runsOf(post).map(runView),
       };
     });
-    const open = all.filter((post) => post.state === 'posted').flatMap((post) => runs.filter((run) => run.postId === post.id).flatMap((run): ManagedBotRoomOpenRun[] => {
+    const open = all.filter((post) => post.state === 'posted').flatMap((post) => runsOf(post).flatMap((run): ManagedBotRoomOpenRun[] => {
       const mayStop = mayStopWork(access, post);
       const { id, name, computer, isRemote: isAway, status, cancel } = runView(run);
       if (MANAGED_BOT_HANDOFF_OVER.has(status) || !(mayStop || mayRead(me, post))) return [];
@@ -314,7 +316,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
     const rootOf = (other: ManagedBotRoomPostRecord): string => displayRootOf(rows.get(other.seq)!, rows).post.id;
     // What was direct stays out of everything that others read. Another direct post to this bot belongs only to a direct one.
     const earlier = all.filter((other) => other.id !== post.id && rootOf(other) === rootOf(post) && other.seq > member.afterSeq && (!other.isDirect || (post.isDirect && other.to.includes(member.id))));
-    const requests = handoffsOf(earlier);
+    const requests = handoffsOf(post.roomId);
     const runs = listManagedBotRoomRuns(post.roomId);
     const lines = earlier.flatMap((other) => [
       `${nameOf(other.author, members)}: ${other.text}`,
@@ -334,11 +336,14 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
 
   async function startRun(run: ManagedBotRoomRunRecord): Promise<void> {
     const settle = (code: string): void => settleManagedBotRoomRun(run.id, { code }, deps.now());
-    if (run.isStopped) return settle('stopped');
     const post = getManagedBotRoomPost(run.postId)!;
     const room = getManagedBotRoom(post.roomId)!;
     const members = listManagedBotRoomMembers(room.id);
     const member = members.find(({ id }) => id === run.memberId)!;
+    // The server went down after the request was kept. It counts, also when the thread says more by now.
+    const kept = listManagedBotHandoffs({ postIds: [post.id] }).find(({ direction, to }) => direction === 'out' && to === member.ref);
+    if (kept) return bind(run, kept.id);
+    if (run.isStopped) return settle('stopped');
     if (room.closedAtMs !== null) return settle('room-closed');
     if (!isIn(member)) return settle('not-in-room');
     if (!isWriter(post, members)) return settle('access-ended');
@@ -346,8 +351,12 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       to: member.ref!, kind: post.kind, text: requestText(post, member, members), files: post.files, projectKey: room.projectKey, actor: post.author, roomId: room.id, postId: post.id, operationId: run.id,
     });
     if (!asked.ok) return settle(asked.code);
-    settleManagedBotRoomRun(run.id, { handoffId: asked.id }, deps.now());
-    if (getManagedBotRoomRun({ id: run.id })!.isStopped) await handoffs.cancelFromRoom(asked.id);
+    await bind(run, asked.id);
+  }
+
+  async function bind(run: ManagedBotRoomRunRecord, handoffId: string): Promise<void> {
+    settleManagedBotRoomRun(run.id, { handoffId }, deps.now());
+    if (getManagedBotRoomRun({ id: run.id })!.isStopped) await handoffs.cancelFromRoom(handoffId);
   }
 
   const isWriter = (post: ManagedBotRoomPostRecord, members: readonly ManagedBotRoomMemberRecord[]): boolean =>
@@ -551,7 +560,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       if (what === 'scheduled') {
         stopped = posts.filter((post) => moveManagedBotRoomPost(post.id, { state: 'cancelled', code: 'stopped' }, deps.now())).length;
       } else {
-        const requests = handoffsOf(posts);
+        const requests = handoffsOf(roomId);
         const runs = listManagedBotRoomRuns(roomId).filter((run) => posts.some((post) => post.id === run.postId && post.state === 'posted') && !run.isStopped);
         for (const run of runs) {
           const { status } = standing(run, run.handoffId === null ? undefined : requests.get(run.handoffId));

@@ -524,7 +524,7 @@ A bot works only when a post names it with `@`. There is no name for all bots, a
 | Answer in the same thread | Click **Reply**. The bot you name also gets the posts before it in that thread. |
 | Write to some people only | Tick **Only for the people and bots I name**. Nobody else reads the post or its answers, not even the person who runs the room. |
 | Hand over a task, send files or post later | Open **Files, a later time, or hand over a task**. |
-| Take somebody in or out | Open **Members**. Only the person who made the room can do this. New people read what is posted from then on. |
+| Take somebody in or out | Open **Members**. Only the person who made the room can do this. New people read what is posted from then on, also a post that was written earlier and goes out later. |
 
 For a post that goes out later, Overdeck checks at that time who is in the room. A bot that was taken out gets nothing, and the post of a person who was taken
 out is not posted.
@@ -538,7 +538,8 @@ them only read.
 Only the operator of the machine that keeps the bot approves its steps, on that machine.
 
 Files and a limit for each request need one more yes on the machine of the bot: **Bots** → **People and other bots** → **Files and limits for rooms**. Without it you
-see "Files from rooms are not allowed for this bot". On the same page, **Other bots** says which bots may ask each other by themselves. Both
+see "Files from rooms are not allowed for this bot". The limit is for everything that bot does for one request. When it asks another bot, that one costs extra,
+each time at most what is left then. On the same page, **Other bots** says which bots may ask each other by themselves. Both
 machines must allow that.
 
 ### Stop the work

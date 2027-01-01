@@ -16,7 +16,9 @@ type Computer = keyof typeof HOMES;
 vi.stubEnv('OVERDECK_HOME', HOMES.desk);
 vi.stubEnv('HOME', ROOT);
 
-const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
+const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
+const { insertCostEventsTx } = await import('../../../../../lib/overdeck/cost-batch.js');
+const { bindManagedBotSpend, closeManagedBotSpend, openManagedBotSpend } = await import('../../../../../lib/overdeck/managed-bot-spend-records.js');
 const { insertManagedBot } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const { confirmManagedBotBoundary, getManagedBotJob, insertManagedBotGrant, managedBotAuthorityDatabase, revokeManagedBotGrant } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { addManagedBotNote } = await import('../../../../../lib/overdeck/managed-bot-effect-records.js');
@@ -242,6 +244,44 @@ describe('handoff.ac1', () => {
     await later();
     expect(await look(handoff.id)).toMatchObject({ status: 'answered', reply: 'Yes, Heron is green.', origin: handoff.origin });
   });
+});
+
+it('hands on what is left of the money of a request, and has no answer when nothing is left to read that of the other bot', async () => {
+  await connect('desk', OPS, ref('laptop', DOCS), { maxUsd: 2, revision: 1 });
+  await connect('laptop', DOCS, ref('desk', TESTS), { maxUsd: 5 });
+  await connect('desk', TESTS, ref('laptop', DOCS));
+  await grantLink('desk', TESTS, 'laptop');
+  const { handoff } = await ask(OWNER, {});
+  const second = (await received('laptop', handoff.id))!;
+  const onward = (bot: string, text: string) => computers.laptop.handoffs.ask(session(bot), { to: ref('desk', TESTS), text, operationId: op() });
+  const spent = (key: string, cost: number): void => {
+    openManagedBotSpend({
+      id: `mbs_${key}`, key, botId: DOCS, hostId: IDS.laptop, kind: 'chat', jobId: null, requester: second.actor, installation: '', source: 'dashboard', model: RUNTIME.model, unattended: false, chatId: second.chatId, subject: key, attempt: 1,
+      estimateUsd: null, reservedUsd: 0,
+    }, now);
+    bindManagedBotSpend(`mbs_${key}`, { agentId: `agent-${key}`, jobId: null });
+    insertCostEventsTx(getOverdeckDatabase(), [{
+      ts: new Date(now), issueId: null, agentId: `agent-${key}`, sessionId: null, sessionType: null, provider: 'anthropic', model: RUNTIME.model, input: 10, output: 10, cacheRead: 0, cacheWrite: 0, cost, requestId: key, sourceFile: null, costBasis: null,
+    }], { maxRows: 1, budgetMs: 1_000, now: () => 0 });
+    closeManagedBotSpend(`mbs_${key}`, { unused: false }, now);
+  };
+  const first = await on('laptop', async () => {
+    const name = begin(second.chatId!);
+    spent('one', 1.5);
+    const { body } = await onward(name, 'Is Heron green?');
+    spent('two', 0.5);
+    expect(await onward(name, 'And Egret?')).toMatchObject({ status: 409, body: { code: 'budget-reached' } });
+    answerNow(second.chatId!, 'I asked another bot.');
+    return (body as { handoff: ManagedBotHandoffView }).handoff;
+  });
+  const third = (await received('desk', first.id))!;
+  expect(third.maxUsd).toBe(0.5);
+  begin(third.chatId!);
+  answerNow(third.chatId!, 'Heron is green.');
+  await later();
+  await on('laptop', () => { moveManagedBotChatMessage(listManagedBotChatMessages(second.chatId!, 0, 100).at(-1)!.id, ['waiting'], 'failed', 'budget-stopped'); });
+  await later();
+  expect(await look(handoff.id)).toMatchObject({ status: 'failed', code: 'budget-stopped', reply: null });
 });
 
 describe('handoff.ac2', () => {

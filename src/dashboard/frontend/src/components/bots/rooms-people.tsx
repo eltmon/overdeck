@@ -22,7 +22,7 @@ import { useRoomCandidates } from './rooms-members';
 const BUTTON = `${formStyles.button} ${touchable}`;
 const PRIMARY = `${formStyles.primaryButton} ${touchable}`;
 const SELECT = `${formStyles.select} ${touchable}`;
-const ROLES: Record<ManagedBotInvitedRole, string> = { member: 'Member: reads the shared work, asks and stops', viewer: 'Viewer: only reads the shared work' };
+const ROLES: Record<ManagedBotInvitedRole, string> = { member: 'Member: reads the shared work, asks and stops', viewer: 'Viewer: only reads the shared work, and no page shows that yet' };
 const when = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const keyOf = ({ kind, id }: Pick<ManagedBotPrincipal, 'kind' | 'id'>): string => `${kind}:${id}`;
 type Run = <T>(change: () => Promise<ManagedBotAnswer<T>>, done: string) => Promise<ManagedBotAnswer<T>>;
@@ -111,6 +111,7 @@ function PeerForm({ botId, peer, isComputer, onRun, onClose }: { botId: string; 
       <label className="block">At most for one request, in USD
         <input type="number" min={0.01} step="any" placeholder="No limit" className={`${formStyles.input} ${touchable} mt-1`} value={maxUsd} onChange={(event) => setMaxUsd(event.target.value)} />
       </label>
+      <p className="text-xs text-muted-foreground">The amount is for everything this bot does for the request. What another bot does that it asks costs extra, each time at most what is left then.</p>
       <p className="text-xs text-muted-foreground">{isComputer ? 'For posts in rooms that are kept on that computer.' : 'Both bots have to be connected, each on its own page. A request goes as far as both allow.'}</p>
       {error && <p role="alert" className="text-destructive">{error}</p>}
       <div className="flex gap-2"><button type="submit" className={PRIMARY}>Save</button><button type="button" className={BUTTON} onClick={onClose}>Cancel</button></div>

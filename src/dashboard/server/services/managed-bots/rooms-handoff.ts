@@ -51,6 +51,7 @@ import {
   managedBotChatAnswerTo,
   managedBotChatNotice,
   managedBotChatOfJob,
+  type ManagedBotChatMessageRecord,
 } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { quoteForManagedBot } from '../../../../lib/overdeck/managed-bot-context.js';
 import {
@@ -65,6 +66,7 @@ import {
   listManagedBotHandoffsOnward,
   listManagedBotPeers,
   MANAGED_BOT_HANDOFF_OVER,
+  managedBotHandoffLeftUsd,
   managedBotHandoffOfChat,
   type ManagedBotHandoffPatch,
   type ManagedBotHandoffRecord,
@@ -191,7 +193,7 @@ const REFUSED: Record<string, string> = {
   'not-connected': 'The operator has not connected these two bots.',
   'host-not-linked': 'The computer of that bot is not linked.',
   'too-many-hops': `A request goes through at most ${MANAGED_BOT_HANDOFF_MAX_HOPS} bots.`,
-  cycle: 'This bot is already on the way of this request. Answer with what you know.',
+  cycle: 'This bot already has a part in this request. Answer with what you know.',
   'files-not-approved': 'The operator has not allowed files between these two bots.',
   'too-long': 'The text is too long for another bot.',
   'unknown-file': 'A file is not there or may not be sent.',
@@ -326,17 +328,17 @@ export function handoffManagedBotRooms(
 
   /**
    * The message whose answer is the answer to this request. A bot that asked others says so first, and has the result only
-   * after they answered (`tell`). Null while that is open.
+   * after they answered (`tell`). When nothing was left to read that, there is no answer. Null while that is open.
    */
-  function lastAsked({ correlationId, chatId }: ManagedBotHandoffRecord, messageId: string): string | null {
+  function lastAsked({ correlationId, chatId }: ManagedBotHandoffRecord, messageId: string): ManagedBotChatMessageRecord | null {
     let last = getManagedBotChatMessage(messageId)!;
     for (const onward of listManagedBotHandoffsOnward(correlationId, chatId!)) {
       if (!MANAGED_BOT_HANDOFF_OVER.has(onward.status)) return null;
       const told = managedBotChatNotice(chatId!, `handoff:${onward.id}`);
       if (told && ['waiting', 'sending', 'running'].includes(told.status!)) return null;
-      if (told?.status === 'answered' && told.seq > last.seq) last = told;
+      if (told && told.seq > last.seq && (told.status === 'answered' || told.code === 'budget-stopped')) last = told;
     }
-    return last.id;
+    return last;
   }
 
   /** Brings the record in line with the chat in which the bot works. */
@@ -355,7 +357,8 @@ export function handoffManagedBotRooms(
       case 'answered': {
         const last = lastAsked(handoff, message.id);
         if (last === null) return move({ status: 'running', code: null });
-        const reply = managedBotChatAnswerTo(last)?.text ?? '';
+        if (last.status === 'failed') return move({ status: 'failed', code: last.code });
+        const reply = managedBotChatAnswerTo(last.id)?.text ?? '';
         if (reply.trim() === '') return move({ status: 'failed', code: 'no-answer' });
         return findSecretMatches(reply).length > 0 ? move({ status: 'failed', code: 'holds-a-secret' }) : move({ status: 'answered', code: null, reply });
       }
@@ -691,12 +694,15 @@ export function handoffManagedBotRooms(
       }
       if (findSecretMatches(text).length > 0) return refused('holds-a-secret');
       if (!await isReachable(hostOf(to))) return refused('host-not-linked');
+      // This bot and the next one have what is left now, each for itself.
+      const leftUsd = chat ? managedBotHandoffLeftUsd(chat.id) : null;
+      if (leftUsd !== null && leftUsd <= 0) return chatAnswer(409, 'budget-reached', 'Nothing is left of what this request may cost. Answer with what you know.');
       const origin = before?.origin ?? { hostId: here, botId: bot.id, label: labelOf(caller.principal) };
       if (words({ kind, from, origin }, text).length > MANAGED_BOT_REQUEST_MAX) return refused('too-long', 400);
 
       const outcome = await keep({
         kind, from, to, chain, origin, actor: caller.principal, correlationId: before?.correlationId ?? null,
-        projectKey: project as string | null, skills: both(peer.skills, before?.skills ?? null), maxUsd: least(peer.maxUsd, before?.maxUsd ?? null), text, files: files as string[],
+        projectKey: project as string | null, skills: both(peer.skills, before?.skills ?? null), maxUsd: least(peer.maxUsd, leftUsd), text, files: files as string[],
         roomId: null, postId: null, jobId: job?.jobId ?? null, chatId: chat?.id ?? null,
       }, operationId);
       if (outcome.kind === 'operation-reused') return refusals.operationReused;

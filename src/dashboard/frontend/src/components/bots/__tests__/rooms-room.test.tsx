@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ManagedBotMembers, ManagedBotRoomMember, ManagedBotRoomPost, ManagedBotRoomRun, ManagedBotRoomView } from '@overdeck/contracts';
+import { type ManagedBotMembers, type ManagedBotRoomMember, type ManagedBotRoomPost, type ManagedBotRoomRun, type ManagedBotRoomView, withManagedBotRoomAddress } from '@overdeck/contracts';
 
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
 
@@ -190,4 +190,8 @@ it('a bot is shared by a code that is shown once, and may ask another bot only a
   fireEvent.click(within(peer).getByRole('button', { name: 'Save' }));
   await screen.findByText('Saved. It counts from the next request.');
   expect(posts[2]).toMatchObject({ path: '/api/managed-bots/mb_ops/peers', body: { peer: 'laptop/mb_ops2', send: true, receive: false, files: false, maxUsd: null, revision: 0 } });
+});
+
+it('puts the whole address wherever the name was found, and nowhere else', () => {
+  expect(withManagedBotRoomAddress('@ops- look, @OPS and @ops-team, mail me@ops', 'ops', 'ops/laptop')).toBe('@ops/laptop- look, @ops/laptop and @ops-team, mail me@ops');
 });

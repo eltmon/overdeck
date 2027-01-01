@@ -97,7 +97,7 @@ function SharedWithYou({ onNotice }: { onNotice: (text: string) => void }) {
       {shared.isError && <p role="alert" className="mt-2 text-sm text-destructive">{shared.error.message}</p>}
       {bots.length > 0 && (
         <ul aria-label="Shared with you" className="mt-2 divide-y divide-border rounded-lg border border-border">
-          {bots.map((bot) => <li key={`${bot.hostId}/${bot.id}`} className="break-words px-4 py-3 text-sm text-foreground">{plain(bot.name)} on {plain(bot.hostLabel)}<span className="text-muted-foreground"> · {bot.away ? 'its computer cannot be reached now' : bot.rights.includes('ask') ? 'you may ask it' : 'you may only read its shared work'}</span></li>)}
+          {bots.map((bot) => <li key={`${bot.hostId}/${bot.id}`} className="break-words px-4 py-3 text-sm text-foreground">{plain(bot.name)} on {plain(bot.hostLabel)}<span className="text-muted-foreground"> · {bot.away ? 'its computer cannot be reached now' : bot.rights.includes('ask') ? 'you may ask it' : 'you may only read its shared work, and no page shows that yet'}</span></li>)}
         </ul>
       )}
       <form aria-label="Use an invitation" className="mt-3 flex flex-wrap items-end gap-3" onSubmit={(event) => void accept(event)}>

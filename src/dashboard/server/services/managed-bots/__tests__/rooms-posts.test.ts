@@ -220,6 +220,60 @@ describe('room.ac1: whom a post is for', () => {
   });
 });
 
+describe('room.ac2: a later post is posted when it goes out', () => {
+  const withAda = async (room: ManagedBotRoomView) =>
+    ((await desk.rooms.change(OWNER, room.id, { action: 'add', member: people[0], revision: room.revision, operationId: op() })).body as { room: ManagedBotRoomView }).room;
+
+  it('is read, with its answer, by who came in after it was written', async () => {
+    const room = await makeRoom(bots);
+    const { post: first } = await post(room.id, 'Before Ada');
+    const { post: planned } = await post(room.id, '@docs the nightly summary', { at: new Date(now + 3_600_000).toISOString() });
+    await withAda(room);
+    expect((await look(room.id, ADA)).posts).toEqual([]);
+    await later(3_601_000);
+    await later(0);
+    await answer('desk', planned.id, 'docs', 'All is well.');
+    await later();
+    const seen = await look(room.id, ADA);
+    expect(seen.posts).toMatchObject([{ id: planned.id, state: 'posted', runs: [{ status: 'answered', reply: 'All is well.' }] }]);
+    expect([seen.lastPostAt, seen.posts[0]!.at]).toEqual([new Date(T0 + 3_601_000).toISOString(), new Date(T0 + 3_601_000).toISOString()]);
+    // What comes next stands after it.
+    const { post: next } = await post(room.id, 'Thanks');
+    expect((await look(room.id)).posts.map(({ id }) => id)).toEqual([first.id, planned.id, next.id]);
+  });
+
+  it('is the newest of more than one page, and its bot reads what the thread said until then', async () => {
+    const room = await makeRoom(bots);
+    const { post: first } = await post(room.id, 'Heron');
+    const { post: planned } = await post(room.id, '@docs sum it up', { parent: first.id, at: new Date(now + 3_600_000).toISOString() });
+    for (let i = 1; i <= 101; i++) await post(room.id, `Number ${i}.`, { parent: first.id });
+    await later(3_601_000);
+    await later(0);
+    const newest = await look(room.id);
+    expect([newest.hasMore, newest.posts.length, newest.posts.at(-1)!.id]).toEqual([true, 100, planned.id]);
+    const read = await answer('desk', planned.id, 'docs', 'Done.');
+    expect(read).toContain('Number 1.');
+    expect(read).toContain('Number 101.');
+  });
+});
+
+it('finds a request again that was kept before the server went down, and can stop it', async () => {
+  const room = await makeRoom();
+  const { post: sent } = await post(room.id, '@docs look');
+  const actor = { kind: 'operator', id: IDS.desk, label: 'The operator' } as const;
+  const [run] = (await look(room.id)).posts[0]!.runs;
+  // The thread said something else then, so the text is not the same.
+  const kept = await desk.handoffs.askFromRoom({ to: ref('desk', DOCS), kind: 'question', text: 'Earlier text', files: [], projectKey: null, actor, roomId: room.id, postId: sent.id, operationId: run!.id });
+  expect(kept.ok).toBe(true);
+  await later(0);
+  expect((await look(room.id)).open).toMatchObject([{ id: run!.id, state: 'waiting' }]);
+  await desk.rooms.change(OWNER, room.id, { action: 'close', revision: room.revision, operationId: op() });
+  await later();
+  await later();
+  expect((await look(room.id)).posts[0]!.runs).toMatchObject([{ status: 'cancelled', cancel: 'confirmed' }]);
+  expect((await on('desk', () => listManagedBotHandoffs({ botId: DOCS }))).map(({ status }) => status)).toEqual(['cancelled', 'cancelled']);
+});
+
 describe('room.ac2: stops and threads', () => {
   it('shows remote work as open until its computer has confirmed the stop', async () => {
     const room = await makeRoom();

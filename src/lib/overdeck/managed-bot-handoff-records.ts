@@ -22,6 +22,7 @@ import type {
 import type { SqliteDatabase } from '../database/driver.js';
 import { managedBotAuthorityDatabase } from './managed-bot-authority-records.js';
 import type { ManagedBotOperation } from './managed-bot-records.js';
+import { managedBotChatSpentUsd } from './managed-bot-spend-records.js';
 
 export type ManagedBotHandoffDirection = 'out' | 'in';
 
@@ -102,6 +103,7 @@ const CREATE_TABLES = [
   'CREATE INDEX IF NOT EXISTS `managed_bot_handoffs_correlation` ON `managed_bot_handoffs` (`correlation_id`)',
   'CREATE INDEX IF NOT EXISTS `managed_bot_handoffs_chat` ON `managed_bot_handoffs` (`chat_id`) WHERE `chat_id` IS NOT NULL',
   'CREATE INDEX IF NOT EXISTS `managed_bot_handoffs_post` ON `managed_bot_handoffs` (`post_id`) WHERE `post_id` IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS `managed_bot_handoffs_room` ON `managed_bot_handoffs` (`room_id`) WHERE `room_id` IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS `managed_bot_handoff_events` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `handoff_id` text NOT NULL, `direction` text NOT NULL, `peer_host` text NOT NULL, `correlation_id` text NOT NULL, `event` text NOT NULL, `code` text, `at` integer NOT NULL)',
   'CREATE INDEX IF NOT EXISTS `managed_bot_handoff_events_of` ON `managed_bot_handoff_events` (`handoff_id`, `direction`)',
   "CREATE TRIGGER IF NOT EXISTS `managed_bot_handoff_events_no_update` BEFORE UPDATE ON `managed_bot_handoff_events` BEGIN SELECT RAISE(ABORT, 'managed_bot_handoff_events is append-only'); END",
@@ -195,9 +197,9 @@ export function moveManagedBotHandoff(key: Key, patch: ManagedBotHandoffPatch, n
 export const listDueManagedBotHandoffs = (nowMs: number): ManagedBotHandoffRecord[] =>
   database().prepare('SELECT * FROM managed_bot_handoffs WHERE next_at <= ? ORDER BY next_at, rowid LIMIT 50').all<Row>(nowMs).map(fromRow);
 
-/** Newest first: what a bot of this computer asked or was asked, or what came from these posts. */
-export function listManagedBotHandoffs(of: { readonly botId: string } | { readonly postIds: readonly string[] }, limit = 100): ManagedBotHandoffRecord[] {
-  const [where, values] = 'botId' in of ? ['bot_id = ?', [of.botId]] : [`post_id IN (${of.postIds.map(() => '?').join(', ')})`, of.postIds];
+/** Newest first: what a bot of this computer asked or was asked, what came from these posts, or everything that came from a room. */
+export function listManagedBotHandoffs(of: { readonly botId: string } | { readonly postIds: readonly string[] } | { readonly roomId: string }, limit = 'roomId' in of ? -1 : 100): ManagedBotHandoffRecord[] {
+  const [where, values] = 'botId' in of ? ['bot_id = ?', [of.botId]] : 'roomId' in of ? ['room_id = ?', [of.roomId]] : [`post_id IN (${of.postIds.map(() => '?').join(', ')})`, of.postIds];
   if (values.length === 0) return [];
   return database().prepare(`SELECT * FROM managed_bot_handoffs WHERE ${where} ORDER BY created_at DESC, rowid DESC LIMIT ?`).all<Row>(...values, limit).map(fromRow);
 }
@@ -217,6 +219,12 @@ export const listManagedBotHandoffsOnward = (correlationId: string, chatId: stri
 export function managedBotHandoffOfChat(chatId: string): ManagedBotHandoffRecord | null {
   const row = database().prepare("SELECT * FROM managed_bot_handoffs WHERE chat_id = ? AND direction = 'in'").get<Row>(chatId);
   return row ? fromRow(row) : null;
+}
+
+/** What the request behind this chat may still cost here. Null: it has no limit, or there is no request. */
+export function managedBotHandoffLeftUsd(chatId: string): number | null {
+  const maxUsd = managedBotHandoffOfChat(chatId)?.maxUsd ?? null;
+  return maxUsd === null ? null : maxUsd - managedBotChatSpentUsd(chatId);
 }
 
 /** The skills of a bot in this chat. A request of another bot can narrow them, never add one. */
