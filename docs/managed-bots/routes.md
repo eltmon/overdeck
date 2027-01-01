@@ -21,7 +21,7 @@ owner of a task, a schedule, a relay or a parent agent.
 - Overdeck gets a Slack message only when it is mentioned, in a direct message, or in a thread it works in. A mention of a bot's own app alone reaches it only there.
 - A repository and a Linear team have no default bot. Without the name of a bot a request is a delegation, as before, and so is every later comment there without one. One question to a bot does not bind the issue. Only a reply in the Linear session of a bot goes on with that bot.
 - A route is made on the computer that keeps the bot's profile. There is no remote write.
-- Slack and Google Chat take files as their rooms do (`chat-answer-files.ts`). GitHub and Linear get a text file as a block of code, and no other file.
+- Slack takes files as its rooms do (`chat-answer-files.ts`). Google Chat gets a text file of up to about 25 KB as text, and no other file: a [download link](../CONNECT-SERVICE.md) is only for the answers that the operator sends in To approve, because the decision about a step does not tell of one. GitHub and Linear get a text file as a block of code, and no other file.
 - There is no button that sends an answer again. Its text is in the chat of the bot.
 - The `view`, `request` and `reply` rights of a route are for that account only. The same person in another workspace is somebody else.
 - **Unverified live:** Slack, Google Chat, GitHub and Linear were fakes and made-up events in the tests. No message was sent to a real workspace, repository or team, and no running agent
