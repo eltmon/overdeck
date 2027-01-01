@@ -158,12 +158,9 @@ describe('isUnreadPackageFile (PAN-8227)', () => {
   const linux = { platform: 'linux', arch: 'x64' };
 
   it.each([
-    ['onnxruntime-web/dist/ort.wasm', true],
-    ['@huggingface/transformers/node_modules/onnxruntime-web/package.json', true],
     ['undici-types/fetch.js', true],
     ['@types/node/package.json', true],
     ['ws/node_modules/@types/node/package.json', true],
-    ['onnxruntime-node/dist/index.js', false],
     ['effect/dist/Effect.d.ts', true],
     ['effect/dist/Effect.d.mts', true],
     ['effect/dist/Effect.d.cts', true],
@@ -193,10 +190,6 @@ describe('isUnreadPackageFile (PAN-8227)', () => {
     ['sodium-native/prebuilds/ios-arm64-simulator/sodium-native.node', true],
     ['sodium-native/prebuilds/android-arm/sodium-native.node', true],
     ['some-addon/prebuilds/freebsd-x64/addon.node', false],
-    ['onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime.so', false],
-    ['onnxruntime-node/bin/napi-v6/linux/arm64/libonnxruntime.so', true],
-    ['onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.dylib', true],
-    ['onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime.dll', true],
   ])('%s is unread: %s', (path, unread) => {
     expect(isUnreadPackageFile(path, linux)).toBe(unread);
   });
@@ -209,7 +202,6 @@ describe('isUnreadPackageFile (PAN-8227)', () => {
 
   it('keeps the binaries of every platform without a target', () => {
     expect(isUnreadPackageFile('sodium-native/prebuilds/darwin-arm64/sodium-native.node', null)).toBe(false);
-    expect(isUnreadPackageFile('onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime.dll', null)).toBe(false);
     expect(isUnreadPackageFile('yaml/index.d.ts', null)).toBe(true);
   });
 });

@@ -9,8 +9,7 @@
 import { lstatSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-// onnxruntime-web: transformers.node.mjs holds its own copy and loads onnxruntime-node.
-const UNREAD_PACKAGE = /(?:^|\/node_modules\/)(?:onnxruntime-web|undici-types|@types\/[^/]+)\//;
+const UNREAD_PACKAGE = /(?:^|\/node_modules\/)(?:undici-types|@types\/[^/]+)\//;
 const TYPES_AND_SOURCES = /\.(?:ts|mts|cts|map|flow)$/;
 const DOCS = /\.(?:md|markdown|mdx)$/i;
 const LICENCE_NAME = /license|licence|copying|notice/i;
@@ -26,12 +25,9 @@ const isOtherPlatform = (system, cpus, target) =>
 
 const isOtherPlatformBinary = (path, target) => {
   const prebuild = path.match(/(?:^|\/)prebuilds\/([^/]+)\//);
-  if (prebuild) {
-    const [system, cpus = ""] = prebuild[1].split("-");
-    return isOtherPlatform(system, cpus, target);
-  }
-  const onnx = path.match(/(?:^|\/)onnxruntime-node\/bin\/napi-v\d+\/([^/]+)\/([^/]+)\//);
-  return onnx !== null && isOtherPlatform(onnx[1], onnx[2], target);
+  if (!prebuild) return false;
+  const [system, cpus = ""] = prebuild[1].split("-");
+  return isOtherPlatform(system, cpus, target);
 };
 
 /**
