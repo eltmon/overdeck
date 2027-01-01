@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8445",
   "created": "2027-01-01T21:36:41.847Z",
-  "updated": "2027-01-01T22:58:03.463Z",
+  "updated": "2027-01-01T22:58:04.138Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "try-forge.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T22:58:03.463Z"
+    },
+    "tell-what-was-tried": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8445",
+      "claimedAt": "2027-01-01T22:58:04.138Z"
     }
   }
 }
