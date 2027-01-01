@@ -276,3 +276,32 @@ describe('registration order and conditions', () => {
     }
   })
 })
+
+describe('single keys turned off (PAN-8431)', () => {
+  const setSingleKeys = (on: boolean) =>
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: on }))
+  afterEach(() => localStorage.removeItem('overdeck.ui.preferences'))
+
+  it('letters, digits and chords pass untouched; Ctrl+K and Enter run; on again without a reload', () => {
+    const ran: string[] = []
+    for (const keys of ['N', '1', 'G P', 'Enter']) {
+      registerShortcut(def({ id: keys, keys: { mac: keys, other: keys }, run: () => ran.push(keys) }))
+    }
+    registerShortcut(def({ id: 'palette', scope: 'global', keys: { mac: 'Ctrl+K', other: 'Ctrl+K' }, run: () => ran.push('Ctrl+K') }))
+    const seen = vi.fn()
+    window.addEventListener('keydown', seen)
+
+    setSingleKeys(false)
+    for (const key of ['n', '1', 'g', 'p']) expect(press(document.body, { key }).defaultPrevented).toBe(false)
+    expect(seen).toHaveBeenCalledTimes(4)
+    expect(ran).toEqual([])
+    press(document.body, { key: 'k', ctrlKey: true })
+    press(document.body, { key: 'Enter' })
+    expect(ran).toEqual(['Ctrl+K', 'Enter'])
+
+    setSingleKeys(true)
+    for (const key of ['n', '1', 'g', 'p']) press(document.body, { key })
+    expect(ran).toEqual(['Ctrl+K', 'Enter', 'N', '1', 'G P'])
+    window.removeEventListener('keydown', seen)
+  })
+})

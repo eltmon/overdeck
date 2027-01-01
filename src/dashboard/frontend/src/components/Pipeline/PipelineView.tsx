@@ -42,6 +42,7 @@ import { useStandingOf, useStandingsReading } from '../issue-times/useWordsOf';
 import type { IssueStanding } from '../CommandDeck/issueStanding';
 import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 import { DoneMore } from '../work/DoneMore';
+import { singleKeysOn } from '../../lib/shortcuts/singleKeys';
 
 // PAN-6446: the groups flatten into one virtualized list of header and issue rows.
 type PipelineFlatRow =
@@ -276,7 +277,7 @@ export function PipelineView({ groups, groupBy = null, keyboardShortcutsDisabled
         return;
       }
 
-      if (issueRowKeys.length === 0) return;
+      if (issueRowKeys.length === 0 || !singleKeysOn()) return;
       e.preventDefault();
 
       const index = selectedKey ? issueRowKeys.indexOf(selectedKey) : -1;

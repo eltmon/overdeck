@@ -45,6 +45,7 @@ import { useDragDrop } from './KanbanBoard/hooks/useDragDrop';
 import { DoneMore } from './work/DoneMore';
 import { COLUMN_COLORS, applyDerivedStateToIssue } from './KanbanBoard/kanban-utils';
 import type { IssueCost, PlanningState } from './KanbanBoard/types';
+import { singleKeysOn } from '../lib/shortcuts/singleKeys';
 
 export {
   applyDerivedStateToIssue,
@@ -441,6 +442,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
         return;
       }
 
+      if (!singleKeysOn()) return;
       e.preventDefault();
 
       if (boardFlatIds.length === 0) return;

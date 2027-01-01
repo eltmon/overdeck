@@ -20,9 +20,13 @@
 // `not-editing` chord `X Y` arms on X (preventDefault) and waits CHORD_TIMEOUT_MS;
 // the next key either completes it or cancels it and is consumed (as App's
 // chord did before the registry: `g` then an unbound key does nothing).
+//
+// While the user has single keys turned off (`singleKeysOn`), a shortcut of one
+// letter, digit or sign, also a chord, does not run and its event passes untouched.
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { currentPlatform, matchesSpec, specSteps, type ShortcutKeys } from './keys'
+import { currentPlatform, isSingleKeySpec, matchesSpec, specSteps, type ShortcutKeys } from './keys'
+import { singleKeysOn } from './singleKeys'
 
 export type ShortcutScope = 'global' | 'not-editing'
 
@@ -138,11 +142,12 @@ function runDef(def: ShortcutDef, event: KeyboardEvent): void {
 /** Try `candidates` newest first; returns true when one ran or armed a chord. */
 function dispatch(event: KeyboardEvent, candidates: (def: ShortcutDef) => boolean, allowChords: boolean): boolean {
   const platform = currentPlatform()
+  const singleKeys = singleKeysOn()
   for (let i = entries.length - 1; i >= 0; i--) {
     const def = entries[i].def
     if (!candidates(def)) continue
     const spec = def.keys[platform]
-    if (!spec) continue
+    if (!spec || (!singleKeys && isSingleKeySpec(spec))) continue
     const steps = specSteps(spec)
     if (steps.length === 1) {
       if (matchesSpec(event, steps[0]) && whenAllows(def, event)) {
