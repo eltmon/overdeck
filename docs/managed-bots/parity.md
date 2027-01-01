@@ -4,7 +4,7 @@ This page is made by `tests/integration/managed-bots/__tests__/delivery-matrix.t
 
 The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11e`. The reference is the public documentation of Orca Bots, v1.4.328, read on 2027-01-01.
 
-**No required behavior is missing.** Of 73 capabilities, 21 are verified live, 0 failed when they were tried live, 50 are tested with stand-ins only, 0 are blocked, 0 are not proved and 2 are not supported.
+**No required behavior is missing.** Of 73 capabilities, 30 are verified live, 0 failed when they were tried live, 41 are tested with stand-ins only, 0 are blocked, 0 are not proved and 2 are not supported.
 
 ## Capabilities
 
@@ -44,21 +44,21 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `items.track` | Promises, questions and waiting work outlive the chat and the agent | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `items.track` | Promises, questions and waiting work outlive the chat and the agent | Verified live | `chats.home` | claude-code | Linux, macOS | none |
 
 ### PAN-8191: send issues and pull requests to bots and supervise workers
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `work.send` | Send an issue or a pull request to a bot | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS, a linked computer | `forge`, `linked-computers` |
-| `work.isolated` | Workers in worktrees of their own, whose reports come back to the bot | Tested with stand-ins, not verified live | `work.send`, `authority.approve` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `work.send` | Send an issue or a pull request to a bot | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS, a linked computer | `linked-computers` |
+| `work.isolated` | Workers in worktrees of their own, whose reports come back to the bot | Verified live | `work.send`, `authority.approve` | claude-code | Linux, macOS | none |
 
 ### PAN-8192: schedule work and react to filtered events and webhooks
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
 | `rules.time` | Rules at a time, which run once and make up for the last time they missed | Verified live | `chats.home` | claude-code | Linux, macOS | none |
-| `rules.event` | Rules for events of GitHub, chats and webhooks | Tested with stand-ins, not verified live | `rules.time` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `rules.event` | Rules for events of GitHub, chats and webhooks | Verified live | `rules.time` | claude-code | Linux, macOS | none |
 
 ### PAN-8193: suggest next steps, maintain memory and enforce spending limits
 
@@ -136,11 +136,11 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 | `job.spec-drafting` | Starter job "spec-drafting" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
 | `job.unreviewed-work` | Starter job "unreviewed-work" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `mcp-vendor` |
 | `job.workspace-cleanup` | Starter job "workspace-cleanup" | Verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | none |
-| `specialist.flywheel` | Specialist "Flywheel" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
-| `specialist.ci-doctor` | Specialist "CI Doctor" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
-| `specialist.release-manager` | Specialist "Release Manager" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
-| `specialist.product-manager` | Specialist "Product Manager" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
-| `specialist.chief-of-staff` | Specialist "Chief of Staff" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `specialist.flywheel` | Specialist "Flywheel" | Verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | none |
+| `specialist.ci-doctor` | Specialist "CI Doctor" | Verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | none |
+| `specialist.release-manager` | Specialist "Release Manager" | Verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | none |
+| `specialist.product-manager` | Specialist "Product Manager" | Verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | none |
+| `specialist.chief-of-staff` | Specialist "Chief of Staff" | Verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | none |
 | `import.overdeck` | Take over a bot from the export of another Overdeck | Tested with stand-ins, not verified live | `identity.create`, `memory.shared` | none | Linux, macOS | `other-tool` |
 | `import.openclaw` | Take over a bot from OpenClaw | Tested with stand-ins, not verified live | `identity.create`, `memory.shared` | none | Linux, macOS | `other-tool` |
 | `import.hermes` | Take over a bot from Hermes | Tested with stand-ins, not verified live | `identity.create`, `memory.shared` | none | Linux, macOS | `other-tool` |
@@ -164,7 +164,7 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| `fleet.playbook` | A starter job with several steps has a playbook that the runner takes | Tested with stand-ins, not verified live | `work.isolated` | none | Linux, macOS | `claude-code` |
+| `fleet.playbook` | A starter job with several steps has a playbook that the runner takes | Verified live | `work.isolated` | none | Linux, macOS | none |
 
 ## What was tried live
 
@@ -181,6 +181,16 @@ Somebody tried these with the real thing. A result counts only for the capabilit
 | `claude-code` | `surfaces.desk`, `rooms.handoff` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | opened a folder, a search hit and the page of a bot; one bot asked another and brought the answer back | `.pan/uat/pan-8445/claude-code.md` |
 | `claude-code` | `job.bug-investigation`, `job.dependency-updates`, `job.workspace-cleanup`, `job.security-check`, `job.release-readiness`, `job.release-notes`, `job.project-briefing`, `job.docs-upkeep`, `job.spec-drafting`, `job.feedback-digest`, `job.incident-notes`, `job.on-call-handoff`, `job.daily-standup` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | each job found the fact that was planted for it | `.pan/uat/pan-8445/claude-code.md` |
 | `claude-code` | `job.replies-owed`, `job.pull-request-review`, `job.support-triage`, `job.email-digest`, `job.meeting-prep`, `job.deploy-watch`, `job.unreviewed-work`, `job.ci-failures`, `job.github-issue-triage`, `job.backlog-cleanup`, `job.bug-intake` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | each job said which account is missing and invented nothing | `.pan/uat/pan-8445/claude-code.md` |
+| `claude-code` | `work.isolated` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | asked for two workers and waited for the yes; both reports came back to the chat | `.pan/uat/pan-8445/forge.md` |
+| `claude-code` | `items.track` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | made an item that waits for checks; was told once that they failed | `.pan/uat/pan-8445/forge.md` |
+| `claude-code` | `rules.event` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | answered in the one run that an opened pull request started | `.pan/uat/pan-8445/forge.md` |
+| `claude-code` | `specialist.flywheel`, `specialist.ci-doctor`, `specialist.release-manager`, `specialist.product-manager`, `specialist.chief-of-staff` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | read its report and gave its numbers | `.pan/uat/pan-8445/forge.md` |
+| `claude-code` | `fleet.playbook` | Passed | Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5, 2027-01-01 | three workers did the three steps of a dependency update, each with its evidence | `.pan/uat/pan-8445/forge.md` |
+| `forge` | `work.send` | Passed | Linux 7.0.0, GitHub, a private repository for tests, 2027-01-01 | sent an issue to a bot, which knew its text | `.pan/uat/pan-8445/forge.md` |
+| `forge` | `work.isolated` | Passed | Linux 7.0.0, GitHub, a private repository for tests, 2027-01-01 | a change for an issue in a worktree of its own, and a review of that commit | `.pan/uat/pan-8445/forge.md` |
+| `forge` | `items.track` | Passed | Linux 7.0.0, GitHub, a private repository for tests, 2027-01-01 | a failed check of a pull request woke the item once | `.pan/uat/pan-8445/forge.md` |
+| `forge` | `rules.event` | Passed | Linux 7.0.0, GitHub, a private repository for tests, 2027-01-01 | a signed event for an opened pull request started one run; a failed check was not tried | `.pan/uat/pan-8445/forge.md` |
+| `forge` | `specialist.flywheel`, `specialist.ci-doctor`, `specialist.release-manager`, `specialist.product-manager`, `specialist.chief-of-staff` | Passed | Linux 7.0.0, GitHub, a private repository for tests, 2027-01-01 | compared the numbers of the report with the repository | `.pan/uat/pan-8445/forge.md` |
 
 ## Live checks that are open
 
@@ -188,10 +198,9 @@ Until somebody does a check for a capability and records that it passed, the cap
 
 | Check | What has to be tried | Capabilities |
 | --- | --- | --- |
-| `claude-code` | A running Claude Code answers in a chat of a bot and keeps to its boundary | 9 |
 | `linked-computers` | Two real computers with a link between them | 7 |
 | `teammate` | A real second person with a sign-in of their own | 4 |
-| `forge` | A real repository at GitHub, with its issues, pull requests and checks | 10 |
+| `forge` | A real repository at GitHub, with its issues, pull requests and checks | 1 |
 | `slack` | A real Slack workspace | 1 |
 | `google-chat` | A real Google Chat space | 1 |
 | `linear` | A real Linear team | 1 |

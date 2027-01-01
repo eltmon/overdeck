@@ -432,6 +432,146 @@
         "each job said which account is missing and invented nothing"
       ],
       "evidence": ".pan/uat/pan-8445/claude-code.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "work.isolated"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:35:19Z",
+      "operations": [
+        "asked for two workers and waited for the yes",
+        "both reports came back to the chat"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "items.track"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:52:24Z",
+      "operations": [
+        "made an item that waits for checks",
+        "was told once that they failed"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "rules.event"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:32:54Z",
+      "operations": [
+        "answered in the one run that an opened pull request started"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "specialist.flywheel",
+        "specialist.ci-doctor",
+        "specialist.release-manager",
+        "specialist.product-manager",
+        "specialist.chief-of-staff"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:53:36Z",
+      "operations": [
+        "read its report and gave its numbers"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "claude-code",
+      "capabilities": [
+        "fleet.playbook"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, Claude Code 2.1.358, claude-haiku-5-5",
+      "at": "2027-01-01T22:45:33Z",
+      "operations": [
+        "three workers did the three steps of a dependency update, each with its evidence"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "forge",
+      "capabilities": [
+        "work.send"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, GitHub, a private repository for tests",
+      "at": "2027-01-01T22:31:42Z",
+      "operations": [
+        "sent an issue to a bot, which knew its text"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "forge",
+      "capabilities": [
+        "work.isolated"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, GitHub, a private repository for tests",
+      "at": "2027-01-01T22:35:19Z",
+      "operations": [
+        "a change for an issue in a worktree of its own, and a review of that commit"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "forge",
+      "capabilities": [
+        "items.track"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, GitHub, a private repository for tests",
+      "at": "2027-01-01T22:52:24Z",
+      "operations": [
+        "a failed check of a pull request woke the item once"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "forge",
+      "capabilities": [
+        "rules.event"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, GitHub, a private repository for tests",
+      "at": "2027-01-01T22:32:54Z",
+      "operations": [
+        "a signed event for an opened pull request started one run; a failed check was not tried"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
+    },
+    {
+      "check": "forge",
+      "capabilities": [
+        "specialist.flywheel",
+        "specialist.ci-doctor",
+        "specialist.release-manager",
+        "specialist.product-manager",
+        "specialist.chief-of-staff"
+      ],
+      "result": "passed",
+      "host": "Linux 7.0.0, GitHub, a private repository for tests",
+      "at": "2027-01-01T22:53:36Z",
+      "operations": [
+        "compared the numbers of the report with the repository"
+      ],
+      "evidence": ".pan/uat/pan-8445/forge.md"
     }
   ]
 }
