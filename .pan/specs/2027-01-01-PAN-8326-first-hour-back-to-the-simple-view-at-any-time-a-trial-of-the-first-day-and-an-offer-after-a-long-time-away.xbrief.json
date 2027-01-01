@@ -4,17 +4,17 @@
     "created": "2027-01-01T15:46:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8326: First hour: back to the simple view at any time, a trial of the first day, and an offer after a long time away",
-    "updated": "2027-01-01T15:49:50.418Z"
+    "updated": "2027-01-01T15:50:55.213Z"
   },
   "plan": {
     "id": "pan-8326",
     "title": "First hour: back to the simple view at any time, a trial of the first day, and an offer after a long time away",
-    "status": "proposed",
+    "status": "running",
     "uid": "24eb8291-522d-4398-bf87-aa188e74a5bf",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T15:46:00Z",
-    "updated": "2027-01-01T15:49:50.418Z",
+    "updated": "2027-01-01T15:50:55.213Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8326",
@@ -517,5 +517,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
