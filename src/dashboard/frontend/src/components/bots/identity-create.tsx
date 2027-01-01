@@ -16,7 +16,7 @@ import { HARNESS_OPTIONS } from '../shared/ModelPicker';
 import formStyles from '../shared/ModalForm.module.css';
 import { BotAvatar } from './BotAvatar';
 import { ManagedBotForm } from './ManagedBotForm';
-import { goToBots } from './managedBotChatsApi';
+import { goToBots, useAskedAgain } from './managedBotChatsApi';
 import { loadBotDirectory, type ManagedBotAction, MANAGED_BOTS_QUERY_KEY, setManagedBotState } from './managedBotsApi';
 
 export const AVAILABILITY: Record<ManagedBotEntry['availability'], string | null> = {
@@ -142,6 +142,8 @@ export function CreateManagedBotIdentity({ onConnect, startOpen = false }: { onC
   // Always: a browser without a network still reaches an Overdeck on the same computer, and when it does not, the page must say so.
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: 5000, retry: false, networkMode: 'always' });
   const [open, setOpen] = useState<{ bot: ManagedBotEntry | null; opened: number } | null>(startOpen ? { bot: null, opened: 0 } : null);
+  const askedAgain = useAskedAgain(({ times }) => times);
+  const [seen, setSeen] = useState(askedAgain);
   const [showArchived, setShowArchived] = useState(false);
   const { busy, notice, error, act, setNotice, setError } = useManagedBotActions(() => headingRef.current?.focus());
 
@@ -157,6 +159,11 @@ export function CreateManagedBotIdentity({ onConnect, startOpen = false }: { onC
     setNotice('');
     setOpen({ bot, opened: Date.now() });
   };
+  if (seen !== askedAgain) {
+    setSeen(askedAgain);
+    // A form that is open keeps what was typed.
+    if (startOpen && open === null) setOpen({ bot: null, opened: askedAgain });
+  }
   const closeForm = () => {
     setOpen(null);
     headingRef.current?.focus();

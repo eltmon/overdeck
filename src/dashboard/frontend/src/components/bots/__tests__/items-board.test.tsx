@@ -162,6 +162,18 @@ describe('board.ac2', () => {
     expect(posts.map(({ path, body }) => [path, body.action, body.version])).toEqual([['/api/managed-bots/items/mbi_1/state', 'cancel', 1]]);
   });
 
+  it('closes the row with “Less”, also while a form is open in it', async () => {
+    items = [item('mbi_1', 'Merge the fix', CONSENT)];
+    show();
+    await more('Merge the fix');
+    fireEvent.click(screen.getByRole('button', { name: /^Write/ }));
+    const toggle = screen.getByRole('button', { name: 'Details of Merge the fix' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: /^Write/ })).toBeNull();
+  });
+
   it('switches off new items for one bot and leaves its items as they are', async () => {
     items = [item('mbi_1', 'Merge the fix', CONSENT)];
     show();

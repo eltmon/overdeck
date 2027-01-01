@@ -13,6 +13,8 @@ import { MANAGED_BOT_AUTHORITY_QUERY_KEY } from './managedBotAuthorityApi';
 import { type BotsTarget, MANAGED_BOT_CHATS_QUERY_KEY } from './managedBotChatsApi';
 import { MANAGED_BOT_ITEMS_QUERY_KEY } from './managedBotItemsApi';
 import { MANAGED_BOT_ROOMS_QUERY_KEY, type RoomList } from './managedBotRoomsApi';
+import { MANAGED_BOT_ROUTES_QUERY_KEY } from './managedBotRoutesApi';
+import { MANAGED_BOT_RULES_QUERY_KEY } from './managedBotRulesApi';
 import { MANAGED_BOT_WORK_QUERY_KEY } from './managedBotWorkApi';
 
 export interface BotDecision {
@@ -128,19 +130,27 @@ export function forgetLost(queryClient: QueryClient, now: { readonly directory?:
   lastSeen.set(queryClient, before);
   if (lost.size === 0) return;
   const chats = queryClient.getQueryData<ManagedBotChatView[]>(MANAGED_BOT_CHATS_QUERY_KEY);
-  for (const { id, botId } of chats ?? []) if (lost.has(botId)) lost.add(id);
+  for (const { id, botId, session } of chats ?? []) {
+    if (!lost.has(botId)) continue;
+    lost.add(id);
+    if (session !== null) lost.add(session);
+  }
   if (chats) queryClient.setQueryData(MANAGED_BOT_CHATS_QUERY_KEY, chats.filter(({ id }) => !lost.has(id)));
   const items = queryClient.getQueryData<(ManagedBotItem | ManagedBotItemSummary)[]>(MANAGED_BOT_ITEMS_QUERY_KEY);
   for (const { id, botId } of items ?? []) if (lost.has(botId)) lost.add(id);
   if (items) queryClient.setQueryData(MANAGED_BOT_ITEMS_QUERY_KEY, items.filter(({ id }) => !lost.has(id)));
   without(queryClient, lost);
-  for (const queryKey of [MANAGED_BOT_AUTHORITY_QUERY_KEY, MANAGED_BOT_WORK_QUERY_KEY, MANAGED_BOT_ROOMS_QUERY_KEY]) void queryClient.invalidateQueries({ queryKey });
+  // These lists and their details name the bot in their contents. What a page shows is read again, and the rest goes.
+  for (const queryKey of [MANAGED_BOT_AUTHORITY_QUERY_KEY, MANAGED_BOT_WORK_QUERY_KEY, MANAGED_BOT_ROOMS_QUERY_KEY, MANAGED_BOT_RULES_QUERY_KEY, MANAGED_BOT_ROUTES_QUERY_KEY]) {
+    queryClient.removeQueries({ queryKey, type: 'inactive' });
+    void queryClient.invalidateQueries({ queryKey });
+  }
 }
 
-/** The server refuses the whole list: nothing that was read about bots stays. */
 /** What was read about the bots, on all of their pages. */
 export const isBotQuery = ({ queryKey: [first] }: Pick<Query, 'queryKey'>): boolean => typeof first === 'string' && (first.startsWith('managed-bot') || first === 'bot-tasks');
 
+/** The server refuses the whole list: nothing that was read about bots stays. */
 export function forgetAll(queryClient: QueryClient, directoryKey: readonly string[]): void {
   lastSeen.delete(queryClient);
   queryClient.removeQueries({ predicate: (query) => isBotQuery(query) && query.queryKey[0] !== directoryKey[0] });

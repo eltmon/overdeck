@@ -8,7 +8,7 @@ vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn
 
 import { DialogProvider } from '../../DialogProvider';
 import { BotsPage } from '../BotsPage';
-import { MANAGED_BOT_CHATS_QUERY_KEY } from '../managedBotChatsApi';
+import { goToBots, MANAGED_BOT_CHATS_QUERY_KEY } from '../managedBotChatsApi';
 import { NavigationManagedBotSurfaces } from '../surfaces-navigation';
 
 const AT = '2026-12-31T12:00:00.000Z';
@@ -47,13 +47,16 @@ let unreachable: string[];
 let saved: ManagedBotLayoutView;
 let refusal: number | null;
 let isDown: boolean;
+/** While it is set, the list of bots answers only when the test says so. */
+let held: Promise<void> | null;
 /** The layout another screen saves just before the next change gets here. */
 let other: ManagedBotLayout | null;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (isDown) throw new TypeError('Failed to fetch');
   const { pathname } = new URL(String(input), 'http://localhost');
+  if (pathname === '/api/managed-bots' && held) await held;
+  if (isDown) throw new TypeError('Failed to fetch');
   if (refusal !== null && pathname.startsWith('/api/managed-bots')) return json({ error: 'You may not do this.', code: 'not-allowed' }, refusal);
   if (pathname === '/api/managed-bots/layout') {
     if (init?.method !== 'POST') return json(saved);
@@ -83,6 +86,16 @@ function show(address = '/bots', page = <p>The page</p>) {
   render(<QueryClientProvider client={client}><DialogProvider>{address.startsWith('/bots') && page.type === BotsPage ? page : <NavigationManagedBotSurfaces>{page}</NavigationManagedBotSurfaces>}</DialogProvider></QueryClientProvider>);
 }
 const poll = () => act(async () => { await client.refetchQueries(); });
+/** One poll of the list, with a look at the page while the answer is on its way. */
+async function slowPoll(look: () => void) {
+  let answer = () => {};
+  held = new Promise<void>((resolve) => { answer = resolve; });
+  let read: Promise<void> | undefined;
+  await act(async () => { read = client.refetchQueries({ queryKey: ['managed-bots'] }); await Promise.resolve(); });
+  await waitFor(() => expect(client.isFetching({ queryKey: ['managed-bots'] })).toBe(1));
+  look();
+  await act(async () => { answer(); held = null; await read; });
+}
 const nav = () => screen.getByRole('navigation', { name: 'Bots, rooms and folders' });
 const all = () => within(nav()).getByRole('list', { name: 'All' });
 const rowsIn = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>('[data-bot-row]')].map((row) => row.querySelector('.truncate')?.textContent);
@@ -103,6 +116,7 @@ beforeEach(() => {
   saved = { layout: layoutWith(), revision: 1 };
   refusal = null;
   isDown = false;
+  held = null;
   other = null;
   vi.stubGlobal('fetch', vi.fn(server));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
@@ -111,6 +125,34 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
+});
+
+describe('the Add menu', () => {
+  it.each([['Create a bot', '/bots?view=create'], ['New room', '/bots?view=new-room']])('opens “%s” again after Cancel, and leaves an open form alone', async (entry, address) => {
+    show('/bots', <BotsPage />);
+    await waitFor(() => expect(row('Docs')).toBeInTheDocument());
+    const choose = () => {
+      fireEvent.click(within(nav()).getByRole('button', { name: 'Add' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: entry }));
+    };
+    choose();
+    fireEvent.click(within(await screen.findByRole('form', { name: entry })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('form', { name: entry })).toBeNull();
+    choose();
+    const form = await screen.findByRole('form', { name: entry });
+    choose();
+    expect(screen.getByRole('form', { name: entry })).toBe(form);
+    expect(`${window.location.pathname}${window.location.search}`).toBe(address);
+  });
+
+  it('leads to “Connect a bot” again when it is there already', async () => {
+    show('/bots?view=connect', <BotsPage />);
+    const heading = await screen.findByRole('heading', { name: 'Connect a bot to this machine' });
+    await waitFor(() => expect(heading).toHaveFocus());
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Connect a bot' }));
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
 });
 
 describe('the order and the pins', () => {
@@ -310,6 +352,75 @@ describe('access', () => {
     expect(screen.queryByText('The page')).toBeNull();
     expect(client.getQueryData(['managed-bot-memory', 'mb_ops'])).toBeUndefined();
     expect(client.getQueryData(['managed-bots'])).toBeUndefined();
+  });
+
+  it('keeps the notice about a missing bot, and the keyboard, while the list is read again', async () => {
+    show('/bots?bot=mb_gone');
+    const heading = await screen.findByRole('heading', { name: 'This bot is not here' });
+    const search = screen.getByRole('searchbox', { name: 'Search bots and jobs' });
+    search.focus();
+    const isStill = () => {
+      expect(screen.getByRole('heading', { name: 'This bot is not here' })).toBe(heading);
+      expect(screen.queryByText('The page')).toBeNull();
+      expect(search).toHaveFocus();
+    };
+    for (let count = 0; count < 2; count += 1) {
+      await slowPoll(isStill);
+      isStill();
+    }
+    bots.push(bot('mb_gone', 'Back again'));
+    await slowPoll(isStill);
+    expect(await screen.findByText('The page')).toBeInTheDocument();
+  });
+
+  it('waits for the next list before it says that a bot is missing, so one that was just made opens', async () => {
+    show('/bots');
+    await waitFor(() => expect(row('Docs')).toBeInTheDocument());
+    bots.push(bot('mb_new', 'Newcomer'));
+    await slowPoll(() => {
+      act(() => goToBots({ bot: 'mb_new' }));
+      expect(screen.getByText('The page')).toBeInTheDocument();
+      expect(screen.queryByTestId('bots-missing')).toBeNull();
+    });
+    expect(screen.getByText('The page')).toBeInTheDocument();
+  });
+
+  it.each([401, 403])('keeps the refusal %i, and the keyboard, until a read succeeds', async (status) => {
+    show('/bots?bot=mb_ops');
+    await waitFor(() => expect(row('Docs')).toBeInTheDocument());
+    refusal = status;
+    await poll();
+    const heading = await screen.findByRole('heading', { name: 'You cannot see the bots here' });
+    const again = screen.getByRole('button', { name: 'Try again' });
+    again.focus();
+    const isStill = () => {
+      expect(screen.getByRole('heading', { name: 'You cannot see the bots here' })).toBe(heading);
+      expect(screen.getByRole('alert')).toHaveTextContent('You may not do this.');
+      expect(screen.queryByText('The page')).toBeNull();
+      expect(screen.queryByText('Loading your bots…')).toBeNull();
+      expect(again).toHaveFocus();
+    };
+    await slowPoll(isStill);
+    isStill();
+    isDown = true;
+    await slowPoll(isStill);
+    isStill();
+    isDown = false;
+    refusal = null;
+    await slowPoll(isStill);
+    expect(await screen.findByText('The page')).toBeInTheDocument();
+    await waitFor(() => expect(row('Docs')).toBeInTheDocument());
+  });
+
+  it('removes the work, the session and the rules that were read about a lost bot', async () => {
+    chats = [{ ...chat('ops-a', 'mb_ops', 'Check the changelog'), session: 'conv-ops' }];
+    show('/bots');
+    await waitFor(() => expect(row('Docs')).toBeInTheDocument());
+    const read = [['managed-bot-work', { bot: 'mb_ops' }], ['managed-bot-work', { id: 'mbw_1' }], ['managed-bot-session', 'conv-ops'], ['managed-bot-rules', 'mbr_1'], ['managed-bot-routes', 'chat', 'ops-a']];
+    for (const key of read) client.setQueryData(key, { secret: 'text' });
+    bots = bots.filter(({ id }) => id !== 'mb_ops');
+    await act(async () => { await client.refetchQueries({ queryKey: ['managed-bots'] }); });
+    await waitFor(() => expect(read.map((key) => client.getQueryData(key))).toEqual(read.map(() => undefined)));
   });
 
   it('keeps the rows, and says that they may be old, when Overdeck does not answer', async () => {

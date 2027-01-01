@@ -58,8 +58,15 @@ const isRefused = ({ error }: Pick<UseQueryResult<BotDirectory>, 'error'>): bool
 
 function useSources() {
   const live = { refetchInterval: 5000, retry: false, networkMode: 'always' } as const;
+  const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, ...live });
+  // A query without data forgets its error with each new read. The refusal stands until a read succeeds.
+  const [known, setKnown] = useState<string | null>(null);
+  const refusal = isRefused(directory) ? directory.error?.message ?? '' : directory.isSuccess ? null : known;
+  if (refusal !== known) setKnown(refusal);
   return {
-    directory: useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, ...live }),
+    directory,
+    /** What the server said when it refused the list; null while this person may see it. */
+    refusal,
     chats: useQuery({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY, queryFn: loadManagedBotChats, ...live }),
     authority: useManagedBotAuthority(),
     items: useManagedBotItems(),
@@ -347,7 +354,7 @@ function BotList({ sources, onGo }: { sources: Sources; onGo: (target: BotsTarge
 
   const add = (label: string, target: BotsTarget) => <MenuItemButton onClick={() => { setIsAdding(null); onGo(target); }}>{label}</MenuItemButton>;
   const all = shownIn(layout, known, null);
-  const refused = isRefused(directory);
+  const refused = sources.refusal !== null;
   const problem = directory.error ?? chats.error ?? items.error ?? authority.error ?? rooms.error;
   const away = rooms.data?.unreachable ?? [];
   const found = isSearching ? find(words, { directory: directory.data, items: items.data ?? [], chats: chats.data ?? [], rooms: rooms.data?.rooms ?? [], work: work.data ?? [], isOperator: mayManage }) : [];
@@ -380,7 +387,7 @@ function BotList({ sources, onGo }: { sources: Sources; onGo: (target: BotsTarge
       {!refused && <input type="search" aria-label="Search bots and jobs" placeholder="Search bots and jobs" className={`${formStyles.input} ${touchable} mt-2`} value={words} onChange={(event) => setWords(event.target.value)} />}
       {error && <p role="alert" className="mt-2 px-2 text-xs text-destructive">{error}</p>}
       {problem && !refused && <p role="status" className="mt-2 px-2 text-xs text-destructive">{directory.data ? 'This list may be old.' : 'Could not load your bots.'} {problem.message}</p>}
-      {directory.isPending && <p className="mt-3 px-2 text-sm text-muted-foreground">Loading your bots…</p>}
+      {directory.isPending && !refused && <p className="mt-3 px-2 text-sm text-muted-foreground">Loading your bots…</p>}
       {isSearching && !refused && (
         <>
           <FoundList found={found} onGo={onGo} />
@@ -450,7 +457,7 @@ export function NavigationManagedBotSurfaces({ children }: { children: ReactNode
   const queryClient = useQueryClient();
   const address = useBotsAddress();
   const sources = useSources();
-  const { directory, rooms } = sources;
+  const { directory, refusal, rooms } = sources;
   const [isWide, setIsWide] = useState(true);
   const [isListOpen, setIsListOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -468,7 +475,7 @@ export function NavigationManagedBotSurfaces({ children }: { children: ReactNode
     return () => observer.disconnect();
   }, []);
 
-  const refused = isRefused(directory);
+  const refused = refusal !== null;
   useEffect(() => { if (refused) forgetAll(queryClient, MANAGED_BOTS_QUERY_KEY); }, [refused, queryClient]);
   useEffect(() => { if (!refused) forgetLost(queryClient, { directory: directory.data, rooms: rooms.data }); }, [refused, directory.data, rooms.data, queryClient]);
 
@@ -481,11 +488,16 @@ export function NavigationManagedBotSurfaces({ children }: { children: ReactNode
 
   const bot = directory.data?.bots.find(({ id, kind }) => id === address.bot && kind === 'managed');
   const isElsewhere = bot?.kind === 'managed' && address.view !== 'rooms' && address.host !== null && address.host !== bot.hostId;
-  const isMissing = address.bot !== null && directory.data !== undefined && !directory.isFetching && (!bot || isElsewhere);
+  // A bot that was made a moment ago is in the next list. After one whole read without it the notice stays, also while the list is read again.
+  const absent = address.bot !== null && directory.data !== undefined && (!bot || isElsewhere) ? `${address.host ?? ''}/${address.bot}` : null;
+  const [settled, setSettled] = useState<string | null>(null);
+  const isMissing = absent !== null && (absent === settled || !directory.isFetching);
+  const nowSettled = isMissing ? absent : null;
+  if (nowSettled !== settled) setSettled(nowSettled);
   const isPhone = isPhonePage();
   const isListShown = isPhone ? Object.values(address).every((value) => value === null) : isWide || isListOpen;
   const page = refused
-    ? <Missing title="You cannot see the bots here"><p role="alert" className="mt-2 text-sm text-foreground">{directory.error?.message} What this browser had read about them is gone from it.</p><button type="button" className={`${BUTTON} mt-3`} onClick={() => void directory.refetch()}>Try again</button></Missing>
+    ? <Missing title="You cannot see the bots here"><p role="alert" className="mt-2 text-sm text-foreground">{refusal} What this browser had read about them is gone from it.</p><button type="button" className={`${BUTTON} mt-3`} onClick={() => void directory.refetch()}>Try again</button></Missing>
     : isMissing
       ? <Missing key={address.bot} title="This bot is not here"><p className="mt-2 text-sm text-foreground">There is no such bot on this Overdeck, or you may not see it any more.</p><button type="button" className={`${BUTTON} mt-3`} onClick={() => go({})}>Show your bots</button></Missing>
       : children;

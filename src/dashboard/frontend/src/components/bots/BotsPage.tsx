@@ -69,7 +69,7 @@ import { CreateManagedBotIdentity } from './identity-create';
 import { BoardManagedBotItems, ManagedBotItemsEntry } from './items-board';
 import { CardsManagedBotApps } from './apps-cards';
 import { GalleryManagedBotLibrary } from './library-gallery';
-import { useBotsAddress } from './managedBotChatsApi';
+import { useBotsAddress, useAskedAgain } from './managedBotChatsApi';
 import { EditorManagedBotMemory } from './memory-editor';
 import { ConnectionsManagedBotRoutes, ManagedBotRoutesEntry } from './routes-connections';
 import { ListManagedBotRooms, ManagedBotRoomsEntry } from './rooms-list';
@@ -161,6 +161,7 @@ function showHeading(heading: HTMLElement | null): void {
 function ManageBots({ view }: { view: string | null }) {
   const queryClient = useQueryClient();
   const { client, step } = useBotsAddress();
+  const askedAgain = useAskedAgain(({ times }) => times);
   const connectHeadingRef = useRef<HTMLHeadingElement>(null);
   // Every 2 s while an overdeck.ai sign-in is pending, as the account card polls.
   const account = useQuery({
@@ -253,7 +254,7 @@ function ManageBots({ view }: { view: string | null }) {
     document.querySelector(`[data-testid="bot-row-${link.platform}"]`)?.scrollIntoView?.({ block: 'nearest' });
   }, [link, ready, connectors.isFetched, forbidden, facts, env, startConnect, setLinkNotice]);
 
-  useEffect(() => { if (view === 'connect') showHeading(connectHeadingRef.current); }, [view]);
+  useEffect(() => { if (view === 'connect') showHeading(connectHeadingRef.current); }, [view, askedAgain]);
 
   const isClientGone = client !== null && signIns.data !== undefined && !signIns.data.some(({ clientId }) => clientId === client);
   const items = statusItems(facts);

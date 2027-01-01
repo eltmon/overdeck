@@ -5,6 +5,7 @@
  * sent again to the same chat is the same message.
  */
 import { useSyncExternalStore } from 'react';
+import { create } from 'zustand';
 import type { ManagedBotAdoptionPreview, ManagedBotChatAction, ManagedBotChatFile, ManagedBotChatMember, ManagedBotChatMessage, ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
@@ -126,7 +127,12 @@ export const botsPath = (target: BotsTarget): string => {
 /** The same page in the phone shell, which has its own history for each tab and machine. */
 export const phoneBotsPath = (path: string): string => `/m${path}`;
 
+/** How often somebody asked for the address that was open already. Its page is there, and it opens again what was closed on it. */
+export const useAskedAgain = create<{ times: number }>(() => ({ times: 0 }));
+
 export function goToBots(target: BotsTarget, { replace = false } = {}): void {
+  const path = isPhonePage() ? phoneBotsPath(botsPath(target)) : botsPath(target);
+  if (path === `${window.location.pathname}${window.location.search}`) useAskedAgain.setState(({ times }) => ({ times: times + 1 }));
   if (isPhonePage()) return (replace ? replacePhonePath : pushPhonePath)(phoneBotsPath(botsPath(target)));
   window.history[replace ? 'replaceState' : 'pushState'](stateForVisit(replace), '', botsPath(target));
   window.dispatchEvent(new PopStateEvent('popstate'));

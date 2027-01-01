@@ -9,7 +9,7 @@ import { MANAGED_BOT_ROOM_NAME_MAX } from '@overdeck/contracts';
 import formStyles from '../shared/ModalForm.module.css';
 import { plain } from './authority-review';
 import { touchable } from './chats-thread';
-import { goToBots } from './managedBotChatsApi';
+import { goToBots, useAskedAgain } from './managedBotChatsApi';
 import { acceptInvite, createRoom, loadRooms, loadSharedBots, MANAGED_BOT_ROOMS_QUERY_KEY, ROOM_CANDIDATES_QUERY_KEY } from './managedBotRoomsApi';
 import { choicesOf, REMOTE_WARNING, useRoomCandidates } from './rooms-members';
 
@@ -115,6 +115,12 @@ export function ListManagedBotRooms({ isNew = false }: { isNew?: boolean }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rooms = useRooms();
   const [isMaking, setIsMaking] = useState(isNew);
+  const askedAgain = useAskedAgain(({ times }) => times);
+  const [seen, setSeen] = useState(askedAgain);
+  if (seen !== askedAgain) {
+    setSeen(askedAgain);
+    if (isNew) setIsMaking(true);
+  }
   const [notice, setNotice] = useState('');
   // The form of a new room takes the keyboard itself.
   useEffect(() => { if (!isNew) headingRef.current?.focus(); }, [isNew]);
