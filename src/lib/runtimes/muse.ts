@@ -13,6 +13,7 @@ import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { isRuntimeAgentAlive } from './runtime-liveness.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { resolvePtySupervisorScriptPath } from '../channels/pty-supervisor-locate.js';
 import { writePtyToken } from '../pty-token.js';
 import { getOverdeckHome } from '../paths.js';
@@ -97,7 +98,7 @@ export class MuseRuntimeSync implements AgentRuntimeSync {
     const launcher = join(dir, 'launcher.sh');
     const script = generateLauncherScript({
       ...(await runtimeLaunchIsolation(config, 'muse')), // PAN-5754 WI-29
-      role: 'work', workingDir: config.workspace, harness: 'muse', museModel: config.model, museEffort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'muse' }).effort,
+      role: 'work', workingDir: config.workspace, workspaceEnv: await launchWorkspaceEnv(config.workspace), harness: 'muse', museModel: config.model, museEffort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'muse' }).effort,
       museContextFile: await materializeMuseContext(config.agentId, config.workspace),
       museResumeSessionId: config.sessionId, overdeckEnv: { agentId: config.agentId }, gitGuardMode: relaunchGitGuardMode(config.agentId),
       extraEnvExports: [launch.pathExport], useSupervisor,

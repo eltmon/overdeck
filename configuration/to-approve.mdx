@@ -10,7 +10,7 @@ When you let other people write to your Overdeck, their messages do not start wo
 
 The list also holds what Overdeck wants to send and you should see first: [some answers](#show-me-the-answer-first), and [messages that a conversation prepared](#a-message-that-a-conversation-prepared) for its connected channel or space.
 
-The list is beside **Needs you** in the top bar, and it is on **Home** on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Jira trigger, or in `allowed_users` for Rally. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you see it only while something waits.
+The list is beside **Needs you** in the top bar, and it is on **Home** on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Telegram or Discord bot, of a Feishu or Lark app or of Messages, on the list of a Jira trigger, or in `allowed_users` for Rally. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you see it only while something waits.
 
 ## Which ways wait
 
@@ -20,6 +20,8 @@ The list is beside **Needs you** in the top bar, and it is on **Home** on the ph
 | --- | --- | --- |
 | [Slack](/configuration/slack) | **Waits** for you | The person who installed the app |
 | [Google Chat](/configuration/google-chat) | **Waits** for you | The person who connected it |
+| [Telegram and Discord](/configuration/bots#let-people-ask-it-from-telegram-or-discord) | **Waits** for you | The account that you linked with **Link my account** |
+| [Feishu, Lark and Messages](/configuration/bots#let-people-ask-it-from-feishu-lark-or-messages) | **Waits** for you | The account that you linked with **Link my account** |
 | [Linear](/configuration/linear-agent) | **Waits** for you | The person who installed the app |
 | [GitHub issues](/configuration/issue-trackers#delegate-from-github-issues) | **Waits** for you | The GitHub account signed in to overdeck.ai on this machine, else the account of `gh` |
 | [Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies) | **Waits** for you | The Jira account that Overdeck uses for the project |
@@ -38,7 +40,7 @@ Everybody except you waits. You can choose a person whose messages [go on after 
 
 ### What does not wait
 
-- **A stop**: "stop" in Google Chat, **Stop** in Linear, `@overdeck-agent stop` in GitHub and `/overdeck stop` in Jira.
+- **A stop**: "stop" in Google Chat, Telegram, Discord, Feishu, Lark and Messages, **Stop** in Linear, `@overdeck-agent stop` in GitHub and `/overdeck stop` in Jira.
 - **Messages that Overdeck only answers with a fixed text**, such as "thanks", a message that names two issues, or `/overdeck` alone in Jira. Overdeck gives them to no model when they arrive. In Linear, GitHub, Jira and Rally such a message stays an ordinary comment of the issue, and an agent that starts there reads it like the others.
 - **Earlier messages of a thread in which you ask.** You bring them yourself. The agent gets them marked as text of other people.
 - **The text of an issue that you start.** An approved message that names an issue also lets the agent read that issue. The card says so. On a computer, click the issue on the card to open it in the [issue drawer](/features/dashboard-views#issue-drawer-and-full-issue-view); the button beside it opens the tracker.
@@ -122,6 +124,7 @@ In GitHub and Linear you can edit that sentence, and the agent gets your text. A
 ### What the writer reads
 
 - **Slack and Google Chat:** one line in the thread, which first says that the message waits. When you approve, Overdeck changes that line instead of writing a second one. If somebody deleted the line, nothing takes its place, and the answer still comes. A decline, a message that ended without your decision, and an answer that waits for you are lines of their own.
+- **Telegram, Discord, Feishu, Lark and Messages:** a line in the same chat for each step. An earlier line is not changed.
 - **Linear:** a line in the session for each step.
 - **GitHub and Jira:** a line in Overdeck's status comment on the issue, such as "mia: Your message waits for Ed's approval. No model has read it.". Overdeck changes that comment instead of writing new ones, and a changed comment notifies nobody. So the writer sees your decision when they look at the issue.
 - **Rally:** an answer in the discussion.
@@ -133,6 +136,7 @@ If the message [counts down](#approve-automatically-after-a-countdown), the writ
 - **The writer changes the message in Slack or Linear, or the comment in GitHub or Jira:** your approval sends nothing. The card shows the new text, and you decide again. Overdeck does not notice a change in Google Chat or Rally. A message that counts down is not sent either when it changed: the new text counts again in full.
 - **The writer deletes it there, takes the assignment back or takes the label off:** nothing is sent, and the entry ends.
 - **You remove the writer from the list, or they lose write access to the repository:** an approval sends nothing.
+- **You disconnect the Telegram, Discord, Feishu, Lark or Messages account:** the entry ends, and its words and files are deleted. **Decided** still shows who wrote it, where and when.
 - **The issue was closed:** nothing starts, and the writer reads why.
 - **The channel or space is connected to another conversation:** an approval sends nothing, and the card says why. Decline the message, and ask its writer to send it again.
 - **You decide on two devices, or at the moment in which a countdown ends:** only the first decision counts, and the message is sent once.
@@ -224,7 +228,10 @@ Who started the work counts, not who wrote last. If you started it, its question
 
 A [managed bot](/configuration/bots#managed-bots) that works for somebody else asks you before each sensitive step. These steps are not in the list **To approve**. They are on the page **Bots** under **Requests and approvals**, and Needs you says that a bot waits, without the step itself.
 
-**Before you start:** you have a managed bot, and you [let somebody ask it](/configuration/bots#who-may-ask-it-and-who-approves). A bot can answer in the thread and end the work. It can also ask for the start of an issue (`issue.start`), for workers (`workers.start`) and for a [connected tool](/features/conversations#let-a-bot-use-a-connected-tool). Every other step is refused.
+**Before you start:** you have a managed bot, and you [let somebody ask it](/configuration/bots#who-may-ask-it-and-who-approves). A bot can answer in the thread and end the work. It can also ask for the start of an issue (`issue.start`), for workers (`workers.start`), for a file in the [thread it was asked in](/configuration/slack#ask-a-named-bot) (`thread.file`) and for a [connected tool](/features/conversations#let-a-bot-use-a-connected-tool). Every other step is refused.
+
+**A mail, an event or a change of a file** is shown as it will be: every recipient and guest, who can open the file, and the old and new lines. When any of it changes before you
+decide, nothing happens and the bot asks again. See [Accounts and apps of a managed bot](/configuration/mcp#when-the-bot-wants-to-change-something).
 
 **A start always waits for you**, also when you [sent the work](/configuration/bots#send-it-an-issue-or-a-pull-request) yourself. For `workers.start` the step shows the brief of every worker. One yes covers all of them, and nothing else.
 

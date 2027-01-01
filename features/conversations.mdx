@@ -1318,7 +1318,8 @@ MCP clients and managed agents manage schedules with the `schedule_recurring`,
 [MCP](/configuration/mcp).
 
 Choose **Schedule…** from the row's overflow menu or the tab menu to manage a
-conversation's schedules without the CLI. The dialog lists every schedule and
+conversation's schedules without the CLI. **Rules for bots** at its end leads to
+[work for a managed bot](#work-at-a-time-or-when-something-happens). The dialog lists every schedule and
 lets you create, edit, pause, resume, or delete one. Repeat offers Hourly,
 Daily, Weekdays, Weekly, and Custom cron; Custom cron takes the same 5-field
 expression `--cron` does, and editing a schedule always pre-fills Custom cron
@@ -1929,6 +1930,49 @@ approval still has to be decided. To stop new items of a bot, clear its box unde
 | `That bot does not exist, does not work now, or may not be used …` (`cannot-assign`) | Let the person ask that bot first, or choose another one. |
 | `This question was already answered or closed.` | Somebody was faster. Your answer was not sent. |
 | `These items may be old` | Overdeck does not answer. The page tries again by itself. |
+
+### Work at a time, or when something happens
+
+A *rule* starts a bot without a message from you: every weekday at 09:00, once next Friday, when checks fail, or when a webhook arrives.
+It belongs to you and the bot, not to one conversation, so it goes on when a conversation is archived. A
+[scheduled run](#scheduled-runs) is different: it sends a prompt to one conversation, at a time only.
+
+**Before you start:** you have a managed bot on this computer that uses Claude Code, and [you may ask it](/configuration/bots#who-may-ask-it-and-who-approves).
+
+You want a report from `Release Echo` every morning.
+
+1. Open **Bots**, click **Show rules**, then **New rule**. Or ask the bot in your private chat with it: "Write me a report on weekdays at 9."
+   It proposes the rule, and you find it in the same list.
+2. Choose the bot, write the task, and choose **Weekdays** at 09:00 with your time zone. Leave **Where it answers** on **Home**.
+3. Click **Save as draft**. Open **More**, and read the next times, who reads the answers, what a run may do, and what it costs.
+4. Click **Confirm and switch on**. Only the operator can do this, and every edit needs it again.
+
+Each run is a message from Overdeck in the chat you chose. It waits while the bot works on something else. **Home** is your private chat. **A new chat for
+each run** keeps the runs apart. An answer can also go to a thread in Slack or Google Chat.
+
+Under **More** you can run the rule now, pause, edit and remove it, and open the chat of each run. **Cancel the run** stops one run, and **Run again** does
+one that is over once more. When your computer was off, the bot makes up for the last time it missed, if that is less than a day ago, and the others are
+shown as skipped.
+
+If a run was skipped, or its answer did not arrive, the run says why. What can start a rule, every refusal and what to do about it are in
+[Rules for managed bots](/configuration/triggers#rules-for-managed-bots).
+
+### Let the bot look around
+
+The bot can look at what is open and suggest what to do next: requests that wait for an answer, pull requests that wait for a review, checks that fail, and work nobody touched for a week.
+It only reads and suggests.
+
+**Before you start:** you are signed in as the operator, and the bot runs on this computer with Claude Code.
+
+1. Open **Bots**, click **Budget and upkeep** beside the bot, and then **Set up** under **Look around**.
+2. Choose **Four times on weekdays** or your own times, the quiet hours, and what it looks at. The form shows the next four times and what it costs at most.
+3. Click **Switch on**. Until then it looks around only when you click **Look now**.
+
+A suggestion names its source, for example `example/site#9` with a failed check at a commit, and why it matters. **Start** gives it to the bot in a new chat, as a message from you. **Tomorrow** brings
+it back in the morning. **Dismiss** keeps it away until something changes there, such as a new commit. A check that fails again and again makes one suggestion.
+
+Nobody but you can start a suggestion, and the bot needs your yes for its steps as always. A time is skipped, with the reason, when the bot is paused, its computer is off, or
+[its budget](/features/costs#the-budget-of-a-managed-bot) is used up. When nothing is new, no model is asked. To stop it, click **Switch off**.
 
 ### When something goes wrong
 
@@ -2692,7 +2736,8 @@ Open **Bots** and click **Memory and tools** beside the bot. One search goes ove
   has an example with private and shared notes.
 - **Skills:** the names in the profile of the bot. The bot reads a skill when it needs it. It has no shell, so a step that runs a
   command does not work. A skill that this computer does not have is marked.
-- **Connected tools:** what the bot can do with an account, such as reading an issue.
+- **Connected tools:** what the bot can do with an account, such as reading an issue. **Accounts and apps** connects
+  [Google, an app or an MCP server of this computer](/configuration/mcp#accounts-and-apps-of-a-managed-bot) for this bot alone.
 - **What the bot is told:** the whole text a session starts with, in a chat with you alone or with other people.
 
 #### Let a bot use a connected tool
@@ -2721,6 +2766,6 @@ answer.
 | `The account was removed or has another sign-in now.` | Somebody renewed the key or removed the server. Click **Reconnect**, check the account, and allow the tool again. |
 | `tracker refused the sign-in of this account.` | Renew the key in the secrets file of the project, or under Skills → Skill packs. Then click **Load again**. |
 | `This tool is not the one you looked at any more.` | The server describes it in another way now. Load the list again and read it. |
-| **Servers a bot cannot use** | Each line says why. A server that is a program on this computer cannot be used by a bot. |
+| **Servers a bot cannot use** | Each line says why. A server of the project that is a program on this computer cannot be used here. Add it to Claude Code for all projects, and connect it under **Accounts and apps**. |
 
 The bot asks for a tool, and only you can allow it. Bo, who may ask the bot, cannot allow a tool and cannot approve a call.

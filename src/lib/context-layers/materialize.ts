@@ -12,7 +12,7 @@ import { overdeckInstructionsBlock } from '../mcp/agent-instructions.js';
 import { findProjectByPath, listProjectsSync } from '../projects.js';
 import { workspaceContextWithoutProjectLayer } from './assemble.js';
 import { renderForHarness } from './harness.js';
-import { fleetPolicyTableFile, resolveWorkspaceContextFile } from './layers.js';
+import { fleetPlaybooksTableFile, fleetPolicyTableFile, resolveWorkspaceContextFile } from './layers.js';
 import { renderGlobalLayer, renderProjectLayer } from './render.js';
 
 const SECTION_SEPARATOR = '\n\n---\n\n';
@@ -41,6 +41,9 @@ export function renderManagedLaunchContext(workspace: string, harness: Harness, 
   const projectKey = listProjectsSync().find(({ config }) => config.path === project?.path)?.key ?? null;
   const policyTable = [projectKey, null].map(fleetPolicyTableFile).find((file) => existsSync(file));
   if (policyTable) sections.push(readFileSync(policyTable, 'utf8'));
+  // PAN-8214: the jobs in several steps. Here too the list of a project replaces the operator's.
+  const playbooks = [projectKey, null].map(fleetPlaybooksTableFile).find((file) => existsSync(file));
+  if (playbooks) sections.push(readFileSync(playbooks, 'utf8'));
   // PAN-3957: curated facts, harness-neutral, read from the primary checkout.
   sections.push(renderManagedMemorySections(project?.path ?? null));
 

@@ -44,6 +44,7 @@ const deps: SpawnDeps = {
   env: {},
   effortConfig: { roles: { worker: { effort: 'high' } }, tieredExecution: { tiers: {} } },
   isolationActive: () => false,
+  boundary: () => {},
   prepareHarness: async (harness) => ({ binaryPath: BINARIES[harness]! }),
   workerSettings: async () => '{"skillOverrides":{"docx":"name-only"}}',
 };

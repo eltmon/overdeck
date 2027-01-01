@@ -46,6 +46,7 @@ import { renderHerdrReport } from '../herdr-report.js';
 import { checkSyncSourceFreshness } from '../../lib/sync-source-freshness.js';
 import { pruneDanglingGitHookLinks } from '../../lib/git-hooks.js';
 import { migrateTraefikCompose } from '../../lib/traefik.js';
+import { fleetPlaybooksStep } from './fleet-playbooks-step.js';
 import { fleetPolicyStep } from './fleet-policy-step.js';
 import { runOperatorMemorySyncStep } from './memory-sync.js';
 import { writePanCliShims } from '../../lib/pan-cli-shim.js';
@@ -461,6 +462,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   }
 
   const fleetPolicy = await timeAsync('fleet-policy', () => fleetPolicyStep((line) => console.log(line), { write: true }));
+  const fleetPlaybooks = await timeAsync('fleet-playbooks', () => fleetPlaybooksStep((line) => console.log(line), { write: true }));
 
   // PAN-7461: older workspaces ask for prompt memory a second time, next to the global hook.
   const repairedMemoryHooks = await timeAsync('repair-memory-hooks', () => repairWorkspaceMemoryHooks(listCandidateCheckouts()));
@@ -805,7 +807,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   }
 
   // Record the input hash so a future startup sync can skip when nothing changed. Without the ownership table it must not skip.
-  if (fleetPolicy.done) time('write-sync-manifest', () => writeSyncManifest());
+  if (fleetPolicy.done && fleetPlaybooks.done) time('write-sync-manifest', () => writeSyncManifest());
 
   // PAN-6073: last, so a slow download cannot starve the steps above; bubblewrap is only reported.
   await timeAsync('browser-engine', () => ensureBrowserEngineStep('sync', ora())); // PAN-6336

@@ -104,8 +104,8 @@ const isAnswer = (value: object): value is ManagedBotAnswer => 'status' in value
 const isOver = ({ state }: Pick<ManagedBotItemRecord, 'state'>): boolean => state === 'done' || state === 'canceled';
 const about = ({ id, title }: Pick<ManagedBotItemRecord, 'id' | 'title'>): string => `This is about your item ${id}:\n\n${quoteForManagedBot(title)}`;
 
-/** Whether the person the item is for may ask this bot for work on its project now. */
-function mayHave(bot: ManagedBotProfile, { owner, projectKey }: Pick<ManagedBotItemRecord, 'owner' | 'projectKey'>, nowMs: number): boolean {
+/** Whether the person the item, or the rule (PAN-8192), is for may ask this bot for work on its project now. */
+export function mayHave(bot: ManagedBotProfile, { owner, projectKey }: Pick<ManagedBotItemRecord, 'owner' | 'projectKey'>, nowMs: number): boolean {
   if (projectKey !== null && !bot.projects.includes(projectKey)) return false;
   if (owner.kind === 'operator') return true;
   const grant = liveManagedBotGrant(bot.id, owner, nowMs);

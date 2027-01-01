@@ -34,6 +34,7 @@
  */
 import { join } from 'node:path';
 
+import type { DelegationQueueTicket } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
@@ -53,6 +54,7 @@ import { generateAiTitle } from '../../../lib/overdeck/conversation-reads.js';
 import { handleConversationCreate } from '../../../lib/overdeck/conversation-runtime.js';
 import { listProjectsAsync, type ProjectConfig, resolveProjectFromIssue } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
+import { grantOf } from '../queue-grant.js';
 import { type AddProjectRequest, getAddProjectJob, startAddProject, type StartAddProjectResult } from '../services/fleet-add-project.js';
 import { spawnIssueAgentForRoute } from './agents/spawn-issue.js';
 import { conversationReadDependencies } from './conversations.js';
@@ -190,7 +192,7 @@ export async function handleWorkConversation(
 
 export interface WorkerDoorDeps extends WorkDoorDeps {
   projectKeyForIssue: (issueId: string) => Promise<string | null>;
-  start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }>;
+  start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string | null; branch: string | null; queue?: DelegationQueueTicket }>;
   antigravitySignInRefusal: (launch: LinkedLaunch) => Promise<string | null>;
 }
 
@@ -242,8 +244,8 @@ async function startWorkWorker(
   });
   if (refusal) return antigravitySignInRefused(refusal);
   try {
-    const { id, cwd, branch } = await deps.start(worker);
-    return jsonResponse({ id, cwd, branch });
+    const { id, cwd, branch, queue } = await deps.start({ ...worker, recheck: { grant: grantOf(credential) } });
+    return jsonResponse({ id, cwd, branch, ...(queue ? { queue } : {}) });
   } catch (error) {
     const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return jsonResponse(refusal.body, { status: refusal.status });

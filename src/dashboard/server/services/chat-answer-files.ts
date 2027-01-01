@@ -178,7 +178,8 @@ function refsOf(paths: readonly string[], cwd: string): readonly ChatFileRef[] {
   });
 }
 
-function loaderFor(provider: ChatTieProvider, folders: readonly string[]): ChatFileLoader {
+/** Reads a file that an agent names by its path in `ref`, for a place where others read it. */
+export function loaderFor(provider: ChatTieProvider, folders: readonly string[]): ChatFileLoader {
   const homes = overdeckHomes();
   return async ({ name, ref }) => {
     const file = await readFileInside(ref!, folders, CHAT_FILE_LIMITS.fileBytes);

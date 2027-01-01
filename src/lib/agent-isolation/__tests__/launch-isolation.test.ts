@@ -13,6 +13,7 @@ vi.mock('../../mcp/agent-token.js', async (importOriginal) => {
   return { ...actual, ensureIsolationToken: vi.fn(actual.ensureIsolationToken) };
 });
 
+import { launchWorkspaceEnv } from '../../fleet/owner-restrict.js';
 import { generateLauncherScript, type LauncherConfig } from '../../launcher-generator.js';
 import { listAccessTokens } from '../../access-tokens.js';
 import { agentMcpTokenPathFor, ensureIsolationToken } from '../../mcp/agent-token.js';
@@ -571,10 +572,11 @@ describe('the workspace .env of an isolated launch (PAN-5754)', () => {
 
   const exportsOf = (script: string) => script.split('\n').filter((line) => /^export (NODE_OPTIONS|LD_PRELOAD|BASH_ENV|PERL5OPT|DBT_TARGET)=/.test(line));
 
-  it('is exported by an unisolated launcher, and never by an isolated one', () => {
+  it('is exported by an unisolated launcher, and never by an isolated one', async () => {
     const workingDir = join(project, 'workspaces', 'feature-x');
-    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir }))).toHaveLength(5);
-    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir, isolation: ISOLATION }))).toEqual([]);
+    const workspaceEnv = await launchWorkspaceEnv(workingDir);
+    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir, workspaceEnv }))).toHaveLength(5);
+    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir, workspaceEnv, isolation: ISOLATION }))).toEqual([]);
   });
 
   it("reaches only the Claude Code agent's sandboxed Bash, through CLAUDE_ENV_FILE", async () => {
@@ -583,6 +585,6 @@ describe('the workspace .env of an isolated launch (PAN-5754)', () => {
     for (const key of ['NODE_OPTIONS', 'LD_PRELOAD', 'BASH_ENV', 'PERL5OPT', 'DBT_TARGET']) expect(isolation!.env).not.toHaveProperty(key);
     const sourced = spawnSync('/bin/bash', ['-c', `. '${isolation!.env.CLAUDE_ENV_FILE}'; printf '%s|%s\\n' "$DBT_TARGET" "$NODE_OPTIONS"`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } }).stdout;
     expect(sourced).toBe('dev|--require /planted.js\n');
-    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir, isolation }))).toEqual([]);
+    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir, workspaceEnv: await launchWorkspaceEnv(workingDir), isolation }))).toEqual([]);
   });
 });

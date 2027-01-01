@@ -1,0 +1,328 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:07:46.000Z",
+    "updated": "2026-12-31T23:52:54.187Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8192: Managed bots: schedule work and react to filtered events and webhooks"
+  },
+  "plan": {
+    "id": "pan-8192",
+    "title": "Managed bots: schedule work and react to filtered events and webhooks",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:07:46.000Z",
+    "updated": "2026-12-31T23:52:54.187Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8192",
+        "label": "PAN-8192",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8190",
+        "label": "Prerequisite PAN-8190",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Let people define reminders and recurring or event-driven jobs in chat. Add event filters, target and result routing, run history, retries and safe catch-up after an outage.",
+      "Proposal": "After PAN-8190 (items), follow .pan/drafts/pan-8192.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "rules",
+          "expected": "A weekday rule shows the next three local times across daylight saving changes. An invalid recurrence or unapproved destination returns a validation error.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rules",
+            "criterion": "rules.ac1"
+          }
+        },
+        {
+          "id": "events",
+          "expected": "Replaying a valid webhook creates one run. A changed payload, unrelated sender, missing signature on a signed route or mismatched project starts none.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "events",
+            "criterion": "events.ac1"
+          }
+        },
+        {
+          "id": "history",
+          "expected": "Restart after agent acceptance returns the result once without relaunch. A day offline creates at most one eligible catch-up and records skipped occurrences.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "history",
+            "criterion": "history.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8192-managed-bots-schedule-work-and-react-to-filtered-events-and-webhooks.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "rules",
+        "title": "Configure schedules and event rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8192",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-schedules.ts",
+            "src/lib/mcp/tools-schedule.ts",
+            "src/dashboard/server/services/managed-bots/automation-rules.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/automation-rules.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/automation-rules.test.ts"
+          ],
+          "expected_outputs": [
+            "A weekday rule shows the next three local times across daylight saving changes. An invalid recurrence or unapproved destination returns a validation error.",
+            "The rules test shows that an archived conversation does not strand a bot rule. A one-time reminder runs once. Existing conversation schedules preserve their behavior."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add versioned bot targets beside conversation targets. Accept chat proposals and typed CLI and MCP operations to preview, save, edit, enable, pause, run now and remove a rule. Support one-shot reminders, intervals, weekdays, weekly, timezone-aware cron and hourly through weekly recurrence rules. Preview next fires, input filters, optional bounded read-only precheck, permitted actions, output destination and cost. Require an authorized confirmation before enabling. Follow FR-1. In `src/dashboard/server/services/managed-bots/automation-rules.ts` add `rulesManagedBotAutomation`. Integrate with `src/lib/overdeck/conversation-schedules.ts`, `src/lib/mcp/tools-schedule.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/automation-rules.test.ts`. See WI-1 of .pan/drafts/pan-8192.md."
+        },
+        "items": [
+          {
+            "id": "rules.ac1",
+            "title": "A weekday rule shows the next three local times across daylight saving changes. An invalid recurrence or unapproved destination returns a validation error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rules.ac2",
+            "title": "The rules test shows that an archived conversation does not strand a bot rule. A one-time reminder runs once. Existing conversation schedules preserve their behavior.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "events",
+        "title": "Dispatch only matching trusted events",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8192",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/dashboard/server/routes/trigger-hooks.ts",
+            "src/dashboard/server/services/managed-bots/automation-events.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/automation-events.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/automation-events.test.ts"
+          ],
+          "expected_outputs": [
+            "Replaying a valid webhook creates one run. A changed payload, unrelated sender, missing signature on a signed route or mismatched project starts none.",
+            "A skipped precheck records the reason without an agent call. Rechecking permissions after rule edits prevents stale queued grants."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Use a unique host, bot, rule version and event or occurrence key. Verify webhooks at ingress, limit payloads, reject replay, redact and rotate secrets. Filter by source, actor, project, branch and event before launch. Support pull request, review, issue, failed check, workflow, chat and webhook events, with extension points for mail and calendar. A verified event may start only the saved narrow job. Bind results to the exact run and head. Follow FR-2. In `src/dashboard/server/services/managed-bots/automation-events.ts` add `eventsManagedBotAutomation`. Integrate with `src/dashboard/server/services/conversation-schedule-service.ts`, `src/dashboard/server/routes/trigger-hooks.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/automation-events.test.ts`. See WI-2 of .pan/drafts/pan-8192.md."
+        },
+        "items": [
+          {
+            "id": "events.ac1",
+            "title": "Replaying a valid webhook creates one run. A changed payload, unrelated sender, missing signature on a signed route or mismatched project starts none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac2",
+            "title": "A skipped precheck records the reason without an agent call. Rechecking permissions after rule edits prevents stale queued grants.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history",
+        "title": "Track results, interruptions and catch-up",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8192",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-thread-relay.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationScheduleDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/automation-history.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/automation-history.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/automation-history.test.tsx"
+          ],
+          "expected_outputs": [
+            "Restart after agent acceptance returns the result once without relaunch. A day offline creates at most one eligible catch-up and records skipped occurrences.",
+            "A revoked destination blocks delivery without redirecting data elsewhere. A canceled job shows the final status separately from its delivery outcome."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Persist due, claimed, admitted, finished, skipped, failed and delivery receipts. Select Home, existing, new or room destinations subject to current access. Collapse missed occurrences to one catch-up within a day. Reconcile ambiguous sends by ID before retry. Apply bounded backoff for known non-delivery. Show last and next fire, preview, cancel, rerun and pause, with an activity link. Follow FR-3. In `src/dashboard/frontend/src/components/bots/automation-history.tsx` add `HistoryManagedBotAutomation`. Integrate with `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/frontend/src/components/chat/ConversationScheduleDialog.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/automation-history.test.tsx`. See WI-3 of .pan/drafts/pan-8192.md."
+        },
+        "items": [
+          {
+            "id": "history.ac1",
+            "title": "Restart after agent acceptance returns the result once without relaunch. A day offline creates at most one eligible catch-up and records skipped occurrences.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history.ac2",
+            "title": "A revoked destination blocks delivery without redirecting data elsewhere. A canceled job shows the final status separately from its delivery outcome.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8192",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/triggers.mdx",
+            "features/conversations.mdx",
+            "docs/managed-bots/automation.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/triggers.mdx shows how to configure schedules and event rules with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/automation.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to configure schedules and event rules in configuration/triggers.mdx and features/conversations.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/automation.md record state ownership, authorization checks and the test evidence for rules, events, history. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/triggers.mdx shows how to configure schedules and event rules with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/automation.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "rules",
+        "to": "events",
+        "type": "blocks"
+      },
+      {
+        "from": "events",
+        "to": "history",
+        "type": "blocks"
+      },
+      {
+        "from": "history",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -42,6 +42,7 @@ import { isRuntimeAgentAlive } from './runtime-liveness.js';
 import { resolvePtySupervisorScriptPath } from '../channels/pty-supervisor-locate.js';
 import { writePtyToken } from '../pty-token.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { claudeSystemPromptFiles } from '../agents/runtime-command.js';
 import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
@@ -576,7 +577,7 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
     const launcherContent = generateLauncherScript({
       ...(await runtimeLaunchIsolation(config, 'kimi-code')), // PAN-5754 WI-29
       role: 'work',
-      workingDir: config.workspace,
+      workingDir: config.workspace, workspaceEnv: await launchWorkspaceEnv(config.workspace),
       harness: 'kimi-code',
       kimiCodeModel: model,
       kimiCodeEffort: resolveEffort({ explicit: config.effort, model, harness: 'kimi-code' }).effort,

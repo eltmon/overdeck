@@ -117,6 +117,12 @@ describe('a card of To approve', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Read it again');
   });
 
+  it('names the bot that gets the message, and what an approval does not cover', async () => {
+    await show(feedOf(entry({ target: { ...target, projectKey: 'web', projectName: 'Website', bot: { id: 'mb_1', name: 'Ops' } } })));
+    expect(document.body).toHaveTextContent('For the bot Ops in Website. Approving passes the message on. What the bot wants to change still waits for you.');
+    expect(document.body).not.toHaveTextContent('Starts a conversation');
+  });
+
   it('declines with an optional answer to the writer', async () => {
     const { sent } = await show(feedOf(entry()));
     click('Decline');

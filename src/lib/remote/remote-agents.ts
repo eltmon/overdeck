@@ -694,7 +694,7 @@ async function spawnRemoteAgentWithoutConsentClaim(
       spawnMode: 'remote',
       overdeckEnv: { noAgentShims: 'the guard directory is a path on this host, not on the remote VM' },
       gitGuardMode: 'default',
-      workingDir: '/workspace',
+      workingDir: '/workspace', workspaceEnv: {},
       changeDir: false,
       setRemotePath: true,
       promptFile,

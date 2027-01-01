@@ -9,6 +9,7 @@ import { validateProviderHealth } from '../provider-health.js';
 import { getProviderEnv, getProviderForModel } from '../providers.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../antigravity-models.js';
 import { GeminiHarnessError, googleHarnessRefusal } from '../harness-policy.js';
+import { restrictOwner } from '../fleet/owner-restrict.js';
 import { launchGateway } from '../fleet/gateway-launch.js';
 import { isGatewayModel } from '../fleet/gateway-model-id.js';
 import { getOllamaLaunchEnv } from './ollama-launch-env.js';
@@ -216,13 +217,20 @@ export function providerExportLine(key: string, value: string): string {
   return `export ${key}='${value.replace(/'/g, `'\\''`)}'`;
 }
 
+/** PAN-8213: lines that drop the credentials of vendors with one writer, for a shell that `launchAgentPane` does not start. Before the exports of a model. */
+export async function vendorUnsetLines(): Promise<string[]> {
+  return (await restrictOwner())?.shellCommands() ?? [];
+}
+
 export async function getProviderExportsForModel(model: string, harness?: RuntimeName): Promise<string> {
   const envVars = await getProviderEnvForModel(model, harness);
   const gatewayEnv = isGatewayModel(model) ? (await launchGateway(model, harness ?? 'claude-code')).env : {};
   // PAN-8204: a gateway key of the dashboard's own environment reaches no agent that did not choose that gateway.
   const unsetLines = [...PROVIDER_ENV_KEYS.map(key => `unset ${key}`), 'unset "${!GATEWAY_@}"'];
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
-  const exportLines = Object.entries({ ...envVars, ...gatewayEnv }).map(([k, v]) => providerExportLine(k, v));
+  const env = { ...envVars, ...gatewayEnv };
+  // PAN-8213: a key of a vendor with one writer goes here too, because the launcher sets these after the pane was cleaned.
+  const exportLines = Object.entries((await restrictOwner())?.clean('model', env) ?? env).map(([k, v]) => providerExportLine(k, v));
   if (contextPolicy.maxContextTokens !== undefined) {
     exportLines.push(`export CLAUDE_CODE_MAX_CONTEXT_TOKENS="${contextPolicy.maxContextTokens}"`);
   }
@@ -254,10 +262,11 @@ export async function buildSpawnEnvForModel(
     if ((PROVIDER_ENV_KEYS as readonly string[]).includes(k)) continue;
     sanitized[k] = v;
   }
+  const allowed = (await restrictOwner())?.clean('terminal', sanitized) ?? sanitized;
   const providerEnv = await getProviderEnvForModel(model);
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
   return {
-    ...sanitized,
+    ...allowed,
     ...providerEnv,
     ...(contextPolicy.maxContextTokens !== undefined ? { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(contextPolicy.maxContextTokens) } : {}),
     ...(contextPolicy.autoCompactWindow !== undefined ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(contextPolicy.autoCompactWindow) } : {}),

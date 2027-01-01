@@ -108,15 +108,13 @@ export function workspaceEnvForLaunch(
 }
 
 /**
- * `export KEY=value` launcher-script lines for the opted-in workspace .env, in
- * shell-safe form. Never used for an isolated launch: the agent can write the
+ * `export KEY=value` launcher-script lines for the values of a workspace .env, in
+ * shell-safe form. `launchWorkspaceEnv` (fleet/owner-restrict.ts) gives the values,
+ * without the credentials of a vendor that has one writer (PAN-8213). Never used for an isolated launch: the agent can write the
  * .env, and the launcher's environment reaches Claude Code, its hooks and its
  * MCP servers, which run outside the sandbox (PAN-5754). An isolated Claude
  * Code agent gets the values in its sandboxed Bash only (`CLAUDE_ENV_FILE`).
  */
-export function workspaceEnvLauncherLines(
-  workingDir: string,
-  findProject: (workspacePath: string) => ProjectConfig | null = findProjectByPath,
-): string[] {
-  return Object.entries(workspaceEnvForLaunch(workingDir, findProject)).map(([k, v]) => `export ${k}=${shellQuote(v)}`);
+export function workspaceEnvLauncherLines(env: Readonly<Record<string, string>>): string[] {
+  return Object.entries(env).map(([k, v]) => `export ${k}=${shellQuote(v)}`);
 }

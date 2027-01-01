@@ -193,6 +193,7 @@ describe('ShareManager against the share service on real workerd (PAN-4473)', ()
         return socket;
       },
       now: () => new Date(),
+      isBotConversation: () => false,
     });
 
     try {

@@ -208,6 +208,7 @@ let clock: number;
 let asks: SlackAsks;
 let askStore: SlackAskStore;
 let askAnswers: unknown[];
+let noteEvent: NonNullable<SlackHandlerDeps['noteEvent']>;
 
 function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
   return createSlackHandler({
@@ -244,6 +245,7 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
       return { status: 200, body: {} };
     },
     conversationLastMessageId: async () => 'm1',
+    noteEvent: (event) => noteEvent(event),
     now: () => clock,
     log: (line) => logs.push(line),
     ...overrides,
@@ -283,6 +285,7 @@ beforeEach(async () => {
   delegation = true;
   channelProjects = { C1: 'myn' };
   projects = [project('myn', 'Mind Your Now'), project('krux', 'Krux')];
+  noteEvent = async () => undefined;
   clock = NOW;
   next = 0;
   askStore = new SlackAskStore(() => join(dir, 'slack-asks.json'));
@@ -1255,6 +1258,30 @@ describe('through the intake', () => {
       expect(messages[0]!.text).toContain(`The requester is Slack user ${BOB} ("Bob"), approved by the owner of this Overdeck.`);
       expect(slack.posts).toEqual([{ channel: 'C1', threadTs: ROOT, text: APPROVED }]);
       expect(slack.changes).toEqual([APPROVED]);
+    });
+
+    it('tells the rules of the bots only what the gate let through, and runs nothing when that cannot be kept (PAN-8192)', async () => {
+      const heard: unknown[] = [];
+      let isFull = true;
+      noteEvent = async (event) => {
+        if (isFull) throw new Error('disk full');
+        heard.push(event);
+      };
+      await fromBob({ text: 'fix PAN-123' });
+      expect(heard).toEqual([]);
+      slack.message = '<@U0BOT> fix PAN-123';
+      // No acknowledgement: the sender brings it again.
+      await expect(deliver(messageBody({ text: 'fix PAN-123', ts: LATER, thread: null }))).rejects.toThrow('ack');
+      await handler.idle();
+      expect([heard, launches]).toEqual([[], []]);
+
+      isFull = false;
+      expect((await approve()).status).toBe(200);
+      expect(heard).toEqual([{
+        source: 'chat', key: expect.any(String), place: { projectKey: 'overdeck' }, text: expect.stringContaining('fix PAN-123'),
+        subject: { event: 'message.received', actor: `slack:${BOB}`, ref: null, branch: null, head: null, url: null },
+      }]);
+      expect(launches).toHaveLength(1);
     });
 
     it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {

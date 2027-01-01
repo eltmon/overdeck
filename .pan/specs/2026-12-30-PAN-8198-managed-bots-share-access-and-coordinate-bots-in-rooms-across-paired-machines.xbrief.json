@@ -1,0 +1,334 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:09:58.000Z",
+    "updated": "2027-01-01T09:26:54.402Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8198: Managed bots: share access and coordinate bots in rooms across paired machines"
+  },
+  "plan": {
+    "id": "pan-8198",
+    "title": "Managed bots: share access and coordinate bots in rooms across paired machines",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:09:58.000Z",
+    "updated": "2027-01-01T09:26:54.402Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8198",
+        "label": "PAN-8198",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8194",
+        "label": "Prerequisite PAN-8194",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8193",
+        "label": "Prerequisite PAN-8193",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Invite teammates with limited roles, ask other bots questions and hand off work between hosts. Give groups threaded replies, explicit control over remote execution, loop limits and durable outcomes.",
+      "Proposal": "After PAN-8194 (routes), PAN-8193 (upkeep), follow .pan/drafts/pan-8198.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "membership",
+          "expected": "A member can start an authorized shared job but cannot open another member’s Home, edit grants or see private work. Reusing an invite fails.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "membership",
+            "criterion": "membership.ac1"
+          }
+        },
+        {
+          "id": "handoff",
+          "expected": "A question crosses a paired link, runs once and returns under the original post after reconnect. Both hosts record the same correlation ID.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "handoff",
+            "criterion": "handoff.ac1"
+          }
+        },
+        {
+          "id": "room",
+          "expected": "A room post addressing two same-named bots requires disambiguation. Only addressed members run, and a removed member cannot receive a scheduled post.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "room",
+            "criterion": "room.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8198-managed-bots-share-access-and-coordinate-bots-in-rooms-across-paired-machines.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "membership",
+        "title": "Share a bot with named people",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/share-host.ts",
+            "src/dashboard/server/routes/machines.ts",
+            "src/dashboard/server/services/managed-bots/rooms-membership.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/rooms-membership.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/rooms-membership.test.ts"
+          ],
+          "expected_outputs": [
+            "A member can start an authorized shared job but cannot open another member’s Home, edit grants or see private work. Reusing an invite fails.",
+            "Revoking a member terminates subscriptions and refuses new messages, tool requests and downloads, including after a paired host reconnects."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Introduce expiring, single-use invitations bound to the authenticated person, bot and host. Model owner, member, viewer, paused and revoked with separate ask, answer, stop and administration rights. Approval requires its own operator policy. Validate each RPC, subscription, file read and cached list. Separate personal Home chats and private items from shared work. A shared bot never shares the rest of its host. Follow FR-1. In `src/dashboard/server/services/managed-bots/rooms-membership.ts` add `membershipManagedBotRooms`. Integrate with `src/dashboard/server/services/share-host.ts`, `src/dashboard/server/routes/machines.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/rooms-membership.test.ts`. See WI-1 of .pan/drafts/pan-8198.md."
+        },
+        "items": [
+          {
+            "id": "membership.ac1",
+            "title": "A member can start an authorized shared job but cannot open another member’s Home, edit grants or see private work. Reusing an invite fails.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership.ac2",
+            "title": "Revoking a member terminates subscriptions and refuses new messages, tool requests and downloads, including after a paired host reconnects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handoff",
+        "title": "Coordinate bots on paired hosts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/machine-link-service.ts",
+            "src/dashboard/server/services/relay-client.ts",
+            "src/dashboard/server/services/chat-threads.ts",
+            "src/dashboard/server/services/managed-bots/rooms-handoff.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts"
+          ],
+          "expected_outputs": [
+            "A question crosses a paired link, runs once and returns under the original post after reconnect. Both hosts record the same correlation ID.",
+            "A circular handoff, downgraded host or unapproved attachment is rejected with no transferred content. A timeout shows unknown until the recipient reconciles."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Store durable question, handoff, acknowledgment, outcome and cancellation records for each bot pair, actor and room. Check sender and receiver policy at both ends and intersect project, skills, file and budget limits. Deduplicate on request ID with bounded retries and a four-hop ceiling. Reject cycles, stale membership, incompatible peers and silent transfer of credentials. Enforce attachment grants separately and preserve the original sender in every reply. Follow FR-2. In `src/dashboard/server/services/managed-bots/rooms-handoff.ts` add `handoffManagedBotRooms`. Integrate with `src/dashboard/server/services/machine-link-service.ts`, `src/dashboard/server/services/relay-client.ts`, `src/dashboard/server/services/chat-threads.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts`. See WI-2 of .pan/drafts/pan-8198.md."
+        },
+        "items": [
+          {
+            "id": "handoff.ac1",
+            "title": "A question crosses a paired link, runs once and returns under the original post after reconnect. Both hosts record the same correlation ID.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff.ac2",
+            "title": "A circular handoff, downgraded host or unapproved attachment is rejected with no transferred content. A timeout shows unknown until the recipient reconciles.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "room",
+        "title": "Run a threaded group conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-groups.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/SharedConversationView.tsx",
+            "src/dashboard/frontend/src/components/bots/rooms-room.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/rooms-room.test.tsx"
+          ],
+          "expected_outputs": [
+            "The room test shows that a room post addressing two same-named bots requires disambiguation. Only addressed members run, and a removed member cannot receive a scheduled post.",
+            "Stopping the room shows remote work as outstanding until cancellation is acknowledged. All participants see the correct result thread without private decisions."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create rooms with explicit members and qualified handles. Support local and remote posts, targeted mentions, threaded replies, authorized files, questions, schedule targets and per-member run state. Keep direct mail distinct from visible replies. Confirm stop separately for pending and running remote jobs and report each acknowledgment. Never infer broadcast or authorization from an ambiguous name. Follow FR-3. In `src/dashboard/frontend/src/components/bots/rooms-room.tsx` add `RoomManagedBotRooms`. Integrate with `src/lib/overdeck/conversation-groups.ts`, `src/dashboard/frontend/src/components/chat/sharing/SharedConversationView.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx`. See WI-3 of .pan/drafts/pan-8198.md."
+        },
+        "items": [
+          {
+            "id": "room.ac1",
+            "title": "The room test shows that a room post addressing two same-named bots requires disambiguation. Only addressed members run, and a removed member cannot receive a scheduled post.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "room.ac2",
+            "title": "Stopping the room shows remote work as outstanding until cancellation is acknowledged. All participants see the correct result thread without private decisions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:09:58.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/shared-sessions.mdx",
+            "configuration/linked-machines.mdx",
+            "docs/managed-bots/rooms.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/shared-sessions.mdx shows how to share a bot with named people with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/rooms.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to share a bot with named people in configuration/shared-sessions.mdx and configuration/linked-machines.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/rooms.md record state ownership, authorization checks and the test evidence for membership, handoff, room. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/shared-sessions.mdx shows how to share a bot with named people with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/rooms.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "membership",
+        "to": "handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "handoff",
+        "to": "room",
+        "type": "blocks"
+      },
+      {
+        "from": "room",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

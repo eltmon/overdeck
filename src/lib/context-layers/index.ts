@@ -30,6 +30,8 @@ export {
   resolveProjectContextFile,
   fleetPolicyFile,
   fleetPolicyTableFile,
+  fleetPlaybooksDir,
+  fleetPlaybooksTableFile,
   workspaceContextDir,
   workspaceContextFile,
   legacyWorkspaceContextFile,

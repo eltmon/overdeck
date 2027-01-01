@@ -2,7 +2,7 @@
  * "To approve" (PAN-7881): messages of other people that wait for the owner before any model reads
  * them. It is a list of its own beside "Needs you" and never part of it, because agents can read that.
  */
-import type { DelegationProvider } from "./factory-bridge"
+import type { MessageService } from "./managed-bot-messengers"
 
 /** The most characters of a text the owner may send with an approval. */
 export const TO_APPROVE_TEXT_MAX = 40_000
@@ -21,7 +21,8 @@ export function countdownWords(seconds: number): string {
 /** `message`: somebody wrote to Overdeck. `answer`: Overdeck's answer that the owner wants to see first. */
 export type ToApproveKind = "message" | "answer"
 
-export type ToApproveStatus = "waiting" | "sending" | "sent" | "declined" | "withdrawn" | "expired"
+/** `disconnected`: the owner disconnected the account that it came through, and its words and files were deleted (PAN-8196). */
+export type ToApproveStatus = "waiting" | "sending" | "sent" | "declined" | "withdrawn" | "expired" | "disconnected"
 
 /** Where a message goes when it is approved. */
 export interface MessageTarget {
@@ -33,6 +34,8 @@ export interface MessageTarget {
   readonly projectKey: string | null
   /** Not empty when the message names no project: the owner picks one of these. */
   readonly projects: readonly { readonly key: string; readonly name: string }[]
+  /** The named bot that gets it (PAN-8194), and the chat that goes on; null for a new one. Absent: none. */
+  readonly bot?: { readonly id: string; readonly name: string; readonly chat?: string | null }
 }
 
 /** The target as the card shows it, read again for every list. */
@@ -81,7 +84,7 @@ export interface ToApproveAutomatic {
 /** One person whose messages go on by themselves: one account of one writer in one service, in all its places. */
 export interface ToApprovePerson {
   readonly id: string
-  readonly service: DelegationProvider
+  readonly service: MessageService
   readonly writerId: string
   readonly writerName: string | null
   readonly seconds: number
@@ -99,7 +102,7 @@ export interface ToApprovePrepared {
 export interface ToApproveEntry {
   readonly id: string
   readonly kind: ToApproveKind
-  readonly service: DelegationProvider
+  readonly service: MessageService
   readonly status: ToApproveStatus
   /** Goes up when the text changes. A decision carries the one the owner saw. */
   readonly revision: number
