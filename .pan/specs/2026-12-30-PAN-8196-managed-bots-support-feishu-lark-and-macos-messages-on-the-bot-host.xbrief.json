@@ -2,18 +2,18 @@
   "xBRIEFInfo": {
     "version": "0.8",
     "created": "2026-12-30T21:08:40.000Z",
-    "updated": "2026-12-30T21:08:57.644Z",
+    "updated": "2027-01-01T07:55:41.132Z",
     "author": "overdeck",
     "description": "Plan for PAN-8196: Managed bots: support Feishu, Lark and macOS Messages on the bot host"
   },
   "plan": {
     "id": "pan-8196",
     "title": "Managed bots: support Feishu, Lark and macOS Messages on the bot host",
-    "status": "proposed",
+    "status": "running",
     "author": "agent:codex",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-30T21:08:40.000Z",
-    "updated": "2026-12-30T21:08:57.644Z",
+    "updated": "2027-01-01T07:55:41.132Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8196",
@@ -324,5 +324,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
