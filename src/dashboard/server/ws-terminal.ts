@@ -34,13 +34,13 @@ import { WS_TERMINAL_SCOPE } from './route-scopes.js';
 import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket } from './ws-auth.js';
 import { resolveDashboardCredential } from './routes/dashboard-auth.js';
-import { handleMemberTerminalUpgrade, serveMemberTerminal } from './ws-terminal-member.js';
+import { handleMemberTerminalUpgrade, memberBridgeDeps, serveMemberTerminal } from './ws-terminal-member.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
 import { isRespawnPending, waitForSessionRespawn } from './services/pending-respawn.js';
 import { agentForTerminalHandle, HerdrTerminalProcess, herdrGaveNoAnswer, resolveHerdrTerminalId, resolveTerminalAttachTarget } from './services/terminal-service.js';
 import { getBackendPanes } from './services/backend-inventory.js';
-import { closeTerminal } from './ws-terminal-close.js';
+import { BACKEND_DOWN_CLOSE_CODE, closeTerminal } from './ws-terminal-close.js';
 import { startTerminalHeartbeat, wantsTerminalHeartbeat } from './ws-terminal-heartbeat.js';
 
 // Worst-case respawn window for switch-model / resume / restart-all: on Herdr
@@ -63,8 +63,6 @@ const SESSION_NOT_FOUND_CLOSE_CODE = 4404;
 /** 4404 for a saved Herdr handle that no live pane carries: the page says so and stops (PAN-7454). */
 const STALE_TERMINAL_HANDLE_REASON = 'stale-terminal-handle';
 export const SERVER_RESTARTING_CLOSE_CODE = 4503;
-/** Herdr did not answer: the client keeps retrying and names the backend (PAN-7053). */
-const BACKEND_DOWN_CLOSE_CODE = 4504;
 const SERVER_RESTARTING_REASON = 'server-restarting';
 
 interface RestartableTerminalClient {
@@ -248,6 +246,19 @@ function trackTerminalDevice(credential: Parameters<typeof trackDeviceSocket>[0]
   });
 }
 
+/** Where a session's terminal is, after a restart that is under way. The operator and a teammate ask this one. */
+function findTerminalTarget(sessionName: string): ReturnType<typeof resolveTerminalAttachTarget> {
+  return resolveTerminalAttachTarget(sessionName, RESPAWN_WAIT_MS, {
+    resolveHerdr: resolveHerdrTerminalId,
+    listTmuxSessions: async () => (process.platform === 'win32' ? [] : Effect.runPromise(listSessionNames())),
+    tmuxSessionExists: (name) => Effect.runPromise(sessionExists(name)).catch(() => false),
+    isRespawnPending,
+    waitForRespawn: (name, timeoutMs) => waitForSessionRespawn(name, timeoutMs),
+    backendDown: (name) => herdrGaveNoAnswer(name),
+    agentForHandle: async (handle) => agentForTerminalHandle(handle, await getBackendPanes()),
+  });
+}
+
 /**
  * Install the raw WebSocket terminal handler on the given HTTP server.
  *
@@ -274,7 +285,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
             // A member is in no hub, and a restart of the server tells these clients to come back.
             preAttachTerminalClients.add(ws);
             ws.once('close', () => preAttachTerminalClients.delete(ws));
-            serveMemberTerminal(ws, sessionName ?? '', url);
+            serveMemberTerminal(ws, sessionName ?? '', url, memberBridgeDeps(ws, findTerminalTarget));
           }),
         });
         return;
@@ -377,15 +388,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
       // resolved again after it (PAN-3921), since a 4404 ends the panel.
       let herdrTerminalId: string | null = null;
       try {
-        const target = await resolveTerminalAttachTarget(sessionName, RESPAWN_WAIT_MS, {
-          resolveHerdr: resolveHerdrTerminalId,
-          listTmuxSessions: async () => (process.platform === 'win32' ? [] : Effect.runPromise(listSessionNames())),
-          tmuxSessionExists: (name) => Effect.runPromise(sessionExists(name)).catch(() => false),
-          isRespawnPending,
-          waitForRespawn: waitForSessionRespawn,
-          backendDown: (name) => herdrGaveNoAnswer(name),
-          agentForHandle: async (handle) => agentForTerminalHandle(handle, await getBackendPanes()),
-        });
+        const target = await findTerminalTarget(sessionName);
         if (target.kind === 'missing') {
           closeTerminal(ws, sessionName, SESSION_NOT_FOUND_CLOSE_CODE, 'session-not-found');
           return;

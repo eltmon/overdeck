@@ -25,11 +25,11 @@ import { appendTeamAudit, type TeamAuditEntry } from '../../lib/teams/team-audit
 import type { ChannelMarker } from './channel-peer.js';
 import { PTY_WS_HIGH_WATER_BYTES } from './pty-hub.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
-import { resolveHerdrTerminalId } from './services/terminal-service.js';
+import type { TerminalAttachTarget } from './services/terminal-service.js';
 import { productionTerminalBridgeDeps, TerminalBridge, type TerminalBridgeDeps } from './sharing/terminal-bridge.js';
 import type { TeamAccessDeps } from './team-access.js';
 import { authorizeMemberTerminalUpgrade, rejectUpgrade } from './ws-auth.js';
-import { closeTerminal } from './ws-terminal-close.js';
+import { BACKEND_DOWN_CLOSE_CODE, closeTerminal } from './ws-terminal-close.js';
 import { startTerminalHeartbeat, wantsTerminalHeartbeat } from './ws-terminal-heartbeat.js';
 
 let accessDepsOverride: TeamAccessDeps | null = null;
@@ -84,20 +84,34 @@ export async function handleMemberTerminalUpgrade(opts: {
   void appendTeamAudit({ ...intent, outcome: 'allowed', status: 101 }).catch(logAuditFailure);
 }
 
-/** A member names the session itself, not a conversation. */
-function memberBridgeDeps(): TerminalBridgeDeps {
+/**
+ * A member names the session itself, not a conversation. `findTarget` is the operator's lookup, which waits out a
+ * restart; `ws-terminal.ts` passes it in, because it imports this module.
+ */
+export function memberBridgeDeps(ws: WebSocket, findTarget: (sessionName: string) => Promise<TerminalAttachTarget>): TerminalBridgeDeps {
   return {
     ...productionTerminalBridgeDeps(),
     async resolveTarget(sessionName) {
-      const terminalId = await resolveHerdrTerminalId(sessionName);
-      // The tmux hub looks for the session itself, and a missing one ends as `terminal_not_found`.
-      return terminalId ? { kind: 'herdr', terminalId } : { kind: 'tmux', sessionName };
+      const target = await findTarget(sessionName);
+      switch (target.kind) {
+        case 'herdr':
+          return { kind: 'herdr', terminalId: target.terminalId };
+        case 'tmux':
+          return { kind: 'tmux', sessionName };
+        case 'backend-down':
+          // Closed here, so that the 4404 of `missing` below finds a closed client: nobody knows that the session is gone.
+          closeTerminal(ws, sessionName, BACKEND_DOWN_CLOSE_CODE, 'terminal-backend-down');
+          return { kind: 'missing' };
+        case 'missing':
+        case 'stale-handle':
+          return { kind: 'missing' };
+      }
     },
   };
 }
 
 /** Shows a terminal in the protocol of `/ws/terminal`: control frames for the snapshot and the size, output raw. */
-export function serveMemberTerminal(ws: WebSocket, sessionName: string, url: URL, deps: TerminalBridgeDeps = memberBridgeDeps()): void {
+export function serveMemberTerminal(ws: WebSocket, sessionName: string, url: URL, deps: TerminalBridgeDeps): void {
   const bridge = new TerminalBridge(sessionName, deps);
   const send = (frame: string): void => {
     if (ws.readyState !== WebSocket.OPEN) return;

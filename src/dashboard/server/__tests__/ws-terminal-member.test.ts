@@ -12,10 +12,21 @@ import { attachHubPty, subscribeToTmuxHub, type TmuxHubDeps } from '../pty-hub-a
 import type { TerminalBridgeDeps } from '../sharing/terminal-bridge.js';
 
 const live = vi.hoisted(() => ({ observe: vi.fn(), processes: 0 }));
+/** Sessions that are restarting or that Herdr says nothing about, each with its lookups and the end of its wait. */
+const restart = vi.hoisted(() => ({
+  pending: new Set<string>(), terminals: new Map<string, string>(), unanswered: 'agent-mute-8439',
+  settle: new Map<string, (came: boolean) => void>(),
+}));
+vi.mock('../services/pending-respawn.js', async (original) => ({
+  ...(await original<object>()),
+  isRespawnPending: (name: string) => restart.pending.has(name),
+  waitForSessionRespawn: (name: string) => new Promise<boolean>((resolve) => restart.settle.set(name, resolve)),
+}));
 vi.mock('../../../lib/terminal-backends/herdr-stream.js', async (original) => ({ ...(await original<object>()), observeTerminal: live.observe }));
 vi.mock('../services/terminal-service.js', async (original) => ({
   ...(await original<object>()),
-  resolveHerdrTerminalId: async (name: string) => (name === 'agent-alp-1' ? 'term-1' : null),
+  resolveHerdrTerminalId: async (name: string) => (name === 'agent-alp-1' ? 'term-1' : restart.terminals.get(name) ?? null),
+  herdrGaveNoAnswer: async (name: string) => name === restart.unanswered,
   HerdrTerminalProcess: class { constructor() { live.processes += 1; } },
 }));
 vi.mock('../ws-auth.js', async (original) => ({
@@ -187,5 +198,58 @@ describe('what a member types', () => {
     expect(got).toHaveLength(1);
     expect(broadcastServerRestarting()).toBe(1);
     expect((await closed)[0]).toBe(4503);
+  });
+});
+
+describe('a session that restarts (PAN-8439)', () => {
+  const SESSION = 'agent-restart-8439';
+
+  beforeEach(() => {
+    restart.pending = new Set([SESSION]);
+    restart.terminals.clear();
+    restart.settle.clear();
+    live.observe.mockReset();
+    setupTerminalWebSocket(server);
+  });
+
+  /** A member who opens the terminal while it restarts, once the server waits for the restart. */
+  async function waiting() {
+    const side = await connect(`/ws/terminal?session=${SESSION}`);
+    await eventually(() => expect(restart.settle.has(SESSION)).toBe(true));
+    return { ...side, ended: (came: boolean) => restart.settle.get(SESSION)?.(came) };
+  }
+
+  it('waits, and shows the new terminal', async () => {
+    const source = stream();
+    live.observe.mockReturnValue(source.observation);
+    const { got, ended } = await waiting();
+    expect(live.observe).not.toHaveBeenCalled();
+    restart.terminals.set(SESSION, 'term-2');
+    ended(true);
+    source.push(snapshot);
+    await eventually(() => expect(got).toEqual([SNAPSHOT]));
+    expect(live.observe).toHaveBeenCalledExactlyOnceWith('term-2');
+  });
+
+  it('closes with 4404 when the restart ends without a terminal', async () => {
+    const { closed, ended } = await waiting();
+    ended(false);
+    expect(await closed).toEqual([4404, 'session-not-found']);
+  });
+
+  it('opens nothing for a member who left during the wait', async () => {
+    const { client, closed, ended } = await waiting();
+    client.close();
+    await closed;
+    await settle();
+    restart.terminals.set(SESSION, 'term-2');
+    ended(true);
+    await settle();
+    expect(live.observe).not.toHaveBeenCalled();
+  });
+
+  it('closes with 4504 when Herdr gives no answer', async () => {
+    const { closed } = await connect(`/ws/terminal?session=${restart.unanswered}`);
+    expect(await closed).toEqual([4504, 'terminal-backend-down']);
   });
 });
