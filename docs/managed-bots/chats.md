@@ -84,6 +84,7 @@ driver for it. The other side keeps each attempt once, so after a lost answer it
   runs them, also when they arrive after the stop.
 - Only the operator's credential of a linked computer comes in. Which computer it is comes from that credential, and all
   ids over there are made from it, so no computer reaches the bots or chats of another one.
+- When a chat is emptied because a post of a room was deleted, the copy over there is deleted too, after the stop ([Deleting](rooms.md#deleting)).
 - A computer with an older Overdeck gives `host-too-old`.
 
 ## Authorization

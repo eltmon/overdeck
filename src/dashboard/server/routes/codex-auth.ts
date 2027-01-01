@@ -182,11 +182,12 @@ async function getExistingLiveReauthSession(): Promise<{ sessionName: string; se
   return null;
 }
 
-/** On Windows npm installs into a folder that no PATH holds, so the folder of the found `claude.exe` goes first. */
+/** On Windows npm installs into folders that no PATH holds, so the folders of the found `codex.exe` and `claude.exe` go first. */
 async function signInPath(): Promise<string> {
   const path = process.env.PATH || '';
-  const claude = process.platform === 'win32' ? await resolveExecutable('claude') : null;
-  return claude ? `${win32.dirname(claude)};${path}` : path;
+  if (process.platform !== 'win32') return path;
+  const programs = await Promise.all(['codex', 'claude'].map((binary) => resolveExecutable(binary)));
+  return [...programs.flatMap((program) => (program ? [win32.dirname(program)] : [])), path].join(';');
 }
 
 /** With `reauth-` at its start `/ws/terminal` wants the one-time cookie for it too. */
@@ -257,7 +258,7 @@ const postCodexReauthRoute = HttpRouter.add(
       const headless = isHeadlessHost();
       const command = headless ? 'codex login --device-auth' : 'codex login';
 
-      const env = { PATH: process.env.PATH || '' };
+      const env = { PATH: yield* Effect.promise(() => signInPath()) };
       yield* Effect.promise(() => openDashboardTerminal({ name: sessionName, cwd: homedir(), command, env }));
 
       return jsonResponse(

@@ -15,7 +15,8 @@
  * - `agy` is Google's program for a Google account, from Google's own release (`antigravity-install.ts`).
  *
  * On Windows (PAN-8131) the first start gets Node.js, Git and Herdr, and Herdr waits for Git, because its
- * server needs Git Bash. `gh`, Claude Code and Antigravity work there too; the other targets have no build.
+ * server needs Git Bash. `gh`, Claude Code, Codex (PAN-8322) and Antigravity work there too; the other targets
+ * have no build.
  *
  * Nothing here runs `sudo`, Homebrew or `curl`. A job starts from a button (`button`) or when the
  * dashboard starts (`boot`, only when `automaticInstallAllowed`). Without a network a job waits and
@@ -105,8 +106,8 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
   let starting = true;
 
   const isSupported = (target: SetupInstallTarget): boolean => {
-    // The npm packages of the other agents bring no .exe that Overdeck could start (PAN-8132).
-    if (deps.platform === 'win32') return ['tools', 'herdr', 'gh', 'claude', 'agy'].includes(target);
+    // Pi and OpenCode: Overdeck finds no .exe of theirs that it could start (PAN-8132).
+    if (deps.platform === 'win32') return ['tools', 'herdr', 'gh', 'claude', 'codex', 'agy'].includes(target);
     return deps.platform === 'linux' || (deps.platform === 'darwin' && target !== 'socat');
   };
   const blockOf = (target: SetupInstallTarget): SetupInstallBlock | null => (isSupported(target) ? null : 'unsupported-platform');

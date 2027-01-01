@@ -6,11 +6,10 @@
  * D-1). OpenAI rotates the refresh token on every refresh, so a copy of
  * `auth.json` forks the refresh-token family: when one side refreshes, the
  * other side's token is revoked. Home and VM therefore stay in step by
- * "newest refresh wins" (D-3), decided by `decideCodexAuthSync()` over parsed
- * snapshots, never over raw bytes.
+ * "newest refresh wins" (D-3), decided by `decideCodexAuthSync()` of
+ * `codex/auth-sync.ts` over parsed snapshots, never over raw bytes.
  *
- * This module holds the snapshot parser, that decision, the VM read (D-8) and
- * push (D-7) helpers over the Machines exec API, the atomic home write,
+ * This module holds the VM read (D-8) and push (D-7) helpers over the Machines exec API, the atomic home write,
  * `readHomeCodexState()`, which says whether home can prepare Codex at all
  * (D-2: a codex binary, its version, and a valid native sign-in), and
  * `prepareFlyCodex()`, provisioning's step 6b: pin the VM's Codex CLI to home's
@@ -29,21 +28,6 @@ import { resolveHarnessBinary } from '../../harness-binary.js';
 import { isFlyAuthError, type FlyApiError } from '../../remote/fly-api.js';
 import { shellQuote } from '../../remote/remote-tmux.js';
 import { detached, FlyMachineError, type FlyMachineErrorCode, INSTALL_POLL, pollUntil } from './provision-shared.js';
-
-export type CodexAuthMode = 'chatgpt' | 'api-key' | 'unknown';
-
-export interface CodexAuthSnapshot {
-  raw: string;
-  mode: CodexAuthMode;
-  accountId: string | null;
-  lastRefreshMs: number | null;
-  /** ChatGPT sign-in with all four tokens (`access_token`, `id_token`, `refresh_token`, `account_id`). */
-  complete: boolean;
-  /** The sign-in's content (D-3), compared instead of bytes; null for `unknown`. */
-  key: string | null;
-}
-
-export type CodexAuthSyncAction = 'push' | 'pull' | 'none';
 
 /** One command on the VM through the Machines exec API. */
 export type FlyExec = (command: string, timeoutSeconds: number) => Promise<{ stdout: string; stderr: string; exit_code: number }>;
@@ -86,74 +70,6 @@ const PUSH_TIMEOUT_SECONDS = 30;
  * a Codex sign-in we know, and it is refused rather than chunked.
  */
 const MAX_PUSH_BASE64 = 12_000;
-
-const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
-
-function unknownSnapshot(raw: string): CodexAuthSnapshot {
-  return { raw, mode: 'unknown', accountId: null, lastRefreshMs: null, complete: false, key: null };
-}
-
-/** Parse a native Codex `auth.json`. Bad JSON, or neither tokens nor an API key, is `unknown`. */
-export function parseCodexAuthSnapshot(raw: string): CodexAuthSnapshot {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return unknownSnapshot(raw);
-  }
-  if (typeof parsed !== 'object' || parsed === null) return unknownSnapshot(raw);
-  const file = parsed as { OPENAI_API_KEY?: unknown; last_refresh?: unknown; tokens?: unknown };
-  const tokens = (typeof file.tokens === 'object' && file.tokens !== null ? file.tokens : {}) as Record<string, unknown>;
-
-  if (typeof tokens.access_token === 'string') {
-    const accessToken = text(tokens.access_token);
-    const idToken = text(tokens.id_token);
-    const refreshToken = text(tokens.refresh_token);
-    const accountId = text(tokens.account_id);
-    const lastRefresh = typeof file.last_refresh === 'string' ? file.last_refresh : null;
-    const lastRefreshMs = lastRefresh === null ? null : Date.parse(lastRefresh);
-    return {
-      raw,
-      mode: 'chatgpt',
-      accountId,
-      lastRefreshMs: lastRefreshMs === null || Number.isNaN(lastRefreshMs) ? null : lastRefreshMs,
-      complete: accessToken !== null && idToken !== null && refreshToken !== null && accountId !== null,
-      key: JSON.stringify([tokens.access_token, tokens.id_token ?? null, tokens.refresh_token ?? null, tokens.account_id ?? null, lastRefresh]),
-    };
-  }
-
-  const apiKey = text(file.OPENAI_API_KEY);
-  if (apiKey !== null) {
-    return { raw, mode: 'api-key', accountId: null, lastRefreshMs: null, complete: false, key: apiKey };
-  }
-  return unknownSnapshot(raw);
-}
-
-/**
- * Newest refresh wins (D-3), rules in order:
- * 1. home missing or `unknown` ⇒ none; 2. VM missing or `unknown` ⇒ push;
- * 3. same mode and same key ⇒ none; 4. both ChatGPT, same non-empty account,
- * complete VM copy, strictly newer VM `last_refresh` ⇒ pull; 5. otherwise push
- * (home decides which account is signed in).
- */
-export function decideCodexAuthSync(home: CodexAuthSnapshot | null, vm: CodexAuthSnapshot | null): CodexAuthSyncAction {
-  if (home === null || home.mode === 'unknown') return 'none';
-  if (vm === null || vm.mode === 'unknown') return 'push';
-  if (home.mode === vm.mode && home.key === vm.key) return 'none';
-  if (
-    home.mode === 'chatgpt' &&
-    vm.mode === 'chatgpt' &&
-    home.accountId !== null &&
-    home.accountId === vm.accountId &&
-    vm.complete &&
-    home.lastRefreshMs !== null &&
-    vm.lastRefreshMs !== null &&
-    vm.lastRefreshMs > home.lastRefreshMs
-  ) {
-    return 'pull';
-  }
-  return 'push';
-}
 
 /** Read the VM's `auth.json` (D-8). A non-zero exit or a thrown exec is indeterminate: neither push nor pull. */
 export async function readVmCodexAuth(exec: FlyExec, path: string): Promise<VmCodexAuthRead> {

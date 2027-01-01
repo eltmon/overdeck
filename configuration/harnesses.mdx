@@ -626,7 +626,8 @@ Stored conversations with `harness: pi` read as pi. They all predate the
   prompt; see [Codex permission modes](/configuration/permissions#codex-permission-modes).
 - Set `codex.transport: tui` as a temporary escape hatch to the legacy live,
   attachable TUI path (`codexMode: work-tui`) under the PTY supervisor.
-  Both transports are persistent sessions, never one-shot `codex exec`.
+  Both transports are persistent sessions, never one-shot `codex exec`. On Windows
+  this setting has no effect: Codex always runs on `app-server` there.
 - The app-server transport requires Codex CLI `0.144.0` or newer. Upgrade with
   your normal Codex CLI install method, then verify with `codex --version`.
 - Conversations (not work or review agents) run their app-server on a private
@@ -638,6 +639,13 @@ Stored conversations with `harness: pi` read as pi. They all predate the
   see [Native Codex CLI in Terminal](/features/conversations#native-codex-cli-in-terminal).
   The native CLI needs Codex CLI `0.153.4` or newer. With an older CLI the
   conversation keeps working over stdio and Terminal explains the upgrade.
+- On Windows, press **Set up** beside **Continue with ChatGPT** on Home. Overdeck
+  installs Codex for your user, without administrator rights, and the button then
+  says **Sign in**. Conversations work as on macOS and Linux, except that Terminal
+  has no native Codex CLI. Overdeck does not update Codex on Windows. Without a
+  project a conversation runs in the folder `Projects` in your user folder, which
+  Overdeck makes when it is missing. If you add your whole user folder as a project,
+  Codex runs without its sandbox there and asks before it writes a file.
   A conversation whose host started without the native endpoint shows
   **Restart required for the native CLI** until it is stopped and resumed. Protocol evidence:
   `docs/CODEX-APP-SERVER-PROTOCOL.md`.

@@ -55,6 +55,7 @@ function makeDeps(overrides: Partial<PrerequisitesReportDeps> = {}): Prerequisit
     checkCodingAgents: vi.fn().mockResolvedValue(CODING_AGENTS),
     installTargets: vi.fn().mockReturnValue(INSTALL_TARGETS),
     readChosenAccount: vi.fn().mockReturnValue(null),
+    defaultModelSet: vi.fn().mockReturnValue(true),
     ...overrides,
   };
 }
