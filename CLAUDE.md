@@ -74,6 +74,7 @@
 | Terminal backends (Herdr default, tmux supported) | [docs/TERMINAL-BACKENDS.md](docs/TERMINAL-BACKENDS.md) |
 | Windows: what is proved on a real runner, and what is missing | [docs/WINDOWS.md](docs/WINDOWS.md) |
 | Managed tools (Node.js, Git, tmux, gh, …): folder, pins, publishing our Git for Linux | [docs/MANAGED-TOOLS.md](docs/MANAGED-TOOLS.md) |
+| Accessibility checks: names in lint, the list that only gets shorter | [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) |
 | The foreman protocol for parallel-wave issues | [docs/FOREMAN.md](docs/FOREMAN.md) |
 | Verification gate, verdict feedback routing, review convergence, resource governor | [docs/PIPELINE-GATES.md](docs/PIPELINE-GATES.md) |
 | Workspaces & projects domain, quick actions, memory homes | [docs/WORKSPACES-AND-PROJECTS.md](docs/WORKSPACES-AND-PROJECTS.md) |
