@@ -12,7 +12,6 @@
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { create } from 'zustand';
 import {
   MANAGED_BOT_ITEM_TEXT_MAX,
   type IssueState,
@@ -27,7 +26,6 @@ import {
 import { useNow } from '../../hooks/useNow';
 import { useAgentQuestionFeed } from '../../lib/agentQuestions';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { isPhonePage } from '../../lib/phonePage';
 import { useConfirm } from '../DialogProvider';
 import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { useWordsOf, type WordsOf } from '../issue-times/useWordsOf';
@@ -39,6 +37,7 @@ import { touchable } from './chats-thread';
 import { goToBots, useBotsAddress } from './managedBotChatsApi';
 import { useWhyNotReady } from './managedBotSurfacesApi';
 import { useKept } from './surfaces-back';
+import { type ItemDraft, useItemDrafts } from './surfaces-drafts';
 import { changeManagedBotItem, MANAGED_BOT_ITEMS_QUERY_KEY, moveManagedBotItem, useManagedBotItem, useManagedBotItems } from './managedBotItemsApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY, type ManagedBotAnswer, setManagedBotState } from './managedBotsApi';
 
@@ -109,8 +108,7 @@ function Decision({ item }: { item: ManagedBotItem }) {
         {decision.yours
           ? <>
               <p className="text-xs text-muted-foreground">This lets the bot do one exact step. An answer or a comment here does not allow it.</p>
-              {!isPhonePage() && <button type="button" className={`${BUTTON} mt-2`} aria-label={`Look at ${plain(decision.action)} and decide`} onClick={() => goToBots({ view: 'approvals', step: decision.id })}>Look and decide</button>}
-              {isPhonePage() && <p className="mt-1 text-xs text-muted-foreground">Decide it on the desktop, under Bots.</p>}
+              <button type="button" className={`${BUTTON} mt-2`} aria-label={`Look at ${plain(decision.action)} and decide`} onClick={() => goToBots({ view: 'approvals', step: decision.id })}>Look and decide</button>
             </>
           : <p className="text-xs text-muted-foreground">Only the operator can allow it.</p>}
       </div>
@@ -152,21 +150,13 @@ function History({ item }: { item: ManagedBotItem }) {
   );
 }
 
-type FormKind = 'write' | 'assign' | 'done';
+type FormKind = ItemDraft['kind'];
 /** Makes the change, unless another one is still on its way. */
 type Run = (change: () => Promise<ManagedBotAnswer<unknown>>, done: string) => Promise<boolean>;
 
 /** A form somebody has open, with what they wrote. */
-interface Draft {
-  kind: FormKind;
-  text: string;
-  /** The id of a bot, or `OPERATOR`. */
-  to: string;
-}
 const OPERATOR = 'operator';
 
-/** By item. What somebody writes outlives the page, as the drafts of a chat do. */
-export const useItemDrafts = create<{ drafts: Readonly<Record<string, Draft | null>> }>(() => ({ drafts: {} }));
 const NO_IDS: readonly string[] = [];
 
 /** Who else can have the item. */
@@ -176,12 +166,12 @@ const targetsOf = ({ assignee }: ManagedBotItem, bots: readonly ManagedBotEntry[
 ];
 
 interface FormProps {
-  draft: Draft;
+  draft: ItemDraft;
   item: ManagedBotItem;
   bots: readonly ManagedBotEntry[];
   isOperator: boolean;
   onRun: Run;
-  onDraft: (draft: Draft) => void;
+  onDraft: (draft: ItemDraft) => void;
   onClose: () => void;
 }
 
@@ -284,8 +274,8 @@ interface RowProps {
   isOpen: boolean;
   onToggle: () => void;
   /** Kept there too, so that nothing somebody writes is lost with the move. */
-  draft: Draft | null;
-  onDraft: (draft: Draft | null) => void;
+  draft: ItemDraft | null;
+  onDraft: (draft: ItemDraft | null) => void;
 }
 
 function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle, draft, onDraft }: RowProps) {
@@ -340,7 +330,7 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
       {isOpen && (
         <div id={moreId} className="mt-2">
           <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-            {issue && <Fact name="Issue">{isPhonePage() ? issue.id : <IssueAnchor issueId={issue.id} className="text-primary underline-offset-2 hover:underline" />} {issue.state === null ? 'state not known now' : issueWord(issue)}</Fact>}
+            {issue && <Fact name="Issue"><IssueAnchor issueId={issue.id} className="text-primary underline-offset-2 hover:underline" /> {issue.state === null ? 'state not known now' : issueWord(issue)}</Fact>}
             {pullRequest && (
               <Fact name="Pull request">
                 <a href={pullRequest.url} target="_blank" rel="noreferrer noopener" className="text-primary underline-offset-2 hover:underline">{pullRequestName(pullRequest)}</a>{' '}
@@ -348,9 +338,9 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
               </Fact>
             )}
             {item.workers.length > 0 && <Fact name="Workers">{item.workers.map(({ ref, status }, index) => (
-              <span key={ref}>{index > 0 && ', '}{issue && !isPhonePage() && !ref.startsWith('mbj_') ? <IssueAnchor issueId={issue.id} tab="conversation" agentId={ref} aria-label={`Open the worker ${plain(ref)}`} className="text-primary underline-offset-2 hover:underline">{plain(ref)}</IssueAnchor> : plain(ref)} ({status === 'unknown' ? 'not known now' : status})</span>
+              <span key={ref}>{index > 0 && ', '}{issue && !ref.startsWith('mbj_') ? <IssueAnchor issueId={issue.id} tab="conversation" agentId={ref} aria-label={`Open the worker ${plain(ref)}`} className="text-primary underline-offset-2 hover:underline">{plain(ref)}</IssueAnchor> : plain(ref)} ({status === 'unknown' ? 'not known now' : status})</span>
             ))}</Fact>}
-            {chat && <Fact name="Chat">{isPhonePage() ? plain(chat.title) : <button type="button" className={BUTTON} aria-label={`Open the chat ${plain(chat.title)}`} onClick={() => goToBots({ bot: item.botId, chat: chat.id })}>{plain(chat.title)}</button>}</Fact>}
+            {chat && <Fact name="Chat"><button type="button" className={BUTTON} aria-label={`Open the chat ${plain(chat.title)}`} onClick={() => goToBots({ bot: item.botId, chat: chat.id })}>{plain(chat.title)}</button></Fact>}
             {item.evidence.length > 0 && <Fact name="Evidence"><OutsideLinks label="Evidence" links={item.evidence.map(plain)} /></Fact>}
             <Fact name="Added">{when(item.createdAt)}, to the items of {item.botName}</Fact>
           </dl>
@@ -425,7 +415,7 @@ function useItems(named: string | null = null) {
       return {
         isOpen, draft,
         onToggle: () => setOpenIds((ids) => (isOpen ? ids.filter((other) => other !== id) : [...ids, id])),
-        onDraft: (next: Draft | null) => useItemDrafts.setState((state) => ({ drafts: { ...state.drafts, [id]: next } })),
+        onDraft: (next: ItemDraft | null) => useItemDrafts.setState((state) => ({ drafts: { ...state.drafts, [id]: next } })),
       };
     },
     error, headingRef, setNotice, setError,

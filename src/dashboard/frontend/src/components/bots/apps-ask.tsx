@@ -12,7 +12,7 @@ import type { ManagedBotWaitingEffect } from '@overdeck/contracts';
 import formStyles from '../shared/ModalForm.module.css';
 import { plain, touchable } from './bot-text';
 import { appWords, askedFor, useManagedBotApps } from './managedBotAppsApi';
-import { decideEffect, MANAGED_BOT_AUTHORITY_QUERY_KEY, useManagedBotAuthority } from './managedBotAuthorityApi';
+import { decideEffect, MANAGED_BOT_AUTHORITY_QUERY_KEY, useManagedBotAuthority, useMayDecide } from './managedBotAuthorityApi';
 import { goToBots } from './managedBotChatsApi';
 
 export const isAsk = ({ effect }: ManagedBotWaitingEffect): boolean => effect.action === 'app.connect';
@@ -47,7 +47,8 @@ export function AskFacts({ entry }: { entry: ManagedBotWaitingEffect }) {
 export function useSayNo(): { readonly error: string | null; readonly isBusy: boolean; readonly sayNo: (entry: ManagedBotWaitingEffect) => Promise<boolean> } {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
+  const [isSending, setIsBusy] = useState(false);
+  const isBusy = !useMayDecide(useManagedBotAuthority({ load: false })) || isSending;
   return {
     error, isBusy,
     async sayNo(entry) {
@@ -74,7 +75,7 @@ export function AppsInChat({ botId, chatId }: { botId: string; chatId: string })
   const open = (bot: string) => goToBots({ bot, view: 'apps', chat: chatId });
   if (asks.length === 0 && ended.length === 0) return null;
   return (
-    <ul aria-label="Accounts of this bot" className="max-h-72 overflow-y-auto border-t border-border">
+    <ul aria-label="Accounts of this bot" className="max-h-72 overflow-y-auto border-t border-border max-md:max-h-40 max-md:shrink-0">
       {asks.map((entry) => (
         <li key={entry.effect.id} data-testid="bot-app-ask" className={ROW}>
           <p><span className="font-medium">{plain(entry.chain.at(-1)?.botName ?? 'The bot')}</span> asks for an account: {askTitle(entry)}</p>

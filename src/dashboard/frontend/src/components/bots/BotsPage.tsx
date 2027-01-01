@@ -25,6 +25,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNeedsYouPolling } from '../../lib/needsYouPush';
+import { isPhonePage } from '../../lib/phonePage';
 
 import { SignInArea } from '../Settings/anywhere/AccountCard';
 import { ACCOUNT_QUERY_KEY, loadAccount, plansUrl } from '../Settings/anywhere/accountApi';
@@ -123,7 +124,7 @@ export function BotsPage() {
 }
 
 function BotsPageOfAddress() {
-  const { bot, chat, host, room, save, send, view } = useBotsAddress();
+  const { bot, chat, host, room, save, send, step, view } = useBotsAddress();
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
   if (send !== null) return <SendManagedBotWork key={send} target={send} />;
   if (view === 'items') return <BoardManagedBotItems />;
@@ -131,6 +132,8 @@ function BotsPageOfAddress() {
   if (view === 'rooms') return room === null ? <ListManagedBotRooms /> : <RoomManagedBotRooms key={room} room={{ id: room, host }} />;
   if (view === 'rules') return <HistoryManagedBotAutomation />;
   if (view === 'accounts') return <ConnectionsManagedBotRoutes />;
+  // The desktop has the steps below the bots. A phone that opens a step shows the steps.
+  if (view === 'approvals' && isPhonePage()) return <main className="px-4 pb-6"><ReviewManagedBotAuthority takeFocus step={step} /></main>;
   if (view === 'library' || view === 'import') return <GalleryManagedBotLibrary />;
   return bot === null ? <ManageBots view={view} /> : <DetailManagedBotSurfaces botId={bot}>{pageOfBot(bot, view, chat)}</DetailManagedBotSurfaces>;
 }

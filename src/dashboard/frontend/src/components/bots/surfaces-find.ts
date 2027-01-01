@@ -3,7 +3,7 @@
  *
  * All of it is made from the lists the server gives this person, so nobody finds here what they could not open there.
  */
-import type { QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient } from '@tanstack/react-query';
 import type { BotDirectory, ManagedBotChatView, ManagedBotItem, ManagedBotItemSummary, ManagedBotPlaceKey, ManagedBotRoomSummary, ManagedBotWaitingEffect, ManagedBotWorkProgress } from '@overdeck/contracts';
 
 import { stepName } from './apps-step';
@@ -138,8 +138,11 @@ export function forgetLost(queryClient: QueryClient, now: { readonly directory?:
 }
 
 /** The server refuses the whole list: nothing that was read about bots stays. */
+/** What was read about the bots, on all of their pages. */
+export const isBotQuery = ({ queryKey: [first] }: Pick<Query, 'queryKey'>): boolean => typeof first === 'string' && (first.startsWith('managed-bot') || first === 'bot-tasks');
+
 export function forgetAll(queryClient: QueryClient, directoryKey: readonly string[]): void {
   lastSeen.delete(queryClient);
-  queryClient.removeQueries({ predicate: ({ queryKey: [first] }) => typeof first === 'string' && (first.startsWith('managed-bot') || first === 'bot-tasks') && first !== directoryKey[0] });
+  queryClient.removeQueries({ predicate: (query) => isBotQuery(query) && query.queryKey[0] !== directoryKey[0] });
   queryClient.getQueryCache().find({ queryKey: directoryKey, exact: true })?.setState({ data: undefined });
 }

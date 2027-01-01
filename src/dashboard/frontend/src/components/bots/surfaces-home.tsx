@@ -9,15 +9,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MANAGED_BOT_REQUEST_MAX, type ManagedBotEntry } from '@overdeck/contracts';
 
 import { useMoneyFormat } from '../../lib/displayCurrency';
+import { isPhonePage } from '../../lib/phonePage';
 import formStyles from '../shared/ModalForm.module.css';
 import { touchable } from './bot-text';
-import { BLANK_DRAFT, setDrafts, useChatDrafts, without } from './chats-inbox';
+import { setDrafts, without } from './chats-inbox';
 import { useManagedBotActions } from './identity-create';
 import { ManagedBotForm } from './ManagedBotForm';
 import { goToBots, MANAGED_BOT_CHATS_QUERY_KEY, openManagedBotChat, sendManagedBotChatMessage } from './managedBotChatsApi';
 import { MANAGED_BOTS_QUERY_KEY } from './managedBotsApi';
 import { useBotDirectory, whyNotReady } from './managedBotSurfacesApi';
 import { loadLimits, upkeepKey } from './managedBotUpkeepApi';
+import { BLANK_DRAFT, useChatDrafts } from './surfaces-drafts';
 import { HabitsOfBot } from './surfaces-habits';
 import { DecisionCards, JobRows, useDecisionsOf, useHeadingFocus, useJobsOf } from './surfaces-work';
 
@@ -161,6 +163,7 @@ export function HomeManagedBotSurfaces({ botId }: { botId: string }) {
           {open.length > JOBS_SHOWN && <button type="button" className={`${BUTTON} mt-2`} onClick={() => goToBots({ bot: botId, view: 'work' })}>All {open.length}</button>}
         </section>
       )}
+      {bot && !mayManage && isPhonePage() && <p data-testid="bot-not-from-here" className="mt-6 text-sm text-muted-foreground">You can talk to {bot.name}, hand it work and decide from this phone. Its profile, its state and its budget are changed in the dashboard on the computer.</p>}
       {bot && mayManage && <Spent bot={bot} />}
       {bot && mayManage && <Manage bot={bot} notReady={notReady} />}
       {bot && mayManage && bot.status !== 'archived' && <HabitsOfBot botId={botId} botName={bot.name} />}

@@ -10,6 +10,7 @@ import { flushSync } from 'react-dom';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { MANAGED_BOT_CHAT_MAX_FILES, MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_REQUEST_MAX, type ManagedBotChatAction, type ManagedBotChatMessage, type ManagedBotEntry } from '@overdeck/contracts';
 
+import { isPhonePage } from '../../lib/phonePage';
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { HARNESS_OPTIONS } from '../shared/ModelPicker';
 import formStyles from '../shared/ModalForm.module.css';
@@ -20,6 +21,7 @@ import { useManagedBotAuthority } from './managedBotAuthorityApi';
 import { actOnManagedBotChat, computerOf, goToBots, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
 import { STATE_WORDS, useManagedBotChatDeliveries, WHAT_WORDS } from './managedBotRoutesApi';
 import { keep, recall, restoreScroll } from './surfaces-back';
+import type { ChatDraft } from './surfaces-drafts';
 import { ManagedBotWorkOfChat, WithTrackerTexts } from './work-progress';
 
 const OPEN_POLL_MS = 2000;
@@ -27,16 +29,6 @@ const QUIET_POLL_MS = 5000;
 
 export { touchable };
 const BUTTON = `${formStyles.button} ${touchable}`;
-
-export interface ChatDraft {
-  readonly text: string;
-  /** `id` once Overdeck has the file. */
-  readonly files: readonly { readonly file: File; readonly id?: string }[];
-  /** '' is no project. Used only for a chat that is made with this message. */
-  readonly project: string;
-  /** Names the chat that is made with this message, so a second try gives the same chat. */
-  readonly operationId: string;
-}
 
 const isOpen = ({ status }: ManagedBotChatMessage): boolean => status === 'waiting' || status === 'sending' || status === 'running';
 
@@ -189,7 +181,7 @@ function Composer({ fieldRef, takeFocus, bot, draft, projects, sending, blocked,
           aria-label="Message"
           autoFocus={takeFocus}
           className={`${formStyles.textarea} ${over ? 'border-dashed !border-primary' : ''}`}
-          rows={3}
+          rows={isPhonePage() ? 2 : 3}
           maxLength={MANAGED_BOT_REQUEST_MAX}
           placeholder={`Message ${bot.name}`}
           readOnly={sending}
@@ -234,7 +226,7 @@ function WaitingApprovals({ chatId }: { chatId: string }) {
   const waiting = (useManagedBotAuthority().data?.waiting ?? []).filter((entry) => entry.chatId === chatId && !isAsk(entry));
   if (waiting.length === 0) return null;
   return (
-    <ul aria-label="Waiting for your approval" className="border-t border-border">
+    <ul aria-label="Waiting for your approval" className="border-t border-border max-md:max-h-28 max-md:shrink-0 max-md:overflow-y-auto">
       {waiting.map((entry) => (
         <li key={entry.effect.id} className="mx-auto flex max-w-2xl flex-wrap items-center gap-2 px-4 py-2 text-sm text-foreground">
           <span className="min-w-0 flex-1 basis-48 break-words">{entry.chain.at(-1)?.botName ?? 'The bot'} needs your approval: {stepName(entry)}{entry.tool ? '' : ` on ${plain(entry.effect.resource)}`}</span>
@@ -361,6 +353,8 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
     heading.current?.focus();
   }
 
+  // The messages keep their room on a phone: what stands around them is one line each, and its details are a page away.
+  const isPhone = isPhonePage();
   const closed = chat?.closedAt != null;
   const isGone = query.error instanceof ManagedBotChatError && query.error.code === 'unknown-chat';
   const { harness, model } = chat?.runtime ?? bot.runtime;
@@ -377,13 +371,13 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
   const headerButton = (label: string, run: () => void): ReactNode => <button type="button" className={BUTTON} onClick={run}>{label}</button>;
 
   return (
-    <section aria-label="Chat" data-testid="bot-chat" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        {onBack && <button type="button" className={BUTTON} aria-label="Back to the chats" onClick={onBack}>Chats</button>}
+    <section aria-label="Chat" data-testid="bot-chat" className={`flex min-h-0 min-w-0 flex-1 flex-col ${isPhone ? 'overflow-y-auto' : ''}`}>
+      <header className={`flex flex-wrap items-center gap-2 border-b border-border px-4 ${isPhone ? 'py-1' : 'py-3'}`}>
+        {onBack && !isPhone && <button type="button" className={BUTTON} aria-label="Back to the chats" onClick={onBack}>Chats</button>}
         {title === null ? (
           <div className="min-w-0 flex-1 basis-40">
             <h2 ref={heading} tabIndex={-1} className="truncate text-sm font-medium text-foreground">{name}</h2>
-            <p className="break-words text-xs text-muted-foreground">{about.join(' · ')}</p>
+            <p className={`text-xs text-muted-foreground ${isPhone ? 'truncate' : 'break-words'}`}>{about.join(' · ')}</p>
           </div>
         ) : (
           <form
@@ -420,7 +414,7 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
         role="log"
         aria-label="Messages"
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        className={`flex-1 overflow-y-auto px-4 ${isPhone ? 'min-h-32 py-2' : 'min-h-0 py-4'}`}
         onScroll={({ currentTarget: box }) => {
           if (isRestoring.current) return;
           atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;

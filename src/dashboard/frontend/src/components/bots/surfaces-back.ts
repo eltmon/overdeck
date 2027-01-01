@@ -1,7 +1,7 @@
 /**
  * PAN-8200: what the Back button of the browser brings back on the pages of Bots: the place in a list, the rows that were open and the words
  * that were searched for. Each entry of the history has an id of its own in `history.state`, so a page that is opened anew starts anew.
- * Texts that are not sent yet belong to their chat or item and not to a visit (`useChatDrafts`, `useItemDrafts`).
+ * Texts that are not sent yet belong to their chat or item and not to a visit (`surfaces-drafts.ts`).
  */
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -10,8 +10,10 @@ const VISITS_KEPT = 50;
 const RESTORE_MS = 2000;
 const kept = new Map<string, Map<string, unknown>>();
 
+/** On a phone the place has a name already (`phoneHistory.ts`), which its tab finds again too. */
 const currentVisit = (): string | null => {
-  const id = (window.history.state as { botsVisit?: unknown } | null)?.botsVisit;
+  const state = window.history.state as { botsVisit?: unknown; phone?: { key?: unknown } } | null;
+  const id = state?.phone?.key ?? state?.botsVisit;
   return typeof id === 'string' ? id : null;
 };
 

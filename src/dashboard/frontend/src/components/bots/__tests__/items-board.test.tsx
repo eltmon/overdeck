@@ -10,7 +10,8 @@ import { useNeedsYouItems } from '../../../lib/selectors/needsYou';
 import { DialogProvider } from '../../DialogProvider';
 import { MobileNeedsYou } from '../../mobile/MobileNeedsYou';
 import { InboxManagedBotChats } from '../chats-inbox';
-import { BoardManagedBotItems, HandedManagedBotItems, useItemDrafts } from '../items-board';
+import { BoardManagedBotItems, HandedManagedBotItems } from '../items-board';
+import { useItemDrafts } from '../surfaces-drafts';
 import { UNREACHABLE } from '../managedBotsApi';
 
 const AT = '2026-12-31T12:00:00.000Z';

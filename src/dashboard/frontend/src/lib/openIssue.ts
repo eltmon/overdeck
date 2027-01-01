@@ -2,9 +2,13 @@
  * The door: every click on an issue opens it here (PAN-8027).
  *
  * In the main dashboard the issue drawer opens over the current page; no `popstate` is sent, so the page stays as it
- * is. A window without the drawer (the phone pages, a pop-out, a pane window) goes to the address of the issue; a
+ * is. The phone pages open their own sheet. Another window without the drawer (a pop-out, a pane window) goes to the address of the issue; a
  * pane window forwards that address to the main window (`paneWindows/pathForwarder.ts`).
  */
+import { phoneIssueSheetPath } from '@overdeck/contracts';
+
+import { pushPhonePath } from '../components/mobile/phoneHistory';
+import { isPhonePage } from './phonePage';
 import { useDashboardStore } from './store';
 
 export interface IssueTarget {
@@ -62,6 +66,8 @@ export function openIssueFromClick(issueId: string, { tab, agentId, trackerUrl }
 
 /** Goes to the address of an issue in this window too: it opens the full page once the project is known (PAN-8079). */
 export function goToIssueAddress(issueId: string, { tab, agentId }: Pick<IssueTarget, 'tab' | 'agentId'> = {}): void {
+  // The phone shell knows no `/issues/<ID>`; it has a sheet for the issue (PAN-8200).
+  if (isPhonePage()) return pushPhonePath(phoneIssueSheetPath(issueId));
   const path = issueAddress(issueId, { tab, agentId });
   if (window.location.pathname + window.location.search !== path) window.history.pushState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));

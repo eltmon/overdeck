@@ -10,6 +10,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { type ManagedBotEntry } from '@overdeck/contracts';
 
+import { isPhonePage } from '../../lib/phonePage';
 import { HARNESS_OPTIONS } from '../shared/ModelPicker';
 import formStyles from '../shared/ModalForm.module.css';
 import { BotAvatar } from './BotAvatar';
@@ -136,19 +137,21 @@ function AccountsOfBot({ botId }: { botId: string }) {
 
 /** `children` is the page of the tab. It stays the same element while the bot is still loading, so nothing in it is lost. */
 export function DetailManagedBotSurfaces({ botId, children }: { botId: string; children: ReactNode }) {
-  const { view } = useBotsAddress();
+  const { view, chat } = useBotsAddress();
   const directory = useBotDirectory();
   const bot = directory.data?.bots.find((entry): entry is ManagedBotEntry => entry.kind === 'managed' && entry.id === botId);
   const known = bot ? lastKnown(bot, directory.isError, directory.dataUpdatedAt) : null;
   const isChat = view === null;
+  // The header of the phone shell names the bot and leads back to its pages. The room belongs to the messages.
+  const isBare = isChat && chat !== null && isPhonePage();
   return (
     <div data-testid="bot-detail" className={isChat ? 'flex h-full min-h-0 flex-col' : ''}>
       <div className="shrink-0">
-        {bot && <Header bot={bot} />}
+        {bot && !isBare && <Header bot={bot} />}
         {known && <p role="status" data-testid="bot-last-known" className="px-4 pt-2 text-sm text-foreground">{known}</p>}
-        {bot && <Tabs bot={bot} view={view} />}
+        {bot && !isBare && <Tabs bot={bot} view={view} />}
       </div>
-      <div className={isChat ? 'min-h-0 flex-1' : ''}>{children}</div>
+      <div className={isChat ? `min-h-0 flex-1 ${isBare ? 'pb-[env(safe-area-inset-bottom)]' : ''}` : ''}>{children}</div>
       {view === 'people' && <GrantsOfBot botId={botId} />}
       {view === 'apps' && <AccountsOfBot botId={botId} />}
     </div>

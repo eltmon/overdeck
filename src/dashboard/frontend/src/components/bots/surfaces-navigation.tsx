@@ -8,6 +8,8 @@
  * below the row, so the folder stays folded. Nothing is decided in here: each line opens the step or the question with all it covers.
  *
  * Rows move with the mouse, with Alt and the arrow keys, and with the menu of the row.
+ *
+ * On a phone the list is the page without anything in its address, and the Back of the phone shell leads to it (`surfaces-phone.tsx`).
  */
 import { type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,6 +18,7 @@ import { ChevronDown, ChevronRight, Ellipsis, MessagesSquare, Plug, Plus } from 
 import { type BotDirectory, MANAGED_BOT_FOLDER_NAME_MAX, isManagedBotFolderName, type ManagedBotPlace, type ManagedBotPlaceKey, type ManagedBotWorkProgress } from '@overdeck/contracts';
 
 import { UnreadMark } from '../CommandDeck/UnreadMark';
+import { isPhonePage } from '../../lib/phonePage';
 import { writeClipboard } from '../Settings/anywhere/connectMessage';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
 import formStyles from '../shared/ModalForm.module.css';
@@ -165,6 +168,7 @@ function FoundList({ found, onGo }: { found: readonly Found[]; onGo: (target: Bo
 
 function BotList({ sources, onGo }: { sources: Sources; onGo: (target: BotsTarget) => void }) {
   const address = useBotsAddress();
+  const isPhone = isPhonePage();
   const { layout, change, error } = useBotLayout();
   const [words, setWords] = useState('');
   const [open, setOpen] = useState<Open>(null);
@@ -352,7 +356,7 @@ function BotList({ sources, onGo }: { sources: Sources; onGo: (target: BotsTarge
     <nav aria-label="Bots, rooms and folders" data-testid="bots-navigation" onKeyDown={moveFocus} className="h-full min-h-0 overflow-y-auto bg-nav p-3">
       <div className="flex items-center gap-2">
         <h2 data-bots-top tabIndex={-1} className="min-w-0 flex-1 text-sm font-medium text-foreground">
-          <button type="button" className={`rounded-md px-2 py-1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${touchable}`} onClick={() => onGo({})}>All bots</button>
+          {isPhone ? <span className="px-2">Your bots</span> : <button type="button" className={`rounded-md px-2 py-1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${touchable}`} onClick={() => onGo({})}>All bots</button>}
         </h2>
         <button ref={addRef} type="button" className={`${BUTTON} !px-2`} aria-label="Add" aria-haspopup="menu" aria-expanded={isAdding === 'menu'} onClick={(event) => { setMenuAnchor(event.currentTarget); setIsAdding('menu'); }}><Plus aria-hidden="true" className="h-4 w-4" /></button>
       </div>
@@ -394,11 +398,38 @@ function BotList({ sources, onGo }: { sources: Sources; onGo: (target: BotsTarge
           )}
           {all.length > 0 && <ul aria-label="All" className={pins.length > 0 ? '' : 'mt-3'}>{all.map((place) => rowFor(place, false))}</ul>}
           {directory.data && all.length === 0 && <p className="mt-3 px-2 text-sm text-muted-foreground">No bots yet. Create or connect one with the plus sign.</p>}
+          {isPhone && directory.data && <MoreOfBots waiting={decisions.length} onGo={onGo} />}
           {away.length > 0 && <p className="mt-3 break-words px-2 text-xs text-muted-foreground">Cannot be reached now, so its rooms are missing: {away.map(plain).join(', ')}.</p>}
         </>
       )}
       <p role="status" data-testid="bots-navigation-said" className="sr-only">{said}</p>
     </nav>
+  );
+}
+
+/** What is about all bots. On a wide screen the page "All bots" holds it. */
+function MoreOfBots({ waiting, onGo }: { waiting: number; onGo: (target: BotsTarget) => void }) {
+  const rows: readonly (readonly [name: string, about: string, target: BotsTarget])[] = [
+    ['Approvals', waiting === 0 ? 'Nothing waits for you' : 'Steps that wait for your yes, and who may ask', { view: 'approvals' }],
+    ['Items', 'What the bots promised to do', { view: 'items' }],
+    ['Send work', 'An issue or a pull request', { send: '' }],
+    ['Automations', 'What gives them work by itself', { view: 'rules' }],
+    ['Accounts', 'Where people ask them from', { view: 'accounts' }],
+    ['Manage and connect', 'The profile of each bot, and bots of other tools', { view: 'manage' }],
+  ];
+  return (
+    <>
+      <h3 className="mt-3 px-2 text-xs font-medium text-muted-foreground">All of them</h3>
+      <ul aria-label="All of them">
+        {rows.map(([name, about, target]) => (
+          <li key={name}>
+            <button type="button" data-bot-row={name} className="list-row w-full rounded-md px-2 py-1 text-left text-sm text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary min-h-11" onClick={() => onGo(target)}>
+              {name}<span className="block text-xs text-muted-foreground">{about}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -451,7 +482,8 @@ export function NavigationManagedBotSurfaces({ children }: { children: ReactNode
   const bot = directory.data?.bots.find(({ id, kind }) => id === address.bot && kind === 'managed');
   const isElsewhere = bot?.kind === 'managed' && address.view !== 'rooms' && address.host !== null && address.host !== bot.hostId;
   const isMissing = address.bot !== null && directory.data !== undefined && !directory.isFetching && (!bot || isElsewhere);
-  const isListShown = isWide || isListOpen;
+  const isPhone = isPhonePage();
+  const isListShown = isPhone ? Object.values(address).every((value) => value === null) : isWide || isListOpen;
   const page = refused
     ? <Missing title="You cannot see the bots here"><p role="alert" className="mt-2 text-sm text-foreground">{directory.error?.message} What this browser had read about them is gone from it.</p><button type="button" className={`${BUTTON} mt-3`} onClick={() => void directory.refetch()}>Try again</button></Missing>
     : isMissing
@@ -460,12 +492,12 @@ export function NavigationManagedBotSurfaces({ children }: { children: ReactNode
 
   return (
     <div ref={rootRef} data-testid="bots-surfaces" className="flex h-full min-h-0 w-full">
-      <div className={isListShown ? `min-h-0 shrink-0 border-border ${isWide ? 'w-60 border-r' : 'flex w-full flex-col'}` : 'hidden'}>
-        {!isWide && <button type="button" className={`${BUTTON} m-3 self-start`} onClick={() => { setIsListOpen(false); requestAnimationFrame(() => listButton.current?.focus()); }}>Back to the page</button>}
+      <div className={isListShown ? `min-h-0 shrink-0 border-border ${isWide && !isPhone ? 'w-60 border-r' : 'flex w-full flex-col'}` : 'hidden'}>
+        {!isWide && !isPhone && <button type="button" className={`${BUTTON} m-3 self-start`} onClick={() => { setIsListOpen(false); requestAnimationFrame(() => listButton.current?.focus()); }}>Back to the page</button>}
         <div className="h-full min-h-0 flex-1"><BotList sources={sources} onGo={go} /></div>
       </div>
-      <div className={`min-h-0 min-w-0 flex-1 flex-col ${isWide || !isListOpen ? 'flex' : 'hidden'}`}>
-        {!isWide && <div className="shrink-0 border-b border-border px-3 py-2"><button ref={listButton} type="button" className={BUTTON} onClick={() => setIsListOpen(true)}>Bots, rooms and folders</button></div>}
+      <div className={`min-h-0 min-w-0 flex-1 flex-col ${(isPhone ? !isListShown : isWide || !isListOpen) ? 'flex' : 'hidden'}`}>
+        {!isWide && !isPhone && <div className="shrink-0 border-b border-border px-3 py-2"><button ref={listButton} type="button" className={BUTTON} onClick={() => setIsListOpen(true)}>Bots, rooms and folders</button></div>}
         <div ref={pageRef} data-testid="bots-page-scroll" onScroll={onPageScroll} className="min-h-0 flex-1 overflow-y-auto">{page}</div>
       </div>
     </div>

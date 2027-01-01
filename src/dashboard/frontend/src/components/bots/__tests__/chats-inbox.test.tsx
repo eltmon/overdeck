@@ -12,7 +12,8 @@ import type { Conversation } from '../../CommandDeck/conversation-types';
 import { DialogProvider } from '../../DialogProvider';
 import { AskBotDialogHost, BotMenuItems } from '../chats-ask';
 import { ManagedBotHomeRows } from '../chats-home-rows';
-import { InboxManagedBotChats, useChatDrafts } from '../chats-inbox';
+import { InboxManagedBotChats } from '../chats-inbox';
+import { useChatDrafts } from '../surfaces-drafts';
 import { SaveConversationAsBot } from '../chats-save';
 import { UNREACHABLE } from '../managedBotsApi';
 

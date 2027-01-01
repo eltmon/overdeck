@@ -5,7 +5,8 @@
  *
  * Keys (D-4): `auq:<toolUseId>`, `plan:<toolUseId>`, `perm:<signature>`
  * (`perm:pending` when there is no signature), `auq:<question id>` for a question from Codex's own tool
- * (PAN-8359), `msg:<id>` for "To approve" (PAN-7881). The closed trigger list is D-5;
+ * (PAN-8359), `msg:<id>` for "To approve" (PAN-7881), `bot:<id>` for a step, a question or an item of a managed bot
+ * (PAN-8200). The closed trigger list is D-5;
  * everything else returns no item. Titles and bodies follow D-8: the Web Push
  * title may name the conversation, the public (ntfy) title never does, and the
  * default body never carries question text. URLs follow D-7 and are always
@@ -27,7 +28,7 @@ export interface PendingItem {
   url: string;
   preview: string | null;
   /** PAN-7881: replaces the title and the body that `kind` and `label` make. */
-  own?: { title: string; publicTitle: string; body: string; preview: string; approve: NonNullable<NeedsYouNotification['approve']>; wait?: NonNullable<NeedsYouNotification['wait']> };
+  own?: { title: string; publicTitle: string; body: string; preview?: string; approve?: NonNullable<NeedsYouNotification['approve']>; wait?: NonNullable<NeedsYouNotification['wait']> };
   /** PAN-8246: a key that is pending already notifies again when this is set and another one than the last. */
   wave?: string;
 }
@@ -271,6 +272,30 @@ export function pendingItemFromToApprove(entry: ToApproveEntry): PendingItem {
   };
 }
 
+/**
+ * PAN-8200: what a managed bot needs from the operator. It names no bot and carries no text, also not with previews on: the phone shows
+ * what it is about after it is unlocked. It has no buttons, because a step is decided only next to all that the decision covers.
+ */
+export function pendingItemFromManagedBot({ id, what, sinceMs }: { id: string; what: 'step' | 'question' | 'item'; sinceMs: number }, itemId = id): PendingItem {
+  const isStep = what === 'step';
+  const title = isStep ? 'Approval · a step of a bot' : what === 'question' ? 'Question · a bot' : 'Needs you · work of a bot';
+  return {
+    subject: 'managed-bots',
+    key: `bot:${id}`,
+    kind: isStep ? 'approval' : 'question',
+    category: isStep ? 'permission' : 'question',
+    askedAt: new Date(sinceMs).toISOString(),
+    issueId: null,
+    label: 'a bot',
+    url: `${PHONE_SHELL_URL}/bots?${new URLSearchParams(isStep ? { view: 'approvals', step: id } : { view: 'items', item: itemId }).toString()}`,
+    preview: null,
+    own: {
+      title, publicTitle: title,
+      body: isStep ? 'A bot waits for your decision. Tap to look at it.' : what === 'question' ? 'A bot has a question. Tap to answer.' : 'A bot handed you work. Tap to look at it.',
+    },
+  };
+}
+
 function publicTitle(kind: keyof typeof KIND_WORD, issueId: string | null): string {
   return `${KIND_WORD[kind]} · ${issueId ?? 'a conversation'}`;
 }
@@ -279,8 +304,8 @@ export function toNotification(item: PendingItem, opts: { includePreview: boolea
   if (item.own) {
     const { body, preview, approve, wait, ...titles } = item.own;
     return {
-      kind: item.kind, category: item.category, tag: item.key, ...titles, body: opts.includePreview ? preview : body,
-      url: item.url, issueId: null, ts: opts.now, approve: opts.includePreview ? approve : 'read', ...(wait === undefined ? {} : { wait }),
+      kind: item.kind, category: item.category, tag: item.key, ...titles, body: opts.includePreview ? preview ?? body : body,
+      url: item.url, issueId: null, ts: opts.now, ...(approve === undefined ? {} : { approve: opts.includePreview ? approve : 'read' }), ...(wait === undefined ? {} : { wait }),
     };
   }
   const preview = opts.includePreview && item.preview ? truncate(item.preview, PREVIEW_MAX) : null;

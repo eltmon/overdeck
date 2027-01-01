@@ -14,8 +14,7 @@ import { DialogProvider } from '../../DialogProvider';
 import type { McpSignIn } from '../../Settings/anywhere/anywhereApi';
 import { BotSessionNotice } from '../BotSessionNotice';
 import { BotsPage } from '../BotsPage';
-import { useChatDrafts } from '../chats-inbox';
-import { useItemDrafts } from '../items-board';
+import { useChatDrafts, useItemDrafts } from '../surfaces-drafts';
 import { jobsOf } from '../surfaces-work';
 
 const AT = '2026-12-31T12:00:00.000Z';

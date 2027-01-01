@@ -239,6 +239,18 @@ describe('MobileNeedsYou', () => {
     expect(screen.queryByText('This question was already answered.')).toBeNull();
   });
 
+  it('PAN-8200: a step of a bot opens at its exact place on the phone, and one of another computer does not', () => {
+    const row = (key: string, hostId: string) => ({
+      key, title: `Step ${key}`, ask: `Ops asks to do one step (${key})`, blocking: true, hostId,
+      entry: { kind: 'entry', key, source: 'managed-bots', message: 'Ops asks to do one step.', link: '/bots?view=approvals&step=mbe_1' },
+    }) as unknown as NeedsYouItem;
+    textItems = [row('here', 'env-1')];
+    renderWithViewer('device');
+    fireEvent.click(screen.getByRole('button', { name: 'Look and decide: Step here' }));
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/bots?view=approvals&step=mbe_1');
+    window.history.replaceState(null, '', '/');
+  });
+
   it('says an unknown subject was already answered', () => {
     decisions = [auq('first', 'agent', 't-first', ['A'])];
     render(<MobileNeedsYou subjectId="gone" />);

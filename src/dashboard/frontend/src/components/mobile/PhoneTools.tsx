@@ -3,6 +3,7 @@ import { Settings } from 'lucide-react';
 
 import { machineLabelOf, usePhoneCapabilities } from './phoneCapabilities';
 import { browserLink, pipelineLink, timelapseLink, usageLink } from './phoneActions';
+import { botsLink } from './phoneBots';
 import { PhoneLinkList } from './PhoneNavigation';
 
 /** `openSettings` opens the settings sheet of `/m`; the phone app has a settings screen of its own. */
@@ -15,6 +16,7 @@ export function PhoneTools({ openSettings }: { openSettings: () => void }) {
         label="Tools"
         links={[
           browserLink(),
+          botsLink(),
           pipelineLink(),
           usageLink(),
           timelapseLink(),

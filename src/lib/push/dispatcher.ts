@@ -93,7 +93,7 @@ function isGloballyUniqueKey(key: string): boolean {
 }
 
 function isScanned(subject: string): boolean {
-  return subject.startsWith('conv:') || subject.startsWith('question:');
+  return subject.startsWith('conv:') || subject.startsWith('question:') || subject === 'managed-bots';
 }
 
 function errorMessage(error: unknown): string {

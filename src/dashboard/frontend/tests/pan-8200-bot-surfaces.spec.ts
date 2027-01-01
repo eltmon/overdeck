@@ -290,3 +290,155 @@ async function hostOf(): Promise<string> {
   const { defaultManagedBotAdmissionDeps } = await import('../../server/services/managed-bots/authority-admission.js');
   return defaultManagedBotAdmissionDeps().selfId();
 }
+
+/** Every control on the screen has a name, is high enough for a finger, and shows where the keyboard is. */
+async function checkControls(page: Page, steps: number): Promise<void> {
+  const small = await page.locator('button:visible, a:visible, input:visible, textarea:visible, select:visible').evaluateAll((controls) => controls.flatMap((control) => {
+    const box = control.getBoundingClientRect();
+    const name = control.getAttribute('aria-label') ?? (control as HTMLInputElement).labels?.[0]?.textContent ?? control.textContent ?? '';
+    const isInText = control.tagName === 'A' && getComputedStyle(control).display === 'inline';
+    return name.trim() === '' || (!isInText && box.height < 43.5 && !(control as HTMLInputElement).type?.match(/checkbox|radio|file/)) ? [`${control.tagName} "${name.trim()}" ${Math.round(box.height)}`] : [];
+  }));
+  expect(small).toEqual([]);
+  for (let index = 0; index < steps; index += 1) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => {
+      const control = document.activeElement!;
+      const { outlineStyle, outlineWidth, boxShadow, borderColor } = getComputedStyle(control);
+      const box = control.getBoundingClientRect();
+      const ring = (outlineStyle !== 'none' && parseFloat(outlineWidth) > 0) || (boxShadow !== 'none' && boxShadow !== '') || control.matches('input, textarea, select') && borderColor !== '';
+      return { what: control.outerHTML.slice(0, 120), ring: control === document.body || ring, isSeen: control === document.body || (box.bottom > 0 && box.top < window.innerHeight) };
+    });
+    expect(focused).toMatchObject({ ring: true, isSeen: true });
+  }
+}
+
+test('Pocket: the bots on a phone, from Home to a chat', async ({ browser }) => {
+  const { chat } = await seedJob('Pocket');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  const shot = (step: string) => page.screenshot({ path: join(SHOT_DIR, `390-phone-${step}.png`) });
+  const sections = page.getByRole('navigation', { name: 'Phone sections' });
+  const at = () => new URL(page.url()).pathname + new URL(page.url()).search;
+
+  await page.goto(`${dashboard!.baseUrl}/m?tab=home`, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /^Bots/ }).tap({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: /^Pocket(?! docs)/ }).first()).toBeVisible({ timeout: 30_000 });
+  expect(at()).toBe('/m/bots');
+  expect(await isTooWide(page)).toBeLessThanOrEqual(0);
+  await checkControls(page, 6);
+  await shot('list');
+
+  await page.locator('[data-bot-row]').filter({ has: page.getByText('Pocket', { exact: true }) }).first().tap();
+  await expect(page.getByRole('navigation', { name: 'Pages of Pocket' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Look and decide' }).or(page.getByRole('button', { name: /^Look at/ })).first()).toBeVisible();
+  await expect(sections).toBeVisible();
+  expect(await isTooWide(page)).toBeLessThanOrEqual(0);
+  await checkControls(page, 6);
+  await shot('home');
+
+  await page.getByRole('navigation', { name: 'Pages of Pocket' }).getByRole('button', { name: 'Chats' }).tap();
+  await page.getByRole('button', { name: /Repair the login/ }).first().tap();
+  const log = page.getByRole('log', { name: 'Messages' });
+  const last = log.getByText(`Line ${LINES} of the answer.`, { exact: false });
+  await expect(last).toBeInViewport({ timeout: 30_000 });
+  await expect(sections).toHaveCount(0);
+  await shot('chat');
+  // The messages have most of the screen, and no line is cut at the side.
+  expect((await log.boundingBox())!.height).toBeGreaterThan(330);
+  expect(await log.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await isTooWide(page)).toBeLessThanOrEqual(0);
+  await checkControls(page, 5);
+
+  // What is written without a network stays, and nobody sends it.
+  const sent: string[] = [];
+  page.on('request', (request) => { if (request.method() === 'POST' && request.url().includes('/api/managed-bots/')) sent.push(request.url()); });
+  await context.setOffline(true);
+  await page.getByRole('textbox', { name: 'Message' }).fill('Look at the third test too');
+  await expect(page.getByTestId('bot-last-known').or(page.getByRole('alert')).first()).toBeVisible({ timeout: 20_000 });
+  await shot('offline');
+  await context.setOffline(false);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Look at the third test too', { timeout: 30_000 });
+  expect(sent).toEqual([]);
+
+  // A link that the phone was given has no page before it. Back leads up.
+  const fresh = await context.newPage();
+  await fresh.goto(`${dashboard!.baseUrl}/m/bots?bot=${idOf('Pocket')}&chat=${chat}`, { waitUntil: 'domcontentloaded' });
+  await expect(fresh.getByRole('heading', { level: 1, name: 'Pocket' })).toBeVisible({ timeout: 30_000 });
+  await fresh.getByRole('button', { name: 'Back', exact: true }).tap();
+  await expect(fresh).toHaveURL(/\/m\/bots\?bot=mb_\w+$/);
+  await expect(fresh.getByRole('navigation', { name: 'Pages of Pocket' })).toBeVisible();
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test('Palm: a phone and a desktop have the same step open, and it is decided once', async ({ browser }) => {
+  const [first, second] = [await seed('Palm'), await seed('Glove')];
+  const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const deskContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const [phone, desk] = [await phoneContext.newPage(), await deskContext.newPage()];
+  const card = (page: Page, bot: string) => page.getByTestId('managed-bot-step').filter({ has: page.getByRole('button', { name: `Deny reply for ${bot}` }) });
+  const open = async (step: string, bot: string) => {
+    await phone.goto(`${dashboard!.baseUrl}/m/bots?view=approvals&step=${step}`, { waitUntil: 'domcontentloaded' });
+    await desk.goto(`${dashboard!.baseUrl}/bots?view=approvals&step=${step}`, { waitUntil: 'domcontentloaded' });
+    for (const page of [phone, desk]) await expect(card(page, bot)).toBeVisible({ timeout: 30_000 });
+  };
+  const decisions: number[] = [];
+  for (const page of [phone, desk]) page.on('response', (response) => { if (response.url().endsWith('/decide')) decisions.push(response.status()); });
+
+  await open(first.step, 'Palm');
+  expect(await isTooWide(phone)).toBeLessThanOrEqual(0);
+  await checkControls(phone, 4);
+  await phone.screenshot({ path: join(SHOT_DIR, '390-phone-step.png') });
+  await desk.screenshot({ path: join(SHOT_DIR, '1280-phone-step.png') });
+
+  // The phone loses its network. The desktop decides, and the phone shows the outcome when it is back.
+  await phoneContext.setOffline(true);
+  await expect(phone.getByTestId('managed-bot-steps-note')).toContainText('Nothing is sent later', { timeout: 20_000 });
+  await card(phone, 'Palm').getByRole('button', { name: 'Deny reply for Palm' }).tap({ force: true });
+  await phone.screenshot({ path: join(SHOT_DIR, '390-phone-step-offline.png') });
+  await card(desk, 'Palm').getByRole('button', { name: 'Deny reply for Palm' }).press('Enter');
+  await expect(card(desk, 'Palm')).toHaveCount(0);
+  await phoneContext.setOffline(false);
+  await expect(card(phone, 'Palm')).toHaveCount(0, { timeout: 30_000 });
+  await expect(phone.getByTestId('managed-bot-authority')).toContainText('You denied reply for Palm.');
+  expect(decisions).toEqual([200]);
+
+  // The phone still shows a step that the desktop has settled: its list stands still.
+  await open(second.step, 'Glove');
+  const old = await phone.evaluate(async () => (await fetch('/api/managed-bots/authority')).text());
+  await phone.route('**/api/managed-bots/authority', (route) => route.fulfill({ contentType: 'application/json', body: old }));
+  await card(desk, 'Glove').getByRole('button', { name: 'Deny reply for Glove' }).press('Enter');
+  await expect(card(desk, 'Glove')).toHaveCount(0);
+  await phone.unroute('**/api/managed-bots/authority');
+  await card(phone, 'Glove').getByRole('button', { name: 'Deny reply for Glove' }).tap();
+  await expect(phone.getByText('reply was decided before, here or on another device. Your decision changed nothing.', { exact: false })).toBeVisible();
+  await phone.screenshot({ path: join(SHOT_DIR, '390-phone-step-elsewhere.png') });
+  expect(decisions).toEqual([200, 200, 409]);
+  await phoneContext.close();
+  await deskContext.close();
+});
+
+test('Mitten: every page of the bots fits a phone', async ({ browser }) => {
+  const { step, item } = await seed('Mitten');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const bot = `bot=${idOf('Mitten')}`;
+  for (const query of [
+    `view=approvals&step=${step}`, `view=items&item=${item}`, 'view=rules', 'view=accounts', 'view=rooms', 'view=new-room', 'view=library', 'view=import', 'view=manage', 'view=create', 'send=',
+    `${bot}&view=home`, bot, `${bot}&view=work`, `${bot}&view=activity`, `${bot}&view=automations`, `${bot}&view=apps`, `${bot}&view=memory`, `${bot}&view=people`, `${bot}&view=upkeep`, `${bot}&view=job`,
+  ]) {
+    await page.goto(`${dashboard!.baseUrl}/m/bots?${query}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('phone-bots').getByRole('heading').first(), query).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^Loading/), query).toHaveCount(0, { timeout: 15_000 });
+    expect(await isTooWide(page), query).toBeLessThanOrEqual(0);
+    const cut = await page.getByTestId('bots-page-scroll').evaluate((box) => box.scrollWidth - box.clientWidth);
+    expect(cut, query).toBeLessThanOrEqual(0);
+    await test.step(query, () => checkControls(page, 3));
+    await page.screenshot({ path: join(SHOT_DIR, `390-phone-page-${query.replace(/mb\w+_\w+/g, 'x').replace(/\W+/g, '-')}.png`) });
+  }
+  await context.close();
+});

@@ -137,13 +137,13 @@ export function managedBotNeedsYouRows(nowMs: number = Date.now()): FeedEntryRow
     return {
       kind: 'entry', key: `entry:managed-bot-items:${botId}`, family: 'other', source: 'managed-bots', level: 'info',
       message: `${list.length === 1 ? 'One item' : `${list.length} items`} of ${getManagedBot(botId)?.name ?? 'a bot'} ${list.length === 1 ? 'needs' : 'need'} you. See the Bots page.`,
-      details: null, at, since: at, needsYou: true, link: '/bots?view=items',
+      details: null, at, since: at, needsYou: true, link: list.length === 1 ? `/bots?view=items&item=${list[0]!.id}` : '/bots?view=items',
     };
   });
   const steps = [...byBot].map(([botId, [first, ...more]]): FeedEntryRow => ({
     kind: 'entry', key: `entry:managed-bot:${botId}`, family: 'other', source: 'managed-bots', level: 'info',
     message: `${getManagedBot(botId)?.name ?? 'A bot'} asks to do ${more.length === 0 ? 'one step' : `${more.length + 1} steps`}. Approve or deny on the Bots page.`,
-    details: null, at: first!.createdAt, since: first!.createdAt, needsYou: true, link: '/bots',
+    details: null, at: first!.createdAt, since: first!.createdAt, needsYou: true, link: more.length === 0 ? `/bots?view=approvals&step=${first!.id}` : '/bots?view=approvals',
   }));
   // PAN-8213: a change whose owner cannot do it. The row names the place and not the change.
   const writes = blockedWrites().filter(({ waiting }) => !waiting).map(({ id, label, account, owner, requestedAt }): FeedEntryRow => ({

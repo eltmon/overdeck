@@ -9,11 +9,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { type InfiniteData, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
-import { create } from 'zustand';
 
 import { UnreadMark } from '../CommandDeck/UnreadMark';
 import formStyles from '../shared/ModalForm.module.css';
-import { type ChatDraft, ManagedBotChatThread, touchable } from './chats-thread';
+import { ManagedBotChatThread, touchable } from './chats-thread';
 import {
   actOnManagedBotChat,
   addManagedBotChatFile,
@@ -29,6 +28,7 @@ import {
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY } from './managedBotsApi';
 import { useHabitsOf } from './managedBotSurfacesApi';
 import { useKept } from './surfaces-back';
+import { BLANK_DRAFT, type ChatDraft, useChatDrafts } from './surfaces-drafts';
 
 const LIST_POLL_MS = 5000;
 /** The list and a readable chat. The side columns of the page take their part of the window, so the window says nothing. */
@@ -52,11 +52,6 @@ function storeLastChats(last: Record<string, string>): void {
   }
 }
 
-/** The first change of a draft gives it an id of its own, so two new chats never share one. */
-export const BLANK_DRAFT: ChatDraft = { text: '', files: [], project: '', operationId: '' };
-
-/** What is written and not sent yet, by bot and chat. It outlives the page: a person looks something up under "Manage bots" and comes back. */
-export const useChatDrafts = create<{ drafts: Record<string, ChatDraft> }>(() => ({ drafts: {} }));
 export const setDrafts = (change: (drafts: Record<string, ChatDraft>) => Record<string, ChatDraft>): void => useChatDrafts.setState(({ drafts }) => ({ drafts: change(drafts) }));
 
 export const without = (drafts: Record<string, ChatDraft>, key: string): Record<string, ChatDraft> => Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
