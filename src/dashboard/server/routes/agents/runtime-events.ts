@@ -68,6 +68,11 @@ export function emitAgentRuntimeEvent(id: string, body: Record<string, unknown>,
       return { ok: true as const, emitted: false };
     }
 
+    // PAN-8422: what this session worked on was deleted, and a hook of it reports late. That would bring the words back.
+    if (id.startsWith('conv-') && (yield* Effect.promise(() => import('../../../../lib/overdeck/managed-bot-delete-records.js'))).isDeletedManagedBotSession(id)) {
+      return { ok: true as const, emitted: false };
+    }
+
     let eventBody = body;
     if (body['kind'] === 'linear_mcp_auth_required' || body['kind'] === 'linear_mcp_auth_healthy') {
       const { AgentStateService } = yield* Effect.promise(

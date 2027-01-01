@@ -52,6 +52,8 @@ export const world = {
   isOld: false,
   /** Requests get lost on their way, and land here. */
   lost: null as unknown[] | null,
+  /** What a hook of a stopped agent still does while the deletion waits for it. */
+  lateHook: (): void => undefined,
 };
 let operations = 0;
 export const op = (): string => `operation-${++operations}`;
@@ -113,7 +115,7 @@ const computer = (which: Computer) => {
     releaseManagedBotChat(chatId);
   };
   const handoffs = handoffManagedBotRooms(admission, { wake: () => undefined, stopMessage, halt }, chatsDeps, { now: () => world.now, selfId: async () => IDS[which], links, toHost: linkFrom(which), isPriced: () => true, limits: { refusal: () => null } });
-  const rooms = postsManagedBotRooms(admission, handoffs, { now: () => world.now, self: async () => ({ id: IDS[which], label: which }), links, toHost: linkFrom(which), sharedBots: async () => (which === 'desk' ? [SHARED] : []) });
+  const rooms = postsManagedBotRooms(admission, handoffs, { now: () => world.now, self: async () => ({ id: IDS[which], label: which }), links, toHost: linkFrom(which), pause: async () => world.lateHook(), sharedBots: async () => (which === 'desk' ? [SHARED] : []) });
   return { handoffs, rooms };
 };
 const computers = { desk: computer('desk'), laptop: computer('laptop') };
@@ -159,7 +161,7 @@ export async function answer(where: Computer, postId: string, memberName: string
 }
 
 beforeEach(async () => {
-  Object.assign(world, { now: T0, isOnline: true, canStop: true, isLinked: true, isOld: false, lost: null });
+  Object.assign(world, { now: T0, isOnline: true, canStop: true, isLinked: true, isOld: false, lost: null, lateHook: () => undefined });
   turn = Promise.resolve();
   closeOverdeckDatabase();
   for (const home of Object.values(HOMES)) {

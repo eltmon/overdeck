@@ -135,7 +135,7 @@ const computer = (which: Computer) => {
     toHost: toLaptop,
   });
   const chats = bindingManagedBotChats(admission, { ...defaultManagedBotChatsDeps(resume.wake), now: () => now, selfId: async () => IDS[which], stopConversation });
-  return { chats, resume, host: hostManagedBotChats(resume, { now: () => now, self: async () => ({ environmentId: IDS[which], label: which }) }) };
+  return { chats, resume, host: hostManagedBotChats(resume, { now: () => now, self: async () => ({ environmentId: IDS[which], label: which }), pause: async () => undefined }) };
 };
 let desk: ReturnType<typeof computer>;
 let laptop: ReturnType<typeof computer>;
@@ -472,10 +472,10 @@ describe('a bot on a linked computer', () => {
 
     const deletions = deletingManagedBotRooms(
       { inTurn: (_key, step) => step(), endChat: (chatId) => desk.resume.halt(chatId, true), deletionFrom: async () => ({ status: 403, body: {} }) },
-      { now: () => now, self: async () => ({ id: IDS.desk }), links: async () => [{ environmentId: IDS.laptop, revokedAt: null }], toHost: toLaptop },
+      { now: () => now, self: async () => ({ id: IDS.desk }), links: async () => [{ environmentId: IDS.laptop, revokedAt: null }], toHost: toLaptop, pause: async () => undefined },
     );
     link = 'offline';
-    await deleteManagedBotChat(side, { roomId: null, postId: null }, (chatId) => desk.resume.halt(chatId, true), () => now);
+    await deleteManagedBotChat(side, { roomId: null, postId: null }, (chatId) => desk.resume.halt(chatId, true), { now: () => now, pause: async () => undefined });
     await deletions.pass();
     expect([await words('desk'), log.includes('POST delete')]).toEqual([[], false]);
     link = 'online';

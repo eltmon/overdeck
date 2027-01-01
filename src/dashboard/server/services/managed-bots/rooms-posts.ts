@@ -83,7 +83,7 @@ import { defaultManagedBotHostRequest, type ManagedBotHostRequest } from './chat
 import { chatAnswer, isSamePrincipal, MANAGED_BOT_OPERATOR_LABEL } from './chats-binding.js';
 import { forgetManagedBotChatFile, keepManagedBotChatFile, readManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
-import { deletingManagedBotRooms, type ManagedBotDeletions } from './rooms-delete.js';
+import { deletingManagedBotRooms, type ManagedBotDeletions, pauseForLateHooks } from './rooms-delete.js';
 import type { ManagedBotHandoffs } from './rooms-handoff.js';
 
 export interface ManagedBotRoomDeps {
@@ -91,6 +91,8 @@ export interface ManagedBotRoomDeps {
   self: () => Promise<{ readonly id: string; readonly label: string }>;
   links: () => Promise<ReadonlyArray<{ environmentId: string; label: string; revokedAt: string | null }>>;
   toHost: ManagedBotHostRequest;
+  /** Waits, in a deletion, until nothing of a stopped agent is on its way any more (`rooms-delete.ts`). */
+  pause: () => Promise<void>;
   /** The bots that linked computers share with the operator of this one (`rooms-membership.ts`). */
   sharedBots: (credential: DashboardCredential | null) => Promise<readonly SharedManagedBot[]>;
 }
@@ -678,7 +680,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
 
 export function defaultManagedBotRoomDeps(sharedBots: ManagedBotRoomDeps['sharedBots']): ManagedBotRoomDeps {
   return {
-    now: () => Date.now(), links: listLinks, toHost: defaultManagedBotHostRequest, sharedBots,
+    now: () => Date.now(), links: listLinks, toHost: defaultManagedBotHostRequest, sharedBots, pause: pauseForLateHooks,
     self: async () => {
       const { environmentId, label } = await ensureEnvironmentIdentity();
       return { id: environmentId, label };

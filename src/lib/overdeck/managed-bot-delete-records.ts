@@ -191,14 +191,14 @@ export function emptyManagedBotRequest(key: HandoffKey, nowMs: number): void {
 const JOBS_OF_CHAT = 'SELECT j.id FROM managed_bot_jobs j JOIN managed_bot_chat_messages m ON m.id = substr(j.operation_id, 1, length(j.operation_id) - 9) WHERE m.chat_id = ?';
 
 /** The conversations that were ever behind this chat on this computer, also those after a `/clear`. */
-export function managedBotChatSessions(chatId: string): { readonly id: string; readonly name: string }[] {
+export function managedBotChatSessions(chatId: string): { readonly id: string; readonly name: string; readonly terminal: string }[] {
   if (getManagedBotChat(chatId) === null) return [];
   return database().prepare(`
     WITH RECURSIVE chain(id) AS (
       SELECT id FROM conversations WHERE name IN (SELECT runner_id FROM managed_bot_jobs WHERE runner_kind = 'conversation' AND id IN (${JOBS_OF_CHAT}))
       UNION SELECT c.cleared_to_conv_id FROM conversations c JOIN chain ON c.id = chain.id WHERE c.cleared_to_conv_id IS NOT NULL
-    ) SELECT c.id, c.name FROM conversations c JOIN chain ON c.id = chain.id
-  `).all<{ id: string; name: string }>(chatId);
+    ) SELECT c.id, c.name, COALESCE(c.tmux_session, 'conv-' || c.name) AS terminal FROM conversations c JOIN chain ON c.id = chain.id
+  `).all<{ id: string; name: string; terminal: string }>(chatId);
 }
 
 /** The jobs of this chat whose agent works on another computer, as `@<computer>/<job>`. */
@@ -226,6 +226,27 @@ function emptySession(db: SqliteDatabase, { id, name }: { readonly id: string; r
     for (const table of ['transcript_outline', 'transcript_facts', 'transcript_index']) db.prepare(`DELETE FROM ${table} WHERE path = ?`).run(path);
   }
 }
+
+/** The events of an agent that can quote what it read: the file or the search of a tool call, a question, an answer. */
+const QUOTING_EVENTS = ['agent.activity_changed', 'agent.waiting_started', 'agent.permission_requested', 'agent.channel_reply', 'agent.output_received'];
+/** A clock that was set back must not hide an event. */
+const CLOCK_MS = 3_600_000;
+
+/** Deletes what the sessions of this chat did, out of the event log. Later events of them are refused (`isDeletedManagedBotSession`). */
+export function forgetManagedBotChatEvents(chatId: string): void {
+  const chat = getManagedBotChat(chatId);
+  if (!chat) return;
+  const db = database();
+  db.transaction(() => {
+    for (const terminal of new Set(managedBotChatSessions(chatId).map((session) => session.terminal))) {
+      db.prepare(`DELETE FROM events WHERE type IN (${QUOTING_EVENTS.map(() => '?').join(', ')}) AND timestamp >= ? AND json_extract(payload, '$.agentId') = ?`).run(...QUOTING_EVENTS, chat.createdAtMs - CLOCK_MS, terminal);
+    }
+  })();
+}
+
+/** Whether this terminal session worked on something that was deleted. A hook of it can still report after that. */
+export const isDeletedManagedBotSession = (terminal: string): boolean =>
+  managedBotAuthorityDatabase().prepare('SELECT 1 FROM conversations WHERE tmux_session = ? AND content_deleted_at IS NOT NULL').get(terminal) !== undefined;
 
 /** The chat this job worked for, also when it has let go of it. */
 export const managedBotChatOfDeletedJob = (jobId: string): string | null =>

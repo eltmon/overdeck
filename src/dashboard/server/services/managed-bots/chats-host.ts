@@ -49,7 +49,7 @@ import { chatAnswer, STOP_FAILED } from './chats-binding.js';
 import { forgetManagedBotChatFile, keepManagedBotChatFile, type NewManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotChatResume } from './chats-resume.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
-import { DELETED, deleteManagedBotChat } from './rooms-delete.js';
+import { DELETED, deleteManagedBotChat, pauseForLateHooks } from './rooms-delete.js';
 
 export interface ManagedBotChatHost {
   turn(credential: DashboardCredential | null, body: unknown): Promise<ManagedBotAnswer>;
@@ -105,7 +105,7 @@ function stateOf(message: ManagedBotChatMessageRecord): ManagedBotAnswer {
 
 export function hostManagedBotChats(
   resume: Pick<ManagedBotChatResume, 'wake' | 'steer' | 'halt'>,
-  deps: { now: () => number; self: () => Promise<{ environmentId: string; label: string }> } = { now: () => Date.now(), self: ensureEnvironmentIdentity },
+  deps: { now: () => number; self: () => Promise<{ environmentId: string; label: string }>; pause: () => Promise<void> } = { now: () => Date.now(), self: ensureEnvironmentIdentity, pause: pauseForLateHooks },
 ): ManagedBotChatHost {
   const linked = (credential: DashboardCredential | null): string | null => (credential?.kind === 'machine' && credential.actor === 'operator' ? credential.environmentId : null);
 
@@ -141,10 +141,11 @@ export function hostManagedBotChats(
           id: chatId, botId: turn.bot.id, hostId: self.environmentId, hostIsLocal: true, kind: 'side', threadKey: turn.thread,
           owner, installation: from, source: 'link', title: turn.title, projectKey: turn.projectKey, runtime: turn.runtime,
         }, deps.now());
-        keepManagedBotHostContext(chat.id, turn.context ?? null);
         if (created) seedManagedBotChat(chat, turn.earlier, deps.now());
         const { kind } = insertManagedBotChatMessage({ id, chat, author: owner, text: message.text, files, title: turn.title }, { id, fingerprint: id }, deps.now());
-        return kind === 'stored' ? null : chatAnswer(409, kind, 'This computer cannot take the message now.');
+        if (kind !== 'stored') return chatAnswer(409, kind, 'This computer cannot take the message now.');
+        keepManagedBotHostContext(chat.id, turn.context ?? null);
+        return null;
       });
       if (refused) {
         for (const file of files) await forgetManagedBotChatFile(file);
@@ -185,7 +186,7 @@ export function hostManagedBotChats(
       const thread = objectWith(body, ['thread'])?.['thread'];
       if (!isText(thread, 40) || !JOB_ID.test(thread)) return refusals.badRequest('this is not a deletion of a managed bot');
       try {
-        await deleteManagedBotChat(idFrom('mbc_', from, thread), { roomId: null, postId: null }, (chatId) => resume.halt(chatId, true), deps.now);
+        await deleteManagedBotChat(idFrom('mbc_', from, thread), { roomId: null, postId: null }, (chatId) => resume.halt(chatId, true), deps);
         return DELETED;
       } catch (error) {
         console.error(`[managed-bot-chats] deletion of ${thread}: ${error instanceof Error ? error.message : String(error)}`);

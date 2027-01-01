@@ -13,6 +13,7 @@
  *
  * Both answer 200 `{ deleted: true }`, also for what was never there, or 503 `stop-failed` when the agent may still run.
  */
+import { removeAgentMessageCopies } from '../../../../lib/agents/state-dir-removal.js';
 import { listManagedBotHostStops } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import {
   closeManagedBotChatForDeletion,
@@ -20,6 +21,7 @@ import {
   deleteManagedBotRoomPost,
   emptyManagedBotChat,
   emptyManagedBotRequest,
+  forgetManagedBotChatEvents,
   listDueManagedBotDeletions,
   managedBotChatOfDeletedJob,
   managedBotChatOfRequest,
@@ -57,19 +59,34 @@ const FIRST_MS = 5_000;
 const NO_CAUSE: ManagedBotDeletionCause = { roomId: null, postId: null };
 export const DELETED: ManagedBotAnswer = { status: 200, body: { deleted: true } };
 
+/** A hook of the agent that was just stopped gives up within half a second, and the event log writes in batches. */
+const LATE_HOOK_MS = 1_000;
+export const pauseForLateHooks = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, LATE_HOOK_MS); });
+
+export interface ManagedBotChatDeletionDeps {
+  readonly now: () => number;
+  /** Waits until nothing of a stopped agent is on its way any more. */
+  readonly pause: () => Promise<void>;
+}
+
 /** Ends the work in a chat and empties it. Throws when the agent may still run; then nothing is emptied. */
-export async function deleteManagedBotChat(chatId: string, cause: ManagedBotDeletionCause, endChat: (chatId: string) => Promise<void>, now: () => number): Promise<void> {
+export async function deleteManagedBotChat(chatId: string, cause: ManagedBotDeletionCause, endChat: (chatId: string) => Promise<void>, { now, pause }: ManagedBotChatDeletionDeps): Promise<void> {
   closeManagedBotChatForDeletion(chatId, cause, now());
   await endChat(chatId);
   await eraseManagedBotChatFiles(chatId);
-  for (const { name } of managedBotChatSessions(chatId)) await cleanupConversationAttachments(name);
+  const sessions = managedBotChatSessions(chatId);
+  for (const { name } of sessions) await cleanupConversationAttachments(name);
   emptyManagedBotChat(chatId, cause, now());
+  if (sessions.length === 0) return;
+  // From here on its hooks are refused. What came before that is written by the end of the pause.
+  await pause();
+  for (const { terminal } of sessions) await removeAgentMessageCopies(terminal);
+  forgetManagedBotChatEvents(chatId);
 }
 
 export function deletingManagedBotRooms(
   handoffs: Pick<ManagedBotHandoffs, 'inTurn' | 'endChat' | 'deletionFrom'>,
-  deps: {
-    readonly now: () => number;
+  deps: ManagedBotChatDeletionDeps & {
     readonly self: () => Promise<{ readonly id: string }>;
     readonly links: () => Promise<ReadonlyArray<{ readonly environmentId: string; readonly revokedAt: string | null }>>;
     readonly toHost: ManagedBotHostRequest;
@@ -81,7 +98,7 @@ export function deletingManagedBotRooms(
     return handoffs.inTurn(key, async () => {
       first?.();
       const chatId = managedBotChatOfRequest(id, from);
-      if (chatId !== null) await deleteManagedBotChat(chatId, cause, handoffs.endChat, deps.now);
+      if (chatId !== null) await deleteManagedBotChat(chatId, cause, handoffs.endChat, deps);
       emptyManagedBotRequest(key, deps.now());
     });
   }
@@ -149,6 +166,8 @@ export function deletingManagedBotRooms(
       const { id } = await deps.self();
       await eraseManagedBotChatFiles(roomId);
       deleteManagedBotRoom(roomId, deps.now());
+      // A file whose upload began before the room was closed can have come in between.
+      await eraseManagedBotChatFiles(roomId);
       return managedBotRoomDeletionHosts(roomId, id);
     },
 

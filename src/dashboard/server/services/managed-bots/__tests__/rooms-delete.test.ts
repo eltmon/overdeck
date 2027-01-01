@@ -1,6 +1,7 @@
 /** PAN-8422: a deleted post or room leaves no word of it, on this computer and on a linked one. Two computers as in `rooms-two-computers.ts`. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 import type { ManagedBotRoomView } from '@overdeck/contracts';
@@ -12,10 +13,14 @@ const { getOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.
 const { createConversation } = await import('../../../../../lib/overdeck/conversations.js');
 const { aggregateDiscoveredSessionCost, findDiscoveredSessions, resetDiscoveredSessionsSchemaBootstrap, searchFtsSessions, updateEnrichment, upsertDiscoveredSession } = await import('../../../../../lib/overdeck/discovered-sessions.js');
 const { confirmManagedBotBoundary, insertManagedBotGrant } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
+const { startManagedBotChatSession } = await import('../chats-binding.js');
 const { endManagedBotSharingWith } = await import('../rooms-unlink.js');
 const { getManagedBotChat, listManagedBotChatMessages } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { keepManagedBotHostContext } = await import('../../../../../lib/overdeck/managed-bot-context.js');
 const { listManagedBotHandoffs } = await import('../../../../../lib/overdeck/managed-bot-handoff-records.js');
+const { AgentStateService } = await import('../../agent-state-service.js');
+const { bodyToEvent } = await import('../../agent-event-utils.js');
+const { emitAgentRuntimeEvent } = await import('../../../routes/agents/runtime-events.js');
 const { memoryIdentityForConversation } = await import('../../../../../lib/memory/conversation-identity.js');
 
 /** Not a word of anything else here. */
@@ -24,7 +29,7 @@ const MARKER = 'zebrafink';
 const remove = (room: string, postId: string, who: DashboardCredential | null = OWNER, fields: Record<string, unknown> = {}) => desk.rooms.remove(who, room, { what: 'post', post: postId, ...fields });
 const inboxOf = (where: Computer, bot: string) => on(where, () => listManagedBotHandoffs({ botId: bot }).filter(({ direction }) => direction === 'in'));
 
-/** Every column of the database and every file of this computer that still has the marker. Transcripts stay, so they are left out. */
+/** Every column of the database and every file of this computer that still has the marker. Transcripts stay, so their folder is left out. */
 function traces(where: Computer): Promise<string[]> {
   return on(where, () => {
     const db = getOverdeckDatabase();
@@ -37,7 +42,7 @@ function traces(where: Computer): Promise<string[]> {
     for (const entry of readdirSync(HOMES[where], { recursive: true, withFileTypes: true })) {
       const path = join(entry.parentPath, entry.name);
       // The database was read above, row by row.
-      if (!entry.isFile() || entry.name.endsWith('.jsonl') || entry.name.startsWith('overdeck.db')) continue;
+      if (!entry.isFile() || path.startsWith(join(HOMES[where], 'projects')) || entry.name.startsWith('overdeck.db')) continue;
       if (path.includes(MARKER) || readFileSync(path, 'utf8').includes(MARKER)) found.push(relative(HOMES[where], path).split('/')[0]!);
     }
     return [...new Set(found)].sort();
@@ -48,6 +53,19 @@ function write(path: string, text: string): string {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
   return path;
+}
+
+const READS = { kind: 'activity', activity: 'working', tool: 'Read', toolDescription: `id-${MARKER}.txt`, hookName: 'PostToolUse' };
+/** One event of an agent, as the heartbeat door keeps it. */
+function keepEvent(terminal: string, body: Record<string, unknown>): void {
+  const event = bodyToEvent(terminal, body, new Date(world.now).toISOString())!;
+  getOverdeckDatabase().prepare('INSERT INTO events (type, timestamp, payload) VALUES (?, ?, ?)').run(event['type'], world.now, JSON.stringify(event['payload']));
+}
+/** What the hooks of an agent write in its folder (`sync-sources/hooks`), and the copy of a message it got. */
+function keepNotes(where: Computer, terminal: string): void {
+  const folder = join(HOMES[where], 'agents', terminal);
+  for (const name of ['activity.jsonl', 'pending-events.jsonl', 'pending-events.jsonl.draining.1', 'mail/1.delivered.md']) write(join(folder, name), JSON.stringify(READS));
+  write(join(folder, 'sessions.json'), `{"sessionId":"id-${terminal}"}\n`);
 }
 
 /** What a real session leaves here besides the chat: this setup has no agents. Answers the transcript. */
@@ -75,6 +93,12 @@ function seedSession(where: Computer, chatId: string): Promise<{ name: string; l
     const { id } = upsertDiscoveredSession(scanned);
     updateEnrichment(id, { enrichmentLevel: 1, enrichmentModel: 'test', summary: `${MARKER} summary`, tags: [MARKER] });
     keepManagedBotHostContext(chatId, `${MARKER} context`);
+    for (const terminal of [`conv-${name}`, `conv-${name}-next`]) {
+      keepEvent(terminal, READS);
+      keepEvent(terminal, { kind: 'waiting_start', reason: 'user_question', message: `Which ${MARKER}?` });
+      keepEvent(terminal, { kind: 'model_set', model: 'claude-sonnet-5-6' });
+      keepNotes(where, terminal);
+    }
     write(join(HOMES[where], 'conversation-attachments', name, `${MARKER}.txt`), MARKER);
     return { name, locator, transcript };
   });
@@ -102,17 +126,24 @@ describe('delete-post.ac1: every copy on this computer', () => {
 
     // Each row of the table in the PRD has it first, else the check below proves nothing.
     expect(await traces('desk')).toEqual([
-      'conversation-attachments', 'conversation_bookmarks.label', 'conversation_scheduled_messages.text', 'conversations.title', 'discovered_session_files.file_path', 'discovered_session_tags.tag',
-      'discovered_sessions.files_touched', 'discovered_sessions.summary', 'discovered_sessions.tags', 'managed-bot-files', 'managed_bot_chat_files.name', 'managed_bot_chat_messages.files', 'managed_bot_chat_messages.text',
+      'agents', 'conversation-attachments', 'conversation_bookmarks.label', 'conversation_scheduled_messages.text', 'conversations.title', 'discovered_session_files.file_path', 'discovered_session_tags.tag',
+      'discovered_sessions.files_touched', 'discovered_sessions.summary', 'discovered_sessions.tags', 'events.payload', 'managed-bot-files', 'managed_bot_chat_files.name', 'managed_bot_chat_messages.files', 'managed_bot_chat_messages.text',
       'managed_bot_handoffs.reply', 'managed_bot_handoffs.text', 'managed_bot_host_contexts.text', 'managed_bot_jobs.text', 'managed_bot_notes.text', 'managed_bot_room_posts.text',
       'message_origins.preview', 'transcript_facts.facts', 'transcript_outline.preview',
     ]);
+
+    keepEvent('agent-pan-1', { ...READS, toolDescription: 'other.txt' });
 
     const first = await remove(room.id, sent.id);
     expect(first).toMatchObject({ status: 200, body: { deleted: 1 } });
     await later();
     expect(await traces('desk')).toEqual([]);
     expect(sessions.map(({ transcript }) => readFileSync(transcript, 'utf8'))).toEqual(transcripts);
+
+    // Nothing else goes from the event log or the folder of the agent.
+    const agentEvents = getOverdeckDatabase().prepare("SELECT type, COUNT(*) AS n FROM events WHERE type LIKE 'agent.%' GROUP BY type ORDER BY type").all();
+    expect(agentEvents).toEqual([{ type: 'agent.activity_changed', n: 1 }, { type: 'agent.model_set', n: 4 }]);
+    expect(sessions.map(({ name }) => readdirSync(join(HOMES.desk, 'agents', `conv-${name}`)))).toEqual([['sessions.json'], ['sessions.json']]);
 
     const { posts } = await look(room.id);
     expect(posts.map(({ id, state, text, thread }) => [id, state, text, thread])).toEqual([[kept.id, 'posted', 'Something else', null], [sent.id, 'deleted', '', null], [reply.id, 'posted', '@docs and now?', sent.id]]);
@@ -129,6 +160,46 @@ describe('delete-post.ac1: every copy on this computer', () => {
     expect([findDiscoveredSessions(), searchFtsSessions(MARKER, {}), aggregateDiscoveredSessionCost().totalCost]).toEqual([[], [], 4]);
     expect(sessions.map(({ name }) => getOverdeckDatabase().prepare('SELECT title, archived_at IS NOT NULL AS archived, content_deleted_at IS NOT NULL AS hidden FROM conversations WHERE name = ?').get(`${name}-next`)))
       .toEqual([{ title: 'Deleted post', archived: 1, hidden: 1 }, { title: 'Deleted post', archived: 1, hidden: 1 }]);
+  });
+
+  it('deletes what a hook of the stopped agent still writes, and refuses what it reports later', async () => {
+    const room = await makeRoom(bots);
+    const { post: sent } = await post(room.id, `@docs look at the ${MARKER}`);
+    await later(0);
+    await answer('desk', sent.id, 'docs', 'Fine.');
+    const terminal = `conv-${getManagedBotChat((await inboxOf('desk', DOCS))[0]!.chatId!)!.conversation!}`;
+    const report = async (): Promise<unknown[]> => {
+      const emitted: unknown[] = [];
+      const service = { emit: (event: unknown) => Effect.sync(() => { emitted.push(event); }) };
+      await Effect.runPromise(emitAgentRuntimeEvent(terminal, READS, new Date(world.now).toISOString()).pipe(Effect.provideService(AgentStateService, service as never)));
+      return emitted;
+    };
+    expect(await report()).toHaveLength(1);
+    world.lateHook = () => {
+      keepEvent(terminal, READS);
+      keepNotes('desk', terminal);
+    };
+    await remove(room.id, sent.id);
+    await later();
+    expect([await traces('desk'), await report()]).toEqual([[], []]);
+  });
+
+  it('keeps no folder of a session that was about to start when its post was deleted', async () => {
+    const room = await makeRoom(bots);
+    const { post: sent } = await post(room.id, `@docs look at the ${MARKER}`);
+    await later(0);
+    const chat = getManagedBotChat((await inboxOf('desk', DOCS))[0]!.chatId!)!;
+    const [message] = listManagedBotChatMessages(chat.id, 0, 10);
+    const started = await startManagedBotChatSession(chat, { messageId: message!.id, request: message!.text, files: [], text: message!.text }, {
+      now: () => world.now, workingDirectory: async () => '/work', storeConversation: () => undefined, launchConversation: () => undefined,
+      placeFiles: async (name) => {
+        write(join(HOMES.desk, 'conversation-attachments', name, `${MARKER}.txt`), MARKER);
+        await remove(room.id, sent.id);
+        await later();
+        return '';
+      },
+    });
+    expect([started.ok, await traces('desk')]).toEqual([false, []]);
   });
 
   it('gives no project memory to a session that answers a request, and keeps it for other chats of a bot', async () => {
@@ -308,7 +379,7 @@ describe('linked-copies: what linked computers do', () => {
     const [{ chatId }] = await inboxOf('laptop', OPS_THERE) as [{ chatId: string }];
     const { transcript } = await seedSession('laptop', chatId);
     expect(await traces('laptop')).toEqual(expect.arrayContaining([
-      'conversation-attachments', 'conversation_scheduled_messages.text', 'conversations.title', 'discovered_sessions.summary', 'managed-bot-files', 'managed_bot_chat_files.name', 'managed_bot_chat_messages.text',
+      'agents', 'events.payload', 'conversation-attachments', 'conversation_scheduled_messages.text', 'conversations.title', 'discovered_sessions.summary', 'managed-bot-files', 'managed_bot_chat_files.name', 'managed_bot_chat_messages.text',
       'managed_bot_handoffs.reply', 'managed_bot_handoffs.text', 'managed_bot_jobs.text', 'managed_bot_notes.text', 'transcript_outline.preview',
     ]));
     await on('laptop', () => getOverdeckDatabase().prepare('UPDATE managed_bot_grants SET revoked_at = 1').run());
