@@ -1,5 +1,5 @@
 /**
- * Who may write at a vendor (PAN-8213), in `overdeck.db` (`vendor_owners`, `vendor_credentials`, `vendor_writes`,
+ * Who may write at a vendor (PAN-8213), in `overdeck.db` (`vendor_owners`, `vendor_credentials`, `vendor_credential_parts`, `vendor_writes`,
  * `vendor_owner_history`). This is the only module that writes them.
  *
  * One account at one vendor has at most one owner: the primary key says so, whichever project asks. A credential belongs to
@@ -87,6 +87,8 @@ interface OwnerRow {
 const CREATE = [
   'CREATE TABLE IF NOT EXISTS `vendor_owners` (`vendor` text NOT NULL, `account` text NOT NULL, `owner_id` text, `owner_name` text, `next_id` text, `next_name` text, `state` text NOT NULL, `revision` integer NOT NULL, `grants_from` integer NOT NULL, `changed_at` integer NOT NULL, PRIMARY KEY (`vendor`, `account`))',
   'CREATE TABLE IF NOT EXISTS `vendor_credentials` (`digest` text PRIMARY KEY NOT NULL, `vendor` text NOT NULL, `account` text NOT NULL, `access` text NOT NULL)',
+  // Each single key of a credential that can write, for a server that sends only a part of it.
+  'CREATE TABLE IF NOT EXISTS `vendor_credential_parts` (`digest` text NOT NULL, `vendor` text NOT NULL, `account` text NOT NULL, PRIMARY KEY(`digest`, `vendor`, `account`))',
   'CREATE TABLE IF NOT EXISTS `vendor_credential_salt` (`id` integer PRIMARY KEY CHECK (`id` = 1), `salt` text NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `vendor_writes` (`id` text PRIMARY KEY NOT NULL, `vendor` text NOT NULL, `account` text NOT NULL, `started_at` integer NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `vendor_owner_history` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `at` integer NOT NULL, `vendor` text NOT NULL, `account` text NOT NULL, `revision` integer NOT NULL, `event` text NOT NULL, `owner_id` text, `author` text NOT NULL)',
@@ -113,6 +115,10 @@ function note(db: SqliteDatabase, row: Pick<OwnerRow, 'vendor' | 'account' | 're
   db.prepare('INSERT INTO vendor_owner_history (at, vendor, account, revision, event, owner_id, author) VALUES (?, ?, ?, ?, ?, ?, ?)').run(nowMs, row.vendor, row.account, row.revision, event, ownerId, author);
 }
 
+function forget(db: SqliteDatabase, { vendor, account }: { vendor: string; account: string }): void {
+  for (const table of ['vendor_credentials', 'vendor_credential_parts']) db.prepare(`DELETE FROM ${table} WHERE vendor = ? AND account = ?`).run(vendor, account);
+}
+
 /** Hands an account on once nothing of the old owner runs any more. */
 function settle(db: SqliteDatabase, nowMs: number): void {
   const draining = (): OwnerRow[] => db.prepare(`
@@ -127,7 +133,7 @@ function settle(db: SqliteDatabase, nowMs: number): void {
       db.prepare('UPDATE vendor_owners SET owner_id = next_id, owner_name = next_name, next_id = NULL, next_name = NULL, state = ?, grants_from = ?, changed_at = ? WHERE vendor = ? AND account = ?')
         .run(state, nowMs, nowMs, row.vendor, row.account);
       db.prepare('DELETE FROM vendor_writes WHERE vendor = ? AND account = ?').run(row.vendor, row.account);
-      if (row.next_id === null) db.prepare('DELETE FROM vendor_credentials WHERE vendor = ? AND account = ?').run(row.vendor, row.account);
+      if (row.next_id === null) forget(db, row);
       note(db, row, row.next_id === null ? 'released' : 'active', row.next_id, 'overdeck', nowMs);
     }
   })();
@@ -183,7 +189,7 @@ function requireRevision(row: OwnerRow | undefined, revision: unknown): void {
 
 /** Replaces the credentials of an account. The same key cannot be in two accounts, and not for reading and writing at once. */
 function keep(db: SqliteDatabase, { vendor, account }: { vendor: string; account: string }, credentials: readonly AccountCredential[]): void {
-  db.prepare('DELETE FROM vendor_credentials WHERE vendor = ? AND account = ?').run(vendor, account);
+  forget(db, { vendor, account });
   const access = new Map<string, VendorAccess>();
   for (const credential of credentials) {
     const digest = digestsOf(db, credential).all;
@@ -195,6 +201,12 @@ function keep(db: SqliteDatabase, { vendor, account }: { vendor: string; account
     const taken = db.prepare('SELECT vendor, account FROM vendor_credentials WHERE digest = ?').get<{ vendor: string; account: string }>(digest);
     if (taken) throw new OwnerError('credential-taken', `This key belongs to ${taken.account} at ${vendorLabel(taken.vendor)} already, which another project can use too. One account has one owner.`);
     db.prepare('INSERT INTO vendor_credentials (digest, vendor, account, access) VALUES (?, ?, ?, ?)').run(digest, vendor, account, kind);
+  }
+  const parts = (kind: VendorAccess): string[] => credentials.filter((credential) => credential.access === kind).flatMap((credential) => digestsOf(db, credential).each);
+  // What a server sends beside a key that only reads, such as the key of a proxy, cannot write alone.
+  const harmless = new Set(parts('read'));
+  for (const digest of new Set(parts('write'))) {
+    if (!harmless.has(digest)) db.prepare('INSERT INTO vendor_credential_parts (digest, vendor, account) VALUES (?, ?, ?)').run(digest, vendor, account);
   }
 }
 
@@ -297,6 +309,14 @@ export function accountOfServer(server: Pick<AccountCredential, 'url' | 'headers
   const find = db.prepare('SELECT vendor, account, access FROM vendor_credentials WHERE digest = ?');
   const accountFor = (digest: string) => find.get<{ vendor: string; account: string; access: VendorAccess }>(digest);
   return (all !== null && accountFor(all)) || each.map(accountFor).find((found) => found?.access === 'write') || null;
+}
+
+/** The accounts of which a server sends a part of a credential that can write, such as one of two headers. */
+export function accountsWithPartOf(server: Pick<AccountCredential, 'url' | 'headers'>, nowMs: number = Date.now()): Array<{ vendor: string; account: string }> {
+  const db = settled(nowMs);
+  const find = db.prepare('SELECT vendor, account FROM vendor_credential_parts WHERE digest = ?');
+  const found = digestsOf(db, server).each.flatMap((digest) => find.all<{ vendor: string; account: string }>(digest));
+  return [...new Map(found.map((entry) => [`${entry.vendor}/${entry.account}`, entry])).values()];
 }
 
 /** What `ownerId` can start writes with at an account, or why it cannot. */

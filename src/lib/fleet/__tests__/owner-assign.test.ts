@@ -239,7 +239,7 @@ describe('assign.ac2: nobody else gives the write access, and there is no other 
       ['github', ['github'], 'write'], ['gh', ['example.com', 'github'], 'write'], ['github-read', ['github'], 'read'], ['tickets', ['linear'], null],
     ]);
     expect(bots.map(({ id }) => id)).toEqual([RELEASES, DOCS]);
-    const stored = JSON.stringify(['vendor_owners', 'vendor_credentials', 'vendor_owner_history'].map((table) => catalogDatabase().prepare(`SELECT * FROM ${table}`).all()));
+    const stored = JSON.stringify(['vendor_owners', 'vendor_credentials', 'vendor_credential_parts', 'vendor_owner_history'].map((table) => catalogDatabase().prepare(`SELECT * FROM ${table}`).all()));
     for (const key of [WRITE, READ]) for (const text of [view.text, stored]) expect(text).not.toContain(key);
   });
 });

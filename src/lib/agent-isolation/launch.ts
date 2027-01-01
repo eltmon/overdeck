@@ -23,7 +23,7 @@ import { join } from 'node:path';
 
 import type { YamlConfig } from '../config-yaml/schema.js';
 import type { AgentTokenRole } from '../mcp/agent-token.js';
-import { type LaunchRestriction, requireBoundary, restrictOwner } from '../fleet/owner-restrict.js';
+import { type LaunchRestriction, launchWorkspaceEnv, requireBoundary, restrictOwner } from '../fleet/owner-restrict.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { normalizeAgentId } from '../agents/identity.js';
 import { ensureIsolationToken } from '../mcp/agent-token.js';
@@ -35,7 +35,6 @@ import { overdeckEnvSettings } from '../env-loader.js';
 import { confirmManagedBotBoundary } from '../overdeck/managed-bot-authority-records.js';
 import { writeManagedBotLaunchContext } from '../overdeck/managed-bot-context.js';
 import { managedBotJobOfSession } from '../overdeck/managed-bot-runner.js';
-import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
 import { clearSandboxMountPointExclude, ensureSandboxMountPointExclude } from './mount-point-exclude.js';
@@ -130,10 +129,10 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
   // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
   // runs outside the sandbox and must keep using the shared caches the agent cannot write. So does
   // the opted-in workspace .env, which the agent can write: the launcher never exports it here.
-  const workspaceEnv = workspaceEnvForLaunch(owner.cwd);
   const written = isClaudeCode
     ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, guardNode, {
-      ...(restriction?.withoutCredentials(workspaceEnv) ?? workspaceEnv),
+      ...(await restriction?.blankedSettings()),
+      ...(await launchWorkspaceEnv(owner.cwd)),
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
     }, await overdeckClaudeSettings(owner.cwd), await overdeckEnvSettings())
     : undefined;

@@ -29,7 +29,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs'
 import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js'
-import { guardPane } from '../fleet/owner-restrict.js'
+import { guardPane, launchWorkspaceEnv } from '../fleet/owner-restrict.js'
 import { relaunchGitGuardMode } from '../agents/worker/git-guard-mode.js'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -361,7 +361,7 @@ export class OhmypiRuntimeSync implements AgentRuntimeSync {
     const launcherScript = generateLauncherScript({
       ...(await runtimeLaunchIsolation(config, this.name)), // PAN-5754 WI-29
       role: 'work',
-      workingDir: config.workspace,
+      workingDir: config.workspace, workspaceEnv: await launchWorkspaceEnv(config.workspace),
       harness: this.name,
       piEffort: resolveEffort({ explicit: config.effort, model: config.model, harness: this.name }).effort,
       piExtensionPath,

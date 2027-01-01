@@ -10,37 +10,37 @@
  *   registered as read-only stays, because the vendor itself refuses every write with it. A project without such a server
  *   gives its agents no access at all.
  * - The MCP servers of the user, for agents that work on their own (`--strict-mcp-config`).
- * - Variables with a credential of the vendor, by their name or by their value. `guardPane` takes them out of what Overdeck gives
- *   a pane and out of what its terminal has. `launchAgentPane` asks it, which every launch and every relaunch goes through.
- * - Files on this computer with such a credential, for a sandboxed agent: sign-ins of command line tools, the secrets file
- *   of a project, `projects.yaml` when somebody wrote the key into it, and launch files of agents from before.
+ * - Variables with a credential of the vendor, by their name or by their value, from each of `VARIABLE_SOURCES`. `guardPane` has
+ *   those of the pane, for `launchAgentPane`, which every launch and every relaunch goes through. What the launcher itself sets
+ *   goes where it is read: `launchWorkspaceEnv` and `getProviderExportsForModel`.
+ * - Files on this computer with such a credential, for a sandboxed agent, from each of `FILE_SOURCES`.
+ *
+ * `owner-sources.ts` is the one list of these places.
  *
  * A worker that no sandbox holds could read those files, so it does not start (`requireBoundary`). The agents of the
  * pipeline and the conversations of the operator are not stopped for that; docs/agent-fleets/owner.md says what stays open there.
  *
  * While nobody owns a vendor, `restrictOwner` answers null and nothing here changes a launch.
  */
-import { access, readdir, readFile } from 'node:fs/promises';
+import { access, readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { getHarnessBehavior } from '@overdeck/contracts';
 
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
-import { GLOBAL_CONFIG_PATH } from '../config-yaml/defaults.js';
 import { loadConfigNoMigration } from '../config-yaml/load.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { parseEnvFile } from '../env-loader.js';
-import { CLAUDE_OVERDECK_MCP_CONFIG_FILE } from '../mcp/overdeck-mcp-args.js';
-import { getOverdeckHome } from '../paths.js';
-import { listProjectsSync, PROJECTS_CONFIG_FILE } from '../projects.js';
+import { listProjectsSync } from '../projects.js';
 import { type ProjectMcpServer, resolveProjectMcpServers } from '../projects/project-mcp.js';
-import { codexAgentHome } from '../runtimes/storage/codex.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { listPackCatalog } from '../skill-overrides/catalog.js';
 import { withAtlassianAuth } from '../skill-packs/atlassian.js';
 import { readPackApiKeys, withPackApiKey } from '../skill-packs/pack-api-key.js';
-import { accountOfServer, grantsCountFrom, listOwnerships, OwnerError, type WriteGrant, writeGrantFor } from './owner-assign.js';
+import { workspaceEnvForLaunch } from '../workspace-env.js';
+import { accountOfServer, accountsWithPartOf, grantsCountFrom, listOwnerships, OwnerError, type WriteGrant, writeGrantFor } from './owner-assign.js';
+import { FILE_SOURCES, type FileSource, VARIABLE_SOURCES, type VariableSource } from './owner-sources.js';
 import { CREDENTIAL_WORDS, credentialsOfServer, vendorLabel, vendorsNamedIn, vendorsOfServer, vendorWords } from './owner-vendors.js';
 
 /** An agent cannot be kept from a credential, or a brief holds one. The text names no value. */
@@ -67,7 +67,8 @@ function accessOf(server: NamedServer, nowMs: number): Access {
   const known = accountOfServer(server, nowMs);
   if (known) return known.access === 'read' ? { kind: 'read' } : { kind: 'write', accounts: [known] };
   const vendors = vendorsOfServer(server);
-  const accounts = listOwnerships(nowMs).filter(({ vendor }) => vendors.includes(vendor));
+  const named = listOwnerships(nowMs).filter(({ vendor }) => vendors.includes(vendor));
+  const accounts = named.length > 0 ? named : accountsWithPartOf(server, nowMs);
   return accounts.length === 0 ? { kind: 'open' } : { kind: 'write', accounts };
 }
 
@@ -94,25 +95,23 @@ export function clearWrite(agentId: string, server: NamedServer, saidAtMs: reado
   }
 }
 
-/** Sign-ins of command line tools that `HOME_SECRET_ENTRIES` leaves readable, under the home folder. */
-const PROFILES: Readonly<Record<string, readonly string[]>> = {
-  atlassian: ['.config/acli', '.config/.jira', '.jira.d'],
-  github: ['.config/gh', '.git-credentials', '.config/git/credentials'],
-  gitlab: ['.git-credentials', '.config/git/credentials'],
-  google: ['.config/gws', '.config/gogcli'],
-  linear: ['.config/linear', '.linear.toml'],
-  notion: ['.config/notion'],
-  slack: ['.slack', '.config/slack'],
-  vercel: ['.vercel', '.config/vercel'],
-};
-/** The same under the Overdeck home that is not the user's (`user-access.ts`). */
-const HOME_PROFILES: Readonly<Record<string, readonly string[]>> = { github: ['gh'], gitlab: ['glab'] };
-
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** A shorter value is in too many texts by chance. */
 const VALUE_MIN = 8;
 
-const textOf = (path: string): Promise<string | null> => readFile(path, 'utf8').catch(() => null);
+/** So many files are read at once: there can be thousands of agents, and the dashboard goes on working meanwhile. */
+const READ_AT_ONCE = 32;
+
+/** The variables that a file sets: lines as in a `.env` or a script, or `env` in the settings of Claude Code. */
+function variablesIn(text: string): Record<string, string> {
+  if (!text.trimStart().startsWith('{')) return parseEnvFile(text.replace(/^\s*export\s+/gm, ''));
+  try {
+    const env: unknown = (JSON.parse(text) as { env?: unknown }).env;
+    return Object.fromEntries(Object.entries(env ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  } catch {
+    return {};
+  }
+}
 
 /** `case` patterns for the name of a variable between two underscores. A short word, such as `gh`, has to stand alone. */
 const wordPattern = (word: string): string => (word.length < 4 ? `*_${word}_*` : `*${word}*`);
@@ -155,8 +154,9 @@ export class LaunchRestriction {
     return named || this.holds(value);
   }
 
-  withoutCredentials(env: Readonly<Record<string, string>>): Record<string, string> {
-    return Object.fromEntries(Object.entries(env).filter(([name, value]) => !this.isCredential(name, value)));
+  /** The variables of one source (`owner-sources.ts`) without the credentials. */
+  clean(source: VariableSource, env: Readonly<Record<string, string>>): Record<string, string> {
+    return Object.fromEntries(Object.entries(env).filter(([name, value]) => !(VARIABLE_SOURCES[source] === 'value' ? this.holds(value) : this.isCredential(name, value))));
   }
 
   /**
@@ -180,8 +180,7 @@ export class LaunchRestriction {
    * program runs in a shell that first drops what its terminal inherited.
    */
   guardPane({ project, own, argv }: PaneStart): { env: Record<string, string>; argv: string[] } {
-    const stays = ([name, value]: [string, string]): boolean => (Object.hasOwn(BLANKED_PROVIDER_ENV, name) ? !this.holds(value) : !this.isCredential(name, value));
-    const env = { ...this.withoutCredentials(project), ...Object.fromEntries(Object.entries(own).filter(stays)) };
+    const env = { ...this.clean('project', project), ...Object.fromEntries(Object.entries(own).flatMap(([name, value]) => Object.entries(this.clean(Object.hasOwn(BLANKED_PROVIDER_ENV, name) ? 'model' : 'launch', { [name]: value })))) };
     const commands = this.shellCommands({ ...process.env, ...project, ...own }, Object.keys(env));
     return { env, argv: ['bash', '-c', [...commands, 'exec "$@"'].join('; '), 'overdeck-launch', ...argv] };
   }
@@ -195,28 +194,30 @@ export class LaunchRestriction {
     return vendorsNamedIn(name).some((vendor) => this.vendors.includes(vendor));
   }
 
-  /** The files of this computer that hold a sign-in or a credential for there. */
-  async files(workspace: string): Promise<string[]> {
-    const home = getOverdeckHome();
-    const launchFiles = (await Promise.all(['agents', 'conversations'].map(async (kind) =>
-      (await readdir(join(home, kind)).catch(() => [] as string[])).flatMap((id) => [join(home, kind, id, CLAUDE_OVERDECK_MCP_CONFIG_FILE), join(codexAgentHome(join(home, kind, id)), 'config.toml')])))).flat();
-    const envFiles = [join(workspace, '.env'), ...listProjectsSync().flatMap(({ config }) => {
-      const file = config.workspace?.env?.secrets_file;
-      return file === undefined ? [] : [file.startsWith('~/') ? join(homedir(), file.slice(2)) : file];
-    })];
+  /** The files of this computer that hold a sign-in or a credential for there, for an agent that starts in `start`. */
+  async files(start: string): Promise<string[]> {
+    const sources: FileSource[] = Object.values(FILE_SOURCES);
+    const paths = (signIn: boolean): Promise<string[]> =>
+      Promise.all(sources.filter((source) => (source.signIn === true) === signIn).map((source) => source.paths(start, this.vendors))).then((lists) => [...new Set(lists.flat())]);
     const holding: string[] = [];
-    // One after another: there can be thousands of agents, and the dashboard waits for this.
-    for (const path of [PROJECTS_CONFIG_FILE, GLOBAL_CONFIG_PATH, ...launchFiles]) {
-      const text = await textOf(path);
-      if (text !== null && this.holds(text)) holding.push(path);
+    const candidates = await paths(false);
+    for (let at = 0; at < candidates.length; at += READ_AT_ONCE) {
+      const batch = await Promise.all(candidates.slice(at, at + READ_AT_ONCE).map(async (path) => {
+        const text = await readFile(path, 'utf8').catch(() => null);
+        return text !== null && (this.holds(text) || Object.entries(variablesIn(text)).some(([name, value]) => this.isCredential(name, value))) ? [path] : [];
+      }));
+      holding.push(...batch.flat());
     }
-    for (const path of envFiles) {
-      const text = await textOf(path);
-      if (text !== null && (this.holds(text) || Object.entries(parseEnvFile(text)).some(([name, value]) => this.isCredential(name, value)))) holding.push(path);
-    }
-    const profiles = this.vendors.flatMap((vendor) => [...(PROFILES[vendor] ?? []).map((entry) => join(homedir(), entry)), ...(HOME_PROFILES[vendor] ?? []).map((entry) => join(home, entry))]);
-    for (const path of profiles) if (await access(path).then(() => true, () => false)) holding.push(path);
-    return [...new Set(holding)];
+    for (const path of await paths(true)) if (await access(path).then(() => true, () => false)) holding.push(path);
+    // A link is denied together with the file that it leads to.
+    return [...new Set((await Promise.all(holding.map(async (path) => [path, await realpath(path).catch(() => path)]))).flat())];
+  }
+
+  /** What takes these variables of the user's settings of Claude Code out of a sandboxed Bash, as an empty value. */
+  async blankedSettings(): Promise<Record<string, string>> {
+    const env = variablesIn(await readFile(join(homedir(), '.claude', 'settings.json'), 'utf8').catch(() => ''));
+    const stays = this.clean('settings', env);
+    return Object.fromEntries(Object.keys(env).filter((name) => VARIABLE.test(name) && !Object.hasOwn(stays, name)).map((name) => [name, '']));
   }
 }
 
@@ -244,13 +245,21 @@ export async function restrictOwner(nowMs: number = Date.now()): Promise<LaunchR
   const vendors = [...new Set(listOwnerships(nowMs).map(({ vendor }) => vendor))];
   if (vendors.length === 0) return null;
   const connected = await everyServer();
-  const values = connected.filter((server) => accessOf(server, nowMs).kind === 'write').flatMap(credentialsOfServer);
-  return new LaunchRestriction(vendors, [...new Set(values)].filter((value) => value.length >= VALUE_MIN), connected, nowMs);
+  const keysOf = (kind: Access['kind']): string[] => connected.filter((server) => accessOf(server, nowMs).kind === kind).flatMap(credentialsOfServer);
+  // What a server sends beside a key that only reads, such as the key of a proxy, cannot write alone.
+  const harmless = new Set(keysOf('read'));
+  return new LaunchRestriction(vendors, [...new Set(keysOf('write'))].filter((value) => !harmless.has(value)).filter((value) => value.length >= VALUE_MIN), connected, nowMs);
 }
 
 /** What a pane starts with: everything while no vendor has an owner. Throws when nobody can say what has to go, so that the pane does not start. */
 export async function guardPane(start: PaneStart): Promise<{ env: Record<string, string>; argv: readonly string[] }> {
   return (await restrictOwner())?.guardPane(start) ?? { env: { ...start.project, ...start.own }, argv: start.argv };
+}
+
+/** The `.env` of the workspace that a launcher exports, or that a sandboxed Bash gets. This is where a launch reads it. */
+export async function launchWorkspaceEnv(workingDir: string): Promise<Record<string, string>> {
+  const env = workspaceEnvForLaunch(workingDir);
+  return Object.keys(env).length === 0 ? env : (await restrictOwner())?.clean('workspace', env) ?? env;
 }
 
 /** Refuses a worker that could read the files of this computer while a vendor has an owner. `harness` left out: it is not chosen yet. */

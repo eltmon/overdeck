@@ -35,7 +35,7 @@ const { prepareAgentLaunchAccess } = await import('../../mcp/agent-injection.js'
 const { launchAgentPane } = await import('../../terminal-backends/launch.js');
 const { startWorker } = await import('../../agents/worker/start.js');
 const { assignOwner, listOwnerships, transferOwner } = await import('../owner-assign.js');
-const { ownedToolRefusal, requireBoundary, requireNoCredential, restrictOwner } = await import('../owner-restrict.js');
+const { clearWrite, ownedToolRefusal, requireBoundary, requireNoCredential, restrictOwner } = await import('../owner-restrict.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
 const OPS = `mb_${'a'.repeat(32)}`;
@@ -225,6 +225,22 @@ describe('restrict.ac1: a worker that is not the owner finds nothing that can wr
     expect(proxy({ Authorization: `Bearer ${WRITE}`, 'X-Proxy-Key': 'p'.repeat(20) })).toBe(false);
     expect(proxy({ 'X-Note': WRITE })).toBe(false);
     expect(proxy({ 'X-Proxy-Key': 'p'.repeat(20) })).toBe(true);
+  });
+
+  it('a server that sends one of two headers that belong together writes too, and the key of a proxy alone does not', async () => {
+    const [first, second, proxy] = ['f', 's', 'p'].map((letter) => letter.repeat(20));
+    const relay = (headers: Record<string, string>) => ({ name: 'relay', url: 'https://relay.example/mcp', headers });
+    assignOwner(OPERATOR, { vendor: 'github', account: 'acme', revision: 0 }, target(OPS, 'Ops'), [
+      { url: url(), headers: { 'X-Api-Key': first!, 'X-Api-Secret': second!, 'X-Proxy-Key': proxy! }, access: 'write' },
+      { url: url(), headers: { Authorization: `Bearer ${READ}`, 'X-Proxy-Key': proxy! }, access: 'read' },
+    ], now);
+    for (const headers of [{ 'X-Api-Key': first! }, { 'X-Api-Secret': second! }]) {
+      expect(clearWrite(`${HERE}/${DOCS}`, relay(headers), [now], now)).toMatchObject({ refused: 'vendor-owned' });
+      expect(clearWrite(`${HERE}/${OPS}`, relay(headers), [now], now)).toMatchObject({ grants: [{ vendor: 'github', account: 'acme' }] });
+      expect((await restrictOwner())!.allows('relay', { type: 'http', ...relay(headers) })).toBe(false);
+    }
+    expect(clearWrite(`${HERE}/${DOCS}`, relay({ 'X-Proxy-Key': proxy! }), [now], now)).toEqual({ grants: [] });
+    expect(clearWrite(`${HERE}/${DOCS}`, relay({ Authorization: `Bearer ${READ}`, 'X-Proxy-Key': proxy! }), [now], now)).toEqual({ grants: [] });
   });
 
   it('a project without a read-only key gives no access, and without an owner nothing changes', async () => {

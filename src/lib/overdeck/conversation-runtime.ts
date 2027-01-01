@@ -70,6 +70,7 @@ import type { ConversationStartOrigin } from './conversation-started-by.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { piFifoPaths } from '../runtimes/pi-fifo.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { waitForClaudeReady } from './claude-readiness.js';
 import { piFamilyNotReadyMessage, waitForPiTuiReady } from './conversation-pi-readiness.js';
 import { claudeSystemPromptFiles, getAcpLauncherFields, waitForCodexAppServerReady, waitForHostReady, waitForPromptReady } from '../agents/runtime-command.js';
@@ -795,7 +796,7 @@ export async function spawnConversationSession(
       generateLauncherScript({
         role: 'work',
         spawnMode: 'conversation',
-        workingDir: cwd,
+        workingDir: cwd, workspaceEnv: await launchWorkspaceEnv(cwd),
         setTerminalEnv: true,
         unsetProviderEnv: true,
         managedStateKey: tmuxSession,
