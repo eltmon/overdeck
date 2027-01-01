@@ -216,6 +216,13 @@ describe('matrix.ac2', () => {
       expect(tried.rows.find(({ key }) => key === 'channel.slack')!.standing).toBe('fixture-only');
     }
   });
+
+  it('counts a check on the phone or the Mac of a person only when its owner agreed', () => {
+    const push: LiveEvidence = { ...SLACK, check: 'push' };
+    expect(matrix({ evidence: { ...evidence, live: [push] } }).problems.map(({ code, about }) => `${code} ${about}`)).toEqual(['bad-live-evidence push']);
+    expect(rowOf('surfaces.notify', { evidence: { ...evidence, live: [push] } }).standing).toBe('fixture-only');
+    expect(rowOf('surfaces.notify', { evidence: { ...evidence, live: [{ ...push, ownerAgreed: true }] } }).standing).toBe('live-verified');
+  });
 });
 
 // ---- the doors beside managed bots ----

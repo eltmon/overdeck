@@ -21,6 +21,7 @@ import {
   MANAGED_BOT_CAPABILITIES,
   MANAGED_BOT_ISSUES,
   type ManagedBotCapability,
+  NEEDS_CONSENT,
   type ProductCatalog,
   REFERENCE,
   type ReferenceBehavior,
@@ -38,6 +39,8 @@ export interface LiveEvidence {
   readonly operations: readonly string[];
   /** Where the redacted evidence is. */
   readonly evidence: string;
+  /** The owner of the phone or the Mac agreed before the check. A check in `NEEDS_CONSENT` does not count without it. */
+  readonly ownerAgreed?: boolean;
 }
 
 export interface ManagedBotEvidence {
@@ -122,6 +125,7 @@ function fixtureOf(proofs: readonly string[], { fixtures }: ManagedBotEvidence, 
 function whyNotEvidence(entry: LiveEvidence): string | null {
   if (LIVE_CHECKS[entry.check] === undefined) return 'there is no such check';
   if (!entry.host.trim() || !entry.evidence.trim() || entry.operations.length === 0 || Number.isNaN(Date.parse(entry.at))) return 'it has to name the host, the time, what was done and where the evidence is';
+  if (NEEDS_CONSENT.includes(entry.check) && entry.ownerAgreed !== true) return 'it does not say that the owner of the device agreed';
   const text = [entry.host, entry.evidence, ...entry.operations].join('\n');
   return MAIL.test(text) || redactSensitiveText(text) !== text ? 'it holds a credential or an address of a person' : null;
 }

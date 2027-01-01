@@ -51,6 +51,11 @@ export interface ReferenceBehavior {
 
 const SERVER = 'src/dashboard/server/services/managed-bots/__tests__';
 const PAGE = 'src/dashboard/frontend/src/components/bots/__tests__';
+/** One story through many parts (PAN-8185): each is a proof of the rows that only hold together. */
+const INCIDENT = 'tests/integration/managed-bots/__tests__/delivery-incident.test.ts';
+const PRIVACY = 'tests/integration/managed-bots/__tests__/delivery-privacy.test.ts';
+const JOURNEY = `${PAGE}/acceptance/__tests__/delivery-journey.test.tsx`;
+const JOURNEY_IN_BROWSER = 'src/dashboard/frontend/tests/pan-8185-bot-journey.spec.ts';
 const DELIVERY = 'docs/managed-bots/delivery.md';
 const CLAUDE = ['claude-code'];
 const DESK: readonly CapabilityHost[] = ['linux', 'macos'];
@@ -100,6 +105,9 @@ export const LIVE_CHECKS: Readonly<Record<string, string>> = {
   android: 'A real Android phone with the app, after its owner agreed',
   push: 'A notification through the push services of Apple and Google, after the owner of the phone agreed',
 };
+
+/** These use the phone or the Mac of a person, so its owner agrees first. */
+export const NEEDS_CONSENT: readonly string[] = ['messages', 'iphone', 'android', 'push'];
 
 /** The name of each template in the reference, and the starter job of Overdeck that does the same work. */
 export const REFERENCE_TEMPLATES: Readonly<Record<string, string>> = {
@@ -172,7 +180,7 @@ export const MANAGED_BOT_CAPABILITIES: readonly ManagedBotCapability[] = [
   },
   {
     key: 'authority.revoke', issue: 'PAN-8187', title: 'Access that is taken away stops the open work', needs: ['authority.request'], agents: CLAUDE, hosts: DESK,
-    proofs: [`${SERVER}/authority-admission.test.ts`, `${SERVER}/authority-effects.test.ts`], live: ['teammate'],
+    proofs: [`${SERVER}/authority-admission.test.ts`, `${SERVER}/authority-effects.test.ts`, INCIDENT, PRIVACY], live: ['teammate'],
   },
   {
     key: 'chats.home', issue: 'PAN-8188', title: 'A private Home and side chats with histories of their own', needs: ['identity.create'], agents: CLAUDE, hosts: ANYWHERE, linkedDoor: TURNS,
@@ -200,7 +208,7 @@ export const MANAGED_BOT_CAPABILITIES: readonly ManagedBotCapability[] = [
   },
   {
     key: 'work.isolated', issue: 'PAN-8191', title: 'Workers in worktrees of their own, whose reports come back to the bot', needs: ['work.send', 'authority.approve'], agents: CLAUDE, hosts: DESK,
-    proofs: [`${SERVER}/work-supervise.test.ts`, `${SERVER}/work-launch.test.ts`, 'src/lib/workspaces/__tests__/worker-worktrees.test.ts'], live: ['claude-code', 'forge'],
+    proofs: [`${SERVER}/work-supervise.test.ts`, `${SERVER}/work-launch.test.ts`, 'src/lib/workspaces/__tests__/worker-worktrees.test.ts', INCIDENT], live: ['claude-code', 'forge'],
   },
   {
     key: 'rules.time', issue: 'PAN-8192', title: 'Rules at a time, which run once and make up for the last time they missed', needs: ['chats.home'], agents: CLAUDE, hosts: DESK,
@@ -208,7 +216,7 @@ export const MANAGED_BOT_CAPABILITIES: readonly ManagedBotCapability[] = [
   },
   {
     key: 'rules.event', issue: 'PAN-8192', title: 'Rules for events of GitHub, chats and webhooks', needs: ['rules.time'], agents: CLAUDE, hosts: DESK,
-    proofs: [`${SERVER}/automation-events.test.ts`, `${SERVER}/automation-delivery.test.ts`], live: ['claude-code', 'forge'],
+    proofs: [`${SERVER}/automation-events.test.ts`, `${SERVER}/automation-delivery.test.ts`, INCIDENT], live: ['claude-code', 'forge'],
   },
   {
     key: 'upkeep.limits', issue: 'PAN-8193', title: 'A budget for each bot, which stops work when it is used up', needs: ['chats.home'], agents: CLAUDE, hosts: DESK,
@@ -228,7 +236,7 @@ export const MANAGED_BOT_CAPABILITIES: readonly ManagedBotCapability[] = [
   })),
   {
     key: 'apps.google', issue: 'PAN-8197', title: 'Mail, calendars and files of a Google account', needs: ['memory.abilities'], agents: CLAUDE, hosts: DESK,
-    proofs: [`${SERVER}/apps-google.test.ts`, `${SERVER}/apps-google-parts.test.ts`, `${PAGE}/apps-cards.test.tsx`], live: ['google'], product: { catalog: 'apps', id: 'google' },
+    proofs: [`${SERVER}/apps-google.test.ts`, `${SERVER}/apps-google-parts.test.ts`, `${PAGE}/apps-cards.test.tsx`, PRIVACY], live: ['google'], product: { catalog: 'apps', id: 'google' },
   },
   {
     key: 'apps.composio', issue: 'PAN-8197', title: 'An app through Composio', needs: ['memory.abilities'], agents: CLAUDE, hosts: DESK,
@@ -240,11 +248,11 @@ export const MANAGED_BOT_CAPABILITIES: readonly ManagedBotCapability[] = [
   },
   {
     key: 'rooms.share', issue: 'PAN-8198', title: 'Share a bot with one named person, and take it back', needs: ['authority.revoke'], agents: CLAUDE, hosts: ANYWHERE, linkedDoor: HANDOFFS,
-    proofs: [`${SERVER}/rooms-membership.test.ts`], live: ['teammate', 'linked-computers'],
+    proofs: [`${SERVER}/rooms-membership.test.ts`, PRIVACY], live: ['teammate', 'linked-computers'],
   },
   {
     key: 'rooms.handoff', issue: 'PAN-8198', title: 'One bot asks another one, also on a linked computer', needs: ['rooms.share', 'upkeep.limits'], agents: CLAUDE, hosts: ANYWHERE, linkedDoor: HANDOFFS,
-    proofs: [`${SERVER}/rooms-handoff.test.ts`], live: ['claude-code', 'linked-computers'],
+    proofs: [`${SERVER}/rooms-handoff.test.ts`, PRIVACY], live: ['claude-code', 'linked-computers'],
   },
   {
     key: 'rooms.posts', issue: 'PAN-8198', title: 'People and bots in one room', needs: ['rooms.handoff'], agents: CLAUDE, hosts: ANYWHERE, linkedDoor: HANDOFFS,
@@ -264,15 +272,15 @@ export const MANAGED_BOT_CAPABILITIES: readonly ManagedBotCapability[] = [
   })),
   {
     key: 'surfaces.desk', issue: 'PAN-8200', title: 'Folders, search and one page for each bot', needs: ['identity.create'], agents: [], hosts: DESK,
-    proofs: [`${SERVER}/surfaces-layout.test.ts`, `${SERVER}/surfaces-habits.test.ts`, `${PAGE}/surfaces-navigation.test.tsx`, `${PAGE}/surfaces-detail.test.tsx`], live: ['claude-code'],
+    proofs: [`${SERVER}/surfaces-layout.test.ts`, `${SERVER}/surfaces-habits.test.ts`, `${PAGE}/surfaces-navigation.test.tsx`, `${PAGE}/surfaces-detail.test.tsx`, JOURNEY_IN_BROWSER], live: ['claude-code'],
   },
   {
     key: 'surfaces.phone', issue: 'PAN-8200', title: 'Work with a bot and decide its steps on a phone', needs: ['surfaces.desk', 'authority.approve'], agents: [], hosts: DESK,
-    proofs: [`${PAGE}/surfaces-phone.test.tsx`, 'src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx'], live: ['iphone', 'android'],
+    proofs: [`${PAGE}/surfaces-phone.test.tsx`, 'src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx', JOURNEY, JOURNEY_IN_BROWSER], live: ['iphone', 'android'],
   },
   {
     key: 'surfaces.notify', issue: 'PAN-8200', title: 'A notification opens exactly the step that waits, and names nothing private', needs: ['surfaces.phone'], agents: [], hosts: DESK,
-    proofs: [`${SERVER}/items-resume.test.ts`, `${PAGE}/surfaces-phone.test.tsx`], live: ['push'],
+    proofs: [`${SERVER}/items-resume.test.ts`, `${PAGE}/surfaces-phone.test.tsx`, JOURNEY, JOURNEY_IN_BROWSER], live: ['push'],
   },
   {
     key: 'fleet.owner', issue: 'PAN-8213', title: 'One writer for each vendor also holds for the tools of a bot', needs: ['memory.abilities'], agents: CLAUDE, hosts: DESK,

@@ -1,10 +1,14 @@
 {
   "recorded": {
-    "at": "2027-01-01T20:15:55.151Z",
-    "commit": "dfab5cf1d7591bf251176fb4a019c18bad3c813c",
+    "at": "2027-01-01T20:35:28.481Z",
+    "commit": "e473243aab78f31c68cf76ba20fbc4351c75380d",
     "host": "Linux 7.0.0, Node 22.22.0"
   },
   "fixtures": {
+    "src/dashboard/frontend/src/components/bots/__tests__/acceptance/__tests__/delivery-journey.test.tsx": {
+      "passed": 30,
+      "failed": 0
+    },
     "src/dashboard/frontend/src/components/bots/__tests__/apps-cards.test.tsx": {
       "passed": 21,
       "failed": 0
@@ -79,6 +83,10 @@
     },
     "src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx": {
       "passed": 34,
+      "failed": 0
+    },
+    "src/dashboard/frontend/tests/pan-8185-bot-journey.spec.ts": {
+      "passed": 4,
       "failed": 0
     },
     "src/dashboard/server/routes/__tests__/bot-tasks.test.ts": {
@@ -255,6 +263,14 @@
     },
     "src/lib/workspaces/__tests__/worker-worktrees.test.ts": {
       "passed": 7,
+      "failed": 0
+    },
+    "tests/integration/managed-bots/__tests__/delivery-incident.test.ts": {
+      "passed": 9,
+      "failed": 0
+    },
+    "tests/integration/managed-bots/__tests__/delivery-privacy.test.ts": {
+      "passed": 13,
       "failed": 0
     },
     "tests/integration/mcp-relay/bot-tasks-loopback.test.ts": {
