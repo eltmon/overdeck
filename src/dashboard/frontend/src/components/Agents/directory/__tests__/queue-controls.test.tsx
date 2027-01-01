@@ -117,7 +117,8 @@ const confirmCancel = async () => fireEvent.click(await screen.findByRole('butto
 describe('controls.ac1: the place in the line, and who can cancel', () => {
   it('shows each waiting job with its place and its end, and follows the line', async () => {
     conversation();
-    expect(await screen.findByText(/^Next in line for phone, 1 of 1 at work\. It waits until \d/)).toBeInTheDocument();
+    // A job that ends after midnight has its weekday before the time.
+    expect(await screen.findByText(/^Next in line for phone, 1 of 1 at work\. It waits until (\w+,? )?\d/)).toBeInTheDocument();
     expect(places()).toEqual([expect.stringContaining('Brief of first.Next in line'), expect.stringContaining('Brief of second.Number 2 in line')]);
     complete('theirs');
     await poll();
