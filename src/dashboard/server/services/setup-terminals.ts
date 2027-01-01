@@ -3,6 +3,8 @@
  * table: a tool's own login, or the package manager's command for bubblewrap, where the user types the
  * password. No request text reaches a command.
  */
+import type { SignInProgram } from '@overdeck/contracts';
+
 import { agySignInCommand } from '../../../lib/antigravity-auth.js';
 import { invalidateAntigravityServedModels } from '../../../lib/antigravity-served-models.js';
 import { resolveExecutable } from '../../../lib/harness-binary.js';
@@ -49,6 +51,7 @@ function loginArguments(id: Exclude<SetupTerminal, 'bubblewrap' | 'agy'>, headle
   }
 }
 
+/** The command line of one button, for a dashboard terminal. */
 async function commandOf(id: SetupTerminal, deps: SetupTerminalDeps): Promise<{ command: string } | { error: string }> {
   if (id === 'bubblewrap') {
     const command = await deps.bubblewrapCommand();
@@ -66,6 +69,15 @@ async function commandOf(id: SetupTerminal, deps: SetupTerminalDeps): Promise<{ 
   }
   // On Windows the command runs in Git Bash.
   return { command: `${shellQuote(bashPathEntry(path, deps.platform))} ${loginArguments(id, deps.headless())}` };
+}
+
+/** The sign-in of `id` alone, for a run without a window (PAN-8317). `headless`: nobody can see a page that it opens. */
+export function signInCommandOf(
+  id: SignInProgram,
+  options: { headless: boolean },
+  overrides: Partial<SetupTerminalDeps> = {},
+): Promise<{ command: string } | { error: string }> {
+  return commandOf(id, { ...defaultDeps, ...overrides, headless: () => options.headless });
 }
 
 /** The window closes when its command ends, so a failure waits until the user has read it. */

@@ -1,13 +1,13 @@
 /**
  * What a conversation that has not started yet waits for (PAN-8169): the server's line and at most
  * one button, or one for each account (PAN-8316). It stands above the composer, under the kept messages. The start itself needs no
- * click: the server goes on as soon as nothing is missing.
+ * click: the server goes on as soon as nothing is missing. `StartWaitSignIn` has the sign-in of the three accounts (PAN-8317).
  */
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { START_ACCOUNTS, type ConversationStartWait, type StartAccount, type StartWaitAction } from '@overdeck/contracts';
+import { isSignInProgram, START_ACCOUNTS, type ConversationStartWait, type StartAccount, type StartWaitAction } from '@overdeck/contracts';
 
 import { HOME_VIEW_FAILED } from '../../lib/homeView';
 import { isNativeShell } from '../../lib/nativeShell';
@@ -19,18 +19,9 @@ import { usePrerequisitesReport } from '../home/usePrerequisitesReport';
 import { useSetupInstalls, type SetupInstallTarget } from '../home/useSetupInstalls';
 import { useSetupTerminals, type SetupTerminal } from '../home/useSetupTerminals';
 import { SettingsPathText } from '../settings-path/SettingsPathText';
+import { ActionButton, ACTION_BUTTON } from './ActionButton';
 import { resumeConversation } from './conversationResumeApi';
-
-const BUTTON = 'shrink-0 rounded-sm border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-card-2 disabled:opacity-60';
-
-function ActionButton({ label, error, disabled, onClick }: { label: string; error?: string | undefined; disabled?: boolean; onClick: () => void }) {
-  return (
-    <>
-      <button type="button" className={BUTTON} disabled={disabled} onClick={onClick}>{label}</button>
-      {error && <span className="basis-full break-words text-foreground">{error}</span>}
-    </>
-  );
-}
+import { StartWaitSignIn } from './StartWaitSignIn';
 
 function InstallButton({ target, label }: { target: SetupInstallTarget; label: string }) {
   const { targets, requestErrors, install } = useSetupInstalls();
@@ -81,18 +72,26 @@ function WaitAction({ conversation, action }: { conversation: Conversation; acti
   if (action.kind === 'sign-in') return <SignInButton terminal={action.terminal as SetupTerminal} label={action.label} />;
   const step = toolAction(action.id);
   if (step?.kind === 'install') return <InstallButton target={step.target} label={step.button === 'setUp' ? 'Set up' : 'Install'} />;
-  if (step?.kind === 'page') return <a className={BUTTON} href={step.url} target="_blank" rel="noreferrer">Open the page</a>;
+  if (step?.kind === 'page') return <a className={ACTION_BUTTON} href={step.url} target="_blank" rel="noreferrer">Open the page</a>;
   return null;
 }
 
 export function StartWaitNotice({ conversation, wait }: { conversation: Conversation; wait: ConversationStartWait }) {
   const busy = wait.state === 'starting' || wait.state === 'working';
+  const { action } = wait;
+  const program = action?.kind === 'sign-in' && isSignInProgram(action.terminal) && !isNativeShell() ? action.terminal : null;
   return (
     <div className="shrink-0 px-[16px] py-[4px]" role="status" data-testid="start-wait-notice" data-state={wait.state}>
       <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-x-[10px] gap-y-[4px] text-xs text-muted-foreground">
         {busy && <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden />}
-        <span className="min-w-0 break-words">{wait.line}</span>
-        {wait.action && <WaitAction conversation={conversation} action={wait.action} />}
+        {program && action?.kind === 'sign-in'
+          ? <StartWaitSignIn conversation={conversation} program={program} label={action.label} line={wait.line} />
+          : (
+            <>
+              <span className="min-w-0 break-words">{wait.line}</span>
+              {action && <WaitAction conversation={conversation} action={action} />}
+            </>
+          )}
       </div>
     </div>
   );

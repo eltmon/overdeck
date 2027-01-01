@@ -1,0 +1,212 @@
+{
+  "version": "1",
+  "issueId": "PAN-8317",
+  "created": "2027-01-01T18:41:56.213Z",
+  "updated": "2027-01-01T20:09:04.885Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T19:39Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-01T19:39:12.710Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T20:06Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2027-01-01T20:06:54.379Z"
+    }
+  ],
+  "items": {
+    "program-table": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8317",
+      "claimedAt": "2027-01-01T18:41:56.213Z",
+      "doneAt": "2027-01-01T18:48:37.365Z"
+    },
+    "program-table.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:48:37.365Z"
+    },
+    "program-table.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:48:37.365Z"
+    },
+    "program-table.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:48:37.365Z"
+    },
+    "hidden-run": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8317",
+      "claimedAt": "2027-01-01T18:48:38.042Z",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "hidden-run.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:53:42.672Z"
+    },
+    "sign-in-doors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8317",
+      "claimedAt": "2027-01-01T18:53:43.213Z",
+      "doneAt": "2027-01-01T18:56:17.845Z"
+    },
+    "sign-in-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:56:17.845Z"
+    },
+    "sign-in-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:56:17.845Z"
+    },
+    "sign-in-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:56:17.845Z"
+    },
+    "sign-in-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:56:17.845Z"
+    },
+    "home-and-help": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8317",
+      "claimedAt": "2027-01-01T18:56:18.368Z",
+      "doneAt": "2027-01-01T19:07:10.733Z"
+    },
+    "home-and-help.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:07:10.733Z"
+    },
+    "home-and-help.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:07:10.733Z"
+    },
+    "home-and-help.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:07:10.733Z"
+    },
+    "home-and-help.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:07:10.733Z"
+    },
+    "home-and-help.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:07:10.733Z"
+    },
+    "waiting-conversation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8317",
+      "claimedAt": "2027-01-01T19:07:11.443Z",
+      "doneAt": "2027-01-01T19:07:12.374Z"
+    },
+    "waiting-conversation.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:07:12.374Z"
+    },
+    "waiting-conversation.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:07:12.374Z"
+    },
+    "waiting-conversation.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:07:12.374Z"
+    },
+    "browser-journeys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8317",
+      "claimedAt": "2027-01-01T19:07:13.078Z",
+      "doneAt": "2027-01-01T19:15:44.608Z"
+    },
+    "browser-journeys.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:15:44.608Z"
+    },
+    "browser-journeys.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:15:44.608Z"
+    },
+    "browser-journeys.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:15:44.608Z"
+    },
+    "browser-journeys.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:15:44.608Z"
+    },
+    "browser-journeys.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T19:15:44.608Z"
+    },
+    "real-programs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8317",
+      "claimedAt": "2027-01-01T19:15:45.504Z",
+      "doneAt": "2027-01-01T20:09:03.421Z"
+    },
+    "real-programs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:09:03.421Z"
+    },
+    "real-programs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:09:03.421Z"
+    },
+    "real-programs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:09:03.421Z"
+    },
+    "docs-and-pr": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8317",
+      "claimedAt": "2027-01-01T20:09:03.985Z",
+      "doneAt": "2027-01-01T20:09:04.884Z"
+    },
+    "docs-and-pr.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:09:04.884Z"
+    },
+    "docs-and-pr.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:09:04.884Z"
+    },
+    "docs-and-pr.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:09:04.884Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T19:39:12Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8317\n\nPull request: https://github.com/eltmon/overdeck/pull/8438 (head `01139dfa`)\n\nSource: check_run:test-frontend (2/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (2/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164703637062/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53186627293/job/164703637062  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx\u001b[2m > \u001b[22mConversationPanel first message (PAN-7143)\u001b[2m > \u001b[22mwhile the conversation waits and is new, shows the kept rows once, the line and the composer\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx\u001b[2m > \u001b[22mConversationPanel first message (PAN-7143)\u001b[2m > \u001b[22mwhile the conversation waits and is older than the spawn window, shows the kept rows once, the line and the composer\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx\u001b[2m > \u001b[22mConversationPanel first message (PAN-7143)\u001b[2m > \u001b[22mwhile the conversation waits and has the raw reason of a failed try, shows the kept rows once, the line and the composer\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"GET /api/conversations/test-conv/sign-in\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m Object.assertNoUnexpectedRequests src/test-utils/strictFetchMock.ts:\u001b[2m39:34\u001b[22m\u001b[39m\n    \u001b[90m 37|\u001b[39m     assertNoUnexpectedRequests\u001b[33m:\u001b[39m \u001b[35masync\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m 38|\u001b[39m       \u001b[35mawait\u001b[39m \u001b[33mPromise\u001b[39m\u001b[33m.\u001b[39m\u001b[34mallSettled\u001b[39m([\u001b[33m...\u001b[39mpendingRequests])\u001b[33m;\u001b[39m\n    \u001b[90m 39|\u001b[39m       \u001b[34mexpect\u001b[39m(unexpectedRequests)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                  \u001b[31m^\u001b[39m\n    \u001b[90m 40|\u001b[39m     }\u001b[33m,\u001b[39m\n    \u001b[90m 41|\u001b[39m   }\u001b[33m;\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx:\u001b[2m226:5\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m559 passed\u001b[39m\u001b[22m\u001b[90m (560)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T20:06:54Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8317\n\nPull request: https://github.com/eltmon/overdeck/pull/8438 (head `d6555511`)\n\nSource: check_run:conversation (ubuntu-latest)\n\n## Failing checks (1)\n\n### conversation (ubuntu-latest)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164719091696/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53190097849/job/164719091696  \n```\ned4139: Download complete\n3a21b1da1e87: Download complete\na76610da9493: Pull complete\n4f533ded4139: Pull complete\n9fb583cfce91: Pull complete\n08f88a020ab2: Pull complete\n3a21b1da1e87: Pull complete\nDigest: sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e\nStatus: Downloaded newer image for node@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e\n\nadded 362 packages in 39s\nnpm notice\nnpm notice New major version of npm available! 10.9.9 -> 12.2.3\nnpm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3\nnpm notice To update run: npm install -g npm@12.2.3\nnpm notice\nfile:///subject/trial.mjs:10660\n    return spawnSync(\"ps\", [\"-axo\", \"pid=,comm=\"], { encoding: \"utf8\" }).stdout.split(`\n                                                                               ^\n\nTypeError: Cannot read properties of undefined (reading 'split')\n    at terminalWindows (file:///subject/trial.mjs:10660:80)\n    at file:///subject/trial.mjs:10717:29\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n\nNode.js v22.24.0\n##[error]Process completed with exit code 1.\n##[group]Run actions/upload-artifact@v4\nwith:\n  name: trial-ubuntu-latest\n  path: out\n  if-no-files-found: warn\n  compression-level: 6\n  overwrite: false\n  include-hidden-files: false\nenv:\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\n(node:2587) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.\n(Use `node --trace-deprecation ...` to show where the warning was created)\n##[warning]No files were found with the provided path: out. No artifacts will be uploaded.\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

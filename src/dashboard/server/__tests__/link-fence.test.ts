@@ -110,6 +110,16 @@ describe('agent fence (PAN-4650 D-4650-7)', () => {
     expect(chainedHopRefusal(null)).toBeNull();
   });
 
+  it('PAN-8317: refuses the sign-in of a conversation for every method, also one that its machine started', () => {
+    const agent = machine({ agentId: 'agent-pan-1' });
+    const own = { conversationStartedBy: () => 'env-laptop' };
+    expect(linkActorFence(agent, 'POST', '/api/conversations/x/stop', own)).toBeNull();
+    for (const method of ['GET', 'HEAD', 'POST']) for (const path of ['/api/conversations/x/sign-in', '/api/conversations/x/Sign-In/']) {
+      expect(linkActorFence(agent, method, path, own), `${method} ${path}`).toBe('agent-fenced');
+      expect(linkActorFence(machine('operator'), method, path, own), `${method} ${path}`).toBeNull();
+    }
+  });
+
   it('fences agent actors from terminals, forwards and conversation writes, and leaves other credentials alone', () => {
     const agent = machine({ agentId: 'agent-pan-1' });
     expect(linkActorFence(agent, 'GET', '/ws/terminal')).toBe('agent-fenced');
@@ -602,6 +612,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'PATCH /api/conversations/:name/issue': 'refused',
   // PAN-7135: only a person reads; an agent's report must not clear the operator's unread mark.
   'POST /api/conversations/:name/read-state': 'refused',
+  // PAN-8317: a sign-in is the operator's, also of a conversation that its machine started.
+  'POST /api/conversations/:name/sign-in': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {

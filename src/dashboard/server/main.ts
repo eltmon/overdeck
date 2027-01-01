@@ -87,6 +87,7 @@ import { setCurrentTrackerManagedBotRoutes } from './services/managed-bots/route
 import { addScheduleBeat } from './services/conversation-schedule-service.js';
 import { managedBotApps, managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotHandoffs, managedBotItemResume, managedBotMessengers, managedBotReply, managedBotRooms, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
+import { sharedSignIns } from './services/setup-sign-in.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
 import { republishConversationSearchActivity } from './services/conversation-search-activity.js';
@@ -618,6 +619,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
     console.warn('[overdeck] failed to notify terminal clients of restart:', err);
   }
   emitShutdownActivity();
+  const signInsEnded = sharedSignIns().stopAll().catch(() => console.warn('[sign-in] a sign-in could not be ended')); // PAN-8317: takes up to 3 s, so it starts first
   await Promise.all([flushKeptAnswers(), flushLedgerWrites()]); // PAN-8411: saved before a slower step can reach the limit
   const forkGrace = await waitForInFlightForkPipelines(2_000);
   if (forkGrace.count > 0) {
@@ -676,6 +678,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopRestartAnnouncer();
   await stopAllKnowledgeViewers().catch((err) => console.warn('[knowledge-viewer] shutdown failed:', err?.message ?? err));
   await stopServerBrowser().catch((err) => console.warn('[browser] shutdown failed:', err?.message ?? err));
+  await signInsEnded;
   await stopDeaconChild().catch((err) => console.warn('[deacon-supervisor] child shutdown failed:', err?.message ?? err));
   await finishServerStart(); // PAN-7438: a start that was not 5 minutes old gets its line now
   try {
@@ -836,6 +839,7 @@ if (startOutOfBandMergePatrol()) {
 
 // PAN-8169: starts conversations whose messages wait until they can start; a peer starts only its own.
 startKeptStartService();
+if (!isPeerDashboard) void sharedSignIns().sweep().catch(() => console.warn('[sign-in] hidden terminals of an earlier process not closed')); // PAN-8317
 
 // PAN-8188: takes the messages of the bot chats to their agents. A peer shares the primary's database and leaves them alone.
 if (!isPeerDashboard) managedBotChatResume.start();

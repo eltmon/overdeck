@@ -12,13 +12,16 @@ import { Effect } from 'effect';
 import { createSession, exactPaneTarget, killSession, listSessionNames, sessionExists, tmuxExecAsync, validateSessionName } from '../tmux.js';
 import { openAgentTab, type SizeTerminal } from './herdr-agent-tab.js';
 import { getHerdrApiClient, type HerdrApiClient } from './herdr-api.js';
-import { herdrBackend } from './herdr.js';
+import { herdrBackend, readHerdrPaneText } from './herdr.js';
 import { sizeHerdrTerminal } from './herdr-stream.js';
 import { CONVERSATIONS_WORKSPACE } from './launch.js';
 import { isUnsupported } from './types.js';
 
 export const DASHBOARD_TERMINAL_TOKEN = 'dashboardTerminal';
 const LOOKUP_TIMEOUT_MS = 2_000;
+const READ_LINES = 200;
+/** What tmux says when the session, or the whole server, is not there. */
+const NO_SUCH_TERMINAL = /can't find (session|window|pane)|no current target|no server running|error connecting to/i;
 
 export interface DashboardTerminalSpec {
   readonly name: string;
@@ -92,6 +95,41 @@ export async function typeIntoDashboardTerminal(name: string, line: string, deps
   const [pane] = await panesNamed(api, name);
   if (!pane) throw new Error(`Terminal ${name} is not open`);
   await api.call('pane.send_input', { pane_id: pane.pane_id, text: line, keys: ['enter'] });
+}
+
+/**
+ * The last lines of the terminal, with every wrapped line joined, or null when it is gone. A read that fails
+ * for another reason throws: the terminal may still be there.
+ */
+export async function readDashboardTerminal(name: string, deps: Partial<DashboardTerminalDeps> = {}): Promise<string | null> {
+  if (!inHerdr(deps)) {
+    try {
+      const { stdout } = await tmuxExecAsync(['capture-pane', '-p', '-J', '-S', `-${READ_LINES}`, '-t', exactPaneTarget(name)], { encoding: 'utf-8' });
+      return String(stdout);
+    } catch (error) {
+      if (NO_SUCH_TERMINAL.test(String((error as { stderr?: unknown }).stderr ?? ''))) return null;
+      throw error;
+    }
+  }
+  const api = apiOf(deps);
+  const [pane] = await panesNamed(api, name);
+  if (!pane) return null;
+  try {
+    return await readHerdrPaneText(pane.pane_id, READ_LINES, 'recent_unwrapped', api);
+  } catch (error) {
+    if (!(await dashboardTerminalExists(name, deps))) return null;
+    throw error;
+  }
+}
+
+/** Presses Ctrl+C in the terminal. */
+export async function interruptDashboardTerminal(name: string, deps: Partial<DashboardTerminalDeps> = {}): Promise<void> {
+  if (!inHerdr(deps)) {
+    await tmuxExecAsync(['send-keys', '-t', exactPaneTarget(name), 'C-c']);
+    return;
+  }
+  const api = apiOf(deps);
+  for (const pane of await panesNamed(api, name)) await api.call('pane.send_keys', { pane_id: pane.pane_id, keys: ['ctrl+c'] });
 }
 
 export async function dashboardTerminalExists(name: string, deps: Partial<DashboardTerminalDeps> = {}): Promise<boolean> {
