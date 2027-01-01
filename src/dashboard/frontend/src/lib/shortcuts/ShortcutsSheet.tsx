@@ -3,6 +3,7 @@
 // the live registrations, so rows come and go as components mount. While single
 // keys are off it leaves them out and says where the switch is (PAN-8431).
 
+import { SettingsPath } from '../../components/settings-path/SettingsPath'
 import { Modal } from '../../components/shared/Modal'
 import { useUIPreferences } from '../../hooks/useUIPreferences'
 import { currentPlatform, formatSpec, isSingleKeySpec } from './keys'
@@ -27,7 +28,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col gap-4" data-testid="shortcuts-sheet">
         {!singleKeys && (
           <p className="text-sm text-muted-foreground">
-            Single-key shortcuts are off. Turn them on in Settings → Appearance.
+            Single-key shortcuts are off. Turn them on in <SettingsPath to="appearance" onNavigate={onClose} />.
           </p>
         )}
         {GROUP_ORDER.map((group) => {

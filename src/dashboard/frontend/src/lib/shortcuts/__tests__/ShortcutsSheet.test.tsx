@@ -63,6 +63,7 @@ describe('ShortcutsSheet', () => {
     expect(screen.queryByText('New conversation')).toBeNull()
     expect(screen.queryByText('Go to Pipeline')).toBeNull()
     expect(screen.getByText('Ctrl K')).toBeTruthy()
-    expect(screen.getByText('Single-key shortcuts are off. Turn them on in Settings → Appearance.')).toBeTruthy()
+    expect(screen.getByText(/Single-key shortcuts are off/).textContent).toBe('Single-key shortcuts are off. Turn them on in Settings → Appearance.')
+    expect(screen.getByRole('link', { name: 'Appearance' })).toBeTruthy()
   })
 })
