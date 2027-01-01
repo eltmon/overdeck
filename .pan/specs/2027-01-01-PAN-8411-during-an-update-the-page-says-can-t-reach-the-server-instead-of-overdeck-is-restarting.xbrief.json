@@ -4,17 +4,17 @@
     "created": "2027-01-01T15:05:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8411: During an update the page says \"Can't reach the server\" instead of \"Overdeck is restarting\"",
-    "updated": "2027-01-01T15:03:38.815Z"
+    "updated": "2027-01-01T15:04:05.235Z"
   },
   "plan": {
     "id": "pan-8411",
     "title": "During an update the page says \"Can't reach the server\" instead of \"Overdeck is restarting\"",
-    "status": "proposed",
+    "status": "running",
     "uid": "60777068-1345-4500-93d4-588535f73bfb",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T15:05:00Z",
-    "updated": "2027-01-01T15:03:38.815Z",
+    "updated": "2027-01-01T15:04:05.235Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8411",
@@ -495,5 +495,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
